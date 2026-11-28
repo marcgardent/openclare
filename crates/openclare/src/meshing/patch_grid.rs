@@ -44,6 +44,7 @@ impl Mesher for PatchGrid {
         let drawn = drawn_arcs(work, tmesh, &map);
         let on_shape = |arc: usize| tmesh.arcs[arc].feature && !drawn[arc];
         let node_on_shape = |node: u32| tmesh.nodes[node as usize].arcs.iter().any(|&half| on_shape(half as usize / 2));
+        let curves_drawn = !work.guide_lines.is_empty();
         // Each vertex goes where its points are on average. But some points
         // outrank the others: a singularity keeps the vertex where it is,
         // those on a line drawn keep it on that line, those on a border or
@@ -52,12 +53,16 @@ impl Mesher for PatchGrid {
         // of no length joins two of them (#195), the vertex goes to the one
         // that ranks higher: a singularity half a quad from a curve drawn
         // goes on the curve, and a curve drawn a quarter of a quad from the
-        // edge of a box meets it there, rather than pull it off.
+        // edge of a box meets it there, rather than pull it off. A corner of
+        // lines drawn, on no hard edge of the shape, yields to one: where a
+        // loop runs onto the edge of a box, its corner stays on that edge
+        // (#361).
         const FREE: u8 = 0;
         const SINGULAR: u8 = 1;
         const ON_DRAWN: u8 = 2;
-        const ON_FEATURE: u8 = 3;
-        const PINNED: u8 = 4;
+        const DRAWN_CORNER: u8 = 3;
+        const ON_FEATURE: u8 = 4;
+        const PINNED: u8 = 5;
         let mut sum = vec![(Vec3::ZERO, 0.0); lattice.sources.len()];
         let mut rank = vec![FREE; lattice.sources.len()];
         let mut corner = vec![false; lattice.sources.len()];
@@ -73,6 +78,7 @@ impl Mesher for PatchGrid {
                         NodeKind::Junction if walled => ON_DRAWN,
                         NodeKind::Junction => FREE,
                         NodeKind::Singularity { .. } if !walled => SINGULAR,
+                        _ if curves_drawn && walled && !node_on_shape(node) => DRAWN_CORNER,
                         _ => PINNED,
                     };
                     (data.position, standing)
@@ -109,13 +115,15 @@ impl Mesher for PatchGrid {
                     (position, FREE)
                 }
             };
-            // The first pinned or singular point wins; otherwise only the
+            // The first pinned, corner or singular point wins; otherwise only the
             // points of the highest standing seen so far are averaged.
             if standing > rank[vertex] {
                 rank[vertex] = standing;
                 sum[vertex] = (Vec3::ZERO, 0.0);
             }
-            if standing == rank[vertex] && !(matches!(standing, PINNED | SINGULAR) && sum[vertex].1 > 0.0) {
+            if standing == rank[vertex]
+                && !(matches!(standing, PINNED | DRAWN_CORNER | SINGULAR) && sum[vertex].1 > 0.0)
+            {
                 sum[vertex].0 += position;
                 sum[vertex].1 += 1.0;
             }
