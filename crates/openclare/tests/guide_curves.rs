@@ -303,6 +303,17 @@ fn a_loop_that_cannot_be_held_is_let_go_alone() {
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
 
+/// The cube of side 2 of #195 as its file has it, each face cut from its
+/// first corner, which `primitives::cube(1)` does not do.
+fn cube_of_the_file() -> TriMesh {
+    let corners = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+    let faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+    TriMesh {
+        positions: corners.iter().map(|c| Vec3::new(f64::from(c[0]), f64::from(c[1]), f64::from(c[2]))).collect(),
+        triangles: faces.iter().flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]]).collect(),
+    }
+}
+
 #[test]
 fn loops_let_go_together_leave_the_edges_of_a_cube_whole() {
     // Three loops on the top face, uneven, one of them small: the map folds
@@ -312,12 +323,7 @@ fn loops_let_go_together_leave_the_edges_of_a_cube_whole() {
     // top came out with an edge broken (#361). The cube of #195 as its file
     // has it, each face cut from its first corner, which is how this was
     // found.
-    let corners = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
-    let faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-    let source = TriMesh {
-        positions: corners.iter().map(|c| Vec3::new(f64::from(c[0]), f64::from(c[1]), f64::from(c[2]))).collect(),
-        triangles: faces.iter().flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]]).collect(),
-    };
+    let source = cube_of_the_file();
     let uneven = |r: f64, flat: f64, centre: [f64; 2], turn: f64, wobble: f64| {
         let points = (0..100)
             .map(|k| {
@@ -363,6 +369,38 @@ fn a_loop_near_the_edges_of_a_cube_leaves_them_whole() {
                 along_the_edges_of_the_cube(&mesh)
             })
             .collect();
+    assert!(lengths.iter().flatten().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}
+
+#[test]
+fn a_loop_that_runs_onto_the_edges_of_a_cube_leaves_them_whole() {
+    // Circles on the top face that reach its edges or go past them: what
+    // goes past is brought back onto the edge, and the loop runs along it
+    // for a while. Three things broke an edge of the cube, with nothing
+    // let go (#361). The loop meets the edge at an acute angle, and the
+    // lines round such a tip were let go, the edge of the cube with the
+    // loop (the first). Where the loop runs along the edge, the edges there
+    // were taken for edges of the loop, as the two are as near (the
+    // second). And a corner of the loop, a little off the edge, kept the
+    // vertex it shares with the edge off it (the third).
+    let source = cube_of_the_file();
+    let lengths: Vec<Vec<f64>> = [
+        // Past one edge, by a tenth.
+        loop_on_top(0.3, 0.3, [0.8, 0.0], 0.0, 0.0),
+        // Past two edges, round a corner of the cube.
+        loop_on_top(0.3, 0.3, [0.8, 0.8], 0.0, 0.0),
+        // Past one edge, by a twentieth.
+        loop_on_top(0.5, 0.5, [0.55, 0.0], 0.0, 0.0),
+    ]
+    .into_iter()
+    .map(|curve| {
+        let (mesh, report) = remesh(&source, 550, &[curve]);
+        assert!(measure(&source, &mesh, Some(550)).is_valid());
+        // Followed where it can be, or let go.
+        assert!(!report.guide_edges.is_empty() || report.guides_let_go > 0);
+        along_the_edges_of_the_cube(&mesh)
+    })
+    .collect();
     assert!(lengths.iter().flatten().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
 

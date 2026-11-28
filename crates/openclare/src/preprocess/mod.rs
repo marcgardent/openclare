@@ -316,6 +316,14 @@ impl Preprocessor for Isotropic {
             .collect();
         segments.extend(laid.segments.iter().map(|&[a, b]| [a, b, b]));
         let lines = (!segments.is_empty()).then(|| Bvh::from_triangles(segments));
+        // An edge is of the line nearest to its middle; but where a curve
+        // runs along a crease, the two are as near, and the edges there are
+        // of the crease (#361).
+        let on_a_crease = |bvh: &Bvh, point: Vec3, nearest: &crate::spatial::Hit| {
+            let within = nearest.distance_squared.sqrt() + 1e-6 * edge_length;
+            (nearest.triangle as usize) < source_feature_count
+                || bvh.closest_point_where(point, within, |k| (k as usize) < source_feature_count).is_some()
+        };
 
         let target = isotropic::Target { surface: &surface, face_normals: &face_normals, features: lines.as_ref() };
         isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement);
@@ -357,7 +365,7 @@ impl Preprocessor for Isotropic {
                             one.dot(*other) < cos
                                 && lines.as_ref().is_some_and(|bvh| {
                                     bvh.closest_point(middle([a, b]))
-                                        .is_some_and(|hit| (hit.triangle as usize) < source_feature_count)
+                                        .is_some_and(|hit| on_a_crease(bvh, middle([a, b]), &hit))
                                 })
                         }
                         _ => false,
@@ -370,13 +378,16 @@ impl Preprocessor for Isotropic {
         {
             // An edge is of the curve nearest to its middle, a crease of the
             // source taken in among them: the edges of a box are of no curve
-            // drawn on it, however near one they are.
+            // drawn on it, however near one they are, or along them.
             let middle = |[a, b]: [u32; 2]| 0.5 * (work.mesh.positions[a as usize] + work.mesh.positions[b as usize]);
             work.guide_edge_curves = work
                 .guide_edges
                 .iter()
                 .filter_map(|&edge| {
                     let hit = lines.closest_point(middle(edge))?;
+                    if on_a_crease(lines, middle(edge), &hit) {
+                        return None;
+                    }
                     let k = (hit.triangle as usize).checked_sub(source_feature_count)?;
                     Some((edge, laid.curve[k]))
                 })
@@ -408,37 +419,60 @@ const ACUTE_REACH: f64 = 1.5;
 /// Lets go of the guide lines of `work` round the places where two of them
 /// meet at an acute angle, within `reach`: the tip of an air intake, where
 /// an edge fades into another. The work mesh keeps its shape there; the
-/// lines are just no longer something the quads are asked to follow.
+/// lines are just no longer something the quads are asked to follow. Where
+/// a curve drawn is one of the two, only the curves drawn are let go there:
+/// a loop that runs onto the edge of a box, or leaves its face, takes no
+/// stretch of that edge with it (#361).
 fn blunt_acute_tips(work: &mut WorkMesh, reach: f64) {
     if work.guide_edges.is_empty() {
         return;
     }
     let positions = &work.mesh.positions;
+    // Drawn: not a hard edge of the shape, when curves were drawn. Where a
+    // curve leaves an edge, the bits of it there are nearer to that edge
+    // than to the curve, and are not told to be of the curve.
+    let shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().collect();
+    let drawn: HashSet<[u32; 2]> = if work.guide_lines.is_empty() {
+        HashSet::new()
+    } else {
+        work.guide_edges.iter().copied().filter(|edge| !shape.contains(edge)).collect()
+    };
+    let is_drawn = |a: u32, b: u32| drawn.contains(&[a, b]) || drawn.contains(&[b, a]);
     let mut along: HashMap<u32, Vec<u32>> = HashMap::new();
     for &[a, b] in &work.feature_edges {
         along.entry(a).or_default().push(b);
         along.entry(b).or_default().push(a);
     }
     let cos = ACUTE.to_radians().cos();
-    let tips: Vec<Vec3> = along
+    // Each tip, and whether two lines of the shape meet there.
+    let tips: Vec<(Vec3, bool)> = along
         .iter()
-        .filter(|(v, ends)| {
-            let here = positions[**v as usize];
+        .filter_map(|(&v, ends)| {
+            let here = positions[v as usize];
             let ways: Vec<Vec3> =
                 ends.iter().map(|&end| (positions[end as usize] - here).normalize_or_zero()).collect();
-            (0..ways.len()).any(|i| (i + 1..ways.len()).any(|j| ways[i].dot(ways[j]) > cos))
+            let acute: Vec<(usize, usize)> = (0..ways.len())
+                .flat_map(|i| (i + 1..ways.len()).map(move |j| (i, j)))
+                .filter(|&(i, j)| ways[i].dot(ways[j]) > cos)
+                .collect();
+            let of_the_shape = acute.iter().any(|&(i, j)| !is_drawn(v, ends[i]) && !is_drawn(v, ends[j]));
+            (!acute.is_empty()).then_some((here, of_the_shape))
         })
-        .map(|(&v, _)| positions[v as usize])
         .collect();
     if tips.is_empty() {
         return;
     }
-    let near = |p: Vec3| tips.iter().any(|tip| tip.distance(p) <= reach);
+    let near = |p: Vec3, drawn: bool| {
+        tips.iter().any(|&(tip, of_the_shape)| (drawn || of_the_shape) && tip.distance(p) <= reach)
+    };
     let gone: HashSet<[u32; 2]> = work
         .guide_edges
         .iter()
         .copied()
-        .filter(|&[a, b]| near(positions[a as usize]) || near(positions[b as usize]))
+        .filter(|&[a, b]| {
+            let drawn = is_drawn(a, b);
+            near(positions[a as usize], drawn) || near(positions[b as usize], drawn)
+        })
         .collect();
     let lists =
         [&mut work.feature_edges, &mut work.guide_edges, &mut work.sharp_guide_edges, &mut work.shape_guide_edges];
