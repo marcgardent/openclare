@@ -480,6 +480,7 @@ impl Remesher for Triangles {
         report.work_slivers = preprocess::slivers(&work.mesh);
         report.feature_edges = work.feature_edges.len();
         report.guide_gaps = work.guide_gaps;
+        report.tip_edges_let_go = work.tip_edges_let_go;
         clock.lap(&mut report, "preprocess");
         recorder::show_work(recorder, &work);
 
@@ -1474,6 +1475,9 @@ fn lets_go_of(outcome: &LayoutOutcome) -> (usize, usize) {
     }
 }
 
+/// Why lines are let go round the tips where two meet at an acute angle.
+const TIPS_LET_GO: &str = "let go round tips where two lines meet at an acute angle";
+
 enum LayoutOutcome {
     /// The mesh, its report, and how many edges of the hard edges of the
     /// shape followed where they can be (see [`RemeshConfig::edge_angle`])
@@ -1487,8 +1491,30 @@ enum LayoutOutcome {
 
 impl QuadLayout {
     /// The chain on one connected piece. `least` is the fewest triangles its
-    /// work mesh is given.
+    /// work mesh is given. Lines let go round acute tips before anything is
+    /// laid out are let go as much as those the map lets go of, and told so.
     fn remesh_piece(
+        &self,
+        input: &TriMesh,
+        guides: &Guides,
+        config: &RemeshConfig,
+        least: usize,
+        recorder: &mut dyn Recorder,
+    ) -> Result<(PolyMesh, Report)> {
+        let (mesh, mut report) = self.remesh_piece_once(input, guides, config, least, recorder)?;
+        if report.tip_edges_let_go > 0 {
+            let note = format!("{} edges of lines let go round acute tips", report.tip_edges_let_go);
+            recorder.record("notes/lines", Shape::Note(&note));
+            report.guides_let_go = report.guides_let_go.max(1);
+            if !report.line_causes.iter().any(|(cause, _)| *cause == TIPS_LET_GO) {
+                report.line_causes.push((TIPS_LET_GO, 1));
+            }
+        }
+        Ok((mesh, report))
+    }
+
+    /// [`Self::remesh_piece`], before what was let go round the tips is told.
+    fn remesh_piece_once(
         &self,
         input: &TriMesh,
         guides: &Guides,
@@ -1560,12 +1586,12 @@ impl QuadLayout {
                 if !across_lines && config.singularity_reach <= 0.0 {
                     break;
                 }
-                if let Ok(LayoutOutcome::Done(mesh, mut report, 0)) =
+                if let Ok(LayoutOutcome::Done(mesh, report, 0)) =
                     self.layout_piece(input, guides, config, least, across_lines, Corners::Released, recorder)
                     && report.guides_let_go == 0
                 {
-                    report.guides_let_go = 1;
-                    report.line_causes = vec![("curves let go round acute corners with hard edges", 1)];
+                    // What was let go round the tips is told with the rest
+                    // (see [`Self::remesh_piece`]).
                     outcome = LayoutOutcome::Done(mesh, report, 0);
                     break;
                 }
@@ -2168,6 +2194,7 @@ fn fields(
     report.work_slivers = preprocess::slivers(&work.mesh);
     report.feature_edges = work.feature_edges.len();
     report.guide_gaps = work.guide_gaps;
+    report.tip_edges_let_go = work.tip_edges_let_go;
     clock.lap(report, "preprocess");
     recorder::show_work(recorder, &work);
 
@@ -2198,6 +2225,7 @@ fn fields(
             report.work_slivers = preprocess::slivers(&work.mesh);
             report.feature_edges = work.feature_edges.len();
             report.guide_gaps = work.guide_gaps;
+            report.tip_edges_let_go = work.tip_edges_let_go;
             recorder::show_work(recorder, &work);
             work.sizing = sizer.size(&work, &request)?;
             clock.lap(report, "refinement");

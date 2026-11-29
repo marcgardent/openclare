@@ -124,8 +124,28 @@ fn two_curves_that_cross_share_a_vertex() {
     let line = joined(&report.guide_edges);
     let crossings: Vec<Vec3> =
         line.iter().filter(|(_, n)| n.len() == 4).map(|(&v, _)| mesh.positions[v as usize]).collect();
+    assert_eq!(report.tip_edges_let_go, 0, "a right angle is no tip");
     assert_eq!(crossings.len(), 1, "{crossings:?}");
     assert!((crossings[0] - Vec3::new(-0.21, 0.13, 0.0)).length() < 1e-6, "{:?}", crossings[0]);
+}
+
+#[test]
+fn lines_let_go_round_an_acute_tip_are_told() {
+    // Two curves that cross at 30 degrees: round the tips there, they are
+    // not followed. That was done without a word; it is let go as much as
+    // what the map lets go of, and said so.
+    let source = primitives::plane(24);
+    let (c, s) = (15f64.to_radians().cos(), 15f64.to_radians().sin());
+    let line = |sign: f64| GuideCurve {
+        points: vec![Vec3::new(-0.8 * c, -0.8 * sign * s, 0.0), Vec3::new(0.8 * c, 0.8 * sign * s, 0.0)],
+        closed: false,
+        sharp: false,
+    };
+    let (mesh, report) = remesh(&source, 400, &[line(1.0), line(-1.0)]);
+    assert!(measure(&source, &mesh, Some(400)).is_valid());
+    assert!(report.tip_edges_let_go > 0);
+    assert!(report.guides_let_go >= 1);
+    assert!(report.line_causes.iter().any(|(cause, _)| cause.contains("acute")), "{:?}", report.line_causes);
 }
 
 #[test]

@@ -37,6 +37,10 @@ pub struct WorkMesh {
     pub guide_lines: Vec<[Vec3; 2]>,
     /// Places where a guide curve could not be laid as one unbroken line.
     pub guide_gaps: usize,
+    /// Edges of lines to follow, drawn or of the shape, that were let go
+    /// round the tips where two lines meet at an acute angle (see
+    /// [`blunt_acute_tips`]): no longer followed, and to be told.
+    pub tip_edges_let_go: usize,
     /// Those of the feature edges that are along a guide curve: lines to
     /// follow if they can be, where a crease or a border must be.
     pub guide_edges: Vec<[u32; 2]>,
@@ -415,6 +419,7 @@ impl Preprocessor for Isotropic {
             work = work_mesh(mesh, kept.feature_edges, request);
             work.guide_lines = kept.guide_lines;
             work.guide_gaps = kept.guide_gaps;
+            work.tip_edges_let_go = kept.tip_edges_let_go;
             work.guide_edges = kept.guide_edges;
             work.sharp_guide_edges = kept.sharp_guide_edges;
             work.guide_edge_curves = kept.guide_edge_curves;
@@ -497,6 +502,7 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
             near(positions[a as usize], drawn) || near(positions[b as usize], drawn)
         })
         .collect();
+    work.tip_edges_let_go += gone.len();
     let lists =
         [&mut work.feature_edges, &mut work.guide_edges, &mut work.sharp_guide_edges, &mut work.shape_guide_edges];
     for edges in lists {
@@ -772,6 +778,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         feature_edges,
         guide_lines: Vec::new(),
         guide_gaps: 0,
+        tip_edges_let_go: 0,
         guide_edges: Vec::new(),
         sharp_guide_edges: Vec::new(),
         guide_edge_curves: Vec::new(),
