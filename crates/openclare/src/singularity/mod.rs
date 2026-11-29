@@ -5,7 +5,10 @@
 //! The stage is a [`SingularityOptimizer`]; chains get one from [`create`].
 
 mod angle_field;
+mod locks;
 mod pairs;
+
+pub use locks::{Locks, lock_acute_corners};
 
 use std::fmt;
 use std::str::FromStr;

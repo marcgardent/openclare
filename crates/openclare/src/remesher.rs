@@ -589,7 +589,7 @@ impl Remesher for IntegerGrid {
         let size = WorkSize { per_quad: self.triangles_per_quad, least: self.min_triangles, most: self.max_triangles };
         // Its extraction counts on quads of one size: no sizing.
         let Fields { work, field, edge_length, .. } =
-            fields(input, config, &size, None, true, &mut report, &mut clock, recorder)?;
+            fields(input, config, &size, None, true, Corners::Free, &mut report, &mut clock, recorder)?;
 
         recorder.begin("parametrization")?;
         let map_request = parametrization::Request { edge_length, stiffening_rounds: self.stiffening_rounds };
@@ -1449,6 +1449,31 @@ fn shares_of(pieces: &[(TriMesh, Vec<u32>)], guides: &Guides, config: &RemeshCon
     shares.into_iter().zip(kept).map(|(share, kept)| kept.then_some(share)).collect()
 }
 
+/// What is done where a curve drawn meets a hard edge at an acute angle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Corners {
+    /// The corner is given a quarter turn.
+    Held,
+    /// The field matches the two lines as it will.
+    Free,
+    /// The curve is let go round it.
+    Released,
+}
+
+/// Whether acute corners were held in the field `outcome` was made from.
+fn outcome_held_corners(outcome: &LayoutOutcome) -> bool {
+    matches!(outcome, LayoutOutcome::Done(_, report, _) if report.corners_held > 0)
+}
+
+/// How much of the lines `outcome` lets go of: hard edges of the shape
+/// first, then lines drawn.
+fn lets_go_of(outcome: &LayoutOutcome) -> (usize, usize) {
+    match outcome {
+        LayoutOutcome::Done(_, report, shape) => (*shape, report.guides_let_go),
+        LayoutOutcome::FallBack { .. } => (usize::MAX, usize::MAX),
+    }
+}
+
 enum LayoutOutcome {
     /// The mesh, its report, and how many edges of the hard edges of the
     /// shape followed where they can be (see [`RemeshConfig::edge_angle`])
@@ -1471,22 +1496,79 @@ impl QuadLayout {
         least: usize,
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
-        let mut outcome = self.try_layout_piece(input, guides, config, least, true, recorder)?;
+        let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
+        // The acute corners between a curve drawn and a hard edge are given
+        // a quarter turn, to hold both (see
+        // [`singularity::lock_acute_corners`]). Where the map cannot be made
+        // so, or folds, the chain is run again without: the field then
+        // matches the two lines as it will, and the one of the two that
+        // lets go of less is kept.
+        let mut outcome = match self.layout_piece(input, guides, config, least, true, Corners::Held, recorder) {
+            Ok(outcome) => outcome,
+            Err(Error::Numerical(cause)) if drawn => {
+                recorder
+                    .record("notes/lines", Shape::Note(&format!("done again without its acute corners held: {cause}")));
+                self.layout_piece(input, guides, config, least, true, Corners::Free, recorder)?
+            }
+            Err(error) => return Err(error),
+        };
+        let held_corners_let_go = match &outcome {
+            LayoutOutcome::Done(_, report, shape) => report.guides_let_go > 0 || *shape > 0,
+            LayoutOutcome::FallBack { underfed, .. } => !underfed,
+        };
+        if drawn && held_corners_let_go && outcome_held_corners(&outcome) {
+            recorder.record("notes/lines", Shape::Note("done again without its acute corners held: the map let go"));
+            // Without, the map may not be made either: the first is kept.
+            if let Ok(again) = self.layout_piece(input, guides, config, least, true, Corners::Free, recorder)
+                && lets_go_of(&again) == (0, 0)
+            {
+                outcome = again;
+            }
+        }
         // Cancelling singularities across a line drawn changes how the field
         // turns inside it, and the map may then fold with the line: a loop
         // drawn on the flat face of a box, between singularities half a
         // quad on either side of it (#195). Before any line is let go, the
         // chain is run again with no cancellation across the lines.
-        let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
         let let_go = match &outcome {
             LayoutOutcome::Done(_, report, _) => report.guides_let_go > 0,
             LayoutOutcome::FallBack { underfed, .. } => !underfed,
         };
         if drawn && let_go && config.singularity_reach > 0.0 {
             recorder.record("notes/lines", Shape::Note("done again with no singularities cancelled across its lines"));
-            let again = self.try_layout_piece(input, guides, config, least, false, recorder)?;
-            if matches!(&again, LayoutOutcome::Done(_, report, _) if report.guides_let_go == 0) {
+            let again = match self.try_layout_piece(input, guides, config, least, false, recorder) {
+                Err(Error::Numerical(_)) => None,
+                again => Some(again?),
+            };
+            if let Some(again) = again
+                && matches!(&again, LayoutOutcome::Done(_, report, _) if report.guides_let_go == 0)
+            {
                 outcome = again;
+            }
+        }
+        // Last, the curves are let go round those corners, and that is
+        // told: better than letting go of all of them.
+        let acute = match &outcome {
+            LayoutOutcome::Done(_, report, _) => report.acute_corners > 0,
+            LayoutOutcome::FallBack { .. } => true,
+        };
+        if drawn && acute && lets_go_of(&outcome) > (0, 0) {
+            recorder.record("notes/lines", Shape::Note("done again with its curves let go round acute corners"));
+            // With singularities cancelled across the lines, then without;
+            // as above, only a map that lets go of nothing more is taken.
+            for across_lines in [true, false] {
+                if !across_lines && config.singularity_reach <= 0.0 {
+                    break;
+                }
+                if let Ok(LayoutOutcome::Done(mesh, mut report, 0)) =
+                    self.layout_piece(input, guides, config, least, across_lines, Corners::Released, recorder)
+                    && report.guides_let_go == 0
+                {
+                    report.guides_let_go = 1;
+                    report.line_causes = vec![("curves let go round acute corners with hard edges", 1)];
+                    outcome = LayoutOutcome::Done(mesh, report, 0);
+                    break;
+                }
             }
         }
         match outcome {
@@ -1583,11 +1665,27 @@ impl QuadLayout {
         across_lines: bool,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
+        self.layout_piece(input, guides, config, least, across_lines, Corners::Held, recorder)
+    }
+
+    /// [`Self::try_layout_piece`], with the acute corners of the curves
+    /// drawn held or not.
+    #[allow(clippy::too_many_arguments)]
+    fn layout_piece(
+        &self,
+        input: &TriMesh,
+        guides: &Guides,
+        config: &RemeshConfig,
+        least: usize,
+        across_lines: bool,
+        corners: Corners,
+        recorder: &mut dyn Recorder,
+    ) -> Result<LayoutOutcome> {
         let mut clock = Stopwatch::start();
         let mut report = Report::default();
         let size = WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles };
         let Fields { work, field, edge_length, quads } =
-            fields(input, config, &size, Some(guides), across_lines, &mut report, &mut clock, recorder)?;
+            fields(input, config, &size, Some(guides), across_lines, corners, &mut report, &mut clock, recorder)?;
 
         recorder.begin("layout")?;
         let layout = tmesh::create(tmesh::Kind::Motorcycle).build(&work, &field, &tmesh::Request { edge_length })?;
@@ -2040,6 +2138,7 @@ fn fields(
     size: &WorkSize,
     guides: Option<&Guides>,
     across_lines: bool,
+    corners: Corners,
     report: &mut Report,
     clock: &mut Stopwatch,
     recorder: &mut dyn Recorder,
@@ -2061,6 +2160,7 @@ fn fields(
         curves: guides.map_or(&[], |guides| guides.curves),
         lines: guides.map_or(&[], |guides| guides.lines),
         refinement: None,
+        release_tips: corners == Corners::Released,
         ..sharp_request(config, edge_length)
     };
     let mut work = preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &work_request)?;
@@ -2125,6 +2225,21 @@ fn fields(
             across_lines,
         };
         field = singularity::create(singularity::Kind::PairCancellation).optimize(&work, &field, &request)?.0;
+    }
+    if corners == Corners::Held {
+        let (locked, locks) = singularity::lock_acute_corners(&work, &field, config.alignment)?;
+        if locks.found > 0 {
+            recorder.record(
+                "notes/lines",
+                Shape::Note(&format!(
+                    "acute corners of curves drawn: {} with no quarter turn, {} given one",
+                    locks.found, locks.locked
+                )),
+            );
+        }
+        report.corners_held += locks.locked;
+        report.acute_corners += locks.found;
+        field = locked;
     }
     let (positive, negative, _) = field.singularities();
     report.singularities = (positive, negative);

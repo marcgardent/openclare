@@ -581,3 +581,21 @@ fn a_ring_drawn_along_the_edges_of_the_input_is_kept() {
         }
     }
 }
+
+#[test]
+fn a_loop_that_touches_an_edge_of_a_cube_keeps_its_corner_there() {
+    // A circle on the top face that touches an edge: there it meets the edge
+    // at a sharp angle. The field matched the two lines arm to nearest arm,
+    // the corner between them got no quarter turn, the map folded, and the
+    // loop was let go round the tip, half of it with only six edges along
+    // it. The corner is now given a quarter turn: a quad with a sharp
+    // corner holds both lines (#361).
+    let source = cube_of_the_file();
+    let (mesh, report) = remesh(&source, 550, &[loop_on_top(0.3, 0.3, [0.7, 0.0], 0.0, 0.0)]);
+    assert!(measure(&source, &mesh, Some(550)).is_valid());
+    assert!(report.corners_held > 0);
+    assert_eq!(report.guides_let_go, 0, "{:?}", report.line_causes);
+    assert!(report.guide_edges.len() >= 10, "{} edges along the loop", report.guide_edges.len());
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}
