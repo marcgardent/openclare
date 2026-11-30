@@ -2510,6 +2510,9 @@ fn breaks_a_hard_edge(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> boo
     let off = (1e-4 * edge_length).powi(2);
     let on = |v: u32| on_lines.closest_point(mesh.positions[v as usize]).is_some_and(|hit| hit.distance_squared <= off);
     let mut along = Features::edges_on(&on_lines, mesh);
+    // Those are between two faces: the borders of the mesh are to follow
+    // those of the shape as much.
+    along.extend(mesh.edge_uses().into_iter().filter(|&(_, faces)| faces == 1).map(|((a, b), _)| [a, b]));
     along.retain(|&[a, b]| on(a) && on(b));
     // Twice: two edges out of a vertex along the same stretch.
     let mut ways: HashMap<u32, Vec<Vec3>> = HashMap::new();
