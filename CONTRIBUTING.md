@@ -38,6 +38,14 @@ The add-on, in a Blender without interface (it needs `blender` on the `PATH`):
 make addon-test
 ```
 
+The engine in WebAssembly, built, then run in Node (18.3 or later) against the native engine (it needs the
+Rust target `wasm32-unknown-unknown`):
+
+```bash
+cargo build --release && cargo build --profile wasm -p openclare-wasm --target wasm32-unknown-unknown
+node --test crates/openclare-wasm/node/test.mjs
+```
+
 The tests check invariants rather than frozen values: the Poincaré-Hopf theorem on the
 singularities of the field, the Euler characteristic kept, a closed manifold mesh, vertices on the
 surface, corners and hard edges found exactly, determinism. Where a test bounds a quality measure,
@@ -93,12 +101,14 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | `curvature` | curvatures and principal directions |
 | `metrics` | quality measures of a quad mesh against its source |
 | `fitting` | fitting stage: the vertices leave the surface for the mesh to keep the volume |
+| `clock` | the clock of the stages, which stands still in WebAssembly |
 | `creases` | crease weight per edge, for subdivision to keep the hard edges and folds of the source |
 | `uv` | two layers of texture coordinates unfolded from the quad mesh: the grid and the atlas |
 | `bake` | the relief of a detailed surface read onto the texture of a plainer one |
 | `thickness` | thickness of the shape under each vertex, measured by rays through its inside |
 | `recorder` | the `Recorder` interface through which the stages show their work, and `Silent`, which listens to nothing |
 | crate `openclare-capi` | C interface of the engine: a shared library, for Blender and other hosts |
+| crate `openclare-wasm` | the remesh in WebAssembly, for the page of the website that will run it ([docs/WEB_REMESH.md](docs/WEB_REMESH.md)) |
 | crate `openclare-cli` | the command line |
 | `blender/openclare` | the Blender add-on, in Python, over the C interface |
 

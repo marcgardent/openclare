@@ -284,7 +284,7 @@ pub(super) fn rounds(
                 time_limit: slow.time_limit,
                 work_limit: slow.work_limit,
             };
-            let clock = std::time::Instant::now();
+            let clock = crate::clock::Instant::now();
             // A round that starts where the round before ended, with no
             // new ring, asks the same problem again: its answer is known.
             let chosen = match asked.iter().find(|(known, _)| *known == problem) {

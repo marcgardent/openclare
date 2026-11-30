@@ -48,9 +48,9 @@
 //! neighbours moved, against the crumpling #6 saw, left the ogre's missing
 //! detail at the fourth level as it was, and was dropped.
 
+use crate::clock::Instant;
 use std::fmt::Write as _;
 use std::str::FromStr;
-use std::time::Instant;
 
 use rayon::prelude::*;
 

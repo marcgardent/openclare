@@ -2,7 +2,9 @@
 
 *[Version française](WEB_REMESH.fr.md)*
 
-**State:** proposed on 30 November 2026, to be validated. No code of it is written.
+**State:** validated on 30 November 2026, D1 to D11 as recommended; milestone 1 written
+(`crates/openclare-wasm`), its figures to come from lab (batch `wasm-native`). Section 1 is the
+study that came before it.
 
 A page of the website where anyone tries the remesh without installing anything: drop a model,
 say how many quads, get the quad mesh. The remesh only.
@@ -71,6 +73,11 @@ that the closest-point searches run on the whole input, on one thread; what the 
 that the quads asked for, through the quantization, weigh more than the triangles. This is the
 main risk of the project, and milestone 1 measures it before the page is written.
 
+**Found since, in milestone 1.** A search of the quantization can go on with no end in sight in the
+native engine too: the body of `bench/reference/handmade/human_male.obj` at 3,000 quads, stopped
+after 8 minutes on a loaded machine (a bound, not a time), in `Network::negative_walk`. So the
+risk is the engine's rather than wasm's, and *Stop* is not enough for a page: see #27.
+
 Nothing existed before: no wasm code, issue or pull request. Reused: the site's design, its
 three.js and its viewer, already served without a CDN.
 
@@ -132,6 +139,7 @@ English and French, as every page. Usable by keyboard, light and dark.
 
 - `crates/openclare-wasm`: a thin crate, its own small binary interface (give bytes, run, read
   the result, a call at each stage), no dependency but the core.
+- `[profile.wasm]` of the workspace: the release without its line numbers.
 - In the core, one thing only: a clock which reads zero on `wasm32-unknown-unknown`.
 - STL reading is in that crate, not in the core.
 - The page: plain JavaScript modules, no framework, no bundler, no CDN, the three.js of the site.
@@ -154,6 +162,7 @@ Each is one pull request, reviewed before the next.
    through, counts as native), and a batch of lab: wasm against native, 10,000 to 1,400,000
    triangles, 1,000 to 20,000 quads. *Delivered:* a wasm file and the figures; R6 and D4 are
    settled on them, or the project is stopped.
+   In Node the figures of the lab also say the memory at its peak and the seconds of each stage.
 2. **Remesh without 3D.** OBJ in, settings, Worker, stages, *Stop*, errors, OBJ out, EN and FR,
    R1's test. *Delivered:* the whole visit on a local build.
 3. **3D, STL, sample.** The model and the quads seen. *Delivered:* the page as visitors will have

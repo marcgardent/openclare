@@ -1,0 +1,46 @@
+# The remesh in WebAssembly (crates/openclare-wasm, docs/WEB_REMESH.md): built,
+# and run in Node against the native engine, when the engine or the crate
+# changes. Nothing is published from here.
+name: wasm
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "crates/openclare/**"
+      - "crates/openclare-wasm/**"
+      - "crates/openclare-cli/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/wasm.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup default stable && rustup target add wasm32-unknown-unknown && rustc --version
+      - name: The module
+        run: cargo build --profile wasm --locked -p openclare-wasm --target wasm32-unknown-unknown
+      # Without HiGHS: the slow quality is not compared.
+      - name: The native engine
+        run: cargo build --release --locked -p openclare-cli --no-default-features
+      - name: The crate's tests
+        run: cargo test --release --locked -p openclare-wasm
+      - name: The module in Node, against the native engine
+        run: node --test crates/openclare-wasm/node/test.mjs
+      - name: Its size
+        run: |
+          module=target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+          echo "$(stat -c %s $module) bytes, $(gzip -9c $module | wc -c) in gzip" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openclare-wasm
+          path: target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm

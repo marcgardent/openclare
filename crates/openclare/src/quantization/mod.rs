@@ -395,7 +395,7 @@ fn repair(
     merging: bool,
     report: &mut Report,
 ) {
-    let clock = std::time::Instant::now();
+    let clock = crate::clock::Instant::now();
     let weight: Vec<f64> = target.iter().map(|length| 1.0 / (length + 1.0)).collect();
     let left_by = |x: &[i64]| -> Vec<f64> {
         let lengths: Vec<f64> = x.iter().map(|&length| length as f64).collect();
@@ -468,7 +468,7 @@ fn repair(
     // Then each turn held that is still shifted, one at a time: a lean on
     // its arcs alone, a walk taken if it shifts that turn less and the
     // others not more.
-    let clock = std::time::Instant::now();
+    let clock = crate::clock::Instant::now();
     let mut effort = flow::Effort::default();
     for turn in held {
         let shift_of = |x: &[i64]| -> f64 { turn.shift.iter().map(|&(arc, c)| c * x[arc] as f64).sum() };
@@ -590,7 +590,7 @@ impl WalkCancelling {
         let debug = std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some();
         let corridor_debug = std::env::var_os("OPENCLARE_DEBUG_CORRIDORS").is_some();
         let experiment = &request.experiment;
-        let clock = std::time::Instant::now();
+        let clock = crate::clock::Instant::now();
         let asked = held;
         let mut held: Vec<&tubes::Turn> = held.iter().collect();
         let mut aimed = real.to_vec();
@@ -628,7 +628,7 @@ impl WalkCancelling {
                 clock.elapsed().as_secs_f64()
             );
         }
-        let clock = std::time::Instant::now();
+        let clock = crate::clock::Instant::now();
         let (mut x, mut scale, _, mut lower) = self.search(tmesh, network, pull, &aimed, request, report, from);
         if debug {
             eprintln!("  searched in {:.1} s", clock.elapsed().as_secs_f64());
@@ -993,7 +993,7 @@ impl Quantizer for WalkCancelling {
         // length, so each way's quad mesh is built and its spirals counted,
         // and the one with the fewest kept, the plain search among them.
         let close = request.close_turns;
-        let clock = std::time::Instant::now();
+        let clock = crate::clock::Instant::now();
         let plain = self.search(tmesh, &network, &pull, &real, request, &mut report, None);
         if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
             eprintln!(
@@ -1053,7 +1053,7 @@ impl Quantizer for WalkCancelling {
                 if !experiment.tries(index) {
                     continue;
                 }
-                let clock = std::time::Instant::now();
+                let clock = crate::clock::Instant::now();
                 // Shifts are read at the lengths of the parametrization, which
                 // keep the balances: a shift is defined modulo them, and at the
                 // jittered lengths its value would depend on how it is written
@@ -1179,7 +1179,7 @@ impl Quantizer for WalkCancelling {
             let fewest = kept.first().map_or(plain_spirals, |first| first.spirals.unwrap_or(plain_spirals));
             if let Some(slow) = request.slow.as_ref().filter(|slow| sound && fewest > 0.0 && !slow.selector.0.is_mute())
             {
-                let (clock, cpu) = (std::time::Instant::now(), process_cpu_seconds());
+                let (clock, cpu) = (crate::clock::Instant::now(), process_cpu_seconds());
                 let start = kept.first().map_or(&plain, |first| &first.lengths).clone();
                 let found = rings::rounds(
                     tmesh,
@@ -1250,7 +1250,7 @@ impl Quantizer for WalkCancelling {
             // more lengths is most of what lowers the spirals (DT-089).
             let draws = experiment.extra_draws.unwrap_or(OTHER_DRAWS);
             if draws > 0 && sound && fewest > 0.0 {
-                let clock = std::time::Instant::now();
+                let clock = crate::clock::Instant::now();
                 let mut added = 0;
                 // Drawn side by side, looked at in the order of their seeds.
                 let drawn: Vec<_> = (1..=draws as u64)

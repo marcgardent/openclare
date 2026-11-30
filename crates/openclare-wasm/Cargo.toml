@@ -1,0 +1,16 @@
+[package]
+name = "openclare-wasm"
+description = "The openclare remesh in WebAssembly, for the page of the website that runs it in the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+# The module a host loads (openclare_wasm.wasm); the Rust library is there for
+# the tests.
+name = "openclare_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openclare = { path = "../openclare" }

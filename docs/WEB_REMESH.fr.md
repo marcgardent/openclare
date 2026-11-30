@@ -2,7 +2,9 @@
 
 *[English version](WEB_REMESH.md)*
 
-**État :** proposé le 30 novembre 2026, à valider. Aucun code n'en est écrit.
+**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalon 1 écrit
+(`crates/openclare-wasm`), ses chiffres à venir de lab (batch `wasm-native`). La section 1 est
+l'étude qui l'a précédé.
 
 Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien
 de quads, récupérer le maillage. Le remesh seulement.
@@ -73,6 +75,12 @@ code : les recherches du point le plus proche se font sur l'entrée entière, su
 que montre l'essai : les quads demandés, par la quantification, pèsent plus que les triangles.
 C'est le risque principal du projet, et le jalon 1 le mesure avant que la page soit écrite.
 
+**Trouvé depuis, au jalon 1.** Une recherche de la quantification peut durer sans fin visible dans
+le moteur natif aussi : le corps de `bench/reference/handmade/human_male.obj` à 3 000 quads, arrêté
+après 8 minutes sur une machine chargée (une borne, pas un temps), dans `Network::negative_walk`.
+Le risque est donc celui du moteur plutôt que de wasm, et *Arrêter* ne suffit pas à une page :
+voir #27.
+
 Rien n'existait : ni code wasm, ni issue, ni PR. Repris : le design du site, son three.js et son
 visualiseur, déjà servis sans CDN.
 
@@ -136,6 +144,7 @@ Anglais et français, comme toutes les pages. Utilisable au clavier, clair et so
 
 - `crates/openclare-wasm` : une crate mince, sa petite interface binaire (donner des octets,
   lancer, lire le résultat, un appel à chaque étape), sans autre dépendance que le cœur.
+- `[profile.wasm]` de l'espace de travail : la release sans ses numéros de ligne.
 - Dans le cœur, une seule chose : une horloge qui lit zéro sur `wasm32-unknown-unknown`.
 - La lecture du STL est dans cette crate, pas dans le cœur.
 - La page : modules JavaScript simples, sans cadriciel, sans empaqueteur, sans CDN, le three.js du
@@ -159,6 +168,7 @@ Chacun est une PR, revue avant la suivante.
    corpus passent, comptes égaux au natif), et un batch lab : wasm contre natif, de 10 000 à
    1 400 000 triangles, de 1 000 à 20 000 quads. *Livré :* un fichier wasm et les chiffres ; R6 et
    D4 se règlent dessus, ou le projet s'arrête.
+   Dans Node, les chiffres de lab disent aussi la mémoire au plus haut et les secondes de chaque étape.
 2. **Remailler sans 3D.** OBJ en entrée, réglages, Worker, étapes, *Arrêter*, erreurs, OBJ en
    sortie, EN et FR, test de R1. *Livré :* toute la visite sur une construction locale.
 3. **3D, STL, exemple.** Le modèle et les quads à l'écran. *Livré :* la page telle que les
