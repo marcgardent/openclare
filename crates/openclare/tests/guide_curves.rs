@@ -619,3 +619,71 @@ fn a_loop_that_touches_an_edge_of_a_cube_keeps_its_corner_there() {
     let lengths = along_the_edges_of_the_cube(&mesh);
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
+
+/// The cube two across, each face a grid of `n` by `n` squares cut in two.
+fn cube_in_a_grid(n: usize) -> TriMesh {
+    let mut index: HashMap<[i64; 3], u32> = HashMap::new();
+    let (mut positions, mut triangles) = (Vec::new(), Vec::new());
+    for axis in 0..3 {
+        for side in [-1.0, 1.0] {
+            let mut corner = |i: usize, j: usize| {
+                let mut p = [0.0; 3];
+                p[axis] = side;
+                p[(axis + 1) % 3] = -1.0 + 2.0 * i as f64 / n as f64;
+                p[(axis + 2) % 3] = -1.0 + 2.0 * j as f64 / n as f64;
+                *index.entry(p.map(|x| (x * 1e6).round() as i64)).or_insert_with(|| {
+                    positions.push(Vec3::new(p[0], p[1], p[2]));
+                    positions.len() as u32 - 1
+                })
+            };
+            for i in 0..n {
+                for j in 0..n {
+                    let [a, b, c, d] = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)];
+                    let two = if side > 0.0 { [[a, b, c], [a, c, d]] } else { [[a, c, b], [a, d, c]] };
+                    triangles.extend(two);
+                }
+            }
+        }
+    }
+    TriMesh { positions, triangles }
+}
+
+#[test]
+fn a_loop_past_the_corner_of_a_cube_always_gives_a_mesh() {
+    // With its lines held right up to the tips, no field or map can be made
+    // at all, and the error was handed on: no mesh. The curve is now let go
+    // round the tips, as two hard edges are there, and that is told.
+    let source = cube_in_a_grid(48);
+    // To five decimals, as the file it was found on: whether the conditions
+    // can be met hangs on little.
+    let round = |x: f64| (x * 1e5).round() / 1e5;
+    let points = (0..100)
+        .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
+        .map(|t| Vec3::new(round(0.9 + 0.3 * t.cos()), round(0.9 + 0.3 * t.sin()), 1.0))
+        .collect();
+    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+    assert!(measure(&source, &mesh, Some(550)).is_valid());
+    assert!(report.tip_edges_let_go > 0 && report.guides_let_go > 0);
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}
+
+#[test]
+fn a_corner_held_never_breaks_the_edge_it_is_on() {
+    // The map held the corner with nothing folded and no line off the grid,
+    // and the mesh ran along the edge of the cube twice: such a mesh is not
+    // taken.
+    let source = cube_in_a_grid(48);
+    // Past the edge, and touching it: there a vertex of the loop, a
+    // thousandth off the edge, stood for one of the edge.
+    for x in [0.75, 0.7] {
+        let round = |x: f64| (x * 1e5).round() / 1e5;
+        let points = (0..100)
+            .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
+            .map(|t| Vec3::new(round(x + 0.3 * t.cos()), round(0.3 * t.sin()), 1.0))
+            .collect();
+        let (mesh, _) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+        let lengths = along_the_edges_of_the_cube(&mesh);
+        assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "at {x}: {lengths:?}");
+    }
+}

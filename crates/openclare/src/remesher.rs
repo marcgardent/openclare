@@ -1534,7 +1534,19 @@ impl QuadLayout {
             Err(Error::Numerical(cause)) if drawn => {
                 recorder
                     .record("notes/lines", Shape::Note(&format!("done again without its acute corners held: {cause}")));
-                self.layout_piece(input, guides, config, least, true, Corners::Free, recorder)?
+                // Where that cannot be made either, it is the lines at the
+                // tips that cannot all be followed, whatever the field does
+                // between them: they are let go there.
+                match self.layout_piece(input, guides, config, least, true, Corners::Free, recorder) {
+                    Err(Error::Numerical(cause)) => {
+                        recorder.record(
+                            "notes/lines",
+                            Shape::Note(&format!("done again with its curves let go round acute corners: {cause}")),
+                        );
+                        self.layout_piece(input, guides, config, least, true, Corners::Released, recorder)?
+                    }
+                    again => again?,
+                }
             }
             Err(error) => return Err(error),
         };
@@ -1840,6 +1852,11 @@ impl QuadLayout {
                 }
             }
             clock.lap(&mut report, "folds");
+        }
+        if report.corners_held > 0 && breaks_a_hard_edge(&mesh, &work, edge_length) {
+            let cause = "a hard edge is broken round an acute corner held";
+            recorder.record("notes/lines", Shape::Note(cause));
+            return Ok(LayoutOutcome::FallBack { cause, underfed: false });
         }
         lines.into_report(&mut report);
 
@@ -2461,6 +2478,44 @@ fn settle(
     }
     let creases = Creases::default().mark(mesh, input, &surface, &hard_edges);
     Ok(Lines { hard_edges, creases, guide_edges, sharp_curve_edges, curve_edges })
+}
+
+/// Whether `mesh` loses a stretch of a hard edge of the shape, or runs along
+/// one twice: what a map with acute corners held may do round them with no
+/// triangle folded over and no line off the grid.
+fn breaks_a_hard_edge(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> bool {
+    let key = |[a, b]: [u32; 2]| [a.min(b), a.max(b)];
+    let of_the_shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().map(key).collect();
+    let guides: HashSet<[u32; 2]> = work.guide_edges.iter().copied().map(key).collect();
+    let lines: Vec<[Vec3; 3]> = (work.feature_edges.iter().copied().map(key))
+        .filter(|edge| !guides.contains(edge) || of_the_shape.contains(edge))
+        .map(|[a, b]| [a, b, b].map(|v| work.mesh.positions[v as usize]))
+        .collect();
+    if lines.is_empty() {
+        return false;
+    }
+    // The vertices of a line are brought onto it, and lie on it exactly: one
+    // a little off is of another line, however near.
+    let on_lines = Bvh::from_triangles(lines.clone());
+    let off = (1e-4 * edge_length).powi(2);
+    let on = |v: u32| on_lines.closest_point(mesh.positions[v as usize]).is_some_and(|hit| hit.distance_squared <= off);
+    let mut along = Features::edges_on(&on_lines, mesh);
+    along.retain(|&[a, b]| on(a) && on(b));
+    // Twice: two edges out of a vertex along the same stretch.
+    let mut ways: HashMap<u32, Vec<Vec3>> = HashMap::new();
+    for &[a, b] in &along {
+        let way = (mesh.positions[b as usize] - mesh.positions[a as usize]).normalize_or_zero();
+        ways.entry(a).or_default().push(way);
+        ways.entry(b).or_default().push(-way);
+    }
+    let same = 10f64.to_radians().cos();
+    if ways.values().any(|ways| (1..ways.len()).any(|i| ways[..i].iter().any(|way| way.dot(ways[i]) > same))) {
+        return true;
+    }
+    // Lost: a stretch with no edge of the mesh by it.
+    let kept = Bvh::from_triangles(along.iter().map(|&[a, b]| [a, b, b].map(|v| mesh.positions[v as usize])).collect());
+    let far = (0.25 * edge_length).powi(2);
+    lines.iter().any(|&[a, b, _]| kept.closest_point(0.5 * (a + b)).is_none_or(|hit| hit.distance_squared > far))
 }
 
 /// The edges of a finished mesh that are worth telling apart.
