@@ -678,7 +678,13 @@ fn remesh(args: &[String]) -> Result<(), String> {
         }
         if report.guides_let_go > 0 {
             println!("         could not be kept as lines of edges on {} piece(s)", report.guides_let_go);
+            for (cause, count) in &report.line_causes {
+                println!("           {count} x {cause}");
+            }
         }
+    }
+    if report.tip_edges_let_go > 0 {
+        println!("lines    {} edges of lines let go round acute tips", report.tip_edges_let_go);
     }
     if !poles.is_empty() {
         let answered = report.poles.iter().filter(|pole| pole.imposed.is_some()).count();

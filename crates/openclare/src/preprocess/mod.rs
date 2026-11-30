@@ -37,6 +37,10 @@ pub struct WorkMesh {
     pub guide_lines: Vec<[Vec3; 2]>,
     /// Places where a guide curve could not be laid as one unbroken line.
     pub guide_gaps: usize,
+    /// Edges of lines to follow, drawn or of the shape, that were let go
+    /// round the tips where two lines meet at an acute angle (see
+    /// [`blunt_acute_tips`]): no longer followed, and to be told.
+    pub tip_edges_let_go: usize,
     /// Those of the feature edges that are along a guide curve: lines to
     /// follow if they can be, where a crease or a border must be.
     pub guide_edges: Vec<[u32; 2]>,
@@ -90,6 +94,10 @@ pub struct Request<'a> {
     /// Where the work mesh is to be finer than `triangles` makes it: see
     /// [`Refinement`].
     pub refinement: Option<&'a Refinement>,
+    /// Whether curves drawn are let go round the places where they meet a
+    /// hard edge at an acute angle, as two hard edges are there, instead
+    /// of held (see [`crate::singularity::lock_acute_corners`]).
+    pub release_tips: bool,
 }
 
 impl Default for Request<'_> {
@@ -102,6 +110,7 @@ impl Default for Request<'_> {
             lines: &[],
             edge_angle: None,
             refinement: None,
+            release_tips: false,
         }
     }
 }
@@ -403,7 +412,18 @@ impl Preprocessor for Isotropic {
         work.guide_lines = laid.segments;
         work.guide_gaps = laid.gaps;
         if let Some(reach) = request.curvature_scale {
-            blunt_acute_tips(&mut work, ACUTE_REACH * reach);
+            blunt_acute_tips(&mut work, ACUTE_REACH * reach, request.release_tips);
+        }
+        if let Some(mesh) = split_acute_wedges(&work).filter(|_| !request.release_tips) {
+            let kept = work;
+            work = work_mesh(mesh, kept.feature_edges, request);
+            work.guide_lines = kept.guide_lines;
+            work.guide_gaps = kept.guide_gaps;
+            work.tip_edges_let_go = kept.tip_edges_let_go;
+            work.guide_edges = kept.guide_edges;
+            work.sharp_guide_edges = kept.sharp_guide_edges;
+            work.guide_edge_curves = kept.guide_edge_curves;
+            work.shape_guide_edges = kept.shape_guide_edges;
         }
         Ok(work)
     }
@@ -419,11 +439,16 @@ const ACUTE_REACH: f64 = 1.5;
 /// Lets go of the guide lines of `work` round the places where two of them
 /// meet at an acute angle, within `reach`: the tip of an air intake, where
 /// an edge fades into another. The work mesh keeps its shape there; the
-/// lines are just no longer something the quads are asked to follow. Where
-/// a curve drawn is one of the two, only the curves drawn are let go there:
-/// a loop that runs onto the edge of a box, or leaves its face, takes no
-/// stretch of that edge with it (#361).
-fn blunt_acute_tips(work: &mut WorkMesh, reach: f64) {
+/// lines are just no longer something the quads are asked to follow.
+///
+/// That is for two hard edges, and for two curves drawn, whose curves are
+/// let go there. A curve drawn that meets a hard edge is a line to keep: it
+/// is held there, the corner given a quarter turn (see
+/// [`crate::singularity::lock_acute_corners`]), and is let go round the tip
+/// only with `release`, when that could not be done. Then the curve alone
+/// goes: a loop that runs onto the edge of a box, or leaves its face, takes
+/// no stretch of that edge with it (#361).
+fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
     if work.guide_edges.is_empty() {
         return;
     }
@@ -445,7 +470,7 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64) {
     }
     let cos = ACUTE.to_radians().cos();
     // Each tip, and whether two lines of the shape meet there.
-    let tips: Vec<(Vec3, bool)> = along
+    let tips: Vec<(Vec3, bool, bool)> = along
         .iter()
         .filter_map(|(&v, ends)| {
             let here = positions[v as usize];
@@ -456,14 +481,17 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64) {
                 .filter(|&(i, j)| ways[i].dot(ways[j]) > cos)
                 .collect();
             let of_the_shape = acute.iter().any(|&(i, j)| !is_drawn(v, ends[i]) && !is_drawn(v, ends[j]));
-            (!acute.is_empty()).then_some((here, of_the_shape))
+            let both_drawn = acute.iter().any(|&(i, j)| is_drawn(v, ends[i]) && is_drawn(v, ends[j]));
+            (!acute.is_empty()).then_some((here, of_the_shape, both_drawn))
         })
         .collect();
     if tips.is_empty() {
         return;
     }
     let near = |p: Vec3, drawn: bool| {
-        tips.iter().any(|&(tip, of_the_shape)| (drawn || of_the_shape) && tip.distance(p) <= reach)
+        tips.iter().any(|&(tip, of_the_shape, both_drawn)| {
+            (if drawn { both_drawn || release } else { of_the_shape }) && tip.distance(p) <= reach
+        })
     };
     let gone: HashSet<[u32; 2]> = work
         .guide_edges
@@ -474,12 +502,62 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64) {
             near(positions[a as usize], drawn) || near(positions[b as usize], drawn)
         })
         .collect();
+    work.tip_edges_let_go += gone.len();
     let lists =
         [&mut work.feature_edges, &mut work.guide_edges, &mut work.sharp_guide_edges, &mut work.shape_guide_edges];
     for edges in lists {
         edges.retain(|edge| !gone.contains(edge));
     }
     work.guide_edge_curves.retain(|(edge, _)| !gone.contains(edge));
+}
+
+/// Where a curve drawn meets a hard edge at an acute angle with a single
+/// triangle between the two at the tip, that triangle is cut in three from
+/// its middle: the field can only turn by a quarter turn between the two
+/// lines across an edge out of the tip, to a vertex on no line (see
+/// [`crate::singularity::lock_acute_corners`]). `None` where there is no
+/// such triangle; the new vertices come after the others.
+fn split_acute_wedges(work: &WorkMesh) -> Option<TriMesh> {
+    if work.guide_lines.is_empty() || work.feature_edges.is_empty() {
+        return None;
+    }
+    let key = |a: u32, b: u32| (a.min(b), a.max(b));
+    let line: HashSet<(u32, u32)> = work.feature_edges.iter().map(|&[a, b]| key(a, b)).collect();
+    let shape: HashSet<(u32, u32)> = work.shape_guide_edges.iter().map(|&[a, b]| key(a, b)).collect();
+    let guide: HashSet<(u32, u32)> = work.guide_edges.iter().map(|&[a, b]| key(a, b)).collect();
+    let drawn = |e: (u32, u32)| guide.contains(&e) && !shape.contains(&e);
+    let mesh = &work.mesh;
+    let cos = ACUTE.to_radians().cos();
+    let wedge = |tri: &[u32; 3]| {
+        (0..3).any(|k| {
+            let (v, a, b) = (tri[k], tri[(k + 1) % 3], tri[(k + 2) % 3]);
+            let (va, vb) = (key(v, a), key(v, b));
+            if !(line.contains(&va) && line.contains(&vb)) || drawn(va) == drawn(vb) {
+                return false;
+            }
+            let here = mesh.positions[v as usize];
+            let to_a = (mesh.positions[a as usize] - here).normalize_or_zero();
+            let to_b = (mesh.positions[b as usize] - here).normalize_or_zero();
+            to_a.dot(to_b) > cos
+        })
+    };
+    if !mesh.triangles.iter().any(wedge) {
+        return None;
+    }
+    let mut positions = mesh.positions.clone();
+    let mut triangles = Vec::with_capacity(mesh.triangles.len());
+    for tri in &mesh.triangles {
+        if wedge(tri) {
+            let middle = positions.len() as u32;
+            positions.push(tri.iter().map(|&v| mesh.positions[v as usize]).sum::<Vec3>() / 3.0);
+            for k in 0..3 {
+                triangles.push([tri[k], tri[(k + 1) % 3], middle]);
+            }
+        } else {
+            triangles.push(*tri);
+        }
+    }
+    Some(TriMesh { positions, triangles })
 }
 
 /// Leaves the triangulation as it is. Guide curves are not laid.
@@ -700,6 +778,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         feature_edges,
         guide_lines: Vec::new(),
         guide_gaps: 0,
+        tip_edges_let_go: 0,
         guide_edges: Vec::new(),
         sharp_guide_edges: Vec::new(),
         guide_edge_curves: Vec::new(),

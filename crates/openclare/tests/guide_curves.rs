@@ -124,8 +124,28 @@ fn two_curves_that_cross_share_a_vertex() {
     let line = joined(&report.guide_edges);
     let crossings: Vec<Vec3> =
         line.iter().filter(|(_, n)| n.len() == 4).map(|(&v, _)| mesh.positions[v as usize]).collect();
+    assert_eq!(report.tip_edges_let_go, 0, "a right angle is no tip");
     assert_eq!(crossings.len(), 1, "{crossings:?}");
     assert!((crossings[0] - Vec3::new(-0.21, 0.13, 0.0)).length() < 1e-6, "{:?}", crossings[0]);
+}
+
+#[test]
+fn lines_let_go_round_an_acute_tip_are_told() {
+    // Two curves that cross at 30 degrees: round the tips there, they are
+    // not followed. That was done without a word; it is let go as much as
+    // what the map lets go of, and said so.
+    let source = primitives::plane(24);
+    let (c, s) = (15f64.to_radians().cos(), 15f64.to_radians().sin());
+    let line = |sign: f64| GuideCurve {
+        points: vec![Vec3::new(-0.8 * c, -0.8 * sign * s, 0.0), Vec3::new(0.8 * c, 0.8 * sign * s, 0.0)],
+        closed: false,
+        sharp: false,
+    };
+    let (mesh, report) = remesh(&source, 400, &[line(1.0), line(-1.0)]);
+    assert!(measure(&source, &mesh, Some(400)).is_valid());
+    assert!(report.tip_edges_let_go > 0);
+    assert!(report.guides_let_go >= 1);
+    assert!(report.line_causes.iter().any(|(cause, _)| cause.contains("acute")), "{:?}", report.line_causes);
 }
 
 #[test]
@@ -580,4 +600,22 @@ fn a_ring_drawn_along_the_edges_of_the_input_is_kept() {
             assert!((p.z - z).abs() < 1e-6, "at {z}: vertex {v} at {p:?}");
         }
     }
+}
+
+#[test]
+fn a_loop_that_touches_an_edge_of_a_cube_keeps_its_corner_there() {
+    // A circle on the top face that touches an edge: there it meets the edge
+    // at a sharp angle. The field matched the two lines arm to nearest arm,
+    // the corner between them got no quarter turn, the map folded, and the
+    // loop was let go round the tip, half of it with only six edges along
+    // it. The corner is now given a quarter turn: a quad with a sharp
+    // corner holds both lines (#361).
+    let source = cube_of_the_file();
+    let (mesh, report) = remesh(&source, 550, &[loop_on_top(0.3, 0.3, [0.7, 0.0], 0.0, 0.0)]);
+    assert!(measure(&source, &mesh, Some(550)).is_valid());
+    assert!(report.corners_held > 0);
+    assert_eq!(report.guides_let_go, 0, "{:?}", report.line_causes);
+    assert!(report.guide_edges.len() >= 10, "{} edges along the loop", report.guide_edges.len());
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }

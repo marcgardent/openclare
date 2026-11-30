@@ -155,6 +155,16 @@ pub struct Report {
     /// Pieces on which the guide curves could not be kept as lines of edges:
     /// there the edges only run along them, or not at all.
     pub guides_let_go: usize,
+    /// Edges of lines to follow, curves drawn or hard edges of the shape,
+    /// let go round the tips where two of them meet at an acute angle. Each
+    /// piece with some is counted in [`Self::guides_let_go`].
+    pub tip_edges_let_go: usize,
+    /// Acute corners between a curve drawn and a hard edge given a quarter
+    /// turn, so that the quads hold both.
+    pub corners_held: usize,
+    /// Acute corners between a curve drawn and a hard edge that the field
+    /// gave no quarter turn: those held, and those it could not be done for.
+    pub acute_corners: usize,
     /// Edges of the output that should stay sharp when it is subdivided,
     /// with how sharp, from 0 to 1 (see [`crate::creases`]). The hard edges
     /// are among them, at 1.
@@ -204,6 +214,9 @@ impl Report {
         self.poles_imposed += piece.poles_imposed;
         self.guide_gaps += piece.guide_gaps;
         self.guides_let_go += piece.guides_let_go;
+        self.tip_edges_let_go += piece.tip_edges_let_go;
+        self.corners_held += piece.corners_held;
+        self.acute_corners += piece.acute_corners;
         // Sizes asked for: the same for every piece unless one had to make
         // its quads larger; the share below the smallest is of all the
         // quads called for.
