@@ -763,3 +763,21 @@ fn a_curve_let_go_takes_no_hard_edge_with_it() {
     let lengths = along_the_edges_of_the_cube(&mesh);
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
+
+#[test]
+fn a_border_is_not_taken_for_a_hard_edge_broken() {
+    // A box with no bottom and a loop that touches an edge of its top: every
+    // mesh of it was said to break the border, so the loop was let go.
+    let mut source = cube_cut_in_four_twice();
+    let positions = source.positions.clone();
+    source.triangles.retain(|t| t.iter().any(|&v| positions[v as usize].z > -1.0));
+    let points = (0..100)
+        .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
+        .map(|t| Vec3::new(0.7 + 0.3 * t.cos(), 0.3 * t.sin(), 1.0))
+        .collect();
+    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+    assert!(report.guide_edges.len() >= 6, "{} edges along the loop", report.guide_edges.len());
+    assert_eq!(report.line_causes, vec![]);
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}
