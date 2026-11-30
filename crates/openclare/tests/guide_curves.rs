@@ -687,3 +687,79 @@ fn a_corner_held_never_breaks_the_edge_it_is_on() {
         assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "at {x}: {lengths:?}");
     }
 }
+
+/// The cube of side 2 in two triangles a face, each cut in four from the
+/// middles of its sides, twice.
+fn cube_cut_in_four_twice() -> TriMesh {
+    let mut positions: Vec<Vec3> = [
+        [-1.0, -1.0, -1.0],
+        [1.0, -1.0, -1.0],
+        [1.0, 1.0, -1.0],
+        [-1.0, 1.0, -1.0],
+        [-1.0, -1.0, 1.0],
+        [1.0, -1.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [-1.0, 1.0, 1.0],
+    ]
+    .map(|[x, y, z]| Vec3::new(x, y, z))
+    .to_vec();
+    let mut triangles: Vec<[u32; 3]> = vec![
+        [0, 3, 2],
+        [0, 2, 1],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [1, 2, 6],
+        [1, 6, 5],
+        [2, 3, 7],
+        [2, 7, 6],
+        [3, 0, 4],
+        [3, 4, 7],
+    ];
+    for _ in 0..2 {
+        let mut middles = std::collections::HashMap::new();
+        let mut cut = Vec::new();
+        for &[a, b, c] in &triangles {
+            let mut middle = |a: u32, b: u32| {
+                *middles.entry((a.min(b), a.max(b))).or_insert_with(|| {
+                    positions.push((positions[a as usize] + positions[b as usize]) / 2.0);
+                    positions.len() as u32 - 1
+                })
+            };
+            let (x, y, z) = (middle(a, b), middle(b, c), middle(c, a));
+            cut.extend([[a, x, z], [x, b, y], [z, y, c], [x, y, z]]);
+        }
+        triangles = cut;
+    }
+    TriMesh { positions, triangles }
+}
+
+#[test]
+fn a_curve_let_go_takes_no_hard_edge_with_it() {
+    // With its corners held there was no map, and with them free the map
+    // folded, let go of part of the loops, and the mesh broke an edge of the
+    // cube with no hard edge off the grid.
+    let source = cube_cut_in_four_twice();
+    let round = |x: f64| (x * 1e5).round() / 1e5;
+    let uneven = |r: f64, flat: f64, (cx, cy): (f64, f64), turn: f64, wobble: f64| GuideCurve {
+        points: (0..100)
+            .map(|k| {
+                let t = std::f64::consts::TAU * f64::from(k) / 100.0;
+                let w = 1.0 + wobble * (3.0 * t + 1.0).sin() * (2.0 * t).cos();
+                let (x, y) = (r * w * t.cos(), r * flat * w * t.sin());
+                let (sin, cos) = turn.sin_cos();
+                Vec3::new(round(cx + x * cos - y * sin), round(cy + x * sin + y * cos), 1.0)
+            })
+            .collect(),
+        closed: true,
+        sharp: false,
+    };
+    let curves = [
+        uneven(0.494361675568, 0.411008731403, (-0.660313532869, 0.470071145488), 1.359577841246, 0.152456016491),
+        uneven(0.101053026676, 0.639501676136, (0.310156045277, -0.379732890221), 2.969655472806, 0.180285491523),
+    ];
+    let (mesh, _) = remesh(&source, 550, &curves);
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}

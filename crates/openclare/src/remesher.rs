@@ -1569,7 +1569,7 @@ impl QuadLayout {
         // quad on either side of it (#195). Before any line is let go, the
         // chain is run again with no cancellation across the lines.
         let let_go = match &outcome {
-            LayoutOutcome::Done(_, report, _) => report.guides_let_go > 0,
+            LayoutOutcome::Done(_, report, shape) => report.guides_let_go > 0 || *shape > 0,
             LayoutOutcome::FallBack { underfed, .. } => !underfed,
         };
         if drawn && let_go && config.singularity_reach > 0.0 {
@@ -1579,7 +1579,7 @@ impl QuadLayout {
                 again => Some(again?),
             };
             if let Some(again) = again
-                && matches!(&again, LayoutOutcome::Done(_, report, _) if report.guides_let_go == 0)
+                && lets_go_of(&again) == (0, 0)
             {
                 outcome = again;
             }
@@ -1587,7 +1587,7 @@ impl QuadLayout {
         // Last, the curves are let go round those corners, and that is
         // told: better than letting go of all of them.
         let acute = match &outcome {
-            LayoutOutcome::Done(_, report, _) => report.acute_corners > 0,
+            LayoutOutcome::Done(_, report, shape) => report.acute_corners > 0 || *shape > 0,
             LayoutOutcome::FallBack { .. } => true,
         };
         if drawn && acute && lets_go_of(&outcome) > (0, 0) {
@@ -1853,10 +1853,20 @@ impl QuadLayout {
             }
             clock.lap(&mut report, "folds");
         }
-        if report.corners_held > 0 && breaks_a_hard_edge(&mesh, &work, edge_length) {
-            let cause = "a hard edge is broken round an acute corner held";
-            recorder.record("notes/lines", Shape::Note(cause));
-            return Ok(LayoutOutcome::FallBack { cause, underfed: false });
+        // A hard edge may be broken without the map knowing of it. Where an
+        // acute corner was held, that is what broke it; elsewhere it is let
+        // go of like those the map knows of.
+        let mut shape_let_go = shape_let_go;
+        if breaks_a_hard_edge(&mesh, &work, edge_length) {
+            if report.corners_held > 0 {
+                let cause = "a hard edge is broken round an acute corner held";
+                recorder.record("notes/lines", Shape::Note(cause));
+                return Ok(LayoutOutcome::FallBack { cause, underfed: false });
+            }
+            if shape_let_go == 0 {
+                recorder.record("notes/lines", Shape::Note("a hard edge is broken"));
+            }
+            shape_let_go = shape_let_go.max(1);
         }
         lines.into_report(&mut report);
 
@@ -2481,8 +2491,8 @@ fn settle(
 }
 
 /// Whether `mesh` loses a stretch of a hard edge of the shape, or runs along
-/// one twice: what a map with acute corners held may do round them with no
-/// triangle folded over and no line off the grid.
+/// one twice: what a map may do with no triangle folded over and no hard
+/// edge off the grid.
 fn breaks_a_hard_edge(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> bool {
     let key = |[a, b]: [u32; 2]| [a.min(b), a.max(b)];
     let of_the_shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().map(key).collect();
