@@ -1,0 +1,23 @@
+/* The page that remeshes (try.js), over style.css. */
+
+.try { max-width: 52rem; }
+.try [hidden] { display: none; }
+.try-drop { padding: 32px 24px; border: 1.5px dashed var(--slate); background: var(--surface); text-align: center; }
+.try.dragging .try-drop { border-color: var(--teal); background: var(--tint); }
+.prose .try-drop p { max-width: none; margin: 0 0 16px; font-family: var(--mono); overflow-wrap: anywhere; }
+.try:not([data-state="empty"]) .try-invite { display: none; }
+.try-file:empty { display: none; }
+.try-form { display: grid; gap: 24px; margin: 24px 0; }
+.try-label { display: block; margin-bottom: 8px; color: var(--slate); font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; }
+.try-form input[type="number"] { width: 10rem; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--surface); color: var(--ink); font-family: var(--mono); font-size: 16px; }
+.try-form .note { margin: 6px 0 0; }
+.try .switch { display: block; }
+.try button { border-radius: 0; cursor: pointer; }
+.try button:disabled { opacity: 0.5; cursor: default; }
+.try-progress { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; border-left: 4px solid var(--teal); background: var(--surface); font-family: var(--mono); font-size: 15px; }
+.try-clock { color: var(--slate); white-space: nowrap; }
+.try-problem { margin: 0 0 24px; padding: 14px 16px 1px; border-left: 4px solid var(--hot); background: var(--surface); }
+.try-problem pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.try-result { margin: 0 0 24px; padding: 20px 16px 4px; border-left: 4px solid var(--teal); background: var(--surface); }
+.try-counts { font-family: var(--mono); font-weight: 700; }
+.try-warning { color: var(--hot-text); }

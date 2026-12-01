@@ -13,6 +13,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/wasm.yml"
+      - "site/**"
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -36,6 +37,12 @@ jobs:
         run: cargo test --release --locked -p openclare-wasm
       - name: The module in Node, against the native engine
         run: node --test crates/openclare-wasm/node/test.mjs
+      # Built here and nowhere else: pages.yml does not give the option, so
+      # the page is not published (docs/WEB_REMESH.md, milestone 4).
+      - name: The page, visited in Chrome
+        run: |
+          python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+          node --test site/test_try.mjs
       - name: Its size
         run: |
           module=target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm

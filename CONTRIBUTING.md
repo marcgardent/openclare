@@ -46,6 +46,15 @@ cargo build --release && cargo build --profile wasm -p openclare-wasm --target w
 node --test crates/openclare-wasm/node/test.mjs
 ```
 
+The page of the website that runs it, not published yet: built with an option, visited in a headless
+Chrome (Node 22 or later), or opened by hand at `http://localhost:8000/try.html`:
+
+```bash
+python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+node --test site/test_try.mjs
+python3 -m http.server --directory site/_build
+```
+
 The tests check invariants rather than frozen values: the Poincaré-Hopf theorem on the
 singularities of the field, the Euler characteristic kept, a closed manifold mesh, vertices on the
 surface, corners and hard edges found exactly, determinism. Where a test bounds a quality measure,

@@ -69,6 +69,17 @@ def source_ref():
 
 REF = source_ref()
 
+
+def source_commit():
+    """The commit the site is built from, or its branch where git is not there."""
+    import subprocess
+
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return REF
+
+
 # The papers the site serves itself, and their names in it.
 PAPERS = {
     "docs/research/closing-loops/paper.pdf": "files/closing-edge-loops.pdf",
@@ -107,6 +118,7 @@ WORDS = {
         "results": "Results",
         "research": "Research",
         "get": "Get it",
+        "try": "Try it",
         "market": "State of the market",
         "articles": "Articles",
         "ecosystem": "Blender ecosystem",
@@ -157,6 +169,7 @@ WORDS = {
         "results": "Résultats",
         "research": "Recherche",
         "get": "L'obtenir",
+        "try": "Essayer",
         "market": "État du marché",
         "articles": "Articles",
         "ecosystem": "Écosystème Blender",
@@ -742,8 +755,9 @@ def scores():
 # ---------------------------------------------------------------- output
 
 class Site:
-    def __init__(self, out):
+    def __init__(self, out, remesh=None):
         self.out = Path(out)
+        self.remesh = remesh and Path(remesh)  # the engine in WebAssembly, for the page that tries it
         self.assets = {}  # repository path -> output path
         self.credit, self.withheld = credits()
         self.data = scores()
@@ -896,7 +910,7 @@ class Site:
         text = re.sub(r'\b(src|href|srcset)="([^"]+)"', attributes, text)
         return md.render(text, resolve)
 
-    def write(self, key, language, title, body, headings, kind, description="", breadcrumb="", toc=True, extra="", scripts=""):
+    def write(self, key, language, title, body, headings, kind, description="", breadcrumb="", toc=True, extra="", scripts="", head=""):
         """Write one page. Its body loses its title (and subtitle), which go
         into the band at the top of the page with `breadcrumb` or a kicker,
         and `extra` (a switch, the sections of the glossary). The home page
@@ -982,6 +996,7 @@ class Site:
             "sitemap": self.sitemap(language, here),
             "version": self.version,
             "scripts": scripts.format(root=root, version=self.version),
+            "head": head.format(root=root),
         }
         template = read(SITE / "template.html")
         output = re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)], template)
@@ -1953,6 +1968,33 @@ class Site:
 
     # ---- the whole site
 
+    def try_page(self):
+        """The page that remeshes in the browser (docs/WEB_REMESH.md), its
+        modules and the engine in a folder named after what they hold, so that
+        a browser never mixes two versions."""
+        files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.is_file()}
+        files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
+        files["openclare.wasm"] = self.remesh.read_bytes()
+        digest = hashlib.sha256(b"".join(name.encode() + data for name, data in files.items())).hexdigest()[:10]
+        folder = f"assets/try-{digest}"
+        (self.out / folder).mkdir()
+        for name, data in files.items():
+            (self.out / folder / name).write_bytes(data)
+        head = f'{TRY_POLICY}\n<link rel="stylesheet" href="{{root}}{folder}/try.css">\n'
+        scripts = f'<script type="module" src="{{root}}{folder}/try.js"></script>'
+        for language in LANGUAGES:
+            text, body, headings = self.content_page("try", language, "try")
+            here = posixpath.dirname(self.page_path("try", language)) or "."
+            data = {
+                "version": self.tokens("{{addon}}", language),
+                "source": f"{REPOSITORY}/tree/{source_commit()}",
+                "addon": posixpath.relpath(self.page_path("get", language), here),
+                "issues": f"{REPOSITORY}/issues/new",
+            }
+            attributes = "".join(f' data-{name}="{html.escape(value)}"' for name, value in data.items())
+            body = body.replace('<div id="try"', f'<div id="try"{attributes}')
+            self.write("try", language, self.title_of(text), body, headings, "try", self.description_of(text), toc=False, scripts=scripts, head=head)
+
     def build(self):
         if self.out.exists():
             shutil.rmtree(self.out)
@@ -1971,6 +2013,8 @@ class Site:
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")
+        if self.remesh:
+            self.try_page()
         self.retopology()
         self.articles()
         for name in self.models:
@@ -2031,6 +2075,12 @@ def night_sections(body):
 
 
 # The script of the 3D viewer, on the pages that hold one.
+# What the page that remeshes may load: the site and nothing else. 'unsafe-inline'
+# is for the styles of the logo, in the template.
+TRY_POLICY = (
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; '
+    "script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'\">"
+)
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
 
 
@@ -2235,8 +2285,9 @@ def size_of(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=str(SITE / "_build"), help="where to write the site (default: site/_build)")
+    parser.add_argument("--remesh", metavar="WASM", help="also build the page that remeshes (try.html), with this engine (openclare-wasm)")
     arguments = parser.parse_args()
-    site = Site(arguments.out).build()
+    site = Site(arguments.out, arguments.remesh).build()
     for warning in sorted(set(site.warnings)):
         print(f"warning: {warning}")
     print(f"pictures left out (licence): {', '.join(sorted(site.withheld)) or 'none'}")

@@ -2,8 +2,9 @@
 
 *[Version française](WEB_REMESH.fr.md)*
 
-**State:** validated on 30 November 2026, D1 to D11 as recommended; milestone 1 written
-(`crates/openclare-wasm`), its figures to come from lab (batch `wasm-native`). Section 1 is the
+**State:** validated on 30 November 2026, D1 to D11 as recommended; milestones 1
+(`crates/openclare-wasm`) and 2 (`site/try`) written. On 1 December 2026 Marc put delivery first: the
+batch `wasm-native` is no longer waited for, and D4 and D5 stand as recommended. Section 1 is the
 study that came before it.
 
 A page of the website where anyone tries the remesh without installing anything: drop a model,
@@ -99,7 +100,7 @@ English and French, as every page. Usable by keyboard, light and dark.
 ## 3. Requirements
 
 - **R1. The model never leaves the browser.** No upload, no storage, no analytics. The page's
-  Content-Security-Policy (`default-src 'self'`, in a meta tag, Pages setting no header) refuses requests to other hosts, the page says
+  Content-Security-Policy (`default-src 'self'`, the engine and the logo's inline styles allowed besides, in a meta tag, Pages setting no header) refuses requests to other hosts, the page says
   in one sentence that the model stays on the machine, and a test fails on any request made after
   the engine is loaded.
 - **R2. Formats in:** OBJ and STL (binary and text; its vertices welded). Faces with more than

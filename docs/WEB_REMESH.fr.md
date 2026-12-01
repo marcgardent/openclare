@@ -2,8 +2,9 @@
 
 *[English version](WEB_REMESH.md)*
 
-**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalon 1 écrit
-(`crates/openclare-wasm`), ses chiffres à venir de lab (batch `wasm-native`). La section 1 est
+**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalons 1
+(`crates/openclare-wasm`) et 2 (`site/try`) écrits. Le 1er décembre 2026, Marc a mis la livraison
+d'abord : le batch `wasm-native` n'est plus attendu, D4 et D5 restent comme recommandé. La section 1 est
 l'étude qui l'a précédé.
 
 Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien
@@ -103,7 +104,7 @@ Anglais et français, comme toutes les pages. Utilisable au clavier, clair et so
 ## 3. Exigences
 
 - **R1. Le modèle ne quitte jamais le navigateur.** Ni envoi, ni stockage, ni mesure d'audience.
-  La Content-Security-Policy de la page (`default-src 'self'`, en balise meta, Pages ne posant pas d'en-tête) refuse les requêtes vers d'autres
+  La Content-Security-Policy de la page (`default-src 'self'`, plus le moteur et les styles en ligne du logo, en balise meta, Pages ne posant pas d'en-tête) refuse les requêtes vers d'autres
   hôtes, la page dit en une phrase que le modèle reste sur la machine, et un test échoue à toute
   requête faite une fois le moteur chargé.
 - **R2. Formats d'entrée :** OBJ et STL (binaire et texte ; sommets soudés). Les faces de plus de
