@@ -15,7 +15,7 @@ import { extname, join, normalize } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { LIMITS, Unreadable, causeOf, drawn, half, read, readObj, refusal, resultName, sample, stageOf, writeObj } from "./try/model.js";
+import { LIMITS, Unreadable, causeOf, drawn, formatOf, half, pickObject, readObj, readStl, refusal, resultName, sample, stageOf, writeObj } from "./try/model.js";
 import { words } from "./try/words.js";
 
 const SITE = process.env.SITE ?? fileURLToPath(new URL("_build", import.meta.url));
@@ -208,10 +208,10 @@ test("an STL is read in both its forms, its vertices welded", () => {
   view.setUint32(80, 4, true);
   facets.forEach((f, i) => f.forEach((v, j) => v.forEach((x, k) => view.setFloat32(84 + 50 * i + 12 + 12 * j + 4 * k, x, true))));
   for (const file of [bytes(ascii), binary]) {
-    const mesh = drawn(read("a.STL", file));
+    const mesh = drawn(readStl(file));
     assert.deepEqual([mesh.vertices, mesh.faces, mesh.edges.length / 2], [4, 4, 6]);
   }
-  assert.throws(() => read("a.stl", bytes("anything else")), Unreadable);
+  assert.throws(() => readStl(bytes("anything else")), Unreadable);
 });
 
 test("the poles are the vertices inside without four edges, and the sample is closed", () => {
@@ -228,6 +228,10 @@ test("a file is refused by its name or size, and a failure has its cause", () =>
   assert.equal(refusal({ name: "a.fbx", size: 10 }), "format");
   assert.equal(refusal({ name: "a.obj", size: 0 }), "empty");
   assert.equal(refusal({ name: "a.obj", size: LIMITS.bytes + 1 }), "bytes");
+  assert.deepEqual(["a.blend", "a.BLEND1", "a.Obj", "a.stl", "a.fbx", "blend"].map(formatOf), ["blend", "blend", "obj", "stl", null, null]);
+  assert.equal(pickObject([{ faces: 2, triangles: 4 }, { faces: 9, triangles: LIMITS.triangles + 1 }, { faces: 5, triangles: 10 }, { faces: 0, triangles: 0 }]), 2);
+  assert.equal(pickObject([{ faces: 0, triangles: 0 }]), null);
+  assert.equal(resultName("a.blend", "b/c"), "a-b_c-quads.obj");
   assert.equal(half(10_001), 5001);
   assert.equal(half(4), LIMITS.minVertices);
   assert.equal(causeOf({ panicked: true, message: "unreachable" }), "crash");
@@ -276,6 +280,18 @@ for (const page of ["/try.html", "/fr/try.html"]) {
     }
     assert.equal(pictures.source, before);
     assert.equal(new Set(Object.values(pictures)).size, 3);
+
+    // Both draws the edges of the source too, under those of the remesh, which
+    // stay when the box takes the former away.
+    await press("label[for=mode-both]");
+    await press("#try-wires");
+    const without = await picture();
+    assert.notEqual(without, pictures.both);
+    await press("label[for=mode-remesh]");
+    assert.notEqual(await picture(), without);
+    await press("#try-wires");
+    await press("label[for=mode-both]");
+    assert.equal(await picture(), pictures.both);
 
     const expected = join(folder, `torus${page.length}-quads.obj`);
     await press("a.button.main");
@@ -358,6 +374,134 @@ test("the sample and an STL go through", { timeout: 300_000 }, async () => {
   assert.deepEqual(problems(), []);
 });
 
+test("a Blender file shows its objects, one or all, and remeshes", { timeout: 300_000 }, async () => {
+  await open();
+  await choose(fileURLToPath(new URL("../crates/openclare-blend/tests/data/scene-5.2.blend", import.meta.url)));
+  await state("ready");
+  const names = await evaluate(`[...document.querySelectorAll("#try-object option")].map((o) => o.textContent)`);
+  assert.equal(names.length, 9);
+  assert.ok(names.includes("XYZ é (8)"), names.join());
+  assert.equal(await text("#try-source-faces"), "7");
+  const pick = async (label) => {
+    await evaluate(`(() => {
+      const select = document.getElementById("try-object");
+      select.value = [...select.options].find((o) => o.textContent.startsWith(${JSON.stringify(label)})).value;
+      select.dispatchEvent(new Event("change"));
+    })()`);
+  };
+  await pick("XYZ");
+  await until(`/modifiers/.test(document.querySelector(".status-text").innerText)`);
+  assert.match(await text(".status-text"), /^2 modifiers not applied/);
+  await pick(words.en.all);
+  await until(`document.getElementById("try-source-vertices").innerText === "64"`);
+  await pick("YXZ");
+  await until(`document.getElementById("try-source-vertices").innerText === "8"`);
+  assert.equal(await text(".status-text"), words.en.ready);
+  await ask("300");
+  await press("[type=submit]");
+  await state("done");
+  assert.equal(await evaluate(`document.querySelector("a.button.main").download`), "scene-5.2-YXZ é-quads.obj");
+  // A file without objects empties the list.
+  await choose(torus(48, 24));
+  await state("ready");
+  assert.equal(await evaluate(`document.querySelector("#try-object").disabled`), true);
+  assert.deepEqual(problems(), []);
+});
+
+test("About says the limits, and the keys of the view wait for its end", { timeout: 120_000 }, async () => {
+  for (const [page, say] of [["/try.html", words.en], ["/fr/try.html", words.fr]]) {
+    await open(page);
+    const shown = () => evaluate(`document.querySelector("dialog").open`);
+    assert.equal(await shown(), false);
+    await pressed(say.about);
+    assert.equal(await shown(), true);
+    const sheet = await text("dialog");
+    for (const words of say.limits.flat()) assert.ok(sheet.includes(words), words);
+    await evaluate(`document.querySelector("dialog").focus()`);
+    await space();
+    assert.equal(await turning(), false);
+    await evaluate(`document.querySelector("dialog").open || document.querySelector("dialog").showModal()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await until(`!document.querySelector("dialog").open`, 5);
+    await space();
+    assert.equal(await turning(), true);
+  }
+});
+
+test("what is said is in the status bar, and moves nothing", { timeout: 120_000 }, async () => {
+  const shape = () => evaluate(`JSON.stringify([...document.querySelectorAll("header, .stage, aside, aside .panel, footer, aside .row")].map((e) => Object.values(e.getBoundingClientRect().toJSON()).map(Math.round)))`);
+  await open();
+  const before = await shape();
+  await choose(torus(48, 24));
+  await state("ready");
+  assert.equal(await shape(), before);
+  await ask("99999");
+  await evaluate(`document.getElementById("try-vertices").dispatchEvent(new Event("input"))`);
+  assert.equal(await text(".status-text"), words.en.many);
+  assert.equal(await shape(), before);
+  await ask("300");
+  await press("[type=submit]");
+  await state("running");
+  assert.equal(await shape(), before);
+  await state("done");
+  assert.match(await text(".status-text"), /^Done: \d+ faces/);
+  assert.equal(await shape(), before);
+  await press("button.status");
+  const said = await text(".log");
+  for (const line of [words.en.reading, words.en.many, words.en.stages.layout, "Done:"]) assert.ok(said.includes(line), `${line} in ${said}`);
+  await ask("1");
+  await press("[type=submit]");
+  await state("failed");
+  assert.equal(await text(".status-text"), words.en.errors.quads);
+  assert.equal(await shape(), before);
+  await press("button.status");
+  assert.equal(await evaluate(`document.querySelector(".log").hidden`), true);
+});
+
+test("a button is on one line, and a press on it is seen", { timeout: 120_000 }, async () => {
+  for (const page of ["/try.html", "/fr/try.html"]) {
+    await open(page);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("button, .button, .cells label")].filter((e) => getComputedStyle(e).whiteSpace !== "nowrap" || (e.scrollWidth > e.clientWidth + 1 && !e.matches(".status"))).map((e) => e.textContent)`), []);
+  }
+  for (const selector of [".tools button:nth-child(2)", ".invite .main", "label[for=up-z]"]) {
+    const { x, y } = await evaluate(`(() => { const e = document.querySelector("${selector}"); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const look = () => evaluate(`(({ backgroundColor, boxShadow, transform }) => backgroundColor + boxShadow + transform)(getComputedStyle(document.querySelector("${selector}")))`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await wait(300);
+    const hover = await look();
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    assert.notEqual(await look(), hover, selector);
+    // Let go of elsewhere: pressed is not clicked.
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 60, button: "left" });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 60, button: "left", clickCount: 1 });
+  }
+});
+
+test("the adaptive size follows the kind of model, and is heard", { timeout: 300_000 }, async () => {
+  await open();
+  const value = () => evaluate(`document.getElementById("try-adaptive").value`);
+  const set = (percent) => evaluate(`(() => { const s = document.getElementById("try-adaptive"); s.value = ${percent}; s.dispatchEvent(new Event("input")); })()`);
+  assert.equal(await value(), "50");
+  const lines = readFileSync(torus(96, 48), "utf8").split("\n");
+  await choose(write("long.obj", lines.map((l) => (l[0] === "v" ? l.replace(/^v (\S+)/, (_, x) => `v ${4 * x}`) : l)).join("\n")));
+  await state("ready");
+  await press("label[for=preset-hard-surface]");
+  assert.equal(await value(), "0");
+  await press("label[for=preset-organic]");
+  assert.equal(await value(), "50");
+  const pictures = [];
+  for (const percent of [0, 100]) {
+    await set(percent);
+    assert.match(await text(".slider output"), new RegExp(`^${percent}.%$`));
+    await ask("800");
+    await press("[type=submit]");
+    await state("done");
+    await press("label[for=mode-remesh]");
+    pictures.push(await picture());
+  }
+  assert.notEqual(pictures[0], pictures[1]);
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");
@@ -373,7 +517,7 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
   await state("running");
   await pressed("Stop");
   await state("ready");
-  assert.match(await text(".notice"), /Stopped/);
+  assert.match(await text(".status-text"), /Stopped/);
   await choose(torus(48, 24));
   await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
   await ask("300");
@@ -383,6 +527,7 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
 
 for (const [name, content, sentence] of [
   ["model.fbx", "solid", words.en.errors.format],
+  ["broken.blend", "BLENDER-v405RENDH", words.en.errors.unreadable],
   ["empty.obj", "", words.en.errors.empty],
   ["points.obj", "v 0 0 0\n", words.en.errors.noFaces],
   ["broken.obj", "v 0 0 0\nv 1 0 0\nf 1 2 9\n", words.en.errors.unreadable],

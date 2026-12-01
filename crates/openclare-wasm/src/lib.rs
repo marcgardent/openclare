@@ -5,11 +5,17 @@
 //! with no binding generated. A host, in order:
 //!
 //! 1. `openclare_input(length)` gives where to write the OBJ file;
-//! 2. `openclare_remesh(quads, preset)` reads it, remeshes, and gives a
-//!    status (see [`Status`]); the presets are numbered as in [`PRESETS`];
+//! 2. `openclare_remesh(quads, preset, adaptivity)` reads it, remeshes, and
+//!    gives a status (see [`Status`]); the presets are numbered as in
+//!    [`PRESETS`], the adaptivity goes from 0 to 1, NaN for the preset's own;
 //! 3. `openclare_output` and `openclare_output_length` give the OBJ of the
 //!    result, `openclare_text` and `openclare_text_length` the report as a
 //!    JSON object, or the sentence that says what failed.
+//!
+//! A Blender file is read by the same module: `openclare_blend`, after
+//! `openclare_input`, gives a status and, as the text, the objects of the file;
+//! `openclare_blend_mesh(index)` then gives one of them, or all of them, as an
+//! OBJ (the output), which a host hands back to `openclare_input`.
 //!
 //! The module imports two functions, under `env`: `openclare_stage(text,
 //! length)`, told each stage as it begins, and `openclare_panic(text,
@@ -22,9 +28,11 @@
 
 use std::fmt::Write;
 
+use openclare::math::Vec3;
 use openclare::mesh::obj;
 use openclare::recorder::Shape;
 use openclare::{Error, Guides, Recorder, RemeshConfig, Result, Target};
+use openclare_blend::Blend;
 
 /// The presets of the page, by their number.
 pub const PRESETS: [&str; 2] = ["organic", "hard-surface"];
@@ -75,19 +83,30 @@ impl Outcome {
     }
 }
 
-/// Remeshes the OBJ file `file`, its stages told to `stage`.
-pub fn remesh(file: Vec<u8>, quads: u32, preset: u32, stage: impl FnMut(&str)) -> Outcome {
+/// Remeshes the OBJ file `file`, its stages told to `stage`; `adaptivity` is
+/// that of the preset unless given.
+pub fn remesh(file: Vec<u8>, quads: u32, preset: u32, adaptivity: Option<f64>, stage: impl FnMut(&str)) -> Outcome {
     let Some(preset) = PRESETS.get(preset as usize) else {
         return Outcome::failed(Status::InvalidSettings, format!("unknown preset {preset}"));
     };
-    match remeshed(file, quads as usize, preset, stage) {
+    match remeshed(file, quads as usize, preset, adaptivity, stage) {
         Ok((obj, text)) => Outcome { status: Status::Done, obj, text },
         Err(error) => Outcome::of(error),
     }
 }
 
-fn remeshed(file: Vec<u8>, quads: usize, preset: &str, stage: impl FnMut(&str)) -> Result<(Vec<u8>, String)> {
-    let config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
+fn remeshed(
+    file: Vec<u8>,
+    quads: usize,
+    preset: &str,
+    adaptivity: Option<f64>,
+    stage: impl FnMut(&str),
+) -> Result<(Vec<u8>, String)> {
+    let mut config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
+    if let Some(adaptivity) = adaptivity {
+        config.adaptivity = adaptivity;
+        config.validate()?;
+    }
     let input = obj::parse_obj(&file[..])?;
     // The text of a large file weighs as much as the mesh: not kept.
     drop(file);
@@ -114,6 +133,68 @@ fn remeshed(file: Vec<u8>, quads: usize, preset: &str, stage: impl FnMut(&str)) 
     Ok((obj, text))
 }
 
+/// The index that stands for all the objects of a Blender file.
+pub const ALL: u32 = u32::MAX;
+
+/// The objects of a Blender file, and what is said of them: a JSON object.
+pub fn objects(blend: &Blend) -> String {
+    let objects: Vec<String> = blend
+        .objects()
+        .iter()
+        .map(|object| {
+            format!(
+                "{{\"name\": {}, \"vertices\": {}, \"faces\": {}, \"triangles\": {}, \"modifiers\": {}}}",
+                quoted(&object.name),
+                object.vertices,
+                object.faces,
+                object.triangles,
+                object.modifiers
+            )
+        })
+        .collect();
+    format!("{{\"linked\": {}, \"objects\": [{}]}}", blend.linked(), objects.join(", "))
+}
+
+/// A text as JSON has it.
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => quoted.extend(['\\', character]),
+            '\0'..='\x1f' => {
+                let _ = write!(quoted, "\\u{:04x}", character as u32);
+            }
+            _ => quoted.push(character),
+        }
+    }
+    quoted + "\""
+}
+
+/// An object of a Blender file, or [`ALL`] of them, as an OBJ: Y up, as
+/// Blender writes an OBJ, for it to come back to its place.
+pub fn blend_mesh(blend: &Blend, index: u32) -> Outcome {
+    let chosen = match index {
+        ALL => blend.objects(),
+        _ => blend.objects().get(index as usize).map_or(&[][..], std::slice::from_ref),
+    };
+    let mut positions = Vec::new();
+    let mut faces: Vec<Vec<u32>> = Vec::new();
+    for object in chosen {
+        let mesh = match blend.mesh(object) {
+            Ok(mesh) => mesh,
+            Err(error) => return Outcome::failed(Status::Unreadable, format!("{}: {error}", object.name)),
+        };
+        let first = positions.len() as u32;
+        positions.extend(mesh.positions.iter().map(|&[x, y, z]| Vec3::new(x, z, -y)));
+        faces.extend(mesh.faces.into_iter().map(|face| face.into_iter().map(|vertex| vertex + first).collect()));
+    }
+    let mut obj = Vec::new();
+    match obj::write_obj(&mut obj, &positions, faces.iter().map(Vec::as_slice)) {
+        Ok(()) => Outcome { status: Status::Done, obj, text: String::new() },
+        Err(error) => Outcome::of(error),
+    }
+}
+
 /// Follows a run by the names of its stages, and keeps nothing.
 struct Stages<F>(F);
 
@@ -135,7 +216,9 @@ impl<F: FnMut(&str)> Recorder for Stages<F> {
 mod exports {
     use std::cell::RefCell;
 
-    use super::{Outcome, remesh};
+    use openclare_blend::Blend;
+
+    use super::{Outcome, Status, blend_mesh, objects, remesh};
 
     #[link(wasm_import_module = "env")]
     unsafe extern "C" {
@@ -147,6 +230,7 @@ mod exports {
         static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
         static OUTCOME: RefCell<Outcome> =
             const { RefCell::new(Outcome::empty()) };
+        static BLEND: RefCell<Option<Blend>> = const { RefCell::new(None) };
     }
 
     /// Where to write a file of `length` bytes. Drops the run before.
@@ -160,18 +244,52 @@ mod exports {
         })
     }
 
-    /// Remeshes what was written there, and gives the number of a [`Status`].
-    #[unsafe(no_mangle)]
-    pub extern "C" fn openclare_remesh(quads: u32, preset: u32) -> u32 {
+    fn tell_panics() {
         std::panic::set_hook(Box::new(|panic| {
             let text = panic.to_string();
             // SAFETY: the host reads the text before it returns.
             unsafe { openclare_panic(text.as_ptr(), text.len()) }
         }));
+    }
+
+    /// Reads what was written there as a Blender file: the objects, as the text.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_blend() -> u32 {
+        tell_panics();
+        let (blend, outcome) = match Blend::open(INPUT.take()) {
+            Ok(blend) => {
+                let text = objects(&blend);
+                (Some(blend), Outcome { text, ..Outcome::empty() })
+            }
+            Err(error) => (None, Outcome::failed(Status::Unreadable, error)),
+        };
+        let status = outcome.status as u32;
+        BLEND.set(blend);
+        OUTCOME.set(outcome);
+        status
+    }
+
+    /// The OBJ of an object of that Blender file, or of all.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_blend_mesh(index: u32) -> u32 {
+        let outcome = BLEND.with_borrow(|blend| match blend {
+            Some(blend) => blend_mesh(blend, index),
+            None => Outcome::failed(Status::InvalidSettings, "no Blender file was read"),
+        });
+        let status = outcome.status as u32;
+        OUTCOME.set(outcome);
+        status
+    }
+
+    /// Remeshes what was written there, and gives the number of a [`Status`].
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_remesh(quads: u32, preset: u32, adaptivity: f64) -> u32 {
+        tell_panics();
+        BLEND.set(None);
         OUTCOME.set(Outcome::empty());
         // SAFETY: the host reads the text before it returns.
         let stage = |text: &str| unsafe { openclare_stage(text.as_ptr(), text.len()) };
-        let outcome = remesh(INPUT.take(), quads, preset, stage);
+        let outcome = remesh(INPUT.take(), quads, preset, (!adaptivity.is_nan()).then_some(adaptivity), stage);
         let status = outcome.status as u32;
         OUTCOME.set(outcome);
         status
@@ -213,7 +331,7 @@ mod tests {
     fn a_torus_comes_out_in_quads_with_its_stages_told() {
         let mut stages = Vec::new();
         let outcome =
-            remesh(file(&primitives::torus(1.0, 0.4, 48, 24)), 500, 0, |stage| stages.push(stage.to_string()));
+            remesh(file(&primitives::torus(1.0, 0.4, 48, 24)), 500, 0, None, |stage| stages.push(stage.to_string()));
         assert_eq!(outcome.status, Status::Done, "{}", outcome.text);
         let mesh = obj::parse_obj_poly(&outcome.obj[..]).unwrap();
         assert!(mesh.faces.iter().all(|face| face.len() == 4));
@@ -222,9 +340,56 @@ mod tests {
     }
 
     #[test]
+    fn a_blender_file_comes_out_as_an_obj() {
+        let file = include_bytes!("../../openclare-blend/tests/data/scene-5.2.blend");
+        let blend = Blend::open(file.to_vec()).unwrap();
+        let text = objects(&blend);
+        assert!(text.contains("\"name\": \"XYZ é\", \"vertices\": 8, \"faces\": 7, \"triangles\": 12"), "{text}");
+        let one = obj::parse_obj_poly(&blend_mesh(&blend, 0).obj[..]).unwrap();
+        assert_eq!((one.positions.len(), one.faces.len()), (8, 7));
+        // Y up: the height of the scene is the y of the OBJ.
+        let height = blend.mesh(&blend.objects()[0]).unwrap().positions[3][2];
+        assert_eq!(one.positions[3].y, height);
+        let all = obj::parse_obj_poly(&blend_mesh(&blend, ALL).obj[..]).unwrap();
+        assert_eq!((all.positions.len(), all.faces.len()), (64, 56));
+        assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
+    }
+
+    /// An egg bends at its tips: the more the quads adapt, the smaller they are
+    /// there beside those of its middle.
+    #[test]
+    fn the_adaptivity_is_heard() {
+        let mut egg = primitives::icosphere(4);
+        egg.positions.iter_mut().for_each(|p| p.x *= 3.0);
+        let tips_to_middle = |adaptivity| {
+            let outcome = remesh(file(&egg), 800, 0, Some(adaptivity), |_| {});
+            assert_eq!(outcome.status, Status::Done, "{}", outcome.text);
+            let mesh = obj::parse_obj_poly(&outcome.obj[..]).unwrap();
+            // The mean area of the faces whose centre is at `x`, in absolute value.
+            let area = |x: std::ops::Range<f64>| {
+                let areas: Vec<f64> = mesh
+                    .faces
+                    .iter()
+                    .map(|face| face.iter().map(|&v| mesh.positions[v as usize]).collect::<Vec<_>>())
+                    .filter(|corners| {
+                        x.contains(&(corners.iter().map(|p| p.x).sum::<f64>() / corners.len() as f64).abs())
+                    })
+                    .map(|p| (p[2] - p[0]).cross(p[3] - p[1]).length() / 2.0)
+                    .collect();
+                assert!(!areas.is_empty());
+                areas.iter().sum::<f64>() / areas.len() as f64
+            };
+            area(2.5..9.0) / area(0.0..1.0)
+        };
+        let (even, adapted) = (tips_to_middle(0.0), tips_to_middle(1.0));
+        assert!(adapted < even, "{even} without, {adapted} with");
+        assert_eq!(remesh(file(&egg), 800, 0, Some(1.5), |_| {}).status, Status::InvalidSettings);
+    }
+
+    #[test]
     fn each_failure_has_its_status() {
         let cube = || file(&primitives::cube(4));
-        let status = |file: Vec<u8>, quads, preset| remesh(file, quads, preset, |_| {}).status;
+        let status = |file: Vec<u8>, quads, preset| remesh(file, quads, preset, None, |_| {}).status;
         assert_eq!(status(b"v 0 0 0\nf 1 2 3\n".to_vec(), 500, 0), Status::Unreadable);
         assert_eq!(status(vec![0xff, 0xfe, 0x00], 500, 0), Status::Unreadable);
         assert_eq!(status(b"v 0 0 0\n".to_vec(), 500, 0), Status::InvalidMesh);

@@ -4,7 +4,7 @@
 import * as THREE from "../three/three.module.min.js";
 import { OrbitControls } from "../three/OrbitControls.js";
 
-const COLOURS = { ground: 0x3d3d3d, grid: 0x545454, x: 0xff3352, y: 0x8bdc00, source: 0xa9a9a9, remesh: 0xbfcbd6, edge: 0x15181c, over: 0x2dd4c4, pole: 0xff7a45 };
+const COLOURS = { ground: 0x3d3d3d, grid: 0x545454, x: 0xff3352, y: 0x8bdc00, source: 0xa9a9a9, remesh: 0xbfcbd6, edge: 0x15181c, under: 0x6b6b6b, over: 0x2dd4c4, pole: 0xff7a45 };
 const TURN = 6; // seconds for a whole turn
 
 /** The view in `stage`. Throws where there is no WebGL. */
@@ -51,6 +51,7 @@ export function createView(stage) {
     remesh: surface(COLOURS.remesh),
     edge: new THREE.LineBasicMaterial({ color: COLOURS.edge }),
     faint: new THREE.LineBasicMaterial({ color: COLOURS.edge, transparent: true, opacity: 0.35 }),
+    under: new THREE.LineBasicMaterial({ color: COLOURS.under }),
     over: nearer(new THREE.LineBasicMaterial({ color: COLOURS.over })),
     pole: nearer(new THREE.PointsMaterial({ color: COLOURS.pole, size: 7 * renderer.getPixelRatio(), sizeAttenuation: false })),
   };
@@ -81,7 +82,9 @@ export function createView(stage) {
     const { source, remesh } = shown;
     if (source) {
       source.mesh.visible = mode !== "remesh";
-      source.lines.visible = wires && mode === "source";
+      source.lines.visible = wires && mode !== "remesh";
+      // Grey, under the edges of the remesh.
+      source.lines.material = mode === "both" ? materials.under : materials.faint;
     }
     if (remesh) {
       remesh.mesh.visible = mode === "remesh";

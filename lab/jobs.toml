@@ -741,7 +741,7 @@ name = "wasm"
 description = "The engine in WebAssembly (crates/openclare-wasm), as the page of the website loads it. Needs the Rust target wasm32-unknown-unknown."
 category = "build"
 command = "cargo build --profile wasm --locked -p openclare-wasm --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm {out}/"
-key = ["crates/openclare", "crates/openclare-wasm", "Cargo.toml", "Cargo.lock"]
+key = ["crates/openclare", "crates/openclare-wasm", "crates/openclare-blend", "Cargo.toml", "Cargo.lock"]
 tools = ["rustc"]
 provides = "openclare_wasm.wasm"
 
