@@ -3,7 +3,7 @@
 <p class="kicker">Extension gratuite pour Blender · open source</p>
 <h1>Une retopologie propre, en un clic, dans Blender.</h1>
 <p class="lede">Des quads qui suivent la forme, et des boucles d'arêtes qui se ferment autour d'elle. Gratuit et open source.</p>
-<p class="actions"><a class="button primary" href="get.fr.md">Télécharger pour Blender</a> <a class="button" href="#voir-en-3d">Voir en 3D</a></p>
+<p class="actions"><a class="button primary" href="get.fr.md">Télécharger pour Blender</a><!-- try --> <a class="button" href="#voir-en-3d">Voir en 3D</a></p>
 </div>
 <figure class="pair"><div class="pair-images"><img src="../../docs/models/img/human_male__source.webp" alt="Un corps humain sculpté, {{shot:human_male:Source}}" width="600" height="600"><img src="../../docs/models/img/human_male__openclare.webp" alt="Le même corps remaillé par openclare, {{shot:human_male:openclare}}" width="600" height="600"></div><figcaption><span>{{shot:human_male:Source}}</span><span class="to">→ {{shot:human_male:openclare}}</span></figcaption></figure>
 </div>

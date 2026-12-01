@@ -120,6 +120,8 @@ WORDS = {
         "results": "Results",
         "research": "Research",
         "get": "Get it",
+        "try": "Try it",
+        "try_home": "Try it in the browser",
         "market": "State of the market",
         "articles": "Articles",
         "ecosystem": "Blender ecosystem",
@@ -171,6 +173,8 @@ WORDS = {
         "results": "Résultats",
         "research": "Recherche",
         "get": "L'obtenir",
+        "try": "Essayer",
+        "try_home": "Essayer dans le navigateur",
         "market": "État du marché",
         "articles": "Articles",
         "ecosystem": "Écosystème Blender",
@@ -239,7 +243,7 @@ ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "bl
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
-SITEMAP = (("openclare", ("index", "get", "articles")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
+SITEMAP = (("openclare", ("index", "get", "try", "articles")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
 SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary")}
 # The lists of the state of the market, in the order they are shown.
@@ -943,6 +947,13 @@ class Site:
             current = ' aria-current="page"' if item == key or key.split("/")[0] in SECTIONS.get(item, ()) or any(key.startswith(p) for p in SECTIONS.get(item, ()) if p.endswith("/")) else ""
             nav.append(f'<li><a href="{target}"{current}>{words[item]}</a></li>')
         nav.append(f'<li><a href="{REPOSITORY}" rel="noopener">{words["github"]}</a></li>')
+        # Where the page that remeshes is built with the site.
+        button = ""
+        if self.remesh:
+            trial = posixpath.relpath(self.page_path("try", language), here)
+            nav.append(f'<li class="nav-get nav-try"><a class="button" href="{trial}">{words["try"]}</a></li>')
+            button = f' <a class="button" href="{trial}">{words["try_home"]}</a>'
+        body = body.replace(TRY_BUTTON, button)
         get = posixpath.relpath(self.page_path("get", language), here)
         current = ' aria-current="page"' if key == "get" else ""
         nav.append(f'<li class="nav-get"><a class="button primary" href="{get}"{current}>{words["get"]}</a></li>')
@@ -1027,7 +1038,7 @@ class Site:
         for group, keys in SITEMAP:
             title = group if group == "openclare" else words[group]
             links = "".join(
-                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys
+                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys if k != "try" or self.remesh
             )
             columns.append(f"<div><p>{title}</p><ul>{links}</ul></div>")
         links = "".join(
@@ -2054,6 +2065,8 @@ class Site:
 # Written in a source right under a heading, it puts that section on a night
 # band.
 NIGHT = "<!-- section: night -->"
+# Written in a source, the button to the page that remeshes, where it is built.
+TRY_BUTTON = "<!-- try -->"
 
 
 def number_headings(body):

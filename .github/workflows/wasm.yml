@@ -1,6 +1,6 @@
 # The remesh in WebAssembly (crates/openclare-wasm, docs/WEB_REMESH.md): built,
 # and run in Node against the native engine, when the engine or the crate
-# changes. Nothing is published from here.
+# changes. Published by pages.yml, from the commits of main.
 name: wasm
 
 on:
@@ -38,8 +38,7 @@ jobs:
         run: cargo test --release --locked -p openclare-wasm -p openclare-blend
       - name: The module in Node, against the native engine
         run: node --test crates/openclare-wasm/node/test.mjs
-      # Built here and nowhere else: pages.yml does not give the option, so
-      # the page is not published (docs/WEB_REMESH.md, milestone 4).
+      # As pages.yml publishes it.
       - name: The page, visited in Chrome
         run: |
           python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm

@@ -3,7 +3,7 @@
 <p class="kicker">Free add-on for Blender · open source</p>
 <h1>Clean retopology, in one click, in Blender.</h1>
 <p class="lede">Quads that follow the shape, and edge loops that close round it. Free and open source.</p>
-<p class="actions"><a class="button primary" href="get.md">Download for Blender</a> <a class="button" href="#see-it-in-3d">See it in 3D</a></p>
+<p class="actions"><a class="button primary" href="get.md">Download for Blender</a><!-- try --> <a class="button" href="#see-it-in-3d">See it in 3D</a></p>
 </div>
 <figure class="pair"><div class="pair-images"><img src="../../docs/models/img/human_male__source.webp" alt="A sculpted human body, {{shot:human_male:Source}}" width="600" height="600"><img src="../../docs/models/img/human_male__openclare.webp" alt="The same body remeshed by openclare, {{shot:human_male:openclare}}" width="600" height="600"></div><figcaption><span>{{shot:human_male:Source}}</span><span class="to">→ {{shot:human_male:openclare}}</span></figcaption></figure>
 </div>

@@ -204,6 +204,7 @@ a.brand:hover .cursor { animation: blink 1s steps(1) infinite; }
 /* "Get it": a button beside the menu, not one more tab. */
 .site-nav .nav-get { margin-left: 8px; }
 .site-nav .nav-get a.button { min-height: 40px; padding: 0 16px; border-width: 1.5px; font-size: 14px; }
+.site-nav .nav-try a.button { border: 1.5px solid var(--ink); }
 .site-nav .nav-get a.button[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
 .language {
@@ -231,6 +232,7 @@ a.brand:hover .cursor { animation: blink 1s steps(1) infinite; }
   .site-nav { order: 3; flex-basis: 100%; margin-left: 0; }
   .site-nav ul { gap: 0 18px; align-items: center; }
   .site-nav .nav-get { margin-left: auto; }
+  .site-nav .nav-try + .nav-get { margin-left: 0; }
 }
 
 /* ------------------------------------------------------------ page intro */

@@ -97,7 +97,7 @@ before(async () => {
     } else {
       events.push(message);
       // The question of the browser before a result is lost: the tests go on.
-      if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: !staying });
+      if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: !staying }).catch(() => {}); // the page may be gone
       // Workers are followed too: what they ask for is told as what the page asks for.
       if (message.method === "Target.attachedToTarget" && session) {
         send("Network.enable", {}, message.params.sessionId);
