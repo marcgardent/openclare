@@ -411,18 +411,18 @@ test("a Blender file shows its objects, one or all, and remeshes", { timeout: 30
 test("About says the limits, and the keys of the view wait for its end", { timeout: 120_000 }, async () => {
   for (const [page, say] of [["/try.html", words.en], ["/fr/try.html", words.fr]]) {
     await open(page);
-    const shown = () => evaluate(`document.querySelector("dialog").open`);
+    const shown = () => evaluate(`document.querySelector("dialog:not(.ask)").open`);
     assert.equal(await shown(), false);
     await pressed(say.about);
     assert.equal(await shown(), true);
     const sheet = await text("dialog");
     for (const words of say.limits.flat()) assert.ok(sheet.includes(words), words);
-    await evaluate(`document.querySelector("dialog").focus()`);
+    await evaluate(`document.querySelector("dialog:not(.ask)").focus()`);
     await space();
     assert.equal(await turning(), false);
-    await evaluate(`document.querySelector("dialog").open || document.querySelector("dialog").showModal()`);
+    await evaluate(`document.querySelector("dialog:not(.ask)").open || document.querySelector("dialog:not(.ask)").showModal()`);
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await until(`!document.querySelector("dialog").open`, 5);
+    await until(`!document.querySelector("dialog:not(.ask)").open`, 5);
     await space();
     assert.equal(await turning(), true);
   }
@@ -500,6 +500,45 @@ test("the adaptive size follows the kind of model, and is heard", { timeout: 300
     pictures.push(await picture());
   }
   assert.notEqual(pictures[0], pictures[1]);
+});
+
+test("a computation that runs is not left without a word", { timeout: 300_000 }, async () => {
+  const asksToLeave = () => evaluate(`document.querySelector("dialog.ask").open`);
+  await open("/fr/try.html");
+  await choose(torus(256, 128, "long-run.obj"));
+  await state("ready");
+  await ask("10000");
+  await press("[type=submit]");
+  await state("running");
+  for (const link of [".brand", ".links a"]) {
+    await press(link);
+    assert.equal(await asksToLeave(), true, link);
+    assert.match(await text("dialog.ask"), /Calcul en cours/);
+    await pressed(words.fr.stay);
+    assert.equal(await asksToLeave(), false);
+    assert.equal(await evaluate(`location.pathname`), "/fr/try.html");
+    assert.equal(await evaluate(`document.getElementById("try").dataset.state`), "running");
+  }
+  // The tab: the browser asks, and is told to stay.
+  const unloading = () => evaluate(`!dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
+  assert.equal(await unloading(), true);
+  await press(".brand");
+  await pressed(words.fr.leaveNow);
+  await until(`location.pathname.endsWith("/fr/index.html")`, 20);
+  // At rest, nothing is asked.
+  await open();
+  assert.equal(await unloading(), false);
+  await press(".brand");
+  await until(`location.pathname.endsWith("/index.html")`, 20);
+});
+
+test("the page says it is LITE", async () => {
+  for (const page of ["/try.html", "/fr/try.html"]) {
+    await open(page);
+    assert.match(await text(".brand"), /^openclare_ LITE$/);
+    assert.match(await evaluate("document.title"), /openclare LITE$/);
+    assert.match(await evaluate(`document.getElementById("try-about-title").textContent`), /^openclare LITE \d/);
+  }
 });
 
 test("the page refuses to ask anything of another host", async () => {

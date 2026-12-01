@@ -56,12 +56,28 @@ aboutBox.append(
 // A press on the ground around it closes it, as Escape does.
 aboutBox.onclick = (event) => event.target === aboutBox && aboutBox.close();
 
+// Asked before a link leaves a computation that runs.
+const leaveBox = make("dialog", { className: "ask" });
+leaveBox.setAttribute("aria-labelledby", "try-leave-title");
+const stay = button(say.stay, () => leaveBox.close(), "main");
+stay.autofocus = true;
+let leaveFor = null;
+const leaveNow = button(say.leaveNow, () => {
+  leaveBox.close();
+  // Asked once: what is left no longer runs.
+  rest();
+  location.href = leaveFor;
+}, "stop");
+leaveBox.append(make("div", { className: "sheet" },
+  make("h2", { id: "try-leave-title", textContent: say.leaveTitle }), make("p", { textContent: say.leave }),
+  make("div", { className: "buttons" }, leaveNow, stay)));
+
 // The header, over the view.
 const mode = cells("mode", say.shown, [["source", say.source], ["both", say.both], ["remesh", say.remeshed]], "source", (value) => view?.show(value));
 const spin = button(say.spin, () => turn(), "toggle");
 spin.setAttribute("aria-pressed", "false");
 const header = make("header", {},
-  make("a", { className: "brand", href: home, textContent: "openclare" }, make("span", { className: "cursor", textContent: "_" })),
+  make("a", { className: "brand", href: home, textContent: "openclare" }, make("span", { className: "cursor", textContent: "_" }), " ", make("span", { className: "lite", textContent: "LITE" })),
   mode.group,
   make("div", { className: "tools" }, spin, button(say.frame, () => view?.reset()), button(say.about, () => aboutBox.showModal())));
 
@@ -164,7 +180,7 @@ const column = make("aside", {},
   make("p", { className: "links" },
     make("a", { href: addon, textContent: say.addon }), make("a", { href: source, textContent: say.engine(version) }), make("a", { href: other, textContent: say.language, lang: language === "en" ? "fr" : "en" })));
 const footer = make("footer", {}, statusButton, clock, make("span", { className: "help", textContent: say.help, title: say.help }));
-root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox);
+root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox, leaveBox);
 
 let view = null;
 try {
@@ -206,6 +222,8 @@ function be(state) {
   const running = state === "running";
   stop.hidden = !running;
   clock.hidden = !running;
+  // Nothing runs any more: nothing is to be asked.
+  if (!running) leaveBox.close();
   go.hidden = running;
   go.disabled = !file;
   invite.hidden = file !== null || scene !== null || state === "reading";
@@ -250,7 +268,7 @@ function fail(cause, text = "") {
   log([say.errors[cause], ["unreadable", "invalid", "numerical", "crash"].includes(cause) ? text : ""].filter(Boolean).join(" "), "error");
   const said = [make("p", { textContent: say.errors[cause] })];
   if (cause === "crash") {
-    const details = `openclare ${version}, ${target.value} vertices, ${kind.value()}, adaptive ${adaptive.value} %\n${navigator.userAgent}\n${text}`;
+    const details = `openclare LITE ${version}, ${target.value} vertices, ${kind.value()}, adaptive ${adaptive.value} %\n${navigator.userAgent}\n${text}`;
     said.push(make("pre", { tabIndex: 0, textContent: details }), make("a", { href: issues, textContent: say.report }));
   } else if (["unreadable", "invalid", "numerical"].includes(cause) && text) {
     said.push(make("pre", { tabIndex: 0, textContent: text }));
@@ -463,7 +481,7 @@ let byKeyboard = false;
 addEventListener("pointerdown", () => (byKeyboard = false), true);
 addEventListener("keydown", (event) => {
   if (event.key === "Tab") byKeyboard = true;
-  if (event.ctrlKey || event.metaKey || event.altKey || !view || aboutBox.open) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || !view || document.querySelector("dialog[open]")) return;
   const at = document.activeElement;
   const types = at.matches("input[type=number]");
   if (event.code === "Space") {
@@ -483,7 +501,22 @@ addEventListener("keydown", (event) => {
 });
 // A button pressed by a click would be pressed again by the space that ends.
 addEventListener("keyup", (event) => {
-  if (event.code === "Space" && !byKeyboard && !aboutBox.open && !document.activeElement.matches("input[type=number]")) event.preventDefault();
+  if (event.code === "Space" && !byKeyboard && !document.querySelector("dialog[open]") && !document.activeElement.matches("input[type=number]")) event.preventDefault();
+});
+
+// A computation that runs is not lost without a word: by a link, the page asks;
+// by the tab, its closing or the way back, the browser does, in its own words.
+addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[href]");
+  const elsewhere = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+  if (!link || link.download || elsewhere || root.dataset.state !== "running") return;
+  event.preventDefault();
+  leaveFor = link.href;
+  aboutBox.close();
+  leaveBox.showModal();
+});
+addEventListener("beforeunload", (event) => {
+  if (root.dataset.state === "running") event.preventDefault();
 });
 
 // A file is taken wherever it is dropped, and never replaces the page.

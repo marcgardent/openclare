@@ -1,7 +1,7 @@
 // What the page says, in its two languages.
 
 const en = {
-  title: "Remesh in the browser", view: "3D view", drop: "Drop a model here", formats: ".blend, .obj or .stl",
+  title: "openclare LITE, remesh in the browser", view: "3D view", drop: "Drop a model here", formats: ".blend, .obj or .stl",
   private: "The model never leaves your machine.", open: "Open…", sample: "Try with a sample", sampleName: "knot.obj",
   source: "Source", both: "Both", remeshed: "Remesh", shown: "Shown",
   file: "Model", none: "none", reading: "Reading the file…", triangles: "Triangles", faces: "Faces", vertices: "Vertices", poles: "Poles", pieces: "Pieces",
@@ -16,8 +16,8 @@ const en = {
   fellBack: "Part of it was made by the fallback method: its quads are less regular there.",
   missing: (n) => `${n} piece${n === "1" ? " is" : "s are"} missing from the result.`,
   about: "About", close: "Close", sourceCode: "Source code", addonGet: "The Blender add-on",
-  aboutLead: "openclare remakes a model as a mesh of quads. This page runs its engine in your browser, with nothing to install: to try it, and for light models. The Blender add-on is the complete version.",
-  limitsTitle: "Limits of the browser version",
+  aboutLead: "openclare remakes a model as a mesh of quads. LITE, the browser version, runs its engine on this page, with nothing to install: to try it, and for light models. The Blender add-on is the complete version.",
+  limitsTitle: "Limits of LITE",
   limits: [
     ["One core", "The computation uses a single core of the processor; the add-on can use them all."],
     ["Time", "Nothing bounds it. A model may take very long, or never end: Stop, then ask for fewer vertices."],
@@ -29,6 +29,7 @@ const en = {
   ],
   privacyTitle: "Your models", privacy: "They are read and computed on your machine, and never sent. Nothing is kept once the page is closed.",
   licence: "openclare is free software, under the GNU GPL, version 3 or later. The 3D view uses three.js (MIT).",
+  leaveTitle: "A computation is running", leave: "Do you really want to leave? It will be lost.", stay: "Stay", leaveNow: "Leave",
   object: "Object", all: "All the objects", linked: (n) => `${n} object${n === "1" ? "" : "s"} of other files (linked) left out.`,
   modifiers: (n) => `${n} modifier${n === "1" ? "" : "s"} not applied: apply ${n === "1" ? "it" : "them"} in Blender first if the shape needs ${n === "1" ? "it" : "them"}.`,
   formatsTitle: "Formats",
@@ -39,7 +40,7 @@ const en = {
     ["out", "OBJ, in the units and the place of the model. From a .blend it is Y up, as Blender writes it: import it with the default axes."],
   ],
   out: "Download", formatLimits: "150 MB and 1,500,000 triangles at most.",
-  addon: "The Blender add-on does the rest", engine: (v) => `openclare ${v}`, language: "Français",
+  addon: "The Blender add-on does the rest", engine: (v) => `openclare LITE ${v}`, language: "Français",
   stages: {
     preprocessing: "Preparing the surface", sizing: "Sizes of the quads", refinement: "Refining",
     "cross field": "Directions", singularities: "Poles", analysis: "Analysis", layout: "Patches",
@@ -66,7 +67,7 @@ const en = {
 };
 
 const fr = {
-  title: "Remailler dans le navigateur", view: "Vue 3D", drop: "Déposez un modèle ici", formats: ".blend, .obj ou .stl",
+  title: "openclare LITE, remailler dans le navigateur", view: "Vue 3D", drop: "Déposez un modèle ici", formats: ".blend, .obj ou .stl",
   private: "Le modèle ne quitte jamais votre machine.", open: "Ouvrir…", sample: "Essayer avec un exemple", sampleName: "noeud.obj",
   source: "Source", both: "Les deux", remeshed: "Remesh", shown: "Affiché",
   file: "Modèle", none: "aucun", reading: "Lecture du fichier…", triangles: "Triangles", faces: "Faces", vertices: "Sommets", poles: "Pôles", pieces: "Morceaux",
@@ -81,8 +82,8 @@ const fr = {
   fellBack: "Une partie vient de la méthode de secours : ses quads y sont moins réguliers.",
   missing: (n) => (n === "1" ? "Un morceau manque au résultat." : `${n} morceaux manquent au résultat.`),
   about: "À propos", close: "Fermer", sourceCode: "Code source", addonGet: "Le greffon Blender",
-  aboutLead: "openclare refait un modèle en maillage de quads. Cette page lance son moteur dans votre navigateur, sans rien installer : pour l'essayer, et pour les modèles légers. Le greffon Blender est la version complète.",
-  limitsTitle: "Limites de la version navigateur",
+  aboutLead: "openclare refait un modèle en maillage de quads. LITE, la version navigateur, lance son moteur dans cette page, sans rien installer : pour l'essayer, et pour les modèles légers. Le greffon Blender est la version complète.",
+  limitsTitle: "Limites de LITE",
   limits: [
     ["Un seul cœur", "Le calcul n'utilise qu'un cœur du processeur ; le greffon peut les utiliser tous."],
     ["Temps", "Rien ne le borne. Un modèle peut demander très longtemps, ou ne jamais finir : arrêtez, puis demandez moins de sommets."],
@@ -94,6 +95,7 @@ const fr = {
   ],
   privacyTitle: "Vos modèles", privacy: "Ils sont lus et calculés sur votre machine, et jamais envoyés. Rien n'est gardé une fois la page fermée.",
   licence: "openclare est un logiciel libre, sous GNU GPL, version 3 ou ultérieure. La vue 3D utilise three.js (MIT).",
+  leaveTitle: "Calcul en cours", leave: "Voulez-vous vraiment quitter ? Il sera perdu.", stay: "Rester", leaveNow: "Quitter",
   object: "Objet", all: "Tous les objets", linked: (n) => (n === "1" ? "Un objet d'un autre fichier (lié) est laissé de côté." : `${n} objets d'autres fichiers (liés) sont laissés de côté.`),
   modifiers: (n) => (n === "1" ? "Un modificateur n'est pas appliqué : appliquez-le d'abord dans Blender si la forme en dépend." : `${n} modificateurs ne sont pas appliqués : appliquez-les d'abord dans Blender si la forme en dépend.`),
   formatsTitle: "Formats",
@@ -104,7 +106,7 @@ const fr = {
     ["out", "OBJ, dans les unités et à la place du modèle. D'un .blend, il est Y en haut, comme Blender l'écrit : importez-le avec les axes par défaut."],
   ],
   out: "Sortie", formatLimits: "150 Mo et 1 500 000 triangles au plus.",
-  addon: "Le greffon Blender fait le reste", engine: (v) => `openclare ${v}`, language: "English",
+  addon: "Le greffon Blender fait le reste", engine: (v) => `openclare LITE ${v}`, language: "English",
   stages: {
     preprocessing: "Préparation de la surface", sizing: "Taille des quads", refinement: "Raffinement",
     "cross field": "Directions", singularities: "Pôles", analysis: "Analyse", layout: "Patchs",
