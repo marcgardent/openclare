@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import draw, edit, engine, experimental, extend, loops, poles, preview, reflection
+from . import draw, edit, engine, experimental, extend, loops, picker, poles, preview, reflection
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -2376,8 +2376,8 @@ def draw_sizes(context, layout, owner, settings):
     many quads they make."""
     layout.operator(OPENCLARE_OT_analyse.bl_idname, icon="VIEWZOOM")
     sizes = layout.column(align=True)
-    sizes.prop(settings, "largest_quad")
-    sizes.prop(settings, "smallest_quad")
+    picker.draw_button(sizes, settings, "largest_quad")
+    picker.draw_button(sizes, settings, "smallest_quad")
     if settings.largest_quad <= 0.0:
         # No largest: the number stands for it, until Analyse tells the
         # sizes that make it.
@@ -2651,6 +2651,7 @@ def register():
         raise RuntimeError(f"openclare is already enabled ({there.__module__}): disable it first")
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    picker.register()
     preview.register()
     draw.register()
     edit.register()
@@ -2694,6 +2695,7 @@ def unregister():
     poles.unregister()
     loops.unregister()
     reflection.unregister()
+    picker.unregister()
     bpy.utils.unregister_preset_path(ADDON_FOLDER)
     for handlers, handler in HANDLERS:
         if handler in handlers:

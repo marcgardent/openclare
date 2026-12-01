@@ -7,6 +7,7 @@ Exits with an error if anything is not as it should be.
 
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 import bpy
@@ -457,6 +458,51 @@ item = next(item for item in tools if item.idname == "openclare.loop_draw")
 assert item._replace(cursor=openclare.draw.DISABLED).cursor == "STOP"
 assert "STOP" in {e.identifier for e in bpy.types.Window.bl_rna.functions["cursor_set"].parameters["cursor"].enum_items}
 assert openclare.draw.follow_cursor() == openclare.draw.LOOK_FOR_CURSOR
+
+# Quad Picker: a square on the face a ray meets, in the units of the scene,
+# and Enter makes its side the Largest of Ask For Sizes. The mouse is not
+# driven here; the ray of it is given.
+picker = openclare.picker
+from mathutils import Vector  # noqa: E402
+
+bpy.ops.mesh.primitive_cube_add(size=2.0, location=(10.0, 0.0, 0.0))
+block = bpy.context.active_object
+block.scale = (2.0, 1.0, 0.5)
+bpy.context.view_layer.update()
+above, down = Vector((10.5, 0.25, 5.0)), Vector((0.0, 0.0, -1.0))
+square = picker.square_at(bpy.context, block, above, down, 0.4)
+assert (square.centre - Vector((10.5, 0.25, 0.5))).length < 1e-5 and square.normal.z > 0.999
+# Along the edges of the face, of that side in the scene whatever the scale.
+assert max(abs(square.u.x), abs(square.u.y)) > 0.999
+corners = square.corners()
+assert all(abs((a - b).length - 0.4) < 1e-5 for a, b in zip(corners, corners[1:] + corners[:1]))
+assert all(abs(point.z - 0.5) < 1e-5 for point in corners)
+# The edge is brought under the mouse; a plane seen edge on gives no size.
+point = picker.on_plane(square, Vector((11.1, 0.25, 5.0)), down)
+assert abs(square.reached(point) - 1.2) < 1e-5
+assert picker.on_plane(square, above, Vector((1.0, 0.0, 0.0))) is None
+assert picker.square_at(bpy.context, block, Vector((0.0, 50.0, 5.0)), down, 0.4) is None
+# Before it is sized: the Largest with Sizes, else the edge of Quads squares.
+block.openclare.quads = 100
+block.scale = (2.0, 2.0, 2.0)
+bpy.context.view_layer.update()
+assert not square.held(block), "the square stayed on an object that changed"
+assert abs(picker.size_in_force(bpy.context, block, "largest_quad") - (6.0 * 16.0 / 100.0) ** 0.5) < 1e-5
+picker.apply(block.openclare, "largest_quad", 0.3)
+assert block.openclare.target == "SIZE" and abs(block.openclare.largest_quad - 0.3) < 1e-6
+assert abs(picker.size_in_force(bpy.context, block, "largest_quad") - 0.3) < 1e-6
+assert abs(picker.size_in_force(bpy.context, block, "smallest_quad") - 0.3 / openclare.SIZE_RANGE) < 1e-6
+picker.apply(block.openclare, "smallest_quad", 0.1)
+assert abs(block.openclare.largest_quad - 0.3) < 1e-6 and abs(block.openclare.smallest_quad - 0.1) < 1e-6
+assert bpy.types.OBJECT_OT_openclare_quad_size.poll(bpy.context)
+given = openclare.engine_settings_of(block, block.evaluated_get(bpy.context.evaluated_depsgraph_get()), block.data)
+given = given[0] if isinstance(given, tuple) else given
+assert abs(given["largest_quad"] - 0.15) < 1e-6 and "quads" not in given
+print("PICKED a quad of", round(block.openclare.largest_quad, 4))
+bpy.data.objects.remove(block, do_unlink=True)
+bpy.ops.object.select_all(action="DESELECT")
+ball.select_set(True)
+bpy.context.view_layer.objects.active = ball
 draw_properties = bpy.ops.object.openclare_draw_curve.get_rna_type().properties
 assert draw_properties["rope"].default == 30.0 and draw_properties["snap"].default == "NONE"
 assert draw_properties["snap_radius"].default == 15.0
@@ -1311,7 +1357,7 @@ preview.step(6.2)
 assert preview.state.status == preview.COMPUTING and preview.state.job is not None
 assert preview.state.stale, "the lines of the angle before are not dimmed"
 older = preview.state.job
-settings.quads = 30
+settings.hard_edge_angle = math.radians(80.0)
 older.thread.join()
 preview.step(6.25)
 assert older.found is not None and preview.state.job is None
@@ -1364,6 +1410,8 @@ class Drawn:
 
     def operator(self, name, **options):
         self.log.append(("operator", name, options.get("icon")))
+        # Its settings, as Blender gives them to be set.
+        return types.SimpleNamespace()
 
     def label(self, text="", icon="NONE"):
         self.log.append(("label", text, icon))
@@ -1807,11 +1855,12 @@ LOOP_TOOLS = set(loop_tools)
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 settings = ball.openclare
 settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2
+settings.largest_quad = 0.2
 settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
 settings.output, settings.triangles_for = "TRIANGLES", "SIMULATION"
 evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
-given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
+given, _ = openclare.engine_settings_of(ball, evaluated, source)
 assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.decimating(settings), given
 experimental.assumed = False
 experimental.apply()
@@ -1821,7 +1870,7 @@ assert openclare.OPENCLARE_PT_loops.poll(bpy.context)
 assert not openclare.OPENCLARE_PT_curves.poll(bpy.context) and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
 # what the object keeps is left as it is.
-given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
+given, _ = openclare.engine_settings_of(ball, evaluated, source)
 assert given["quads"] == settings.quads and "largest_quad" not in given, given
 assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (6, 0.05, 2.0, 1.0)
 assert openclare.decimating(settings)
@@ -1829,10 +1878,10 @@ assert (settings.target, settings.quads_around, round(settings.follow_curvature,
 experimental.assumed = True
 experimental.apply()
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
-given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
+given, _ = openclare.engine_settings_of(ball, evaluated, source)
 assert given["alignment"] == 0.2 and not openclare.decimating(settings)
 evaluated.to_mesh_clear()
-for name in ("target", "quads_around", "follow_curvature", "fewer_irregular", "volume_fit", "output", "triangles_for"):
+for name in ("target", "largest_quad", "quads_around", "follow_curvature", "fewer_irregular", "volume_fit", "output", "triangles_for"):
     settings.property_unset(name)
 print("EXPERIMENTAL hidden and shown again")
 
