@@ -332,7 +332,7 @@ pub fn measure_with_creases(
         metrics.edge_loops = Some(connectivity.edge_loops(mesh));
     }
 
-    orientation(source, &surface, mesh, diagonal, &mut metrics);
+    orientation(source, &surface, mesh, diagonal, &mut metrics, &mut Vec::new());
     let target_edge = match target_faces {
         Some(n) if n > 0 => (source.surface_area() / n as f64).sqrt(),
         _ => mean_edge_length(mesh, &connectivity),
@@ -1546,20 +1546,34 @@ fn centroid(mesh: &PolyMesh, face: &[u32]) -> Vec3 {
 /// Faces of `mesh` that face away from `source` all round them, or have no
 /// area: the ones [`measure`] counts as inverted or degenerate.
 pub fn folded_faces(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh) -> usize {
+    folded_face_list(source, surface, mesh).len()
+}
+
+/// Those faces, by index.
+pub fn folded_face_list(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh) -> Vec<u32> {
     let (min, max) =
         source.positions.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| (lo.min(p), hi.max(p)));
     let diagonal = (max - min).length().max(f64::MIN_POSITIVE);
-    let mut metrics = Metrics::default();
-    orientation(source, surface, mesh, diagonal, &mut metrics);
-    metrics.inverted_faces + metrics.degenerate_faces
+    let mut folded = Vec::new();
+    orientation(source, surface, mesh, diagonal, &mut Metrics::default(), &mut folded);
+    folded
 }
 
-fn orientation(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh, diagonal: f64, metrics: &mut Metrics) {
+/// Counts the inverted and the degenerate faces, and adds them to `folded`.
+fn orientation(
+    source: &TriMesh,
+    surface: &Bvh,
+    mesh: &PolyMesh,
+    diagonal: f64,
+    metrics: &mut Metrics,
+    folded: &mut Vec<u32>,
+) {
     let negligible = 1e-12 * diagonal * diagonal;
-    for face in &mesh.faces {
+    for (f, face) in mesh.faces.iter().enumerate() {
         let normal = area_vector(mesh, face);
         if normal.length() < negligible {
             metrics.degenerate_faces += 1;
+            folded.push(f as u32);
             continue;
         }
         // A face is inverted when the source around it only faces the other
@@ -1576,6 +1590,9 @@ fn orientation(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh, diagonal: f64, 
             None => surface.closest_point(center).is_some_and(|hit| !agrees(hit.triangle)),
         };
         metrics.inverted_faces += inverted as usize;
+        if inverted {
+            folded.push(f as u32);
+        }
     }
 }
 

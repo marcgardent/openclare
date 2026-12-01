@@ -62,22 +62,22 @@ impl Features {
     /// The same for any set of lines, given as a hierarchy over their
     /// segments.
     pub fn edges_on(lines: &Bvh, mesh: &PolyMesh) -> Vec<[u32; 2]> {
-        let on_a_line =
-            |p: Vec3, within: f64| lines.closest_point(p).is_some_and(|hit| hit.distance_squared <= within * within);
         let mut edges: Vec<[u32; 2]> = mesh
             .edge_uses()
             .into_iter()
             .filter(|&(_, faces)| faces == 2)
             .map(|(edge, _)| edge)
-            .filter(|&(a, b)| {
-                let (p, q) = (mesh.positions[a as usize], mesh.positions[b as usize]);
-                let length = p.distance(q);
-                on_a_line(p, 0.02 * length) && on_a_line(q, 0.02 * length) && on_a_line(0.5 * (p + q), 0.2 * length)
-            })
+            .filter(|&(a, b)| along(lines, mesh.positions[a as usize], mesh.positions[b as usize]))
             .map(|(a, b)| [a, b])
             .collect();
         edges.sort_unstable();
         edges
+    }
+
+    /// Whether the edge from `p` to `q` runs along a line, as
+    /// [`Self::edges_along`] tells.
+    fn runs_along(&self, p: Vec3, q: Vec3) -> bool {
+        along(&self.lines, p, q)
     }
 
     /// Says outright which vertices of the mesh to come lie on a feature
@@ -86,6 +86,13 @@ impl Features {
         self.members = Some((on_lines, on_corners));
         self
     }
+}
+
+fn along(lines: &Bvh, p: Vec3, q: Vec3) -> bool {
+    let on_a_line =
+        |p: Vec3, within: f64| lines.closest_point(p).is_some_and(|hit| hit.distance_squared <= within * within);
+    let length = p.distance(q);
+    on_a_line(p, 0.02 * length) && on_a_line(q, 0.02 * length) && on_a_line(0.5 * (p + q), 0.2 * length)
 }
 
 pub trait Relaxer {
@@ -451,6 +458,131 @@ pub fn square_up(mesh: &mut PolyMesh, surface: &Bvh, features: Option<&Features>
             if was_facing & !facing != 0 || after < before.min(tuning.flattest) {
                 mesh.positions[v] = kept;
             }
+        }
+    }
+}
+
+/// Corners flatter than this (the sine of their angle) are opened by
+/// [`unfold`].
+const OPEN: f64 = 0.35;
+const UNFOLD_PASSES: usize = 160;
+
+/// Puts back quads turned over, the faces `folded`, by moving the vertices
+/// round them alone: each goes where the corners of its quads are least
+/// flat, a vertex of a line sliding along it and a corner staying put.
+///
+/// Where a row of quads beside a curve is thinner than the bow of the curve
+/// over the length of a quad, the edges, which are chords, cross, and the
+/// quad comes out of the meshing turned over. [`square_up`] does not put it
+/// back: a quad turned over is the worst of those it judges a move by, and
+/// any move that does not worsen that one is allowed round it.
+pub fn unfold(mesh: &mut PolyMesh, surface: &Bvh, features: Option<&Features>, folded: &[u32]) {
+    let n = mesh.positions.len();
+    let (kind, neighbors) = classify(&mut mesh.clone(), features);
+    let mut faces_of = vec![Vec::new(); n];
+    for (face, corners) in mesh.faces.iter().enumerate() {
+        for &v in corners {
+            faces_of[v as usize].push(face as u32);
+        }
+    }
+    // The vertices of the quads turned over, and two rings round them.
+    let mut zone: Vec<u32> = folded.iter().flat_map(|&f| mesh.faces[f as usize].iter().copied()).collect();
+    for _ in 0..2 {
+        let faces: Vec<u32> = zone.iter().flat_map(|&v| faces_of[v as usize].iter().copied()).collect();
+        zone.extend(faces.iter().flat_map(|&f| mesh.faces[f as usize].iter().copied()));
+        zone.sort_unstable();
+        zone.dedup();
+    }
+    let mut faces: Vec<u32> = zone.iter().flat_map(|&v| faces_of[v as usize].iter().copied()).collect();
+    faces.sort_unstable();
+    faces.dedup();
+    // Which way the surface faces under each quad: on the side the mesh
+    // round it faces, as two sides of a thin wall are near each other.
+    let mut up = vec![Vec3::ZERO; mesh.faces.len()];
+    for &f in &faces {
+        let corners = &mesh.faces[f as usize];
+        let round: Vec3 =
+            corners.iter().flat_map(|&v| faces_of[v as usize].iter()).map(|&g| area_vector(mesh, g as usize)).sum();
+        let center = corners.iter().map(|&v| mesh.positions[v as usize]).sum::<Vec3>() / corners.len() as f64;
+        let reach = corners.iter().map(|&v| mesh.positions[v as usize].distance(center)).fold(0.0, f64::max);
+        up[f as usize] = surface
+            .closest_point_where(center, 2.0 * reach, |t| surface.area_vector(t).dot(round) > 0.0)
+            .map_or(round, |hit| surface.area_vector(hit.triangle))
+            .normalize_or_zero();
+    }
+    // The edges along the lines stay along them: a vertex that slides may
+    // not leave one with a bow the edge no longer follows.
+    let mut kept_along = vec![Vec::new(); n];
+    for [a, b] in features.map_or_else(Vec::new, |features| features.edges_along(mesh)) {
+        kept_along[a as usize].push(b);
+        kept_along[b as usize].push(a);
+    }
+    let follows = |mesh: &PolyMesh, v: usize| {
+        features.is_none_or(|features| {
+            kept_along[v].iter().all(|&w| features.runs_along(mesh.positions[v], mesh.positions[w as usize]))
+        })
+    };
+    let mean_edge = |v: usize| {
+        let total: f64 = neighbors[v].iter().map(|&nb| mesh.positions[v].distance(mesh.positions[nb as usize])).sum();
+        total / neighbors[v].len().max(1) as f64
+    };
+    let reach: Vec<f64> = zone.iter().map(|&v| mean_edge(v as usize)).collect();
+    // How bad the quads round a vertex are: bent inwards counts most.
+    let badness = |mesh: &PolyMesh, v: usize| -> f64 {
+        (faces_of[v].iter())
+            .map(|&f| {
+                let flattest = flattest_corner(mesh, f as usize, up[f as usize]);
+                let short = (OPEN - flattest).max(0.0);
+                short * short * if flattest < 0.0 { 8.0 } else { 1.0 }
+            })
+            .sum()
+    };
+    let mut turn = 0.0f64;
+    for pass in 0..UNFOLD_PASSES {
+        let share = 0.15 * 0.97f64.powi(pass as i32);
+        for (&v, &reach) in zone.iter().zip(&reach) {
+            let v = v as usize;
+            if kind[v] == Hold::Pinned {
+                continue;
+            }
+            let before = badness(mesh, v);
+            if before <= 0.0 {
+                continue;
+            }
+            let p = mesh.positions[v];
+            let out = faces_of[v].iter().map(|&f| up[f as usize]).sum::<Vec3>().normalize_or_zero();
+            if out == Vec3::ZERO {
+                continue;
+            }
+            let (x, y) = out.any_orthonormal_pair();
+            // As far off the surface as it was: the fitting moves the
+            // vertices off it.
+            let above = surface.closest_point(p).map_or(Vec3::ZERO, |hit| p - hit.point);
+            let step = share * reach;
+            let (mut best, mut least) = (p, before);
+            for k in 0..8 {
+                let angle = turn + k as f64 * std::f64::consts::FRAC_PI_4;
+                let moved = p + step * (angle.cos() * x + angle.sin() * y);
+                let goal = if kind[v] == Hold::Line {
+                    features.and_then(|f| f.lines.closest_point(moved)).map_or(p, |hit| hit.point)
+                } else {
+                    surface
+                        .closest_point_where(moved, 2.0 * reach, |t| surface.area_vector(t).dot(out) > 0.0)
+                        .map_or(p, |hit| hit.point + above)
+                };
+                // Not onto another line, nor another part of the surface.
+                if goal.distance(p) > 2.0 * step {
+                    continue;
+                }
+                mesh.positions[v] = goal;
+                let after = badness(mesh, v);
+                if after < least && follows(mesh, v) {
+                    (best, least) = (goal, after);
+                }
+            }
+            mesh.positions[v] = best;
+            // The golden angle: no direction is tried twice.
+            turn += 2.399_963;
         }
     }
 }

@@ -615,6 +615,7 @@ impl Remesher for IntegerGrid {
 
         let relaxer = Laplacian { iterations: self.relax_iterations };
         settle(&mut mesh, input, &work, edge_length, None, &relaxer, config.volume_fit, config.fitter, recorder)?
+            .0
             .into_report(&mut report);
         clock.lap(&mut report, "relaxation");
 
@@ -1493,15 +1494,18 @@ const OTHER_WORK_MESHES: [f64; 3] = [1.15, 0.87, 1.32];
 
 /// How bad what a run on a piece with lines drawn lets go of is, the lines
 /// round acute tips aside, the worst first: no mesh, the other chain, a hard
-/// edge of the shape, a line drawn; then how few edges run along the curves.
+/// edge of the shape, a line drawn, nothing but a quad turned over; then how
+/// few edges run along the curves.
 fn badness(run: &Result<(PolyMesh, Report)>) -> (u8, std::cmp::Reverse<usize>) {
-    let Ok((_, report)) = run else { return (4, std::cmp::Reverse(0)) };
+    let Ok((_, report)) = run else { return (5, std::cmp::Reverse(0)) };
     let worst = if report.fell_back {
-        3
+        4
     } else if report.line_causes.iter().any(|(cause, _)| *cause == EDGE_LET_GO) {
+        3
+    } else if report.guides_let_go > 0 {
         2
     } else {
-        u8::from(report.guides_let_go > 0)
+        u8::from(report.turned_over > 0)
     };
     (worst, std::cmp::Reverse(report.curve_edges.len()))
 }
@@ -1579,7 +1583,9 @@ impl QuadLayout {
             if !again {
                 break;
             }
-            let note = format!("done again on another work mesh, of {times} times the triangles: lines were let go");
+            let note = format!(
+                "done again on another work mesh, of {times} times the triangles: lines were let go, or quads turned over"
+            );
             recorder.record("notes/lines", Shape::Note(&note));
             let scaled = |triangles: usize| (triangles as f64 * times) as usize;
             let chain = Self {
@@ -1892,7 +1898,7 @@ impl QuadLayout {
 
         // The layout knows which vertices lie on a border or a hard edge.
         let held = Some((meshed.on_feature, meshed.on_corner));
-        let mut lines = settle(
+        let (mut lines, mut guide) = settle(
             &mut mesh,
             input,
             &work,
@@ -1924,7 +1930,7 @@ impl QuadLayout {
                 }
                 let (mut other, meshed) = meshing::create(meshing::Kind::PatchGrid).mesh(&work, &layout, candidate)?;
                 let held = Some((meshed.on_feature, meshed.on_corner));
-                let other_lines = settle(
+                let (other_lines, other_guide) = settle(
                     &mut other,
                     input,
                     &work,
@@ -1943,10 +1949,17 @@ impl QuadLayout {
                         format!("other loops closed: the first ones folded {} quads over", kept.0)
                     };
                     recorder.record("notes/loops", Shape::Note(&note));
-                    (mesh, lines, kept) = (other, other_lines, other_kept);
+                    (mesh, lines, guide, kept) = (other, other_lines, other_guide, other_kept);
                 }
             }
             clock.lap(&mut report, "folds");
+        }
+        // Quads turned over beside a curve, whatever the lengths: put back.
+        if !work.guide_lines.is_empty() {
+            let surface = Bvh::build(input);
+            if unfold(&mut mesh, input, &surface, guide.as_ref()) {
+                lines = lines_of(&mut mesh, input, &work, &surface, guide.as_ref());
+            }
         }
         // A hard edge may be broken without the map knowing of it. Where an
         // acute corner was held, that is what broke it; elsewhere it is let
@@ -1968,6 +1981,7 @@ impl QuadLayout {
             report.line_causes.push((CURVE_LOST, 1));
         }
 
+        report.turned_over = turned_over(&mesh, input, &work, edge_length);
         report.stats = mesh.stats();
         Ok(LayoutOutcome::Done(mesh, report, shape_let_go))
     }
@@ -2524,7 +2538,7 @@ fn settle(
     volume_fit: f64,
     fitter: fitting::Kind,
     recorder: &mut dyn Recorder,
-) -> Result<Lines> {
+) -> Result<(Lines, Option<Features>)> {
     let constraints =
         crate::field::Constraints::from_feature_edges(&work.mesh.positions, &work.normals, &work.feature_edges);
     // A vertex belongs to a feature line when it is within a third of an
@@ -2542,6 +2556,12 @@ fn settle(
         recorder.begin("fitting")?;
         fitting::create(fitter).fit(mesh, input, &surface, guide.as_ref(), volume_fit);
     }
+    let lines = lines_of(mesh, input, work, &surface, guide.as_ref());
+    Ok((lines, guide))
+}
+
+/// The edges of a finished mesh along the lines of `work`, and its creases.
+fn lines_of(mesh: &mut PolyMesh, input: &TriMesh, work: &WorkMesh, surface: &Bvh, guide: Option<&Features>) -> Lines {
     // A line drawn by the user is a line of edges, not a hard edge, unless
     // it was drawn as one: it is listed apart, and neither marked sharp nor
     // creased for being there.
@@ -2584,8 +2604,44 @@ fn settle(
         }
         hard_edges = kept;
     }
-    let creases = Creases::default().mark(mesh, input, &surface, &hard_edges);
-    Ok(Lines { hard_edges, creases, guide_edges, sharp_curve_edges, curve_edges })
+    let creases = Creases::default().mark(mesh, input, surface, &hard_edges);
+    Lines { hard_edges, creases, guide_edges, sharp_curve_edges, curve_edges }
+}
+
+/// Puts back the quads of `mesh` turned over, where that makes fewer of them
+/// and every edge along a line still is one; whether it did.
+fn unfold(mesh: &mut PolyMesh, input: &TriMesh, surface: &Bvh, guide: Option<&Features>) -> bool {
+    let folded = crate::metrics::folded_face_list(input, surface, mesh);
+    if folded.is_empty() {
+        return false;
+    }
+    let mut other = mesh.clone();
+    crate::relax::unfold(&mut other, surface, guide, &folded);
+    let along = |mesh: &PolyMesh| guide.map_or_else(Vec::new, |guide| guide.edges_along(mesh));
+    let now: HashSet<[u32; 2]> = along(&other).into_iter().collect();
+    if crate::metrics::folded_faces(input, surface, &other) < folded.len()
+        && along(mesh).iter().all(|e| now.contains(e))
+    {
+        *mesh = other;
+        return true;
+    }
+    false
+}
+
+/// How many quads of `mesh` next to a curve laid on `work` are turned over.
+fn turned_over(mesh: &PolyMesh, input: &TriMesh, work: &WorkMesh, edge_length: f64) -> usize {
+    if work.guide_lines.is_empty() {
+        return 0;
+    }
+    let curves = Bvh::from_triangles(work.guide_lines.iter().map(|&[a, b]| [a, b, b]).collect());
+    let near = (2.0 * edge_length).powi(2);
+    (crate::metrics::folded_face_list(input, &Bvh::build(input), mesh).iter())
+        .filter(|&&f| {
+            (mesh.faces[f as usize].iter()).any(|&v| {
+                curves.closest_point(mesh.positions[v as usize]).is_some_and(|hit| hit.distance_squared <= near)
+            })
+        })
+        .count()
 }
 
 /// Whether `mesh` loses a stretch of a hard edge of the shape, or runs along

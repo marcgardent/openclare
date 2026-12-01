@@ -839,3 +839,15 @@ fn a_border_is_not_taken_for_a_hard_edge_broken() {
     let lengths = along_the_edges_of_the_cube(&mesh);
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
+
+#[test]
+fn a_quad_beside_a_curve_is_not_left_turned_over() {
+    // The row of quads outside the arc was thinner than the bow of the arc
+    // over a quad: two quads faced the other way, and nothing said so.
+    let source = cube_cut_in_four_twice();
+    let (mesh, report) = remesh(&source, 550, &[uneven(0.5, 1.0, (0.55, 0.55), 0.0, 0.0)]);
+    let folded = openclare::metrics::folded_faces(&source, &openclare::spatial::Bvh::build(&source), &mesh);
+    assert_eq!((folded, report.turned_over, report.guides_let_go), (0, 0, 0), "{:?}", report.line_causes);
+    let lengths = along_the_edges_of_the_cube(&mesh);
+    assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+}
