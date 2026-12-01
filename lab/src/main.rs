@@ -36,6 +36,9 @@
 //! runs the batch's `report` on it (§6b, R4), printing its table.
 //! `fetch` fetches the mirror, creating it if need be. `push` fetches, then
 //! pushes the live memory. `status` says where things stand.
+//!
+//! One lab writes at a time (§8.6): every command but `status` exits with 75
+//! when another lab holds the folder, or the processors it would compute on.
 
 mod app;
 mod batch;
@@ -45,6 +48,7 @@ mod desktop;
 mod files;
 mod headless;
 mod home;
+mod lock;
 mod machine;
 mod machines;
 mod mirror;
@@ -66,6 +70,10 @@ const USAGE: &str = "usage: lab [--data <folder>] [--catalogue <file>] [--tab <n
        lab [--data <folder>] fetch
        lab [--data <folder>] push
        lab [--data <folder>] status";
+
+/// The exit code of a command refused because another lab holds the folder
+/// or the processors: EX_TEMPFAIL of sysexits.h, "try again later".
+const HELD: u8 = 75;
 
 enum Command {
     Window,
@@ -144,7 +152,41 @@ fn main() -> ExitCode {
             },
         }
     }
-    if data.is_none()
+    let earlier = data.is_none();
+    let start = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let places = match home::Places::find(&start, data, catalogue) {
+        Ok(places) => places,
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let command = command.unwrap_or(Command::Window);
+    // One lab writes at a time (SPEC.md, §8.6); `status` only reads, and the
+    // lock is taken before anything in the folder is.
+    let (what, computes) = match &command {
+        Command::Window => ("the window", true),
+        Command::Run(_) => ("lab run", true),
+        Command::Report { .. } => ("lab report", false),
+        Command::Fetch => ("lab fetch", false),
+        Command::Push => ("lab push", false),
+        Command::Status => ("", false),
+    };
+    let _held = match &command {
+        Command::Status => None,
+        _ => match lock::take(&places, what, computes) {
+            Ok(held) => Some(held),
+            Err(error) => {
+                eprintln!("lab: {error}");
+                if matches!(command, Command::Window) {
+                    refused_window(error);
+                }
+                return ExitCode::from(HELD);
+            }
+        },
+    };
+    if earlier
+        && _held.is_some()
         && let Some(lab) = home::default_folder()
     {
         match home::migrate(&lab, &home::earlier_folders()) {
@@ -160,20 +202,12 @@ fn main() -> ExitCode {
             }
         }
     }
-    let start = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let places = match home::Places::find(&start, data, catalogue) {
-        Ok(places) => places,
-        Err(error) => {
-            eprintln!("lab: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
     // `lab status | head` ends quietly, as a shell command does.
     // Safety: the default disposition of SIGPIPE, set before any thread starts.
     unsafe {
         let _ = nix::sys::signal::signal(nix::sys::signal::Signal::SIGPIPE, nix::sys::signal::SigHandler::SigDfl);
     }
-    match command.unwrap_or(Command::Window) {
+    match command {
         Command::Run(arguments) => headless::run(&places, arguments),
         Command::Report { batch, launch, reference } => {
             headless::report(&places, &batch, launch.as_deref(), reference.as_deref())
@@ -213,4 +247,26 @@ fn window(places: home::Places, opening: app::Opening) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Why the window did not open, shown where the menu's user sees it.
+fn refused_window(error: String) {
+    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return;
+    }
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("lab · already open")
+            .with_inner_size([560.0, 150.0])
+            .with_resizable(false),
+        ..Default::default()
+    };
+    let _ = eframe::run_native(
+        "openclare-lab",
+        options,
+        Box::new(|creation| {
+            creation.egui_ctx.set_theme(eframe::egui::Theme::Dark);
+            Ok(Box::new(app::Refusal { error }))
+        }),
+    );
 }

@@ -498,6 +498,27 @@ fn read_catalogue(places: &Places, mirror: &Mirror) -> (Result<Catalogue, String
     }
 }
 
+/// The window of a lab that could not open because another holds the folder
+/// (SPEC.md, §8.6): it says so, and draws nothing else.
+pub struct Refusal {
+    pub error: String,
+}
+
+impl eframe::App for Refusal {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.add_space(10.0);
+            ui.colored_label(AMBER, RichText::new("lab is already at work").strong().size(16.0));
+            ui.add_space(6.0);
+            ui.label(&self.error);
+            ui.add_space(10.0);
+            if ui.button("Close").clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.look_again();

@@ -26,6 +26,11 @@ Amendment R4 of 2026-11-13, asked the same day: a batch's `report`, a short scri
 outputs of its jobs and makes the table, run again in seconds without computing anything (§6b, §14,
 §15).
 
+Amendment S of 2026-12-01, **validated by Marc the same day**: lab becomes one service per folder and
+two interfaces, the command line and the window, which ask it and draw what it answers (§8.6, §15). It
+replaces, milestone by milestone, what §8.5 and §14 say of closing the window and of `lab run`. Today
+(S1): the lock alone.
+
 ## 1. Purpose
 
 Every long computation of the project (benches, test suites, Lean builds and oracle runs,
@@ -769,6 +774,36 @@ A failed job (non-zero exit or signal not sent by the app): same setting as Stop
   (end time known, exit code not: `Interrupted` too) or to kill it. The rest of the queue is shown
   paused.
 
+### 8.6 One service, two interfaces (amendment S)
+
+The window and `lab run` were each a whole lab over the same folder: they could take each other's run for
+one left behind, lose the queue or a record, and compute on the same cores. One process now owns them.
+
+- **Owner.** The service, `lab serve` (S3), owns the queue, the runner, the monitor, the calm, the
+  processors, the mirror, the checkouts, the cache, the records, the settings and the pushes. The command
+  line keeps its arguments, text and exit codes; the window its screens, its selection and the draft of a
+  queue before Run. Neither touches the folder.
+- **Locks (S1).** The process that writes holds an exclusive `flock` on `<lab>/service.lock`, taken before
+  anything in the folder is read or moved; the one that computes holds another for the machine,
+  `$XDG_RUNTIME_DIR/openclare-lab.lock`, whatever its folder. The kernel drops them when it ends. Until S4
+  a second lab (window, `run`, `report`, `fetch`, `push`) says who holds which and exits with 75, the window
+  in a small one of its own; `status` still reads, and says who holds the folder.
+- **Transport (S3).** A Unix socket, `<lab>/lab.sock`, mode 0600, one JSON message per line; the first
+  carries a protocol number, and another number is refused. Requests: submit, stop, cancel, move, edit an
+  item, answer a pause or an orphan, fetch, push, report, edit a record, clean, change a setting. Reads:
+  snapshot, history, log from an offset. A subscription sends each change with a growing revision.
+- **Submissions (S3).** Each `lab run` and each press of Run is one, with its id, origin, threads, timeout,
+  comment and failure policy, which pauses or cancels that submission only. One submission at a time, in
+  order of arrival; the pool inside a batch is unchanged. A command that waits prints its place.
+- **Edits that cross (S3).** An edit carries the revision it was made on; the service refuses it when the
+  item or the record has moved since, and the client shows the new state.
+- **Leaving (S3, S4).** Closing the window stops nothing. Ctrl-C on `lab run` stops its submission;
+  `--detach` returns at once. `lab queue`, `lab stop` and `lab log` act on any submission.
+- **Life and death (S5).** The first client that finds no service starts it by `systemd-run --user`, else
+  `lab serve` is started by hand. It stays while anything runs or waits, and exits after 10 idle minutes
+  with no client. If it dies its jobs go on: the next finds them by pid and start time, a batch's jobs
+  included.
+
 ## 9. Monitoring and the calm indicator
 
 A sampler thread reads, every 2 seconds (tunable, 1 to 5): CPU % in total and per thread, load
@@ -1019,6 +1054,19 @@ ogre run again alone with a longer timeout from the grid, is left to Marc. R4 co
 `lab report`, the Report button, `bench/before_after.py`); a unit test makes a report twice from a
 made-up batch, the same table and no record; the witness's report made from the records of the R1 and
 R2 checks (blob and ogre at 3000 quads). The full table of #115 waits for Marc's run of the 72 jobs.
+
+The amendment S of 2026-12-01 adds these, one pull request, a stop for review after each:
+
+| | Content | Checked by |
+|---|---|---|
+| S0 | this document amended | Marc's validation |
+| S1 | the two locks | two processes on a made-up folder, in a test |
+| S2 | the engine apart from egui, requests and snapshots as types, one owner of the records, the ids and the state of a batch; same behaviour | the tests; the engine built without egui |
+| S3 | `lab serve`, the socket, submissions, the command line as a client | two clients at once; a client killed during a run |
+| S4 | the window as a client, its runner removed | both side by side; an edit refused when stale; the window closed during a run |
+| S5 | recovery after the service dies, its start by systemd, the install, the README | the service killed during a batch, then started again |
+
+S3 and S4 reach `main` together.
 
 ## 16. What cannot be verified here
 

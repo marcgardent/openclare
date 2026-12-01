@@ -28,6 +28,11 @@ Amendement R4 du 2026-11-13, demandé le même jour : le `report` d'un batch, un
 sorties de ses jobs et fait le tableau, relancé en quelques secondes sans rien recalculer (§6 bis,
 §14, §15).
 
+Amendement S du 2026-12-01, **validé par Marc le même jour** : lab devient un service par dossier et deux
+interfaces, la ligne de commande et la fenêtre, qui l'interrogent et affichent ses réponses (§8.6, §15).
+Il remplace, jalon par jalon, ce que les §8.5 et §14 disent de la fermeture de la fenêtre et de `lab
+run`. Aujourd'hui (S1) : le verrou seul.
+
 ## 1. Objet
 
 Tout calcul long du projet (bancs, suites de tests, constructions et oracle Lean, expériences des
@@ -669,6 +674,39 @@ séparé (Q3) : suspendre et demander, continuer, ou annuler le reste.
   l'application propose de l'attendre (fin connue, code de retour non : `Interrupted` aussi) ou de le
   tuer. Le reste de la file s'affiche suspendu.
 
+### 8.6 Un service, deux interfaces (amendement S)
+
+La fenêtre et `lab run` étaient chacune un lab entier sur le même dossier : chacune pouvait prendre le run
+de l'autre pour un run abandonné, perdre la file ou une fiche, et calculer sur les mêmes cœurs. Un seul
+processus les possède désormais.
+
+- **Propriétaire.** Le service, `lab serve` (S3), possède la file, le lanceur, le moniteur, le calme, les
+  processeurs, le miroir, les extractions, le cache, les fiches, les réglages et les envois. La ligne de
+  commande garde ses arguments, son texte et ses codes de sortie ; la fenêtre, ses écrans, sa sélection et
+  le brouillon d'une file avant Run. Aucune des deux ne touche au dossier.
+- **Verrous (S1).** Le processus qui écrit tient un `flock` exclusif sur `<lab>/service.lock`, pris avant
+  toute lecture ou tout déplacement dans le dossier ; celui qui calcule en tient un autre pour la machine,
+  `$XDG_RUNTIME_DIR/openclare-lab.lock`, quel que soit son dossier. Le noyau les lâche à sa fin. Jusqu'à
+  S4, un second lab (fenêtre, `run`, `report`, `fetch`, `push`) dit qui tient quoi et sort avec 75, la
+  fenêtre dans une petite fenêtre à elle ; `status` lit toujours, et dit qui tient le dossier.
+- **Transport (S3).** Une socket Unix, `<lab>/lab.sock`, mode 0600, un message JSON par ligne ; le premier
+  porte un numéro de protocole, un autre numéro est refusé. Demandes : soumettre, arrêter, annuler,
+  déplacer, modifier un élément, répondre à une pause ou à un orphelin, fetch, push, rapport, modifier une
+  fiche, nettoyer, changer un réglage. Lectures : instantané, historique, journal depuis une position. Un
+  abonnement envoie chaque changement avec une révision croissante.
+- **Soumissions (S3).** Chaque `lab run` et chaque appui sur Run en est une, avec son identifiant, son
+  origine, ses threads, son délai, son commentaire et sa règle d'échec, qui ne suspend ou n'annule qu'elle.
+  Une soumission à la fois, dans l'ordre d'arrivée ; le pool d'un batch ne change pas. Une commande qui
+  attend affiche son rang.
+- **Modifications croisées (S3).** Une modification porte la révision sur laquelle elle a été faite ; le
+  service la refuse si l'élément ou la fiche a changé depuis, et le client montre le nouvel état.
+- **Quitter (S3, S4).** Fermer la fenêtre n'arrête rien. Ctrl-C sur `lab run` arrête sa soumission ;
+  `--detach` rend la main aussitôt. `lab queue`, `lab stop` et `lab log` agissent sur toute soumission.
+- **Vie et mort (S5).** Le premier client sans service le lance par `systemd-run --user` ; à défaut,
+  `lab serve` se lance à la main. Il reste tant que quelque chose tourne ou attend, et sort après 10
+  minutes sans travail ni client. S'il meurt, ses jobs continuent : le suivant les retrouve par pid et date
+  de départ, jobs d'un batch compris.
+
 ## 9. Moniteur et indicateur de calme
 
 Un fil d'échantillonnage lit toutes les 2 secondes (réglable, 1 à 5) : CPU % total et par thread,
@@ -937,6 +975,19 @@ laissé à Marc. R4 codé (`src/report.rs`, `lab report`, le bouton Report, `ben
 test unitaire fait deux fois le rapport d'un batch inventé, même tableau et pas de fiche ; le rapport du
 témoin fait à partir des fiches des essais de R1 et R2 (blob et ogre à 3000 quads). Le tableau complet
 de #115 attend le lancement des 72 jobs par Marc.
+
+L'amendement S du 2026-12-01 ajoute ceux-ci, une pull request, un arrêt pour revue après chacun :
+
+| | Contenu | Vérifié par |
+|---|---|---|
+| S0 | ce document amendé | la validation de Marc |
+| S1 | les deux verrous | deux processus sur un dossier fictif, dans un test |
+| S2 | le moteur séparé d'egui, demandes et instantanés en types, un seul propriétaire des fiches, des identifiants et de l'état d'un batch ; même comportement | les tests ; le moteur construit sans egui |
+| S3 | `lab serve`, la socket, les soumissions, la ligne de commande cliente | deux clients à la fois ; un client tué pendant un run |
+| S4 | la fenêtre cliente, son lanceur retiré | les deux côte à côte ; une modification périmée refusée ; la fenêtre fermée pendant un run |
+| S5 | la reprise après la mort du service, son lancement par systemd, l'installation, le README | le service tué pendant un batch, puis relancé |
+
+S3 et S4 arrivent sur `main` ensemble.
 
 ## 16. Ce qui ne peut pas être vérifié ici
 

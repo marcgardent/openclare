@@ -151,9 +151,13 @@ pub fn push(places: &Places) -> ExitCode {
 
 /// `lab status`: the mirror, the checkouts, what is under way, the history.
 pub fn status(places: &Places) -> ExitCode {
-    let settings = settings(places);
+    // Read only: the default settings are not written here when there are none.
+    let settings = if places.settings().exists() { settings(places) } else { Settings::default() };
     let mirror = Mirror::new(&places.data, &settings.remote);
     println!("folder    {}", places.data.display());
+    if let Some(holder) = crate::lock::holder(places) {
+        println!("held by   {holder}");
+    }
     let unpushed = crate::machines::unpushed(places, &mirror, &settings.machine).unwrap_or(0);
     let policy = match settings.push {
         Push::Ask => "on request",
