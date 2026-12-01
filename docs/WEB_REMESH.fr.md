@@ -1,27 +1,141 @@
-# Remailler dans le navigateur : cahier des charges
+# openclare LITE : remailler dans le navigateur
 
 *[English version](WEB_REMESH.md)*
 
-**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalon 1
-(`crates/openclare-wasm`) fusionné, jalons 2 et 3 (`site/try`) écrits ensemble. Le 1er décembre 2026, Marc a mis la livraison
-d'abord : le batch `wasm-native` n'est plus attendu, D5 reste comme recommandé. Le même
-jour, Marc a demandé une application plutôt qu'une page du site, à la manière de Blade ; ceci l'emporte sur la suite
-là où les deux diffèrent : **(a)** plein écran et sombre, la vue 3D à gauche, les réglages en colonne à droite, un
-sélecteur *Source / Les deux / Remesh* sur la vue ; **(b)** un fichier déposé n'importe où est chargé ; **(c)** la barre espace fait
-tourner le modèle sur son axe vertical ; **(d)** on demande un nombre de sommets, la moitié de ceux de la source par
-défaut, sans maximum (D1, D4 : avertissement au-delà de 10 000, le refus au-delà de 1 500 000 triangles reste) ; **(e)** le STL
-est lu par la page et passé en OBJ au moteur (R2) ; **(f)** l'exemple est un nœud fabriqué par la page (D9) ; **(g)** `try.html`
-a son propre habillage, pas `style.css` ; **(h)** la page lit le `.blend` (Blender 2.5 et plus) en plus de `.obj` et `.stl`,
-et dit dans un panneau ce qu'elle lit de chacun : `crates/openclare-blend` donne les objets maillés, un ou tous, à leur
-place, sans les modificateurs, les shape keys ni les fichiers liés, ce que la page dit ; les fichiers big-endian sont refusés ; **(i)** une fenêtre *À propos* dit les limites de la version navigateur. Marc a écarté les threads (D5) ;
-**(j)** un troisième réglage, la taille adaptative, de 0 à 100 % (D1), qui part de celle du type de modèle ; **(k)** la page s'appelle *openclare LITE* ; **(l)** on ne perd ni un calcul en cours
-ni un résultat non téléchargé sans avertissement : un lien ou un autre modèle demande, l'onglet fait demander au navigateur. La section 1 est
-l'étude qui l'a précédé.
+Une page, `try.html`, où chacun essaie le remesh sans rien installer : déposer un modèle, dire
+combien de sommets, récupérer le maillage en quads. Le remesh seulement.
 
-Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien
-de quads, récupérer le maillage. Le remesh seulement.
+**État :** les jalons 1 à 3 sont fusionnés ; le jalon 4, l'ouverture, met la page en ligne. Les
+décisions sont en section 6, l'étude qui a précédé en section 7.
 
-## 1. Ce qui a été vérifié
+## 1. La visite
+
+La page est une application, plein écran et sombre : la vue 3D à gauche, les réglages en colonne à
+droite, une barre d'état dessous.
+
+1. **Donner un modèle** : déposé n'importe où, choisi, ou l'exemple, un nœud fabriqué par la page.
+   Il s'affiche en 3D, ses sommets, faces et triangles comptés. D'un `.blend`, on choisit un objet,
+   ou tous.
+2. **Régler** trois choses : le nombre de sommets, la moitié de ceux de la source par défaut, sans
+   maximum ; le type de modèle, *Organique* ou *Mécanique*, les préréglages livrés ; la taille
+   adaptative, de 0 à 100 %, qui part de celle du type.
+3. **Remailler.** L'étape en cours et le temps écoulé sont dans la barre d'état, dont un appui
+   montre tout le journal ; *Arrêter* y met fin aussitôt. Rien ne borne le temps du moteur (#27) :
+   passé une minute, la page propose de demander moins de sommets, et continue.
+4. **Regarder** la source, le remaillage ou les deux, par un sélecteur sur la vue. Faces, sommets,
+   pôles et morceaux sont comptés ; un résultat venu en partie de la chaîne de repli, ou des
+   morceaux manquants, est dit. La barre espace tourne le modèle sur son axe vertical.
+5. **Télécharger** `<nom>-quads.obj`. Changer un réglage et remailler sans redonner le fichier.
+
+On ne perd ni un calcul en cours ni un résultat non téléchargé sans avertissement : un lien ou un
+autre modèle demande, fermer l'onglet fait demander au navigateur. *À propos* dit les limites de la
+version navigateur, et mène à la source et aux licences. Anglais et français ; utilisable au clavier
+et au doigt.
+
+## 2. Exigences
+
+- **R1. Le modèle ne quitte jamais le navigateur.** Ni envoi, ni stockage, ni mesure d'audience.
+  La Content-Security-Policy de la page (une balise meta, Pages ne posant pas d'en-tête) refuse les
+  requêtes vers d'autres hôtes, et un test échoue à toute requête faite une fois le moteur chargé.
+- **R2. Formats d'entrée :** `.blend` (Blender 2.5 et plus), `.obj`, `.stl` (binaire et texte,
+  sommets soudés). Un panneau dit ce qui est lu de chacun. D'un fichier Blender : les objets
+  maillés à leur place dans la scène, avec les modificateurs Mirror par lesquels ils commencent ;
+  sans les autres modificateurs, les shape keys ni les fichiers liés, ce que la page dit ; les
+  fichiers big-endian sont refusés. Matériaux, UV et normales sont ignorés. Les autres formats sont
+  refusés par leur nom.
+- **R3. Format de sortie :** OBJ, aux unités et à la place de l'entrée ; Y en haut depuis un `.blend`.
+- **R4. Un Worker** lit le fichier, calcule et rend le résultat : la page ne se fige jamais.
+  *Arrêter*, comme tout plantage, met fin au Worker ; le fichier est gardé, le visiteur peut
+  réessayer.
+- **R5. Progression :** le nom de l'étape, « morceau 3 sur 12 », le temps écoulé. Pas de
+  pourcentage : le moteur n'en a pas à donner.
+- **R6. Une limite d'entrée**, dite avant le calcul : avertissement au-dessus de 200 000 triangles
+  ou de 10 000 sommets demandés, refus au-dessus de 1 500 000 triangles ou 150 Mo, avec quoi faire.
+- **R7. Rien n'est chargé avant de servir :** le moteur, au premier fichier.
+- **R8. Chaque échec a sa phrase**, dans les mots du visiteur, avec quoi faire, et la page reste
+  utilisable :
+
+| Cas | Ce que dit la page |
+|---|---|
+| Ni WebAssembly ni Worker | ce navigateur ne peut pas ; le greffon |
+| Pas de WebGL | le remesh et le téléchargement marchent, sans la vue |
+| Moteur non chargé | vérifier la connexion, réessayer |
+| Format inconnu | les formats lus |
+| Fichier vide, disparu ou illisible | cela, avec la ligne et la cause s'il y en a |
+| Aucune face, ou maillage invalide | cela, avec la cause donnée par le moteur |
+| Trop gros (R6) | la limite, quoi faire |
+| Nombre de sommets qui n'en est pas un | le moins qu'on puisse demander |
+| Échec numérique | essayer un autre nombre de sommets, avec la cause du moteur |
+| Mémoire épuisée | fermer des onglets, un modèle plus léger, ou le greffon |
+| Plantage du moteur | ce qui était demandé (sans le modèle), à copier dans une issue |
+
+- **R9. Navigateurs :** Chrome, Edge, Firefox et Safari actuels, sur ordinateur. Un téléphone a
+  toute la page et un mot disant qu'il peut manquer de mémoire.
+- **R10. Le même moteur** que le greffon du commit, sa version sur la page, un lien vers sa source
+  (GPL), et les licences de ce qui y est compilé.
+
+## 3. Comment c'est fait
+
+- `crates/openclare-wasm` : une crate mince, sa petite interface binaire (donner des octets,
+  lancer, lire le résultat, un appel à chaque étape).
+- `crates/openclare-blend` : lit les fichiers Blender sans Blender, par la disposition qu'ils
+  disent d'eux-mêmes ; tout ce qu'ils disent est vérifié.
+- Dans le cœur, une seule chose : une horloge qui lit zéro sur `wasm32-unknown-unknown`.
+- `[profile.wasm]` de l'espace de travail : la release sans ses numéros de ligne.
+- `site/try` : modules JavaScript simples, sans cadriciel, sans empaqueteur, sans CDN, le three.js
+  du site. OBJ et STL sont lus par la page, et le moteur reçoit un OBJ.
+- `scripts/wasm_licences.py` : les licences des crates compilées dedans, d'après `Cargo.lock`, et
+  les mentions de la bibliothèque standard de Rust.
+- `site/build.py --remesh <module>` construit la page, dans un dossier nommé d'après son contenu,
+  pour qu'un navigateur ne mêle jamais deux versions ; `pages.yml` construit le module du commit.
+- Tests : `crates/openclare-wasm/node/test.mjs` (le module contre le moteur natif),
+  `site/test_try.mjs` (la page dans Chrome et Edge, sur ordinateur et à la taille d'un téléphone) et
+  `site/test_try_firefox.mjs` (Firefox).
+
+## 4. Hors périmètre
+
+Courbes guides et vives, pôles imposés, densité peinte, symétrie, taille des quads, N-gons,
+triangles, UV, bake, Multires, qualité lente, threads, GPU, glTF et FBX, comptes, sauvegarde,
+partage, usage hors ligne, API pour d'autres sites.
+
+## 5. Jalons
+
+1. **Le moteur en wasm** (fait) : crate, horloge, construction en CI, un test dans Node contre le
+   moteur natif. Le batch `wasm-native` de lab, ses chiffres, n'est plus attendu depuis le
+   1er décembre 2026, où Marc a mis la livraison d'abord.
+2. **Remailler sans 3D** (fait) : OBJ, réglages, Worker, étapes, *Arrêter*, erreurs, test de R1.
+3. **3D, STL, exemple** (fait), puis les fichiers Blender, À propos, et ce qui est demandé avant
+   une perte.
+4. **Ouverture** : les licences, les essais dans les navigateurs (R9), `--remesh` dans `pages.yml`,
+   un bouton *Essayer* dans la navigation, sur l'accueil et dans le README. Sa fusion met la page
+   en ligne.
+
+Essayés le 1er décembre 2026 : Chrome 145 (33 tests) et Firefox 161 (5 tests) en entier, fermeture
+d'un onglet comprise ; écrans de téléphone et de tablette émulés dans Chrome ; WebKitGTK 2.52, qui
+partage son moteur avec Safari, l'exemple seulement. Pas essayés : Safari lui-même, un vrai
+téléphone. Edge passe les tests de Chrome dans la CI.
+
+## 6. Décisions de Marc
+
+Le 30 novembre 2026 comme recommandé, certaines changées le 1er décembre, où Marc a demandé une
+application plutôt qu'une page du site, à la manière de Blade.
+
+| # | Question | Décision |
+|---|---|---|
+| D1 | Réglages montrés | le nombre de sommets, Organique ou Mécanique, la taille adaptative |
+| D2 | Formats d'entrée | OBJ, STL et `.blend` ; GLB plus tard si on le demande |
+| D3 | Format de sortie | OBJ seulement |
+| D4 | Limites | R6 ; pas de maximum à ce qu'on demande. Le modèle de 4,7 millions est bien passé, à 3,3 Gio sur 4 : trop près |
+| D5 | Threads | aucun : un thread, pas d'en-tête spécial |
+| D6 | Hébergement | le site actuel, GitHub Pages, sous `try.html` |
+| D7 | Le wasm servi | construit de `main` à chaque publication, plutôt que de la dernière release |
+| D8 | R1 comme exigence | oui, avec CSP et test |
+| D9 | Modèle d'exemple | un nœud fabriqué par la page |
+| D10 | Interface de la crate | à la main, sans wasm-bindgen |
+| D11 | Place sur le site | un bouton *Essayer* dans la navigation et sur l'accueil, au jalon 4 |
+| D12 | Nom et habillage | *openclare LITE*, avec son propre habillage, pas `style.css` |
+
+## 7. L'étude qui a précédé
 
 Sur `main` à `4797369`, rustc 1.100.0, cible `wasm32-unknown-unknown`, avec un essai jetable qui
 n'est pas dans le dépôt.
@@ -85,121 +199,10 @@ wasm à la fin, qui ne rétrécit jamais, donc le maximum, texte OBJ compris :
 **Inconnu :** le temps. Aucun n'est donné ici, aucun n'ayant été mesuré par lab. Ce que dit le
 code : les recherches du point le plus proche se font sur l'entrée entière, sur un thread ; ce
 que montre l'essai : les quads demandés, par la quantification, pèsent plus que les triangles.
-C'est le risque principal du projet, et le jalon 1 le mesure avant que la page soit écrite.
+C'est le risque principal du projet.
 
 **Trouvé depuis, au jalon 1.** Une recherche de la quantification peut durer sans fin visible dans
 le moteur natif aussi : le corps de `bench/reference/handmade/human_male.obj` à 3 000 quads, arrêté
 après 8 minutes sur une machine chargée (une borne, pas un temps), dans `Network::negative_walk`.
 Le risque est donc celui du moteur plutôt que de wasm, et *Arrêter* ne suffit pas à une page :
 voir #27.
-
-Rien n'existait : ni code wasm, ni issue, ni PR. Repris : le design du site, son three.js et son
-visualiseur, déjà servis sans CDN.
-
-## 2. La visite
-
-1. **Déposer** un fichier, ou en choisir un, ou prendre l'exemple. Le modèle s'affiche en 3D, ses
-   triangles et ses morceaux comptés.
-2. **Régler** le nombre de quads (3 000 par défaut, de 100 à 10 000) et le genre de modèle :
-   *Organic* ou *Hard surface*, les préréglages livrés.
-3. **Remailler.** L'étape en cours et le temps écoulé s'affichent ; *Arrêter* y met fin aussitôt.
-   Rien ne borne le temps du moteur (#27) : passé une minute, la page propose moins de
-   quads, et continue.
-4. **Regarder** les quads dessinés en quads, sur le modèle ou seuls, les faces, les pôles et les
-   morceaux comptés. Un résultat de la chaîne de repli, ou des morceaux manquants, est dit.
-5. **Télécharger** `<nom>-quads.obj`. Changer un réglage et remailler sans redéposer le fichier.
-   Sous le téléchargement, une ligne : le greffon Blender fait le reste.
-
-Anglais et français, comme toutes les pages. Utilisable au clavier, clair et sombre.
-
-## 3. Exigences
-
-- **R1. Le modèle ne quitte jamais le navigateur.** Ni envoi, ni stockage, ni mesure d'audience.
-  La Content-Security-Policy de la page (`default-src 'self'`, plus le moteur, en balise meta, Pages ne posant pas d'en-tête) refuse les requêtes vers d'autres
-  hôtes, la page dit en une phrase que le modèle reste sur la machine, et un test échoue à toute
-  requête faite une fois le moteur chargé.
-- **R2. Formats d'entrée :** OBJ et STL (binaire et texte ; sommets soudés). Les faces de plus de
-  trois côtés sont triangulées. Matériaux, UV et normales sont ignorés. Les autres formats sont
-  refusés par leur nom.
-- **R3. Format de sortie :** OBJ, aux unités et à la place de l'entrée. glTF et STL n'ont pas de
-  quads.
-- **R4. Un Worker** lit le fichier, calcule et rend le résultat : la page ne se fige jamais.
-  *Arrêter*, comme tout plantage, met fin au Worker et en lance un neuf ; le fichier est gardé,
-  le visiteur peut réessayer.
-- **R5. Progression :** le nom de l'étape, « morceau 3 sur 12 », le temps écoulé. Pas de
-  pourcentage : le moteur n'en a pas à donner.
-- **R6. Une limite d'entrée**, dite avant le calcul et comptée sur le fichier : avertissement
-  au-dessus de 200 000 triangles, refus au-dessus de 1 500 000 triangles ou 150 Mo. Le refus dit
-  quoi faire : Decimate dans Blender, ou le greffon. Chiffres à reprendre au jalon 1.
-- **R7. Rien n'est chargé avant de servir :** le moteur, au premier fichier ou à l'exemple.
-- **R8. Chaque échec a sa phrase**, dans les mots du visiteur, avec quoi faire, et la page reste
-  utilisable :
-
-| Cas | Ce que dit la page |
-|---|---|
-| Ni WebAssembly ni Worker | ce navigateur ne peut pas ; le greffon |
-| Pas de WebGL | le remesh et le téléchargement marchent, sans la vue |
-| Format inconnu | les formats lus |
-| Fichier illisible | la ligne et la cause, données par le moteur |
-| Maillage vide ou invalide | la cause donnée par le moteur |
-| Trop gros (R6) | la taille, la limite, quoi faire |
-| Échec numérique | essayer un autre nombre de quads, ou le signaler |
-| Mémoire épuisée | fermer des onglets, un modèle plus léger, ou le greffon |
-| Plantage du moteur | ce qui était demandé (sans le modèle), à copier dans une issue |
-
-- **R9. Navigateurs :** Chrome, Edge, Firefox et Safari actuels, sur ordinateur. Un téléphone a la
-  page et un mot disant qu'il peut manquer de mémoire.
-- **R10. Le même moteur** que le greffon du commit, sa version sur la page et un lien vers sa
-  source (GPL).
-
-## 4. Comment c'est fait
-
-- `crates/openclare-wasm` : une crate mince, sa petite interface binaire (donner des octets,
-  lancer, lire le résultat, un appel à chaque étape), sans autre dépendance que le cœur.
-- `[profile.wasm]` de l'espace de travail : la release sans ses numéros de ligne.
-- Dans le cœur, une seule chose : une horloge qui lit zéro sur `wasm32-unknown-unknown`.
-- La lecture du STL est dans cette crate, pas dans le cœur.
-- La page : modules JavaScript simples, sans cadriciel, sans empaqueteur, sans CDN, le three.js du
-  site.
-- `pages.yml` construit le wasm depuis le commit et `site/build.py` le place. Jusqu'au jalon 4, la
-  page n'est construite qu'avec une option de `build.py`, car `main` est publiée à chaque push.
-- Design : « Plan d'atelier », `style.css` tel quel ; teal pour l'action, vermillon pour les pôles
-  et les échecs.
-
-## 5. Hors périmètre
-
-Loops et courbes guides, pôles imposés, densité peinte, symétrie, tailles, N-gons, triangles, UV,
-bake, Multires, qualité lente, threads, GPU, glTF/FBX/.blend, comptes, sauvegarde, partage, usage
-hors ligne, API pour d'autres sites.
-
-## 6. Jalons
-
-Chacun est une PR, revue avant la suivante.
-
-1. **Le moteur en wasm.** Crate, horloge, construction en CI, un test dans Node (les modèles du
-   corpus passent, comptes égaux au natif), et un batch lab : wasm contre natif, de 10 000 à
-   1 400 000 triangles, de 1 000 à 20 000 quads. *Livré :* un fichier wasm et les chiffres ; R6 et
-   D4 se règlent dessus, ou le projet s'arrête.
-   Dans Node, les chiffres de lab disent aussi la mémoire au plus haut et les secondes de chaque étape.
-2. **Remailler sans 3D.** OBJ en entrée, réglages, Worker, étapes, *Arrêter*, erreurs, OBJ en
-   sortie, EN et FR, test de R1. *Livré :* toute la visite sur une construction locale.
-3. **3D, STL, exemple.** Le modèle et les quads à l'écran. *Livré :* la page telle que les
-   visiteurs l'auront, en local.
-4. **Ouverture.** Essais dans Chrome, Firefox et Safari (R9), option retirée, lien dans la
-   navigation, l'accueil et le README. *Livré :* la page en ligne, à la fusion par Marc.
-
-## 7. Décisions de Marc
-
-| # | Question | Recommandé |
-|---|---|---|
-| D1 | Réglages montrés | le nombre de quads, et Organic ou Hard surface ; rien d'autre |
-| D2 | Formats d'entrée | OBJ et STL ; GLB plus tard si on le demande |
-| D3 | Format de sortie | OBJ seulement |
-| D4 | Limites | au plus 10 000 quads ; avertissement à 200 000 triangles, refus à 1 500 000 ; à reprendre après le jalon 1. Le modèle de 4,7 millions est bien passé, à 3,3 Gio sur 4 : trop près |
-| D5 | Threads | aucun : un thread, pas d'en-tête spécial ; repris si le jalon 1 est trop lent |
-| D6 | Hébergement | le site actuel, GitHub Pages, sous `try.html` |
-| D7 | Le wasm servi | construit de `main` à chaque publication, plutôt que de la dernière release |
-| D8 | R1 comme exigence | oui, avec CSP et test |
-| D9 | Modèle d'exemple | *Spot* (libre d'usage, 100 000 triangles, vérifié ici), plus léger si le jalon 1 le demande |
-| D10 | Interface de la crate | à la main, sans wasm-bindgen |
-| D11 | Place sur le site | un bouton *Essayer* dans la navigation et sur l'accueil, au jalon 4 |
