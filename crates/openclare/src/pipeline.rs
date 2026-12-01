@@ -1,7 +1,8 @@
 //! End-to-end remeshing.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use crate::clock::Instant;
 use crate::error::{Error, Result};
 use crate::extract::{LatticeGraph, extract_faces};
 use crate::field::{Constraints, orientation, position};

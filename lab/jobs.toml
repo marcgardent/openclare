@@ -737,6 +737,15 @@ memory_limit_gb = 32
 timeout = "10m"
 
 [[dependency]]
+name = "wasm"
+description = "The engine in WebAssembly (crates/openclare-wasm), as the page of the website loads it. Needs the Rust target wasm32-unknown-unknown."
+category = "build"
+command = "cargo build --profile wasm --locked -p openclare-wasm --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm {out}/"
+key = ["crates/openclare", "crates/openclare-wasm", "Cargo.toml", "Cargo.lock"]
+tools = ["rustc"]
+provides = "openclare_wasm.wasm"
+
+[[dependency]]
 name = "multires-cage"
 description = "A 1,000-quad cage of a scene of the bench for the Multires baseline (PRO #6): its source exported as the source dependency does, then `openclare remesh --quads 1000` with the cell's preset, its crease weights in creases.txt; source.obj and creases.txt beside cage.obj. The engine is built in the checkout: a dependency cannot read another."
 category = "bench"
@@ -748,6 +757,23 @@ memory_limit_gb = 32
 timeout = "30m"
 
 # ---------------------------------------------------------------- before and after
+
+[[batch]]
+name = "wasm-native"
+description = "The remesh in WebAssembly against the native engine (docs/WEB_REMESH.md, milestone 1): five scenes from 15,744 to 1,354,880 triangles at four budgets, one thread each, one job a side. {out}/run.json: the faces; for wasm, also the memory at its peak and the seconds of each stage. A job is a whole run, the OBJ read and written. What it settles: the limits of the page (D4: the triangles, the quads) and whether one thread will do (D5). A timeout is a result: ogre at 20,000 quads did not end within 50 minutes in wasm, on a loaded machine, and was not run native."
+category = "bench"
+needs = ["engine", "wasm", "source"]
+command = "case {side} in native) {engine} remesh {source} {out}/mesh.obj --preset organic --quads {budget} && printf '{\"faces\": %d}\\n' $(grep -c '^f ' {out}/mesh.obj) > {out}/run.json ;; wasm) node crates/openclare-wasm/node/remesh.mjs {wasm} {source} {out}/mesh.obj --quads {budget} --report {out}/run.json ;; esac"
+report = "python3 bench/before_after.py {records} --side side --by model --file run.json --keys faces,memory_mib --out {out}"
+threads = 1
+memory_limit_gb = 32
+timeout = "1h"
+timing_matters = true
+
+[batch.axes]
+model = ["suzanne", "spot", "ogre", "rose", "human_male"]
+budget = [1000, 3000, 10000, 20000]
+side = ["native", "wasm"]
 
 [[batch]]
 name = "three-budgets"

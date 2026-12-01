@@ -5,12 +5,12 @@
 //! [`Remesher`]. Callers pick one by [`Method`] and get it from [`create`];
 //! nothing outside this module names a concrete chain.
 
+use crate::clock::Instant;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
-use std::time::Instant;
 
 use crate::config::RemeshConfig;
 use crate::creases::{Crease, Creases};

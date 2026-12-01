@@ -3,6 +3,7 @@ members = [
     "crates/openclare",
     "crates/openclare-cli",
     "crates/openclare-capi",
+    "crates/openclare-wasm",
     "crates/openclare-rerun",
     "crates/openclare-viewer",
     "crates/openclare-highs",
@@ -10,7 +11,7 @@ members = [
 # Rerun brings a lot with it: its recorder is only built when asked for
 # (`--features rerun` on the command line tool), its viewer by name
 # (`-p openclare-viewer`).
-default-members = ["crates/openclare", "crates/openclare-cli", "crates/openclare-capi", "crates/openclare-highs"]
+default-members = ["crates/openclare", "crates/openclare-cli", "crates/openclare-capi", "crates/openclare-wasm", "crates/openclare-highs"]
 resolver = "3"
 
 [workspace.package]
@@ -44,3 +45,10 @@ debug = false
 # The solvers are tight numeric loops: unoptimised test runs are painfully slow.
 [profile.dev]
 opt-level = 2
+
+# The engine as a page of the website loads it (crates/openclare-wasm): the
+# line numbers weigh ten times the code.
+[profile.wasm]
+inherits = "release"
+debug = false
+strip = true
