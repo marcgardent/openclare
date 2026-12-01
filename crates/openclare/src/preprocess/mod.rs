@@ -35,6 +35,8 @@ pub struct WorkMesh {
     /// The guide curves as they were laid on the surface, stretch by
     /// stretch: what tells a line drawn by the user from a hard edge.
     pub guide_lines: Vec<[Vec3; 2]>,
+    /// The curve each of [`Self::guide_lines`] is of.
+    pub guide_line_curves: Vec<u32>,
     /// Places where a guide curve could not be laid as one unbroken line.
     pub guide_gaps: usize,
     /// Edges of lines to follow, drawn or of the shape, that were let go
@@ -410,6 +412,7 @@ impl Preprocessor for Isotropic {
                 .collect();
         }
         work.guide_lines = laid.segments;
+        work.guide_line_curves = laid.curve;
         work.guide_gaps = laid.gaps;
         if let Some(reach) = request.curvature_scale {
             blunt_acute_tips(&mut work, ACUTE_REACH * reach, request.release_tips);
@@ -418,6 +421,7 @@ impl Preprocessor for Isotropic {
             let kept = work;
             work = work_mesh(mesh, kept.feature_edges, request);
             work.guide_lines = kept.guide_lines;
+            work.guide_line_curves = kept.guide_line_curves;
             work.guide_gaps = kept.guide_gaps;
             work.tip_edges_let_go = kept.tip_edges_let_go;
             work.guide_edges = kept.guide_edges;
@@ -777,6 +781,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         areas,
         feature_edges,
         guide_lines: Vec::new(),
+        guide_line_curves: Vec::new(),
         guide_gaps: 0,
         tip_edges_let_go: 0,
         guide_edges: Vec::new(),

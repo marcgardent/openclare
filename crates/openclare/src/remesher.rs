@@ -1477,6 +1477,34 @@ fn lets_go_of(outcome: &LayoutOutcome) -> (usize, usize) {
 
 /// Why lines are let go round the tips where two meet at an acute angle.
 const TIPS_LET_GO: &str = "let go round tips where two lines meet at an acute angle";
+/// Why hard edges of the shape are let go, with lines drawn on it.
+const EDGE_LET_GO: &str = "a hard edge is let go of or broken";
+/// Why a curve is let go that the map kept on grid lines: they were given no
+/// length, and the curve came out as a single vertex, or none.
+const CURVE_LOST: &str = "a curve came out with no edge along it";
+const UNDERFED: &str = "the layout has more rectangles than quads asked for";
+
+/// The work meshes a piece is tried again on, when a line drawn on it is let
+/// go: how many times the triangles of the first. Whether the map folds with
+/// the lines hangs on how the triangles fall more than on the size of the
+/// quads. Of 38 runs where it folded (564 loop files on a cube), the first leaves
+/// 14, the second 9 and the third 2; a fourth, at 0.75, none less.
+const OTHER_WORK_MESHES: [f64; 3] = [1.15, 0.87, 1.32];
+
+/// How bad what a run on a piece with lines drawn lets go of is, the lines
+/// round acute tips aside, the worst first: no mesh, the other chain, a hard
+/// edge of the shape, a line drawn; then how few edges run along the curves.
+fn badness(run: &Result<(PolyMesh, Report)>) -> (u8, std::cmp::Reverse<usize>) {
+    let Ok((_, report)) = run else { return (4, std::cmp::Reverse(0)) };
+    let worst = if report.fell_back {
+        3
+    } else if report.line_causes.iter().any(|(cause, _)| *cause == EDGE_LET_GO) {
+        2
+    } else {
+        u8::from(report.guides_let_go > 0)
+    };
+    (worst, std::cmp::Reverse(report.curve_edges.len()))
+}
 
 enum LayoutOutcome {
     /// The mesh, its report, and how many edges of the hard edges of the
@@ -1501,7 +1529,7 @@ impl QuadLayout {
         least: usize,
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
-        let (mesh, mut report) = self.remesh_piece_once(input, guides, config, least, recorder)?;
+        let (mesh, mut report) = self.remesh_piece_on_some(input, guides, config, least, recorder)?;
         if report.tip_edges_let_go > 0 {
             let note = format!("{} edges of lines let go round acute tips", report.tip_edges_let_go);
             recorder.record("notes/lines", Shape::Note(&note));
@@ -1513,7 +1541,67 @@ impl QuadLayout {
         Ok((mesh, report))
     }
 
-    /// [`Self::remesh_piece`], before what was let go round the tips is told.
+    /// [`Self::remesh_piece_once`], done again on other work meshes while it
+    /// lets go of a line drawn: the first that lets go of none is kept, or
+    /// the least bad of them all.
+    fn remesh_piece_on_some(
+        &self,
+        input: &TriMesh,
+        guides: &Guides,
+        config: &RemeshConfig,
+        least: usize,
+        recorder: &mut dyn Recorder,
+    ) -> Result<(PolyMesh, Report)> {
+        // A curve lost is counted as let go once a run is over: within it, it
+        // would have the curves let go round their corners, or all of them,
+        // for one that is lost.
+        let count_lost = |run: &mut Result<(PolyMesh, Report)>| {
+            if let Ok((_, report)) = run
+                && report.line_causes.iter().any(|(cause, _)| *cause == CURVE_LOST)
+            {
+                report.guides_let_go = report.guides_let_go.max(1);
+            }
+        };
+        let mut kept = self.remesh_piece_once(input, guides, config, least, recorder);
+        count_lost(&mut kept);
+        if guides.curves.is_empty() && guides.lines.is_empty() {
+            return kept;
+        }
+        for times in OTHER_WORK_MESHES {
+            let again = match &kept {
+                Err(Error::Numerical(_)) => true,
+                Err(_) => false,
+                // More triangles do not make for more quads.
+                Ok((_, report)) => {
+                    badness(&kept).0 > 0 && !report.fallback_causes.iter().any(|(cause, _)| *cause == UNDERFED)
+                }
+            };
+            if !again {
+                break;
+            }
+            let note = format!("done again on another work mesh, of {times} times the triangles: lines were let go");
+            recorder.record("notes/lines", Shape::Note(&note));
+            let scaled = |triangles: usize| (triangles as f64 * times) as usize;
+            let chain = Self {
+                triangles_per_quad: self.triangles_per_quad * times,
+                max_triangles: scaled(self.max_triangles),
+                ..self.clone()
+            };
+            let mut other = chain.remesh_piece_once(input, guides, config, scaled(least), recorder);
+            count_lost(&mut other);
+            match &other {
+                Err(Error::Numerical(_)) | Ok(_) => {}
+                Err(_) => return other,
+            }
+            if badness(&other) < badness(&kept) {
+                kept = other;
+            }
+        }
+        kept
+    }
+
+    /// [`Self::remesh_piece`], before what was let go round the tips is told,
+    /// on one work mesh.
     fn remesh_piece_once(
         &self,
         input: &TriMesh,
@@ -1611,7 +1699,7 @@ impl QuadLayout {
         }
         match outcome {
             LayoutOutcome::Done(mesh, report, 0) => Ok((mesh, report)),
-            LayoutOutcome::Done(mesh, report, _) => {
+            LayoutOutcome::Done(mesh, mut report, _) => {
                 // The map let go of hard edges of the shape with the lines
                 // drawn: the field was made for those lines, and without
                 // them it may not fold the map with the hard edges. A box
@@ -1633,6 +1721,10 @@ impl QuadLayout {
                             vec![("the map folds over with them, and with the hard edges near them", 1)];
                         return Ok((mesh, report));
                     }
+                }
+                if drawn {
+                    report.guides_let_go = 1;
+                    report.line_causes.push((EDGE_LET_GO, 1));
                 }
                 Ok((mesh, report))
             }
@@ -1684,6 +1776,9 @@ impl QuadLayout {
                     {
                         report.guides_let_go = 1;
                         report.line_causes = vec![(cause, 1)];
+                        if drawn && config.edge_angle.is_some() {
+                            report.line_causes.push((EDGE_LET_GO, 1));
+                        }
                         return Ok((mesh, report));
                     }
                 }
@@ -1762,7 +1857,7 @@ impl QuadLayout {
         } else if !layout_report.is_valid() {
             Some("the layout is not made of rectangles")
         } else if is_underfed {
-            Some("the layout has more rectangles than quads asked for")
+            Some(UNDERFED)
         } else {
             None
         };
@@ -1869,6 +1964,9 @@ impl QuadLayout {
             shape_let_go = shape_let_go.max(1);
         }
         lines.into_report(&mut report);
+        if loses_a_curve(&mesh, &work, edge_length) {
+            report.line_causes.push((CURVE_LOST, 1));
+        }
 
         report.stats = mesh.stats();
         Ok(LayoutOutcome::Done(mesh, report, shape_let_go))
@@ -2529,6 +2627,24 @@ fn breaks_a_hard_edge(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> boo
     let kept = Bvh::from_triangles(along.iter().map(|&[a, b]| [a, b, b].map(|v| mesh.positions[v as usize])).collect());
     let far = (0.25 * edge_length).powi(2);
     lines.iter().any(|&[a, b, _]| kept.closest_point(0.5 * (a + b)).is_none_or(|hit| hit.distance_squared > far))
+}
+
+/// Whether a curve laid on `work` has no edge of `mesh` with both ends on it.
+/// The ends, as the middle of an edge strays from a curve that turns within
+/// a quad.
+fn loses_a_curve(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> bool {
+    let mut curves: HashMap<u32, Vec<[Vec3; 3]>> = HashMap::new();
+    for (&[a, b], &curve) in work.guide_lines.iter().zip(&work.guide_line_curves) {
+        curves.entry(curve).or_default().push([a, b, b]);
+    }
+    let near = (0.1 * edge_length).powi(2);
+    curves.into_values().any(|segments| {
+        let curve = Bvh::from_triangles(segments);
+        let on: Vec<bool> = (mesh.positions.iter())
+            .map(|&p| curve.closest_point(p).is_some_and(|hit| hit.distance_squared <= near))
+            .collect();
+        !mesh.faces.iter().any(|f| (0..f.len()).any(|k| on[f[k] as usize] && on[f[(k + 1) % f.len()] as usize]))
+    })
 }
 
 /// The edges of a finished mesh that are worth telling apart.
