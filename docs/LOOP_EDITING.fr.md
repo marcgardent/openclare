@@ -178,7 +178,7 @@ fiole expérimentale.
 Les outils sont refaits sur des courbes de Bézier. Une loop est quelques points de contrôle, que l'on édite, et la ligne qu'ils tracent est posée sur la surface (`bezier.py`). *Move*, *Push* et *Smooth* partent ; *Edit Loop*, *Slide Loop*, *Add Point*, *Delete Point* et *Simplify Loop* arrivent, un outil par action. Les sections 2 et 3 restent celles des outils en place tant que les jalons ci-dessous ne les remplacent pas.
 
 - **B1** (écrit, sans interface) : l'ajustement d'un trait sur la surface, la ligne posée dessus, et les déplacements d'un point de contrôle, de la loop entière et d'un segment. Une ligne qui ne peut pas être posée est dite déchirée, jamais inventée ; les outils garderont la dernière ligne entière.
-- **B2** : *Draw Loop* et *Ring Loop* font ces courbes ; les loops déjà tracées sont converties.
+- **B2** (écrit) : *Draw Loop* et *Ring Loop* font ces courbes. Une loop déjà tracée, ou dont *Move*, *Push* ou *Smooth* a changé les points, n'a pas de courbe : B3 l'ajuste la première fois qu'on l'édite. Un trait qu'aucune courbe ne tient est gardé tel quel.
 - **B3** : *Edit Loop* et *Slide Loop* ; *Move*, *Push* et *Smooth* retirés.
 - **B4** : *Add Point*, *Delete Point*, *Simplify Loop*.
 

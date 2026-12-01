@@ -717,9 +717,11 @@ openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, 0.5, False),
 assert len(project.items) == 1 and openclare.curve_objects(ball) == []
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False) and not project.items[0].closed
 found = openclare.draw.drawn_loops(ball)
-assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) == 120
+assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) >= 12
 openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, 0.0, False), 0, True, 0.01)
-assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) == 360
+assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) >= 12
+# The stroke is a Bezier curve of few control points, its points the line of it.
+assert 2 <= len(project.items[0].controls) <= 8, len(project.items[0].controls)
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False), "taken up, the loop lost its marks"
 # Ring: a cut across the ball made a closed loop.
 openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, 0.0, True), None, True, 0.01)

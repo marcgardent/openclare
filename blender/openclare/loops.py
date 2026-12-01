@@ -49,10 +49,22 @@ class OpenclareLoopPoint(bpy.types.PropertyGroup):
     co: bpy.props.FloatVectorProperty(options=set(), name="Position", size=3, subtype="XYZ")
 
 
+class OpenclareLoopControl(bpy.types.PropertyGroup):
+    """A control point of a loop, in the space of the object (`bezier`)."""
+
+    co: bpy.props.FloatVectorProperty(options=set(), name="Position", size=3, subtype="XYZ")
+    left: bpy.props.FloatVectorProperty(options=set(), name="Left Handle", size=3, subtype="XYZ")
+    right: bpy.props.FloatVectorProperty(options=set(), name="Right Handle", size=3, subtype="XYZ")
+    corner: bpy.props.BoolProperty(options=set(), name="Corner", description="The loop turns sharply there")
+
+
 class OpenclareLoop(bpy.types.PropertyGroup):
     """A loop of the project: a line the quad mesh is to have edges along."""
 
     points: bpy.props.CollectionProperty(type=OpenclareLoopPoint, options=set())
+    # The Bezier curve the points are the line of; none for a loop that was
+    # drawn before, or whose points a brush moved: it is fitted when needed.
+    controls: bpy.props.CollectionProperty(type=OpenclareLoopControl, options=set())
     closed: bpy.props.BoolProperty(
         options=set(), name="Closed", description="The last point joins the first", update=redraw_views
     )
@@ -120,8 +132,50 @@ def set_points(loop, points, closed):
     for _ in range(len(flat) // 3):
         loop.points.add()
     loop.points.foreach_set("co", flat)
+    loop.controls.clear()
     loop.closed = bool(closed)
     redraw_views()
+
+
+def set_curve(loop, curve, line, closed):
+    """`loop` made the Bezier curve `curve` (control points of `bezier`), and
+    `line`, the points of it laid on the surface."""
+    set_points(loop, line, closed)
+    for point, left, right, corner in curve:
+        control = loop.controls.add()
+        control.co, control.left, control.right, control.corner = point, left, right, corner
+
+
+def curve_of(loop):
+    """The control points of `loop`, as `bezier` takes them; empty if it has
+    no curve."""
+    return [(tuple(c.co), tuple(c.left), tuple(c.right), c.corner) for c in loop.controls]
+
+
+def fitted(context, owner, points, closed, tolerance):
+    """The Bezier curve of a stroke on the surface of `owner`, within
+    `tolerance`, and its line laid there: (curve, line); None if it cannot be
+    laid whole, or within twice the tolerance."""
+    from . import bezier, draw
+
+    surface = draw.surface_of(draw.surface_tree(context, owner))
+    step = 2.0 * tolerance
+    bridge = draw.bridge_of(context, owner)
+    curve, gap = bezier.fit_on([tuple(map(float, point)) for point in points], closed, surface, step, tolerance, bridge)
+    if not curve or gap > 2.0 * tolerance:
+        return None
+    line, torn = bezier.lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+    return None if torn else (curve, line)
+
+
+def made_curve(context, owner, loop, points, closed, tolerance):
+    """`loop` made the curve of a stroke; where the stroke has none that
+    holds it, it is kept as it was drawn, so that no stroke is lost."""
+    found = fitted(context, owner, points, closed, tolerance)
+    if found is None:
+        set_points(loop, points, closed)
+    else:
+        set_curve(loop, found[0], found[1], closed)
 
 
 def loops_of(mesh):
@@ -553,6 +607,7 @@ def summary(loops):
 
 CLASSES = (
     OpenclareLoopPoint,
+    OpenclareLoopControl,
     OpenclareLoop,
     OpenclareLoops,
     OPENCLARE_OT_curves_to_loops,

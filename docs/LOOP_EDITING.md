@@ -171,7 +171,7 @@ the experimental flask.
 The tools are made again on Bezier curves. A loop is a few control points, edited, and the line they make is laid on the surface (`bezier.py`). *Move*, *Push* and *Smooth* go; *Edit Loop*, *Slide Loop*, *Add Point*, *Delete Point* and *Simplify Loop* come, one tool for each action. Sections 2 and 3 are still those of the tools in place until the milestones below replace them.
 
 - **B1** (written, no interface): the fit of a stroke on the surface, the line laid on it, and the moves of a control point, of the whole loop and of a segment. A line that cannot be laid is said torn and is never made up; the tools are to keep the last whole one.
-- **B2**: *Draw Loop* and *Ring Loop* make these curves; loops drawn before are converted.
+- **B2** (written): *Draw Loop* and *Ring Loop* make these curves. A loop drawn before, or whose points *Move*, *Push* or *Smooth* changed, has no curve: B3 fits it the first time it is edited. A stroke no curve holds is kept as it was drawn.
 - **B3**: *Edit Loop* and *Slide Loop*; *Move*, *Push* and *Smooth* removed.
 - **B4**: *Add Point*, *Delete Point*, *Simplify Loop*.
 

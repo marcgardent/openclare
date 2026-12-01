@@ -73,7 +73,7 @@ import mathutils
 from bpy_extras import view3d_utils
 from mathutils.bvhtree import BVHTree
 
-from . import cut, preview, trace
+from . import bezier, cut, preview, trace
 
 # The spacing of the points of a stroke, in pixels of the viewport where it
 # starts, so that the ribbon follows the mouse however near the eye is; the
@@ -199,6 +199,48 @@ def spread(name, values):
     if not values:
         return f"no {name}"
     return f"{len(values)} {name}, {1000 * sum(values) / len(values):.1f} ms mean, {1000 * max(values):.1f} ms max"
+
+
+# How many times a point is raised toward the side asked for, farther each
+# time, before the nearest place is taken whichever way it faces.
+RAISES = 6
+
+
+def surface_of(tree):
+    """The surface of `bezier` from a BVH tree. A nearest place that faces
+    away from the side asked for is looked for again from the point raised
+    toward that side, so that only a few nearest places are asked of the
+    tree, however dense it is."""
+
+    def surface(point, facing=None):
+        place, normal, _, gap = tree.find_nearest(mathutils.Vector(point))
+        if place is None:
+            return tuple(point), tuple(facing or (0.0, 0.0, 1.0))
+        if facing is not None and normal.dot(mathutils.Vector(facing)) < -0.2:
+            side = mathutils.Vector(facing)
+            rise = max(gap, 1e-9)
+            for _ in range(RAISES):
+                other, way, _, _ = tree.find_nearest(mathutils.Vector(point) + side * rise)
+                if way.dot(side) >= -0.2:
+                    return tuple(other), tuple(way)
+                rise *= 2.0
+        return tuple(place), tuple(normal)
+
+    return surface
+
+
+def bridge_of(context, owner):
+    """The `bezier.section` of `owner`; its surface is read only if a line
+    needs one."""
+    found = []
+
+    def bridge(a, b):
+        if not found:
+            surface = cut_surface(context, owner)
+            found.append(bezier.section(surface.positions, surface.spheres()))
+        return found[0](a, b)
+
+    return bridge
 
 
 def pixel_at(context, owner, point):
@@ -346,9 +388,10 @@ def kept(context, owner, points, closed, marks, taken, as_loop, tolerance):
 
     if as_loop:
         if taken is not None:
-            loops.set_points(owner.data.openclare_loops.items[taken], points, closed)
+            loop = owner.data.openclare_loops.items[taken]
         else:
-            loops.add(owner.data, points, closed, marks)
+            loop = loops.add(owner.data, points, closed, marks)
+        loops.made_curve(context, owner, loop, points, closed, tolerance)
     elif taken is not None:
         bezier_spline(taken.data, points, closed, tolerance)
     else:
@@ -1494,7 +1537,8 @@ class OPENCLARE_OT_cut_volume(bpy.types.Operator):
         step = STEP_PIXELS * pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
         if self.loop:
-            loops.add(self.owner.data, points, True, (self.sharp, self.crease, self.seam))
+            loop = loops.add(self.owner.data, points, True, (self.sharp, self.crease, self.seam))
+            loops.made_curve(context, self.owner, loop, points, True, FIT_STEPS * step)
         else:
             drawn_curve(context, self.owner, points, True, (self.sharp, self.crease, self.seam), FIT_STEPS * step)
         return {"FINISHED"}
