@@ -683,6 +683,9 @@ fn remesh(args: &[String]) -> Result<(), String> {
             }
         }
     }
+    if report.turned_over > 0 {
+        println!("folds    {} quad(s) turned over next to a curve", report.turned_over);
+    }
     if report.tip_edges_let_go > 0 {
         println!("lines    {} edges of lines let go round acute tips", report.tip_edges_let_go);
     }

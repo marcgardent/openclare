@@ -1658,6 +1658,9 @@ class Remeshing:
             said += f"; {plainer} piece(s) meshed by the plainer method, with more irregular vertices"
         if let_go:
             said += f"; hard edges or lines let go on {let_go} piece(s), which could not be meshed with them"
+        turned = int(report.get("turned_over", 0))
+        if turned:
+            said += f"; {turned} quad(s) next to a curve are turned over"
         off_plane = int(report.get("off_the_plane", 0))
         if off_plane:
             said += "; the line on the plane of symmetry was let go, and the halves meet across their quads"
@@ -2216,6 +2219,9 @@ def report_lines(told):
         lines.append((f"{plainer} piece(s) by the plainer method", "INFO"))
     if let_go:
         lines.append((f"Hard edges let go on {let_go} piece(s)", "INFO"))
+    turned = int(told.get("turned_over", 0))
+    if turned:
+        lines.append((f"{turned} quad(s) next to a curve turned over", "ERROR"))
     if int(told.get("off_the_plane", 0)):
         lines.append(("The halves meet across their quads", "ERROR"))
     welded, apart = int(told.get("welded_vertices", 0)), int(told.get("edges_taken_apart", 0))

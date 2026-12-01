@@ -160,6 +160,9 @@ pub struct Report {
     /// let go round the tips where two of them meet at an acute angle. Each
     /// piece with some is counted in [`Self::guides_let_go`].
     pub tip_edges_let_go: usize,
+    /// Quads next to a curve drawn that came out turned over, facing away
+    /// from the surface, and could not be put back.
+    pub turned_over: usize,
     /// Acute corners between a curve drawn and a hard edge given a quarter
     /// turn, so that the quads hold both.
     pub corners_held: usize,
@@ -216,6 +219,7 @@ impl Report {
         self.guide_gaps += piece.guide_gaps;
         self.guides_let_go += piece.guides_let_go;
         self.tip_edges_let_go += piece.tip_edges_let_go;
+        self.turned_over += piece.turned_over;
         self.corners_held += piece.corners_held;
         self.acute_corners += piece.acute_corners;
         // Sizes asked for: the same for every piece unless one had to make
