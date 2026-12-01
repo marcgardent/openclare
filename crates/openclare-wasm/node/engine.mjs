@@ -56,11 +56,11 @@ function instance(module, onStage = () => {}) {
 
 /** Remeshes the OBJ file `file` (bytes) with the compiled module. Gives
  * { status, text, obj, memory }, the memory in bytes; `onStage(name)` is told
- * each stage. */
-export function remesh(module, file, { quads, preset = "organic", onStage }) {
+ * each stage. The adaptivity, from 0 to 1, is that of the preset unless given. */
+export function remesh(module, file, { quads, preset = "organic", adaptivity = NaN, onStage }) {
   const engine = instance(module, onStage);
   engine.input(file);
-  return engine.call("openclare_remesh", quads, PRESETS.indexOf(preset));
+  return engine.call("openclare_remesh", quads, PRESETS.indexOf(preset), adaptivity);
 }
 
 /** Reads a Blender file (bytes). Gives { status, text }, the text in JSON being

@@ -2,7 +2,7 @@
 // view, the column of settings, and what links them to the worker. The model
 // stays on the machine, and nothing but the engine is fetched.
 
-import { LIMITS, formatOf, half, refusal, resultName, sample, stageOf, writeObj } from "./model.js";
+import { ADAPTIVE, LIMITS, formatOf, half, refusal, resultName, sample, stageOf, writeObj } from "./model.js";
 import { createView } from "./view.js";
 import { words } from "./words.js";
 
@@ -90,7 +90,19 @@ const parts = [[2, "1/2"], [4, "1/4"], [8, "1/8"], [16, "1/16"]].map(([by, text]
     if (shownSource) target.value = half((2 * shownSource.vertices) / by);
     told();
   }));
-const kind = cells("preset", say.kind, [["organic", say.organic], ["hard-surface", say["hard-surface"]]], "organic");
+const kind = cells("preset", say.kind, [["organic", say.organic], ["hard-surface", say["hard-surface"]]], "organic", (preset) => adapt(ADAPTIVE[preset]));
+const adaptive = make("input", { type: "range", id: "try-adaptive", min: 0, max: 100, step: 1, title: say.adaptiveHelp });
+adaptive.setAttribute("aria-label", `${say.adaptive}. ${say.adaptiveHelp}`);
+const adaptiveValue = make("output", { htmlFor: "try-adaptive" });
+/** Sets the cursor, its figure and its fill. A kind of model brings its own. */
+function adapt(percent = adaptive.value) {
+  adaptive.value = percent;
+  adaptiveValue.textContent = `${adaptive.value}\u00a0%`;
+  adaptive.setAttribute("aria-valuetext", adaptiveValue.textContent);
+  adaptive.style.setProperty("--filled", `${adaptive.value}%`);
+}
+adaptive.oninput = () => adapt();
+adapt(ADAPTIVE.organic);
 const go = make("button", { type: "submit", className: "main", textContent: say.remesh });
 const stop = button(say.stop, () => {
   rest();
@@ -134,7 +146,7 @@ function showLog(on) {
 }
 
 const form = make("form", { className: "panel-form", noValidate: true },
-  panel(say.settings, row(say.target, target), row(say.part, make("div", { className: "parts" }, ...parts)), row(say.kind, kind.group), go, stop));
+  panel(say.settings, row(say.target, target), row(say.part, make("div", { className: "parts" }, ...parts)), row(say.kind, kind.group), row(say.adaptive, make("div", { className: "slider" }, adaptive, adaptiveValue)), go, stop));
 const [madeFaces, madeVertices, madePoles, madePieces] = ["faces", "result-vertices", "poles", "pieces"].map(figure);
 const warnings = make("div", { className: "warnings" });
 const download = make("a", { className: "button main", textContent: say.download });
@@ -199,7 +211,7 @@ function be(state) {
   invite.hidden = file !== null || scene !== null || state === "reading";
   objects.disabled = running || objects.options.length === 0;
   for (const element of [change, open, ...invite.querySelectorAll("button")]) element.disabled = running || !supported;
-  for (const element of [target, ...parts, ...kind.inputs]) element.disabled = running || !file;
+  for (const element of [target, adaptive, ...parts, ...kind.inputs]) element.disabled = running || !file;
   mode.inputs.forEach((cell) => (cell.disabled = cell.value === "source" ? !file : !url));
 }
 
@@ -238,7 +250,7 @@ function fail(cause, text = "") {
   log([say.errors[cause], ["unreadable", "invalid", "numerical", "crash"].includes(cause) ? text : ""].filter(Boolean).join(" "), "error");
   const said = [make("p", { textContent: say.errors[cause] })];
   if (cause === "crash") {
-    const details = `openclare ${version}, ${target.value} vertices, ${kind.value()}\n${navigator.userAgent}\n${text}`;
+    const details = `openclare ${version}, ${target.value} vertices, ${kind.value()}, adaptive ${adaptive.value} %\n${navigator.userAgent}\n${text}`;
     said.push(make("pre", { tabIndex: 0, textContent: details }), make("a", { href: issues, textContent: say.report }));
   } else if (["unreadable", "invalid", "numerical"].includes(cause) && text) {
     said.push(make("pre", { tabIndex: 0, textContent: text }));
@@ -397,7 +409,7 @@ async function run() {
   }
   if (mine !== turnOf) return;
   log(say.starting);
-  start({ job: "remesh", file, module, quads, preset: kind.value(), center: shownSource.center }, (data) => {
+  start({ job: "remesh", file, module, quads, preset: kind.value(), adaptivity: adaptive.value / 100, center: shownSource.center }, (data) => {
     if (data.type === "stage") {
       const { stage: name, piece, pieces } = stageOf(data.name);
       log(`${say.stages[name] ?? name}${piece ? ` · ${say.piece(piece, pieces)}` : ""}`);

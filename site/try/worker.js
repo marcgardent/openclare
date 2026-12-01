@@ -3,7 +3,7 @@
 //
 // In:  { job: "read", file, module, object } (the module and the object, or
 //      null for the one to be picked, for a Blender file only)
-//      or { job: "remesh", file, module, quads, preset, center }, the file an OBJ
+//      or { job: "remesh", file, module, quads, preset, adaptivity, center }, the file an OBJ
 // Out: { type: "objects", objects, linked }, { type: "read", view, obj, object },
 //      { type: "stage", name }, { type: "done", obj, report, view }
 //      or { type: "failed", cause, text }
@@ -49,9 +49,9 @@ self.onmessage = async ({ data }) => {
       postMessage({ type: "read", view, obj: format === "stl" ? writeObj(mesh) : null, object: null }, buffers(view));
       return;
     }
-    const { quads, preset } = data;
+    const { quads, preset, adaptivity } = data;
     const onStage = (name) => postMessage({ type: "stage", name });
-    const { status, text, obj } = remesh(data.module, bytes, { quads, preset, onStage });
+    const { status, text, obj } = remesh(data.module, bytes, { quads, preset, adaptivity, onStage });
     if (status !== 0) return failed(CAUSES[status] ?? "crash", text);
     const view = drawn(readObj(obj), data.center);
     postMessage({ type: "done", obj, report: JSON.parse(text), view }, [obj.buffer, ...buffers(view)]);

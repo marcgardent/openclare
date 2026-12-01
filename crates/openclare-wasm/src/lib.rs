@@ -5,8 +5,9 @@
 //! with no binding generated. A host, in order:
 //!
 //! 1. `openclare_input(length)` gives where to write the OBJ file;
-//! 2. `openclare_remesh(quads, preset)` reads it, remeshes, and gives a
-//!    status (see [`Status`]); the presets are numbered as in [`PRESETS`];
+//! 2. `openclare_remesh(quads, preset, adaptivity)` reads it, remeshes, and
+//!    gives a status (see [`Status`]); the presets are numbered as in
+//!    [`PRESETS`], the adaptivity goes from 0 to 1, NaN for the preset's own;
 //! 3. `openclare_output` and `openclare_output_length` give the OBJ of the
 //!    result, `openclare_text` and `openclare_text_length` the report as a
 //!    JSON object, or the sentence that says what failed.
@@ -82,19 +83,30 @@ impl Outcome {
     }
 }
 
-/// Remeshes the OBJ file `file`, its stages told to `stage`.
-pub fn remesh(file: Vec<u8>, quads: u32, preset: u32, stage: impl FnMut(&str)) -> Outcome {
+/// Remeshes the OBJ file `file`, its stages told to `stage`; `adaptivity` is
+/// that of the preset unless given.
+pub fn remesh(file: Vec<u8>, quads: u32, preset: u32, adaptivity: Option<f64>, stage: impl FnMut(&str)) -> Outcome {
     let Some(preset) = PRESETS.get(preset as usize) else {
         return Outcome::failed(Status::InvalidSettings, format!("unknown preset {preset}"));
     };
-    match remeshed(file, quads as usize, preset, stage) {
+    match remeshed(file, quads as usize, preset, adaptivity, stage) {
         Ok((obj, text)) => Outcome { status: Status::Done, obj, text },
         Err(error) => Outcome::of(error),
     }
 }
 
-fn remeshed(file: Vec<u8>, quads: usize, preset: &str, stage: impl FnMut(&str)) -> Result<(Vec<u8>, String)> {
-    let config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
+fn remeshed(
+    file: Vec<u8>,
+    quads: usize,
+    preset: &str,
+    adaptivity: Option<f64>,
+    stage: impl FnMut(&str),
+) -> Result<(Vec<u8>, String)> {
+    let mut config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
+    if let Some(adaptivity) = adaptivity {
+        config.adaptivity = adaptivity;
+        config.validate()?;
+    }
     let input = obj::parse_obj(&file[..])?;
     // The text of a large file weighs as much as the mesh: not kept.
     drop(file);
@@ -271,13 +283,13 @@ mod exports {
 
     /// Remeshes what was written there, and gives the number of a [`Status`].
     #[unsafe(no_mangle)]
-    pub extern "C" fn openclare_remesh(quads: u32, preset: u32) -> u32 {
+    pub extern "C" fn openclare_remesh(quads: u32, preset: u32, adaptivity: f64) -> u32 {
         tell_panics();
         BLEND.set(None);
         OUTCOME.set(Outcome::empty());
         // SAFETY: the host reads the text before it returns.
         let stage = |text: &str| unsafe { openclare_stage(text.as_ptr(), text.len()) };
-        let outcome = remesh(INPUT.take(), quads, preset, stage);
+        let outcome = remesh(INPUT.take(), quads, preset, (!adaptivity.is_nan()).then_some(adaptivity), stage);
         let status = outcome.status as u32;
         OUTCOME.set(outcome);
         status
@@ -319,7 +331,7 @@ mod tests {
     fn a_torus_comes_out_in_quads_with_its_stages_told() {
         let mut stages = Vec::new();
         let outcome =
-            remesh(file(&primitives::torus(1.0, 0.4, 48, 24)), 500, 0, |stage| stages.push(stage.to_string()));
+            remesh(file(&primitives::torus(1.0, 0.4, 48, 24)), 500, 0, None, |stage| stages.push(stage.to_string()));
         assert_eq!(outcome.status, Status::Done, "{}", outcome.text);
         let mesh = obj::parse_obj_poly(&outcome.obj[..]).unwrap();
         assert!(mesh.faces.iter().all(|face| face.len() == 4));
@@ -343,10 +355,41 @@ mod tests {
         assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
     }
 
+    /// An egg bends at its tips: the more the quads adapt, the smaller they are
+    /// there beside those of its middle.
+    #[test]
+    fn the_adaptivity_is_heard() {
+        let mut egg = primitives::icosphere(4);
+        egg.positions.iter_mut().for_each(|p| p.x *= 3.0);
+        let tips_to_middle = |adaptivity| {
+            let outcome = remesh(file(&egg), 800, 0, Some(adaptivity), |_| {});
+            assert_eq!(outcome.status, Status::Done, "{}", outcome.text);
+            let mesh = obj::parse_obj_poly(&outcome.obj[..]).unwrap();
+            // The mean area of the faces whose centre is at `x`, in absolute value.
+            let area = |x: std::ops::Range<f64>| {
+                let areas: Vec<f64> = mesh
+                    .faces
+                    .iter()
+                    .map(|face| face.iter().map(|&v| mesh.positions[v as usize]).collect::<Vec<_>>())
+                    .filter(|corners| {
+                        x.contains(&(corners.iter().map(|p| p.x).sum::<f64>() / corners.len() as f64).abs())
+                    })
+                    .map(|p| (p[2] - p[0]).cross(p[3] - p[1]).length() / 2.0)
+                    .collect();
+                assert!(!areas.is_empty());
+                areas.iter().sum::<f64>() / areas.len() as f64
+            };
+            area(2.5..9.0) / area(0.0..1.0)
+        };
+        let (even, adapted) = (tips_to_middle(0.0), tips_to_middle(1.0));
+        assert!(adapted < even, "{even} without, {adapted} with");
+        assert_eq!(remesh(file(&egg), 800, 0, Some(1.5), |_| {}).status, Status::InvalidSettings);
+    }
+
     #[test]
     fn each_failure_has_its_status() {
         let cube = || file(&primitives::cube(4));
-        let status = |file: Vec<u8>, quads, preset| remesh(file, quads, preset, |_| {}).status;
+        let status = |file: Vec<u8>, quads, preset| remesh(file, quads, preset, None, |_| {}).status;
         assert_eq!(status(b"v 0 0 0\nf 1 2 3\n".to_vec(), 500, 0), Status::Unreadable);
         assert_eq!(status(vec![0xff, 0xfe, 0x00], 500, 0), Status::Unreadable);
         assert_eq!(status(b"v 0 0 0\n".to_vec(), 500, 0), Status::InvalidMesh);

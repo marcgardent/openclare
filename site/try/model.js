@@ -245,6 +245,9 @@ export function sample(around = 320, across = 28) {
   };
 }
 
+/** The adaptive size of each kind of model, in percent: that of the presets. */
+export const ADAPTIVE = { organic: 50, "hard-surface": 0 };
+
 /** Half the vertices of the model: what is asked for unless one says otherwise. */
 export const half = (vertices) => Math.max(LIMITS.minVertices, Math.round(vertices / 2));
 

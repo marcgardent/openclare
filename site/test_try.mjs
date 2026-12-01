@@ -477,6 +477,31 @@ test("a button is on one line, and a press on it is seen", { timeout: 120_000 },
   }
 });
 
+test("the adaptive size follows the kind of model, and is heard", { timeout: 300_000 }, async () => {
+  await open();
+  const value = () => evaluate(`document.getElementById("try-adaptive").value`);
+  const set = (percent) => evaluate(`(() => { const s = document.getElementById("try-adaptive"); s.value = ${percent}; s.dispatchEvent(new Event("input")); })()`);
+  assert.equal(await value(), "50");
+  const lines = readFileSync(torus(96, 48), "utf8").split("\n");
+  await choose(write("long.obj", lines.map((l) => (l[0] === "v" ? l.replace(/^v (\S+)/, (_, x) => `v ${4 * x}`) : l)).join("\n")));
+  await state("ready");
+  await press("label[for=preset-hard-surface]");
+  assert.equal(await value(), "0");
+  await press("label[for=preset-organic]");
+  assert.equal(await value(), "50");
+  const pictures = [];
+  for (const percent of [0, 100]) {
+    await set(percent);
+    assert.match(await text(".slider output"), new RegExp(`^${percent}.%$`));
+    await ask("800");
+    await press("[type=submit]");
+    await state("done");
+    await press("label[for=mode-remesh]");
+    pictures.push(await picture());
+  }
+  assert.notEqual(pictures[0], pictures[1]);
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");

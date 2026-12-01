@@ -81,6 +81,14 @@ aside { grid-area: column; display: flex; flex-direction: column; gap: 4px; padd
 input[type="number"] { width: 100%; min-height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; text-align: center; }
 input[type="number"]:focus { background: var(--field-dark); }
 input:disabled { opacity: 0.45; }
+.slider { position: relative; }
+.slider input { display: block; width: 100%; height: 26px; margin: 0; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(to right, var(--blue) var(--filled, 0%), var(--field) var(--filled, 0%)); appearance: none; cursor: ew-resize; }
+.slider input::-webkit-slider-thumb { width: 8px; height: 24px; border-radius: 3px; background: #d0d0d0; appearance: none; }
+.slider input::-moz-range-thumb { width: 8px; height: 24px; border: 0; border-radius: 3px; background: #d0d0d0; }
+.slider input:active:not(:disabled)::-webkit-slider-thumb { background: var(--teal); }
+.slider input:active:not(:disabled)::-moz-range-thumb { background: var(--teal); }
+.slider output { position: absolute; inset: 0; display: grid; place-items: center; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.slider input:disabled + output { opacity: 0.45; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
 .check { display: flex; min-height: 24px; align-items: center; }
 .row .cells label { padding-inline: 4px; }
