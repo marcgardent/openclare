@@ -70,6 +70,7 @@ Les outils de la vue 3D, en Object Mode.
 | Les quads le long des loops : une rangée de chaque côté, à la taille de quad du projet (les tailles d'*Analyse* quand elle tient, sinon une seule taille : le *Largest* avec *Sizes*, l'arête d'autant de carrés que de *Quads*) ; le nombre d'arêtes autour d'une loop fermée ; rouge là où un virage est plus serré qu'un quad ou qu'une loop, un bord ou la loop elle-même passe à côté à moins d'un quad ; un point à chaque bout ouvert | expérimental | nouveaux au 27 novembre 2026, jalon 2 de [LOOP_EDITING.fr.md](LOOP_EDITING.fr.md) : l'analyse ne se lance pas d'elle-même (*Analyse*), les arêtes dures ne rendent pas une rangée rouge, le moteur ne reçoit pas la demande de quads plus petits qu'une rangée rouge appelle (#196) |
 | Les pôles du dernier résultat, gardés sur l'objet et affichés ; ceux qu'on touche imposés au remaillage suivant | expérimental | nouveaux au 31 octobre 2026, ni mesurés sur le banc ni essayés par des artistes (#249) |
 | L'outil *Poles* : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | expérimental | la même chose (#249) |
+| *Quad Picker*, la pipette à côté de *Largest* et de *Smallest* : un carré dessiné sur la face cliquée, sa taille réglée en glissant, Entrée pour faire de son côté cette taille | expérimental | nouveau le 1er décembre 2026, pas encore essayé par des artistes (#253) |
 
 ## Le greffon : le contrôle des reflets
 
