@@ -2,9 +2,16 @@
 
 *[Version française](WEB_REMESH.fr.md)*
 
-**State:** validated on 30 November 2026, D1 to D11 as recommended; milestones 1
-(`crates/openclare-wasm`) and 2 (`site/try`) written. On 1 December 2026 Marc put delivery first: the
-batch `wasm-native` is no longer waited for, and D4 and D5 stand as recommended. Section 1 is the
+**State:** validated on 30 November 2026, D1 to D11 as recommended; milestone 1
+(`crates/openclare-wasm`) merged, milestones 2 and 3 (`site/try`) written together. On 1 December 2026 Marc put delivery first: the
+batch `wasm-native` is no longer waited for, and D5 stands as recommended. The same day
+Marc asked for an application rather than a page of the site, in the manner of Blade; what follows is superseded by
+it where they differ: **(a)** full window and dark, the 3D view on the left, the settings in a column on the right, a
+*Source / Both / Remesh* switch over the view; **(b)** a file dropped anywhere is loaded; **(c)** the space bar turns the
+model about its vertical axis; **(d)** what is asked for is a number of vertices, half those of the source unless one says
+otherwise, with no upper bound (D1, D4: a warning above 10,000, the refusal above 1,500,000 triangles stays); **(e)** STL is
+read by the page and handed to the engine as OBJ (R2); **(f)** the sample is a knot made by the page (D9); **(g)** `try.html`
+has a design of its own, not `style.css`. Section 1 is the
 study that came before it.
 
 A page of the website where anyone tries the remesh without installing anything: drop a model,
@@ -100,7 +107,7 @@ English and French, as every page. Usable by keyboard, light and dark.
 ## 3. Requirements
 
 - **R1. The model never leaves the browser.** No upload, no storage, no analytics. The page's
-  Content-Security-Policy (`default-src 'self'`, the engine and the logo's inline styles allowed besides, in a meta tag, Pages setting no header) refuses requests to other hosts, the page says
+  Content-Security-Policy (`default-src 'self'`, the engine allowed besides, in a meta tag, Pages setting no header) refuses requests to other hosts, the page says
   in one sentence that the model stays on the machine, and a test fails on any request made after
   the engine is loaded.
 - **R2. Formats in:** OBJ and STL (binary and text; its vertices welded). Faces with more than

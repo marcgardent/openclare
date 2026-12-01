@@ -15,7 +15,7 @@ import { extname, join, normalize } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { LIMITS, causeOf, countTriangles, refusal, resultName, stageOf } from "./try/model.js";
+import { LIMITS, Unreadable, causeOf, drawn, half, read, readObj, refusal, resultName, sample, stageOf, writeObj } from "./try/model.js";
 import { words } from "./try/words.js";
 
 const SITE = process.env.SITE ?? fileURLToPath(new URL("_build", import.meta.url));
@@ -66,7 +66,7 @@ before(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
 
   chrome = spawn(process.env.CHROME ?? "google-chrome", [
-    "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--disable-background-networking",
+    "--headless=new", "--no-sandbox", "--enable-unsafe-swiftshader", "--no-first-run", "--disable-background-networking",
     "--remote-debugging-port=0", `--user-data-dir=${join(folder, "profile")}`, "about:blank",
   ]);
   const address = await new Promise((done, fail) => {
@@ -117,7 +117,8 @@ after(async () => {
   }
   server?.closeAllConnections();
   server?.close();
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // What is left of Chrome may still be writing its profile: not a failure.
+  try { rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left to the system */ }
 });
 
 async function evaluate(expression) {
@@ -137,10 +138,16 @@ async function until(expression, seconds = 120) {
 const state = (name) => until(`document.getElementById("try")?.dataset.state === "${name}"`);
 const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).innerText`);
 const press = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-const ask = (quads) => evaluate(`document.getElementById("try-quads").value = ${JSON.stringify(quads)}; 0`);
+const pressed = (label) => evaluate(`[...document.querySelectorAll("#try button")].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+const ask = (vertices) => evaluate(`document.getElementById("try-vertices").value = ${JSON.stringify(vertices)}; 0`);
+const asks = () => evaluate(`document.getElementById("try-vertices").value`);
+const mode = () => evaluate(`document.querySelector("[name=mode]:checked").value`);
+const modes = () => evaluate(`[...document.querySelectorAll("[name=mode]:enabled")].map((e) => e.value).join(" ")`);
+const turning = () => evaluate(`document.querySelector("[aria-pressed]").getAttribute("aria-pressed") === "true"`);
 
 async function open(page = "/try.html") {
   events.length = asked.length = 0;
+  await send("Page.navigate", { url: "about:blank" });
   await send("Page.navigate", { url: origin + page });
   await until(`location.pathname === "${page}" && document.readyState === "complete"`);
   await state("empty");
@@ -148,29 +155,81 @@ async function open(page = "/try.html") {
 
 async function choose(path) {
   const { root } = await send("DOM.getDocument");
-  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#try input[type=file]" });
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#try > input[type=file]" });
   await send("DOM.setFileInputFiles", { files: [path], nodeId });
+}
+
+async function space() {
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: " ", code: "Space", text: type === "keyDown" ? " " : undefined, windowsVirtualKeyCode: 32 });
+}
+
+/** The picture of the view, of which only the sameness matters. */
+async function picture() {
+  await wait(300);
+  const { x, y, width, height } = await evaluate(`document.querySelector("canvas").getBoundingClientRect().toJSON()`);
+  return (await send("Page.captureScreenshot", { clip: { x, y, width, height, scale: 0.5 } })).data;
 }
 
 const problems = () =>
   events.filter((e) => e.method === "Runtime.exceptionThrown" || (e.method === "Log.entryAdded" && e.params.entry.level === "error"));
 
-// ---------------------------------------------------------------- tests
+// ---------------------------------------------------------------- the files
 
-test("the triangles are counted from the text", () => {
-  const count = (s) => countTriangles(new TextEncoder().encode(s));
-  assert.equal(count(""), 0);
-  assert.equal(count("v 0 0 0\nf 1 2 3\nf 1 2 3 4\n"), 3);
-  assert.equal(count("f 1/1/1 2//2 3/3\r\n  f\t1 2 3 4 5 # f 1 2 3\r\n"), 4);
-  assert.equal(count("f 1 2 \\\r\n 3 4\nf 1 2 3"), 3);
-  assert.equal(count("# f 1 2 3\nfoo 1 2 3\nusemtl f 1 2 3\nf 1 2"), 0);
+const bytes = (s) => new TextEncoder().encode(s);
+
+test("an OBJ is read as the engine reads it", () => {
+  const quad = drawn(readObj(bytes("# quad\r\nv 0 0 0\r\nv 2 0 0\r\nv 2 2 0\r\nv 0 2 0\r\nvn 0 0 1\r\nv 9 9 9\r\nf 1/1/1 2//1 3/3 -2\r\n")));
+  assert.deepEqual([...quad.triangles], [0, 1, 2, 0, 2, 3]);
+  assert.equal(quad.edges.length, 8);
+  // A vertex no face has is not counted, nor does it move the centre.
+  assert.equal(quad.vertices, 4);
+  assert.deepEqual(quad.center, [1, 1, 0]);
+  for (const [line, content] of [[1, "v 0 0\n"], [2, "v 0 0 0\nf 1 2 3\n"], [4, "v 0 0 0\nv 0 0 1\nv 0 1 0\nf 1 2\n"], [2, "v 0 0 0\nf a 1 1\n"], [1, "v nan 0 0"]])
+    assert.throws(() => readObj(bytes(content)), (e) => e instanceof Unreadable && e.message.startsWith(`line ${line}:`), content);
+  assert.equal(drawn(readObj(bytes(""))).faces, 0);
+});
+
+test("an OBJ longer than a piece of text loses nothing at the cuts", () => {
+  const lines = [];
+  for (let k = 0; k < 700_000; k++) lines.push(`v ${k} 0.5 0.25`);
+  lines.push("f 1 2 700000");
+  const mesh = readObj(bytes(lines.join("\n")));
+  assert.equal(mesh.positions.length, 2_100_000);
+  assert.ok(mesh.positions.every((x, k) => x === [Math.floor(k / 3), 0.5, 0.25][k % 3]));
+});
+
+test("an STL is read in both its forms, its vertices welded", () => {
+  const [a, b, c, d] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const facets = [[a, c, b], [a, b, d], [b, c, d], [a, d, c]];
+  const ascii = `solid x\n${facets.map((f) => `facet normal 0 0 0\nouter loop\n${f.map((v) => `vertex ${v.join(" ")}`).join("\n")}\nendloop\nendfacet`).join("\n")}\nendsolid x\n`;
+  const binary = new Uint8Array(84 + 50 * 4);
+  binary.set(bytes("solid, but binary"));
+  const view = new DataView(binary.buffer);
+  view.setUint32(80, 4, true);
+  facets.forEach((f, i) => f.forEach((v, j) => v.forEach((x, k) => view.setFloat32(84 + 50 * i + 12 + 12 * j + 4 * k, x, true))));
+  for (const file of [bytes(ascii), binary]) {
+    const mesh = drawn(read("a.STL", file));
+    assert.deepEqual([mesh.vertices, mesh.faces, mesh.edges.length / 2], [4, 4, 6]);
+  }
+  assert.throws(() => read("a.stl", bytes("anything else")), Unreadable);
+});
+
+test("the poles are the vertices inside without four edges, and the sample is closed", () => {
+  const cube = readObj(bytes("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n"));
+  assert.equal(drawn(cube).poles.length, 8);
+  const knot = drawn(sample());
+  assert.equal(knot.vertices - knot.edges.length / 2 + knot.faces, 0);
+  assert.equal(drawn(readObj(writeObj(sample()))).vertices, knot.vertices);
 });
 
 test("a file is refused by its name or size, and a failure has its cause", () => {
   assert.equal(refusal({ name: "a.OBJ", size: 10 }), null);
-  assert.equal(refusal({ name: "a.stl", size: 10 }), "format");
+  assert.equal(refusal({ name: "a.stl", size: 10 }), null);
+  assert.equal(refusal({ name: "a.fbx", size: 10 }), "format");
   assert.equal(refusal({ name: "a.obj", size: 0 }), "empty");
   assert.equal(refusal({ name: "a.obj", size: LIMITS.bytes + 1 }), "bytes");
+  assert.equal(half(10_001), 5001);
+  assert.equal(half(4), LIMITS.minVertices);
   assert.equal(causeOf({ panicked: true, message: "unreachable" }), "crash");
   assert.equal(causeOf({ panicked: false, message: "unreachable executed" }), "memory");
   assert.equal(causeOf(new RangeError("Maximum call stack size exceeded")), "crash");
@@ -183,32 +242,51 @@ test("both languages say the same things", () => {
   assert.deepEqual(shape(words.en), shape(words.fr));
 });
 
+// ---------------------------------------------------------------- the page
+
 for (const page of ["/try.html", "/fr/try.html"]) {
   test(`${page}: the whole visit, and nothing is sent`, { timeout: 300_000 }, async () => {
     const path = torus(64, 32, `torus${page.length}.obj`);
     await open(page);
     assert.ok(!asked.some((p) => p.endsWith(".wasm")), "the engine is loaded before it is needed");
+    assert.equal(await modes(), "");
     await choose(path);
     await state("ready");
-    assert.match(await text(".try-file"), /4\D?096 triangles/);
+    assert.match(await text("#try-source-triangles"), /^4\D?096$/);
+    // Half the vertices, unless one says otherwise.
+    assert.equal(await asks(), "1024");
+    assert.equal(await modes(), "source");
     await until(`performance.getEntriesByType("resource").some((e) => e.name.endsWith(".wasm") && e.responseEnd > 0)`);
 
     // From here, the worker's own modules are all the page asks for.
     asked.length = events.length = 0;
-    await ask("500");
+    const before = await picture();
     await press("[type=submit]");
     await state("done");
-    assert.match(await text(".try-counts"), /^\d+ faces/);
+    const faces = Number((await text("#try-faces")).replace(/\D/g, ""));
+    assert.ok(faces > 512 && faces < 2048, `${faces} faces for 1024 asked`);
+
+    // Source, both, remesh: three pictures, of which the first is that of before.
+    assert.equal(await modes(), "source both remesh");
+    assert.equal(await mode(), "both");
+    const pictures = { both: await picture() };
+    for (const name of ["remesh", "source"]) {
+      await press(`label[for=mode-${name}]`);
+      pictures[name] = await picture();
+    }
+    assert.equal(pictures.source, before);
+    assert.equal(new Set(Object.values(pictures)).size, 3);
+
     const expected = join(folder, `torus${page.length}-quads.obj`);
-    await press(".try-result .button.primary");
+    await press("a.button.main");
     let obj;
     for (let k = 0; k < 100 && !obj; k++) {
       await wait(100);
       try { obj = readFileSync(expected, "utf8"); } catch { /* not there yet */ }
     }
-    const faces = obj.split("\n").filter((line) => line.startsWith("f "));
-    assert.equal(String(faces.length), /^\d+/.exec(await text(".try-counts"))[0]);
-    assert.ok(faces.every((face) => face.trim().split(/\s+/).length === 5));
+    const lines = obj.split("\n").filter((line) => line.startsWith("f "));
+    assert.equal(lines.length, faces);
+    assert.ok(lines.every((line) => line.trim().split(/\s+/).length === 5));
 
     assert.deepEqual(asked.filter((p) => !/\/(worker|engine|model)\.js$/.test(p)), []);
     const requests = events.filter((e) => e.method === "Network.requestWillBeSent").map((e) => e.params.request);
@@ -223,6 +301,63 @@ for (const page of ["/try.html", "/fr/try.html"]) {
   });
 }
 
+test("a file dropped is loaded, and shown", { timeout: 120_000 }, async () => {
+  await open();
+  const empty = await picture();
+  await evaluate(`(() => {
+    const data = new DataTransfer();
+    data.items.add(new File([${JSON.stringify(readFileSync(torus(48, 24), "utf8"))}], "dropped.obj"));
+    for (const type of ["dragenter", "dragover", "drop"])
+      document.querySelector(".stage").dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+  })()`);
+  await state("ready");
+  assert.equal(await text("#try-file"), "dropped.obj");
+  assert.equal(await text("#try-source-vertices"), "1,152");
+  assert.equal(await evaluate(`document.querySelector(".drop-here").hidden && document.querySelector(".invite").hidden`), true);
+  assert.notEqual(await picture(), empty);
+});
+
+test("space turns the model, and not while a number is typed", { timeout: 120_000 }, async () => {
+  await open();
+  await choose(torus(48, 24));
+  await state("ready");
+  assert.equal(await picture(), await picture());
+  await space();
+  assert.equal(await turning(), true);
+  assert.notEqual(await picture(), await picture());
+  await space();
+  assert.equal(await turning(), false);
+  assert.equal(await picture(), await picture());
+  await evaluate(`document.getElementById("try-vertices").focus()`);
+  await space();
+  assert.equal(await turning(), false);
+  // Where the focus is left on a button by a click, space does not press it.
+  await evaluate(`document.querySelector("[type=submit]").focus()`);
+  await space();
+  assert.equal(await turning(), true);
+  assert.equal(await evaluate(`document.getElementById("try").dataset.state`), "ready");
+});
+
+test("the sample and an STL go through", { timeout: 300_000 }, async () => {
+  await open();
+  await pressed(words.en.sample);
+  await state("ready");
+  await ask("1500");
+  await press("[type=submit]");
+  await state("done");
+  const facets = [];
+  const mesh = drawn(readObj(readFileSync(torus(48, 24))));
+  for (let t = 0; t < mesh.triangles.length; t += 3)
+    facets.push(`facet normal 0 0 0\nouter loop\n${[0, 1, 2].map((k) => `vertex ${[...mesh.positions.subarray(3 * mesh.triangles[t + k], 3 * mesh.triangles[t + k] + 3)].join(" ")}`).join("\n")}\nendloop\nendfacet`);
+  await choose(write("torus.stl", `solid torus\n${facets.join("\n")}\nendsolid torus\n`));
+  await state("ready");
+  assert.equal(await text("#try-source-vertices"), "1,152");
+  assert.equal(await modes(), "source");
+  await press("[type=submit]");
+  await state("done");
+  assert.deepEqual(problems(), []);
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");
@@ -236,45 +371,45 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
   await ask("10000");
   await press("[type=submit]");
   await state("running");
-  await until(`document.querySelector(".try-progress span").innerText !== ""`);
-  await evaluate(`[...document.querySelectorAll("#try button")].find((b) => b.textContent === "Stop").click()`);
+  await pressed("Stop");
   await state("ready");
-  assert.match(await text("#try"), /Stopped/);
+  assert.match(await text(".notice"), /Stopped/);
   await choose(torus(48, 24));
-  await until(`document.querySelector(".try-file").innerText.startsWith("torus.obj ·") && document.getElementById("try").dataset.state === "ready"`);
+  await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
   await ask("300");
   await press("[type=submit]");
   await state("done");
 });
 
 for (const [name, content, sentence] of [
-  ["model.stl", "solid", words.en.errors.format],
+  ["model.fbx", "solid", words.en.errors.format],
   ["empty.obj", "", words.en.errors.empty],
   ["points.obj", "v 0 0 0\n", words.en.errors.noFaces],
+  ["broken.obj", "v 0 0 0\nv 1 0 0\nf 1 2 9\n", words.en.errors.unreadable],
 ]) {
   test(`${name} is refused with its sentence, and the page goes on`, { timeout: 120_000 }, async () => {
     await open();
     await choose(write(name, content));
     await state("failed");
-    assert.equal(await text(".try-problem p"), sentence);
+    assert.equal(await text(".problem p"), sentence);
     assert.equal(await evaluate(`document.querySelector("[type=submit]").disabled`), true);
     await choose(torus(48, 24));
     await state("ready");
+    assert.equal(await evaluate(`document.querySelector(".problem").hidden`), true);
   });
 }
 
-test("a file that does not read says the line, and a wrong number is told", { timeout: 120_000 }, async () => {
+test("a wrong number is told", { timeout: 120_000 }, async () => {
   await open();
-  await choose(write("broken.obj", "v 0 0 0\nv 1 0 0\nf 1 2 9\n"));
+  await choose(torus(48, 24));
   await state("ready");
-  await ask("99");
+  await ask("49");
   await press("[type=submit]");
   await state("failed");
-  assert.equal(await text(".try-problem p"), words.en.errors.quads);
+  assert.equal(await text(".problem p"), words.en.errors.quads);
   await ask("300");
   await press("[type=submit]");
-  await until(`document.querySelector(".try-problem pre")?.innerText.length > 0`);
-  assert.equal(await text(".try-problem p"), words.en.errors.unreadable);
+  await state("done");
 });
 
 test("an engine that does not load is told, and asked for again", { timeout: 120_000 }, async () => {
@@ -285,7 +420,7 @@ test("an engine that does not load is told, and asked for again", { timeout: 120
     await state("ready");
     await press("[type=submit]");
     await state("failed");
-    assert.equal(await text(".try-problem p"), words.en.errors.engine);
+    assert.equal(await text(".problem p"), words.en.errors.engine);
   } finally {
     await send("Network.setBlockedURLs", { urls: [] });
   }
