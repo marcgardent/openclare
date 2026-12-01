@@ -44,6 +44,11 @@ jobs:
         run: |
           python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
           node --test site/test_try.mjs
+      # The runner has both; Safari and a true phone are tried by hand.
+      - name: The page, visited in Edge and in Firefox
+        run: |
+          CHROME=microsoft-edge node --test site/test_try.mjs
+          node --test site/test_try_firefox.mjs
       - name: Its size
         run: |
           module=target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm

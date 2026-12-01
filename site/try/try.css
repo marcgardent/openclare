@@ -136,3 +136,9 @@ dialog.ask { width: min(420px, calc(100vw - 24px)); }
   button, .button, .cells label, input[type="number"] { min-height: 40px; }
   .cells label { padding-top: 10px; }
 }
+
+/* A finger has no keys, and Safari on a phone zooms on a field under 16 pixels. */
+@media (pointer: coarse) {
+  .help { display: none; }
+  input[type="number"], select { font-size: 16px; }
+}

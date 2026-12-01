@@ -23,6 +23,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 
 const folder = mkdtempSync(join(tmpdir(), "openclare-try-"));
 const asked = []; // what the site was asked for
+let staying = false; // whether the question of the browser is answered by staying
 let server, chrome, send, events, session, origin;
 
 // ---------------------------------------------------------------- models
@@ -96,7 +97,7 @@ before(async () => {
     } else {
       events.push(message);
       // The question of the browser before a result is lost: the tests go on.
-      if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true });
+      if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: !staying });
       // Workers are followed too: what they ask for is told as what the page asks for.
       if (message.method === "Target.attachedToTarget" && session) {
         send("Network.enable", {}, message.params.sessionId);
@@ -134,7 +135,7 @@ async function until(expression, seconds = 120) {
     if (await evaluate(expression)) return;
     await wait(100);
   }
-  assert.fail(`never came: ${expression}\n${await evaluate("document.querySelector('main').innerText")}`);
+  assert.fail(`never came: ${expression}\n${await evaluate("document.body.innerText")}`);
 }
 
 const state = (name) => until(`document.getElementById("try")?.dataset.state === "${name}"`);
@@ -552,6 +553,85 @@ test("a computation that runs is not left without a word", { timeout: 300_000 },
   await press(".brand");
   await until(`location.pathname.endsWith("/index.html")`, 20);
 });
+
+test("a real tab, closed, asks before a computation or a result is lost", { timeout: 300_000 }, async () => {
+  // What the cross of the tab does, on a page that was touched: the browser asks.
+  const closing = async () => {
+    events.length = 0;
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: 300, y: 300, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 300, y: 300, button: "left", clickCount: 1 });
+    await send("Page.close");
+    for (let k = 0; k < 30; k++) {
+      await wait(100);
+      const asked = events.find(({ method }) => method === "Page.javascriptDialogOpening");
+      if (asked) return asked.params.type;
+    }
+    return null;
+  };
+  staying = true;
+  try {
+    await open();
+    await choose(torus(256, 128, "closed.obj"));
+    await state("ready");
+    await ask("10000");
+    await press("[type=submit]");
+    await state("running");
+    assert.equal(await closing(), "beforeunload");
+    assert.equal(await evaluate(`document.getElementById("try").dataset.state`), "running");
+    await pressed(words.en.stop);
+    await choose(torus(48, 24, "closed.obj"));
+    await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
+    await ask("400");
+    await press("[type=submit]");
+    await state("done");
+    assert.equal(await closing(), "beforeunload");
+    assert.equal(await evaluate(`document.getElementById("try").dataset.state`), "done");
+    // Downloaded, so that the test that follows leaves in silence.
+    await press("a.button.main");
+  } finally {
+    staying = false;
+  }
+});
+
+for (const [name, width, height] of [["a phone", 390, 844], ["a phone on its side", 844, 390], ["a tablet", 820, 1180]]) {
+  test(`on ${name} everything is reached, and the visit is whole`, { timeout: 300_000 }, async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    try {
+      await open("/fr/try.html");
+      const within = () => evaluate(`document.documentElement.scrollWidth <= innerWidth && innerWidth === ${width}`);
+      const cut = () => evaluate(`[...document.querySelectorAll("#try button, #try a.button, #try .cells label, #try input[type=number], #try select")].filter((e) => e.checkVisibility() && !e.closest("dialog")).filter((e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || r.width === 0; }).map((e) => e.textContent || e.id)`);
+      assert.equal(await within(), true, "wider than the screen");
+      assert.deepEqual(await cut(), []);
+      await pressed(words.fr.sample);
+      await state("ready");
+      await ask("800");
+      // A finger on the button, rather than a script.
+      await evaluate(`document.querySelector("[type=submit]").scrollIntoView({ block: "center" })`);
+      const { x, y, width: w, height: h } = await evaluate(`document.querySelector("[type=submit]").getBoundingClientRect().toJSON()`);
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + w / 2, y: y + h / 2 }] });
+      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await state("done");
+      assert.equal(await within(), true, "wider than the screen");
+      assert.deepEqual(await cut(), []);
+      await evaluate(`document.querySelector("a.button.main").scrollIntoView({ block: "center" })`);
+      const at = await evaluate(`(() => { const r = document.querySelector("a.button.main").getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className; })()`);
+      assert.equal(at, "button main", "the download is under something else");
+      await pressed(words.fr.about);
+      const sheet = await evaluate(`(() => { const d = document.querySelector("dialog:not(.ask)"); const r = d.getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.height <= innerHeight + 1]; })()`);
+      assert.deepEqual(sheet, [true, true, true]);
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${width}.png`), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+      await evaluate(`document.querySelector("dialog:not(.ask)").close()`);
+      await press("a.button.main");
+      await evaluate(`scrollTo(0, 0)`);
+      await wait(300);
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${width}-page.png`), Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+    } finally {
+      await send("Emulation.clearDeviceMetricsOverride");
+      await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    }
+  });
+}
 
 test("the page says it is LITE", async () => {
   for (const page of ["/try.html", "/fr/try.html"]) {
