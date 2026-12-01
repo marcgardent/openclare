@@ -42,7 +42,9 @@ from pathlib import Path
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 sys.path.insert(0, str(SITE))
+sys.path.insert(0, str(ROOT / "scripts"))
 import md  # noqa: E402
+import wasm_licences  # noqa: E402
 
 CONTENT = SITE / "content"
 REPOSITORY = "https://github.com/marcgardent/openclare"
@@ -1989,6 +1991,7 @@ class Site:
         files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.suffix in (".js", ".css")}
         files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
         files["openclare.wasm"] = self.remesh.read_bytes()
+        files |= wasm_licences.files()
         digest = hashlib.sha256(b"".join(name.encode() + data for name, data in files.items())).hexdigest()[:10]
         folder = f"assets/try-{digest}"
         (self.out / folder).mkdir()

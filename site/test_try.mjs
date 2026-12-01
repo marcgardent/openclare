@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
@@ -435,7 +435,18 @@ test("About says the limits, and the keys of the view wait for its end", { timeo
     await until(`!document.querySelector("dialog:not(.ask)").open`, 5);
     await space();
     assert.equal(await turning(), true);
+    // The licences of what is served are beside it, and reachable.
+    const links = await evaluate(`[...document.querySelectorAll("dialog a[target=_blank]")].map((a) => a.href)`);
+    assert.deepEqual(links.map((link) => link.split("/").pop()), ["licences.txt", "rust-library.html"]);
+    for (const link of links) assert.ok((await (await fetch(link)).text()).length > 1000, link);
   }
+});
+
+test("the licences served name every crate of the module", async () => {
+  const assets = readdirSync(join(SITE, "assets")).find((name) => name.startsWith("try-"));
+  const served = readFileSync(join(SITE, "assets", assets, "licences.txt"), "utf8");
+  for (const name of ["faer", "glam", "rayon", "ruzstd", "flate2", "miniz_oxide", "crc32fast", "nano-gemm"]) assert.match(served, new RegExp(`^${name} \\d`, "m"));
+  for (const notice of ["Mozilla Public License Version 2.0", "AMD, Copyright", "COLAMD, Copyright", "three.js (MIT)", "GNU GENERAL PUBLIC LICENSE"]) assert.ok(served.includes(notice), notice);
 });
 
 test("what is said is in the status bar, and moves nothing", { timeout: 120_000 }, async () => {

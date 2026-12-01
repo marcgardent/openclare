@@ -102,6 +102,23 @@ into `docs/models/mesh/`, for the models whose licence allows passing them on: n
 BlenderKit ones, never a source, never an output of Quad Remesher. Each keeps the licence of its
 model, listed above.
 
+The page that remeshes in the browser (`site/try`) serves the same three.js, and the engine as a
+WebAssembly module, openclare with the Rust crates it uses compiled in:
+
+- linear algebra: **faer** (with **gemm**, **nano-gemm**, **pulp**, **qd**, **dyn-stack**,
+  **reborrow**, **equator**, **generativity**), MIT; faer passes on the notices of the code it ports,
+  from Eigen (MPL-2.0), LAPACK and SuiteSparse (AMD and COLAMD, BSD-3-Clause);
+- vectors and numbers: **glam**, **num-traits**, **num-complex**, **bytemuck**, **libm**;
+- threads: **rayon**, **crossbeam**;
+- the decompression of Blender files: **ruzstd** (MIT), **flate2** with **miniz_oxide**,
+  **crc32fast**, **adler2**, **simd-adler32**.
+
+All are free, under the MIT licence or a choice that includes it. The list is made from
+`Cargo.lock` at each build by `scripts/wasm_licences.py`, which stops on a crate whose text it
+cannot find; the page links the texts (`licences.txt`) and the notices of the Rust standard library
+(`rust-library.html`). Ten crates are published without their licence's text: theirs is
+the MIT text with the copyright line of their repository, as read on 1 December 2026.
+
 ## Adding a model
 
 1. Check its licence. If it does not allow redistribution, the model goes under
