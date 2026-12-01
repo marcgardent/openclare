@@ -95,6 +95,8 @@ before(async () => {
       message.error ? fail(new Error(message.error.message)) : done(message.result);
     } else {
       events.push(message);
+      // The question of the browser before a result is lost: the tests go on.
+      if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true });
       // Workers are followed too: what they ask for is told as what the page asks for.
       if (message.method === "Target.attachedToTarget" && session) {
         send("Network.enable", {}, message.params.sessionId);
@@ -170,8 +172,14 @@ async function picture() {
   return (await send("Page.captureScreenshot", { clip: { x, y, width, height, scale: 0.5 } })).data;
 }
 
+// Chrome tells, as an error, that it does not ask on a page nobody touched.
+const untouched = /'beforeunload' confirmation panel/;
 const problems = () =>
-  events.filter((e) => e.method === "Runtime.exceptionThrown" || (e.method === "Log.entryAdded" && e.params.entry.level === "error"));
+  events.filter(
+    ({ method, params }) =>
+      method === "Runtime.exceptionThrown" ||
+      (method === "Log.entryAdded" && params.entry.level === "error" && !untouched.test(params.entry.text)),
+  );
 
 // ---------------------------------------------------------------- the files
 
@@ -366,6 +374,7 @@ test("the sample and an STL go through", { timeout: 300_000 }, async () => {
   for (let t = 0; t < mesh.triangles.length; t += 3)
     facets.push(`facet normal 0 0 0\nouter loop\n${[0, 1, 2].map((k) => `vertex ${[...mesh.positions.subarray(3 * mesh.triangles[t + k], 3 * mesh.triangles[t + k] + 3)].join(" ")}`).join("\n")}\nendloop\nendfacet`);
   await choose(write("torus.stl", `solid torus\n${facets.join("\n")}\nendsolid torus\n`));
+  await pressed(words.en.loseNow);
   await state("ready");
   assert.equal(await text("#try-source-vertices"), "1,152");
   assert.equal(await modes(), "source");
@@ -403,6 +412,7 @@ test("a Blender file shows its objects, one or all, and remeshes", { timeout: 30
   assert.equal(await evaluate(`document.querySelector("a.button.main").download`), "scene-5.2-YXZ é-quads.obj");
   // A file without objects empties the list.
   await choose(torus(48, 24));
+  await pressed(words.en.loseNow);
   await state("ready");
   assert.equal(await evaluate(`document.querySelector("#try-object").disabled`), true);
   assert.deepEqual(problems(), []);
@@ -539,6 +549,61 @@ test("the page says it is LITE", async () => {
     assert.match(await evaluate("document.title"), /openclare LITE$/);
     assert.match(await evaluate(`document.getElementById("try-about-title").textContent`), /^openclare LITE \d/);
   }
+});
+
+test("a result not downloaded is not lost without a word", { timeout: 300_000 }, async () => {
+  const asksFirst = () => evaluate(`document.querySelector("dialog.ask").open`);
+  const unloading = () => evaluate(`!dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
+  const remeshed = async () => {
+    await ask("300");
+    await press("[type=submit]");
+    await state("done");
+  };
+  await open();
+  await choose(fileURLToPath(new URL("../crates/openclare-blend/tests/data/scene-5.2.blend", import.meta.url)));
+  await state("ready");
+  assert.equal(await unloading(), false);
+  await remeshed();
+  assert.equal(await unloading(), true);
+
+  // Another file, another object, a link: asked, and Stay changes nothing.
+  const object = await evaluate(`document.getElementById("try-object").value`);
+  const pick = () => evaluate(`(() => { const s = document.getElementById("try-object"); s.value = [...s.options].find((o) => !o.selected).value; s.dispatchEvent(new Event("change")); })()`);
+  for (const lose of [() => choose(torus(48, 24)), pick, () => press(".brand")]) {
+    await lose();
+    assert.equal(await asksFirst(), true);
+    assert.match(await text("dialog.ask"), /not downloaded/);
+    await pressed(words.en.stay);
+    await wait(100);
+    assert.equal(await evaluate(`document.getElementById("try").dataset.state`), "done");
+    assert.equal(await evaluate(`document.getElementById("try-object").value`), object);
+    assert.equal(await modes(), "source both remesh");
+  }
+  // Escape stays too.
+  await pick();
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await until(`!document.querySelector("dialog.ask").open`, 5);
+  assert.equal(await evaluate(`document.getElementById("try-object").value`), object);
+
+  // Lost, on a yes.
+  await choose(torus(48, 24));
+  await pressed(words.en.loseNow);
+  await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
+  assert.equal(await modes(), "source");
+
+  // Downloaded: nothing is asked.
+  await remeshed();
+  await press("a.button.main");
+  assert.equal(await unloading(), false);
+  await choose(torus(64, 32));
+  await until(`document.getElementById("try-source-vertices").innerText === "2,048"`);
+  assert.equal(await asksFirst(), false);
+
+  // Made again, it is to be downloaded again; a link leaves on a yes.
+  await remeshed();
+  await press(".brand");
+  await pressed(words.en.leaveNow);
+  await until(`location.pathname.endsWith("/index.html")`, 20);
 });
 
 test("the page refuses to ask anything of another host", async () => {

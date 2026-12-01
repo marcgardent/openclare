@@ -56,23 +56,44 @@ aboutBox.append(
 // A press on the ground around it closes it, as Escape does.
 aboutBox.onclick = (event) => event.target === aboutBox && aboutBox.close();
 
-// Asked before a link leaves a computation that runs.
-const leaveBox = make("dialog", { className: "ask" });
-leaveBox.setAttribute("aria-labelledby", "try-leave-title");
-const stay = button(say.stay, () => leaveBox.close(), "main");
+// Asked before a computation that runs, or a result not downloaded, is lost.
+const askBox = make("dialog", { className: "ask" });
+askBox.setAttribute("aria-labelledby", "try-ask-title");
+const askTitle = make("h2", { id: "try-ask-title" });
+const askText = make("p");
+const stay = button(say.stay, () => unask(), "main");
 stay.autofocus = true;
-let leaveFor = null;
-const leaveNow = button(say.leaveNow, () => {
-  leaveBox.close();
-  // Asked once: what is left no longer runs.
-  rest();
-  location.href = leaveFor;
+const goOn = button("", () => {
+  const { yes } = asked;
+  asked = null;
+  askBox.close();
+  yes();
 }, "stop");
-leaveBox.append(make("div", { className: "sheet" },
-  make("h2", { id: "try-leave-title", textContent: say.leaveTitle }), make("p", { textContent: say.leave }),
-  make("div", { className: "buttons" }, leaveNow, stay)));
+let asked = null; // { yes, no }: what is done on the answer
+askBox.append(make("div", { className: "sheet" }, askTitle, askText, make("div", { className: "buttons" }, goOn, stay)));
+/** Stays, and puts back what asked as it was. At once: the event of the closing
+ * comes later, when another question may be open. */
+function unask() {
+  const { no } = asked ?? {};
+  asked = null;
+  askBox.close();
+  no?.();
+}
+// Escape is the other way to stay.
+askBox.oncancel = (event) => {
+  event.preventDefault();
+  unask();
+};
+function askFirst(title, text, word, yes, no) {
+  aboutBox.close();
+  askTitle.textContent = title;
+  askText.textContent = text;
+  goOn.textContent = word;
+  asked = { yes, no };
+  if (!askBox.open) askBox.showModal();
+}
 
-// The header, over the view.
+// The header, over the view.// The header, over the view.
 const mode = cells("mode", say.shown, [["source", say.source], ["both", say.both], ["remesh", say.remeshed]], "source", (value) => view?.show(value));
 const spin = button(say.spin, () => turn(), "toggle");
 spin.setAttribute("aria-pressed", "false");
@@ -94,7 +115,7 @@ stage.append(invite, dropHere);
 // The column.
 const fileName = make("span", { className: "figure name", id: "try-file", textContent: say.none });
 const [sourceVertices, sourceFaces, sourceTriangles] = ["source-vertices", "source-faces", "source-triangles"].map(figure);
-const change = button(say.open, pick);
+const reopen = button(say.open, pick);
 const objects = make("select", { id: "try-object" });
 objects.setAttribute("aria-label", say.object);
 const objectRow = row(say.object, objects);
@@ -165,7 +186,7 @@ const form = make("form", { className: "panel-form", noValidate: true },
   panel(say.settings, row(say.target, target), row(say.part, make("div", { className: "parts" }, ...parts)), row(say.kind, kind.group), row(say.adaptive, make("div", { className: "slider" }, adaptive, adaptiveValue)), go, stop));
 const [madeFaces, madeVertices, madePoles, madePieces] = ["faces", "result-vertices", "poles", "pieces"].map(figure);
 const warnings = make("div", { className: "warnings" });
-const download = make("a", { className: "button main", textContent: say.download });
+const download = make("a", { className: "button main", textContent: say.download, onclick: () => (downloaded = true) });
 const result = panel(say.result, row(say.faces, madeFaces), row(say.vertices, madeVertices), row(say.poles, madePoles), row(say.pieces, madePieces), warnings, download);
 const wires = make("input", { type: "checkbox", checked: true, id: "try-wires", onchange: () => view?.wires(wires.checked) });
 const up = cells("up", say.up, [["y", "Y"], ["z", "Z"]], "y", (axis) => view?.up(axis));
@@ -173,14 +194,14 @@ const formats = panel(say.formatsTitle,
   make("dl", {}, ...say.formatList.flatMap(([name, text]) => [make("dt", { textContent: name === "out" ? say.out : name }), make("dd", { textContent: text })])),
   make("p", { className: "notice", textContent: say.formatLimits }));
 const column = make("aside", {},
-  panel(say.file, row(say.file, fileName), objectRow, row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), change),
+  panel(say.file, row(say.file, fileName), objectRow, row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), reopen),
   form, result,
   panel(say.display, row(say.up, up.group), row(say.wires, make("label", { className: "check" }, wires))),
   formats,
   make("p", { className: "links" },
     make("a", { href: addon, textContent: say.addon }), make("a", { href: source, textContent: say.engine(version) }), make("a", { href: other, textContent: say.language, lang: language === "en" ? "fr" : "en" })));
 const footer = make("footer", {}, statusButton, clock, make("span", { className: "help", textContent: say.help, title: say.help }));
-root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox, leaveBox);
+root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox, askBox);
 
 let view = null;
 try {
@@ -199,6 +220,7 @@ let scene = null; // the objects of a Blender file
 let worker = null; // what runs, if anything does
 let engine = null; // the promise of the compiled module
 let about = ""; // what is to be known of the object of a Blender file
+let downloaded = false; // whether the result was
 let turnOf = 0; // each run, or file, has its own: what a former one says is let go
 let timer = 0;
 let url = null;
@@ -223,12 +245,12 @@ function be(state) {
   stop.hidden = !running;
   clock.hidden = !running;
   // Nothing runs any more: nothing is to be asked.
-  if (!running) leaveBox.close();
+  if (!running) unask();
   go.hidden = running;
   go.disabled = !file;
   invite.hidden = file !== null || scene !== null || state === "reading";
   objects.disabled = running || objects.options.length === 0;
-  for (const element of [change, open, ...invite.querySelectorAll("button")]) element.disabled = running || !supported;
+  for (const element of [reopen, open, ...invite.querySelectorAll("button")]) element.disabled = running || !supported;
   for (const element of [target, adaptive, ...parts, ...kind.inputs]) element.disabled = running || !file;
   mode.inputs.forEach((cell) => (cell.disabled = cell.value === "source" ? !file : !url));
 }
@@ -368,7 +390,7 @@ function listObjects(data) {
 }
 
 function accept({ view: read, obj, object }) {
-  if (object !== null) objects.value = String(object);
+  if (object !== null) objects.value = shownObject = String(object);
   if (read.faces === 0) return fail("noFaces");
   file = obj ? new Blob([obj]) : origin;
   const triangleCount = read.triangles.length / 3;
@@ -438,6 +460,7 @@ async function run() {
 }
 
 function finish({ obj, report, view: made }) {
+  downloaded = false;
   url = URL.createObjectURL(new Blob([obj], { type: "model/obj" }));
   rest("done");
   clearMessages();
@@ -464,7 +487,8 @@ function turn(on = !view?.turning) {
 // ---------------------------------------------------------------- events
 
 input.onchange = () => {
-  take(input.files[0]);
+  const [chosen] = input.files;
+  if (chosen) change(() => take(chosen));
   input.value = ""; // so that the same file, changed, can be chosen again
 };
 form.onsubmit = (event) => {
@@ -472,7 +496,11 @@ form.onsubmit = (event) => {
   run();
 };
 target.oninput = told;
-objects.onchange = () => load(Number(objects.value));
+let shownObject = "";
+objects.onchange = () => {
+  const chosen = Number(objects.value);
+  change(() => load(chosen), () => (objects.value = shownObject));
+};
 
 // The keys of the view, wherever the focus is but where they type or press.
 // What a click leaves the focus on does not keep them: a click on the column
@@ -504,19 +532,34 @@ addEventListener("keyup", (event) => {
   if (event.code === "Space" && !byKeyboard && !document.querySelector("dialog[open]") && !document.activeElement.matches("input[type=number]")) event.preventDefault();
 });
 
-// A computation that runs is not lost without a word: by a link, the page asks;
-// by the tab, its closing or the way back, the browser does, in its own words.
+// A computation that runs, or a result not downloaded, is not lost without a
+// word: by a link or another model the page asks; by the tab, its closing or
+// the way back, the browser does, in its own words.
+const running = () => root.dataset.state === "running";
+const unsaved = () => url !== null && !downloaded;
+
+/** Takes another model, or another object, once it is agreed to lose the result. */
+function change(yes, no) {
+  if (unsaved() && !running()) askFirst(say.loseTitle, say.loseOther, say.loseNow, yes, no);
+  else yes();
+}
+
 addEventListener("click", (event) => {
   const link = event.target.closest?.("a[href]");
   const elsewhere = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-  if (!link || link.download || elsewhere || root.dataset.state !== "running") return;
+  if (!link || link.download || elsewhere || !(running() || unsaved())) return;
   event.preventDefault();
-  leaveFor = link.href;
-  aboutBox.close();
-  leaveBox.showModal();
+  const leave = () => {
+    // Asked once: nothing is left to lose.
+    rest();
+    downloaded = true;
+    location.href = link.href;
+  };
+  if (running()) askFirst(say.leaveTitle, say.leave, say.leaveNow, leave);
+  else askFirst(say.loseTitle, say.loseLeave, say.leaveNow, leave);
 });
 addEventListener("beforeunload", (event) => {
-  if (root.dataset.state === "running") event.preventDefault();
+  if (running() || unsaved()) event.preventDefault();
 });
 
 // A file is taken wherever it is dropped, and never replaces the page.
@@ -536,7 +579,8 @@ addEventListener("drop", (event) => {
   event.preventDefault();
   over = 0;
   dragging(false);
-  take(event.dataTransfer.files[0]);
+  const [chosen] = event.dataTransfer.files;
+  if (chosen) change(() => take(chosen));
 });
 
 be("empty");

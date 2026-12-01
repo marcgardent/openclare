@@ -14,8 +14,8 @@ read by the page and handed to the engine as OBJ (R2); **(f)** the sample is a k
 has a design of its own, not `style.css`; **(h)** the page reads `.blend` (Blender 2.5 and later) as well as `.obj` and `.stl`,
 and says in a panel what it reads of each: `crates/openclare-blend` gives the mesh objects, one or all, where they stand,
 without the modifiers, shape keys and linked files, which the page tells; big-endian files are refused; **(i)** an *About* sheet tells the limits of the browser version. Marc has ruled threads out (D5);
-**(j)** a third setting, the adaptive size, from 0 to 100 % (D1), which starts at that of the kind of model; **(k)** the page is named *openclare LITE*; **(l)** a computation that runs is not
-left without a word: a link asks, the tab has the browser ask. Section 1 is the
+**(j)** a third setting, the adaptive size, from 0 to 100 % (D1), which starts at that of the kind of model; **(k)** the page is named *openclare LITE*; **(l)** a computation that runs, or a
+result not downloaded, is not lost without a word: a link or another model asks, the tab has the browser ask. Section 1 is the
 study that came before it.
 
 A page of the website where anyone tries the remesh without installing anything: drop a model,
