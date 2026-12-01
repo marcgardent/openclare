@@ -390,21 +390,21 @@ test("a Blender file shows its objects, one or all, and remeshes", { timeout: 30
     })()`);
   };
   await pick("XYZ");
-  await until(`document.getElementById("try-about").innerText !== ""`);
-  assert.match(await text("#try-about"), /^2 modifiers not applied/);
+  await until(`/modifiers/.test(document.querySelector(".status-text").innerText)`);
+  assert.match(await text(".status-text"), /^2 modifiers not applied/);
   await pick(words.en.all);
   await until(`document.getElementById("try-source-vertices").innerText === "64"`);
   await pick("YXZ");
   await until(`document.getElementById("try-source-vertices").innerText === "8"`);
-  assert.equal(await text("#try-about"), "");
+  assert.equal(await text(".status-text"), words.en.ready);
   await ask("300");
   await press("[type=submit]");
   await state("done");
   assert.equal(await evaluate(`document.querySelector("a.button.main").download`), "scene-5.2-YXZ é-quads.obj");
-  // A file without objects puts the list away.
+  // A file without objects empties the list.
   await choose(torus(48, 24));
   await state("ready");
-  assert.equal(await evaluate(`document.querySelector("#try-object").parentElement.hidden`), true);
+  assert.equal(await evaluate(`document.querySelector("#try-object").disabled`), true);
   assert.deepEqual(problems(), []);
 });
 
@@ -428,6 +428,55 @@ test("About says the limits, and the keys of the view wait for its end", { timeo
   }
 });
 
+test("what is said is in the status bar, and moves nothing", { timeout: 120_000 }, async () => {
+  const shape = () => evaluate(`JSON.stringify([...document.querySelectorAll("header, .stage, aside, aside .panel, footer, aside .row")].map((e) => Object.values(e.getBoundingClientRect().toJSON()).map(Math.round)))`);
+  await open();
+  const before = await shape();
+  await choose(torus(48, 24));
+  await state("ready");
+  assert.equal(await shape(), before);
+  await ask("99999");
+  await evaluate(`document.getElementById("try-vertices").dispatchEvent(new Event("input"))`);
+  assert.equal(await text(".status-text"), words.en.many);
+  assert.equal(await shape(), before);
+  await ask("300");
+  await press("[type=submit]");
+  await state("running");
+  assert.equal(await shape(), before);
+  await state("done");
+  assert.match(await text(".status-text"), /^Done: \d+ faces/);
+  assert.equal(await shape(), before);
+  await press("button.status");
+  const said = await text(".log");
+  for (const line of [words.en.reading, words.en.many, words.en.stages.layout, "Done:"]) assert.ok(said.includes(line), `${line} in ${said}`);
+  await ask("1");
+  await press("[type=submit]");
+  await state("failed");
+  assert.equal(await text(".status-text"), words.en.errors.quads);
+  assert.equal(await shape(), before);
+  await press("button.status");
+  assert.equal(await evaluate(`document.querySelector(".log").hidden`), true);
+});
+
+test("a button is on one line, and a press on it is seen", { timeout: 120_000 }, async () => {
+  for (const page of ["/try.html", "/fr/try.html"]) {
+    await open(page);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll("button, .button, .cells label")].filter((e) => getComputedStyle(e).whiteSpace !== "nowrap" || (e.scrollWidth > e.clientWidth + 1 && !e.matches(".status"))).map((e) => e.textContent)`), []);
+  }
+  for (const selector of [".tools button:nth-child(2)", ".invite .main", "label[for=up-z]"]) {
+    const { x, y } = await evaluate(`(() => { const e = document.querySelector("${selector}"); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const look = () => evaluate(`(({ backgroundColor, boxShadow, transform }) => backgroundColor + boxShadow + transform)(getComputedStyle(document.querySelector("${selector}")))`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await wait(300);
+    const hover = await look();
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    assert.notEqual(await look(), hover, selector);
+    // Let go of elsewhere: pressed is not clicked.
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 60, button: "left" });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 60, button: "left", clickCount: 1 });
+  }
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");
@@ -443,7 +492,7 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
   await state("running");
   await pressed("Stop");
   await state("ready");
-  assert.match(await text(".panel-form .notice"), /Stopped/);
+  assert.match(await text(".status-text"), /Stopped/);
   await choose(torus(48, 24));
   await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
   await ask("300");

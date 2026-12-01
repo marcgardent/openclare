@@ -82,8 +82,7 @@ const change = button(say.open, pick);
 const objects = make("select", { id: "try-object" });
 objects.setAttribute("aria-label", say.object);
 const objectRow = row(say.object, objects);
-objectRow.hidden = true;
-const about = make("p", { className: "notice", id: "try-about" });
+objects.disabled = true;
 const target = make("input", { type: "number", id: "try-vertices", min: LIMITS.minVertices, step: 1, required: true, title: say.targetHelp });
 target.setAttribute("aria-label", say.targetHelp);
 const parts = [[2, "1/2"], [4, "1/4"], [8, "1/8"], [16, "1/16"]].map(([by, text]) =>
@@ -96,37 +95,63 @@ const go = make("button", { type: "submit", className: "main", textContent: say.
 const stop = button(say.stop, () => {
   rest();
   clearMessages();
-  notice.textContent = say.stopped;
+  log(say.stopped);
   go.focus();
 }, "stop");
-const stageName = make("span");
-stageName.setAttribute("role", "status"); // the stage is announced, not the seconds
-const clock = make("span", { className: "dim" });
-const progress = make("div", { className: "progress" }, stageName, clock);
-const notice = make("p", { className: "notice" });
-notice.setAttribute("role", "status");
+// The status bar: the last line of the log, the seconds of the run, the keys.
+// Nothing said moves the column. A press on the line shows the whole log, over
+// the view, and so is a failure told, in full.
+const statusText = make("span", { className: "status-text", textContent: say.ready });
+statusText.setAttribute("role", "status"); // the lines are announced, not the seconds
+const statusButton = button("", () => showLog(logBox.hidden), "status");
+statusButton.title = say.log;
+statusButton.setAttribute("aria-expanded", "false");
+statusButton.append(statusText);
+const clock = make("span", { className: "clock" });
+const logLines = make("ol");
+const logBox = make("div", { className: "log", tabIndex: 0, hidden: true }, logLines);
+logBox.setAttribute("aria-label", say.log);
 const problem = make("div", { className: "problem", hidden: true });
 problem.setAttribute("role", "alert");
+stage.append(make("div", { className: "overlays" }, problem, logBox));
+
+const LOG_LINES = 300;
+/** Says `text` in the status bar, and keeps it in the log; `kind` is "" , "warning" or "error". */
+function log(text, kind = "") {
+  footer.dataset.kind = kind;
+  if (statusText.textContent === text) return;
+  statusText.textContent = statusText.title = text;
+  const time = new Date().toLocaleTimeString(language);
+  logLines.append(make("li", { className: kind }, make("time", { textContent: time }), ` ${text}`));
+  while (logLines.children.length > LOG_LINES) logLines.firstChild.remove();
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function showLog(on) {
+  logBox.hidden = !on;
+  statusButton.setAttribute("aria-expanded", String(on));
+  if (on) logBox.scrollTop = logBox.scrollHeight;
+}
+
 const form = make("form", { className: "panel-form", noValidate: true },
-  panel(say.settings, row(say.target, target), row(say.part, make("div", { className: "parts" }, ...parts)), row(say.kind, kind.group), go, stop, progress, notice, problem));
+  panel(say.settings, row(say.target, target), row(say.part, make("div", { className: "parts" }, ...parts)), row(say.kind, kind.group), go, stop));
 const [madeFaces, madeVertices, madePoles, madePieces] = ["faces", "result-vertices", "poles", "pieces"].map(figure);
 const warnings = make("div", { className: "warnings" });
 const download = make("a", { className: "button main", textContent: say.download });
 const result = panel(say.result, row(say.faces, madeFaces), row(say.vertices, madeVertices), row(say.poles, madePoles), row(say.pieces, madePieces), warnings, download);
-result.hidden = true;
 const wires = make("input", { type: "checkbox", checked: true, id: "try-wires", onchange: () => view?.wires(wires.checked) });
 const up = cells("up", say.up, [["y", "Y"], ["z", "Z"]], "y", (axis) => view?.up(axis));
 const formats = panel(say.formatsTitle,
   make("dl", {}, ...say.formatList.flatMap(([name, text]) => [make("dt", { textContent: name === "out" ? say.out : name }), make("dd", { textContent: text })])),
   make("p", { className: "notice", textContent: say.formatLimits }));
 const column = make("aside", {},
-  panel(say.file, row(say.file, fileName), objectRow, row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), about, change),
+  panel(say.file, row(say.file, fileName), objectRow, row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), change),
   form, result,
   panel(say.display, row(say.up, up.group), row(say.wires, make("label", { className: "check" }, wires))),
   formats,
   make("p", { className: "links" },
     make("a", { href: addon, textContent: say.addon }), make("a", { href: source, textContent: say.engine(version) }), make("a", { href: other, textContent: say.language, lang: language === "en" ? "fr" : "en" })));
-const footer = make("footer", {}, make("span", { textContent: say.help }), make("span", { textContent: say.private }));
+const footer = make("footer", {}, statusButton, clock, make("span", { className: "help", textContent: say.help, title: say.help }));
 root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox);
 
 let view = null;
@@ -145,6 +170,7 @@ let shownSource = null; // what was read of it
 let scene = null; // the objects of a Blender file
 let worker = null; // what runs, if anything does
 let engine = null; // the promise of the compiled module
+let about = ""; // what is to be known of the object of a Blender file
 let turnOf = 0; // each run, or file, has its own: what a former one says is let go
 let timer = 0;
 let url = null;
@@ -166,11 +192,12 @@ function compiled() {
 function be(state) {
   root.dataset.state = state;
   const running = state === "running";
-  stop.hidden = progress.hidden = !running;
+  stop.hidden = !running;
+  clock.hidden = !running;
   go.hidden = running;
   go.disabled = !file;
   invite.hidden = file !== null || scene !== null || state === "reading";
-  objects.disabled = running;
+  objects.disabled = running || objects.options.length === 0;
   for (const element of [change, open, ...invite.querySelectorAll("button")]) element.disabled = running || !supported;
   for (const element of [target, ...parts, ...kind.inputs]) element.disabled = running || !file;
   mode.inputs.forEach((cell) => (cell.disabled = cell.value === "source" ? !file : !url));
@@ -193,7 +220,9 @@ function show(name) {
 function clearResult() {
   if (url) URL.revokeObjectURL(url);
   url = null;
-  result.hidden = true;
+  for (const field of [madeFaces, madeVertices, madePoles, madePieces]) field.textContent = "–";
+  warnings.replaceChildren();
+  download.removeAttribute("href");
   view?.set("remesh", null);
   show("source");
 }
@@ -201,12 +230,12 @@ function clearResult() {
 function clearMessages() {
   problem.hidden = true;
   problem.replaceChildren();
-  notice.textContent = "";
+  footer.dataset.kind = "";
 }
 
 function fail(cause, text = "") {
   rest("failed");
-  notice.textContent = "";
+  log([say.errors[cause], ["unreadable", "invalid", "numerical", "crash"].includes(cause) ? text : ""].filter(Boolean).join(" "), "error");
   const said = [make("p", { textContent: say.errors[cause] })];
   if (cause === "crash") {
     const details = `openclare ${version}, ${target.value} vertices, ${kind.value()}\n${navigator.userAgent}\n${text}`;
@@ -240,7 +269,9 @@ function told() {
   if (!shownSource) return;
   const mobile = navigator.maxTouchPoints > 0 && matchMedia("(pointer: coarse)").matches;
   const heavy = shownSource.triangleCount > LIMITS.warnTriangles;
-  notice.textContent = heavy ? say.heavy : Number(target.value) > LIMITS.warnVertices ? say.many : mobile ? say.phone : "";
+  const warning = heavy ? say.heavy : Number(target.value) > LIMITS.warnVertices ? say.many : mobile ? say.phone : "";
+  const said = [about, warning].filter(Boolean).join(" ");
+  log(said || say.ready, said ? "warning" : "");
 }
 
 // ---------------------------------------------------------------- actions
@@ -249,7 +280,6 @@ function take(chosen) {
   if (!chosen || !supported || root.dataset.state === "running") return;
   origin = chosen;
   scene = null;
-  objectRow.hidden = true;
   objects.replaceChildren();
   fileName.textContent = fileName.title = chosen.name;
   const refused = refusal(chosen);
@@ -267,7 +297,7 @@ function unload(state) {
   clearMessages();
   clearResult();
   view?.set("source", null);
-  about.textContent = "";
+  about = "";
   for (const field of [sourceVertices, sourceFaces, sourceTriangles]) field.textContent = "–";
 }
 
@@ -276,7 +306,7 @@ function unload(state) {
 async function load(object = null) {
   unload("reading");
   const mine = turnOf;
-  notice.textContent = say.reading;
+  log(say.reading);
   // The engine comes while the file is looked at; a failure is told when it is asked for.
   const engineHere = compiled();
   engineHere.catch(() => {});
@@ -305,7 +335,6 @@ function listObjects(data) {
   if (solid.length > 1) objects.append(make("option", { value: -1, textContent: say.all }));
   // None chosen yet: what is picked is told with the model.
   objects.value = "";
-  objectRow.hidden = solid.length === 0;
 }
 
 function accept({ view: read, obj, object }) {
@@ -320,7 +349,7 @@ function accept({ view: read, obj, object }) {
   target.value = half(read.vertices);
   if (scene) {
     const modifiers = (object < 0 ? scene.objects : [scene.objects[object]]).reduce((sum, o) => sum + o.modifiers, 0);
-    about.textContent = [modifiers && say.modifiers(number(modifiers)), scene.linked && say.linked(number(scene.linked))].filter(Boolean).join(" ");
+    about = [modifiers && say.modifiers(number(modifiers)), scene.linked && say.linked(number(scene.linked))].filter(Boolean).join(" ");
     // What is read of a Blender file is Y up.
     up.choose("y");
     view?.up("y");
@@ -345,11 +374,16 @@ async function run() {
   rest("running");
   const mine = turnOf;
   const from = performance.now();
-  stageName.textContent = say.loading;
+  let slow = false;
+  log(say.loading);
   const tick = () => {
     const seconds = Math.floor((performance.now() - from) / 1000);
     clock.textContent = say.elapsed(seconds);
-    if (seconds >= 60) notice.textContent = say.slow;
+    // Told once: the stages that follow are said after it.
+    if (seconds >= 60 && !slow) {
+      slow = true;
+      log(say.slow, "warning");
+    }
   };
   tick();
   timer = setInterval(tick, 500);
@@ -362,11 +396,11 @@ async function run() {
     return;
   }
   if (mine !== turnOf) return;
-  stageName.textContent = say.starting;
+  log(say.starting);
   start({ job: "remesh", file, module, quads, preset: kind.value(), center: shownSource.center }, (data) => {
     if (data.type === "stage") {
       const { stage: name, piece, pieces } = stageOf(data.name);
-      stageName.textContent = `${say.stages[name] ?? name}${piece ? ` · ${say.piece(piece, pieces)}` : ""}`;
+      log(`${say.stages[name] ?? name}${piece ? ` · ${say.piece(piece, pieces)}` : ""}`);
     } else {
       finish(data);
     }
@@ -387,7 +421,7 @@ function finish({ obj, report, view: made }) {
   warnings.replaceChildren(...said.map((textContent) => make("p", { textContent })));
   download.href = url;
   download.download = resultName(origin.name, shownSource.object);
-  result.hidden = false;
+  log([say.done(number(report.faces), number(report.vertices)), ...said].join(" "), said.length ? "warning" : "");
   view?.set("remesh", made);
   show("both");
 }
