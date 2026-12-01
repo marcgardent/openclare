@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>{title} · openclare</title>
+<meta name="description" content="{description}">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="{root}assets/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="{other}" href="{other_href}">
+<link rel="stylesheet" href="{root}{folder}/try.css">
+</head>
+<body>
+<div id="try" data-version="{version}" data-source="{source}" data-addon="{addon}" data-issues="{issues}" data-home="{home}" data-other="{other_href}"></div>
+<noscript><p>{noscript}</p></noscript>
+<script type="module" src="{root}{folder}/try.js"></script>
+</body>
+</html>

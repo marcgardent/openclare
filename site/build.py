@@ -69,6 +69,17 @@ def source_ref():
 
 REF = source_ref()
 
+
+def source_commit():
+    """The commit the site is built from, or its branch where git is not there."""
+    import subprocess
+
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return REF
+
+
 # The papers the site serves itself, and their names in it.
 PAPERS = {
     "docs/research/closing-loops/paper.pdf": "files/closing-edge-loops.pdf",
@@ -198,6 +209,20 @@ WORDS = {
 # The logo leads home; the navigation lists the other pages.
 # The menu: the home page is for the artist (the logo), the articles go
 # deeper. "Get it" is a button beside it.
+# The head of the page that remeshes, its body being made by site/try/try.js.
+TRY_WORDS = {
+    "en": {
+        "title": "Remesh in the browser",
+        "description": "Drop a model, say how many vertices, and get the quad mesh. The model never leaves your machine.",
+        "noscript": "This page needs JavaScript. The Blender add-on does not.",
+    },
+    "fr": {
+        "title": "Remailler dans le navigateur",
+        "description": "Déposez un modèle, dites combien de sommets, et prenez le maillage en quads. Le modèle ne quitte jamais votre machine.",
+        "noscript": "Cette page a besoin de JavaScript. Le greffon Blender, non.",
+    },
+}
+
 NAVIGATION = ("documentation", "articles")
 # A menu item with no page of its own leads to this one.
 NAVIGATION_TARGETS = {"documentation": "features"}
@@ -742,8 +767,9 @@ def scores():
 # ---------------------------------------------------------------- output
 
 class Site:
-    def __init__(self, out):
+    def __init__(self, out, remesh=None):
         self.out = Path(out)
+        self.remesh = remesh and Path(remesh)  # the engine in WebAssembly, for the page that tries it
         self.assets = {}  # repository path -> output path
         self.credit, self.withheld = credits()
         self.data = scores()
@@ -1953,6 +1979,41 @@ class Site:
 
     # ---- the whole site
 
+    def try_page(self):
+        """The page that remeshes in the browser (docs/WEB_REMESH.md), its
+        modules and the engine in a folder named after what they hold, so that
+        a browser never mixes two versions."""
+        template = read(SITE / "try/page.html")
+        files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.suffix in (".js", ".css")}
+        files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
+        files["openclare.wasm"] = self.remesh.read_bytes()
+        digest = hashlib.sha256(b"".join(name.encode() + data for name, data in files.items())).hexdigest()[:10]
+        folder = f"assets/try-{digest}"
+        (self.out / folder).mkdir()
+        for name, data in files.items():
+            (self.out / folder / name).write_bytes(data)
+        for language in LANGUAGES:
+            page = self.page_path("try", language)
+            here = posixpath.dirname(page) or "."
+            other = "fr" if language == "en" else "en"
+            root = posixpath.relpath(".", here)
+            values = {
+                **TRY_WORDS[language],
+                "lang": language,
+                "other": other,
+                "other_href": posixpath.relpath(self.page_path("try", other), here),
+                "root": "" if root == "." else root + "/",
+                "folder": folder,
+                "home": posixpath.relpath(self.page_path("index", language), here),
+                "version": self.tokens("{{addon}}", language),
+                "source": f"{REPOSITORY}/tree/{source_commit()}",
+                "addon": posixpath.relpath(self.page_path("get", language), here),
+                "issues": f"{REPOSITORY}/issues/new",
+            }
+            output = re.sub(r"\{(\w+)\}", lambda m: html.escape(values[m.group(1)]), template)
+            (self.out / page).write_text(output, encoding="utf-8")
+            self.pages.append(("try", language, page))
+
     def build(self):
         if self.out.exists():
             shutil.rmtree(self.out)
@@ -1971,6 +2032,8 @@ class Site:
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")
+        if self.remesh:
+            self.try_page()
         self.retopology()
         self.articles()
         for name in self.models:
@@ -2235,8 +2298,9 @@ def size_of(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=str(SITE / "_build"), help="where to write the site (default: site/_build)")
+    parser.add_argument("--remesh", metavar="WASM", help="also build the page that remeshes (try.html), with this engine (openclare-wasm)")
     arguments = parser.parse_args()
-    site = Site(arguments.out).build()
+    site = Site(arguments.out, arguments.remesh).build()
     for warning in sorted(set(site.warnings)):
         print(f"warning: {warning}")
     print(f"pictures left out (licence): {', '.join(sorted(site.withheld)) or 'none'}")

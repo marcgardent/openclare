@@ -2,8 +2,16 @@
 
 *[English version](WEB_REMESH.md)*
 
-**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalon 1 écrit
-(`crates/openclare-wasm`), ses chiffres à venir de lab (batch `wasm-native`). La section 1 est
+**État :** validé le 30 novembre 2026, D1 à D11 comme recommandé ; jalon 1
+(`crates/openclare-wasm`) fusionné, jalons 2 et 3 (`site/try`) écrits ensemble. Le 1er décembre 2026, Marc a mis la livraison
+d'abord : le batch `wasm-native` n'est plus attendu, D5 reste comme recommandé. Le même
+jour, Marc a demandé une application plutôt qu'une page du site, à la manière de Blade ; ceci l'emporte sur la suite
+là où les deux diffèrent : **(a)** plein écran et sombre, la vue 3D à gauche, les réglages en colonne à droite, un
+sélecteur *Source / Les deux / Remesh* sur la vue ; **(b)** un fichier déposé n'importe où est chargé ; **(c)** la barre espace fait
+tourner le modèle sur son axe vertical ; **(d)** on demande un nombre de sommets, la moitié de ceux de la source par
+défaut, sans maximum (D1, D4 : avertissement au-delà de 10 000, le refus au-delà de 1 500 000 triangles reste) ; **(e)** le STL
+est lu par la page et passé en OBJ au moteur (R2) ; **(f)** l'exemple est un nœud fabriqué par la page (D9) ; **(g)** `try.html`
+a son propre habillage, pas `style.css`. La section 1 est
 l'étude qui l'a précédé.
 
 Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien
@@ -103,7 +111,7 @@ Anglais et français, comme toutes les pages. Utilisable au clavier, clair et so
 ## 3. Exigences
 
 - **R1. Le modèle ne quitte jamais le navigateur.** Ni envoi, ni stockage, ni mesure d'audience.
-  La Content-Security-Policy de la page (`default-src 'self'`, en balise meta, Pages ne posant pas d'en-tête) refuse les requêtes vers d'autres
+  La Content-Security-Policy de la page (`default-src 'self'`, plus le moteur, en balise meta, Pages ne posant pas d'en-tête) refuse les requêtes vers d'autres
   hôtes, la page dit en une phrase que le modèle reste sur la machine, et un test échoue à toute
   requête faite une fois le moteur chargé.
 - **R2. Formats d'entrée :** OBJ et STL (binaire et texte ; sommets soudés). Les faces de plus de

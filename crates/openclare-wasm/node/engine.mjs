@@ -2,7 +2,14 @@
 
 const PRESETS = ["organic", "hard-surface"];
 
-export class Trap extends Error {}
+/** The end of an instance; `panicked` tells a panic from a trap of the machine,
+ * such as memory run out. */
+export class Trap extends Error {
+  constructor(message, panicked) {
+    super(message);
+    this.panicked = panicked;
+  }
+}
 
 /** Remeshes the OBJ file `file` (bytes) with the compiled module. Gives
  * { status, text, obj, memory }, the memory in bytes; `onStage(name)` is told
@@ -32,6 +39,6 @@ export function remesh(module, file, { quads, preset = "organic", onStage = () =
     };
   } catch (error) {
     if (!(error instanceof WebAssembly.RuntimeError)) throw error;
-    throw new Trap(panic ?? error.message);
+    throw new Trap(panic ?? error.message, panic !== null);
   }
 }
