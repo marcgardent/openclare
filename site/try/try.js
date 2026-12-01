@@ -40,6 +40,22 @@ const figure = (name) => make("span", { className: "figure", id: `try-${name}`, 
 const input = make("input", { type: "file", accept: ".blend,.blend1,.obj,.stl", hidden: true });
 const pick = () => input.click();
 
+const aboutBox = make("dialog", {});
+aboutBox.setAttribute("aria-labelledby", "try-about-title");
+const closeAbout = button(say.close, () => aboutBox.close(), "main");
+closeAbout.autofocus = true;
+aboutBox.append(
+  make("div", { className: "sheet" },
+    make("h2", { id: "try-about-title", textContent: say.engine(version) }),
+    make("p", { textContent: say.aboutLead }),
+    make("h3", { textContent: say.limitsTitle }),
+    make("dl", {}, ...say.limits.flatMap(([name, text]) => [make("dt", { textContent: name }), make("dd", { textContent: text })])),
+    make("h3", { textContent: say.privacyTitle }), make("p", { textContent: say.privacy }),
+    make("p", { className: "dim" }, `${say.licence} `, make("a", { href: source, textContent: say.sourceCode })),
+    make("div", { className: "buttons" }, make("a", { className: "button", href: addon, textContent: say.addonGet }), closeAbout)));
+// A press on the ground around it closes it, as Escape does.
+aboutBox.onclick = (event) => event.target === aboutBox && aboutBox.close();
+
 // The header, over the view.
 const mode = cells("mode", say.shown, [["source", say.source], ["both", say.both], ["remesh", say.remeshed]], "source", (value) => view?.show(value));
 const spin = button(say.spin, () => turn(), "toggle");
@@ -47,7 +63,7 @@ spin.setAttribute("aria-pressed", "false");
 const header = make("header", {},
   make("a", { className: "brand", href: home, textContent: "openclare" }, make("span", { className: "cursor", textContent: "_" })),
   mode.group,
-  make("div", { className: "tools" }, spin, button(say.frame, () => view?.reset())));
+  make("div", { className: "tools" }, spin, button(say.frame, () => view?.reset()), button(say.about, () => aboutBox.showModal())));
 
 // The view, with what is said while there is nothing to see.
 const stage = make("div", { className: "stage" });
@@ -111,7 +127,7 @@ const column = make("aside", {},
   make("p", { className: "links" },
     make("a", { href: addon, textContent: say.addon }), make("a", { href: source, textContent: say.engine(version) }), make("a", { href: other, textContent: say.language, lang: language === "en" ? "fr" : "en" })));
 const footer = make("footer", {}, make("span", { textContent: say.help }), make("span", { textContent: say.private }));
-root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input);
+root.append(make("h1", { className: "hidden-title", textContent: say.title }), header, stage, column, footer, input, aboutBox);
 
 let view = null;
 try {
@@ -401,7 +417,7 @@ let byKeyboard = false;
 addEventListener("pointerdown", () => (byKeyboard = false), true);
 addEventListener("keydown", (event) => {
   if (event.key === "Tab") byKeyboard = true;
-  if (event.ctrlKey || event.metaKey || event.altKey || !view) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || !view || aboutBox.open) return;
   const at = document.activeElement;
   const types = at.matches("input[type=number]");
   if (event.code === "Space") {
@@ -421,7 +437,7 @@ addEventListener("keydown", (event) => {
 });
 // A button pressed by a click would be pressed again by the space that ends.
 addEventListener("keyup", (event) => {
-  if (event.code === "Space" && !byKeyboard && !document.activeElement.matches("input[type=number]")) event.preventDefault();
+  if (event.code === "Space" && !byKeyboard && !aboutBox.open && !document.activeElement.matches("input[type=number]")) event.preventDefault();
 });
 
 // A file is taken wherever it is dropped, and never replaces the page.

@@ -396,6 +396,26 @@ test("a Blender file shows its objects, one or all, and remeshes", { timeout: 30
   assert.deepEqual(problems(), []);
 });
 
+test("About says the limits, and the keys of the view wait for its end", { timeout: 120_000 }, async () => {
+  for (const [page, say] of [["/try.html", words.en], ["/fr/try.html", words.fr]]) {
+    await open(page);
+    const shown = () => evaluate(`document.querySelector("dialog").open`);
+    assert.equal(await shown(), false);
+    await pressed(say.about);
+    assert.equal(await shown(), true);
+    const sheet = await text("dialog");
+    for (const words of say.limits.flat()) assert.ok(sheet.includes(words), words);
+    await evaluate(`document.querySelector("dialog").focus()`);
+    await space();
+    assert.equal(await turning(), false);
+    await evaluate(`document.querySelector("dialog").open || document.querySelector("dialog").showModal()`);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await until(`!document.querySelector("dialog").open`, 5);
+    await space();
+    assert.equal(await turning(), true);
+  }
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");

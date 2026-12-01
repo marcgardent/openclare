@@ -78,7 +78,22 @@ select { width: 100%; min-height: 26px; padding: 0 6px; border: 1px solid var(--
 .warnings p { margin: 0; color: var(--hot); }
 .links { display: flex; flex-direction: column; gap: 4px; margin: 4px 10px 12px; color: var(--dim); font-size: 12px; }
 
+dialog { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); overflow-y: auto; }
+dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.sheet { padding: 20px 24px; font-size: 14px; }
+.sheet h2 { margin: 0 0 10px; font: 700 20px ui-monospace, monospace; }
+.sheet h3 { margin: 18px 0 8px; font-size: 15px; }
+.sheet p { margin: 0; }
+.sheet .dim { margin-top: 18px; }
+.sheet dl { grid-template-columns: 120px minmax(0, 1fr); font-size: inherit; }
+.sheet .buttons { justify-content: flex-end; margin: 18px 0 0; }
+
 @media (max-width: 760px) {
+  .sheet dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .sheet dt { text-align: left; }
+  .sheet dd { margin-bottom: 8px; }
+  header { row-gap: 6px; }
+  .tools button { padding: 0 8px; }
   #try { height: auto; min-height: 100dvh; grid: "header" auto "stage" 55dvh "column" auto / minmax(0, 1fr); }
   header { grid-template-columns: 1fr auto; padding: 6px 10px; }
   header .cells { grid-column: 1 / -1; grid-row: 2; }

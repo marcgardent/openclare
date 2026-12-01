@@ -13,7 +13,7 @@ défaut, sans maximum (D1, D4 : avertissement au-delà de 10 000, le refus au-de
 est lu par la page et passé en OBJ au moteur (R2) ; **(f)** l'exemple est un nœud fabriqué par la page (D9) ; **(g)** `try.html`
 a son propre habillage, pas `style.css` ; **(h)** la page lit le `.blend` (Blender 2.5 et plus) en plus de `.obj` et `.stl`,
 et dit dans un panneau ce qu'elle lit de chacun : `crates/openclare-blend` donne les objets maillés, un ou tous, à leur
-place, sans les modificateurs, les shape keys ni les fichiers liés, ce que la page dit ; les fichiers big-endian sont refusés. La section 1 est
+place, sans les modificateurs, les shape keys ni les fichiers liés, ce que la page dit ; les fichiers big-endian sont refusés ; **(i)** une fenêtre *À propos* dit les limites de la version navigateur. Marc a écarté les threads (D5). La section 1 est
 l'étude qui l'a précédé.
 
 Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien
