@@ -173,6 +173,15 @@ fiole expérimentale.
    outils, 0.30.0).
 6. **Cut, Join, Close.** (Les marques d'une loop se règlent dans le panneau depuis 0.30.0.)
 
+## 6 bis. Refonte en courbes de Bézier (Marc, 1er décembre 2026)
+
+Les outils sont refaits sur des courbes de Bézier. Une loop est quelques points de contrôle, que l'on édite, et la ligne qu'ils tracent est posée sur la surface (`bezier.py`). *Move*, *Push* et *Smooth* partent ; *Edit Loop*, *Slide Loop*, *Add Point*, *Delete Point* et *Simplify Loop* arrivent, un outil par action. Les sections 2 et 3 restent celles des outils en place tant que les jalons ci-dessous ne les remplacent pas.
+
+- **B1** (écrit, sans interface) : l'ajustement d'un trait sur la surface, la ligne posée dessus, et les déplacements d'un point de contrôle, de la loop entière et d'un segment. Une ligne qui ne peut pas être posée est dite déchirée, jamais inventée ; les outils garderont la dernière ligne entière.
+- **B2** : *Draw Loop* et *Ring Loop* font ces courbes ; les loops déjà tracées sont converties.
+- **B3** : *Edit Loop* et *Slide Loop* ; *Move*, *Push* et *Smooth* retirés.
+- **B4** : *Add Point*, *Delete Point*, *Simplify Loop*.
+
 ## 7. Hors champ, pour plus tard
 
 - Le nombre d'arêtes le long d'une loop demandé (12 autour d'un œil), qui demande le moteur : le
