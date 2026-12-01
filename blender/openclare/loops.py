@@ -24,7 +24,7 @@ import math
 
 import bpy
 
-from . import experimental, loop_quads
+from . import loop_quads
 
 # How wide the lines of the loops are drawn, in pixels, and the rows of
 # quads along them.
@@ -409,7 +409,7 @@ def draw_loops():
 
     context = bpy.context
     owner = owner_shown(context)
-    if owner is None or not owner.data.openclare_loops.show or not experimental.shown():
+    if owner is None or not owner.data.openclare_loops.show:
         return
     view = context.region_data
     if view is None:
@@ -514,7 +514,7 @@ def draw_counts():
 
     context = bpy.context
     owner = owner_shown(context)
-    if owner is None or not owner.data.openclare_loops.show or not experimental.shown() or not owner.visible_get():
+    if owner is None or not owner.data.openclare_loops.show or not owner.visible_get():
         return
     rows = quads_shown(owner)
     if not rows or context.region_data is None:

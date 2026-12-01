@@ -1446,7 +1446,7 @@ class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
     bl_idname = "openclare.loop_draw"
     bl_label = "Draw Loop (openclare)"
     bl_description = (
-        "Experimental. Draw the loops of the selected mesh, for its result to have edges along them: forward to draw, "
+        "Draw the loops of the selected mesh, for its result to have edges along them: forward to draw, "
         "back along the stroke to undo, let go with the mouse on its start to close it, from an end of a loop to take "
         "it up again. The quads along each loop are drawn"
     )
@@ -1469,7 +1469,7 @@ class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
     bl_idname = "openclare.loop_ring"
     bl_label = "Ring Loop (openclare)"
     bl_description = (
-        "Experimental. Draw a line across a limb, from one side to the other: a loop goes all round it where the line "
+        "Draw a line across a limb, from one side to the other: a loop goes all round it where the line "
         "cut it. The loop is shown while the line is drawn"
     )
     bl_icon = "ops.mesh.knife_tool"
@@ -1486,7 +1486,7 @@ class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
 
     bl_idname = "openclare.loop_delete"
     bl_label = "Delete Loop (openclare)"
-    bl_description = "Experimental. Click on a loop to delete it: the loop under the mouse is shown in red first"
+    bl_description = "Click on a loop to delete it: the loop under the mouse is shown in red first"
     bl_icon = "ops.generic.select_circle"
     bl_keymap = ((OPENCLARE_OT_loop_delete.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
@@ -1500,9 +1500,8 @@ TOOL_IDS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_cut_volume.bl_idname
 
 
 def tools(shown):
-    """The tools of the loops put in the toolbar, or taken out: they are
-    experimental (see `experimental`). They take the place of Draw Curve and
-    Cut Volume."""
+    """The tools of the loops put in the toolbar, or taken out (when the
+    add-on is). They take the place of Draw Curve and Cut Volume."""
     from . import edit
 
     for index, tool in enumerate(LOOP_TOOLS + edit.TOOLS):

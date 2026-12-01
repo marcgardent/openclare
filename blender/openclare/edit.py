@@ -365,7 +365,7 @@ class OPENCLARE_TL_loop_edit(draw.LoopTool, bpy.types.WorkSpaceTool):
     bl_idname = "openclare.loop_edit"
     bl_label = "Edit Loop (openclare)"
     bl_description = (
-        "Experimental. Drag a point of a loop, a handle of the loop edited last, or the loop between two points to "
+        "Drag a point of a loop, a handle of the loop edited last, or the loop between two points to "
         "bend it. The loop stays on the surface; Esc puts it back"
     )
     bl_icon = "ops.curve.pen"
@@ -377,7 +377,7 @@ class OPENCLARE_TL_loop_slide(draw.LoopTool, bpy.types.WorkSpaceTool):
 
     bl_idname = "openclare.loop_slide"
     bl_label = "Slide Loop (openclare)"
-    bl_description = "Experimental. Drag a loop to slide the whole of it along the surface. Esc puts it back"
+    bl_description = "Drag a loop to slide the whole of it along the surface. Esc puts it back"
     bl_icon = "ops.transform.translate"
     bl_keymap = (edit_key("SLIDE"),)
 
@@ -387,7 +387,7 @@ class OPENCLARE_TL_loop_add(draw.LoopTool, bpy.types.WorkSpaceTool):
 
     bl_idname = "openclare.loop_add"
     bl_label = "Add Point (openclare)"
-    bl_description = "Experimental. Click on a loop to put a control point there"
+    bl_description = "Click on a loop to put a control point there"
     bl_icon = "ops.curve.extrude_move"
     bl_keymap = (edit_key("ADD"),)
 
@@ -397,7 +397,7 @@ class OPENCLARE_TL_loop_remove(draw.LoopTool, bpy.types.WorkSpaceTool):
 
     bl_idname = "openclare.loop_remove"
     bl_label = "Delete Point (openclare)"
-    bl_description = "Experimental. Click on a control point of a loop to delete it; a loop keeps at least two"
+    bl_description = "Click on a control point of a loop to delete it; a loop keeps at least two"
     bl_icon = "ops.generic.select_lasso"
     bl_keymap = (edit_key("REMOVE"),)
 
@@ -407,7 +407,7 @@ class OPENCLARE_TL_loop_simplify(draw.LoopTool, bpy.types.WorkSpaceTool):
 
     bl_idname = "openclare.loop_simplify"
     bl_label = "Simplify Loop (openclare)"
-    bl_description = "Experimental. Click on a loop to give it fewer control points: its shape smooths a little at each click"
+    bl_description = "Click on a loop to give it fewer control points: its shape smooths a little at each click"
     bl_icon = "ops.sculpt.mesh_filter"
     bl_keymap = (edit_key("SIMPLIFY"),)
 

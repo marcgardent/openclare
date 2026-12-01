@@ -1803,7 +1803,8 @@ def our_tools():
     return {item.idname for item in found if getattr(item, "idname", "").startswith("openclare.")}
 
 
-assert our_tools() == {"openclare.draw_curve", "openclare.cut_volume", "openclare.poles"}, our_tools()
+LOOP_TOOLS = set(loop_tools)
+assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 settings = ball.openclare
 settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2
 settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
@@ -1814,7 +1815,9 @@ given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
 assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.decimating(settings), given
 experimental.assumed = False
 experimental.apply()
-assert our_tools() == set(), our_tools()
+# The loops are not experimental: their tools and their panel stay.
+assert our_tools() == LOOP_TOOLS, our_tools()
+assert openclare.OPENCLARE_PT_loops.poll(bpy.context)
 assert not openclare.OPENCLARE_PT_curves.poll(bpy.context) and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
 # what the object keeps is left as it is.
@@ -1825,7 +1828,7 @@ assert openclare.decimating(settings)
 assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)
 experimental.assumed = True
 experimental.apply()
-assert our_tools() == {"openclare.draw_curve", "openclare.cut_volume", "openclare.poles"}, our_tools()
+assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
 assert given["alignment"] == 0.2 and not openclare.decimating(settings)
 evaluated.to_mesh_clear()
