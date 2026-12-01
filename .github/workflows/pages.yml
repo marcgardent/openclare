@@ -33,10 +33,15 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: docs/research
+      # The engine of the page that remeshes, from the commit (docs/WEB_REMESH.md).
+      - name: The engine in WebAssembly
+        run: |
+          rustup default stable && rustup target add wasm32-unknown-unknown && rustc --version
+          cargo build --profile wasm --locked -p openclare-wasm --target wasm32-unknown-unknown
       # Plain Python, nothing installed: without Pillow the pictures are
       # copied as they are rather than made WebP, a few hundred kilobytes more.
       - name: Build
-        run: python3 site/build.py
+        run: python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
       # The latest published release's add-on archives, checked against its
       # SHA256SUMS, with the index.json Blender reads (scripts/extensions.py).
       - name: The extension repository

@@ -52,3 +52,5 @@ dit ; *revue* est dans une pull request ; *prévu* a un ticket.
 |---|---|---|---|---|---|
 | Le moteur dans un autre programme | développeurs | une bibliothèque à l'interface stable | la bibliothèque C et son en-tête, dans chaque version publiée | open source | fait |
 | Remaillage par script ou par lot | pipelines, recherche | une ligne de commande | `openclare remesh` et les autres commandes ([USAGE.md](../USAGE.md)) | open source | fait |
+| Essayer le remaillage sans rien installer | quiconque découvre openclare | déposer un modèle sur une page, obtenir les quads, le modèle restant sur la machine | openclare LITE, la page `try.html` : le moteur en WebAssembly ([WEB_REMESH.fr.md](WEB_REMESH.fr.md)) | open source | fait ; en ligne à l'ouverture de la page |
+| Un fichier Blender remaillé sans Blender | qui a le fichier mais pas le logiciel, ou pas cette machine | les objets maillés d'un `.blend`, à leur place, remaillés dans le navigateur | openclare LITE et `crates/openclare-blend` : un objet ou tous, avec les modificateurs Mirror par lesquels ils commencent | open source | fait ; les autres modificateurs, les shape keys et les fichiers liés ne sont pas lus |

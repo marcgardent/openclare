@@ -51,3 +51,5 @@ A French version is in [USE_CASES.fr.md](USE_CASES.fr.md).
 |---|---|---|---|---|---|
 | The engine in another program | developers | a library with a stable interface | the C library and its header, in each release | open source | done |
 | Scripted or batch remeshing | pipelines, research | a command line | `openclare remesh` and the other commands ([USAGE.md](../USAGE.md)) | open source | done |
+| Trying the remesh with nothing to install | anyone who comes across openclare | drop a model on a page, get the quads, the model staying on the machine | openclare LITE, the page `try.html`: the engine in WebAssembly ([WEB_REMESH.md](WEB_REMESH.md)) | open source | done; online with the opening of the page |
+| A Blender file remeshed without Blender | who has the file and not the software, or not this machine | the mesh objects of a `.blend`, where they stand, remeshed in the browser | openclare LITE and `crates/openclare-blend`: one object or all, with the Mirror modifiers they begin with | open source | done; other modifiers, shape keys and linked files are not read |

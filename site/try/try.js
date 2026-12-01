@@ -51,7 +51,7 @@ aboutBox.append(
     make("h3", { textContent: say.limitsTitle }),
     make("dl", {}, ...say.limits.flatMap(([name, text]) => [make("dt", { textContent: name }), make("dd", { textContent: text })])),
     make("h3", { textContent: say.privacyTitle }), make("p", { textContent: say.privacy }),
-    make("p", { className: "dim" }, `${say.licence} `, make("a", { href: source, textContent: say.sourceCode })),
+    make("p", { className: "dim" }, `${say.licence} `, make("a", { href: source, textContent: say.sourceCode }), " · ", make("a", { href: new URL("licences.txt", import.meta.url).href, textContent: say.licences, target: "_blank" }), " · ", make("a", { href: new URL("rust-library.html", import.meta.url).href, textContent: say.rustLibrary, target: "_blank" })),
     make("div", { className: "buttons" }, make("a", { className: "button", href: addon, textContent: say.addonGet }), closeAbout)));
 // A press on the ground around it closes it, as Escape does.
 aboutBox.onclick = (event) => event.target === aboutBox && aboutBox.close();
@@ -547,7 +547,7 @@ function change(yes, no) {
 addEventListener("click", (event) => {
   const link = event.target.closest?.("a[href]");
   const elsewhere = event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-  if (!link || link.download || elsewhere || !(running() || unsaved())) return;
+  if (!link || link.download || link.target === "_blank" || elsewhere || !(running() || unsaved())) return;
   event.preventDefault();
   const leave = () => {
     // Asked once: nothing is left to lose.

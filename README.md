@@ -4,6 +4,9 @@ Automatic quad retopology for Blender: a mesh of triangles in, a mesh of quads o
 following the shape. Open source, written in Rust. The aim: an open alternative to the commercial
 remeshers, better than QuadriFlow, the one built into Blender.
 
+**Try it** in the browser, with nothing to install: [openclare LITE](https://marcgardent.github.io/openclare/try.html)
+remeshes a `.blend`, an OBJ or an STL on your machine ([in French](https://marcgardent.github.io/openclare/fr/try.html)).
+
 ## Three remeshers side by side
 
 <picture>
