@@ -95,7 +95,10 @@ pub struct Report {
     /// Improving moves made by the solver, over all its runs, and the states
     /// it looked at to find them.
     pub moves: usize,
-    pub scans: usize,
+    pub scans: u64,
+    /// A search stopped at its bound before its end, or other draws were
+    /// left out for the work there is.
+    pub bounded: bool,
     /// Ways round a part found in the T-mesh, and those the lengths kept
     /// were looked for to bring back onto themselves (DT-062).
     pub turns: usize,
@@ -209,6 +212,13 @@ pub struct WalkCancelling {
     pub scale_rounds: usize,
     /// Most rounds of holding arcs open to keep the structure intact.
     pub separation_rounds: usize,
+    /// Most states one search looks at: a search past it gives up, so that
+    /// no shape keeps it going without end (#27).
+    pub search_work: u64,
+    /// What sets the number of other draws of a piece: as many as this many
+    /// states leave room for, were each to cost what its first lengths did.
+    /// An estimate, not a ceiling.
+    pub total_work: u64,
     /// Spread of the preference given to each arc, as a fraction of its
     /// length, so that equal arcs do not all change together.
     pub jitter: f64,
@@ -216,7 +226,13 @@ pub struct WalkCancelling {
 
 impl Default for WalkCancelling {
     fn default() -> Self {
-        Self { scale_rounds: 24, separation_rounds: 200, jitter: 0.01 }
+        Self {
+            scale_rounds: 24,
+            separation_rounds: 200,
+            search_work: SEARCH_WORK,
+            total_work: TOTAL_WORK,
+            jitter: 0.01,
+        }
     }
 }
 
@@ -453,7 +469,7 @@ fn repair(
         }
         taken && sound()
     };
-    let mut effort = flow::Effort::default();
+    let mut effort = flow::Effort::at_most(SEARCH_WORK);
     network.improve_judged(x, &leant, 1, REPAIR_WALKS, &mut effort, &mut judge);
     report.moves += effort.moves;
     report.scans += effort.scans;
@@ -469,7 +485,7 @@ fn repair(
     // its arcs alone, a walk taken if it shifts that turn less and the
     // others not more.
     let clock = crate::clock::Instant::now();
-    let mut effort = flow::Effort::default();
+    let mut effort = flow::Effort::at_most(SEARCH_WORK);
     for turn in held {
         let shift_of = |x: &[i64]| -> f64 { turn.shift.iter().map(|&(arc, c)| c * x[arc] as f64).sum() };
         let left = shift_of(x);
@@ -893,13 +909,18 @@ impl WalkCancelling {
             // Relative to the length: one edge more or less matters on a
             // short arc, not on a long one.
             let weight: Vec<f64> = target.iter().map(|length| 1.0 / (length + 1.0)).collect();
-            let mut separated = false;
+            let (mut separated, mut spent) = (false, false);
             for _ in 0..self.separation_rounds {
                 separation_count += 1;
                 let cost = Cost { target: &target, weight: &weight, lower: &lower, bias: &[], folds: pull };
-                let effort = network.improve(&mut x, &cost);
+                let left = self.search_work.saturating_sub(report.scans - scans_before);
+                let effort = network.improve(&mut x, &cost, left);
                 report.moves += effort.moves;
                 report.scans += effort.scans;
+                spent = effort.is_spent();
+                if spent {
+                    break;
+                }
                 // The lengths are sound if the quad mesh they stand for is;
                 // where it is not, something closed up that must not.
                 let defects = lattice::build(tmesh, &x).defects(tmesh, request.merge_singularities);
@@ -910,6 +931,13 @@ impl WalkCancelling {
                 for arc in defects.reopen {
                     lower[arc] = 1;
                 }
+            }
+            if spent {
+                // Out of work: what earlier scales gave, if they gave sound
+                // lengths; none is kept from a search cut short.
+                report.bounded = true;
+                report.separated &= best.is_some();
+                break;
             }
             report.separated &= separated;
 
@@ -942,7 +970,9 @@ impl WalkCancelling {
                 report.scans - scans_before
             );
         }
-        let (x, scale, quads) = best.unwrap_or((x, 1.0, 0));
+        // Cut short before any scale was done, the lengths say nothing: none,
+        // which no one keeps.
+        let (x, scale, quads) = best.unwrap_or_else(|| (vec![0; arcs], 1.0, 0));
         (x, scale, quads, lower)
     }
 }
@@ -1130,15 +1160,16 @@ impl Quantizer for WalkCancelling {
                         .chain(cut)
                         .map(|(tried, held, in_corridor)| (spirals(tmesh, &tried.0), tried, held, in_corridor))
                         .collect();
-                    (candidates, own.moves, own.scans)
+                    (candidates, own.moves, own.scans, own.bounded)
                 })
                 .collect();
             // All the lengths with fewer spirals than the plain ones, within the
             // budget, not too far from the real lengths nor off the folds.
             let mut kept: Vec<Kept> = Vec::new();
-            for (((index, offsets, lean, longest), ..), (candidates, moves, scans)) in ways.iter().zip(tried) {
+            for (((index, offsets, lean, longest), ..), (candidates, moves, scans, bounded)) in ways.iter().zip(tried) {
                 report.moves += moves;
                 report.scans += scans;
+                report.bounded |= bounded;
                 for (round, (spirals, tried, held, in_corridor)) in candidates.into_iter().enumerate() {
                     if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
                         eprintln!(
@@ -1248,7 +1279,13 @@ impl Quantizer for WalkCancelling {
             // closes its own, posed where the slow rounds would be (lengths
             // that still spiral) and kept on the same terms: choosing among
             // more lengths is most of what lowers the spirals (DT-089).
-            let draws = experiment.extra_draws.unwrap_or(OTHER_DRAWS);
+            let asked = experiment.extra_draws.unwrap_or(OTHER_DRAWS);
+            // Each draw costs about what the engine's own lengths did: as many
+            // as the work of the piece leaves room for, the same on any
+            // machine.
+            let room = self.total_work.saturating_sub(report.scans) / report.scans.max(1);
+            let draws = asked.min(usize::try_from(room).unwrap_or(usize::MAX));
+            report.bounded |= draws < asked && sound && fewest > 0.0;
             if draws > 0 && sound && fewest > 0.0 {
                 let clock = crate::clock::Instant::now();
                 let mut added = 0;
@@ -1472,6 +1509,12 @@ fn finished(
 /// the spiral share of the batch from 5.85 % to 4.31 % and the male body's
 /// from 1.65 % to 1.46 %, for four times the mean time (DT-089).
 const OTHER_DRAWS: usize = 12;
+/// See [`WalkCancelling::search_work`]: seven times the longest search of
+/// the batch at 3,000 quads (the ogre, 138 million states).
+const SEARCH_WORK: u64 = 1_000_000_000;
+/// See [`WalkCancelling::total_work`]: a third more than the ogre at 3,000
+/// quads with all its draws (12 thousand million states).
+const TOTAL_WORK: u64 = 16_000_000_000;
 /// Lengths kept besides those with the fewest spirals, to mesh instead if
 /// those fold over (before the plain lengths, always kept last).
 const MORE_CANDIDATES: usize = 2;
@@ -2012,6 +2055,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_search_out_of_work_gives_no_sound_lengths_and_more_work_changes_nothing() {
+        let tmesh = cube();
+        let request = Request { quads: Some(600), ..Default::default() };
+        let usual = WalkCancelling::default().quantize(&tmesh, &request).unwrap();
+        assert!(!usual.report.bounded && usual.report.is_valid());
+        let roomy = WalkCancelling { search_work: u64::MAX, total_work: u64::MAX, ..Default::default() };
+        assert_eq!(roomy.quantize(&tmesh, &request).unwrap().lengths, usual.lengths);
+        let starved = WalkCancelling { search_work: 1, ..Default::default() };
+        let starved = starved.quantize(&tmesh, &request).unwrap();
+        assert!(starved.report.bounded && !starved.report.is_valid());
+    }
+
+    #[test]
+    fn other_draws_are_as_many_as_the_work_leaves_room_for() {
+        let ball = ball();
+        let request = Request {
+            quads: Some(600),
+            experiment: Experiment { extra_draws: None, ..Default::default() },
+            ..Default::default()
+        };
+        let usual = WalkCancelling::default().quantize(&ball, &request).unwrap();
+        let none = WalkCancelling { total_work: 1, ..Default::default() }.quantize(&ball, &request).unwrap();
+        assert!(none.report.is_valid());
+        assert!(none.report.scans <= usual.report.scans);
+        let plain = Request { experiment: Experiment { extra_draws: Some(0), ..Default::default() }, ..request };
+        assert_eq!(none.lengths, WalkCancelling::default().quantize(&ball, &plain).unwrap().lengths);
     }
 
     #[test]

@@ -85,7 +85,7 @@ impl Cost<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Effort {
     /// Walks applied.
     pub moves: usize,
@@ -93,7 +93,22 @@ pub(super) struct Effort {
     pub misjudged: usize,
     /// States looked at in the searches for walks: the work done, whatever
     /// the load of the machine.
-    pub scans: usize,
+    pub scans: u64,
+    /// The most of them: past it, a search finds nothing more. The lengths
+    /// stay balanced, only less good than they could be.
+    pub most: u64,
+}
+
+impl Effort {
+    /// An effort of at most `most` states looked at.
+    pub fn at_most(most: u64) -> Self {
+        Self { moves: 0, misjudged: 0, scans: 0, most }
+    }
+
+    /// Whether it ran out: what was found is not all there is to find.
+    pub fn is_spent(&self) -> bool {
+        self.scans >= self.most
+    }
 }
 
 impl Network {
@@ -125,9 +140,10 @@ impl Network {
         })
     }
 
-    /// Improves the balanced assignment `x` until no walk lowers its cost.
-    pub fn improve(&self, x: &mut [i64], cost: &Cost) -> Effort {
-        let mut effort = Effort::default();
+    /// Improves the balanced assignment `x` until no walk lowers its cost, or
+    /// `most` states have been looked at.
+    pub fn improve(&self, x: &mut [i64], cost: &Cost, most: u64) -> Effort {
+        let mut effort = Effort::at_most(most);
         let largest = cost.target.iter().fold(1.0f64, |a, &b| a.max(b));
         // Big steps first: most of the way is covered in few moves.
         let mut step = 1i64 << (largest.log2().floor() as u32).min(40);
@@ -189,7 +205,7 @@ impl Network {
             if effort.moves + effort.misjudged - start >= limit {
                 return;
             }
-            let Some(walk) = self.negative_walk(&entry, &mut effort.scans) else { return };
+            let Some(walk) = self.negative_walk(&entry, effort) else { return };
 
             let mut change = vec![0i64; self.arcs()];
             for &state in walk.iter().filter(|&&state| state != hub) {
@@ -243,8 +259,9 @@ impl Network {
     }
 
     /// A closed walk whose entry costs add up to less than zero, if the
-    /// search finds one (Bellman-Ford from everywhere at once).
-    fn negative_walk(&self, entry: &[f64], scans: &mut usize) -> Option<Vec<usize>> {
+    /// search finds one (Bellman-Ford from everywhere at once). None once
+    /// `effort` is spent.
+    fn negative_walk(&self, entry: &[f64], effort: &mut Effort) -> Option<Vec<usize>> {
         let states = entry.len();
         let mut distance = vec![0.0f64; states];
         let mut previous = vec![usize::MAX; states];
@@ -255,7 +272,10 @@ impl Network {
         let (mut seen, mut searches) = (vec![0u64; states], 0u64);
         for _ in 0..=states {
             let mut next_active = Vec::new();
-            *scans += active.len();
+            if effort.is_spent() {
+                return None;
+            }
+            effort.scans += active.len() as u64;
             for &state in &active {
                 let base = distance[state];
                 self.for_each_next(state, |next| {
@@ -341,7 +361,7 @@ mod tests {
 
     fn solve(network: &Network, cost: &Cost) -> Vec<i64> {
         let mut x = vec![0; network.arcs()];
-        network.improve(&mut x, cost);
+        network.improve(&mut x, cost, u64::MAX);
         assert!(network.is_balanced(&x));
         x
     }
@@ -365,6 +385,32 @@ mod tests {
         let held =
             solve(&network, &Cost { target: &target, weight: &weight, lower: &[0, 1, 0], bias: &[], folds: &[] });
         assert_eq!(held, [1, 1, 1]);
+    }
+
+    #[test]
+    fn a_search_stops_at_its_bound_with_balanced_lengths() {
+        let mut rng = Rng::new(11);
+        let ends: Vec<[Option<Side>; 2]> =
+            (0..60).map(|_| std::array::from_fn(|_| Some((rng.next_f64() * 20.0) as u32))).collect();
+        let network = Network::new(ends);
+        let target: Vec<f64> = (0..60).map(|_| 9.0 * rng.next_f64()).collect();
+        let (weight, lower) = ([1.0; 60], [0; 60]);
+        let cost = Cost { target: &target, weight: &weight, lower: &lower, bias: &[], folds: &[] };
+        let mut whole = vec![0; 60];
+        let full = network.improve(&mut whole, &cost, u64::MAX);
+        assert!(!full.is_spent());
+        for most in [0, 1, full.scans / 2] {
+            let mut x = vec![0; 60];
+            let effort = network.improve(&mut x, &cost, most);
+            assert!(effort.is_spent());
+            // One round of the search more at most: every state once.
+            assert!(effort.scans <= most + 241, "{} of {most}", effort.scans);
+            assert!(network.is_balanced(&x));
+            assert!(cost.total(&x) <= cost.total(&vec![0; 60]) + 1e-9);
+        }
+        let mut again = vec![0; 60];
+        assert_eq!(network.improve(&mut again, &cost, full.scans + 1).scans, full.scans);
+        assert_eq!(again, whole);
     }
 
     #[test]
