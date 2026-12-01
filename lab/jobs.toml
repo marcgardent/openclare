@@ -1010,6 +1010,22 @@ model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "
 budget = [2970, 3000, 3030]
 ref = ["main", "pull/350"]
 
+[[batch]]
+name = "drawn-loops"
+description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on main and on pull/372, the references of the axis ref being free. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than main on any solid, turned_quads 1 at most in all, told."
+category = "quick-bench"
+needs = ["engine"]
+command = "python3 bench/drawn_loops.py --openclare {engine} --solid {solid} --loops {loops} --out {out}"
+report = "python3 bench/before_after.py {records} --side ref --by solid --file loops.json --keys files,held,tips,other,no_mesh,turned_files,turned_quads,told_turned,broken_files,lost,edges --sum --out {out}"
+memory_limit_gb = 32
+timeout = "3h"
+timing_matters = false
+
+[batch.axes]
+solid = ["cube", "grid", "quarters", "open"]
+loops = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "rims"]
+ref = ["main", "pull/372"]
+
 # ---------------------------------------------------------------- sequences
 
 [[sequence]]
