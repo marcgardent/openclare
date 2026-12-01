@@ -8,8 +8,10 @@ use chrono::{Local, NaiveDateTime, TimeZone};
 use eframe::egui::{self, RichText};
 
 use super::{App, MUTED, RED};
+use crate::client::Client;
 use crate::model::{Calm, FORMAT, Git, Paper, PaperRef, Run, Source, Status, duration_text};
 use crate::state::{Reach, Tag, place, tag_of};
+use crate::wire::Request;
 
 /// The comment and the paper of the run selected, as edited.
 pub(super) struct Edit {
@@ -62,7 +64,7 @@ impl App {
                 Ok(count) => format!("{count} runs written to lab/runs.jsonl of {}: commit it with the PR that cites them.", self.copy_target.trim()),
                 Err(error) => error,
             };
-            self.lock().messages.push(message);
+            self.link.notice(message);
         }
         ui.add(
             egui::TextEdit::singleline(&mut self.copy_target)
@@ -122,10 +124,8 @@ impl App {
             updated.papers =
                 edit.paper.map(|paper| PaperRef { paper, label: edit.label.trim().to_string() }).into_iter().collect();
             updated.edited = Some(Local::now().fixed_offset());
-            match crate::store::replace(&self.places.runs(), &updated) {
-                Ok(()) => self.read_history(),
-                Err(error) => self.lock().messages.push(error),
-            }
+            // The screen shows it at the file's next look.
+            self.link.ask(Request::EditRecord { run: Box::new(updated), before: run.edited });
         }
     }
 
@@ -235,7 +235,7 @@ impl App {
             dependencies: BTreeMap::new(),
             cache: None,
         };
-        crate::runner::write_record(&self.places, &run)?;
+        Client::connect(&self.places)?.done(&Request::AddRecord { run: Box::new(run) })?;
         self.read_history();
         Ok(())
     }

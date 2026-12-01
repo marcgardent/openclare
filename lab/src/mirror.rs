@@ -104,6 +104,13 @@ impl Target {
     }
 }
 
+/// The mirror is changed by one thread at a time.
+static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn changing() -> std::sync::MutexGuard<'static, ()> {
+    CHANGING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 impl Mirror {
     pub fn new(lab: &Path, remote: &str) -> Mirror {
         Mirror { path: lab.join("repo.git"), checkouts: lab.join("checkouts"), url: url_of(remote) }
@@ -123,6 +130,7 @@ impl Mirror {
     /// remote; then fetches it, pruning what the remote no longer has. Says
     /// what was done.
     pub fn fetch(&self, seed: Option<&Path>) -> Result<String, String> {
+        let _changing = changing();
         let mut said = Vec::new();
         if !self.exists() {
             let parent = self.path.parent().ok_or("the mirror has no parent folder")?;
@@ -281,6 +289,7 @@ impl Mirror {
     /// The checkout holding `hash`: the one there already, else a new detached
     /// worktree `<lab>/checkouts/<short hash>` (SPEC.md, §8.1).
     pub fn checkout(&self, hash: &str) -> Result<PathBuf, String> {
+        let _changing = changing();
         if hash.len() != 40 {
             return Err(format!("{hash}: not a full hash"));
         }
@@ -328,6 +337,7 @@ impl Mirror {
     /// fast-forward; the branch of the mirror then moves with it. Says what
     /// was pushed. Needs a key with write access to the repository.
     pub fn push_runs(&self, machine: &str, text: &str, message: &str) -> Result<String, String> {
+        let _changing = changing();
         if !self.exists() {
             return Err("no mirror yet: fetch first".to_string());
         }
@@ -374,6 +384,7 @@ impl Mirror {
 
     /// Removes a checkout and what was built in it.
     pub fn remove_checkout(&self, path: &Path) -> Result<(), String> {
+        let _changing = changing();
         let target = path.to_string_lossy().into_owned();
         self.git(&["worktree", "remove", "--force", &target])?;
         if path.exists() {

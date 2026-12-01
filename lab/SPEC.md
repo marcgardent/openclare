@@ -28,8 +28,8 @@ outputs of its jobs and makes the table, run again in seconds without computing 
 
 Amendment S of 2026-12-01, **validated by Marc the same day**: lab becomes one service per folder and
 two interfaces, the command line and the window, which ask it and draw what it answers (§8.6, §15). It
-replaces, milestone by milestone, what §8.5 and §14 say of closing the window and of `lab run`. Today
-(S1): the lock alone.
+replaces, milestone by milestone, what §8.5 and §14 say of closing the window and of `lab run`. S1 to S5
+coded on 2026-12-01.
 
 ## 1. Purpose
 
@@ -699,7 +699,7 @@ few percent of the machine. Rather than close them, the jobs get cores of their 
 - **The desktop elsewhere, by lab.** While lab runs something (a queue running, a batch, `lab run`),
   every process of the user still allowed on every processor is pinned to the desktop's processors,
   those the jobs do not take (`0,4`); what starts meanwhile inherits them, lab's window included,
-  while the jobs keep their core. Once nothing runs, or when the window closes, they get every
+  while the jobs keep their core. Once nothing runs, they get every
   processor back. A session that ended without freeing them is freed at the next start. The top
   bar says it: "Desktop on 0,4 · 283 processes" (amber) while pinned, then "Desktop free · 283
   restored 21:05" (green). `[calm] pin_desktop = false` leaves the desktop alone.
@@ -766,13 +766,13 @@ A failed job (non-zero exit or signal not sent by the app): same setting as Stop
 
 ### 8.5 Closing the window, crash
 
-- Closing the window during a run asks: "Stop the run and quit" or "Keep the window open"
-  (default). There is no detached mode: the record needs the app alive (Q4).
-- If the app dies (crash, logout, reboot), `state.json` says which run was under way. At the next
-  start the app looks for the process group: if it is gone, the run is recorded `Interrupted`,
-  its end the last modification of the log; if it is still alive, the app offers to wait for it
-  (end time known, exit code not: `Interrupted` too) or to kill it. The rest of the queue is shown
-  paused.
+- Closing the window stops nothing: the service goes on (§8.6).
+- If the service dies (crash, kill, reboot), its jobs go on and `state.json` says which: the run under way,
+  or the jobs of the batch under way, each with its process group and the time its leader started. The next
+  service records `Interrupted` those whose processes are gone, their end the last modification of their
+  log; those still alive hold the queue until Marc says to wait for them (end known, exit code not:
+  `Interrupted` too) or to kill them (the Queue screen, or `lab orphan wait|kill`). Every submission comes
+  back paused; a batch keeps the cells it had not ended.
 
 ### 8.6 One service, two interfaces (amendment S)
 
@@ -782,16 +782,16 @@ one left behind, lose the queue or a record, and compute on the same cores. One 
 - **Owner.** The service, `lab serve` (S3), owns the queue, the runner, the monitor, the calm, the
   processors, the mirror, the checkouts, the cache, the records, the settings and the pushes. The command
   line keeps its arguments, text and exit codes; the window its screens, its selection and the draft of a
-  queue before Run. Neither touches the folder.
+  queue before Run. Neither writes in the folder; both read its logs, its records and its mirror.
 - **Locks (S1).** The process that writes holds an exclusive `flock` on `<lab>/service.lock`, taken before
   anything in the folder is read or moved; the one that computes holds another for the machine,
-  `$XDG_RUNTIME_DIR/openclare-lab.lock`, whatever its folder. The kernel drops them when it ends. Until S4
-  a second lab (window, `run`, `report`, `fetch`, `push`) says who holds which and exits with 75, the window
-  in a small one of its own; `status` still reads, and says who holds the folder.
+  `$XDG_RUNTIME_DIR/openclare-lab.lock`, whatever its folder. The kernel drops them when it ends. The
+  service holds both: a second one, or a client that finds the folder held by a lab that does not answer,
+  says who holds it and exits with 75, the window in a small one of its own; `status` still reads.
 - **Transport (S3).** A Unix socket, `<lab>/lab.sock`, mode 0600, one JSON message per line; the first
   carries a protocol number, and another number is refused. Requests: submit, stop, cancel, move, edit an
-  item, answer a pause or an orphan, fetch, push, report, edit a record, clean, change a setting. Reads:
-  snapshot, history, log from an offset. A subscription sends each change with a growing revision.
+  item, answer a pause or an orphan, fetch, push, report, edit a record, clean, change a setting. A snapshot
+  reads all of it; a subscription sends each change with a growing revision.
 - **Submissions (S3).** Each `lab run` and each press of Run is one, with its id, origin, threads, timeout,
   comment and failure policy, which pauses or cancels that submission only. One submission at a time, in
   order of arrival; the pool inside a batch is unchanged. A command that waits prints its place.
@@ -799,8 +799,9 @@ one left behind, lose the queue or a record, and compute on the same cores. One 
   item or the record has moved since, and the client shows the new state.
 - **Leaving (S3, S4).** Closing the window stops nothing. Ctrl-C on `lab run` stops its submission;
   `--detach` returns at once. `lab queue`, `lab stop` and `lab log` act on any submission.
-- **Life and death (S5).** The first client that finds no service starts it by `systemd-run --user`, else
-  `lab serve` is started by hand. It stays while anything runs or waits, and exits after 10 idle minutes
+- **Life and death (S5).** The first client that finds no service starts it by `systemd-run --user`
+  (`KillMode=process`: its jobs outlive it; `lab status` and `lab queue` start nothing), else `lab serve` is
+  started by hand. It stays while anything runs or waits, and exits after 10 idle minutes
   with no client. If it dies its jobs go on: the next finds them by pid and start time, a batch's jobs
   included.
 
@@ -1067,6 +1068,10 @@ The amendment S of 2026-12-01 adds these, one pull request, a stop for review af
 | S5 | recovery after the service dies, its start by systemd, the install, the README | the service killed during a batch, then started again |
 
 S3 and S4 reach `main` together.
+
+Status on 2026-12-01: S0 to S5 coded; tests of the binary with several clients on made-up folders (`tests/service.rs`,
+`tests/lock.rs`); the start by systemd and the recovery after SIGKILL checked by hand; the window looked at on a
+virtual screen. On a real bench: left to Marc.
 
 ## 16. What cannot be verified here
 

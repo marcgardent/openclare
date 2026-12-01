@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use eframe::egui::{self, Color32, RichText};
 
 use super::{AMBER, App, GREEN, MUTED, RED, place_style};
-use crate::monitor::{Calmness, Point, lock};
+use crate::monitor::{Calmness, Point};
+use crate::wire::Request;
 
 /// A line of the last ten minutes, the oldest on the left.
 fn sparkline(ui: &mut egui::Ui, values: &[f64], most: f64, colour: Color32, limit: Option<f64>) {
@@ -41,9 +42,9 @@ fn gibibytes(bytes: u64) -> String {
 impl App {
     pub(super) fn machine_tab(&mut self, ui: &mut egui::Ui) {
         let (points, heaviest, verdict, group) = {
-            let watch = lock(&self.watch);
+            let watch = &self.watch;
             let points: Vec<Point> = watch.points.iter().cloned().collect();
-            (points, watch.heaviest.clone(), watch.verdict(&self.settings.calm), !watch.groups.is_empty())
+            (points, watch.heaviest.clone(), self.verdict.clone(), !watch.groups.is_empty())
         };
         let Some(last) = points.last().cloned() else {
             ui.add_space(20.0);
@@ -181,12 +182,10 @@ impl App {
             }
             ui.label(RichText::new(format!("This machine: {}", crate::cpus::layout())).small().color(MUTED));
             if calm != self.settings.calm || comfort != self.settings.comfort_threads {
-                self.settings.calm = calm.clone();
-                self.settings.comfort_threads = comfort;
-                *self.calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = calm;
-                if let Err(error) = self.settings.save(&self.places.settings()) {
-                    self.settings_error = Some(error);
-                }
+                self.set_settings(|settings| {
+                    settings.calm = calm;
+                    settings.comfort_threads = comfort;
+                });
             }
             ui.label(
                 RichText::new(format!(
@@ -285,7 +284,7 @@ impl App {
             let mut open = true;
             egui::Window::new("Clean the checkouts").collapsible(false).resizable(false).show(ui.ctx(), |ui| {
                 ui.label(format!(
-                    "Remove {} checkouts off any tag, with what was built in them (target/, .lake/)? The tags' checkouts and a run under way stay. A removed commit is checked out again at its next run.",
+                    "Remove {} checkouts off any tag, with what was built in them (target/, .lake/)? The tags' checkouts stay; nothing is removed while something runs. A removed commit is checked out again at its next run.",
                     off_tag.len()
                 ));
                 for path in &off_tag {
@@ -296,12 +295,7 @@ impl App {
                         open = false;
                     }
                     if ui.button(RichText::new("Remove").color(RED)).clicked() {
-                        for path in &off_tag {
-                            if let Err(error) = self.mirror.remove_checkout(path) {
-                                self.lock().messages.push(format!("clean: {error}"));
-                            }
-                        }
-                        self.lock().mirror_changes += 1;
+                        self.link.ask_apart(Request::Clean { paths: off_tag.clone() });
                         *self.checkout_sizes.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
                         open = false;
                     }

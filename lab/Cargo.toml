@@ -15,11 +15,16 @@ publish = false
 name = "lab"
 path = "src/main.rs"
 
+[features]
+default = ["window"]
+# Without it, the engine, the service and the command line alone.
+window = ["dep:eframe", "dep:egui_extras"]
+
 [dependencies]
 # egui 0.36, the version the engine's Rerun viewer builds with on Rust 1.95.
 # MIT or Apache-2.0.
-eframe = { version = "0.36", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-egui_extras = "0.36"
+eframe = { optional = true, version = "0.36", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+egui_extras = { version = "0.36", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # preserve_order: the axes of a batch in the order they are written.

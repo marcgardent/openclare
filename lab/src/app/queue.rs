@@ -14,6 +14,7 @@ use crate::model::{Paper, PaperRef, Status, duration_text};
 use crate::runner::{BatchChoice, ItemState, LiveGrid, LiveState, Mode, OrphanDecision, Phase, QueueSettings, Shared};
 use crate::settings::Policy;
 use crate::state::{Estimate, estimate};
+use crate::wire::Request;
 
 /// How often the log under view is read again.
 const LOG_EVERY: Duration = Duration::from_millis(500);
@@ -44,14 +45,22 @@ impl App {
             if let Some(job) = catalogue.job(&name) {
                 shared.add(job.clone(), job.checkout.initial());
             } else if let Some(batch) = catalogue.batch(&name) {
-                let choice =
-                    BatchChoice { catalogue: shared_catalogue.clone(), cells: Vec::new(), timeout: None, again: false };
+                let choice = BatchChoice {
+                    catalogue: shared_catalogue.clone(),
+                    cells: Vec::new(),
+                    only: Vec::new(),
+                    timeout: None,
+                    again: false,
+                };
                 shared.add_batch(batch, choice);
             } else {
                 problems.push(format!("no job nor batch named {name}"));
             }
         }
-        shared.messages.extend(problems);
+        drop(shared);
+        for problem in problems {
+            self.link.notice(problem);
+        }
     }
 
     /// What the runs of the queue share, as the screen sets it now.
@@ -76,12 +85,7 @@ impl App {
         let catalogue = catalogue.clone();
         let waiting: Vec<String> = {
             let shared = self.lock();
-            shared
-                .items
-                .iter()
-                .filter(|item| item.state == ItemState::Waiting)
-                .map(|item| item.job.name.clone())
-                .collect()
+            shared.items.iter().filter(|item| item.submission == 0).map(|item| item.job.name.clone()).collect()
         };
         let mut add: Vec<String> = Vec::new();
         let mut remove: Vec<String> = Vec::new();
@@ -179,7 +183,7 @@ impl App {
             self.add_to_queue(&name);
         }
         if !remove.is_empty() {
-            self.lock().items.retain(|item| item.state != ItemState::Waiting || !remove.contains(&item.job.name));
+            self.lock().items.retain(|item| item.submission != 0 || !remove.contains(&item.job.name));
         }
         egui::Panel::right("run").resizable(true).default_size(560.0).show(ui, |ui| self.run_panel(ui));
         egui::CentralPanel::default().show(ui, |ui| self.queue_panel(ui));
@@ -188,11 +192,17 @@ impl App {
     fn queue_panel(&mut self, ui: &mut egui::Ui) {
         let shared = self.shared.clone();
         let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // What the screen finds, to tell the service what it changed.
+        let before: std::collections::BTreeMap<u64, crate::runner::Item> =
+            shared.items.iter().map(|item| (item.key, item.clone())).collect();
+        let mut requests: Vec<Request> = Vec::new();
+        let mut submit = false;
         let count = shared.items.len();
         let waiting = shared.items.iter().filter(|item| item.state == ItemState::Waiting).count();
+        let draft = shared.items.iter().filter(|item| item.submission == 0).count();
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("QUEUE · {count} JOBS")).small().strong().color(MUTED));
-            let mode = match &shared.mode {
+            let mode = match shared.mode() {
                 Mode::Idle => "idle".to_string(),
                 Mode::Running => format!("running, {} threads", shared.queue.threads),
                 Mode::Paused(_) => "paused".to_string(),
@@ -201,10 +211,10 @@ impl App {
             let finished =
                 shared.items.iter().any(|item| matches!(item.state, ItemState::Done { .. } | ItemState::Cancelled));
             if finished && ui.small_button("Clear the finished").clicked() {
-                shared.items.retain(|item| matches!(item.state, ItemState::Waiting | ItemState::Running));
+                requests.push(Request::ClearFinished);
             }
         });
-        if let Some(orphan) = shared.orphan.clone() {
+        for orphan in shared.orphans.clone() {
             banner(ui, RED, |ui| {
                 ui.label(format!(
                     "{} still runs from the last session (process group {}): its exit status cannot be known.",
@@ -214,10 +224,16 @@ impl App {
                     None => {
                         ui.horizontal(|ui| {
                             if ui.button("Wait for it to end").clicked() {
-                                shared.orphan.as_mut().expect("the orphan").decision = Some(OrphanDecision::Wait);
+                                requests.push(Request::Decide {
+                                    run: orphan.run.id.clone(),
+                                    decision: OrphanDecision::Wait,
+                                });
                             }
                             if ui.button("Kill it").clicked() {
-                                shared.orphan.as_mut().expect("the orphan").decision = Some(OrphanDecision::Kill);
+                                requests.push(Request::Decide {
+                                    run: orphan.run.id.clone(),
+                                    decision: OrphanDecision::Kill,
+                                });
                             }
                         });
                     }
@@ -231,17 +247,22 @@ impl App {
                 }
             });
         }
-        if let Mode::Paused(why) = shared.mode.clone() {
+        for submission in shared.submissions.clone() {
+            let left = shared
+                .items
+                .iter()
+                .filter(|item| item.state == ItemState::Waiting && item.submission == submission.id)
+                .count();
+            let Some(why) = submission.paused.filter(|_| left > 0) else { continue };
             banner(ui, AMBER, |ui| {
-                ui.label(why);
+                ui.label(format!("{why} {left} of submission {} ({}) wait.", submission.id, submission.origin));
                 ui.horizontal(|ui| {
-                    let free = shared.orphan.is_none();
-                    if ui.add_enabled(free && waiting > 0, egui::Button::new("Continue the queue")).clicked() {
-                        shared.mode = Mode::Running;
+                    let free = shared.orphans.is_empty();
+                    if ui.add_enabled(free, egui::Button::new("Continue the queue")).clicked() {
+                        requests.push(Request::Resume { submission: submission.id });
                     }
                     if ui.button("Cancel the rest").clicked() {
-                        shared.cancel_waiting();
-                        shared.mode = Mode::Idle;
+                        requests.push(Request::CancelRest { submission: submission.id });
                     }
                 });
             });
@@ -250,20 +271,30 @@ impl App {
             banner(ui, RED, |ui| {
                 ui.label(format!("{STOPWATCH} {why}"));
                 ui.horizontal(|ui| {
+                    // The one that waits for calm: the first of a submission not paused.
+                    let head = shared
+                        .items
+                        .iter()
+                        .find(|item| {
+                            item.state == ItemState::Waiting
+                                && shared.submission(item.submission).is_some_and(|known| known.paused.is_none())
+                        })
+                        .map(|item| (item.key, item.submission));
                     if ui.button("Start anyway (its time will not count)").clicked()
-                        && let Some(item) = shared.items.iter_mut().find(|item| item.state == ItemState::Waiting)
+                        && let Some((key, _)) = head
                     {
-                        item.forced = true;
+                        requests.push(Request::Force { key });
                     }
-                    if ui.button("Pause the queue").clicked() {
-                        shared.mode = Mode::Paused("Paused while waiting for a calm machine.".to_string());
-                        shared.waiting_for_calm = None;
+                    if ui.button("Pause the queue").clicked()
+                        && let Some((_, submission)) = head
+                    {
+                        requests.push(Request::Pause { submission });
                     }
                 });
             });
         }
         // A queue recovered before Run was pressed has no thread count of its own yet.
-        let threads = if shared.mode == Mode::Idle || shared.queue.threads == 0 {
+        let threads = if shared.mode() == Mode::Idle || shared.queue.threads == 0 {
             self.settings.threads
         } else {
             shared.queue.threads
@@ -283,6 +314,8 @@ impl App {
             })
             .collect();
         let shared_grid = shared.grid.clone();
+        let origins: Vec<(u64, String)> =
+            shared.submissions.iter().map(|submission| (submission.id, submission.origin.clone())).collect();
         let height = ui.available_height() - 210.0;
         egui::ScrollArea::vertical().max_height(height.max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
             for index in 0..shared.items.len() {
@@ -297,6 +330,11 @@ impl App {
                             ui.add_space(14.0);
                         }
                         ui.label(RichText::new(format!("{} · {}", index + 1, item.job.name)).strong());
+                        let from = match origins.iter().find(|(id, _)| *id == item.submission) {
+                            Some((id, origin)) => format!("{id} · {origin}"),
+                            None => "draft".to_string(),
+                        };
+                        ui.label(RichText::new(from).color(MUTED));
                         stopwatch(ui, item.job.timing_matters);
                         let (text, colour) = state_text(&item.state);
                         ui.colored_label(colour, text);
@@ -449,14 +487,26 @@ impl App {
                 }
             }
         });
-        shared.items.retain(|item| !removed.contains(&item.key));
-        // A job dropped on a waiting one takes its place; only waiting jobs move.
+        for key in removed {
+            match shared.items.iter().find(|item| item.key == key) {
+                Some(item) if item.submission == 0 => shared.items.retain(|item| item.key != key),
+                Some(item) => requests.push(Request::Cancel { key, revision: item.revision }),
+                None => {}
+            }
+        }
+        // A job dropped on a waiting one takes its place; only waiting jobs move, within
+        // the draft or within their submission.
         for (dragged, target) in drops {
-            let Some(from) =
-                shared.items.iter().position(|item| item.key == dragged && item.state == ItemState::Waiting)
-            else {
+            let from = shared.items.iter().position(|item| item.key == dragged && item.state == ItemState::Waiting);
+            let (Some(from), Some(to)) = (from, shared.items.get(target)) else { continue };
+            let item = &shared.items[from];
+            if item.submission != to.submission {
                 continue;
-            };
+            }
+            if item.submission != 0 {
+                requests.push(Request::Move { key: item.key, revision: item.revision, to: to.key });
+                continue;
+            }
             let moved = shared.items.remove(from);
             let target = target.min(shared.items.len());
             shared.items.insert(target, moved);
@@ -488,20 +538,21 @@ impl App {
                 }
             });
             if failure != self.settings.on_failure {
-                self.settings.on_failure = failure;
-                if let Err(error) = self.settings.save(&self.places.settings()) {
-                    self.settings_error = Some(error);
-                }
+                self.set_settings(|settings| settings.on_failure = failure);
             }
         });
         ui.horizontal(|ui| {
-            let ready = shared.mode == Mode::Idle && waiting > 0 && shared.orphan.is_none();
+            let ready = draft > 0;
             let run = ui
                 .add_enabled(ready, egui::Button::new(RichText::new("Run").strong()).min_size(egui::vec2(90.0, 28.0)));
             if run.clicked() {
-                shared.start(self.queue_settings());
+                submit = true;
             }
-            let note = format!("{waiting} waiting, one at a time, {} threads for the setting", self.settings.threads);
+            let note = format!(
+                "{draft} in the draft, {} submitted and waiting, one at a time, {} threads for the setting",
+                waiting - draft,
+                self.settings.threads
+            );
             ui.label(RichText::new(note).color(MUTED));
             if self.settings.threads > self.settings.comfort_threads {
                 ui.colored_label(
@@ -510,6 +561,14 @@ impl App {
                 );
             }
         });
+        drop(shared);
+        self.tell_edits(ui.ctx(), &before);
+        for request in requests {
+            self.link.ask(request);
+        }
+        if submit {
+            self.submit();
+        }
     }
 
     fn run_panel(&mut self, ui: &mut egui::Ui) {
@@ -727,7 +786,8 @@ impl App {
                     open = false;
                 }
                 if ui.button(RichText::new("Stop").color(RED)).clicked() {
-                    self.lock().stop = Some(then);
+                    let submission = self.lock().current.as_ref().map(|current| current.submission);
+                    self.link.ask(Request::Stop { submission, then });
                     open = false;
                 }
             });

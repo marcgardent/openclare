@@ -1,5 +1,6 @@
-//! Two lab processes on one folder (SPEC.md, §8.6): the second refuses, and
-//! nothing is written. The processes started here never reach a job.
+//! A folder held by a lab that does not answer (SPEC.md, §8.6): every client
+//! refuses, and nothing is written. The processes started here reach no job,
+//! and find no systemd-run to start a service with.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -18,6 +19,9 @@ fn lab(folder: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_lab"))
         .current_dir("/")
         .env("XDG_RUNTIME_DIR", folder.join("run"))
+        .env("PATH", "/nonexistent")
+        .env("OPENCLARE_LAB_NO_PIN", "1")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .arg("--data")
@@ -43,10 +47,16 @@ fn text(output: &Output) -> String {
 fn every_command_that_writes_refuses_a_folder_held() {
     let folder = folder("lock-held");
     let _held = hold(&folder.join("data").join("service.lock"));
-    // A state with a job waiting, as a window leaves it.
+    // A state with a job waiting, as another lab leaves it.
     let state = folder.join("data").join("state.json");
     std::fs::write(&state, "{\"waiting\":true}").unwrap();
-    for arguments in [&["run", "nothing"][..], &["report", "nothing"], &["fetch"], &["push"], &[]] {
+    for arguments in
+        [&["serve"][..], &["run", "nothing"], &["report", "nothing"], &["fetch"], &["push"], &["stop"], &[]]
+    {
+        // The window is there only with its feature.
+        if arguments.is_empty() && !cfg!(feature = "window") {
+            continue;
+        }
         let output = lab(&folder, arguments);
         assert_eq!(output.status.code(), Some(75), "{arguments:?}: {}", text(&output));
         assert!(text(&output).contains("the test, process 1"), "{arguments:?}: {}", text(&output));
@@ -64,13 +74,13 @@ fn every_command_that_writes_refuses_a_folder_held() {
 fn the_processors_are_held_across_folders() {
     let folder = folder("lock-processors");
     let _held = hold(&folder.join("run").join("openclare-lab.lock"));
-    let output = lab(&folder, &["run", "nothing"]);
+    let output = lab(&folder, &["serve"]);
     assert_eq!(output.status.code(), Some(75), "{}", text(&output));
     assert!(text(&output).contains("job processors"), "{}", text(&output));
 }
 
 #[test]
-fn status_reads_a_folder_held_and_says_by_whom() {
+fn status_reads_a_folder_held_and_a_client_says_when_no_service_can_start() {
     let folder = folder("lock-status");
     let held = hold(&folder.join("data").join("service.lock"));
     let output = lab(&folder, &["status"]);
@@ -79,7 +89,8 @@ fn status_reads_a_folder_held_and_says_by_whom() {
     assert!(said.contains("held by   the test, process 1"), "{said}");
     drop(held);
     let said = String::from_utf8_lossy(&lab(&folder, &["status"]).stdout).into_owned();
-    assert!(!said.contains("held by"), "{said}");
-    // Free again: a command that writes goes past the lock, to its own error.
-    assert_eq!(lab(&folder, &["run", "nothing"]).status.code(), Some(2));
+    assert!(said.contains("service   none"), "{said}");
+    let output = lab(&folder, &["run", "nothing"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(text(&output).contains("lab serve"), "{}", text(&output));
 }

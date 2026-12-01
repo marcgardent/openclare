@@ -13,6 +13,8 @@ use std::process::{Child, Command, ExitStatus};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+
 use crate::settings::CalmSettings;
 
 /// The samples kept, for the sparklines and the window of the verdict.
@@ -25,8 +27,10 @@ const TICKS: f64 = 100.0;
 /// ticks of their own, CPU ticks of their children reaped.
 type Processes = BTreeMap<i32, (String, i32, i32, u64, u64)>;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Point {
+    /// Not sent: when it was received stands for it in a client.
+    #[serde(skip, default = "Instant::now")]
     pub at: Instant,
     /// Percent of the whole machine; 100 is every thread busy.
     pub cpu: f64,
@@ -44,7 +48,7 @@ pub struct Point {
     pub gpu: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Process {
     pub name: String,
     /// Percent of one thread.
@@ -52,7 +56,7 @@ pub struct Process {
     pub ours: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Calmness {
     /// The window is not full yet.
     Measuring,
@@ -63,7 +67,7 @@ pub enum Calmness {
     Busy,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Verdict {
     pub calmness: Calmness,
     pub text: String,

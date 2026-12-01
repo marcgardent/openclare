@@ -117,6 +117,12 @@ nombre de threads, `--push` pousse la mémoire de cette machine vers sa branche 
 que soit le réglage. Ctrl-C arrête l'exécution et la note arrêtée. `lab fetch` crée ou récupère le miroir
 et lit les mémoires des autres machines ; `lab push` récupère puis pousse la mémoire de cette machine ;
 `lab status` dit où en sont le miroir, les checkouts, les machines, la file et l'historique.
+La fenêtre et la ligne de commande partagent une file, tenue par un service (`lab serve`, SPEC.fr.md §8.6)
+que la première des deux lance par systemd : une chose à la fois, un second `lab run` attend son tour, et
+fermer la fenêtre ou le terminal n'arrête rien ; Ctrl-C arrête son exécution, `--detach` rend la main
+aussitôt. `lab queue` liste les soumissions, `lab log` montre le journal de ce qui tourne, `lab stop [<n>]`,
+`lab pause <n>` et `lab resume <n>` agissent sur l'une, `lab orphan wait|kill` décide de ce qu'un service
+mort a laissé tourner.
 
 ## Batches
 

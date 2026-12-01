@@ -31,7 +31,8 @@ sorties de ses jobs et fait le tableau, relancé en quelques secondes sans rien 
 Amendement S du 2026-12-01, **validé par Marc le même jour** : lab devient un service par dossier et deux
 interfaces, la ligne de commande et la fenêtre, qui l'interrogent et affichent ses réponses (§8.6, §15).
 Il remplace, jalon par jalon, ce que les §8.5 et §14 disent de la fermeture de la fenêtre et de `lab
-run`. Aujourd'hui (S1) : le verrou seul.
+run`. S1 à S5
+codés le 2026-12-01.
 
 ## 1. Objet
 
@@ -666,13 +667,14 @@ séparé (Q3) : suspendre et demander, continuer, ou annuler le reste.
 
 ### 8.5 Fermeture de la fenêtre, plantage
 
-- Fermer la fenêtre pendant une exécution demande : « Arrêter l'exécution et quitter » ou « Garder la
-  fenêtre ouverte » (par défaut). Pas de mode détaché : la fiche a besoin de l'application vivante (Q4).
-- Si l'application meurt (plantage, déconnexion, redémarrage), `state.json` dit quelle exécution était
-  en cours. Au démarrage suivant l'application cherche le groupe de processus : s'il a disparu,
-  l'exécution est notée `Interrupted`, sa fin à la dernière modification du journal ; s'il vit encore,
-  l'application propose de l'attendre (fin connue, code de retour non : `Interrupted` aussi) ou de le
-  tuer. Le reste de la file s'affiche suspendu.
+- Fermer la fenêtre n'arrête rien : le service continue (§8.6).
+- Si le service meurt (plantage, kill, redémarrage), ses jobs continuent et `state.json` dit lesquels :
+  l'exécution en cours, ou les jobs du batch en cours, chacun avec son groupe de processus et l'heure de
+  départ de son chef. Le service suivant note `Interrupted` ceux dont les processus ont disparu, leur fin à
+  la dernière modification de leur journal ; ceux qui vivent encore retiennent la file jusqu'à ce que Marc
+  dise de les attendre (fin connue, code de retour non : `Interrupted` aussi) ou de les tuer (écran File,
+  ou `lab orphan wait|kill`). Toute soumission revient suspendue ; un batch garde les cellules qu'il
+  n'avait pas finies.
 
 ### 8.6 Un service, deux interfaces (amendement S)
 
@@ -683,17 +685,18 @@ processus les possède désormais.
 - **Propriétaire.** Le service, `lab serve` (S3), possède la file, le lanceur, le moniteur, le calme, les
   processeurs, le miroir, les extractions, le cache, les fiches, les réglages et les envois. La ligne de
   commande garde ses arguments, son texte et ses codes de sortie ; la fenêtre, ses écrans, sa sélection et
-  le brouillon d'une file avant Run. Aucune des deux ne touche au dossier.
+  le brouillon d'une file avant Run. Aucune des deux n'écrit dans le dossier ; toutes deux en lisent les
+  journaux, les fiches et le miroir.
 - **Verrous (S1).** Le processus qui écrit tient un `flock` exclusif sur `<lab>/service.lock`, pris avant
   toute lecture ou tout déplacement dans le dossier ; celui qui calcule en tient un autre pour la machine,
-  `$XDG_RUNTIME_DIR/openclare-lab.lock`, quel que soit son dossier. Le noyau les lâche à sa fin. Jusqu'à
-  S4, un second lab (fenêtre, `run`, `report`, `fetch`, `push`) dit qui tient quoi et sort avec 75, la
-  fenêtre dans une petite fenêtre à elle ; `status` lit toujours, et dit qui tient le dossier.
+  `$XDG_RUNTIME_DIR/openclare-lab.lock`, quel que soit son dossier. Le noyau les lâche à sa fin. Le
+  service tient les deux : un second, ou un client qui trouve le dossier tenu par un lab qui ne répond pas,
+  dit qui le tient et sort avec 75, la fenêtre dans une petite fenêtre à elle ; `status` lit toujours.
 - **Transport (S3).** Une socket Unix, `<lab>/lab.sock`, mode 0600, un message JSON par ligne ; le premier
   porte un numéro de protocole, un autre numéro est refusé. Demandes : soumettre, arrêter, annuler,
   déplacer, modifier un élément, répondre à une pause ou à un orphelin, fetch, push, rapport, modifier une
-  fiche, nettoyer, changer un réglage. Lectures : instantané, historique, journal depuis une position. Un
-  abonnement envoie chaque changement avec une révision croissante.
+  fiche, nettoyer, changer un réglage. Un instantané dit tout ;
+  un abonnement envoie chaque changement avec une révision croissante.
 - **Soumissions (S3).** Chaque `lab run` et chaque appui sur Run en est une, avec son identifiant, son
   origine, ses threads, son délai, son commentaire et sa règle d'échec, qui ne suspend ou n'annule qu'elle.
   Une soumission à la fois, dans l'ordre d'arrivée ; le pool d'un batch ne change pas. Une commande qui
@@ -702,7 +705,8 @@ processus les possède désormais.
   service la refuse si l'élément ou la fiche a changé depuis, et le client montre le nouvel état.
 - **Quitter (S3, S4).** Fermer la fenêtre n'arrête rien. Ctrl-C sur `lab run` arrête sa soumission ;
   `--detach` rend la main aussitôt. `lab queue`, `lab stop` et `lab log` agissent sur toute soumission.
-- **Vie et mort (S5).** Le premier client sans service le lance par `systemd-run --user` ; à défaut,
+- **Vie et mort (S5).** Le premier client sans service le lance par `systemd-run --user`
+  (`KillMode=process` : ses jobs lui survivent ; `lab status` et `lab queue` ne lancent rien) ; à défaut,
   `lab serve` se lance à la main. Il reste tant que quelque chose tourne ou attend, et sort après 10
   minutes sans travail ni client. S'il meurt, ses jobs continuent : le suivant les retrouve par pid et date
   de départ, jobs d'un batch compris.
@@ -988,6 +992,10 @@ L'amendement S du 2026-12-01 ajoute ceux-ci, une pull request, un arrêt pour re
 | S5 | la reprise après la mort du service, son lancement par systemd, l'installation, le README | le service tué pendant un batch, puis relancé |
 
 S3 et S4 arrivent sur `main` ensemble.
+
+État au 2026-12-01 : S0 à S5 codés ; tests du binaire à plusieurs clients sur des dossiers fictifs (`tests/service.rs`,
+`tests/lock.rs`) ; lancement par systemd et reprise après SIGKILL vérifiés à la main ; la fenêtre regardée sur un
+écran virtuel. Sur un vrai banc : reste à Marc.
 
 ## 16. Ce qui ne peut pas être vérifié ici
 
