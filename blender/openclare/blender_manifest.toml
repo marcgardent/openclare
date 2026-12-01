@@ -4,7 +4,7 @@ id = "openclare"
 version = "0.31.2"
 name = "openclare"
 tagline = "Automatic quad retopology, Community edition"
-maintainer = "Marc Gardent"
+maintainer = "Ludopant Creative Studio"
 type = "add-on"
 tags = ["Mesh", "Modeling", "Sculpt"]
 

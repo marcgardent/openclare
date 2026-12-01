@@ -175,3 +175,14 @@ means by the check, whose angles are measured on the cage. `openclare repair` do
 The code: GPL-3.0-or-later, see [LICENSE](LICENSE). The 3D models by the author of the project
 (the ogre, the car): CC BY-SA 4.0. Those by others each keep their licence, all listed in
 [CREDITS.md](CREDITS.md).
+
+<p align="center">
+  <a href="https://ludopant.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/assets/brand/ludopant-white.svg">
+      <img src="site/assets/brand/ludopant.svg" alt="Ludopant Creative Studio" width="120">
+    </picture>
+  </a>
+  <br>
+  A product of <a href="https://ludopant.com/">Ludopant Creative Studio</a>.
+</p>

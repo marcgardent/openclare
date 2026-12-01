@@ -144,6 +144,7 @@ WORDS = {
             "<p>No cookies, no trackers. Scripts only for the 3D viewer, served from this site. "
             "Built from the repository by <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
+            '<p>A product of <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
         ),
         "sitemap": "Site map",
         "progress": "Progress", "tasks": "tasks", "draft": "Draft", "preprint": "Preprint",
@@ -194,6 +195,7 @@ WORDS = {
             "<p>Ni cookies, ni pisteurs. Des scripts seulement pour la visionneuse 3D, servis par ce site. "
             "Construit depuis le dépôt par <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
+            '<p>Un produit de <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
         ),
         "sitemap": "Plan du site",
         "progress": "Avancement", "tasks": "tâches", "draft": "Brouillon", "preprint": "Prépublication",
