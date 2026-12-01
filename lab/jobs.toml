@@ -793,6 +793,20 @@ budget = [2970, 3000, 3030]
 ref = ["main"]
 
 [[batch]]
+name = "bounded-search"
+description = "Ticket #27: the bounds on the states the quantization looks at (search_work, total_work). The ogre at 20,000 quads (in wasm, stopped at 50 minutes) and the body modelled by hand at 3,000 (natively, stopped at 8 minutes on a loaded machine), one job each, untimed. Accepted: both end within the timeout. {out}/run.log has the work of each search."
+category = "quick-bench"
+needs = ["engine", "source"]
+command = "case {model} in ogre) F={source} ;; *) F=bench/reference/handmade/{model}.obj ;; esac; OPENCLARE_DEBUG_WORK=1 {engine} remesh $F {out}/mesh.obj --preset organic --quads {budget} > {out}/run.log 2>&1"
+memory_limit_gb = 32
+timeout = "1h"
+timing_matters = false
+
+[batch.axes]
+model = [{ value = "ogre", budget = "20000" }, { value = "human_male", budget = "3000" }]
+ref = ["main"]
+
+[[batch]]
 name = "analyse-sizes"
 description = "Ticket #253 before and after: on each model, the sizes Analyse proposes (on 946203c, the main before PR #348, from its constant of 1,500 quads; on 1e03c8b, PR #348 squashed on main, for {budget} quads), a remesh at those sizes and its measure, one job each, the engine on the thread setting; untimed. {out}/analyse.json holds the sizes and the quads proposed, {out}/measure.json the measure (thin_quads_around and thin_quads_around_low on 1e03c8b only: 946203c has no such measure). Accepted on #253: human_male, human_female, ogre at least 6 quads round the thin parts at the median (thin_quads_around; the 5 % quantile is reported but not judged, set on the bodies by detail of the face finer than the analysis sees); on 1e03c8b the quads made within 5 % of {budget}; creature and part within 2 % of the proposal of 946203c; thin_distance no worse than on 946203c. The engine of each side and the sources are dependencies."
 category = "quick-bench"
