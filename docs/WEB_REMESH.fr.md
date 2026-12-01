@@ -11,7 +11,9 @@ sélecteur *Source / Les deux / Remesh* sur la vue ; **(b)** un fichier déposé
 tourner le modèle sur son axe vertical ; **(d)** on demande un nombre de sommets, la moitié de ceux de la source par
 défaut, sans maximum (D1, D4 : avertissement au-delà de 10 000, le refus au-delà de 1 500 000 triangles reste) ; **(e)** le STL
 est lu par la page et passé en OBJ au moteur (R2) ; **(f)** l'exemple est un nœud fabriqué par la page (D9) ; **(g)** `try.html`
-a son propre habillage, pas `style.css`. La section 1 est
+a son propre habillage, pas `style.css` ; **(h)** la page lit le `.blend` (Blender 2.5 et plus) en plus de `.obj` et `.stl`,
+et dit dans un panneau ce qu'elle lit de chacun : `crates/openclare-blend` donne les objets maillés, un ou tous, à leur
+place, sans les modificateurs, les shape keys ni les fichiers liés, ce que la page dit ; les fichiers big-endian sont refusés. La section 1 est
 l'étude qui l'a précédé.
 
 Une page du site où chacun essaie le remesh sans rien installer : déposer un modèle, dire combien

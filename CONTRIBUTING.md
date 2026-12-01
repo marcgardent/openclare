@@ -118,6 +118,7 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | `recorder` | the `Recorder` interface through which the stages show their work, and `Silent`, which listens to nothing |
 | crate `openclare-capi` | C interface of the engine: a shared library, for Blender and other hosts |
 | crate `openclare-wasm` | the remesh in WebAssembly, for the page of the website that will run it ([docs/WEB_REMESH.md](docs/WEB_REMESH.md)) |
+| crate `openclare-blend` | the meshes of a Blender file, read without Blender, for that page |
 | crate `openclare-cli` | the command line |
 | `blender/openclare` | the Blender add-on, in Python, over the C interface |
 

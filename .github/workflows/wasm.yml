@@ -9,6 +9,7 @@ on:
     paths: &paths
       - "crates/openclare/**"
       - "crates/openclare-wasm/**"
+      - "crates/openclare-blend/**"
       - "crates/openclare-cli/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -34,7 +35,7 @@ jobs:
       - name: The native engine
         run: cargo build --release --locked -p openclare-cli --no-default-features
       - name: The crate's tests
-        run: cargo test --release --locked -p openclare-wasm
+        run: cargo test --release --locked -p openclare-wasm -p openclare-blend
       - name: The module in Node, against the native engine
         run: node --test crates/openclare-wasm/node/test.mjs
       # Built here and nowhere else: pages.yml does not give the option, so

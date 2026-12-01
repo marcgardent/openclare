@@ -11,7 +11,9 @@ it where they differ: **(a)** full window and dark, the 3D view on the left, the
 model about its vertical axis; **(d)** what is asked for is a number of vertices, half those of the source unless one says
 otherwise, with no upper bound (D1, D4: a warning above 10,000, the refusal above 1,500,000 triangles stays); **(e)** STL is
 read by the page and handed to the engine as OBJ (R2); **(f)** the sample is a knot made by the page (D9); **(g)** `try.html`
-has a design of its own, not `style.css`. Section 1 is the
+has a design of its own, not `style.css`; **(h)** the page reads `.blend` (Blender 2.5 and later) as well as `.obj` and `.stl`,
+and says in a panel what it reads of each: `crates/openclare-blend` gives the mesh objects, one or all, where they stand,
+without the modifiers, shape keys and linked files, which the page tells; big-endian files are refused. Section 1 is the
 study that came before it.
 
 A page of the website where anyone tries the remesh without installing anything: drop a model,
