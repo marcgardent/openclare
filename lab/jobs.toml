@@ -1012,7 +1012,7 @@ ref = ["main", "pull/350"]
 
 [[batch]]
 name = "three-budgets-372"
-description = "PR #372 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (main and pull/372). The bench scenes draw no curve: the meshes should be the same on both sides, which is what this checks."
+description = "PR #372 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (111ead0, the main before it, and 8b7041a, PR #372 squashed on main). The bench scenes draw no curve: the meshes should be the same on both sides, which is what this checks."
 category = "quick-bench"
 needs = ["engine", "source"]
 command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
@@ -1025,11 +1025,11 @@ timing_matters = false
 model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
          { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
 budget = [2970, 3000, 3030]
-ref = ["main", "pull/372"]
+ref = ["111ead0", "8b7041a"]
 
 [[batch]]
 name = "drawn-loops"
-description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on main and on pull/372, the references of the axis ref being free. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than main on any solid, turned_quads 1 at most in all, told."
+description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on 111ead0, the main before PR #372, and on 8b7041a, PR #372 squashed on main. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than on 111ead0 on any solid, turned_quads 1 at most in all, told."
 category = "quick-bench"
 needs = ["engine"]
 command = "python3 bench/drawn_loops.py --openclare {engine} --solid {solid} --loops {loops} --out {out}"
@@ -1041,7 +1041,7 @@ timing_matters = false
 [batch.axes]
 solid = ["cube", "grid", "quarters", "open"]
 loops = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "rims"]
-ref = ["main", "pull/372"]
+ref = ["111ead0", "8b7041a"]
 
 # ---------------------------------------------------------------- sequences
 
