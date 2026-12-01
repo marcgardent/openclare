@@ -43,9 +43,39 @@ pub const NOT_MEASURED: &str = "not measured: lab ran without its monitor";
 /// done in it (SPEC.md, §7.3): one per line, "<when>\t<job>\t<command>".
 pub const PREPARED: &str = ".lab-prepared";
 
+/// A moment, comparable across processes: milliseconds of the system's clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moment(pub u64);
+
+impl Moment {
+    pub fn now() -> Moment {
+        Moment(SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64))
+    }
+
+    pub fn elapsed(&self) -> Duration {
+        Duration::from_millis(Moment::now().0.saturating_sub(self.0))
+    }
+}
+
+/// One `lab run`, or one press of Run in the window (SPEC.md, §8.6): its
+/// items share its settings, and its failure policy touches them alone.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Submission {
+    pub id: u64,
+    /// "cli" or "window".
+    pub origin: String,
+    pub queue: QueueSettings,
+    /// Waiting for Marc: why. Its items do not start.
+    pub paused: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Item {
     pub key: u64,
+    /// 0: not submitted yet.
+    pub submission: u64,
+    /// Moves with every edit: an edit made on another revision is refused.
+    pub revision: u64,
     pub job: Job,
     /// The values chosen for the job's parameters.
     pub parameters: BTreeMap<String, String>,
@@ -65,12 +95,14 @@ pub struct BatchChoice {
     pub catalogue: Arc<Catalogue>,
     /// The cells kept, each its axes' values; empty: every cell.
     pub cells: Vec<BTreeMap<String, String>>,
+    /// Axes restricted by hand, any reference for `ref` (`--axis`).
+    pub only: Vec<(String, Vec<String>)>,
     pub timeout: Option<crate::catalogue::Timeout>,
     pub again: bool,
 }
 
 /// The grid of the batch under way, or of the last one, as the window shows it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct LiveGrid {
     pub batch: String,
     pub launch: String,
@@ -83,17 +115,17 @@ pub struct LiveGrid {
     pub dependencies: Vec<(String, LiveState)>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LiveCell {
     pub values: Vec<(String, String)>,
     pub estimate: Option<f64>,
     pub state: LiveState,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum LiveState {
     Waiting,
-    Running(Instant),
+    Running(Moment),
     /// Its record written: the grid then shows the record.
     Ended {
         status: Status,
@@ -102,7 +134,7 @@ pub enum LiveState {
     Skipped,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ItemState {
     Waiting,
     Running,
@@ -118,7 +150,7 @@ pub enum Mode {
     Paused(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Phase {
     Prepare,
     Command,
@@ -136,26 +168,32 @@ pub struct QueueSettings {
 }
 
 /// The run under way, as the window shows it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Current {
     pub key: u64,
+    pub submission: u64,
     pub job: String,
     pub phase: Phase,
-    pub started: Instant,
+    pub started: Moment,
+    /// The log of what runs now: a batch's follows its jobs.
     pub log: PathBuf,
+    /// The log of the whole: the run's, or the batch's launch.
+    pub whole: PathBuf,
     pub stopping: bool,
 }
 
 /// A run of an app that died, whose processes still live.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Orphan {
     pub run: Run,
     pub group: i32,
+    /// When its leader started (`start_time`): a group of the same number is another.
+    pub start: Option<u64>,
     /// Marc's answer: wait for it, or kill it.
     pub decision: Option<OrphanDecision>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OrphanDecision {
     Wait,
     Kill,
@@ -164,27 +202,28 @@ pub enum OrphanDecision {
 #[derive(Debug, Default)]
 pub struct Shared {
     pub items: Vec<Item>,
-    pub mode: Mode,
+    pub submissions: Vec<Submission>,
+    /// The settings of the submission under way, or of the last one.
     pub queue: QueueSettings,
     pub current: Option<Current>,
     /// Stop asked, and what to do with the rest of the queue then.
     pub stop: Option<Policy>,
     /// What went wrong, for the window to show.
     pub messages: Vec<String>,
-    pub orphan: Option<Orphan>,
+    pub orphans: Vec<Orphan>,
+    /// The jobs of the batch under way, for `state.json`.
+    pub batch_runs: Vec<SavedCurrent>,
+    /// A clean is under way: nothing starts.
+    pub cleaning: bool,
     /// Why the item at the head of the queue waits: its timing matters and
     /// the machine is not calm.
     pub waiting_for_calm: Option<String>,
-    /// The window asked for a fetch of the mirror; the runner does it.
-    pub fetch_requested: bool,
     /// What the runner does with the mirror now: "fetching", "checking out e13fadb".
     pub activity: Option<String>,
     /// Counts the fetches and the checkouts added: the window reads the mirror again when it moves.
     pub mirror_changes: u64,
     /// What the last fetch said, and when.
     pub fetched: Option<(DateTime<Local>, String)>,
-    /// The window asked for a push of the live memory (SPEC.md, §4b); the runner does it.
-    pub push_requested: bool,
     /// What the last push said, and when.
     pub pushed: Option<(DateTime<Local>, String)>,
     /// The batch under way, or the last one (R3).
@@ -192,12 +231,7 @@ pub struct Shared {
     /// What lab last did to the desktop's processors (SPEC.md, §7.5).
     pub desktop: Option<crate::desktop::Desktop>,
     next_key: u64,
-}
-
-impl Default for Mode {
-    fn default() -> Self {
-        Mode::Idle
-    }
+    next_submission: u64,
 }
 
 impl Shared {
@@ -206,6 +240,8 @@ impl Shared {
         let parameters = job.parameters.clone();
         self.items.push(Item {
             key: self.next_key,
+            submission: 0,
+            revision: 0,
             job,
             parameters,
             target,
@@ -225,35 +261,96 @@ impl Shared {
         key
     }
 
-    /// Run the items waiting, with these settings.
-    pub fn start(&mut self, queue: QueueSettings) {
-        self.queue = queue;
-        self.mode = Mode::Running;
+    /// The items not submitted yet become one submission, run with these settings.
+    pub fn submit(&mut self, origin: &str, mut queue: QueueSettings) -> u64 {
+        // Two submissions of one second: their ids differ all the same.
+        let base = queue.id.clone();
+        let mut count = 1;
+        while self.submissions.iter().any(|known| known.queue.id == queue.id) {
+            count += 1;
+            queue.id = format!("{base}-{count}");
+        }
+        self.next_submission += 1;
+        let id = self.next_submission;
+        for item in self.items.iter_mut().filter(|item| item.submission == 0 && item.state == ItemState::Waiting) {
+            item.submission = id;
+        }
+        self.submissions.push(Submission { id, origin: origin.to_string(), queue, paused: None });
+        id
     }
 
-    pub fn cancel_waiting(&mut self) {
+    /// The keys of the items added from now on are above `key`.
+    pub fn number_from(&mut self, key: u64) {
+        self.next_key = key;
+    }
+
+    #[cfg(test)]
+    pub fn start(&mut self, queue: QueueSettings) {
+        self.submit("test", queue);
+    }
+
+    pub fn submission(&self, id: u64) -> Option<&Submission> {
+        self.submissions.iter().find(|submission| submission.id == id)
+    }
+
+    /// The item of `key`, waiting and submitted to a submission not paused.
+    fn may_start(&self, item: &Item) -> bool {
+        item.state == ItemState::Waiting
+            && self.submission(item.submission).is_some_and(|submission| submission.paused.is_none())
+    }
+
+    pub fn mode(&self) -> Mode {
+        if self.current.is_some()
+            || self.items.iter().any(|item| item.state == ItemState::Running || self.may_start(item))
+        {
+            return Mode::Running;
+        }
+        self.items
+            .iter()
+            .filter(|item| item.state == ItemState::Waiting)
+            .find_map(|item| self.submission(item.submission)?.paused.clone())
+            .map_or(Mode::Idle, Mode::Paused)
+    }
+
+    pub fn pause(&mut self, id: u64, why: &str) {
+        if let Some(submission) = self.submissions.iter_mut().find(|submission| submission.id == id) {
+            submission.paused = Some(why.to_string());
+        }
+    }
+
+    /// The items of a submission still waiting, cancelled.
+    pub fn cancel_waiting(&mut self, id: u64) {
         for item in &mut self.items {
-            if item.state == ItemState::Waiting {
+            if item.state == ItemState::Waiting && item.submission == id {
                 item.state = ItemState::Cancelled;
             }
         }
     }
 
     pub fn running(&self) -> bool {
-        self.current.is_some() || self.orphan.is_some()
+        self.current.is_some() || !self.orphans.is_empty()
     }
 }
 
 /// The file that says what is under way.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
+    /// As lab before amendment S wrote it: one queue for every item.
+    #[serde(default)]
     pub queue: QueueSettings,
+    #[serde(default)]
+    pub submissions: Vec<Submission>,
     pub items: Vec<SavedItem>,
     pub current: Option<SavedCurrent>,
+    /// The jobs of a batch under way, and what earlier services left running.
+    #[serde(default)]
+    pub others: Vec<SavedCurrent>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SavedItem {
+    #[serde(default)]
+    pub submission: u64,
     pub job: String,
     pub parameters: BTreeMap<String, String>,
     /// The target as typed.
@@ -266,15 +363,35 @@ pub struct SavedItem {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SavedBatch {
     pub cells: Vec<BTreeMap<String, String>>,
+    #[serde(default)]
+    pub only: Vec<(String, Vec<String>)>,
     pub timeout_seconds: Option<f64>,
     pub again: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SavedCurrent {
     /// The record as begun: what is known at the start.
     pub run: Run,
     pub group: i32,
+    #[serde(default)]
+    pub start: Option<u64>,
+}
+
+/// When a process started, in ticks since the boot (/proc/<pid>/stat, field 22).
+pub fn start_time(pid: i32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+}
+
+/// Whether the group of a saved run still lives: its leader, if there, is the
+/// one that started then (a pid is not given again while its group lives).
+fn saved_alive(group: i32, start: Option<u64>) -> bool {
+    group_alive(group)
+        && match (start, start_time(group)) {
+            (Some(then), Some(now)) => then == now,
+            _ => true,
+        }
 }
 
 fn state_path(places: &Places) -> PathBuf {
@@ -293,7 +410,7 @@ pub fn write_record(places: &Places, run: &Run) -> Result<(), String> {
             run.id
         ));
     }
-    files::append_line(&places.runs(), &line)
+    crate::store::append(&places.runs(), &line)
 }
 
 /// A run left behind by an app that ended during it (SPEC.md, section 8.5):
@@ -309,10 +426,23 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
         }
     };
     let mut why = None;
-    if let Some(current) = state.current {
-        if group_alive(current.group) {
-            why = Some(format!("The last session ended during {}, whose processes still run.", current.run.job));
-            shared.orphan = Some(Orphan { run: current.run, group: current.group, decision: None });
+    // A record written just before the end is not written again as interrupted.
+    let written: BTreeSet<String> = crate::store::History::read(&places.runs())
+        .map(|history| history.runs.into_iter().map(|run| run.id).collect())
+        .unwrap_or_default();
+    for current in state.current.into_iter().chain(state.others) {
+        let name = current.run.job.clone();
+        if written.contains(&current.run.id) {
+            continue;
+        }
+        if saved_alive(current.group, current.start) {
+            why = Some(format!("The last session ended during {name}, whose processes still run."));
+            shared.orphans.push(Orphan {
+                run: current.run,
+                group: current.group,
+                start: current.start,
+                decision: None,
+            });
         } else {
             let mut run = current.run;
             let log = run.log.as_ref().map(|log| places.data.join(&log.path));
@@ -324,10 +454,21 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
             if let Err(error) = write_record(places, &run) {
                 shared.messages.push(error);
             }
-            why = Some(format!("The last session ended during {}: recorded as interrupted.", run.job));
+            why.get_or_insert(format!("The last session ended during {name}: recorded as interrupted."));
         }
     }
+    let paused = why.unwrap_or_else(|| "The last session ended with jobs waiting.".to_string());
+    shared.submissions = state.submissions;
+    if shared.submissions.is_empty() && !state.items.is_empty() {
+        // A state written before amendment S: its items are one submission.
+        shared.submissions.push(Submission { id: 1, origin: "window".to_string(), queue: state.queue, paused: None });
+    }
+    for submission in &mut shared.submissions {
+        submission.paused = Some(paused.clone());
+    }
+    shared.next_submission = shared.submissions.iter().map(|submission| submission.id).max().unwrap_or(0);
     for saved in state.items {
+        let submission = saved.submission.max(1);
         // "." named the clone lab sat in, before M7: the clone it is started in now, if any.
         let target = match (saved.checkout.as_str(), &places.home) {
             (".", Some(home)) => home.to_string_lossy().into_owned(),
@@ -346,12 +487,14 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
                     let choice = BatchChoice {
                         catalogue: Arc::new(catalogue.clone()),
                         cells: choice.cells.clone(),
+                        only: choice.only.clone(),
                         timeout: choice.timeout_seconds.map(|seconds| crate::catalogue::Timeout { seconds }),
                         again: choice.again,
                     };
                     let key = shared.add_batch(batch, choice);
                     if let Some(item) = shared.items.iter_mut().find(|item| item.key == key) {
                         item.target = target;
+                        item.submission = submission;
                     }
                 }
                 None => shared
@@ -365,6 +508,7 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
                 let key = shared.add(job, target);
                 if let Some(item) = shared.items.iter_mut().find(|item| item.key == key) {
                     item.parameters = saved.parameters;
+                    item.submission = submission;
                 }
             }
             None => {
@@ -372,9 +516,10 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
             }
         }
     }
-    if why.is_some() || !shared.items.is_empty() {
-        shared.queue = state.queue;
-        shared.mode = Mode::Paused(why.unwrap_or_else(|| "The last session ended with jobs waiting.".to_string()));
+    let kept: BTreeSet<u64> = shared.items.iter().map(|item| item.submission).collect();
+    shared.submissions.retain(|submission| kept.contains(&submission.id));
+    if shared.items.is_empty() && !shared.orphans.is_empty() {
+        shared.messages.push(paused);
     }
     // state.json stays: the runner writes it again at its first step. If the
     // app dies before, the next one reads it again, and the record of an
@@ -624,11 +769,6 @@ impl Runner {
         self.shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// No run under way on this runner.
-    pub fn idle(&self) -> bool {
-        self.running.is_none()
-    }
-
     fn message(&self, text: String) {
         self.lock().messages.push(text);
         (self.repaint)();
@@ -639,7 +779,7 @@ impl Runner {
         self.look();
         let busy = self.running.is_some() || {
             let shared = self.lock();
-            shared.mode == Mode::Running && shared.items.iter().any(|item| item.state == ItemState::Waiting)
+            !shared.orphans.is_empty() || shared.mode() == Mode::Running
         };
         self.desktop_follow(busy);
         self.save_state();
@@ -692,14 +832,6 @@ impl Runner {
     }
 
     fn look(&mut self) {
-        // A fetch or a push asked for is done even during a run: git touches
-        // no checkout, and the run is looked at again right after.
-        if self.lock().fetch_requested {
-            self.fetch();
-        }
-        if self.lock().push_requested {
-            self.push_memory();
-        }
         if self.running.is_some() {
             self.watch();
             return;
@@ -710,27 +842,33 @@ impl Runner {
         // A job whose timing matters waits, at the head of the queue, for a calm machine.
         let head = {
             let shared = self.lock();
-            if shared.mode != Mode::Running {
+            if shared.cleaning {
                 return;
             }
             shared
                 .items
                 .iter()
-                .find(|item| item.state == ItemState::Waiting)
-                .map(|item| (item.job.clone(), item.forced))
+                .find(|item| shared.may_start(item))
+                .map(|item| (item.job.clone(), item.forced, item.submission))
+        };
+        let Some((job, forced, submission)) = head else {
+            self.waiting_since = None;
+            self.lock().waiting_for_calm = None;
+            return;
         };
         // The mirror is fetched once before each queue that runs on a reference.
-        let queue_id = self.lock().queue.id.clone();
-        if head.is_some()
-            && self.fetched_queue.as_deref() != Some(queue_id.as_str())
+        let queue_id = self.lock().submission(submission).map(|known| known.queue.id.clone()).unwrap_or_default();
+        if self.fetched_queue.as_deref() != Some(queue_id.as_str())
             && self.lock().items.iter().any(|item| {
-                item.state == ItemState::Waiting && matches!(Target::parse(&item.target), Target::Reference(_))
+                item.submission == submission
+                    && item.state == ItemState::Waiting
+                    && matches!(Target::parse(&item.target), Target::Reference(_))
             })
         {
             self.fetched_queue = Some(queue_id);
             self.fetch();
         }
-        if let Some((job, false)) = &head
+        if !forced
             && job.timing_matters
             && self.waits_for_calm()
             && let Some(verdict) = self.verdict()
@@ -750,20 +888,21 @@ impl Runner {
         self.lock().waiting_for_calm = None;
         let next = {
             let mut shared = self.lock();
-            if shared.mode != Mode::Running {
-                return;
-            }
-            let queue = shared.queue.clone();
-            match shared.items.iter_mut().find(|item| item.state == ItemState::Waiting) {
-                Some(item) => {
+            let key = shared.items.iter().find(|item| shared.may_start(item)).map(|item| item.key);
+            let found = match key {
+                Some(key) if !shared.cleaning => shared.items.iter_mut().find(|item| item.key == key),
+                _ => None,
+            };
+            found
+                .map(|item| {
                     item.state = ItemState::Running;
-                    Some((item.clone(), queue))
-                }
-                None => {
-                    shared.mode = Mode::Idle;
-                    None
-                }
-            }
+                    item.clone()
+                })
+                .map(|item| {
+                    let queue = shared.submission(item.submission).map(|known| known.queue.clone()).unwrap_or_default();
+                    shared.queue = queue.clone();
+                    (item, queue)
+                })
         };
         match next {
             Some((item, queue)) if item.batch.is_some() => self.run_batch(&item, &queue),
@@ -816,10 +955,12 @@ impl Runner {
             let mut shared = self.lock();
             shared.current = Some(Current {
                 key: item.key,
+                submission: item.submission,
                 job: name.clone(),
                 phase: Phase::Command,
-                started: begun,
+                started: Moment::now(),
                 log: path.clone(),
+                whole: path.clone(),
                 stopping: false,
             });
             shared.grid = Some(LiveGrid { batch: name.clone(), ..LiveGrid::default() });
@@ -829,7 +970,7 @@ impl Runner {
         // The batch runs here to its end: the desktop goes off the job processors first.
         self.desktop_follow(true);
         let options = crate::batch::Options {
-            only: Vec::new(),
+            only: choice.only.clone(),
             reference: (!has_ref_axis).then(|| item.target.clone()),
             timeout: choice.timeout,
             threads: queue.threads,
@@ -848,8 +989,24 @@ impl Runner {
             log_line(&mut log, &line);
             repaint();
         };
+        let data = self.places.clone();
         let mut progress = |progress: crate::batch::Progress| {
             let mut shared = locked(&shared);
+            // What lives now, in state.json before anything else: a service that dies leaves it (§8.5).
+            match &progress {
+                crate::batch::Progress::Launched(saved) => {
+                    shared.batch_runs.push((**saved).clone());
+                    write_state(&data, &state_of(&shared, None));
+                    return;
+                }
+                crate::batch::Progress::Recorded(id) => {
+                    shared.batch_runs.retain(|saved| saved.run.id != *id);
+                    write_state(&data, &state_of(&shared, None));
+                    return;
+                }
+                _ => {}
+            }
+            let planned = matches!(progress, crate::batch::Progress::Planned { .. });
             // The log of what runs now, for the run panel: the job's own, not the launch's.
             let follow = match &progress {
                 crate::batch::Progress::Follow(log) | crate::batch::Progress::Started { log, .. } => Some(log.clone()),
@@ -870,7 +1027,7 @@ impl Runner {
                 }
                 crate::batch::Progress::Started { index, .. } => {
                     if let Some(cell) = grid.cells.get_mut(index) {
-                        cell.state = LiveState::Running(Instant::now());
+                        cell.state = LiveState::Running(Moment::now());
                     }
                 }
                 crate::batch::Progress::Ended { index, status } => {
@@ -887,7 +1044,7 @@ impl Runner {
                 crate::batch::Progress::Dependency { text, state } => {
                     let state = match state {
                         crate::batch::DependencyState::Cached => LiveState::Skipped,
-                        crate::batch::DependencyState::Started => LiveState::Running(Instant::now()),
+                        crate::batch::DependencyState::Started => LiveState::Running(Moment::now()),
                         crate::batch::DependencyState::Ended(status) => LiveState::Ended { status },
                     };
                     match grid.dependencies.iter_mut().find(|(known, _)| *known == text) {
@@ -895,7 +1052,12 @@ impl Runner {
                         None => grid.dependencies.push((text, state)),
                     }
                 }
-                crate::batch::Progress::Follow(_) => {}
+                crate::batch::Progress::Follow(_)
+                | crate::batch::Progress::Launched(_)
+                | crate::batch::Progress::Recorded(_) => {}
+            }
+            if planned {
+                write_state(&data, &state_of(&shared, None));
             }
             drop(shared);
             repaint();
@@ -910,7 +1072,11 @@ impl Runner {
             progress: &mut progress,
         };
         let result = crate::batch::run(&mut context, &choice.catalogue, &batch, &options);
-        let stop = locked(&shared).stop;
+        let stop = {
+            let mut shared = locked(&shared);
+            shared.batch_runs.clear();
+            shared.stop
+        };
         let (status, summary) = match &result {
             Ok(summary) => {
                 log_line(&mut log, &summary.counts());
@@ -953,6 +1119,8 @@ impl Runner {
             _ => queue.on_failure.or(Some(Policy::PauseAndAsk)),
         };
         let seconds = Some(begun.elapsed().as_secs_f64());
+        // The batch wrote state.json on its own: what is in it is not what `written` says.
+        self.written = None;
         self.settle(item.key, ItemState::Done { run: launch, status, seconds }, policy, &summary);
     }
 
@@ -973,7 +1141,6 @@ impl Runner {
     fn push_memory(&mut self) {
         {
             let mut shared = self.lock();
-            shared.push_requested = false;
             if self.push == Push::Never {
                 shared.messages.push("push: the setting says never".to_string());
                 return;
@@ -998,13 +1165,16 @@ impl Runner {
     fn fetch(&mut self) {
         {
             let mut shared = self.lock();
-            shared.fetch_requested = false;
             shared.activity = Some(if self.mirror.exists() { "fetching" } else { "creating the mirror" }.to_string());
         }
         (self.repaint)();
         let seed = self.places.seed();
         let result = self.mirror.fetch(seed.as_deref());
+        let machines = crate::machines::refresh(&self.places, &self.mirror);
         let mut shared = self.lock();
+        if let Err(error) = machines {
+            shared.messages.push(format!("machines: {error}"));
+        }
         shared.activity = None;
         shared.mirror_changes += 1;
         match result {
@@ -1233,10 +1403,12 @@ impl Runner {
             let mut shared = self.lock();
             shared.current = Some(Current {
                 key: item.key,
+                submission: item.submission,
                 job: job.name.clone(),
                 phase: running.phase,
-                started: Instant::now(),
-                log: log_path,
+                started: Moment::now(),
+                log: log_path.clone(),
+                whole: log_path,
                 stopping: false,
             });
         }
@@ -1461,52 +1633,61 @@ impl Runner {
             }
             shared.current = None;
             shared.stop = None;
+            let id = shared.items.iter().find(|item| item.key == key).map_or(0, |item| item.submission);
             match policy {
                 None | Some(Policy::Continue) => {}
                 Some(Policy::PauseAndAsk) => {
-                    if shared.items.iter().any(|item| item.state == ItemState::Waiting) {
-                        shared.mode = Mode::Paused(summary.to_string());
+                    if shared.items.iter().any(|item| item.state == ItemState::Waiting && item.submission == id) {
+                        shared.pause(id, summary);
                     }
                 }
-                Some(Policy::CancelTheRest) => {
-                    shared.cancel_waiting();
-                    shared.mode = Mode::Idle;
-                }
+                Some(Policy::CancelTheRest) => shared.cancel_waiting(id),
             }
         }
         self.save_state();
         (self.repaint)();
     }
 
-    /// The orphan of a dead app, once Marc said what to do with it. True
-    /// while it holds the queue.
+    /// What a dead service left running, each once Marc said what to do with
+    /// it. True while one holds the queue.
     fn watch_orphan(&mut self) -> bool {
-        let (orphan, grace) = {
+        let (orphans, grace) = {
             let shared = self.lock();
-            (shared.orphan.clone(), Duration::from_secs(u64::from(shared.queue.grace_seconds.max(1))))
+            (shared.orphans.clone(), Duration::from_secs(u64::from(shared.queue.grace_seconds.max(1))))
         };
-        let Some(orphan) = orphan else { return false };
-        let status = match orphan.decision {
-            None => return true,
-            Some(OrphanDecision::Wait) if group_alive(orphan.group) => return true,
-            Some(OrphanDecision::Wait) => Status::Interrupted,
-            Some(OrphanDecision::Kill) => {
-                kill_group(orphan.group, grace);
-                Status::Stopped
-            }
-        };
-        let mut run = orphan.run;
-        run.status = status;
-        run.ended = Some(Local::now().fixed_offset());
-        run.calm.reason =
-            "the app ended during the run: its exit status and its calm during it are not known".to_string();
-        if let Err(error) = write_record(&self.places, &run) {
-            self.message(error);
+        if orphans.is_empty() {
+            return false;
         }
-        self.lock().orphan = None;
-        self.save_state();
-        (self.repaint)();
-        false
+        if let Some((watch, _)) = &self.monitor {
+            monitor::lock(watch).groups = orphans.iter().map(|orphan| orphan.group).collect();
+        }
+        for orphan in orphans {
+            let alive = saved_alive(orphan.group, orphan.start);
+            let status = match orphan.decision {
+                Some(OrphanDecision::Kill) if alive => {
+                    kill_group(orphan.group, grace);
+                    Status::Stopped
+                }
+                _ if alive => continue,
+                _ => Status::Interrupted,
+            };
+            let mut run = orphan.run;
+            run.status = status;
+            run.ended = Some(Local::now().fixed_offset());
+            run.calm.reason =
+                "the app ended during the run: its exit status and its calm during it are not known".to_string();
+            if let Err(error) = write_record(&self.places, &run) {
+                self.message(error);
+            }
+            self.lock().orphans.retain(|known| known.run.id != run.id);
+            self.save_state();
+            (self.repaint)();
+        }
+        let held = !self.lock().orphans.is_empty();
+        if !held && let Some((watch, _)) = &self.monitor {
+            monitor::lock(watch).groups.clear();
+        }
+        held
     }
 
     /// state.json as the queue is now: written when it changed, removed
@@ -1514,40 +1695,14 @@ impl Runner {
     fn save_state(&mut self) {
         let state = {
             let shared = self.lock();
-            State {
-                queue: shared.queue.clone(),
-                items: shared
-                    .items
-                    .iter()
-                    .filter(|item| item.state == ItemState::Waiting)
-                    .map(|item| SavedItem {
-                        job: item.job.name.clone(),
-                        parameters: item.parameters.clone(),
-                        checkout: item.target.clone(),
-                        batch: item.batch.as_ref().map(|choice| SavedBatch {
-                            cells: choice.cells.clone(),
-                            timeout_seconds: choice.timeout.map(|timeout| timeout.seconds),
-                            again: choice.again,
-                        }),
-                    })
-                    .collect(),
-                current: self
-                    .running
-                    .as_ref()
-                    .map(|running| SavedCurrent {
-                        run: running.run.clone(),
-                        group: running.child.as_ref().map_or(0, |child| child.id() as i32),
-                    })
-                    .or_else(|| {
-                        shared
-                            .orphan
-                            .as_ref()
-                            .map(|orphan| SavedCurrent { run: orphan.run.clone(), group: orphan.group })
-                    }),
-            }
+            let current = self.running.as_ref().map(|running| {
+                let group = running.child.as_ref().map_or(0, |child| child.id() as i32);
+                SavedCurrent { run: running.run.clone(), group, start: start_time(group) }
+            });
+            state_of(&shared, current)
         };
         let path = state_path(&self.places);
-        let empty = state.current.is_none() && state.items.is_empty();
+        let empty = state.current.is_none() && state.others.is_empty() && state.items.is_empty();
         let text = (!empty).then(|| serde_json::to_string_pretty(&state).expect("a state serializes"));
         if self.written.as_ref() == Some(&text) {
             return;
@@ -1565,6 +1720,61 @@ impl Runner {
             Ok(()) => self.written = Some(text),
             Err(error) => self.message(error),
         }
+    }
+}
+
+/// The state of a queue: what waits, what runs, what earlier services left. A
+/// batch under way waits with the cells it has not ended.
+pub fn state_of(shared: &Shared, current: Option<SavedCurrent>) -> State {
+    let left = |item: &Item, choice: &BatchChoice| match &shared.grid {
+        Some(grid) if item.state == ItemState::Running && grid.batch == item.job.name && !grid.cells.is_empty() => grid
+            .cells
+            .iter()
+            .filter(|cell| matches!(cell.state, LiveState::Waiting | LiveState::Running(_)))
+            .map(|cell| cell.values.iter().cloned().collect())
+            .collect::<Vec<_>>(),
+        _ => choice.cells.clone(),
+    };
+    let items: Vec<SavedItem> = shared
+        .items
+        .iter()
+        .filter(|item| item.state == ItemState::Waiting || (item.state == ItemState::Running && item.batch.is_some()))
+        .map(|item| SavedItem {
+            submission: item.submission,
+            job: item.job.name.clone(),
+            parameters: item.parameters.clone(),
+            checkout: item.target.clone(),
+            batch: item.batch.as_ref().map(|choice| SavedBatch {
+                cells: left(item, choice),
+                only: choice.only.clone(),
+                timeout_seconds: choice.timeout.map(|timeout| timeout.seconds),
+                again: choice.again,
+            }),
+        })
+        // A batch under way whose every cell ended has nothing left to wait for.
+        .filter(|saved| {
+            let done = shared.grid.as_ref().is_some_and(|grid| {
+                grid.batch == saved.job
+                    && !grid.cells.is_empty()
+                    && shared.current.as_ref().is_some_and(|current| current.job == saved.job)
+            });
+            !(done && saved.batch.as_ref().is_some_and(|batch| batch.cells.is_empty()))
+        })
+        .collect();
+    let others = shared
+        .orphans
+        .iter()
+        .map(|orphan| SavedCurrent { run: orphan.run.clone(), group: orphan.group, start: orphan.start })
+        .chain(shared.batch_runs.iter().cloned())
+        .collect();
+    State { queue: shared.queue.clone(), submissions: shared.submissions.clone(), items, current, others }
+}
+
+/// state.json written at once, whatever it held.
+fn write_state(places: &Places, state: &State) {
+    let text = serde_json::to_string_pretty(state).expect("a state serializes");
+    if let Err(error) = crate::store::write_atomically(&state_path(places), text.as_bytes()) {
+        eprintln!("lab: {error}");
     }
 }
 
@@ -1882,7 +2092,7 @@ mod tests {
             {
                 let mut queue = shared.lock().unwrap();
                 act(&mut queue);
-                if queue.mode != Mode::Running && runner.running.is_none() {
+                if queue.mode() != Mode::Running && runner.running.is_none() {
                     break;
                 }
             }
@@ -1967,6 +2177,7 @@ mod tests {
                 let choice = BatchChoice {
                     catalogue: catalogue.clone(),
                     cells: cells.clone(),
+                    only: Vec::new(),
                     timeout: Some(crate::catalogue::Timeout { seconds: 1.0 }),
                     again: false,
                 };
@@ -2024,7 +2235,7 @@ mod tests {
         let begun = Instant::now();
         loop {
             runner.step();
-            if shared.lock().unwrap().mode != Mode::Running && runner.running.is_none() {
+            if shared.lock().unwrap().mode() != Mode::Running && runner.running.is_none() {
                 break;
             }
             assert!(begun.elapsed() < Duration::from_secs(30), "the queue took too long");
@@ -2096,7 +2307,7 @@ mod tests {
         // The shell ignores SIGTERM: SIGKILL after the grace of one second.
         assert!(begun.elapsed() >= Duration::from_secs(1) && begun.elapsed() < Duration::from_secs(10));
         let queue = shared.lock().unwrap();
-        assert!(matches!(queue.mode, Mode::Paused(_)), "{:?}", queue.mode);
+        assert!(matches!(queue.mode(), Mode::Paused(_)), "{:?}", queue.mode());
         assert_eq!(queue.items[1].state, ItemState::Waiting, "the rest waits for Marc");
         let history = History::read(&places.runs()).unwrap();
         assert_eq!(history.runs.len(), 1, "the stopped run is recorded");
@@ -2134,7 +2345,7 @@ mod tests {
         child.wait().unwrap();
         let mut again = Shared::default();
         recover(&places, Some(&catalogue), &mut again);
-        assert!(matches!(again.mode, Mode::Paused(_)), "{:?}", again.mode);
+        assert!(matches!(again.mode(), Mode::Paused(_)), "{:?}", again.mode());
         assert_eq!(again.items.len(), 1, "fine waits again");
         assert_eq!(again.items[0].job.name, "fine");
         let history = History::read(&places.runs()).unwrap();
@@ -2149,7 +2360,7 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(places.data.join("state.json")).unwrap()).unwrap();
         assert!(state.current.is_none());
         assert_eq!(state.items.len(), 1);
-        again.lock().unwrap().cancel_waiting();
+        again.lock().unwrap().cancel_waiting(1);
         runner.step();
         assert!(!places.data.join("state.json").exists(), "nothing waits any more");
     }
@@ -2200,7 +2411,7 @@ mod tests {
         }
         let mut runner = new_runner(&shared, &places).with_monitor(watch, calm);
         let begun = Instant::now();
-        while shared.lock().unwrap().mode == Mode::Running || runner.running.is_some() {
+        while shared.lock().unwrap().mode() == Mode::Running || runner.running.is_some() {
             runner.step();
             assert!(begun.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(20));
@@ -2240,7 +2451,7 @@ mod tests {
         assert!(shared.lock().unwrap().waiting_for_calm.as_ref().unwrap().contains("waits for a calm machine"));
         shared.lock().unwrap().items[0].forced = true;
         let begun = Instant::now();
-        while shared.lock().unwrap().mode == Mode::Running || runner.running.is_some() {
+        while shared.lock().unwrap().mode() == Mode::Running || runner.running.is_some() {
             runner.step();
             assert!(begun.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(20));
@@ -2287,7 +2498,7 @@ mod tests {
         let begun = Instant::now();
         loop {
             runner.step();
-            if shared.lock().unwrap().mode != Mode::Running && runner.running.is_none() {
+            if shared.lock().unwrap().mode() != Mode::Running && runner.running.is_none() {
                 break;
             }
             assert!(begun.elapsed() < Duration::from_secs(120), "the queue took too long");
@@ -2359,7 +2570,7 @@ mod tests {
         let begun = Instant::now();
         loop {
             runner.step();
-            if shared.lock().unwrap().mode != Mode::Running && runner.running.is_none() {
+            if shared.lock().unwrap().mode() != Mode::Running && runner.running.is_none() {
                 break;
             }
             assert!(begun.elapsed() < Duration::from_secs(60), "the queue took too long");
@@ -2379,8 +2590,7 @@ mod tests {
         assert_eq!(History::parse(&text).runs.len(), 1, "{text}");
         assert_eq!(crate::machines::unpushed(&places, &mirror, "box").unwrap(), 0);
         // On request, with nothing new, the branch is written again as it is.
-        shared.lock().unwrap().push_requested = true;
-        runner.step();
+        runner.push_memory();
         assert_eq!(shared.lock().unwrap().pushed.clone().unwrap().1, "pushed 1 runs to lab/runs-box");
     }
 

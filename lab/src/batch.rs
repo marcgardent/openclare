@@ -77,6 +77,10 @@ pub enum Progress {
     Phase(String),
     /// A dependency met: cached, started (its log), or ended.
     Dependency { text: String, state: DependencyState },
+    /// A job's processes started: what `state.json` keeps while they live.
+    Launched(Box<crate::runner::SavedCurrent>),
+    /// The record of the job launched under this id was written.
+    Recorded(String),
     /// The log of what runs now (a dependency, a prepare): the window follows it.
     Follow(PathBuf),
 }
@@ -1137,6 +1141,12 @@ fn begin(
     if let Some((watch, _)) = &context.monitor {
         monitor::lock(watch).groups.push(child.id() as i32);
     }
+    let group = child.id() as i32;
+    (context.progress)(Progress::Launched(Box::new(crate::runner::SavedCurrent {
+        run: started_job.run.clone(),
+        group,
+        start: crate::runner::start_time(group),
+    })));
     started_job.child = Some(child);
     started_job.started = Instant::now();
     Ok(started_job)
@@ -1211,6 +1221,7 @@ fn finish(
         line.push_str(&format!("  · log {}", data.join(&log.path).display()));
     }
     (context.say)(line);
+    (context.progress)(Progress::Recorded(run.id.clone()));
     records.push((job.text.clone(), status, run.id.clone()));
 }
 

@@ -105,7 +105,12 @@ lab run build-release --ref v0.7.0
 runs one job with the same runner, monitor and records, its log on stdout, and exits with the job's
 status; `--ref` defaults to the job's own reference, `--force` starts it although the machine is not calm
 when the `wait` setting makes it wait (its time then not counting), `--threads <n>` sets the thread count, `--push` pushes the memory of this
-machine to its branch after the run, whatever the setting. Ctrl-C stops the run and records it stopped.
+machine to its branch after the run, whatever the setting. Ctrl-C stops that run and records it stopped;
+`--detach` returns at once. The window and the command line share one queue, owned by a service
+(`lab serve`, SPEC.md §8.6) the first of them starts by systemd: one thing runs at a time, a second
+`lab run` waits its turn, and closing the window or the terminal stops nothing. `lab queue` lists the
+submissions, `lab log` shows the log of what runs, `lab stop [<n>]`, `lab pause <n>` and `lab resume <n>`
+act on one, `lab orphan wait|kill` decides of what a service that died left running.
 `lab fetch` creates or fetches the mirror and reads the other machines' memories; `lab push` fetches,
 then pushes this machine's memory; `lab status` says where the mirror, the checkouts, the machines, the
 queue and the history stand.
@@ -125,8 +130,7 @@ SPEC.md §7.5), each with its own log, folder
 (`{out}`), timeout (30 minutes unless the batch sets one) and calm verdict, each recorded as it ends; a
 failed or timed-out job is a failed cell and the batch goes on. It prints one line per job that starts
 and ends, then the counts, and exits 0 when every job is ok. `--axis` keeps some values of an axis (any
-reference for `ref`), `--timeout` replaces each job's for this launch. The window lists the batches in
-its catalogue but does not queue them yet.
+reference for `ref`), `--timeout` replaces each job's for this launch. The window queues them too.
 
 A batch that `needs` a `[[dependency]]` (the engine of a commit, the source of a scene) has it made once
 per key, before its jobs, and kept in `~/.openclare-lab/cache/<name>/<key>/`; the next launches, of

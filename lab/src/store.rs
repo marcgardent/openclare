@@ -6,6 +6,15 @@ use std::path::Path;
 
 use crate::model::{FORMAT, Run};
 
+/// Records are written one at a time: an append during a rewrite would be lost.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// A line at the end of the live file.
+pub fn append(path: &Path, line: &str) -> Result<(), String> {
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    crate::files::append_line(path, line)
+}
+
 /// The runs as read, with the lines that could not be read.
 #[derive(Clone, Debug, Default)]
 pub struct History {
@@ -55,16 +64,23 @@ impl History {
 }
 
 /// The live file rewritten with `run` in place of the line of the same id,
-/// the five previous versions kept as runs.jsonl.1 to .5 (SPEC.md, section 4).
+/// the five previous versions kept as runs.jsonl.1 to .5 (SPEC.md, section 4),
+/// unless the record was edited since `before`: false then.
 /// A run of another machine edited here is added: the edit reaches the union
 /// of every machine as the latest (§4b).
-pub fn replace(path: &Path, run: &Run) -> Result<(), String> {
+pub fn replace_if(
+    path: &Path,
+    run: &Run,
+    before: Option<&chrono::DateTime<chrono::FixedOffset>>,
+) -> Result<bool, String> {
+    let _writing = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut history = History::read(path)?;
     match history.runs.iter_mut().find(|known| known.id == run.id) {
+        Some(known) if known.edited.as_ref() != before => return Ok(false),
         Some(known) => *known = run.clone(),
         None => history.runs.push(run.clone()),
     }
-    write_all(path, &history.runs)
+    write_all(path, &history.runs).map(|()| true)
 }
 
 /// All the runs, one per line, sorted, the previous versions kept.
@@ -123,14 +139,20 @@ mod tests {
         std::fs::write(&path, FIXTURE).unwrap();
         let mut run = History::parse(FIXTURE).runs[1].clone();
         run.comment = "changed".to_string();
-        replace(&path, &run).unwrap();
+        assert!(replace_if(&path, &run, None).unwrap());
         let again = History::read(&path).unwrap();
         assert_eq!(again.runs.len(), 3);
         assert_eq!(again.runs[1].comment, "changed");
         assert_eq!(std::fs::read_to_string(folder.join("runs.jsonl.1")).unwrap(), FIXTURE);
         // A run of another machine, edited here, is added.
         run.id = "elsewhere".to_string();
-        replace(&path, &run).unwrap();
+        assert!(replace_if(&path, &run, None).unwrap());
+        assert_eq!(History::read(&path).unwrap().runs.len(), 4);
+        // Edited since it was read: refused, nothing written.
+        run.edited = Some("2026-11-07T09:00:00+01:00".parse().unwrap());
+        assert!(replace_if(&path, &run, None).unwrap());
+        run.comment = "too late".to_string();
+        assert!(!replace_if(&path, &run, None).unwrap());
         assert_eq!(History::read(&path).unwrap().runs.len(), 4);
     }
 

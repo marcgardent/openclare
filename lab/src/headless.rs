@@ -1,26 +1,24 @@
-//! lab without a window (SPEC.md, §14): `lab run <job> --ref <reference>`
-//! runs one job with the same runner, monitor and records as the window,
-//! its log streamed to stdout, and exits with the job's status; `lab fetch`
-//! fetches the mirror, creating it if need be; `lab status` says where the
-//! mirror, the checkouts, the queue and the history stand.
+//! The command line (SPEC.md, §8.6, §14): a client of the service. `lab run`
+//! submits one job or batch, follows its log and exits with its status; the
+//! others ask, or say where things stand. Nothing is written here.
 
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use nix::sys::signal::{SigHandler, Signal, signal};
 
-use crate::catalogue::Catalogue;
+use crate::client::{Client, Failure};
 use crate::home::Places;
-use crate::mirror::{MAIN, Mirror};
+use crate::mirror::Mirror;
 use crate::model::Status;
-use crate::monitor::Watch;
-use crate::runner::{ItemState, Mode, QueueSettings, Runner, Shared, State};
+use crate::runner::{ItemState, OrphanDecision, State};
 use crate::settings::{Policy, Push, Settings};
 use crate::store::History;
+use crate::wire::{Asked, AskedBatch, AskedItem, Reply, Request, Snapshot};
 
 /// What `lab run` was asked.
 pub struct RunArguments {
@@ -29,6 +27,8 @@ pub struct RunArguments {
     /// Start although the machine is not calm, when the `wait` calm setting
     /// makes a timed job wait: the time will not count.
     pub force: bool,
+    /// Return once the run is queued.
+    pub detach: bool,
     pub threads: Option<u32>,
     /// Push the live memory to this machine's branch after the run, whatever the setting.
     pub push: bool,
@@ -40,28 +40,11 @@ pub struct RunArguments {
     pub again: bool,
 }
 
-/// Set by the SIGINT handler: the run is stopped and recorded, then lab exits.
+/// Set by the SIGINT handler: the submission is stopped and recorded, then lab exits.
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_interrupt(_: nix::libc::c_int) {
     INTERRUPTED.store(true, Ordering::SeqCst);
-}
-
-/// The catalogue as the window reads it: the file given by hand, else
-/// `lab/jobs.toml` at `main` of the mirror, else the clone lab is started in.
-fn catalogue(places: &Places, mirror: &Mirror) -> Result<Catalogue, String> {
-    if let Some(file) = &places.catalogue {
-        return Catalogue::read(file);
-    }
-    if mirror.exists()
-        && let Some(text) = mirror.show(MAIN, "lab/jobs.toml")
-    {
-        return Catalogue::parse(&text).map_err(|error| format!("lab/jobs.toml at {MAIN} of the mirror: {error}"));
-    }
-    match places.catalogue_file() {
-        Some(file) => Catalogue::read(&file),
-        None => Err("no catalogue: run `lab fetch` first, or give one with --catalogue".to_string()),
-    }
 }
 
 fn settings(places: &Places) -> Settings {
@@ -71,53 +54,27 @@ fn settings(places: &Places) -> Settings {
     })
 }
 
-/// `lab report <batch>` (SPEC.md, §6b, R4): its records written, its report
-/// run, its table printed; nothing computed again.
-pub fn report(places: &Places, batch: &str, launch: Option<&str>, reference: Option<&str>) -> ExitCode {
-    let settings = settings(places);
-    let mirror = Mirror::new(&places.data, &settings.remote);
-    let catalogue = match catalogue(places, &mirror) {
-        Ok(catalogue) => catalogue,
-        Err(error) => {
-            eprintln!("lab: {error}");
-            return ExitCode::from(2);
+/// The service, started if there is none; else what to exit with.
+fn service(places: &Places) -> Result<Client, ExitCode> {
+    Client::connect_or_start(places).map_err(|failure| {
+        eprintln!("lab: {failure}");
+        match failure {
+            Failure::Held(_) => ExitCode::from(crate::HELD),
+            Failure::Other(_) => ExitCode::FAILURE,
         }
-    };
-    let Some(batch) = catalogue.batch(batch) else {
-        eprintln!("lab: no batch named {batch} in the catalogue");
-        return ExitCode::from(2);
-    };
-    match crate::report::make(places, &mirror, batch, launch, reference, settings.threads) {
-        Ok(made) => {
-            println!("{}", crate::report::table(&made));
-            eprintln!("lab: the report and its records in {}", made.folder.display());
-            if made.ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
-        }
-        Err(error) => {
-            eprintln!("lab: {error}");
-            ExitCode::from(2)
-        }
-    }
+    })
 }
 
-/// `lab fetch`: the mirror created if need be, then fetched, and the other
-/// machines' memories read into `<lab>/machines/` (SPEC.md, §4b).
-pub fn fetch(places: &Places) -> ExitCode {
-    let settings = settings(places);
-    let mirror = Mirror::new(&places.data, &settings.remote);
-    match mirror.fetch(places.seed().as_deref()) {
+/// One request, what it did on stdout.
+fn one(places: &Places, request: Request) -> ExitCode {
+    let mut client = match service(places) {
+        Ok(client) => client,
+        Err(code) => return code,
+    };
+    match client.done(&request) {
         Ok(said) => {
-            println!("{said}");
-            println!(
-                "{} tags, {} branches, {} checkouts",
-                mirror.tags().len(),
-                mirror.branches().len(),
-                mirror.checkouts().len()
-            );
-            match crate::machines::refresh(places, &mirror) {
-                Ok(machines) if machines.is_empty() => println!("no machine has pushed its memory yet"),
-                Ok(machines) => println!("machines: {}", machines.join(" ")),
-                Err(error) => eprintln!("lab: machines: {error}"),
+            if !said.is_empty() {
+                println!("{said}");
             }
             ExitCode::SUCCESS
         }
@@ -128,32 +85,443 @@ pub fn fetch(places: &Places) -> ExitCode {
     }
 }
 
+/// `lab fetch`: the mirror created if need be, then fetched, and the other
+/// machines' memories read (SPEC.md, §4b).
+pub fn fetch(places: &Places) -> ExitCode {
+    one(places, Request::Fetch)
+}
+
 /// `lab push`: the mirror fetched, then the live memory pushed to this
 /// machine's branch (SPEC.md, §4b), whatever the `push` setting says.
 pub fn push(places: &Places) -> ExitCode {
-    let settings = settings(places);
-    let mirror = Mirror::new(&places.data, &settings.remote);
-    let result = mirror.fetch(places.seed().as_deref()).and_then(|said| {
-        let _ = crate::machines::refresh(places, &mirror);
-        crate::machines::push(places, &mirror, &settings.machine).map(|pushed| format!("{said}; {pushed}"))
-    });
-    match result {
-        Ok(said) => {
-            println!("{said}");
-            ExitCode::SUCCESS
+    let mut client = match service(places) {
+        Ok(client) => client,
+        Err(code) => return code,
+    };
+    for request in [Request::Fetch, Request::Push] {
+        match client.done(&request) {
+            Ok(said) => println!("{said}"),
+            Err(error) => {
+                eprintln!("lab: {error}");
+                return ExitCode::FAILURE;
+            }
         }
-        Err(error) => {
+    }
+    ExitCode::SUCCESS
+}
+
+/// `lab report <batch>` (SPEC.md, §6b, R4).
+pub fn report(places: &Places, batch: &str, launch: Option<&str>, reference: Option<&str>) -> ExitCode {
+    let mut client = match service(places) {
+        Ok(client) => client,
+        Err(code) => return code,
+    };
+    let request = Request::Report {
+        batch: batch.to_string(),
+        launch: launch.map(str::to_string),
+        reference: reference.map(str::to_string),
+        catalogue: given(places),
+    };
+    match client.ask(&request) {
+        Ok(Reply::Report { folder, ok, table }) => {
+            println!("{table}");
+            eprintln!("lab: the report and its records in {}", folder.display());
+            if ok { ExitCode::SUCCESS } else { ExitCode::from(1) }
+        }
+        Ok(Reply::Error(error)) | Err(error) => {
             eprintln!("lab: {error}");
+            ExitCode::from(2)
+        }
+        Ok(other) => {
+            eprintln!("lab: an odd answer: {other:?}");
             ExitCode::FAILURE
         }
     }
 }
 
+/// The catalogue given by hand, by a path the service understands too.
+pub fn given(places: &Places) -> Option<PathBuf> {
+    places.catalogue.as_ref().map(|file| std::path::absolute(file).unwrap_or_else(|_| file.clone()))
+}
+
+/// `lab stop [<submission>] [--rest pause|cancel]`.
+pub fn stop(places: &Places, submission: Option<u64>) -> ExitCode {
+    one(places, Request::Stop { submission, then: Policy::CancelTheRest })
+}
+
+pub fn pause(places: &Places, submission: u64) -> ExitCode {
+    one(places, Request::Pause { submission })
+}
+
+pub fn resume(places: &Places, submission: u64) -> ExitCode {
+    one(places, Request::Resume { submission })
+}
+
+/// `lab orphan wait|kill`: what to do with what a dead service left running.
+pub fn orphan(places: &Places, decision: OrphanDecision) -> ExitCode {
+    let mut client = match service(places) {
+        Ok(client) => client,
+        Err(code) => return code,
+    };
+    let orphans = match client.snapshot() {
+        Ok(snapshot) => snapshot.orphans,
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if orphans.is_empty() {
+        println!("nothing was left running");
+    }
+    for orphan in orphans {
+        match client.done(&Request::Decide { run: orphan.run.id.clone(), decision }) {
+            Ok(_) => println!(
+                "{}: {}",
+                orphan.run.id,
+                if decision == OrphanDecision::Wait { "waiting for it" } else { "killed" }
+            ),
+            Err(error) => eprintln!("lab: {error}"),
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// `lab queue`: every submission and its items, as the service has them.
+pub fn queue(places: &Places) -> ExitCode {
+    let snapshot = match Client::connect(places).and_then(|mut client| client.snapshot()) {
+        Ok(snapshot) => snapshot,
+        Err(_) if crate::lock::holder(places).is_none() => {
+            if places.data.join("state.json").exists() {
+                println!(
+                    "no service runs, and the last one left work: `lab resume`, `lab orphan` or the window start it"
+                );
+            } else {
+                println!("no service runs: nothing is queued");
+            }
+            return ExitCode::SUCCESS;
+        }
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    for orphan in &snapshot.orphans {
+        println!(
+            "{} still runs from a service that ended (process group {}): `lab orphan wait` or `lab orphan kill`",
+            orphan.run.id, orphan.group
+        );
+    }
+    for submission in &snapshot.submissions {
+        let state = submission.paused.as_ref().map(|why| format!(" · paused: {why}")).unwrap_or_default();
+        println!("{} from {}, {} threads{state}", submission.id, submission.origin, submission.queue.threads);
+        for item in snapshot.items.iter().filter(|item| item.submission == submission.id) {
+            let said = match &item.state {
+                ItemState::Waiting => "waiting".to_string(),
+                ItemState::Running => "running".to_string(),
+                ItemState::Cancelled => "cancelled".to_string(),
+                ItemState::Done { status, run, .. } => format!("{} · {run}", status.text()),
+            };
+            println!("    {} on {} · {said}", item.name, item.target);
+        }
+    }
+    if snapshot.submissions.is_empty() && snapshot.orphans.is_empty() {
+        println!("nothing is queued");
+    }
+    ExitCode::SUCCESS
+}
+
+/// `lab log`: the end of the log of what runs, as it is now.
+pub fn log(places: &Places) -> ExitCode {
+    match Client::connect(places).and_then(|mut client| client.snapshot()) {
+        Ok(Snapshot { current: Some(current), .. }) => {
+            for line in crate::files::tail(&current.log, 200) {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("lab: nothing runs");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// A log printed as it grows.
+#[derive(Default)]
+struct Follow {
+    file: Option<(PathBuf, std::fs::File)>,
+}
+
+impl Follow {
+    fn step(&mut self, path: Option<&Path>) {
+        if let Some(path) = path
+            && self.file.as_ref().is_none_or(|(known, _)| known != path)
+        {
+            self.rest();
+            self.file = std::fs::File::open(path).ok().map(|file| (path.to_path_buf(), file));
+        }
+        self.rest();
+    }
+
+    fn rest(&mut self) {
+        let Some((_, file)) = &mut self.file else { return };
+        let mut bytes = Vec::new();
+        let here = file.stream_position().unwrap_or(0);
+        if file.seek(SeekFrom::Start(here)).is_ok() && file.read_to_end(&mut bytes).is_ok() {
+            let mut stdout = std::io::stdout();
+            let _ = stdout.write_all(&bytes);
+            let _ = stdout.flush();
+        }
+    }
+}
+
+/// `lab run`: one job or batch submitted, its log on stdout, its status the exit code.
+pub fn run(places: &Places, arguments: RunArguments) -> ExitCode {
+    let mut client = match service(places) {
+        Ok(client) => client,
+        Err(code) => return code,
+    };
+    let before = match client.snapshot() {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let settings = before.settings.clone();
+    let mirror = Mirror::new(&places.data, &settings.remote);
+    let catalogue = match crate::service::catalogue(places, &mirror, None) {
+        Ok(catalogue) => catalogue,
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let threads = arguments.threads.unwrap_or(settings.threads);
+    let item = match asked(&catalogue, &arguments) {
+        Ok(item) => item,
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let request = Request::Submit(Asked {
+        origin: "cli".to_string(),
+        items: vec![item],
+        threads,
+        comment: String::new(),
+        papers: Vec::new(),
+        on_failure: Policy::CancelTheRest,
+        catalogue: given(places),
+    });
+    // Subscribed before it is submitted: nothing of it is missed.
+    let mut follower = match service(places) {
+        Ok(follower) => follower,
+        Err(code) => return code,
+    };
+    // Safety: the handler only stores a flag.
+    unsafe {
+        let _ = signal(Signal::SIGINT, SigHandler::Handler(on_interrupt));
+        let _ = signal(Signal::SIGTERM, SigHandler::Handler(on_interrupt));
+    }
+    let (submission, key) = match client.ask(&request) {
+        Ok(Reply::Submitted { submission, keys }) => (submission, keys[0]),
+        Ok(Reply::Error(error)) | Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::from(2);
+        }
+        Ok(other) => {
+            eprintln!("lab: an odd answer: {other:?}");
+            return ExitCode::FAILURE;
+        }
+    };
+    eprintln!("lab: {}, {threads} threads · submission {submission}", arguments.job);
+    if arguments.detach {
+        return ExitCode::SUCCESS;
+    }
+    let (sender, snapshots) = mpsc::channel();
+    let latest = match follower.snapshot().and_then(|first| follower.subscribe().map(|next| (first, next))) {
+        Ok((first, mut next)) => {
+            std::thread::spawn(move || {
+                loop {
+                    let snapshot = next.next();
+                    let ended = snapshot.is_err();
+                    if sender.send(snapshot).is_err() || ended {
+                        return;
+                    }
+                }
+            });
+            first
+        }
+        Err(error) => {
+            eprintln!("lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut said: Vec<String> = before.messages.clone();
+    let mut follow = Follow::default();
+    let mut stopping = false;
+    let mut snapshot = latest;
+    let state = loop {
+        for line in snapshot
+            .messages
+            .iter()
+            .cloned()
+            .chain(snapshot.activity.clone())
+            .chain(snapshot.waiting_for_calm.clone())
+            .chain(ahead(&snapshot, key))
+        {
+            if !said.contains(&line) {
+                eprintln!("lab: {line}");
+                said.push(line);
+            }
+        }
+        let current = snapshot.current.as_ref().filter(|current| current.key == key);
+        follow.step(current.map(|current| current.whole.as_path()));
+        match snapshot.items.iter().find(|item| item.key == key).map(|item| &item.state) {
+            Some(ItemState::Waiting | ItemState::Running) => {}
+            // Cleared from the queue by the other side, once over.
+            None => break None,
+            Some(state) => break Some(state.clone()),
+        }
+        if INTERRUPTED.swap(false, Ordering::SeqCst) && !stopping {
+            stopping = true;
+            eprintln!("lab: interrupted: stopping it, SIGTERM then SIGKILL after {} s", settings.stop_grace_seconds);
+            if let Err(error) =
+                client.done(&Request::Stop { submission: Some(submission), then: Policy::CancelTheRest })
+            {
+                eprintln!("lab: {error}");
+            }
+        }
+        match snapshots.recv_timeout(Duration::from_millis(200)) {
+            Ok(Ok(next)) => snapshot = next,
+            Ok(Err(error)) => {
+                eprintln!("lab: {error}; what it ran goes on: `lab queue`");
+                return ExitCode::FAILURE;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return ExitCode::FAILURE,
+        }
+    };
+    follow.rest();
+    let code = match state {
+        Some(ItemState::Done { run, status, seconds }) => {
+            let time =
+                seconds.map(|seconds| format!(" in {}", crate::model::duration_text(seconds))).unwrap_or_default();
+            eprintln!("lab: {} {}{time} · run {run}", arguments.job, status.text());
+            match status {
+                Status::Ok => ExitCode::SUCCESS,
+                Status::Failed { code: Some(code), .. } => ExitCode::from(code.clamp(1, 255) as u8),
+                _ => ExitCode::FAILURE,
+            }
+        }
+        _ => {
+            eprintln!("lab: {} did not run, or was cleared from the queue", arguments.job);
+            ExitCode::FAILURE
+        }
+    };
+    if arguments.push && settings.push != Push::Auto {
+        match client.done(&Request::Push) {
+            Ok(said) => eprintln!("lab: {said}"),
+            Err(error) => eprintln!("lab: push: {error}"),
+        }
+    }
+    code
+}
+
+/// The place of a waiting item: what is before it.
+fn ahead(snapshot: &Snapshot, key: u64) -> Option<String> {
+    let place = snapshot.items.iter().position(|item| item.key == key)?;
+    if snapshot.items[place].state != ItemState::Waiting {
+        return None;
+    }
+    let paused = |id: u64| snapshot.submissions.iter().any(|known| known.id == id && known.paused.is_some());
+    if paused(snapshot.items[place].submission) {
+        return Some("paused: `lab resume`, or the window".to_string());
+    }
+    if !snapshot.orphans.is_empty() {
+        return Some("waiting: a run of a service that ended still lives, see `lab queue`".to_string());
+    }
+    let before = snapshot.items[..place]
+        .iter()
+        .filter(|item| {
+            item.state == ItemState::Running || (item.state == ItemState::Waiting && !paused(item.submission))
+        })
+        .count();
+    (before > 0).then(|| format!("waiting: {before} before it"))
+}
+
+/// The one item of a `lab run`, checked against the catalogue.
+fn asked(catalogue: &crate::catalogue::Catalogue, arguments: &RunArguments) -> Result<AskedItem, String> {
+    let name = &arguments.job;
+    let mut item = AskedItem {
+        name: name.clone(),
+        target: arguments.reference.clone(),
+        parameters: Default::default(),
+        forced: arguments.force,
+        batch: None,
+    };
+    let ask = crate::catalogue::CheckoutChoice::Ask;
+    if let Some(batch) = catalogue.batch(name) {
+        let problems: Vec<String> = catalogue
+            .problems
+            .iter()
+            .filter(|problem| {
+                problem.starts_with(&format!("batch {name}:"))
+                    || batch.needs.iter().any(|need| problem.starts_with(&format!("dependency {need}:")))
+            })
+            .cloned()
+            .collect();
+        if !problems.is_empty() {
+            return Err(problems.join("\nlab: "));
+        }
+        let has_ref_axis = batch.axis(crate::catalogue::REFERENCE_AXIS).is_some();
+        if has_ref_axis && item.target.is_some() {
+            return Err(format!("{name} has a ref axis: give its references with --axis ref=…"));
+        }
+        if !has_ref_axis && item.target.is_none() && batch.job.checkout == ask {
+            return Err(format!("{name} says checkout = \"ask\": give --ref <reference>"));
+        }
+        batch.expand(&arguments.only)?;
+        item.batch = Some(AskedBatch {
+            cells: Vec::new(),
+            only: arguments.only.clone(),
+            timeout_seconds: arguments.timeout.map(|timeout| timeout.seconds),
+            again: arguments.again,
+        });
+        return Ok(item);
+    }
+    let job = catalogue.job(name).ok_or_else(|| format!("no job nor batch named {name} in the catalogue"))?;
+    let for_batch = [
+        (!arguments.only.is_empty(), "--axis"),
+        (arguments.timeout.is_some(), "--timeout"),
+        (arguments.again, "--again"),
+    ];
+    if let Some((_, option)) = for_batch.iter().find(|(given, _)| *given) {
+        return Err(format!("{name} is a job: {option} is for a batch"));
+    }
+    if item.target.is_none() && job.checkout == ask {
+        return Err(format!("{name} says checkout = \"ask\": give --ref <reference>"));
+    }
+    Ok(item)
+}
+
 /// `lab status`: the mirror, the checkouts, what is under way, the history.
 pub fn status(places: &Places) -> ExitCode {
-    let settings = settings(places);
+    // Read only: the default settings are not written here when there are none.
+    let settings = if places.settings().exists() { settings(places) } else { Settings::default() };
     let mirror = Mirror::new(&places.data, &settings.remote);
     println!("folder    {}", places.data.display());
+    let service = crate::client::Client::connect(places).and_then(|mut client| client.snapshot()).ok();
+    match &service {
+        Some(snapshot) => {
+            println!("service   process {}, {} submissions", snapshot.process, snapshot.submissions.len())
+        }
+        None => match crate::lock::holder(places) {
+            Some(holder) => println!("held by   {holder}"),
+            None => println!("service   none: the next command starts it"),
+        },
+    }
     let unpushed = crate::machines::unpushed(places, &mirror, &settings.machine).unwrap_or(0);
     let policy = match settings.push {
         Push::Ask => "on request",
@@ -236,321 +604,4 @@ pub fn status(places: &Places) -> ExitCode {
         Err(error) => println!("history   {error}"),
     }
     ExitCode::SUCCESS
-}
-
-/// `lab run`: one job, its log on stdout, the exit code of the job.
-pub fn run(places: &Places, arguments: RunArguments) -> ExitCode {
-    let settings = settings(places);
-    let mirror = Mirror::new(&places.data, &settings.remote);
-    let catalogue = match catalogue(places, &mirror) {
-        Ok(catalogue) => catalogue,
-        Err(error) => {
-            eprintln!("lab: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    if let Some(batch) = catalogue.batch(&arguments.job).cloned() {
-        return run_batch(places, &settings, mirror, &catalogue, &batch, arguments);
-    }
-    let Some(job) = catalogue.job(&arguments.job).cloned() else {
-        eprintln!("lab: no job nor batch named {} in the catalogue", arguments.job);
-        return ExitCode::from(2);
-    };
-    if !arguments.only.is_empty() {
-        eprintln!("lab: {} is a job, without axes: --axis is for a batch", job.name);
-        return ExitCode::from(2);
-    }
-    if arguments.timeout.is_some() {
-        eprintln!("lab: {} is a job: --timeout is for a batch; a job's own is `timeout` in jobs.toml", job.name);
-        return ExitCode::from(2);
-    }
-    if arguments.again {
-        eprintln!("lab: {} is a job: --again is for a batch, whose jobs done before are skipped", job.name);
-        return ExitCode::from(2);
-    }
-    let target = match (&arguments.reference, &job.checkout) {
-        (Some(reference), _) => reference.clone(),
-        (None, crate::catalogue::CheckoutChoice::Ask) => {
-            eprintln!("lab: {} says checkout = \"ask\": give --ref <reference>", job.name);
-            return ExitCode::from(2);
-        }
-        (None, choice) => choice.initial(),
-    };
-    let threads = arguments.threads.unwrap_or(settings.threads);
-    let mut shared = Shared::default();
-    // A run left behind by an earlier lab is recorded first (SPEC.md, §8.5); a
-    // queue left waiting is not taken up here: the window shows it.
-    crate::runner::recover(places, Some(&catalogue), &mut shared);
-    for message in shared.messages.drain(..) {
-        eprintln!("lab: {message}");
-    }
-    if shared.orphan.is_some() {
-        eprintln!(
-            "lab: a run of an earlier session still has processes alive: open the window to decide what to do with it"
-        );
-        return ExitCode::FAILURE;
-    }
-    shared.items.clear();
-    let key = shared.add(job.clone(), target.clone());
-    if arguments.force
-        && let Some(item) = shared.items.iter_mut().find(|item| item.key == key)
-    {
-        item.forced = true;
-    }
-    shared.start(QueueSettings {
-        id: chrono::Local::now().format("%Y%m%d-%H%M%S").to_string(),
-        comment: String::new(),
-        papers: Vec::new(),
-        threads,
-        on_failure: Some(Policy::CancelTheRest),
-        grace_seconds: settings.stop_grace_seconds,
-    });
-    let shared = Arc::new(Mutex::new(shared));
-    let watch = Arc::new(Mutex::new(Watch::default()));
-    let calm = Arc::new(Mutex::new(settings.calm.clone()));
-    let period = Duration::from_secs(u64::from(settings.sample_seconds.clamp(1, 5)));
-    crate::monitor::spawn(watch.clone(), calm.clone(), period, Box::new(|| {}));
-    let machine = crate::machine::machine(&settings.machine_label);
-    let push = if arguments.push { Push::Auto } else { settings.push };
-    let mut runner = Runner::new(shared.clone(), places.clone(), mirror, machine, Box::new(|| {}))
-        .with_monitor(watch, calm)
-        .with_push(push, settings.machine.clone());
-    // Safety: the handler only stores a flag.
-    unsafe {
-        let _ = signal(Signal::SIGINT, SigHandler::Handler(on_interrupt));
-        let _ = signal(Signal::SIGTERM, SigHandler::Handler(on_interrupt));
-    }
-    eprintln!("lab: {} on {target}, {threads} threads", job.name);
-    let mut said: Vec<String> = Vec::new();
-    let mut tail: Option<(PathBuf, std::fs::File, u64)> = None;
-    let begun = Instant::now();
-    let mut stdout = std::io::stdout();
-    loop {
-        runner.step();
-        if INTERRUPTED.swap(false, Ordering::SeqCst) {
-            let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if shared.current.is_some() {
-                eprintln!(
-                    "lab: interrupted: stopping the run, SIGTERM then SIGKILL after {} s",
-                    settings.stop_grace_seconds
-                );
-                shared.stop = Some(Policy::CancelTheRest);
-            } else {
-                shared.cancel_waiting();
-                shared.mode = Mode::Idle;
-            }
-        }
-        let (done, messages, waiting, activity, log) = {
-            let mut shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            let mut messages: Vec<String> = shared.messages.drain(..).collect();
-            if let Some((_, said)) = shared.pushed.take() {
-                messages.push(said);
-            }
-            let done = shared.mode != Mode::Running && shared.current.is_none();
-            let log = shared.current.as_ref().map(|current| current.log.clone());
-            (done, messages, shared.waiting_for_calm.clone(), shared.activity.clone(), log)
-        };
-        for message in messages {
-            eprintln!("lab: {message}");
-        }
-        for line in [waiting, activity].into_iter().flatten() {
-            if !said.contains(&line) {
-                eprintln!("lab: {line}");
-                said.push(line);
-            }
-        }
-        // The log, as it grows.
-        if let Some(path) = log {
-            if tail.as_ref().is_none_or(|(known, _, _)| known != &path)
-                && let Ok(file) = std::fs::File::open(&path)
-            {
-                tail = Some((path, file, 0));
-            }
-            if let Some((_, file, read)) = &mut tail {
-                let mut bytes = Vec::new();
-                if file.seek(SeekFrom::Start(*read)).is_ok()
-                    && file.read_to_end(&mut bytes).is_ok()
-                    && !bytes.is_empty()
-                {
-                    *read += bytes.len() as u64;
-                    let _ = stdout.write_all(&bytes);
-                    let _ = stdout.flush();
-                }
-            }
-        }
-        if done && runner_idle(&runner) {
-            break;
-        }
-        if begun.elapsed() > Duration::from_secs(30 * 24 * 3600) {
-            eprintln!("lab: giving up after thirty days");
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    let shared = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let item = shared.items.iter().find(|item| item.key == key);
-    match item.map(|item| &item.state) {
-        Some(ItemState::Done { run, status, seconds }) => {
-            let time =
-                seconds.map(|seconds| format!(" in {}", crate::model::duration_text(seconds))).unwrap_or_default();
-            eprintln!("lab: {} {}{time} · run {run}", job.name, status.text());
-            match status {
-                Status::Ok => ExitCode::SUCCESS,
-                Status::Failed { code: Some(code), .. } => ExitCode::from((*code).clamp(1, 255) as u8),
-                _ => ExitCode::FAILURE,
-            }
-        }
-        Some(ItemState::Cancelled) => {
-            eprintln!("lab: {} did not run", job.name);
-            ExitCode::FAILURE
-        }
-        other => {
-            eprintln!("lab: {} ended in an odd state: {other:?}", job.name);
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// `lab run <batch>`: its grid in a pool, one line per job that starts and
-/// ends, the counts at the end; 0 when every job is ok (SPEC.md, §6b).
-fn run_batch(
-    places: &Places,
-    settings: &Settings,
-    mirror: Mirror,
-    catalogue: &Catalogue,
-    batch: &crate::catalogue::Batch,
-    arguments: RunArguments,
-) -> ExitCode {
-    let problems: Vec<&String> = catalogue
-        .problems
-        .iter()
-        .filter(|problem| {
-            problem.starts_with(&format!("batch {}:", batch.job.name))
-                || batch.needs.iter().any(|need| problem.starts_with(&format!("dependency {need}:")))
-        })
-        .collect();
-    if !problems.is_empty() {
-        for problem in problems {
-            eprintln!("lab: {problem}");
-        }
-        return ExitCode::from(2);
-    }
-    let mut shared = Shared::default();
-    crate::runner::recover(places, Some(catalogue), &mut shared);
-    for message in shared.messages.drain(..) {
-        eprintln!("lab: {message}");
-    }
-    if shared.orphan.is_some() {
-        eprintln!(
-            "lab: a run of an earlier session still has processes alive: open the window to decide what to do with it"
-        );
-        return ExitCode::FAILURE;
-    }
-    let threads = arguments.threads.unwrap_or(settings.threads);
-    let job_threads = batch.job.effective_threads(threads);
-    let cpus = match crate::cpus::job_cpus(&settings.calm.job_cpus) {
-        Ok(cpus) => cpus,
-        Err(error) => {
-            eprintln!("lab: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let width = crate::batch::batch_width(&batch.job, threads, &cpus);
-    if width * job_threads > settings.comfort_threads {
-        eprintln!(
-            "lab: {width} jobs of {job_threads} threads: {} threads, above the comfort limit of {}",
-            width * job_threads,
-            settings.comfort_threads
-        );
-    }
-    let watch = Arc::new(Mutex::new(Watch::default()));
-    let calm = Arc::new(Mutex::new(settings.calm.clone()));
-    let period = Duration::from_secs(u64::from(settings.sample_seconds.clamp(1, 5)));
-    crate::monitor::spawn(watch.clone(), calm.clone(), period, Box::new(|| {}));
-    // Safety: the handler only stores a flag.
-    unsafe {
-        let _ = signal(Signal::SIGINT, SigHandler::Handler(on_interrupt));
-        let _ = signal(Signal::SIGTERM, SigHandler::Handler(on_interrupt));
-    }
-    let options_reference = arguments.reference.clone();
-    let options = crate::batch::Options {
-        only: arguments.only,
-        reference: arguments.reference,
-        timeout: arguments.timeout,
-        threads,
-        grace: Duration::from_secs(u64::from(settings.stop_grace_seconds.max(1))),
-        forced: arguments.force,
-        comment: String::new(),
-        papers: Vec::new(),
-        cells: Vec::new(),
-        again: arguments.again,
-        cpus,
-    };
-    let stopped = || INTERRUPTED.load(Ordering::SeqCst);
-    let mut say = |line: String| eprintln!("lab: {line}");
-    let mut context = crate::batch::Context {
-        places,
-        mirror: &mirror,
-        machine: crate::machine::machine(&settings.machine_label),
-        monitor: Some((watch, calm)),
-        stopped: &stopped,
-        say: &mut say,
-        progress: &mut |_| {},
-    };
-    // The desktop off the job processors for the launch, every processor back after (SPEC.md, §7.5).
-    let desktop = if settings.calm.pin_desktop && !options.cpus.is_empty() {
-        let desktop = crate::desktop::cpus(&options.cpus);
-        let moved = crate::desktop::pin(&desktop);
-        eprintln!("lab: desktop on the processors {}: {}", crate::cpus::text(&desktop), moved.text());
-        Some(desktop)
-    } else {
-        None
-    };
-    let result = crate::batch::run(&mut context, catalogue, batch, &options);
-    if let Some(desktop) = &desktop {
-        let moved = crate::desktop::free(desktop);
-        eprintln!("lab: desktop free: every processor given back to {}", moved.text());
-    }
-    let summary = match result {
-        Ok(summary) => summary,
-        Err(error) => {
-            eprintln!("lab: {error}");
-            return ExitCode::from(2);
-        }
-    };
-    eprintln!("lab: {} · launch {}", summary.counts(), summary.launch);
-    for (cell, status, id) in &summary.records {
-        if *status != Status::Ok {
-            eprintln!(
-                "lab:   {} {cell} · log {}",
-                status.text(),
-                places.data.join("logs").join(format!("{id}.log")).display()
-            );
-        }
-    }
-    for cell in &summary.not_run {
-        eprintln!("lab:   not run {cell}");
-    }
-    // A launch ends with its batch's report, on the last record of every cell (R4).
-    if batch.report.is_some() && !INTERRUPTED.load(Ordering::SeqCst) {
-        // On the reference the batch ran on, its report beside its jobs' files.
-        match crate::report::make(places, &mirror, batch, None, options_reference.as_deref(), threads) {
-            Ok(made) => {
-                println!("{}", crate::report::table(&made));
-                eprintln!("lab: the report in {}", made.folder.display());
-            }
-            Err(error) => eprintln!("lab: report: {error}"),
-        }
-    }
-    if arguments.push || settings.push == Push::Auto {
-        match crate::machines::push(places, &mirror, &settings.machine) {
-            Ok(said) => eprintln!("lab: {said}"),
-            Err(error) => eprintln!("lab: push: {error}"),
-        }
-    }
-    if summary.all_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
-}
-
-fn runner_idle(runner: &Runner) -> bool {
-    runner.idle()
 }

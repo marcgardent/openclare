@@ -3,6 +3,7 @@
 
 mod batches;
 mod history;
+mod link;
 mod machine;
 mod queue;
 mod state;
@@ -15,15 +16,17 @@ use std::time::{Duration, Instant, SystemTime};
 use eframe::egui::{self, Color32, RichText};
 use egui_extras::{Column, TableBuilder};
 
+use crate::Opening;
 use crate::catalogue::{Catalogue, Category, Job, render};
 use crate::home::{GitState, Places};
 use crate::mirror::{MAIN, Mirror, Target};
 use crate::model::{Paper, Run, Source, duration_text};
-use crate::monitor::{Calmness, Watch};
-use crate::runner::{Runner, Shared, recover};
+use crate::monitor::{Calmness, Verdict, Watch};
+use crate::runner::Shared;
 use crate::settings::{Policy, Push, Settings};
 use crate::state::{Reach, Tag, place, repository_runs};
 use crate::store::History;
+use crate::wire::{Request, Snapshot};
 
 const AMBER: Color32 = Color32::from_rgb(255, 210, 122);
 const RED: Color32 = Color32::from_rgb(255, 176, 176);
@@ -113,7 +116,6 @@ pub struct App {
     places: Places,
     mirror: Mirror,
     settings: Settings,
-    settings_error: Option<String>,
     catalogue: Result<Catalogue, String>,
     /// Where the catalogue was read from, for the screens.
     catalogue_source: String,
@@ -130,11 +132,14 @@ pub struct App {
     last_look: Instant,
     tab: Tab,
     about: bool,
-    // Queue tab: the queue the runner runs, shared with it.
+    // Queue tab: the service's items as its last snapshot has them, then the draft (submission 0).
     shared: Arc<Mutex<Shared>>,
-    // The monitor's samples, and the calm thresholds it and the runner read.
-    watch: Arc<Mutex<Watch>>,
-    calm: Arc<Mutex<crate::settings::CalmSettings>>,
+    link: link::Link,
+    /// The items of the service being edited, by key: the revision edited, and what was typed.
+    edited: BTreeMap<u64, (u64, String, BTreeMap<String, String>)>,
+    // The service's samples since the window opened, and its verdict.
+    watch: Watch,
+    verdict: Verdict,
     /// The tags and the branches of the mirror, to pick a reference from.
     references: Vec<String>,
     /// What each reference typed resolves to, as the mirror said last.
@@ -149,9 +154,6 @@ pub struct App {
     label: String,
     /// The Stop dialog is open, with what to do with the rest then.
     stop_dialog: Option<Policy>,
-    /// The window was asked to close during a run.
-    closing: bool,
-    quit_after_stop: bool,
     log: LogView,
     // History tab: the edit of the run selected, and the form of a past run.
     edit: Option<history::Edit>,
@@ -188,24 +190,6 @@ struct LogView {
 }
 
 /// How the window opens: from the command line (main.rs).
-#[derive(Default)]
-pub struct Opening {
-    pub tab: Option<Tab>,
-    /// Jobs or sequences put in the queue.
-    pub queue: Vec<String>,
-    /// The run selected in the history.
-    pub run: Option<String>,
-    /// The batch whose grid the Batches screen shows.
-    pub batch: Option<String>,
-    pub screenshot: Option<std::path::PathBuf>,
-    /// Seconds before the picture is taken.
-    pub after: f64,
-    /// Press Run, or go on with a queue left paused.
-    pub start: bool,
-    /// What main.rs has to say, shown with the runner's messages.
-    pub messages: Vec<String>,
-}
-
 /// A picture of the window itself, never of the screen, written as a PPM;
 /// then the window closes, even during a run, as an app that dies.
 struct Screenshot {
@@ -234,35 +218,19 @@ fn modified(path: &Path) -> Option<SystemTime> {
 }
 
 impl App {
-    pub fn new(places: Places, opening: Opening, context: egui::Context) -> App {
-        let (settings, settings_error) = match Settings::load(&places.settings()) {
-            Ok(settings) => (settings, None),
-            Err(error) => (Settings::default(), Some(error)),
-        };
+    /// The window of a service that answered, its first snapshot at hand.
+    pub fn new(places: Places, opening: Opening, first: Snapshot, context: egui::Context) -> App {
+        let settings = first.settings.clone();
         let mirror = Mirror::new(&places.data, &settings.remote);
         let (catalogue, catalogue_source) = read_catalogue(&places, &mirror);
-        let mut shared = Shared::default();
-        recover(&places, catalogue.as_ref().ok(), &mut shared);
-        shared.messages.extend(opening.messages.iter().cloned());
+        let link = link::Link::new(places.clone(), first, context);
         // The mirror is created at the first start (SPEC.md, §2).
-        shared.fetch_requested = !mirror.exists();
+        if !mirror.exists() {
+            link.ask_apart(Request::Fetch);
+        }
+        let mut shared = Shared::default();
+        shared.number_from(link::DRAFTS);
         let shared = Arc::new(Mutex::new(shared));
-        let machine = crate::machine::machine(&settings.machine_label);
-        let watch = Arc::new(Mutex::new(Watch::default()));
-        let calm = Arc::new(Mutex::new(settings.calm.clone()));
-        let period = Duration::from_secs(u64::from(settings.sample_seconds.clamp(1, 5)));
-        let repaint = context.clone();
-        crate::monitor::spawn(watch.clone(), calm.clone(), period, Box::new(move || repaint.request_repaint()));
-        Runner::new(
-            shared.clone(),
-            places.clone(),
-            mirror.clone(),
-            machine,
-            Box::new(move || context.request_repaint()),
-        )
-        .with_monitor(watch.clone(), calm.clone())
-        .with_push(settings.push, settings.machine.clone())
-        .spawn();
         let copy_target = places.home.as_ref().map(|home| home.to_string_lossy().into_owned()).unwrap_or_default();
         let mut app = App {
             catalogue,
@@ -275,13 +243,14 @@ impl App {
             places,
             mirror,
             settings,
-            settings_error,
             last_look: Instant::now(),
-            tab: opening.tab.unwrap_or(Tab::State),
+            tab: opening.tab.as_deref().and_then(Tab::named).unwrap_or(Tab::State),
             about: false,
             shared,
-            watch,
-            calm,
+            link,
+            edited: BTreeMap::new(),
+            watch: Watch::default(),
+            verdict: Verdict { calmness: Calmness::Measuring, text: "measuring".to_string() },
             references: Vec::new(),
             resolutions: BTreeMap::new(),
             reach: Reach::new(),
@@ -291,8 +260,6 @@ impl App {
             paper: None,
             label: String::new(),
             stop_dialog: None,
-            closing: false,
-            quit_after_stop: false,
             log: LogView::default(),
             edit: None,
             past: None,
@@ -315,16 +282,18 @@ impl App {
                 asked: false,
             }),
         };
+        app.take_snapshot();
         for name in &opening.queue {
             app.add_to_queue(name);
         }
         if opening.start {
-            let settings = app.queue_settings();
-            let mut shared = app.lock();
-            match shared.mode {
-                crate::runner::Mode::Idle => shared.start(settings),
-                _ if shared.orphan.is_none() => shared.mode = crate::runner::Mode::Running,
-                _ => {}
+            if opening.queue.is_empty() {
+                let paused: Vec<u64> = app.lock().submissions.iter().map(|submission| submission.id).collect();
+                for submission in paused {
+                    app.link.ask(Request::Resume { submission });
+                }
+            } else {
+                app.submit();
             }
         }
         app.read_repository();
@@ -335,6 +304,7 @@ impl App {
     /// Reads again what changed: a catalogue file edited by hand, runs.jsonl
     /// written by another process, the mirror fetched or a checkout added.
     fn look_again(&mut self) {
+        self.take_snapshot();
         let moved = self.lock().mirror_changes;
         if moved != self.mirror_seen {
             self.mirror_seen = moved;
@@ -376,9 +346,6 @@ impl App {
     /// tags, the branches, the repository's runs, what the references of the
     /// queue resolve to, which commits are pushed.
     fn read_repository(&mut self) {
-        if let Err(error) = crate::machines::refresh(&self.places, &self.mirror) {
-            self.lock().messages.push(format!("machines: {error}"));
-        }
         self.read_history();
         (self.catalogue, self.catalogue_source) = read_catalogue(&self.places, &self.mirror);
         self.tags = self.mirror.tags();
@@ -469,10 +436,7 @@ impl App {
 
     fn set_threads(&mut self, threads: u32) {
         if threads != self.settings.threads {
-            self.settings.threads = threads;
-            if let Err(error) = self.settings.save(&self.places.settings()) {
-                self.settings_error = Some(error);
-            }
+            self.set_settings(|settings| settings.threads = threads);
         }
     }
 }
@@ -498,11 +462,31 @@ fn read_catalogue(places: &Places, mirror: &Mirror) -> (Result<Catalogue, String
     }
 }
 
+/// The window of a lab that could not open because another holds the folder
+/// (SPEC.md, §8.6): it says so, and draws nothing else.
+pub struct Refusal {
+    pub error: String,
+}
+
+impl eframe::App for Refusal {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.add_space(10.0);
+            ui.colored_label(AMBER, RichText::new("lab is already at work").strong().size(16.0));
+            ui.add_space(6.0);
+            ui.label(&self.error);
+            ui.add_space(10.0);
+            if ui.button("Close").clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.look_again();
         ui.ctx().request_repaint_after(RELOAD);
-        self.closing_window(ui.ctx());
         egui::Panel::top("top").show(ui, |ui| self.top_bar(ui));
         egui::CentralPanel::default().show(ui, |ui| {
             self.problems(ui);
@@ -556,8 +540,6 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// Closing the window during a run asks first (SPEC.md, section 8.5):
-    /// the record needs the app open.
     /// What lab did to the desktop's processors (SPEC.md, §7.5): pinned off
     /// the job processors while something runs, every processor given back after.
     fn desktop_pill(&self, ui: &mut egui::Ui) {
@@ -597,51 +579,17 @@ impl App {
             .on_hover_text(hover);
     }
 
-    fn closing_window(&mut self, context: &egui::Context) {
-        let running = self.lock().running();
-        if self.quit_after_stop && !running {
-            context.send_viewport_cmd(egui::ViewportCommand::Close);
-            return;
-        }
-        let closing = context.input(|input| input.viewport().close_requested());
-        if closing && !running {
-            // The window closes: the desktop gets every processor back (SPEC.md, §7.5).
-            let job_cpus = crate::cpus::job_cpus(&self.settings.calm.job_cpus).unwrap_or_default();
-            if !job_cpus.is_empty() {
-                crate::desktop::free(&crate::desktop::cpus(&job_cpus));
-            }
-        }
-        if closing && running && !self.quit_after_stop && self.screenshot.is_none() {
-            context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.closing = true;
-        }
-        if !self.closing {
-            return;
-        }
-        let job =
-            self.lock().current.as_ref().map(|current| current.job.clone()).unwrap_or_else(|| "a job".to_string());
-        egui::Window::new("A run is under way").collapsible(false).resizable(false).show(context, |ui| {
-            ui.label(format!("{job} is running. Its record needs the app open: closing stops it."));
-            ui.horizontal(|ui| {
-                if ui.button("Keep the window open").clicked() {
-                    self.closing = false;
-                }
-                if ui.button(RichText::new("Stop the run and quit").color(RED)).clicked() {
-                    self.lock().stop = Some(Policy::CancelTheRest);
-                    self.quit_after_stop = true;
-                    self.closing = false;
-                }
-            });
-        });
-    }
-
     fn lock(&self) -> std::sync::MutexGuard<'_, Shared> {
         self.shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// What the runner reports, until dismissed.
     fn messages(&mut self, ui: &mut egui::Ui) {
-        let messages = self.lock().messages.clone();
+        if let Some(lost) = link::held(&self.link.lost).clone() {
+            ui.colored_label(AMBER, format!("the service does not answer ({lost}): what is below is as it last was"));
+        }
+        let mut messages = self.lock().messages.clone();
+        messages.extend(link::held(&self.link.notices).iter().cloned());
         if messages.is_empty() {
             return;
         }
@@ -651,7 +599,11 @@ impl App {
                 ui.colored_label(RED, message);
             }
             if ui.small_button("Dismiss").clicked() {
-                self.lock().messages.clear();
+                link::held(&self.link.notices).clear();
+                if !self.lock().messages.is_empty() {
+                    self.lock().messages.clear();
+                    self.link.ask(Request::DismissMessages);
+                }
             }
         });
         ui.add_space(6.0);
@@ -725,7 +677,7 @@ impl App {
                 .on_hover_text(format!("git fetch --prune from {}", self.mirror.url))
                 .clicked()
             {
-                self.lock().fetch_requested = true;
+                self.link.ask_apart(Request::Fetch);
             }
             // The records not yet pushed to this machine's branch (SPEC.md, §4b).
             let branch = crate::mirror::runs_branch(&self.settings.machine);
@@ -749,12 +701,12 @@ impl App {
                         .on_hover_text(hint)
                         .clicked()
                     {
-                        self.lock().push_requested = true;
+                        self.link.ask_apart(Request::Push);
                     }
                 }
             }
             ui.add_space(8.0);
-            let verdict = crate::monitor::lock(&self.watch).verdict(&self.settings.calm);
+            let verdict = self.verdict.clone();
             let (title, colour) = match verdict.calmness {
                 Calmness::Measuring => ("Measuring", MUTED),
                 Calmness::Calm => ("Calm machine", GREEN),
@@ -819,7 +771,6 @@ impl App {
             Ok(history) => problems.extend(history.problems.iter().cloned()),
             Err(error) => problems.push(error.clone()),
         }
-        problems.extend(self.settings_error.iter().cloned());
         problems.extend(self.repository_problems.iter().map(|problem| format!("repository summary, {problem}")));
         if problems.is_empty() {
             return;

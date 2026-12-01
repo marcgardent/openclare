@@ -11,9 +11,11 @@ use eframe::egui::{self, RichText};
 
 use super::{AMBER, App, BLUE, GREEN, MUTED, RED, Tab, stopwatch};
 use crate::catalogue::{Batch, CellPlan, Timeout};
+use crate::client::Client;
 use crate::files;
 use crate::model::{Run, Status, duration_text};
 use crate::runner::{BatchChoice, LiveGrid, LiveState};
+use crate::wire::{Reply, Request};
 
 /// The lines of a cell's log shown under the grid.
 const LOG_LINES: usize = 40;
@@ -208,6 +210,7 @@ impl App {
                 let choice = BatchChoice {
                     catalogue: Arc::new(catalogue.clone()),
                     cells: chosen,
+                    only: Vec::new(),
                     timeout,
                     again: self.batches.again,
                 };
@@ -231,11 +234,19 @@ impl App {
                 if button.clicked() {
                     let slot = Arc::new(Mutex::new(None));
                     self.batches.report = Some(slot.clone());
-                    let (places, mirror, batch) = (self.places.clone(), self.mirror.clone(), batch.clone());
-                    let (threads, context) = (self.settings.threads, ui.ctx().clone());
+                    let (places, context) = (self.places.clone(), ui.ctx().clone());
+                    let request = Request::Report {
+                        batch: batch.job.name.clone(),
+                        launch: None,
+                        reference: None,
+                        catalogue: crate::headless::given(&self.places),
+                    };
                     std::thread::spawn(move || {
-                        let made = crate::report::make(&places, &mirror, &batch, None, None, threads)
-                            .map(|made| crate::report::table(&made));
+                        let made = match Client::connect(&places).and_then(|mut client| client.ask(&request)) {
+                            Ok(Reply::Report { table, .. }) => Ok(table),
+                            Ok(Reply::Error(error)) | Err(error) => Err(error),
+                            Ok(other) => Err(format!("an odd answer: {other:?}")),
+                        };
                         *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(made);
                         context.request_repaint();
                     });
