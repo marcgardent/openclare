@@ -798,6 +798,7 @@ description = "Ticket #27: the bounds on the states the quantization looks at (s
 category = "quick-bench"
 needs = ["engine", "source"]
 command = "case {model} in ogre) F={source} ;; *) F=bench/reference/handmade/{model}.obj ;; esac; OPENCLARE_DEBUG_WORK=1 {engine} remesh $F {out}/mesh.obj --preset organic --quads {budget} > {out}/run.log 2>&1"
+parameters = { budget = "3000" }
 memory_limit_gb = 32
 timeout = "1h"
 timing_matters = false
