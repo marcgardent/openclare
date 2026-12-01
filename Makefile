@@ -288,6 +288,7 @@ test-trace:
 	python3 blender/test_fit.py
 	python3 blender/test_cut.py
 	python3 blender/test_loop_quads.py
+	python3 blender/test_bezier.py
 
 # The extension repository that the site serves (scripts/extensions.py, #344).
 extensions-test:
@@ -298,6 +299,7 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_reflection.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_reflection_repair.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_level.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_curves.py
 
 # The C interface called from C: crates/openclare-capi/tests/c/smoke.c, built
 # with the header crates/openclare-capi/include/openclare.h and linked to the

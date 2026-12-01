@@ -415,24 +415,24 @@ from bl_ui.space_toolsystem_common import ToolSelectPanelHelper  # noqa: E402
 toolbar = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
 tools = [item for item in ToolSelectPanelHelper._tools_flatten(toolbar.tools_from_context(bpy.context, mode="OBJECT"))
          if item is not None]
-loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_move", "openclare.loop_push",
-              "openclare.loop_smooth", "openclare.loop_delete"]
+loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_delete", "openclare.loop_edit",
+              "openclare.loop_slide", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_simplify"]
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop_")]
 assert shown == loop_tools, shown
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # One left press each, and no Alt nor Ctrl: Emulate 3 Button Mouse keeps
 # Alt + drag to orbit the view.
 presses = {}
-for tool in openclare.draw.LOOP_TOOLS:
+for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS:
     assert not any(entry[1].get("alt") or entry[1].get("ctrl") or entry[1].get("shift") for entry in tool.bl_keymap)
     left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE"]
     assert len(left) == 1, tool.bl_idname
     presses[tool.bl_idname] = (left[0][0], dict(left[0][2]["properties"]) if left[0][2] else {})
-assert presses["openclare.loop_draw"] == ("object.openclare_draw_curve", {"loop": True, "action": "DRAW"})
+assert presses["openclare.loop_draw"] == ("object.openclare_draw_curve", {"loop": True})
 assert presses["openclare.loop_ring"] == ("object.openclare_cut_volume", {"loop": True})
-assert presses["openclare.loop_move"] == ("object.openclare_draw_curve", {"loop": True, "action": "MOVE"})
-assert presses["openclare.loop_push"] == ("object.openclare_draw_curve", {"loop": True, "action": "PUSH"})
-assert presses["openclare.loop_smooth"] == ("object.openclare_draw_curve", {"loop": True, "action": "SMOOTH"})
+assert {tool: press[1]["action"] for tool, press in presses.items() if press[0] == "object.openclare_loop_edit"} == {
+    "openclare.loop_edit": "EDIT", "openclare.loop_slide": "SLIDE", "openclare.loop_add": "ADD",
+    "openclare.loop_remove": "REMOVE", "openclare.loop_simplify": "SIMPLIFY"}
 assert presses["openclare.loop_delete"] == ("object.openclare_loop_delete", {})
 assert hasattr(bpy.ops.object, "openclare_cut_volume")
 assert hasattr(bpy.ops.object, "openclare_draw_curve")
@@ -717,9 +717,11 @@ openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, 0.5, False),
 assert len(project.items) == 1 and openclare.curve_objects(ball) == []
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False) and not project.items[0].closed
 found = openclare.draw.drawn_loops(ball)
-assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) == 120
+assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) >= 12
 openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, 0.0, False), 0, True, 0.01)
-assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) == 360
+assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) >= 12
+# The stroke is a Bezier curve of few control points, its points the line of it.
+assert 2 <= len(project.items[0].controls) <= 8, len(project.items[0].controls)
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False), "taken up, the loop lost its marks"
 # Ring: a cut across the ball made a closed loop.
 openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, 0.0, True), None, True, 0.01)
@@ -1801,7 +1803,8 @@ def our_tools():
     return {item.idname for item in found if getattr(item, "idname", "").startswith("openclare.")}
 
 
-assert our_tools() == {"openclare.draw_curve", "openclare.cut_volume", "openclare.poles"}, our_tools()
+LOOP_TOOLS = set(loop_tools)
+assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 settings = ball.openclare
 settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2
 settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
@@ -1812,7 +1815,9 @@ given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
 assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.decimating(settings), given
 experimental.assumed = False
 experimental.apply()
-assert our_tools() == set(), our_tools()
+# The loops are not experimental: their tools and their panel stay.
+assert our_tools() == LOOP_TOOLS, our_tools()
+assert openclare.OPENCLARE_PT_loops.poll(bpy.context)
 assert not openclare.OPENCLARE_PT_curves.poll(bpy.context) and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
 # what the object keeps is left as it is.
@@ -1823,7 +1828,7 @@ assert openclare.decimating(settings)
 assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)
 experimental.assumed = True
 experimental.apply()
-assert our_tools() == {"openclare.draw_curve", "openclare.cut_volume", "openclare.poles"}, our_tools()
+assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 given, _ = openclare.engine_settings_of(ball, evaluated, source, write=False)
 assert given["alignment"] == 0.2 and not openclare.decimating(settings)
 evaluated.to_mesh_clear()
