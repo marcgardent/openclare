@@ -15,7 +15,7 @@ import { extname, join, normalize } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { LIMITS, Unreadable, causeOf, drawn, half, read, readObj, refusal, resultName, sample, stageOf, writeObj } from "./try/model.js";
+import { LIMITS, Unreadable, causeOf, drawn, formatOf, half, pickObject, readObj, readStl, refusal, resultName, sample, stageOf, writeObj } from "./try/model.js";
 import { words } from "./try/words.js";
 
 const SITE = process.env.SITE ?? fileURLToPath(new URL("_build", import.meta.url));
@@ -208,10 +208,10 @@ test("an STL is read in both its forms, its vertices welded", () => {
   view.setUint32(80, 4, true);
   facets.forEach((f, i) => f.forEach((v, j) => v.forEach((x, k) => view.setFloat32(84 + 50 * i + 12 + 12 * j + 4 * k, x, true))));
   for (const file of [bytes(ascii), binary]) {
-    const mesh = drawn(read("a.STL", file));
+    const mesh = drawn(readStl(file));
     assert.deepEqual([mesh.vertices, mesh.faces, mesh.edges.length / 2], [4, 4, 6]);
   }
-  assert.throws(() => read("a.stl", bytes("anything else")), Unreadable);
+  assert.throws(() => readStl(bytes("anything else")), Unreadable);
 });
 
 test("the poles are the vertices inside without four edges, and the sample is closed", () => {
@@ -228,6 +228,10 @@ test("a file is refused by its name or size, and a failure has its cause", () =>
   assert.equal(refusal({ name: "a.fbx", size: 10 }), "format");
   assert.equal(refusal({ name: "a.obj", size: 0 }), "empty");
   assert.equal(refusal({ name: "a.obj", size: LIMITS.bytes + 1 }), "bytes");
+  assert.deepEqual(["a.blend", "a.BLEND1", "a.Obj", "a.stl", "a.fbx", "blend"].map(formatOf), ["blend", "blend", "obj", "stl", null, null]);
+  assert.equal(pickObject([{ faces: 2, triangles: 4 }, { faces: 9, triangles: LIMITS.triangles + 1 }, { faces: 5, triangles: 10 }, { faces: 0, triangles: 0 }]), 2);
+  assert.equal(pickObject([{ faces: 0, triangles: 0 }]), null);
+  assert.equal(resultName("a.blend", "b/c"), "a-b_c-quads.obj");
   assert.equal(half(10_001), 5001);
   assert.equal(half(4), LIMITS.minVertices);
   assert.equal(causeOf({ panicked: true, message: "unreachable" }), "crash");
@@ -358,6 +362,40 @@ test("the sample and an STL go through", { timeout: 300_000 }, async () => {
   assert.deepEqual(problems(), []);
 });
 
+test("a Blender file shows its objects, one or all, and remeshes", { timeout: 300_000 }, async () => {
+  await open();
+  await choose(fileURLToPath(new URL("../crates/openclare-blend/tests/data/scene-5.2.blend", import.meta.url)));
+  await state("ready");
+  const names = await evaluate(`[...document.querySelectorAll("#try-object option")].map((o) => o.textContent)`);
+  assert.equal(names.length, 9);
+  assert.ok(names.includes("XYZ é (8)"), names.join());
+  assert.equal(await text("#try-source-faces"), "7");
+  const pick = async (label) => {
+    await evaluate(`(() => {
+      const select = document.getElementById("try-object");
+      select.value = [...select.options].find((o) => o.textContent.startsWith(${JSON.stringify(label)})).value;
+      select.dispatchEvent(new Event("change"));
+    })()`);
+  };
+  await pick("XYZ");
+  await until(`document.getElementById("try-about").innerText !== ""`);
+  assert.match(await text("#try-about"), /^2 modifiers not applied/);
+  await pick(words.en.all);
+  await until(`document.getElementById("try-source-vertices").innerText === "64"`);
+  await pick("YXZ");
+  await until(`document.getElementById("try-source-vertices").innerText === "8"`);
+  assert.equal(await text("#try-about"), "");
+  await ask("300");
+  await press("[type=submit]");
+  await state("done");
+  assert.equal(await evaluate(`document.querySelector("a.button.main").download`), "scene-5.2-YXZ é-quads.obj");
+  // A file without objects puts the list away.
+  await choose(torus(48, 24));
+  await state("ready");
+  assert.equal(await evaluate(`document.querySelector("#try-object").parentElement.hidden`), true);
+  assert.deepEqual(problems(), []);
+});
+
 test("the page refuses to ask anything of another host", async () => {
   await open();
   assert.equal(await evaluate(`fetch("http://127.0.0.2:9/").then(() => "sent", (e) => e.name)`), "TypeError");
@@ -373,7 +411,7 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
   await state("running");
   await pressed("Stop");
   await state("ready");
-  assert.match(await text(".notice"), /Stopped/);
+  assert.match(await text(".panel-form .notice"), /Stopped/);
   await choose(torus(48, 24));
   await until(`document.getElementById("try-source-vertices").innerText === "1,152"`);
   await ask("300");
@@ -383,6 +421,7 @@ test("Stop ends the run, and another can begin", { timeout: 300_000 }, async () 
 
 for (const [name, content, sentence] of [
   ["model.fbx", "solid", words.en.errors.format],
+  ["broken.blend", "BLENDER-v405RENDH", words.en.errors.unreadable],
   ["empty.obj", "", words.en.errors.empty],
   ["points.obj", "v 0 0 0\n", words.en.errors.noFaces],
   ["broken.obj", "v 0 0 0\nv 1 0 0\nf 1 2 9\n", words.en.errors.unreadable],

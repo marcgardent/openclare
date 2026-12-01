@@ -1,7 +1,7 @@
 // What the page says, in its two languages.
 
 const en = {
-  title: "Remesh in the browser", view: "3D view", drop: "Drop a model here", formats: "OBJ or STL",
+  title: "Remesh in the browser", view: "3D view", drop: "Drop a model here", formats: ".blend, .obj or .stl",
   private: "The model never leaves your machine.", open: "Open…", sample: "Try with a sample", sampleName: "knot.obj",
   source: "Source", both: "Both", remeshed: "Remesh", shown: "Shown",
   file: "Model", none: "none", reading: "Reading the file…", triangles: "Triangles", faces: "Faces", vertices: "Vertices", poles: "Poles", pieces: "Pieces",
@@ -15,6 +15,16 @@ const en = {
   piece: (i, n) => `piece ${i} of ${n}`, elapsed: (s) => `${s} s`, slow: "This is long. You may wait, or stop and ask for fewer vertices.",
   fellBack: "Part of it was made by the fallback method: its quads are less regular there.",
   missing: (n) => `${n} piece${n === "1" ? " is" : "s are"} missing from the result.`,
+  object: "Object", all: "All the objects", linked: (n) => `${n} object${n === "1" ? "" : "s"} of other files (linked) left out.`,
+  modifiers: (n) => `${n} modifier${n === "1" ? "" : "s"} not applied: apply ${n === "1" ? "it" : "them"} in Blender first if the shape needs ${n === "1" ? "it" : "them"}.`,
+  formatsTitle: "Formats",
+  formatList: [
+    [".blend", "Blender 2.5 and later. The mesh objects, one or all, where they stand in the scene. Not read: modifiers, shape keys, curves and texts, linked files."],
+    [".obj", "Wavefront. Vertices and faces, of any number of sides. Not read: UVs, normals, materials, curves."],
+    [".stl", "Binary or text. Its vertices are welded."],
+    ["out", "OBJ, in the units and the place of the model. From a .blend it is Y up, as Blender writes it: import it with the default axes."],
+  ],
+  out: "Download", formatLimits: "150 MB and 1,500,000 triangles at most.",
   addon: "The Blender add-on does the rest", engine: (v) => `openclare ${v}`, language: "Français",
   stages: {
     preprocessing: "Preparing the surface", sizing: "Sizes of the quads", refinement: "Refining",
@@ -24,11 +34,11 @@ const en = {
   },
   errors: {
     unsupported: "This browser cannot run the engine. Take the Blender add-on, or a recent Chrome, Edge, Firefox or Safari.",
-    format: "Only OBJ and STL files are read.",
+    format: "This format is not read. Give a .blend, an .obj or an .stl.",
     empty: "This file is empty.",
     bytes: "This file is over 150 MB. Lighten the model (Decimate in Blender), or use the add-on.",
-    triangles: "This model is over 1,500,000 triangles. Lighten it (Decimate in Blender), or use the add-on.",
-    noFaces: "This file has no faces.",
+    triangles: "This is over 1,500,000 triangles. Lighten it (Decimate in Blender), or use the add-on.",
+    noFaces: "This model has no faces.", noMesh: "This Blender file has no mesh with faces of its own.",
     gone: "The file cannot be read any more. Choose it again.",
     quads: "Ask for a number of vertices, 50 at least.",
     engine: "The engine could not be loaded. Check the connection and try again.",
@@ -42,7 +52,7 @@ const en = {
 };
 
 const fr = {
-  title: "Remailler dans le navigateur", view: "Vue 3D", drop: "Déposez un modèle ici", formats: "OBJ ou STL",
+  title: "Remailler dans le navigateur", view: "Vue 3D", drop: "Déposez un modèle ici", formats: ".blend, .obj ou .stl",
   private: "Le modèle ne quitte jamais votre machine.", open: "Ouvrir…", sample: "Essayer avec un exemple", sampleName: "noeud.obj",
   source: "Source", both: "Les deux", remeshed: "Remesh", shown: "Affiché",
   file: "Modèle", none: "aucun", reading: "Lecture du fichier…", triangles: "Triangles", faces: "Faces", vertices: "Sommets", poles: "Pôles", pieces: "Morceaux",
@@ -56,6 +66,16 @@ const fr = {
   piece: (i, n) => `morceau ${i} sur ${n}`, elapsed: (s) => `${s} s`, slow: "C'est long. Vous pouvez attendre, ou arrêter et demander moins de sommets.",
   fellBack: "Une partie vient de la méthode de secours : ses quads y sont moins réguliers.",
   missing: (n) => (n === "1" ? "Un morceau manque au résultat." : `${n} morceaux manquent au résultat.`),
+  object: "Objet", all: "Tous les objets", linked: (n) => (n === "1" ? "Un objet d'un autre fichier (lié) est laissé de côté." : `${n} objets d'autres fichiers (liés) sont laissés de côté.`),
+  modifiers: (n) => (n === "1" ? "Un modificateur n'est pas appliqué : appliquez-le d'abord dans Blender si la forme en dépend." : `${n} modificateurs ne sont pas appliqués : appliquez-les d'abord dans Blender si la forme en dépend.`),
+  formatsTitle: "Formats",
+  formatList: [
+    [".blend", "Blender 2.5 et plus. Les objets maillés, un ou tous, à leur place dans la scène. Pas lus : modificateurs, shape keys, courbes et textes, fichiers liés."],
+    [".obj", "Wavefront. Sommets et faces, de tout nombre de côtés. Pas lus : UV, normales, matériaux, courbes."],
+    [".stl", "Binaire ou texte. Ses sommets sont soudés."],
+    ["out", "OBJ, dans les unités et à la place du modèle. D'un .blend, il est Y en haut, comme Blender l'écrit : importez-le avec les axes par défaut."],
+  ],
+  out: "Sortie", formatLimits: "150 Mo et 1 500 000 triangles au plus.",
   addon: "Le greffon Blender fait le reste", engine: (v) => `openclare ${v}`, language: "English",
   stages: {
     preprocessing: "Préparation de la surface", sizing: "Taille des quads", refinement: "Raffinement",
@@ -65,11 +85,11 @@ const fr = {
   },
   errors: {
     unsupported: "Ce navigateur ne peut pas lancer le moteur. Prenez le greffon Blender, ou un Chrome, Edge, Firefox ou Safari récent.",
-    format: "Seuls les fichiers OBJ et STL sont lus.",
+    format: "Ce format n'est pas lu. Donnez un .blend, un .obj ou un .stl.",
     empty: "Ce fichier est vide.",
     bytes: "Ce fichier dépasse 150 Mo. Allégez le modèle (Decimate dans Blender), ou prenez le greffon.",
     triangles: "Ce modèle dépasse 1 500 000 triangles. Allégez-le (Decimate dans Blender), ou prenez le greffon.",
-    noFaces: "Ce fichier n'a aucune face.",
+    noFaces: "Ce modèle n'a aucune face.", noMesh: "Ce fichier Blender n'a aucun maillage à lui avec des faces.",
     gone: "Le fichier n'est plus lisible. Choisissez-le à nouveau.",
     quads: "Demandez un nombre de sommets, 50 au moins.",
     engine: "Le moteur n'a pas pu être chargé. Vérifiez la connexion et réessayez.",

@@ -61,6 +61,11 @@ input:disabled { opacity: 0.45; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
 .check { display: flex; min-height: 24px; align-items: center; }
 .row .cells label { padding-inline: 4px; }
+dl { margin: 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px 10px; font-size: 12px; }
+dt { font-weight: 600; text-align: right; }
+dd { margin: 0; color: var(--dim); }
+select { width: 100%; min-height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
+.formats { font-size: 16px; font-weight: 600; }
 .parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
 .parts button { padding: 0; }
 .inside > button, .inside > .button { min-height: 30px; }

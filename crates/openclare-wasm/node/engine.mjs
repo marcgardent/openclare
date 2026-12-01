@@ -11,10 +11,9 @@ export class Trap extends Error {
   }
 }
 
-/** Remeshes the OBJ file `file` (bytes) with the compiled module. Gives
- * { status, text, obj, memory }, the memory in bytes; `onStage(name)` is told
- * each stage. A panic, or memory run out, throws a Trap. */
-export function remesh(module, file, { quads, preset = "organic", onStage = () => {} }) {
+/** An instance of the compiled module. A panic, or memory run out, throws a
+ * Trap from what was called, and the instance is lost. */
+function instance(module, onStage = () => {}) {
   let panic = null;
   let memory;
   // A view made anew at each reading: the memory moves when it grows.
@@ -27,18 +26,49 @@ export function remesh(module, file, { quads, preset = "organic", onStage = () =
     },
   });
   memory = exports.memory;
-  try {
-    const at = exports.openclare_input(file.length);
-    bytes(at, file.length).set(file);
-    const status = exports.openclare_remesh(quads, PRESETS.indexOf(preset));
-    return {
-      status,
-      text: text(exports.openclare_text(), exports.openclare_text_length()),
-      obj: bytes(exports.openclare_output(), exports.openclare_output_length()).slice(),
-      memory: memory.buffer.byteLength,
-    };
-  } catch (error) {
-    if (!(error instanceof WebAssembly.RuntimeError)) throw error;
-    throw new Trap(panic ?? error.message, panic !== null);
-  }
+  const guarded = (call) => {
+    try {
+      return call();
+    } catch (error) {
+      if (!(error instanceof WebAssembly.RuntimeError)) throw error;
+      throw new Trap(panic ?? error.message, panic !== null);
+    }
+  };
+  return {
+    input: (file) =>
+      guarded(() => {
+        const at = exports.openclare_input(file.length);
+        bytes(at, file.length).set(file);
+      }),
+    /** Calls an export that gives a status, and what it left behind. */
+    call: (name, ...values) =>
+      guarded(() => {
+        const status = exports[name](...values);
+        return {
+          status,
+          text: text(exports.openclare_text(), exports.openclare_text_length()),
+          obj: bytes(exports.openclare_output(), exports.openclare_output_length()).slice(),
+          memory: memory.buffer.byteLength,
+        };
+      }),
+  };
+}
+
+/** Remeshes the OBJ file `file` (bytes) with the compiled module. Gives
+ * { status, text, obj, memory }, the memory in bytes; `onStage(name)` is told
+ * each stage. */
+export function remesh(module, file, { quads, preset = "organic", onStage }) {
+  const engine = instance(module, onStage);
+  engine.input(file);
+  return engine.call("openclare_remesh", quads, PRESETS.indexOf(preset));
+}
+
+/** Reads a Blender file (bytes). Gives { status, text }, the text in JSON being
+ * its objects, and `mesh(index)`, the OBJ of one, or of all for -1, in the same
+ * form as `remesh`. */
+export function openBlend(module, file) {
+  const engine = instance(module);
+  engine.input(file);
+  const { status, text } = engine.call("openclare_blend");
+  return { status, text, mesh: (index) => engine.call("openclare_blend_mesh", index) };
 }

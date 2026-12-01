@@ -1,2 +1,4 @@
 # Scenes of the bench are Blender files, large and binary: kept through Git LFS.
 *.blend filter=lfs diff=lfs merge=lfs -text
+# The files of its tests are small: in the repository itself.
+crates/openclare-blend/tests/data/*.blend -filter -diff -merge -text

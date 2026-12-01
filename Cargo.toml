@@ -4,6 +4,7 @@ members = [
     "crates/openclare-cli",
     "crates/openclare-capi",
     "crates/openclare-wasm",
+    "crates/openclare-blend",
     "crates/openclare-rerun",
     "crates/openclare-viewer",
     "crates/openclare-highs",
@@ -11,7 +12,7 @@ members = [
 # Rerun brings a lot with it: its recorder is only built when asked for
 # (`--features rerun` on the command line tool), its viewer by name
 # (`-p openclare-viewer`).
-default-members = ["crates/openclare", "crates/openclare-cli", "crates/openclare-capi", "crates/openclare-wasm", "crates/openclare-highs"]
+default-members = ["crates/openclare", "crates/openclare-cli", "crates/openclare-capi", "crates/openclare-wasm", "crates/openclare-blend", "crates/openclare-highs"]
 resolver = "3"
 
 [workspace.package]

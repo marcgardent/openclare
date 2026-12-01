@@ -11,6 +11,11 @@
 //!    result, `openclare_text` and `openclare_text_length` the report as a
 //!    JSON object, or the sentence that says what failed.
 //!
+//! A Blender file is read by the same module: `openclare_blend`, after
+//! `openclare_input`, gives a status and, as the text, the objects of the file;
+//! `openclare_blend_mesh(index)` then gives one of them, or all of them, as an
+//! OBJ (the output), which a host hands back to `openclare_input`.
+//!
 //! The module imports two functions, under `env`: `openclare_stage(text,
 //! length)`, told each stage as it begins, and `openclare_panic(text,
 //! length)`, told what a panic says before the module traps. After a trap,
@@ -22,9 +27,11 @@
 
 use std::fmt::Write;
 
+use openclare::math::Vec3;
 use openclare::mesh::obj;
 use openclare::recorder::Shape;
 use openclare::{Error, Guides, Recorder, RemeshConfig, Result, Target};
+use openclare_blend::Blend;
 
 /// The presets of the page, by their number.
 pub const PRESETS: [&str; 2] = ["organic", "hard-surface"];
@@ -114,6 +121,68 @@ fn remeshed(file: Vec<u8>, quads: usize, preset: &str, stage: impl FnMut(&str)) 
     Ok((obj, text))
 }
 
+/// The index that stands for all the objects of a Blender file.
+pub const ALL: u32 = u32::MAX;
+
+/// The objects of a Blender file, and what is said of them: a JSON object.
+pub fn objects(blend: &Blend) -> String {
+    let objects: Vec<String> = blend
+        .objects()
+        .iter()
+        .map(|object| {
+            format!(
+                "{{\"name\": {}, \"vertices\": {}, \"faces\": {}, \"triangles\": {}, \"modifiers\": {}}}",
+                quoted(&object.name),
+                object.vertices,
+                object.faces,
+                object.triangles,
+                object.modifiers
+            )
+        })
+        .collect();
+    format!("{{\"linked\": {}, \"objects\": [{}]}}", blend.linked(), objects.join(", "))
+}
+
+/// A text as JSON has it.
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => quoted.extend(['\\', character]),
+            '\0'..='\x1f' => {
+                let _ = write!(quoted, "\\u{:04x}", character as u32);
+            }
+            _ => quoted.push(character),
+        }
+    }
+    quoted + "\""
+}
+
+/// An object of a Blender file, or [`ALL`] of them, as an OBJ: Y up, as
+/// Blender writes an OBJ, for it to come back to its place.
+pub fn blend_mesh(blend: &Blend, index: u32) -> Outcome {
+    let chosen = match index {
+        ALL => blend.objects(),
+        _ => blend.objects().get(index as usize).map_or(&[][..], std::slice::from_ref),
+    };
+    let mut positions = Vec::new();
+    let mut faces: Vec<Vec<u32>> = Vec::new();
+    for object in chosen {
+        let mesh = match blend.mesh(object) {
+            Ok(mesh) => mesh,
+            Err(error) => return Outcome::failed(Status::Unreadable, format!("{}: {error}", object.name)),
+        };
+        let first = positions.len() as u32;
+        positions.extend(mesh.positions.iter().map(|&[x, y, z]| Vec3::new(x, z, -y)));
+        faces.extend(mesh.faces.into_iter().map(|face| face.into_iter().map(|vertex| vertex + first).collect()));
+    }
+    let mut obj = Vec::new();
+    match obj::write_obj(&mut obj, &positions, faces.iter().map(Vec::as_slice)) {
+        Ok(()) => Outcome { status: Status::Done, obj, text: String::new() },
+        Err(error) => Outcome::of(error),
+    }
+}
+
 /// Follows a run by the names of its stages, and keeps nothing.
 struct Stages<F>(F);
 
@@ -135,7 +204,9 @@ impl<F: FnMut(&str)> Recorder for Stages<F> {
 mod exports {
     use std::cell::RefCell;
 
-    use super::{Outcome, remesh};
+    use openclare_blend::Blend;
+
+    use super::{Outcome, Status, blend_mesh, objects, remesh};
 
     #[link(wasm_import_module = "env")]
     unsafe extern "C" {
@@ -147,6 +218,7 @@ mod exports {
         static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
         static OUTCOME: RefCell<Outcome> =
             const { RefCell::new(Outcome::empty()) };
+        static BLEND: RefCell<Option<Blend>> = const { RefCell::new(None) };
     }
 
     /// Where to write a file of `length` bytes. Drops the run before.
@@ -160,14 +232,48 @@ mod exports {
         })
     }
 
-    /// Remeshes what was written there, and gives the number of a [`Status`].
-    #[unsafe(no_mangle)]
-    pub extern "C" fn openclare_remesh(quads: u32, preset: u32) -> u32 {
+    fn tell_panics() {
         std::panic::set_hook(Box::new(|panic| {
             let text = panic.to_string();
             // SAFETY: the host reads the text before it returns.
             unsafe { openclare_panic(text.as_ptr(), text.len()) }
         }));
+    }
+
+    /// Reads what was written there as a Blender file: the objects, as the text.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_blend() -> u32 {
+        tell_panics();
+        let (blend, outcome) = match Blend::open(INPUT.take()) {
+            Ok(blend) => {
+                let text = objects(&blend);
+                (Some(blend), Outcome { text, ..Outcome::empty() })
+            }
+            Err(error) => (None, Outcome::failed(Status::Unreadable, error)),
+        };
+        let status = outcome.status as u32;
+        BLEND.set(blend);
+        OUTCOME.set(outcome);
+        status
+    }
+
+    /// The OBJ of an object of that Blender file, or of all.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_blend_mesh(index: u32) -> u32 {
+        let outcome = BLEND.with_borrow(|blend| match blend {
+            Some(blend) => blend_mesh(blend, index),
+            None => Outcome::failed(Status::InvalidSettings, "no Blender file was read"),
+        });
+        let status = outcome.status as u32;
+        OUTCOME.set(outcome);
+        status
+    }
+
+    /// Remeshes what was written there, and gives the number of a [`Status`].
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_remesh(quads: u32, preset: u32) -> u32 {
+        tell_panics();
+        BLEND.set(None);
         OUTCOME.set(Outcome::empty());
         // SAFETY: the host reads the text before it returns.
         let stage = |text: &str| unsafe { openclare_stage(text.as_ptr(), text.len()) };
@@ -219,6 +325,22 @@ mod tests {
         assert!(mesh.faces.iter().all(|face| face.len() == 4));
         assert!(outcome.text.contains(&format!("\"faces\": {}", mesh.faces.len())), "{}", outcome.text);
         assert!(stages.iter().any(|stage| stage.contains("quantization")), "{stages:?}");
+    }
+
+    #[test]
+    fn a_blender_file_comes_out_as_an_obj() {
+        let file = include_bytes!("../../openclare-blend/tests/data/scene-5.2.blend");
+        let blend = Blend::open(file.to_vec()).unwrap();
+        let text = objects(&blend);
+        assert!(text.contains("\"name\": \"XYZ é\", \"vertices\": 8, \"faces\": 7, \"triangles\": 12"), "{text}");
+        let one = obj::parse_obj_poly(&blend_mesh(&blend, 0).obj[..]).unwrap();
+        assert_eq!((one.positions.len(), one.faces.len()), (8, 7));
+        // Y up: the height of the scene is the y of the OBJ.
+        let height = blend.mesh(&blend.objects()[0]).unwrap().positions[3][2];
+        assert_eq!(one.positions[3].y, height);
+        let all = obj::parse_obj_poly(&blend_mesh(&blend, ALL).obj[..]).unwrap();
+        assert_eq!((all.positions.len(), all.faces.len()), (64, 56));
+        assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\u000a\"");
     }
 
     #[test]

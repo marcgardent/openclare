@@ -2,7 +2,7 @@
 // view, the column of settings, and what links them to the worker. The model
 // stays on the machine, and nothing but the engine is fetched.
 
-import { LIMITS, half, refusal, resultName, sample, stageOf, writeObj } from "./model.js";
+import { LIMITS, formatOf, half, refusal, resultName, sample, stageOf, writeObj } from "./model.js";
 import { createView } from "./view.js";
 import { words } from "./words.js";
 
@@ -37,7 +37,7 @@ const row = (label, ...content) => make("div", { className: "row" }, make("span"
 const panel = (title, ...content) => make("details", { className: "panel", open: true }, make("summary", { textContent: title }), make("div", { className: "inside" }, ...content));
 const figure = (name) => make("span", { className: "figure", id: `try-${name}`, textContent: "–" });
 
-const input = make("input", { type: "file", accept: ".obj,.stl", hidden: true });
+const input = make("input", { type: "file", accept: ".blend,.blend1,.obj,.stl", hidden: true });
 const pick = () => input.click();
 
 // The header, over the view.
@@ -53,7 +53,7 @@ const header = make("header", {},
 const stage = make("div", { className: "stage" });
 const open = button(say.open, pick, "main");
 const invite = make("div", { className: "invite" },
-  make("p", { className: "large", textContent: say.drop }), make("p", { textContent: say.formats }),
+  make("p", { className: "large", textContent: say.drop }), make("p", { className: "formats", textContent: say.formats }),
   make("div", { className: "buttons" }, open, button(say.sample, () => take(new File([writeObj(sample())], say.sampleName)))),
   make("p", { className: "dim", textContent: say.private }));
 const dropHere = make("div", { className: "drop-here", textContent: say.drop, hidden: true });
@@ -63,6 +63,11 @@ stage.append(invite, dropHere);
 const fileName = make("span", { className: "figure name", id: "try-file", textContent: say.none });
 const [sourceVertices, sourceFaces, sourceTriangles] = ["source-vertices", "source-faces", "source-triangles"].map(figure);
 const change = button(say.open, pick);
+const objects = make("select", { id: "try-object" });
+objects.setAttribute("aria-label", say.object);
+const objectRow = row(say.object, objects);
+objectRow.hidden = true;
+const about = make("p", { className: "notice", id: "try-about" });
 const target = make("input", { type: "number", id: "try-vertices", min: LIMITS.minVertices, step: 1, required: true, title: say.targetHelp });
 target.setAttribute("aria-label", say.targetHelp);
 const parts = [[2, "1/2"], [4, "1/4"], [8, "1/8"], [16, "1/16"]].map(([by, text]) =>
@@ -95,10 +100,14 @@ const result = panel(say.result, row(say.faces, madeFaces), row(say.vertices, ma
 result.hidden = true;
 const wires = make("input", { type: "checkbox", checked: true, id: "try-wires", onchange: () => view?.wires(wires.checked) });
 const up = cells("up", say.up, [["y", "Y"], ["z", "Z"]], "y", (axis) => view?.up(axis));
+const formats = panel(say.formatsTitle,
+  make("dl", {}, ...say.formatList.flatMap(([name, text]) => [make("dt", { textContent: name === "out" ? say.out : name }), make("dd", { textContent: text })])),
+  make("p", { className: "notice", textContent: say.formatLimits }));
 const column = make("aside", {},
-  panel(say.file, row(say.file, fileName), row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), change),
+  panel(say.file, row(say.file, fileName), objectRow, row(say.vertices, sourceVertices), row(say.faces, sourceFaces), row(say.triangles, sourceTriangles), about, change),
   form, result,
   panel(say.display, row(say.up, up.group), row(say.wires, make("label", { className: "check" }, wires))),
+  formats,
   make("p", { className: "links" },
     make("a", { href: addon, textContent: say.addon }), make("a", { href: source, textContent: say.engine(version) }), make("a", { href: other, textContent: say.language, lang: language === "en" ? "fr" : "en" })));
 const footer = make("footer", {}, make("span", { textContent: say.help }), make("span", { textContent: say.private }));
@@ -114,8 +123,10 @@ try {
 
 // ---------------------------------------------------------------- state
 
-let file = null; // the file accepted
+let origin = null; // the file given
+let file = null; // what the engine reads of it, an OBJ, once it is accepted
 let shownSource = null; // what was read of it
+let scene = null; // the objects of a Blender file
 let worker = null; // what runs, if anything does
 let engine = null; // the promise of the compiled module
 let turnOf = 0; // each run, or file, has its own: what a former one says is let go
@@ -142,7 +153,8 @@ function be(state) {
   stop.hidden = progress.hidden = !running;
   go.hidden = running;
   go.disabled = !file;
-  invite.hidden = file !== null || state === "reading";
+  invite.hidden = file !== null || scene !== null || state === "reading";
+  objects.disabled = running;
   for (const element of [change, open, ...invite.querySelectorAll("button")]) element.disabled = running || !supported;
   for (const element of [target, ...parts, ...kind.inputs]) element.disabled = running || !file;
   mode.inputs.forEach((cell) => (cell.disabled = cell.value === "source" ? !file : !url));
@@ -219,31 +231,87 @@ function told() {
 
 function take(chosen) {
   if (!chosen || !supported || root.dataset.state === "running") return;
+  origin = chosen;
+  scene = null;
+  objectRow.hidden = true;
+  objects.replaceChildren();
+  fileName.textContent = fileName.title = chosen.name;
+  const refused = refusal(chosen);
+  if (refused) {
+    unload("failed");
+    return fail(refused);
+  }
+  load();
+}
+
+/** Lets go of the model shown. */
+function unload(state) {
   file = shownSource = null;
-  rest("reading");
+  rest(state);
   clearMessages();
   clearResult();
   view?.set("source", null);
+  about.textContent = "";
   for (const field of [sourceVertices, sourceFaces, sourceTriangles]) field.textContent = "–";
-  fileName.textContent = fileName.title = chosen.name;
-  const refused = refusal(chosen);
-  if (refused) return fail(refused);
+}
+
+/** Reads the file given; of a Blender file the object of that index, all of
+ * them for -1, or the one that is picked. */
+async function load(object = null) {
+  unload("reading");
+  const mine = turnOf;
   notice.textContent = say.reading;
   // The engine comes while the file is looked at; a failure is told when it is asked for.
-  compiled().catch(() => {});
-  start({ job: "read", file: chosen }, ({ view: read }) => {
-    if (read.faces === 0) return fail("noFaces");
-    file = chosen;
-    const triangleCount = read.triangles.length / 3;
-    shownSource = { vertices: read.vertices, center: read.center, triangleCount };
-    sourceVertices.textContent = number(read.vertices);
-    sourceFaces.textContent = number(read.faces);
-    sourceTriangles.textContent = number(triangleCount);
-    target.value = half(read.vertices);
-    view?.set("source", read);
-    rest();
-    told();
+  const engineHere = compiled();
+  engineHere.catch(() => {});
+  let module = null;
+  if (formatOf(origin.name) === "blend") {
+    try {
+      module = await engineHere;
+    } catch {
+      if (mine === turnOf) fail("engine");
+      return;
+    }
+    if (mine !== turnOf) return;
+  }
+  start({ job: "read", file: origin, module, object }, (data) => {
+    if (data.type === "objects") listObjects(data);
+    else accept(data);
   });
+}
+
+function listObjects(data) {
+  const first = !scene;
+  scene = data;
+  if (!first) return;
+  const solid = data.objects.map((o, index) => [o, index]).filter(([o]) => o.faces > 0);
+  objects.replaceChildren(...solid.map(([o, index]) => make("option", { value: index, textContent: `${o.name} (${number(o.vertices)})` })));
+  if (solid.length > 1) objects.append(make("option", { value: -1, textContent: say.all }));
+  // None chosen yet: what is picked is told with the model.
+  objects.value = "";
+  objectRow.hidden = solid.length === 0;
+}
+
+function accept({ view: read, obj, object }) {
+  if (object !== null) objects.value = String(object);
+  if (read.faces === 0) return fail("noFaces");
+  file = obj ? new Blob([obj]) : origin;
+  const triangleCount = read.triangles.length / 3;
+  shownSource = { vertices: read.vertices, center: read.center, triangleCount, object: scene?.objects[object]?.name ?? null };
+  sourceVertices.textContent = number(read.vertices);
+  sourceFaces.textContent = number(read.faces);
+  sourceTriangles.textContent = number(triangleCount);
+  target.value = half(read.vertices);
+  if (scene) {
+    const modifiers = (object < 0 ? scene.objects : [scene.objects[object]]).reduce((sum, o) => sum + o.modifiers, 0);
+    about.textContent = [modifiers && say.modifiers(number(modifiers)), scene.linked && say.linked(number(scene.linked))].filter(Boolean).join(" ");
+    // What is read of a Blender file is Y up.
+    up.choose("y");
+    view?.up("y");
+  }
+  view?.set("source", read);
+  rest();
+  told();
 }
 
 async function run() {
@@ -302,7 +370,7 @@ function finish({ obj, report, view: made }) {
   if (report.pieces_failed > 0) said.push(say.missing(number(report.pieces_failed)));
   warnings.replaceChildren(...said.map((textContent) => make("p", { textContent })));
   download.href = url;
-  download.download = resultName(file.name);
+  download.download = resultName(origin.name, shownSource.object);
   result.hidden = false;
   view?.set("remesh", made);
   show("both");
@@ -324,6 +392,7 @@ form.onsubmit = (event) => {
   run();
 };
 target.oninput = told;
+objects.onchange = () => load(Number(objects.value));
 
 // The keys of the view, wherever the focus is but where they type or press.
 // What a click leaves the focus on does not keep them: a click on the column
@@ -336,7 +405,7 @@ addEventListener("keydown", (event) => {
   const at = document.activeElement;
   const types = at.matches("input[type=number]");
   if (event.code === "Space") {
-    const presses = byKeyboard && at.matches("button, summary, a, input");
+    const presses = byKeyboard && at.matches("button, summary, a, input, select");
     if (types || presses) return;
     event.preventDefault();
     if (!event.repeat) turn();

@@ -136,7 +136,17 @@ export function readStl(bytes) {
   return mesh(positions, corners, starts);
 }
 
-export const read = (name, bytes) => (/\.stl$/i.test(name) ? readStl(bytes) : readObj(bytes));
+/** The format of a file by its name, "blend", "obj" or "stl", or null. The
+ * copies Blender keeps (.blend1) are Blender files. */
+export const formatOf = (name) => /\.(?:(blend)\d*|(obj)|(stl))$/i.exec(name)?.slice(1).find(Boolean).toLowerCase() ?? null;
+
+/** Which of the objects of a Blender file is shown first: the largest that is
+ * not too large, or the smallest if all are. null: none has a face. */
+export function pickObject(objects) {
+  const solid = objects.map((object, index) => ({ ...object, index })).filter(({ faces }) => faces > 0);
+  solid.sort((a, b) => a.triangles - b.triangles);
+  return (solid.filter(({ triangles }) => triangles <= LIMITS.triangles).pop() ?? solid[0])?.index ?? null;
+}
 
 /** The OBJ of a mesh, in bytes. */
 export function writeObj({ positions, corners, starts }) {
@@ -240,7 +250,7 @@ export const half = (vertices) => Math.max(LIMITS.minVertices, Math.round(vertic
 
 /** Why a file is refused before it is read, or null. */
 export function refusal({ name, size }) {
-  if (!/\.(obj|stl)$/i.test(name)) return "format";
+  if (!formatOf(name)) return "format";
   if (size === 0) return "empty";
   if (size > LIMITS.bytes) return "bytes";
   return null;
@@ -260,4 +270,6 @@ export function stageOf(name) {
   return match ? { stage: match[3], piece: match[1], pieces: match[2] } : { stage: name };
 }
 
-export const resultName = (name) => `${name.replace(/\.[^.]*$/, "")}-quads.obj`;
+/** The name of the result, with that of the object of a Blender file. */
+export const resultName = (name, object = null) =>
+  `${[name.replace(/\.[^.]*$/, ""), object].filter(Boolean).join("-").replace(/[\\/:*?"<>|]/g, "_")}-quads.obj`;
