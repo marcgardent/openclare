@@ -281,6 +281,18 @@ for (const page of ["/try.html", "/fr/try.html"]) {
     assert.equal(pictures.source, before);
     assert.equal(new Set(Object.values(pictures)).size, 3);
 
+    // Both draws the edges of the source too, under those of the remesh, which
+    // stay when the box takes the former away.
+    await press("label[for=mode-both]");
+    await press("#try-wires");
+    const without = await picture();
+    assert.notEqual(without, pictures.both);
+    await press("label[for=mode-remesh]");
+    assert.notEqual(await picture(), without);
+    await press("#try-wires");
+    await press("label[for=mode-both]");
+    assert.equal(await picture(), pictures.both);
+
     const expected = join(folder, `torus${page.length}-quads.obj`);
     await press("a.button.main");
     let obj;
