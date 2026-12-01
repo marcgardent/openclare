@@ -91,6 +91,9 @@ class OpenclareLoops(bpy.types.PropertyGroup):
     """The loops of the retopo project of a mesh."""
 
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
+    active: bpy.props.IntProperty(
+        options={"HIDDEN"}, name="Loop Edited", description="The loop edited last, whose handles are shown", default=-1
+    )
     show: bpy.props.BoolProperty(
         options=set(),
         name="Show Loops",

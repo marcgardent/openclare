@@ -104,6 +104,14 @@ up = bezier.slid(curve, True, (0.0, 0.0, 0.5), sphere, SIZE)
 heights = [point[2] for point in whole("UP", up, True, sphere)]
 assert max(heights) - min(heights) < TOLERANCE and min(heights) > 0.4, (min(heights), max(heights))
 
+# A ring round the sphere slides along its axis; one round its pole, and an open
+# loop, any way.
+assert abs(abs(bezier.axis_of(curve, True, sphere)[2]) - 1.0) < 1e-6
+assert bezier.axis_of(curve, False, sphere) is None
+cap = bezier.fit_on([sphere((0.3 * math.cos(a), 0.3 * math.sin(a), 1.0))[0] for a in (2 * math.pi * k / 100 for k in range(100))],
+                    True, sphere, STEP, TOLERANCE)[0]
+assert bezier.axis_of(cap, True, sphere) is None
+
 # Moving a control point there and back gives the curve back: nothing drifts.
 curve = rings["SPHERE"]
 there = bezier.moved(curve, True, 0, sphere(add(curve[0][0], (0.1, 0.1, 0.1)))[0], sphere)
@@ -180,5 +188,52 @@ many = [((float(k % 2), 0.1 * k, 0.0),) * 3 + (True,) for k in range(20)]
 bezier.lay(many, False, lambda p, f=None: ((0.0 if p[0] < 0.5 else 1.0, p[1], p[2]), (0.0, 0.0, 1.0)),
            STEP, 0.25 * TOLERANCE, lambda a, b: asked.append(1))
 assert len(asked) == bezier.BRIDGES, len(asked)
+
+# A control point put in changes nothing of the line; taken out again, the
+# line comes back near what it was. Fewer than two are never left.
+for name, curve in rings.items():
+    surface = surfaces[name]
+    before = whole(name, curve, True, surface)
+    for k in range(len(curve)):
+        more = bezier.added(curve, True, k, 0.4, surface)
+        assert len(more) == len(curve) + 1
+        assert bezier.off_line(before, whole(name + " added", more, True, surface), True) < TOLERANCE
+        less = bezier.removed(more, True, k + 1 if k + 1 < len(more) else 0)
+        assert len(less) == len(curve)
+        if name == "SPHERE":
+            assert bezier.off_line(before, whole(name + " back", less, True, surface), True) < 0.05
+assert bezier.removed(rings["SPHERE"][:2], True, 0) is None
+arc = bezier.fit_on([sphere((math.cos(a), math.sin(a), 0.2))[0] for a in (0.02 * k for k in range(100))], False, sphere,
+                    STEP, TOLERANCE)[0]
+arc = bezier.added(arc, False, 0, 0.5, sphere)
+# A segment that takes the place of two has their handles, as long as it is.
+less = bezier.removed(arc, False, 1)
+p, q, r = arc[0][0], arc[1][0], arc[2][0]
+share = (norm(sub(q, p)) + norm(sub(r, q))) / norm(sub(q, p))
+assert abs(norm(sub(less[0][2], p)) - share * norm(sub(arc[0][2], p))) < 1e-9
+assert len(bezier.removed(arc, False, 0)) == len(arc) - 1
+
+# A handle dragged: in the plane of the surface, the other one in line and as long.
+curve = bezier.fit_on(ring(sphere, tilt=0.0), True, sphere, STEP, TOLERANCE)[0]
+after = bezier.handle_moved(curve, True, 0, 2, add(curve[0][2], (0.1, 0.2, 0.3)), sphere)
+normal = sphere(curve[0][0])[1]
+right, left = sub(after[0][2], after[0][0]), sub(after[0][1], after[0][0])
+assert abs(bezier.dot(right, normal)) < 1e-9
+assert norm(add(bezier.unit(right), bezier.unit(left))) < 1e-9
+assert abs(norm(left) - norm(sub(curve[0][1], curve[0][0]))) < 1e-9
+# At a corner each handle goes alone.
+corner = [(p, l, r, True) for p, l, r, _ in curve]
+after = bezier.handle_moved(corner, True, 0, 2, add(corner[0][2], (0.1, 0.2, 0.3)), sphere)
+assert after[0][1] == corner[0][1] and norm(sub(after[0][2], add(corner[0][2], (0.1, 0.2, 0.3)))) < 1e-9
+
+# The place of the line under a point is found again.
+index, t, gap = bezier.nearest_on(curve, True, sphere(bezier.bezier((curve[0][0], curve[0][2], curve[1][1], curve[1][0]), 0.5))[0], sphere)
+assert index == 0 and abs(t - 0.5) < 0.05 and gap < 0.02
+
+# Simplified: fewer points, on the surface, the line not far.
+rich = bezier.fit_on(ring(sphere, tilt=0.4), True, sphere, STEP, 1e-5)[0]
+poor = bezier.simplified(rich, True, sphere, STEP, 1e-4, 0.2)
+assert poor is not None and 2 <= len(poor) < len(rich), (len(rich), poor and len(poor))
+assert bezier.off_line(whole("SIMPLIFIED", poor, True, sphere), bezier.lay(rich, True, sphere, STEP, 0.005)[0], True) < 0.05
 
 print("bezier: all good")

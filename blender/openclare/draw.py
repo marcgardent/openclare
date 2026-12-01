@@ -1,8 +1,8 @@
 """The tools of the loops, one for each action, in the toolbar of the 3D
 viewport (T) in Object Mode (docs/LOOP_EDITING.md): Draw Loop and Ring Loop
-(the Draw Curve and Cut Volume they are made of), Move Loop, Push Loop,
-Smooth Loop and Delete Loop. Their strokes make loops of the mesh (`loops`); called alone,
-as before the loops, Draw Curve and Cut Volume make curve objects. What follows is said of a
+(the Draw Curve and Cut Volume they are made of), and Delete Loop; those that
+edit a loop are in `edit`. Their strokes make loops of the mesh (`loops`),
+kept as Bezier curves (`bezier`); called alone, as before the loops, Draw Curve and Cut Volume make curve objects. What follows is said of a
 curve and holds for a loop: a curve drawn with the mouse straight on a
 mesh, for the result to have a line of edges along it, instead of a curve
 object held on it by a Shrinkwrap by hand. The mesh drawn on is the active
@@ -31,16 +31,8 @@ snap is drawn round the mouse, in the colour of the marks, with the name of
 the snap beside it, dashed when there is none: what the next stroke does
 is seen before it is drawn.
 
-Move Loop drags a loop by the point pressed (`trace.moved`): it follows the
-mouse on the surface, the points within a radius along the loop follow it
-the less the farther, and the loop is laid on the surface and every step
-again. Push Loop pushes the loops ahead of its brush (`trace.pushed`): what
-it covers goes toward its edge, sideways to the loop. Smooth Loop rubs the
-loops under its brush (`trace.smoothed`): their
-bends as wide as the brush and smaller go, by its strength at each pass. The radius of both is a circle round the
-mouse, with the name of the tool (Push's too); F sets it and the wheel changes it while
-dragging. Esc or the right button puts the loops back. Delete Loop shows the
-loop under the mouse in red, and a click deletes it.
+Delete Loop shows the loop under the mouse in red, and a click deletes it. The
+tools that edit a loop are in `edit`.
 
 Cut Volume draws a straight line across a limb, as a knife would, from one
 side of it to the other: the plane of the view through the line cuts the
@@ -440,17 +432,6 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
     seam: bpy.props.BoolProperty(
         name="Seam", description="The edges of the result along the curve are marked as seams", default=False
     )
-    action: bpy.props.EnumProperty(
-        name="Action",
-        items=[
-            ("DRAW", "Draw", "Draw a loop, or a curve"),
-            ("MOVE", "Move", "Move the loop pressed (the Move Loop tool)"),
-            ("PUSH", "Push", "Push the loops away from the brush (the Push Loop tool)"),
-            ("SMOOTH", "Smooth", "Smooth the loops rubbed (the Smooth Loop tool)"),
-        ],
-        default="DRAW",
-        options={"SKIP_SAVE", "HIDDEN"},
-    )
     loop: bpy.props.BoolProperty(
         name="Loop",
         description="Make a loop of the mesh (the tools of the loops), not a curve object",
@@ -532,28 +513,6 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         min=3.0,
         soft_max=100.0,
     )
-    strength: bpy.props.FloatProperty(
-        name="Strength",
-        description=(
-            "Smooth Loop: how far each pass of the brush takes the loop toward the mean of the loop round it; Push "
-            "Loop: how far toward the edge of the brush"
-        ),
-        subtype="FACTOR",
-        default=0.5,
-        min=0.0,
-        max=1.0,
-    )
-    move_radius: bpy.props.FloatProperty(
-        name="Radius",
-        description=(
-            "Move, Push and Smooth Loop tools: how far round the mouse they reach, in pixels (for Move, along the "
-            "loop, either side of the point dragged); drawn as a circle, set with F, changed with the wheel"
-        ),
-        subtype="PIXEL",
-        default=80.0,
-        min=5.0,
-        soft_max=400.0,
-    )
 
     @classmethod
     def poll(cls, context):
@@ -580,15 +539,6 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         step, near, back = self.spacing * pixel, self.close * pixel, self.back_band * pixel
         self.taken = None
         curves = drawn_loops(self.owner) if self.loop else drawn_curves(context, self.owner)
-        self.grab = self.rubbing = None
-        if self.action in {"SMOOTH", "PUSH"}:
-            return self.start_smooth(context, start, mouse)
-        if self.action == "MOVE":
-            grip = trace.grabbed([(points, closed) for _, points, closed in curves], start, near)
-            if grip is None:
-                # Not on a loop: nothing to move.
-                return {"CANCELLED"}
-            return self.start_move(context, curves, grip, start, mouse)
         end = trace.end_near([(points, closed) for _, points, closed in curves], start, near)
         if end is not None:
             index, at_start = end
@@ -618,160 +568,7 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         finally:
             self.timings.event(began)
 
-    def start_move(self, context, curves, grip, start, mouse):
-        """A press on a loop, away from its ends: the loop is moved by the
-        point pressed (`trace.moved`)."""
-        from . import curve_colour
-
-        index, at = grip
-        taken, points, closed = curves[index]
-        gaps = [trace.distance(a, b) for a, b in zip(points, points[1:])]
-        told = self.owner.data.openclare_loops.items[taken]
-        self.colour = curve_colour(told.sharp, told.crease, told.seam)
-        self.grab = {"loop": taken, "points": points, "closed": closed, "at": at, "start": tuple(start),
-                     "under": tuple(start), "spacing": sum(gaps) / max(len(gaps), 1)}
-        self.head = self.mouse = mouse
-        self.handles = (bpy.types.SpaceView3D.draw_handler_add(self.draw_pull, (context,), "WINDOW", "POST_PIXEL"),)
-        context.window_manager.modal_handler_add(self)
-        context.region.tag_redraw()
-        self.timings.ready()
-        return {"RUNNING_MODAL"}
-
-    def place(self):
-        """The loop moved with the mouse over `under`, laid on the surface
-        where it moved, and laid again every step."""
-        from . import loops
-
-        grab = self.grab
-        offset = tuple(u - s for u, s in zip(grab["under"], grab["start"]))
-        shifted = trace.moved(grab["points"], grab["closed"], grab["at"], offset, self.move_radius * self.pixel)
-        laid = []
-        for before, after in zip(grab["points"], shifted):
-            if after != tuple(before):
-                found = self.tree.find_nearest(mathutils.Vector(after))[0]
-                after = tuple(found) if found is not None else after
-            laid.append(after)
-        laid = trace.resampled(laid, grab["spacing"], grab["closed"]) if grab["spacing"] > 0.0 else laid
-        laid = trace.laid(laid, grab["closed"], self.on_surface, self.pixel)
-        loops.set_points(self.owner.data.openclare_loops.items[grab["loop"]], laid, grab["closed"])
-
-    def start_smooth(self, context, start, mouse):
-        """A press of Smooth Loop: the loops under the brush are rubbed
-        smooth while the mouse moves (`trace.smoothed`)."""
-        import numpy
-
-        from . import loops
-
-        self.rubbing = [(loops.points_of(loop).copy(), loop.closed) for loop in self.owner.data.openclare_loops.items]
-        # The spacing of each loop, kept while it is rubbed: laid again at it
-        # after each pass, so that its points do not pile up.
-        self.spacings = []
-        for points, _closed in self.rubbing:
-            gaps = numpy.linalg.norm(numpy.diff(points, axis=0), axis=1) if len(points) > 1 else numpy.zeros(1)
-            self.spacings.append(float(gaps.mean()) if len(gaps) else 0.0)
-        self.colour = (1.0, 1.0, 1.0, 1.0)
-        self.head = self.mouse = mouse
-        # Where the brush was: the way it goes, for Push.
-        self.last = tuple(start)
-        self.rub(start)
-        self.handles = (bpy.types.SpaceView3D.draw_handler_add(self.draw_pull, (context,), "WINDOW", "POST_PIXEL"),)
-        context.window_manager.modal_handler_add(self)
-        context.region.tag_redraw()
-        self.timings.ready()
-        return {"RUNNING_MODAL"}
-
-    def rub(self, centre):
-        """One pass of the brush round `centre` over every loop it reaches,
-        smoothing or pushing; the points moved laid back on the surface."""
-        from . import loops
-
-        radius = self.move_radius * self.pixel
-        heading = tuple(c - l for c, l in zip(centre, self.last))
-        self.last = tuple(centre)
-        for loop, spacing in zip(self.owner.data.openclare_loops.items, self.spacings):
-            points = [tuple(point) for point in loops.points_of(loop)]
-            weights = trace.brushed(points, centre, radius)
-            if not any(weights):
-                continue
-            if self.action == "PUSH":
-                moved_to = trace.pushed(points, loop.closed, centre, radius, self.strength, heading)
-            else:
-                moved_to = trace.smoothed(points, loop.closed, weights, radius, self.strength)
-            laid = []
-            for weight, point in zip(weights, moved_to):
-                if weight > 0.0:
-                    found = self.tree.find_nearest(mathutils.Vector(point))[0]
-                    point = tuple(found) if found is not None else point
-                laid.append(point)
-            if spacing > 0.0:
-                laid = trace.resampled(laid, spacing, loop.closed)
-            loops.set_points(loop, trace.laid(laid, loop.closed, self.on_surface, self.pixel), loop.closed)
-
-    def on_surface(self, point):
-        """The point of the surface nearest `point`, or `point` if none."""
-        found = self.tree.find_nearest(mathutils.Vector(point))[0]
-        return tuple(found) if found is not None else tuple(point)
-
-    def step_smooth(self, context, event):
-        from . import loops
-
-        if event.type == "MOUSEMOVE":
-            self.head = self.mouse = (event.mouse_region_x, event.mouse_region_y)
-            under = hit(context, self.owner, self.tree, self.mouse)
-            if under is not None:
-                self.rub(tuple(under))
-            context.region.tag_redraw()
-        elif event.type in {"WHEELUPMOUSE", "WHEELDOWNMOUSE", "PAGE_UP", "PAGE_DOWN"} and event.value == "PRESS":
-            self.wheel(context, event)
-        elif event.type == "LEFTMOUSE" and event.value == "RELEASE":
-            self.stop(context)
-            return {"FINISHED"}
-        elif event.type in {"ESC", "RIGHTMOUSE"}:
-            for loop, (points, closed) in zip(self.owner.data.openclare_loops.items, self.rubbing):
-                loops.set_points(loop, points, closed)
-            self.stop(context)
-            return {"CANCELLED"}
-        return {"RUNNING_MODAL"}
-
-    def wheel(self, context, event):
-        """The wheel makes the radius of Move, Push and Smooth wider or narrower,
-        as the falloff of Blender's proportional editing; kept for the next
-        stroke."""
-        wider = event.type in {"WHEELUPMOUSE", "PAGE_UP"}
-        self.move_radius = max(5.0, self.move_radius * (1.1 if wider else 1.0 / 1.1))
-        properties = draw_tool_properties(context)
-        if properties is not None:
-            properties.move_radius = self.move_radius
-        context.region.tag_redraw()
-
-    def step_move(self, context, event):
-        from . import loops
-
-        if event.type == "MOUSEMOVE":
-            self.head = self.mouse = (event.mouse_region_x, event.mouse_region_y)
-            under = hit(context, self.owner, self.tree, self.mouse)
-            if under is not None:
-                self.grab["under"] = tuple(under)
-                self.place()
-            context.region.tag_redraw()
-        elif event.type in {"WHEELUPMOUSE", "WHEELDOWNMOUSE", "PAGE_UP", "PAGE_DOWN"} and event.value == "PRESS":
-            self.wheel(context, event)
-            self.place()
-        elif event.type == "LEFTMOUSE" and event.value == "RELEASE":
-            self.stop(context)
-            return {"FINISHED"}
-        elif event.type in {"ESC", "RIGHTMOUSE"}:
-            grab = self.grab
-            loops.set_points(self.owner.data.openclare_loops.items[grab["loop"]], grab["points"], grab["closed"])
-            self.stop(context)
-            return {"CANCELLED"}
-        return {"RUNNING_MODAL"}
-
     def step(self, context, event):
-        if self.grab is not None:
-            return self.step_move(context, event)
-        if self.rubbing is not None:
-            return self.step_smooth(context, event)
         if event.type == "MOUSEMOVE":
             self.mouse = (event.mouse_region_x, event.mouse_region_y)
             head = trace.pulled(self.head, self.mouse, self.rope)
@@ -841,9 +638,6 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         import gpu
         from gpu_extras.batch import batch_for_shader
 
-        if self.grab is not None or self.rubbing is not None:
-            draw_brush(context, self.mouse, self.move_radius, self.colour, "Move" if self.grab is not None else self.action.title())
-            return
         draw_snap(context, self.head, self.snap_radius, self.snap, self.colour)
         draw_close(context, self.owner.matrix_world, self.stroke, self.close, self.colour)
         if self.rope <= 0.0:
@@ -1047,7 +841,7 @@ def draw_cursor(mouse):
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
     the circle of the brush for Move, Push and Smooth; the loop that would go, in
     red, for Delete."""
-    from . import curve_colour
+    from . import curve_colour, edit
 
     context = bpy.context
     owner = target(context)
@@ -1063,14 +857,11 @@ def draw_cursor(mouse):
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
+    if tool.idname in edit.IDS:
+        edit.draw_hover(context, owner, tool.idname, mouse, corner)
+        return
     properties = draw_tool_properties(context)
     if properties is None:
-        return
-    if tool.idname in BRUSHES:
-        index, _ = loop_pressed(context, owner, in_region, properties.move_radius)
-        loop = owner.data.openclare_loops.items[index] if index is not None else None
-        colour = curve_colour(loop.sharp, loop.crease, loop.seam) if loop is not None else (0.8, 0.8, 0.8, 0.6)
-        draw_brush(context, mouse, properties.move_radius, colour, BRUSHES[tool.idname])
         return
     colour = curve_colour(properties.sharp, properties.crease, properties.seam)
     draw_snap(context, mouse, properties.snap_radius, properties.snap, colour)
@@ -1126,8 +917,8 @@ def active_tool(context):
 
 def draw_tool_properties(context):
     """The settings of Draw Curve in the header of the active tool, when it
-    is one of those that run it (Draw Curve, Draw Loop, Move Loop, Smooth
-    Loop); None otherwise."""
+    is one of those that run it (Draw Curve, Draw Loop);
+    None otherwise."""
     tool = active_tool(context)
     if tool is None or tool.idname not in STROKE_TOOLS:
         return None
@@ -1178,8 +969,7 @@ class OPENCLARE_MT_snap(bpy.types.Menu):
 
 
 class OPENCLARE_OT_snap_radius(bpy.types.Operator):
-    """Set the radius of the snap with the mouse, as F does the radius of a brush; in Move, Push and Smooth Loop,
-    the radius of the brush"""
+    """Set the radius of the snap with the mouse, as F does the radius of a brush"""
 
     bl_idname = "object.openclare_snap_radius"
     bl_label = "Snap Radius"
@@ -1193,12 +983,7 @@ class OPENCLARE_OT_snap_radius(bpy.types.Operator):
     def invoke(self, context, event):
         self.properties_of_tool = draw_tool_properties(context)
         mouse = (event.mouse_region_x, event.mouse_region_y)
-        # The radius of the circle under the mouse: that of the brush in
-        # Move, Push and Smooth Loop.
         self.setting, self.label = "snap_radius", "Snap Radius"
-        tool = active_tool(context)
-        if tool is not None and tool.idname in BRUSHES:
-            self.setting, self.label = "move_radius", "Radius"
         self.before = getattr(self.properties_of_tool, self.setting)
         # The circle is drawn with its edge under the mouse, as Blender's.
         self.centre = (mouse[0] - self.before, mouse[1])
@@ -1647,9 +1432,8 @@ class LoopTool:
     bl_widget = None
 
 
-def loop_key(action):
-    return (OPENCLARE_OT_draw_curve.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"},
-            {"properties": [("loop", True), ("action", action)]})
+def loop_key():
+    return (OPENCLARE_OT_draw_curve.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, {"properties": [("loop", True)]})
 
 
 RADIUS_KEY = (OPENCLARE_OT_snap_radius.bl_idname, {"type": "F", "value": "PRESS"}, None)
@@ -1668,7 +1452,7 @@ class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
     )
     bl_icon = "ops.curve.draw"
     bl_keymap = (
-        loop_key("DRAW"),
+        loop_key(),
         RADIUS_KEY,
         ("wm.call_menu", {"type": "S", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_snap")]}),
         ("object.openclare_snap", {"type": "V", "value": "PRESS"}, {"properties": [("snap", "VALLEY")]}),
@@ -1697,59 +1481,6 @@ class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
         OPENCLARE_TL_cut_volume.draw_settings(context, layout, tool)
 
 
-class OPENCLARE_TL_loop_move(LoopTool, bpy.types.WorkSpaceTool):
-    """Move Loop: a loop dragged by a point, its neighbours along it the
-    less the farther."""
-
-    bl_idname = "openclare.loop_move"
-    bl_label = "Move Loop (openclare)"
-    bl_description = (
-        "Experimental. Drag a loop by one of its points: the points within the radius along it follow, the less the "
-        "farther, and the loop stays on the surface. F or the wheel sets the radius; Esc puts it back"
-    )
-    bl_icon = "ops.transform.translate"
-    bl_keymap = (loop_key("MOVE"), RADIUS_KEY)
-
-    def draw_settings(context, layout, tool):
-        layout.prop(tool.operator_properties(OPENCLARE_OT_draw_curve.bl_idname), "move_radius")
-
-
-class OPENCLARE_TL_loop_push(LoopTool, bpy.types.WorkSpaceTool):
-    """Push Loop: the loops pushed ahead of the brush, as a brush pushes."""
-
-    bl_idname = "openclare.loop_push"
-    bl_label = "Push Loop (openclare)"
-    bl_description = (
-        "Experimental. Push the loops with the brush: what it covers goes away from its centre toward its edge, "
-        "sideways to the loop, so the loop goes ahead of the brush. F or the wheel sets the radius; Esc puts them back"
-    )
-    bl_icon = "ops.transform.push_pull"
-    bl_keymap = (loop_key("PUSH"), RADIUS_KEY)
-
-    def draw_settings(context, layout, tool):
-        properties = tool.operator_properties(OPENCLARE_OT_draw_curve.bl_idname)
-        layout.prop(properties, "move_radius")
-        layout.prop(properties, "strength", slider=True)
-
-
-class OPENCLARE_TL_loop_smooth(LoopTool, bpy.types.WorkSpaceTool):
-    """Smooth Loop: the loops rubbed lose their shake."""
-
-    bl_idname = "openclare.loop_smooth"
-    bl_label = "Smooth Loop (openclare)"
-    bl_description = (
-        "Experimental. Rub the loops to smooth them: their bends as wide as the brush and smaller go, as under "
-        "Blender's Smooth brush. F or the wheel sets the radius; Esc puts them back"
-    )
-    bl_icon = "ops.sculpt.mesh_filter"
-    bl_keymap = (loop_key("SMOOTH"), RADIUS_KEY)
-
-    def draw_settings(context, layout, tool):
-        properties = tool.operator_properties(OPENCLARE_OT_draw_curve.bl_idname)
-        layout.prop(properties, "move_radius")
-        layout.prop(properties, "strength", slider=True)
-
-
 class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
     """Delete Loop: the loop clicked on goes."""
 
@@ -1761,14 +1492,9 @@ class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
 
 
 # The tools of the loops, in the order of the toolbar.
-LOOP_TOOLS = (OPENCLARE_TL_loop_draw, OPENCLARE_TL_loop_ring, OPENCLARE_TL_loop_move, OPENCLARE_TL_loop_push,
-              OPENCLARE_TL_loop_smooth, OPENCLARE_TL_loop_delete)
+LOOP_TOOLS = (OPENCLARE_TL_loop_draw, OPENCLARE_TL_loop_ring, OPENCLARE_TL_loop_delete)
 # The tools whose press runs Draw Curve, and so whose header holds its settings.
-STROKE_TOOLS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_loop_draw.bl_idname,
-                OPENCLARE_TL_loop_move.bl_idname, OPENCLARE_TL_loop_push.bl_idname, OPENCLARE_TL_loop_smooth.bl_idname}
-# The brushes, and the word drawn by their circle.
-BRUSHES = {OPENCLARE_TL_loop_move.bl_idname: "Move", OPENCLARE_TL_loop_push.bl_idname: "Push",
-           OPENCLARE_TL_loop_smooth.bl_idname: "Smooth"}
+STROKE_TOOLS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_loop_draw.bl_idname}
 TOOL_IDS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_cut_volume.bl_idname} | {
     tool.bl_idname for tool in LOOP_TOOLS}
 
@@ -1777,7 +1503,9 @@ def tools(shown):
     """The tools of the loops put in the toolbar, or taken out: they are
     experimental (see `experimental`). They take the place of Draw Curve and
     Cut Volume."""
-    for index, tool in enumerate(LOOP_TOOLS):
+    from . import edit
+
+    for index, tool in enumerate(LOOP_TOOLS + edit.TOOLS):
         if shown:
             bpy.utils.register_tool(tool, separator=index == 0)
         else:

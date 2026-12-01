@@ -16,7 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
     importlib.import_module("openclare." + module)
-from openclare import bezier, draw, loops  # noqa: E402
+from openclare import bezier, draw, edit, loops  # noqa: E402
 
 loops.register()
 
@@ -90,5 +90,88 @@ assert surface((0.1, 0.1, -0.015))[1][2] < -0.9
 cube = owner_of(bpy.ops.mesh.primitive_cube_add)
 way = draw.bridge_of(bpy.context, cube)(((1.0, 0.1, 0.9), (1.0, 0.0, 0.0)), ((-1.0, 0.1, 0.9), (-1.0, 0.0, 0.0)))
 assert way and min(point[2] for point in way) > 0.8
+
+# The tools that edit a loop, as their mouse drives them.
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+ball = bpy.context.active_object
+items = ball.data.openclare_loops.items
+draw.kept(bpy.context, ball, latitude(0.0), True, marks, None, True, 0.02)
+loop = items[0]
+
+
+def state():
+    return [tuple(map(float, point)) for point in loops.points_of(loop)], loops.curve_of(loop)
+
+
+def unit(point):
+    return bezier.unit(point)
+
+
+first = state()
+session = edit.Session(bpy.context, ball, 0)
+# A control point goes under the mouse; put back, the loop is as it was.
+drag = edit.Drag(session, "POINT", 0, session.curve[0][0], "EDIT")
+goal = unit(bezier.add(session.curve[0][0], (0.0, 0.0, 0.3)))
+for k in range(1, 6):
+    assert drag.to(unit(bezier.add(first[1][0][0], (0.0, 0.0, 0.06 * k))))
+assert bezier.norm(bezier.sub(loops.curve_of(loop)[0][0], goal)) < 0.01, loops.curve_of(loop)[0][0]
+assert on_surface(ball, loop) < 0.02
+session.put_back()
+assert state() == first
+# Dragged there and back: nothing drifts.
+drag = edit.Drag(session, "POINT", 0, session.start[0][0], "EDIT")
+for height in (0.1, 0.2, 0.3, 0.2, 0.1, 0.0):
+    drag.to(unit(bezier.add(first[1][0][0], (0.0, 0.0, height))))
+assert bezier.norm(bezier.sub(loops.curve_of(loop)[0][0], first[1][0][0])) < 1e-3
+session.put_back()
+# The line bends through the mouse.
+middle = first[0][len(first[0]) // 4]
+drag = edit.Drag(session, "LINE", -1, middle, "EDIT")
+goal = unit(bezier.add(middle, (0.0, 0.0, 0.15)))
+assert drag.to(goal)
+assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state()[1]] == [c[0] for c in first[1]]
+session.put_back()
+# A handle.
+drag = edit.Drag(session, "RIGHT", 0, session.start[0][2], "EDIT")
+assert drag.to(bezier.add(session.start[0][2], (0.0, 0.0, 0.2))) and state()[1] != first[1]
+session.put_back()
+# The whole loop slides up, all of it.
+drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")
+for k in range(1, 11):
+    assert drag.to(unit(bezier.add(middle, (0.0, 0.0, 0.05 * k))))
+heights = [point[2] for point in state()[0]]
+# As far as the mouse went, not as far again at each move.
+assert min(heights) > 0.3 and max(heights) < 0.6 and max(heights) - min(heights) < 0.15, (min(heights), max(heights))
+session.put_back()
+assert state() == first
+# A place where the line is torn: the loop stays as it was, and is not lost.
+apart = edit.Session(bpy.context, ball, 0)
+kept_before = state()
+apart.surface = lambda point, facing=None: ((point[0], point[1], float(round(5.0 * point[2] + 5.0 * point[0]))), (0.0, 0.0, 1.0))
+apart.bridge = lambda a, b: None
+assert not apart.take(apart.curve) and state() == kept_before
+# Add, delete, simplify.
+session = edit.Session(bpy.context, ball, 0)
+count = len(loop.controls)
+assert edit.clicked(session, "ADD", -1, middle) and len(loop.controls) == count + 1
+session = edit.Session(bpy.context, ball, 0)
+# On a control point there is one already.
+assert not edit.clicked(session, "ADD", -1, session.curve[0][0]) and len(loop.controls) == count + 1
+assert edit.clicked(session, "REMOVE", 0, None) and len(loop.controls) == count
+for _ in range(4):
+    session = edit.Session(bpy.context, ball, 0)
+    assert edit.clicked(session, "ADD", -1, loops.points_of(loop)[5 + 9 * _])
+many = len(loop.controls)
+session = edit.Session(bpy.context, ball, 0)
+assert edit.clicked(session, "SIMPLIFY", -1, None) and 2 <= len(loop.controls) < many
+assert on_surface(ball, loop) < 0.03
+# A loop with no curve is fitted when it is edited.
+loops.set_points(loop, latitude(0.0), True)
+session = edit.Session(bpy.context, ball, 0)
+assert 2 <= len(session.curve) <= 8 and not loop.controls
+assert session.take(session.curve) and len(loop.controls) == len(session.curve)
+# Each tool has one press and no modifier key (Emulate 3 Button Mouse).
+for tool in edit.TOOLS:
+    assert len(tool.bl_keymap) == 1 and set(tool.bl_keymap[0][1]) == {"type", "value"}
 
 print("LOOP CURVES all checks passed")

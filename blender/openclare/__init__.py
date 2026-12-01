@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import draw, engine, experimental, extend, loops, poles, preview, reflection
+from . import draw, edit, engine, experimental, extend, loops, poles, preview, reflection
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -2656,6 +2656,7 @@ def register():
         bpy.utils.register_class(cls)
     preview.register()
     draw.register()
+    edit.register()
     poles.register()
     loops.register()
     reflection.register()
@@ -2689,6 +2690,7 @@ def unregister():
         RUNNING.stop.set()
     experimental.unregister()
     preview.unregister()
+    edit.unregister()
     draw.unregister()
     poles.unregister()
     loops.unregister()

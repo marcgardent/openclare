@@ -254,6 +254,24 @@ def moved(curve, closed, index, target, surface):
     return rescaled(curve, after, closed)
 
 
+def axis_of(curve, closed, surface, samples=8):
+    """The way a closed loop that goes round a volume slides: the normal of
+    its plane, to which the surface it lies on is parallel nearly all round.
+    None for an open loop, and for one on one side of a surface, as round an
+    eye, which slides any way."""
+    if not closed:
+        return None
+    points = [place for place in (surface(bezier((a[0], a[2], b[1], b[0]), k / samples))
+                                  for a, b in pairs(curve, True) for k in range(samples))]
+    middle = scale(tuple(map(sum, zip(*(point for point, _ in points)))), 1.0 / len(points))
+    area, facing = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+    for (a, normal), (b, _) in zip(points, points[1:] + points[:1]):
+        area, facing = add(area, cross(sub(a, middle), sub(b, middle))), add(facing, normal)
+    if norm(area) < 1e-12 or norm(facing) > 0.5 * len(points):
+        return None
+    return unit(area)
+
+
 def slid(curve, closed, offset, surface, size):
     """The whole curve moved by `offset` along the surface."""
     after = [carried(control, walk(control[0], offset, surface, size), surface) for control in curve]
@@ -286,3 +304,88 @@ def bent(curve, closed, index, t, target, surface, rounds=8):
             if norm(way) > 1e-12:
                 out[k][other] = add(out[k][0], scale(unit(way), length))
     return [tuple(control) for control in out]
+
+
+def handle_moved(curve, closed, index, side, target, surface):
+    """The curve with a handle taken to `target` (`side` 1 its left one, 2
+    its right one), in the plane of the surface at its control point; at one
+    that is no corner the other handle stays in line, as long as it was."""
+    out = [list(control) for control in curve]
+    point, _, _, corner = curve[index]
+    arm = sub(target, point)
+    if not corner:
+        arm = flat(arm, surface(point)[1])
+    if norm(arm) < 1e-12:
+        return curve
+    out[index][side] = add(point, arm)
+    if not corner:
+        other = 3 - side
+        out[index][other] = sub(point, scale(unit(arm), norm(sub(curve[index][other], point))))
+    return [tuple(control) for control in out]
+
+
+def nearest_on(curve, closed, point, surface, samples=32):
+    """Where on the curve the place of its line nearest `point` is: the
+    segment, the parameter along it, and the distance."""
+    best = (0, 0.5, math.inf)
+    for index, (start, end) in enumerate(pairs(curve, closed)):
+        segment = (start[0], start[2], end[1], end[0])
+        at = surface(segment[0])
+        for k in range(samples + 1):
+            at = surface(bezier(segment, k / samples), at[1])
+            gap = norm(sub(at[0], point))
+            if gap < best[2]:
+                best = (index, k / samples, gap)
+    return best
+
+
+def added(curve, closed, index, t, surface):
+    """The curve with a control point put in segment `index` at `t`, where
+    its line is: the two halves of the segment (de Casteljau), the new point
+    carried to the surface with its handles."""
+    n = (index + 1) % len(curve)
+    start, end = curve[index], curve[n]
+    a, b, c = (add(p, scale(sub(q, p), t)) for p, q in ((start[0], start[2]), (start[2], end[1]), (end[1], end[0])))
+    d, e = add(a, scale(sub(b, a), t)), add(b, scale(sub(c, b), t))
+    middle = add(d, scale(sub(e, d), t))
+    place = surface(middle)
+    offset = sub(place[0], middle)
+    out = list(curve)
+    out[index] = (start[0], start[1], a, start[3])
+    if n == index:
+        return curve
+    out[n] = (end[0], c, end[2], end[3])
+    out.insert(index + 1, (place[0], add(d, offset), add(e, offset), False))
+    return out
+
+
+def removed(curve, closed, index):
+    """The curve without a control point, the handles of its neighbours made
+    longer for the segment they now hold alone; None if too few are left."""
+    count = len(curve)
+    if count <= 2:
+        return None
+    before, after = (index - 1) % count, (index + 1) % count
+    out = [list(control) for control in curve]
+    if closed or 0 < index < count - 1:
+        p, q, r = curve[before][0], curve[index][0], curve[after][0]
+        first, second = norm(sub(q, p)), norm(sub(r, q))
+        whole = first + second
+        out[before][2] = add(p, scale(sub(curve[before][2], p), whole / max(first, 1e-12)))
+        out[after][1] = add(r, scale(sub(curve[after][1], r), whole / max(second, 1e-12)))
+    del out[index]
+    return [tuple(control) for control in out]
+
+
+def simplified(curve, closed, surface, step, tolerance, farthest, bridge=None):
+    """A curve of fewer control points along the line of `curve`: the first
+    found as the tolerance grows from `tolerance` to `farthest`; None if
+    there is none."""
+    line, torn = lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+    asked = tolerance
+    while not torn and asked <= farthest:
+        fewer = [carried(control, surface(control[0]), surface) for control in fit(line, closed, asked)]
+        if 2 <= len(fewer) < len(curve) and not lay(fewer, closed, surface, step, 0.25 * tolerance, bridge)[1]:
+            return fewer
+        asked *= 1.5
+    return None
