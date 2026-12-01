@@ -1011,6 +1011,23 @@ budget = [2970, 3000, 3030]
 ref = ["main", "pull/350"]
 
 [[batch]]
+name = "three-budgets-372"
+description = "PR #372 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (main and pull/372). The bench scenes draw no curve: the meshes should be the same on both sides, which is what this checks."
+category = "quick-bench"
+needs = ["engine", "source"]
+command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
+report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
+parameters = { preset = "organic" }
+memory_limit_gb = 32
+timing_matters = false
+
+[batch.axes]
+model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
+         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
+budget = [2970, 3000, 3030]
+ref = ["main", "pull/372"]
+
+[[batch]]
 name = "drawn-loops"
 description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on main and on pull/372, the references of the axis ref being free. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than main on any solid, turned_quads 1 at most in all, told."
 category = "quick-bench"
