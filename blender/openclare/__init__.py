@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import draw, engine, experimental, extend, loops, picker, poles, preview, reflection
+from . import draw, edit, engine, experimental, extend, loops, picker, poles, preview, reflection
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -1540,14 +1540,14 @@ class Remeshing:
         source = evaluated.to_mesh()
         try:
             engine_settings, density = engine_settings_of(original, evaluated, source)
-            # Loops, curves and poles are experimental: hidden, there are
-            # none. The loops first, then the curve objects: one list, the
-            # index of each kept for its marks.
+            # Curve objects and poles are experimental: hidden, there are
+            # none; the loops always are. The loops first, then the curve
+            # objects: one list, the index of each kept for its marks.
             self.curves, marks = ([], [])
-            if experimental.shown():
-                for curves, marked in (loops.loops_of(original.data), curves_of(original)):
-                    self.curves += curves
-                    marks += marked
+            given_lines = [loops.loops_of(original.data)] + ([curves_of(original)] if experimental.shown() else [])
+            for curves, marked in given_lines:
+                self.curves += curves
+                marks += marked
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
@@ -2547,10 +2547,7 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return is_source(context) and experimental.shown()
-
-    def draw_header(self, context):
-        self.layout.label(text="", icon=experimental.ICON)
+        return is_source(context)
 
     def draw(self, context):
         layout = self.layout
@@ -2657,10 +2654,12 @@ def register():
     picker.register()
     preview.register()
     draw.register()
+    edit.register()
     poles.register()
     loops.register()
     reflection.register()
-    experimental.register(draw.tools, poles.tools)
+    draw.tools(True)
+    experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=OpenclareSettings)
     bpy.types.Object.openclare_curve = bpy.props.PointerProperty(type=OpenclareCurveSettings)
     # Where files of 0.1 kept the settings: read once, then given to objects.
@@ -2689,7 +2688,9 @@ def unregister():
     if RUNNING is not None:
         RUNNING.stop.set()
     experimental.unregister()
+    draw.tools(False)
     preview.unregister()
+    edit.unregister()
     draw.unregister()
     poles.unregister()
     loops.unregister()

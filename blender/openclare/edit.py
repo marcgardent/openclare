@@ -1,0 +1,429 @@
+"""The tools that edit a loop as a Bezier curve (docs/LOOP_EDITING.md), one
+for each action, in Object Mode, no modifier key: Edit Loop drags a control
+point, a handle, or the line between two points, which bends; Slide Loop
+drags the whole loop along the surface; Add Point and Delete Point take a
+click, Simplify Loop too.
+
+What a press would take is ringed before it. The line is laid on the surface
+at each move of the mouse; where it cannot be laid whole, the loop stays as
+it was the last time it could, and the header says so. Esc or the right button
+puts the loop back. A loop with no curve yet is fitted when it is pressed.
+"""
+
+import time
+
+import bpy
+import mathutils
+from bpy_extras import view3d_utils
+
+from . import bezier, draw, loops
+
+# How near a press must be to take something, in pixels.
+PICK = 12.0
+# How long the cuts of the mesh may take at one move of the mouse, seconds.
+PATIENCE = 0.03
+# The size of the marks drawn, in pixels.
+POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
+TORN = "The loop cannot be laid there: it stays where it was"
+
+
+class Session:
+    """A loop of `owner` edited: its curve, and how it is laid. Nothing here
+    needs a window."""
+
+    def __init__(self, context, owner, index):
+        self.owner, self.index = owner, index
+        self.loop = owner.data.openclare_loops.items[index]
+        self.closed = self.loop.closed and len(self.loop.points) > 2
+        self.surface = draw.surface_of(draw.surface_tree(context, owner))
+        self.step = draw.step_of(owner)
+        self.tolerance = 0.25 * self.step
+        self.bridge = draw.bridge_of(context, owner)
+        self.spent, self.hurried = 0.0, False
+        self.before = [tuple(map(float, point)) for point in loops.points_of(self.loop)], loops.curve_of(self.loop)
+        self.curve = self.before[1]
+        if not self.curve:
+            found = loops.fitted(context, owner, self.before[0], self.closed, self.step)
+            self.curve = found[0] if found is not None else []
+        self.start = self.curve
+
+    def cut(self, a, b):
+        if self.hurried and self.spent > PATIENCE:
+            return None
+        began = time.perf_counter()
+        way = self.bridge(a, b)
+        self.spent += time.perf_counter() - began
+        return way
+
+    def take(self, curve, hurried=False):
+        """`curve` made that of the loop, if it can be laid whole: whether it
+        was. `hurried` while the mouse moves."""
+        if not curve:
+            return False
+        self.spent, self.hurried = 0.0, hurried
+        line, torn = bezier.lay(curve, self.closed, self.surface, self.step, self.tolerance, self.cut)
+        if torn or len(line) < 2:
+            return False
+        self.curve = curve
+        loops.set_curve(self.loop, curve, line, self.closed)
+        return True
+
+    def put_back(self):
+        points, curve = self.before
+        loops.set_curve(self.loop, curve, points, self.closed)
+        self.curve = self.start
+
+
+def to_screen(context, owner, point):
+    """The pixel of the region `point` (of the object) is at, or None."""
+    region = context.region
+    view = getattr(region, "data", None) or context.region_data
+    return view3d_utils.location_3d_to_region_2d(region, view, owner.matrix_world @ mathutils.Vector(point))
+
+
+def seen(context, owner, tree, point):
+    """Whether nothing of the object is before `point`, of its surface."""
+    region = context.region
+    view = getattr(region, "data", None) or context.region_data
+    at = to_screen(context, owner, point)
+    if at is None:
+        return False
+    into = owner.matrix_world.inverted()
+    origin = into @ view3d_utils.region_2d_to_origin_3d(region, view, at)
+    toward = into.to_3x3() @ view3d_utils.region_2d_to_vector_3d(region, view, at)
+    place = tree.ray_cast(origin, toward.normalized())[0]
+    gap = (mathutils.Vector(point) - origin).length
+    return place is None or (place - origin).length >= gap - 2.0 * draw.step_of(owner)
+
+
+def pick(context, owner, mouse, what):
+    """What a press at `mouse` takes, (kind, loop, control point), kind one
+    of POINT, LEFT, RIGHT and LINE, those of `what`: the nearest of the first
+    kind that has one near and not hidden. The handles are those of the loop
+    edited last. None if there is none."""
+    tree = draw.surface_tree(context, owner)
+    items = owner.data.openclare_loops.items
+    active = owner.data.openclare_loops.active
+
+    def nearest(candidates):
+        near = []
+        for found, point in candidates:
+            at = to_screen(context, owner, point)
+            gap = float("inf") if at is None else ((at.x - mouse[0]) ** 2 + (at.y - mouse[1]) ** 2) ** 0.5
+            if gap <= PICK:
+                near.append((gap, found, point))
+        for _, found, point in sorted(near, key=lambda one: one[0]):
+            if seen(context, owner, tree, point):
+                return found
+        return None
+
+    if "POINT" in what:
+        found = nearest([(("POINT", k, n), control.co) for k, loop in enumerate(items)
+                         for n, control in enumerate(loop.controls)])
+        if found is not None:
+            return found
+    if "HANDLE" in what and 0 <= active < len(items):
+        closed, count = items[active].closed, len(items[active].controls)
+        found = nearest([((kind, active, n), getattr(control, kind.lower()))
+                         for n, control in enumerate(items[active].controls) for kind in ("LEFT", "RIGHT")
+                         if closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT"))])
+        if found is not None:
+            return found
+    if "LINE" in what:
+        # The line between its points too: a straight one has few.
+        lines = []
+        for k, loop in enumerate(items):
+            points = [mathutils.Vector(point) for point in loops.points_of(loop)]
+            ends = list(zip(points, points[1:] + (points[:1] if loop.closed else [])))
+            lines += [(("LINE", k, -1), a.lerp(b, t)) for a, b in ends for t in (0.0, 0.25, 0.5, 0.75)]
+        return nearest(lines)
+    return None
+
+
+# What each action takes, and the word said by the mouse.
+TAKES = {
+    "EDIT": ("POINT", "HANDLE", "LINE"),
+    "SLIDE": ("POINT", "LINE"),
+    "ADD": ("LINE",),
+    "REMOVE": ("POINT",),
+    "SIMPLIFY": ("POINT", "LINE"),
+}
+WORDS = {"EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
+
+
+class Drag:
+    """What is dragged, from where: `to` takes it to a place under the mouse."""
+
+    def __init__(self, session, kind, control, start, action):
+        self.session, self.kind, self.control, self.action = session, kind, control, action
+        self.start, self.last = tuple(start), tuple(start)
+        self.at = None
+        self.axis = bezier.axis_of(session.curve, session.closed, session.surface) if action == "SLIDE" else None
+        if kind == "LINE" and action == "EDIT":
+            self.at = bezier.nearest_on(session.curve, session.closed, self.start, session.surface)
+
+    def to(self, target):
+        """The loop after the mouse has gone to `target`, a place of the
+        surface; False if it could not be laid, and stays."""
+        session, target = self.session, tuple(target)
+        curve, closed, surface = session.start, session.closed, session.surface
+        if self.action == "SLIDE":
+            offset = bezier.sub(target, self.last)
+            if self.axis is not None:
+                # Round a limb: only along it, or the far side would tilt.
+                offset = bezier.scale(self.axis, bezier.dot(offset, self.axis))
+            after = bezier.slid(session.curve, closed, offset, surface, 100.0 * session.step)
+            done = session.take(after, hurried=True)
+            if done:
+                self.last = target
+            return done
+        if self.kind == "POINT":
+            moved = bezier.add(curve[self.control][0], bezier.sub(target, self.start))
+            after = bezier.moved(curve, closed, self.control, moved, surface)
+        elif self.kind in ("LEFT", "RIGHT"):
+            side = 1 if self.kind == "LEFT" else 2
+            after = bezier.handle_moved(curve, closed, self.control, side,
+                                        bezier.add(curve[self.control][side], bezier.sub(target, self.start)), surface)
+        else:
+            after = bezier.bent(curve, closed, self.at[0], self.at[1], target, surface)
+        return session.take(after, hurried=True)
+
+
+def clicked(session, action, control, place):
+    """A click of Add Point, Delete Point or Simplify Loop on the loop: whether it
+    changed it."""
+    curve, closed, surface = session.curve, session.closed, session.surface
+    if action == "ADD":
+        index, t, _ = bezier.nearest_on(curve, closed, place, surface)
+        return 0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))
+    if action == "REMOVE":
+        return session.take(bezier.removed(curve, closed, control))
+    fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut)
+    return session.take(fewer)
+
+
+class OPENCLARE_OT_loop_edit(bpy.types.Operator):
+    """Edit the loop pressed (the tools of the loops)"""
+
+    bl_idname = "object.openclare_loop_edit"
+    bl_label = "Edit Loop"
+    bl_options = {"REGISTER", "UNDO"}
+
+    action: bpy.props.EnumProperty(
+        items=[(key, word, word) for key, word in WORDS.items()], default="EDIT", options={"SKIP_SAVE", "HIDDEN"}
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return context.area is not None and context.area.type == "VIEW_3D"
+
+    def invoke(self, context, event):
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        owner = draw.target(context)
+        if owner is None:
+            return draw.nothing_to_draw_on(mouse)
+        found = pick(context, owner, mouse, TAKES[self.action])
+        if found is None:
+            return {"CANCELLED"}
+        kind, index, control = found
+        self.tree = draw.surface_tree(context, owner)
+        session = Session(context, owner, index)
+        if not session.curve:
+            self.report({"WARNING"}, "No curve holds this loop: draw it again")
+            return {"CANCELLED"}
+        owner.data.openclare_loops.active = index
+        fresh = not session.before[1]
+        if fresh and kind == "POINT":
+            return {"CANCELLED"}
+        self.owner, self.mouse = owner, mouse
+        if self.action in ("ADD", "REMOVE", "SIMPLIFY"):
+            place = draw.hit(context, owner, self.tree, mouse)
+            if place is None and self.action == "ADD":
+                return {"CANCELLED"}
+            if not clicked(session, self.action, control, place):
+                self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the loop could not be laid")
+                return {"CANCELLED"}
+            return {"FINISHED"}
+        if kind in ("LEFT", "RIGHT"):
+            start = session.curve[control][1 if kind == "LEFT" else 2]
+        else:
+            start = draw.hit(context, owner, self.tree, mouse)
+        if start is None:
+            return {"CANCELLED"}
+        if fresh and not session.take(session.curve):
+            return {"CANCELLED"}
+        self.handle_point = start if kind in ("LEFT", "RIGHT") else None
+        self.drag = Drag(session, kind, control, start, self.action)
+        draw.DRAWING.add(self)
+        context.window_manager.modal_handler_add(self)
+        loops.redraw_views()
+        return {"RUNNING_MODAL"}
+
+    def under(self, context):
+        """Where the mouse is: on the surface, or for a handle, off it, in
+        the plane of the view through where the handle was."""
+        if self.handle_point is None:
+            return draw.hit(context, self.owner, self.tree, self.mouse)
+        region = context.region
+        world = self.owner.matrix_world @ mathutils.Vector(self.handle_point)
+        at = view3d_utils.region_2d_to_location_3d(region, context.region_data, self.mouse, world)
+        return tuple(self.owner.matrix_world.inverted() @ at)
+
+    def modal(self, context, event):
+        if event.type == "MOUSEMOVE":
+            self.mouse = (event.mouse_region_x, event.mouse_region_y)
+            place = self.under(context)
+            if place is not None:
+                done = self.drag.to(place)
+                context.area.header_text_set(None if done else TORN)
+            return {"RUNNING_MODAL"}
+        if event.type == "LEFTMOUSE" and event.value == "RELEASE":
+            self.stop(context)
+            return {"FINISHED"}
+        if event.type in {"ESC", "RIGHTMOUSE"}:
+            self.drag.session.put_back()
+            self.stop(context)
+            return {"CANCELLED"}
+        return {"RUNNING_MODAL"}
+
+    def stop(self, context):
+        draw.DRAWING.discard(self)
+        context.area.header_text_set(None)
+        loops.redraw_views()
+
+
+def shown_tool(context):
+    tool = draw.active_tool(context)
+    return tool.idname if tool is not None else None
+
+
+def draw_controls():
+    """The control points of the loops, and the handles of the one edited
+    last, while a tool that edits them is the active one."""
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    context = bpy.context
+    if shown_tool(context) not in IDS:
+        return
+    owner = draw.target(context)
+    if owner is None:
+        return
+    tree = draw.surface_tree(context, owner)
+    items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
+    points, ends, lines = [], [], []
+    for k, loop in enumerate(items):
+        count = len(loop.controls)
+        for n, control in enumerate(loop.controls):
+            if not seen(context, owner, tree, control.co):
+                continue
+            at = to_screen(context, owner, control.co)
+            points.append((at.x, at.y, 0.0))
+            for kind in ("left", "right") if k == active else ():
+                if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
+                    continue
+                end = to_screen(context, owner, getattr(control, kind))
+                if end is not None:
+                    ends.append((end.x, end.y, 0.0))
+                    lines += [(at.x, at.y, 0.0), (end.x, end.y, 0.0)]
+    gpu.state.blend_set("ALPHA")
+    if lines:
+        shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+        shader.bind()
+        shader.uniform_float("viewportSize", (context.region.width, context.region.height))
+        shader.uniform_float("lineWidth", 1.5)
+        shader.uniform_float("color", (1.0, 1.0, 1.0, 0.6))
+        batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
+    dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
+    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
+        if places:
+            gpu.state.point_size_set(size)
+            dot.bind()
+            dot.uniform_float("color", colour)
+            batch_for_shader(dot, "POINTS", {"pos": places}).draw(dot)
+    gpu.state.point_size_set(1.0)
+    gpu.state.blend_set("NONE")
+
+
+def draw_hover(context, owner, tool, mouse, corner):
+    """What a press would take, ringed, with what it would do beside it;
+    `mouse` in the window, `corner` that of the region in it."""
+    action = IDS[tool]
+    in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
+    if pick(context, owner, in_region, TAKES[action]) is None:
+        return
+    draw.draw_brush(context, mouse, PICK, (1.0, 1.0, 1.0, 1.0), WORDS[action])
+
+
+def edit_key(action):
+    return (OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, {"properties": [("action", action)]})
+
+
+class OPENCLARE_TL_loop_edit(draw.LoopTool, bpy.types.WorkSpaceTool):
+    """Edit Loop: its control points, handles and segments dragged."""
+
+    bl_idname = "openclare.loop_edit"
+    bl_label = "Edit Loop (openclare)"
+    bl_description = (
+        "Drag a point of a loop, a handle of the loop edited last, or the loop between two points to "
+        "bend it. The loop stays on the surface; Esc puts it back"
+    )
+    bl_icon = "ops.curve.pen"
+    bl_keymap = (edit_key("EDIT"),)
+
+
+class OPENCLARE_TL_loop_slide(draw.LoopTool, bpy.types.WorkSpaceTool):
+    """Slide Loop: the whole loop dragged along the surface."""
+
+    bl_idname = "openclare.loop_slide"
+    bl_label = "Slide Loop (openclare)"
+    bl_description = "Drag a loop to slide the whole of it along the surface. Esc puts it back"
+    bl_icon = "ops.transform.translate"
+    bl_keymap = (edit_key("SLIDE"),)
+
+
+class OPENCLARE_TL_loop_add(draw.LoopTool, bpy.types.WorkSpaceTool):
+    """Add Point: a control point put where the loop is clicked."""
+
+    bl_idname = "openclare.loop_add"
+    bl_label = "Add Point (openclare)"
+    bl_description = "Click on a loop to put a control point there"
+    bl_icon = "ops.curve.extrude_move"
+    bl_keymap = (edit_key("ADD"),)
+
+
+class OPENCLARE_TL_loop_remove(draw.LoopTool, bpy.types.WorkSpaceTool):
+    """Delete Point: the control point clicked on goes."""
+
+    bl_idname = "openclare.loop_remove"
+    bl_label = "Delete Point (openclare)"
+    bl_description = "Click on a control point of a loop to delete it; a loop keeps at least two"
+    bl_icon = "ops.generic.select_lasso"
+    bl_keymap = (edit_key("REMOVE"),)
+
+
+class OPENCLARE_TL_loop_simplify(draw.LoopTool, bpy.types.WorkSpaceTool):
+    """Simplify Loop: fewer control points at each click."""
+
+    bl_idname = "openclare.loop_simplify"
+    bl_label = "Simplify Loop (openclare)"
+    bl_description = "Click on a loop to give it fewer control points: its shape smooths a little at each click"
+    bl_icon = "ops.sculpt.mesh_filter"
+    bl_keymap = (edit_key("SIMPLIFY"),)
+
+
+TOOLS = (OPENCLARE_TL_loop_edit, OPENCLARE_TL_loop_slide, OPENCLARE_TL_loop_add, OPENCLARE_TL_loop_remove,
+         OPENCLARE_TL_loop_simplify)
+IDS = dict(zip((tool.bl_idname for tool in TOOLS), ("EDIT", "SLIDE", "ADD", "REMOVE", "SIMPLIFY")))
+HANDLES = []
+
+
+def register():
+    bpy.utils.register_class(OPENCLARE_OT_loop_edit)
+    HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_controls, (), "WINDOW", "POST_PIXEL"))
+
+
+def unregister():
+    while HANDLES:
+        bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
+    bpy.utils.unregister_class(OPENCLARE_OT_loop_edit)
