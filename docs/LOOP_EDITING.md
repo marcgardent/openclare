@@ -18,7 +18,7 @@ A **quad** is a face of four vertices of the result. Its **size** is the length 
 `h`.
 
 The retopo project of a source asks for a size at each point of its surface, `h(p)`: the one
-*Show Sizes* colours the object with and the engine meshes with. It follows from the settings
+the engine meshes with. It follows from the settings
 of the project, by the analysis of the engine (`engine.Analysis`):
 
 - with *Sizes*, from *Largest* and *Smallest* and the shape (`Analysis.at_vertices`);
@@ -28,7 +28,8 @@ of the project, by the analysis of the engine (`engine.Analysis`):
 analysis is kept while the shape and the settings stay the same (`ANALYSES`), so it is
 measured once; on a sculpt of millions of faces that takes seconds, and is done away from the
 viewport. Until it is ready the size is one for the whole surface, the edge of as many equal
-squares as the quads asked for, `sqrt(area / quads)` (decision D1).
+squares as the quads asked for, `sqrt(area / quads)` (decision D1). Since add-on 0.34.0, which removed *Analyse*, the rows are
+drawn with that one size, or the *Largest* with *Sizes*.
 
 `h(p)` is what the project asks for, not what the engine makes: the quads of the result are
 near that size, not of it.

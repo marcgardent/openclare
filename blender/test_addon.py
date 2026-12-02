@@ -725,19 +725,16 @@ def quads_now():
 equator = openclare.loops.add(ball.data, latitude(0.0), True, (False, 0.0, False))
 settings.target, settings.quads = "COUNT", 600
 rows, field = quads_now()
-assert field.sizes is None, "sizes from an analysis that does not hold"
 round_it = 2 * math.pi / field.uniform
 print("LOOP QUADS uniform size %.4f:" % field.uniform, rows[0]["edges"], "edges round, 2πr/h = %.1f" % round_it)
 assert abs(rows[0]["edges"] - round_it) <= 1.5 and not rows[0]["red_left"].any() and not rows[0]["red_right"].any()
 assert openclare.loops.row_text(rows[0]) == f"{rows[0]['edges']} round"
-# With Sizes, analysed: the size of the analysis, a Largest of 0.1.
+# With Sizes: the Largest, 0.1, everywhere.
 shape(settings, "organic")
 settings.target, settings.largest_quad, settings.smallest_quad, settings.adaptive_size = "SIZE", 0.1, 0.05, 0.0
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-settings.largest_quad, settings.smallest_quad = 0.1, 0.05
 rows, field = quads_now()
-assert field.sizes is not None and "from the analysis" in field.said(), field.said()
-print("LOOP QUADS analysed:", field.said(), ";", rows[0]["edges"], "edges round, 2πr/h = %.1f" % (2 * math.pi / 0.1))
+assert abs(field.uniform - 0.1) < 1e-6 and "0.1 everywhere" in field.said(), field.said()
+print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2πr/h = %.1f" % (2 * math.pi / 0.1))
 assert abs(rows[0]["edges"] - 2 * math.pi / 0.1) <= 3, rows[0]["edges"]
 # A second loop 0.05 above: red between the two; 0.4 above, not.
 for height, red in ((0.05, True), (0.4, False)):
@@ -874,125 +871,6 @@ alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert len(bpy.context.active_object.data.polygons) < 0.5 * made
 settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0.0
-
-# Analysed with no Largest: the sizes that make the number of quads, told
-# at once, and the sizes shown in colour on the object. The wire alone asks
-# for some 3,500 quads for its six round: with fewer in all, the largest
-# would grow to pay for it until the smallest reaches a sixteenth of it, and
-# the wire would not get them.
-settings.quads = 6000
-alone(body)
-assert openclare.analysis_of(bpy.context, settings, body) is None
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-objects_before = len(bpy.data.objects)
-assert settings.target == "SIZE" and 0.0 < settings.smallest_quad <= settings.largest_quad, (
-    settings.smallest_quad, settings.largest_quad)
-held = openclare.analysis_of(bpy.context, settings, body)
-assert held is not None
-analysis, scale = held
-quads, below = openclare.counted(analysis, scale, settings.largest_quad, settings.smallest_quad)
-assert abs(quads / settings.quads - 1.0) < 0.05 and 0.0 <= below <= 1.0, (quads, settings.quads, below)
-# The wire is a thin part at that scale, and gets its quads round it.
-share, served = openclare.thin_told(analysis, scale, settings.largest_quad, settings.smallest_quad)
-assert 0.0 < share < 0.1 and served >= 0.94, (share, served)
-# Analysed again with a Largest set: it is kept, the smallest goes with it.
-proposed = settings.largest_quad
-settings.largest_quad = 2.0 * proposed
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-assert settings.largest_quad == 2.0 * proposed, settings.largest_quad
-analysis, scale = openclare.analysis_of(bpy.context, settings, body)
-least = analysis.smallest_for(settings.largest_quad / scale) * scale
-assert abs(settings.smallest_quad - least) < 1e-6 * proposed, (settings.smallest_quad, least)
-settings.largest_quad = 0.0
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-assert abs(settings.largest_quad - proposed) < 1e-6 * proposed, (settings.largest_quad, proposed)
-analysis, scale = openclare.analysis_of(bpy.context, settings, body)
-# Smaller quads, more of them, told without meshing anything. Not four
-# times as many: where the surface bends, the size follows the bounds only
-# by the part the adaptivity leaves them (twice as many, measured).
-started = time.perf_counter()
-finer, _ = openclare.counted(analysis, scale, settings.largest_quad / 2.0, settings.smallest_quad / 2.0)
-assert finer > 1.5 * quads and time.perf_counter() - started < 0.5, (finer, quads)
-# The colours of the sizes, on the object itself, in an attribute of their
-# own made the active and rendered one; those that were are given back.
-painted = body.data.color_attributes.new("painted", "BYTE_COLOR", "CORNER")
-body.data.color_attributes.active_color_name = body.data.color_attributes.default_color_name = "painted"
-settings.show_sizes = True
-colours = body.data.color_attributes.get("openclare sizes")
-assert colours is not None and not body.hide_get(), "no colours of the sizes on the object"
-assert len(bpy.data.objects) == objects_before, "a copy was made"
-assert body.data.color_attributes.active_color_name == "openclare sizes"
-assert body.data.color_attributes.default_color_name == "openclare sizes"
-before = [tuple(colours.data[k].color) for k in range(0, len(colours.data), 97)]
-settings.largest_quad, settings.smallest_quad = settings.largest_quad / 3.0, settings.smallest_quad / 3.0
-after = [tuple(colours.data[k].color) for k in range(0, len(colours.data), 97)]
-assert before != after, "the colours did not follow the sizes"
-red = openclare.linear(openclare.COARSER)
-
-
-def wire_in_red():
-    return [
-        all(abs(a - b) < 1e-4 for a, b in zip(colours.data[v.index].color, red))
-        for v in body.data.vertices if v.co.x > 2.0
-    ]
-
-
-# The wire was proposed what its thickness calls for. With no quad smaller
-# than the largest, it is shown as coarser than its shape asks, in red.
-assert sum(wire_in_red()) < 0.1 * len(wire_in_red()), "the wire in red with the sizes proposed"
-settings.smallest_quad = settings.largest_quad
-wire_red = wire_in_red()
-assert sum(wire_red) > 0.5 * len(wire_red), f"{sum(wire_red)} of {len(wire_red)} vertices of the wire in red"
-# Unticked: the attribute goes, the painted one is active and rendered again.
-settings.show_sizes = False
-assert "openclare sizes" not in body.data.color_attributes
-assert body.data.color_attributes.active_color_name == "painted"
-assert body.data.color_attributes.default_color_name == "painted"
-# A subdivided object: its own vertices take the sizes of the nearest seen.
-subdivided = body.modifiers.new("subdivided", "SUBSURF")
-subdivided.levels = 1
-bpy.context.view_layer.update()
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-settings.show_sizes = True
-assert "openclare sizes" in body.data.color_attributes, "no colours on a subdivided object"
-settings.show_sizes = False
-body.modifiers.remove(subdivided)
-bpy.context.view_layer.update()
-assert bpy.ops.object.openclare_analyse() == {"FINISHED"}
-settings.show_sizes = True
-# Saved, the file holds no colours of the sizes; they are back after. The
-# copy is saved in a temporary folder; OPENCLARE_TEST_NO_SAVE=1 skips this
-# check, where no .blend file is to be written at all.
-import os
-import tempfile
-
-if not os.environ.get("OPENCLARE_TEST_NO_SAVE"):
-    with tempfile.TemporaryDirectory() as folder:
-        saved_to = f"{folder}/saved.blend"
-        bpy.ops.wm.save_as_mainfile(filepath=saved_to, copy=True)
-        with bpy.data.libraries.load(saved_to) as (there, here):
-            here.meshes = [body.data.name]
-        kept = here.meshes[0]
-        assert "openclare sizes" not in kept.color_attributes and "painted" in kept.color_attributes
-        assert kept.color_attributes.active_color_name == "painted"
-        bpy.data.meshes.remove(kept)
-    assert "openclare sizes" in body.data.color_attributes, "the colours did not come back after saving"
-else:
-    print("SAVE skipped (OPENCLARE_TEST_NO_SAVE)")
-# Remeshing takes the colours away.
-bpy.context.view_layer.objects.active = body
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-assert "openclare sizes" not in body.data.color_attributes and not settings.show_sizes
-assert body.data.color_attributes.active_color_name == "painted"
-body.data.color_attributes.remove(body.data.color_attributes["painted"])
-# Changed, the object asks to be analysed again.
-body.data.vertices[0].co.x += 0.01
-body.data.update()
-assert openclare.analysis_of(bpy.context, settings, body) is None
-settings.show_sizes = True
-assert not settings.show_sizes, "a preview without an analysis that holds"
-settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0.0
-print("SIZES", round(quads), "quads proposed,", round(100 * below), "% coarser than asked")
 settings.quads, settings.adaptive_size = 800, 50.0
 
 # Density from Shape: the density the shape calls for, written as a vertex
@@ -1869,9 +1747,10 @@ assert our_tools() == LOOP_TOOLS, our_tools()
 assert openclare.OPENCLARE_PT_loops.poll(bpy.context)
 assert not openclare.OPENCLARE_PT_curves.poll(bpy.context) and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
-# what the object keeps is left as it is.
+# what the object keeps is left as it is. The sizes are not experimental:
+# the Largest is still given.
 given, _ = openclare.engine_settings_of(ball, evaluated, source)
-assert given["quads"] == settings.quads and "largest_quad" not in given, given
+assert "largest_quad" in given, given
 assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (6, 0.05, 2.0, 1.0)
 assert openclare.decimating(settings)
 assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)

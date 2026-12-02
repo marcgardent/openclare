@@ -13,9 +13,8 @@ The curves drawn so far are still read; Convert Curves to Loops makes them
 loops, one per stretch, and takes the curve objects away.
 
 Each loop is drawn with the quads along it (`loop_quads`): a row either
-side, of the size the project asks for, `h(p)` (`SizeField`): the sizes of
-the engine's analysis when one holds for the object as it is (Analyse),
-else one size for the whole surface. The quads are worked out away from the
+side, of the size the project asks for, `h` (`SizeField`): one size for the
+whole surface. The quads are worked out away from the
 draw, by a timer, and kept while the loops, the shape and the sizes stay
 the same.
 """
@@ -197,11 +196,10 @@ def loops_of(mesh):
 
 
 class SizeField:
-    """The size the project asks for, `h(p)`, on the surface of `owner` as
-    it is seen, in the units of its mesh: from the engine's analysis when
-    one holds for the object as it is, at the vertex nearest a point; else
-    one size everywhere, the Largest asked for with Sizes, or the edge of as
-    many equal squares as the quads asked for. Also the borders of the
+    """The size the project asks for, `h`, on the surface of `owner` as it
+    is seen, in the units of its mesh: one size everywhere, the Largest
+    asked for with Sizes, or the edge of as many equal squares as the quads
+    asked for. Also the borders of the
     surface, which crowd the rows of quads as other loops do."""
 
     def __init__(self, context, owner):
@@ -209,7 +207,7 @@ class SizeField:
 
         import numpy
 
-        from . import ANALYSES, analysis_key, scale_of, sizes_asked
+        from . import scale_of
 
         settings = owner.openclare
         mesh = owner.evaluated_get(context.evaluated_depsgraph_get()).data
@@ -218,25 +216,10 @@ class SizeField:
         mesh.polygons.foreach_get("area", area)
         by_size = settings.target == "SIZE" and settings.largest_quad > 0.0
         self.uniform = settings.largest_quad / scale if by_size else math.sqrt(float(area.sum()) / max(settings.quads, 1))
-        self.scale, self.sizes = scale, None
-        corners = numpy.empty(len(mesh.loops), numpy.int64)
-        mesh.loops.foreach_get("vertex_index", corners)
-        self.positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
-        mesh.vertices.foreach_get("co", self.positions)
-        self.positions = self.positions.reshape(-1, 3)
-        self.starts = numpy.empty(len(mesh.polygons), numpy.int64)
-        mesh.polygons.foreach_get("loop_start", self.starts)
-        self.totals = numpy.empty(len(mesh.polygons), numpy.int64)
-        mesh.polygons.foreach_get("loop_total", self.totals)
-        self.corners = corners
-        held = ANALYSES.get(owner.name)
-        if held is not None and held["key"] == analysis_key(settings, owner, mesh):
-            if by_size:
-                self.sizes = sizes_asked(settings, held["analysis"], scale)[0]
-            else:
-                self.sizes = held["analysis"].at_vertices_for(settings.quads)
-            seen = self.sizes[numpy.isfinite(self.sizes)]
-            self.span = (float(seen.min()), float(seen.max())) if len(seen) else (self.uniform, self.uniform)
+        self.scale = scale
+        positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
+        mesh.vertices.foreach_get("co", positions)
+        positions = positions.reshape(-1, 3)
         # The borders: the edges of one face, as their middles and directions.
         edges = numpy.empty(len(mesh.loops), numpy.int64)
         mesh.loops.foreach_get("edge_index", edges)
@@ -244,26 +227,17 @@ class SizeField:
         ends = numpy.empty(2 * len(mesh.edges), numpy.int64)
         mesh.edges.foreach_get("vertices", ends)
         ends = ends.reshape(-1, 2)[faces == 1]
-        a, b = self.positions[ends[:, 0]], self.positions[ends[:, 1]]
+        a, b = positions[ends[:, 0]], positions[ends[:, 1]]
         self.borders = (0.5 * (a + b), b - a)
 
     def at(self, polygon, point):
-        """The size at `point`, on the polygon of that index."""
-        if self.sizes is None or polygon is None:
-            return self.uniform
-        start, total = self.starts[polygon], self.totals[polygon]
-        vertices = self.corners[start : start + total]
-        offsets = self.positions[vertices] - point
-        nearest = vertices[int((offsets * offsets).sum(axis=1).argmin())]
-        size = float(self.sizes[nearest])
-        return size if math.isfinite(size) and size > 0.0 else self.uniform
+        """The size at `point`, on the polygon of that index: the same
+        everywhere."""
+        return self.uniform
 
     def said(self):
         """The size, in words, in the units of the scene."""
-        if self.sizes is None:
-            return f"Quad size {self.uniform * self.scale:.4g} everywhere: Analyse for the sizes of the shape"
-        low, high = self.span
-        return f"Quad size {low * self.scale:.4g} to {high * self.scale:.4g}, from the analysis"
+        return f"Quad size {self.uniform * self.scale:.4g} everywhere"
 
 
 # The quads along the loops of the object shown, and the size field they were
@@ -272,13 +246,11 @@ QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field"
 
 
 def field_key(owner):
-    from . import ANALYSES, preview
+    from . import preview
 
     settings = owner.openclare
-    held = ANALYSES.get(owner.name)
     return (
         owner.name, settings.target, settings.quads, round(settings.largest_quad, 9),
-        round(settings.smallest_quad, 9), id(held) if held is not None else None,
         preview.generation_of(owner.name), len(owner.data.vertices), tuple(round(x, 6) for x in owner.matrix_world.to_scale()),
     )
 

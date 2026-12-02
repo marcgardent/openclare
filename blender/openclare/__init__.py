@@ -92,7 +92,7 @@ def source_of(owner):
 
 # Settings that are not copied from one object to another: what is shown,
 # and the object files of 0.1 named in the settings of their scene.
-NOT_COPIED = {"rna_type", "name", "source", "show_sizes"}
+NOT_COPIED = {"rna_type", "name", "source"}
 
 
 def copy_settings(given, taken):
@@ -133,30 +133,6 @@ def adopt_scene_settings(scene):
 SIZE_RANGE = 8.0
 
 
-# Shapes analysed: by object name, the engine's analysis, what it was made
-# from (to tell when it no longer holds), and the scale of the object then.
-ANALYSES = {}
-# The last count asked of an analysis, which the panel draws again and again.
-COUNTED = {}
-# The preview of the sizes: the object coloured, the colour attributes that
-# were its active and rendered ones, and how the 3D views coloured objects.
-PREVIEW = {}
-SIZES_ATTRIBUTE = "openclare sizes"
-# Sequential colours of the sizes, light for the largest quads to dark for the
-# smallest, and the colour of what is coarser than its shape asks.
-SIZE_RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
-COARSER = "#e34948"
-
-
-def analysis_key(settings, owner, evaluated_mesh):
-    """What an analysis depends on: the mesh as seen and the settings that
-    say what the shape calls for."""
-    vertices = len(evaluated_mesh.vertices)
-    corner = tuple(round(c, 5) for c in evaluated_mesh.vertices[0].co) if vertices else ()
-    return (owner.name, vertices, len(evaluated_mesh.polygons), corner, tuple(shape_of(settings).items()),
-            settings.density_group, round(settings.density_factor, 3))
-
-
 def shape_of(settings):
     """The settings of the shape as the engine takes them."""
     settings = experimental.effective(settings)
@@ -188,122 +164,6 @@ def scale_of(owner):
     return sum(abs(factor) for factor in owner.matrix_world.to_scale()) / 3.0 or 1.0
 
 
-def analysis_of(context, settings, owner):
-    """The analysis of `owner` as it is now, if it was made: (analysis,
-    scale), or None."""
-    held = ANALYSES.get(owner.name)
-    if held is None:
-        return None
-    evaluated = owner.evaluated_get(context.evaluated_depsgraph_get())
-    mesh = evaluated.to_mesh()
-    try:
-        current = analysis_key(settings, owner, mesh)
-    finally:
-        evaluated.to_mesh_clear()
-    return (held["analysis"], scale_of(owner)) if held["key"] == current else None
-
-
-def counted(analysis, scale, largest, smallest):
-    """How many quads and how much is coarser than asked, for sizes in the
-    units of the scene; the last answer is kept."""
-    asked = (id(analysis), round(largest, 9), round(smallest, 9), scale)
-    if COUNTED.get("asked") != asked:
-        COUNTED["asked"], COUNTED["answer"] = asked, analysis.count(largest / scale, smallest / scale)
-    return COUNTED["answer"]
-
-
-def thin_told(analysis, scale, largest, smallest):
-    """The share of the surface on thin parts at the scale of the largest,
-    and the share of those that get the quads round them asked for, for
-    sizes in the units of the scene; the last answer is kept."""
-    asked = (id(analysis), round(largest, 9), round(smallest, 9), scale)
-    if COUNTED.get("thin_asked") != asked:
-        COUNTED["thin_asked"], COUNTED["thin"] = asked, analysis.thin(largest / scale, smallest / scale)
-    return COUNTED["thin"]
-
-
-def linear(hex_colour):
-    """A colour written as #rrggbb, in the linear values Blender keeps."""
-    channels = [int(hex_colour[k : k + 2], 16) / 255.0 for k in (1, 3, 5)]
-    return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels] + [1.0]
-
-
-def sizes_asked(settings, analysis, scale):
-    """The edge the quads of each vertex are asked to have, in the units of
-    the mesh `analysis` was made of (`scale` long in the scene), whether its
-    shape calls for smaller ones than the smallest, and the largest and the
-    smallest asked for: what Show Sizes colours and the loops are drawn
-    with (`loops`)."""
-    import numpy
-
-    if settings.largest_quad > 0.0:
-        largest = settings.largest_quad / scale
-        smallest = min(settings.smallest_quad / scale, largest) or largest / SIZE_RANGE
-        sizes, coarser = analysis.at_vertices(largest, smallest)
-        return sizes, coarser, largest, smallest
-    # No largest: the sizes the number of quads is meshed with.
-    sizes = analysis.at_vertices_for(settings.quads)
-    seen = sizes[numpy.isfinite(sizes)]
-    largest, smallest = (float(seen.max()), float(seen.min())) if len(seen) else (1.0, 1.0)
-    return sizes, numpy.zeros(len(sizes), bool), largest, smallest
-
-
-def colour_sizes(settings):
-    """Colours the object with the sizes asked for now."""
-    import numpy
-
-    owner = bpy.data.objects.get(PREVIEW.get("of", ""))
-    held = ANALYSES.get(PREVIEW.get("of", ""))
-    if owner is None or held is None or owner.type != "MESH":
-        return
-    sizes, coarser, largest, smallest = sizes_asked(settings, held["analysis"], PREVIEW["scale"])
-    ramp = numpy.array([linear(colour) for colour in SIZE_RAMP], numpy.float32)
-    span = max(numpy.log(largest / smallest), 1e-9)
-    # From light (largest) to dark (smallest), as a logarithm of the size.
-    t = numpy.clip(numpy.log(largest / numpy.nan_to_num(sizes, nan=largest)) / span, 0.0, 1.0) * (len(ramp) - 1)
-    low = numpy.floor(t).astype(int).clip(0, len(ramp) - 2)
-    part = (t - low)[:, None]
-    colours = ramp[low] * (1.0 - part) + ramp[low + 1] * part
-    colours[coarser] = linear(COARSER)
-    if PREVIEW.get("nearest") is not None:
-        colours = colours[PREVIEW["nearest"]]
-    mesh = owner.data
-    if len(colours) != len(mesh.vertices):
-        return
-    attribute = mesh.color_attributes.get(SIZES_ATTRIBUTE) or mesh.color_attributes.new(
-        SIZES_ATTRIBUTE, "FLOAT_COLOR", "POINT"
-    )
-    attribute.data.foreach_set("color", colours.astype(numpy.float32).ravel())
-    mesh.color_attributes.active_color_name = SIZES_ATTRIBUTE
-    mesh.color_attributes.default_color_name = SIZES_ATTRIBUTE
-    mesh.update()
-
-
-def stop_preview(context, untick=True):
-    """Takes the colours of the sizes away: the colour attributes of the
-    object are as they were, and the 3D views colour as they did. Its box
-    Show Sizes is unticked, unless `untick` says not to."""
-    owner = bpy.data.objects.get(PREVIEW.pop("of", ""))
-    active, default = PREVIEW.pop("active", ""), PREVIEW.pop("default", "")
-    PREVIEW.pop("nearest", None)
-    if owner is not None and owner.type == "MESH":
-        colours = owner.data.color_attributes
-        if SIZES_ATTRIBUTE in colours:
-            colours.remove(colours[SIZES_ATTRIBUTE])
-        if active in colours:
-            colours.active_color_name = active
-        if default in colours:
-            colours.default_color_name = default
-        owner.data.update()
-        if untick and owner.openclare.show_sizes:
-            owner.openclare.show_sizes = False
-    for space, colour_type in PREVIEW.pop("views", []):
-        try:
-            space.shading.color_type = colour_type
-        except ReferenceError:
-            pass
-
-
 def nearest_seen(mesh, seen):
     """For each vertex of `mesh`, the nearest vertex of `seen`, the mesh as
     its modifiers make it: a numpy array, or None when the two have as many
@@ -320,88 +180,13 @@ def nearest_seen(mesh, seen):
     return numpy.array([tree.find(vertex.co)[1] for vertex in mesh.vertices])
 
 
-def start_preview(context, settings, owner):
-    """Colours the object with its sizes, in a colour attribute of its own
-    made the active and the rendered one; those that were are kept to be
-    given back."""
-    stop_preview(context)
-    colours = owner.data.color_attributes
-    PREVIEW.update(
-        of=owner.name, scale=scale_of(owner), active=colours.active_color_name or "",
-        default=colours.default_color_name or "", nearest=None,
-    )
-    # The sizes are known at the vertices of the mesh as seen. Where its
-    # modifiers make other vertices, each of the object takes the nearest.
-    evaluated = owner.evaluated_get(context.evaluated_depsgraph_get())
-    seen = evaluated.to_mesh()
-    try:
-        PREVIEW["nearest"] = nearest_seen(owner.data, seen)
-    finally:
-        evaluated.to_mesh_clear()
-    # The 3D views show the colour attribute meanwhile ("VERTEX", shown as
-    # Attribute).
-    PREVIEW["views"] = []
-    for area in context.screen.areas if context.screen else []:
-        if area.type == "VIEW_3D":
-            space = area.spaces.active
-            PREVIEW["views"].append((space, space.shading.color_type))
-            space.shading.color_type = "VERTEX"
-    colour_sizes(settings)
-
-
-@bpy.app.handlers.persistent
-def before_saving(*_):
-    """No colours of the sizes in the file saved: taken away, then put back."""
-    PREVIEW["saved"] = PREVIEW.get("of")
-    if PREVIEW["saved"]:
-        views = PREVIEW.get("views", [])
-        stop_preview(bpy.context, untick=False)
-        PREVIEW["views_saved"] = views
-
-
-@bpy.app.handlers.persistent
-def after_saving(*_):
-    owner = bpy.data.objects.get(PREVIEW.pop("saved", None) or "")
-    views = PREVIEW.pop("views_saved", [])
-    if owner is not None:
-        start_preview(bpy.context, owner.openclare, owner)
-        # The views were given back their colouring before saving: what they
-        # had before the preview is what to give back at the end.
-        PREVIEW["views"] = views
-
-
 @bpy.app.handlers.persistent
 def after_loading(*_):
-    """Another file: what was analysed and shown belonged to the last one."""
-    PREVIEW.clear()
-    ANALYSES.clear()
-    COUNTED.clear()
+    """Another file: its settings of 0.1 are adopted."""
     for scene in bpy.data.scenes:
         adopt_scene_settings(scene)
     for owner in bpy.data.objects:
         adopt_preset(owner.openclare)
-        if owner.openclare.show_sizes:
-            owner.openclare.show_sizes = False
-
-
-def sizes_changed(settings, context):
-    """The sizes moved: the preview follows."""
-    if PREVIEW.get("of") and PREVIEW["of"] == settings.id_data.name:
-        colour_sizes(settings)
-
-
-def show_sizes_changed(settings, context):
-    if not settings.show_sizes:
-        stop_preview(context)
-        return
-    owner = settings.id_data
-    if not isinstance(owner, bpy.types.Object) or owner.type != "MESH" or owner.mode == "EDIT" \
-            or analysis_of(context, settings, owner) is None:
-        # Nothing to show before the object is analysed as it is, nor while
-        # it is edited.
-        settings.show_sizes = False
-        return
-    start_preview(context, settings, owner)
 
 
 class OpenclareSettings(bpy.types.PropertyGroup):
@@ -486,9 +271,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             (
                 "SIZE",
                 "Sizes",
-                "Experimental. The largest and the smallest quad: the shape says which where, and the number of "
-                "quads is what that makes",
-                experimental.ICON,
+                "The largest and the smallest quad: the shape says which where, and the number of quads is what "
+                "that makes",
+                "NONE",
                 1,
             ),
         ],
@@ -502,21 +287,18 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=1,
         soft_min=100,
         soft_max=50_000,
-        update=sizes_changed,
     )
     largest_quad: bpy.props.FloatProperty(
         options=set(),
         name="Largest",
         description=(
             "Edge of the largest quads, in the units of the scene: what the shape is meshed with wherever "
-            "it asks for nothing smaller. 0 to mesh with the number of Quads, and to have Analyse set the "
-            "sizes that make that number"
+            "it asks for nothing smaller. 0 to mesh with the number of Quads"
         ),
         default=0.0,
         min=0.0,
         subtype="DISTANCE",
         precision=4,
-        update=sizes_changed,
     )
     smallest_quad: bpy.props.FloatProperty(
         options=set(),
@@ -529,19 +311,6 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=0.0,
         subtype="DISTANCE",
         precision=4,
-        update=sizes_changed,
-    )
-    show_sizes: bpy.props.BoolProperty(
-        options=set(),
-        name="Show Sizes",
-        description=(
-            "Colour the object with the size its quads will have: light where they are largest, dark where "
-            "they are smallest, red where its shape calls for quads smaller than the smallest. A colour "
-            "attribute of its own, made the active and rendered one meanwhile, shown in Solid view by "
-            "attribute; taken away when unticked, the colour attributes of the object as they were"
-        ),
-        default=False,
-        update=show_sizes_changed,
     )
     adaptive_size: bpy.props.FloatProperty(
         options=set(),
@@ -898,7 +667,7 @@ def engine_settings_of(original, evaluated, source):
     the settings on top of `BASE_PRESET`, and the weights of the density
     painted, if any, on `source`, the mesh of `evaluated`, `original` as it
     is seen. Sizes asked for with no largest are the number of quads: no size
-    is made up for them (Analyse tells the sizes that make that number)."""
+    is made up for them."""
     settings = experimental.effective(original.openclare)
     engine_settings = {"quads": settings.quads, **shape_of(settings)}
     if settings.target == "SIZE" and settings.largest_quad > 0.0:
@@ -1228,74 +997,6 @@ def worth_a_line(message):
 STAGES = 9
 
 
-class OPENCLARE_OT_analyse(bpy.types.Operator):
-    """Experimental. Measure what the shape asks for, and propose the smallest quad for the Largest set, or both
-    sizes for the number of Quads when Largest is 0: how many quads any sizes make is then shown at once"""
-
-    bl_idname = "object.openclare_analyse"
-    bl_label = "Analyse"
-    bl_options = {"REGISTER"}
-
-    @classmethod
-    def poll(cls, context):
-        return object_to_remesh(context) is not None
-
-    def execute(self, context):
-        import numpy
-
-        owner = object_to_remesh(context)
-        adopt_scene_settings(context.scene)
-        settings = owner.openclare
-        adopt_preset(settings)
-        evaluated = owner.evaluated_get(context.evaluated_depsgraph_get())
-        mesh = evaluated.to_mesh()
-        try:
-            mesh.calc_loop_triangles()
-            positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
-            mesh.vertices.foreach_get("co", positions)
-            triangles = numpy.empty(3 * len(mesh.loop_triangles), numpy.uint32)
-            mesh.loop_triangles.foreach_get("vertices", triangles)
-            engine_settings = shape_of(settings)
-            density = None
-            if settings.density_group:
-                density = weights_of(evaluated, mesh, settings.density_group)
-                engine_settings["density_contrast"] = settings.density_factor
-            key = analysis_key(settings, owner, mesh)
-            started = time.perf_counter()
-            analysis = engine.Analysis(positions, triangles, BASE_PRESET, engine_settings, density)
-            seconds = time.perf_counter() - started
-        except engine.EngineError as error:
-            self.report({"ERROR"}, f"openclare: {error}")
-            return {"CANCELLED"}
-        finally:
-            evaluated.to_mesh_clear()
-        stop_preview(context)
-        ANALYSES[owner.name] = {"analysis": analysis, "key": key}
-        scale = scale_of(owner)
-        # The largest is the user's: kept when set, else told from the
-        # number of quads, as the sizes that make that number.
-        try:
-            if settings.largest_quad > 0.0:
-                largest = settings.largest_quad / scale
-                smallest, origin = analysis.smallest_for(largest), "for the Largest set"
-            else:
-                largest, smallest = analysis.proposal_for(settings.quads)
-                origin = f"for {settings.quads} quads"
-                settings.largest_quad = largest * scale
-        except engine.EngineError as error:
-            self.report({"ERROR"}, f"openclare: {error}")
-            return {"CANCELLED"}
-        settings.target = "SIZE"
-        settings.smallest_quad = smallest * scale
-        quads, below = analysis.count(largest, smallest)
-        self.report(
-            {"INFO"},
-            f"openclare: '{owner.name}' analysed in {seconds:.1f} s; proposed {origin}: about {quads:.0f} quads, "
-            f"{100.0 * below:.0f} % of it coarser than its shape asks",
-        )
-        return {"FINISHED"}
-
-
 # The vertex group Density from Shape writes.
 SHAPE_DENSITY = "openclare density"
 # Weights are written in steps of this much: one call to Blender per value.
@@ -1356,8 +1057,8 @@ class OPENCLARE_OT_density_from_shape(bpy.types.Operator):
         return owner is not None and source_of(owner) is None and owner.mode != "EDIT"
 
     def execute(self, context):
-        """The shape as it is seen, modifiers applied, is analysed as Analyse
-        does, without any density painted, and its sizes read at each vertex
+        """The shape as it is seen, modifiers applied, is analysed by the engine,
+        without any density painted, and its sizes read at each vertex
         as a run would size it: between the sizes asked for (Sizes), the
         largest being the weight 0, or for the number asked for (Number), the
         largest found being the weight 0. They are written as weights
@@ -1533,7 +1234,6 @@ class Remeshing:
         adopt_scene_settings(context.scene)
         settings = original.openclare
         adopt_preset(settings)
-        stop_preview(context)
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed.
         evaluated = original.evaluated_get(context.evaluated_depsgraph_get())
@@ -2371,51 +2071,16 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
         quads_only.prop(settings, "volume_fit", slider=True, icon=experimental.ICON)
 
 
-def draw_sizes(context, layout, owner, settings):
-    """The largest and the smallest quad asked for, and, once analysed, how
-    many quads they make."""
-    layout.operator(OPENCLARE_OT_analyse.bl_idname, icon="VIEWZOOM")
+def draw_sizes(layout, settings):
+    """The largest and the smallest quad asked for, each with its
+    eyedropper, and how many quads a turn of the shape gets."""
     sizes = layout.column(align=True)
     picker.draw_button(sizes, settings, "largest_quad")
     picker.draw_button(sizes, settings, "smallest_quad")
     if settings.largest_quad <= 0.0:
-        # No largest: the number stands for it, until Analyse tells the
-        # sizes that make it.
+        # No largest: the number stands for it.
         sizes.prop(settings, "quads", text="Largest from Quads")
     layout.prop(settings, "quads_per_turn")
-    held = analysis_of(context, settings, owner)
-    if held is None:
-        note = "Analyse to see how many quads these sizes make"
-        if owner.name in ANALYSES:
-            note = "The object or its settings changed: analyse again"
-        layout.label(text=note, icon="INFO")
-    elif settings.largest_quad > 0.0:
-        analysis, scale = held
-        smallest = min(settings.smallest_quad, settings.largest_quad) or settings.largest_quad / SIZE_RANGE
-        try:
-            quads, below = counted(analysis, scale, settings.largest_quad, smallest)
-        except engine.EngineError:
-            quads, below = None, None
-        if quads is not None:
-            column = layout.column(align=True)
-            # Triangles of the edge of a quad: four of them over the
-            # square root of three in its area.
-            made = f"{quads:,.0f} quads" if settings.output != "TRIANGLES" else f"{quads / 0.4330127:,.0f} triangles"
-            column.label(text=f"About {made}".replace(",", " "), icon="MESH_GRID")
-            if below >= 0.005:
-                column.label(text=f"{100.0 * below:.0f} % coarser than its shape asks", icon="ERROR")
-            if settings.quads_around > 0:
-                try:
-                    share, served = thin_told(analysis, scale, settings.largest_quad, smallest)
-                except engine.EngineError:
-                    share = None
-                if share is not None and share >= 0.0005:
-                    column.label(
-                        text=f"Thin parts: {100.0 * share:.1f} % of the surface, {settings.quads_around} quads "
-                        f"round on {100.0 * served:.0f} % of them",
-                        icon="MOD_SKIN",
-                    )
-    layout.prop(settings, "show_sizes")
 
 
 class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
@@ -2441,12 +2106,11 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
             if decimate:
                 # The best there is for it is Blender's own: it is used.
                 layout.label(text="By Blender's Decimate (Collapse): closest to the shape", icon="MOD_DECIM")
-        if shown:
-            target = layout.row()
-            target.active = not decimate
-            target.prop(settings, "target", expand=True)
-        if shown and settings.target == "SIZE" and not decimate:
-            draw_sizes(context, layout, owner, settings)
+        target = layout.row()
+        target.active = not decimate
+        target.prop(settings, "target", expand=True)
+        if settings.target == "SIZE" and not decimate:
+            draw_sizes(layout, settings)
         else:
             layout.prop(settings, "quads", text="Triangles" if settings.output == "TRIANGLES" else "Quads")
         # What Decimate does not follow.
@@ -2614,7 +2278,6 @@ class OPENCLARE_PT_curve(DataPanel, bpy.types.Panel):
 
 CLASSES = (
     OpenclareSettings,
-    OPENCLARE_OT_analyse,
     OPENCLARE_OT_density_from_shape,
     OPENCLARE_OT_remesh,
     OPENCLARE_OT_remesh_again,
@@ -2637,8 +2300,6 @@ CLASSES = (
 
 
 HANDLERS = (
-    (bpy.app.handlers.save_pre, before_saving),
-    (bpy.app.handlers.save_post, after_saving),
     (bpy.app.handlers.load_post, after_loading),
 )
 
@@ -2700,8 +2361,6 @@ def unregister():
     for handlers, handler in HANDLERS:
         if handler in handlers:
             handlers.remove(handler)
-    stop_preview(bpy.context)
-    ANALYSES.clear()
     del bpy.types.Object.openclare_source
     del bpy.types.Object.openclare_curve
     del bpy.types.Object.openclare
