@@ -130,3 +130,26 @@ fn unpack(packed: &[u8], plain: &mut Vec<u8>) {
         ruzstd::decoding::StreamingDecoder::new(&mut rest).unwrap().read_to_end(plain).unwrap();
     }
 }
+
+/// An object as Blender keeps it: its own mesh, its place, and the
+/// modifiers shown in the viewport, unapplied, in order.
+#[test]
+fn modifiers_are_read_as_they_are() {
+    use openclare_blend::Modifier;
+    let blend = Blend::open(data("modifiers.blend")).unwrap();
+    let object = blend.objects().iter().find(|object| object.name == "stack").unwrap();
+    let source = blend.source(object).unwrap();
+    assert_eq!((source.mesh.positions.len(), source.mesh.faces.len()), (8, 6), "not mirrored");
+    assert_eq!(source.matrix_world[3], [1.0, 2.0, 3.0, 1.0]);
+    assert_eq!(source.modifiers.len(), 4, "the hidden Bevel left out");
+    let Modifier::Mirror { axes, merge } = &source.modifiers[0] else { panic!("{:?}", source.modifiers[0]) };
+    assert_eq!(*axes, [true, false, true]);
+    assert!(merge.is_some_and(|m| (m - 0.01).abs() < 1e-6), "{merge:?}");
+    assert_eq!(source.modifiers[1], Modifier::Subdivision { levels: 2, render_levels: 3, use_limit_surface: false });
+    assert_eq!(source.modifiers[2], Modifier::Other { kind: "Subsurf".into() }, "a Simple one");
+    assert_eq!(source.modifiers[3], Modifier::Other { kind: "Bevel".into() });
+    // A Mirror about another object is told by its name only.
+    let mirrors = Blend::open(data("mirrors.blend")).unwrap();
+    let about = mirrors.objects().iter().find(|object| object.name == "about another").unwrap();
+    assert_eq!(mirrors.source(about).unwrap().modifiers, [Modifier::Other { kind: "Mirror".into() }]);
+}
