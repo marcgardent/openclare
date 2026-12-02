@@ -1307,7 +1307,7 @@ class Remeshing:
             try:
                 made = engine_run(given, on_stage)
             except engine.EngineError as error:
-                self.report({"ERROR"}, f"openclare: {error}")
+                self.report({"ERROR"}, f"openclare: {said_of(error, getattr(self, 'curve_names', []))}")
                 return None
             finally:
                 release()
