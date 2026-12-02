@@ -159,7 +159,9 @@ pub extern "C" fn openclare_version() -> *const c_char {
 ///   (x y z per point), with as many points each as `curve_sizes` says, and
 ///   in `curve_flags` what each is: [`OPENCLARE_CURVE_CLOSED`] if its last
 ///   point joins the first, plus [`OPENCLARE_CURVE_SHARP`] if the edges
-///   along it are to be hard edges of the result. All null and 0 for none.
+///   along it are to be hard edges of the result, plus
+///   [`OPENCLARE_CURVE_FREE`] if the quads may let go of it. All null and 0
+///   for none.
 /// - `pole_points`, `pole_valences`, `pole_count`: poles placed by the user,
 ///   x y z each, and the valence the vertex of the quad mesh there is to
 ///   have, 3 or 5. The others are placed freely, and
@@ -281,7 +283,8 @@ unsafe fn remesh(
     let mut curves = curves.to_vec();
     for (chain, closed) in chains_of(edges.unwrap_or_default(), vertex_count)? {
         let points = chain.iter().map(|&v| input.positions[v as usize]).collect();
-        curves.push(GuideCurve { points, closed, sharp: true });
+        // As before curves could be locked: let go where they cannot be kept.
+        curves.push(GuideCurve { points, closed, sharp: true, free: true });
     }
     let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles };
     let (mesh, done) = config.remesh_recorded(&input, &guides, watcher).map_err(|error| error.to_string())?;
@@ -424,6 +427,10 @@ pub const OPENCLARE_CURVE_CLOSED: u8 = 1;
 /// In the flags of a guide curve: the edges along it are hard edges of the
 /// result, marked sharp and creased, and not only a line of edges.
 pub const OPENCLARE_CURVE_SHARP: u8 = 2;
+/// In the flags of a guide curve: the quads may let go of it where they
+/// cannot follow it. Without it a curve is locked: hard edges give way to
+/// it, and if it still cannot be followed the remesh fails, naming it.
+pub const OPENCLARE_CURVE_FREE: u8 = 4;
 
 /// The poles a host gave as flat arrays: valences other than 3 and 5 are
 /// refused.
@@ -475,6 +482,7 @@ unsafe fn curves_of(points: *const f32, sizes: *const u32, flags: *const u8, cou
                 points: slice.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect(),
                 closed: flags & OPENCLARE_CURVE_CLOSED != 0,
                 sharp: flags & OPENCLARE_CURVE_SHARP != 0,
+                free: flags & OPENCLARE_CURVE_FREE != 0,
             }
         })
         .collect()

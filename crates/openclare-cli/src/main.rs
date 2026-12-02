@@ -59,7 +59,10 @@ OPTIONS (remesh):
     --density-contrast <F>       how many times denser a weight of 1 is than a weight of 0 (default 4)
     --curves <FILE>              guide curves, lines for the quad mesh to have edges along: one point per line
                                  as x y z; a blank line starts another curve; a line saying closed closes one,
-                                 a line saying sharp makes the edges along one hard edges of the result
+                                 a line saying sharp makes the edges along one hard edges of the result, a line
+                                 saying free lets the quads go their way where they cannot follow it. Without
+                                 it a curve is locked: hard edges give way to it, and if it still cannot be
+                                 followed nothing is made
     --poles <FILE>               poles placed by hand: one per line as x y z valence (3 or 5); the quad mesh has
                                  a vertex of that valence there and places the others it needs freely
     --poles-out <FILE>           writes the poles of the result, in the form --poles reads
@@ -320,6 +323,8 @@ fn read_curves(text: &str) -> Result<Vec<openclare::GuideCurve>, String> {
             current.closed = true;
         } else if line == "sharp" {
             current.sharp = true;
+        } else if line == "free" {
+            current.free = true;
         } else if !line.starts_with('#') {
             let numbers: Vec<f64> = line
                 .split_whitespace()

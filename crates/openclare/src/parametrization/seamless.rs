@@ -84,7 +84,13 @@ impl Seamless {
         // before the hard edges of the shape that are followed only where
         // they can be: a loop drawn on a box that folds the map is let go
         // alone, and the box keeps its edges (#195).
+        //
+        // A curve drawn locked is never let go of near a fold: the hard
+        // edges of the shape and the other lines there give way to it
+        // (#389). Where the map cannot be made with it, every other line is
+        // let go at once, then it, and the chain says so.
         let shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().collect();
+        let locked: HashSet<[u32; 2]> = work.locked_guide_edges.iter().copied().collect();
         let drawn = work.guide_edges.iter().any(|edge| !shape.contains(edge));
         let spare_shape: &[bool] = if drawn && !shape.is_empty() { &[true, false] } else { &[false] };
         if !work.guide_edges.is_empty() {
@@ -106,6 +112,7 @@ impl Seamless {
                         .iter()
                         .copied()
                         .filter(|edge| edge.iter().any(|v| near.contains(v)) && !(spared && shape.contains(edge)))
+                        .filter(|edge| !locked.contains(edge))
                         .collect();
                     if dropped.is_empty() {
                         // The folds are not the doing of the lines left.
@@ -126,9 +133,22 @@ impl Seamless {
                 }
             }
         }
+        if !locked.is_empty() {
+            let mut lighter = work.clone();
+            let mut loose: Vec<[u32; 2]> =
+                work.guide_edges.iter().copied().filter(|edge| !locked.contains(edge)).collect();
+            lighter.feature_edges.retain(|edge| !loose.contains(edge));
+            lighter.guide_edges.retain(|edge| locked.contains(edge));
+            if let Some(mut map) = self.solve(&lighter, field, request, true)? {
+                loose.sort_unstable();
+                map.report.guides_off_grid = !loose.is_empty();
+                map.report.loose_guides = loose;
+                return Ok(map);
+            }
+        }
         // Failing that, whole lines: each is tried alone, then those that
         // can be kept together, then every line drawn, then all of them.
-        if !work.guide_edges.is_empty() {
+        if !work.guide_edges.is_empty() && locked.is_empty() {
             let curves = lines_of(&work.guide_edges);
             let without = |dropped: &[&Vec<[u32; 2]>]| {
                 let dropped: HashSet<[u32; 2]> = dropped.iter().flat_map(|curve| curve.iter().copied()).collect();

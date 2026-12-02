@@ -903,7 +903,7 @@ def engine_input(
     given.edges = marked_sharp(source) if sharp else None
     given.stretch = stretch
     if stretch is not None:
-        given.curves = [(points * numpy.float32(stretch), closed, sharp) for points, closed, sharp in curves]
+        given.curves = [(curve[0] * numpy.float32(stretch), *curve[1:]) for curve in curves]
     # The materials the faces of the result take, kept as references.
     given.materials = list(source.materials)
     return given
@@ -976,6 +976,21 @@ def shade(mesh, shading, angle):
         by_angle = numpy.zeros(len(mesh.edges), bool)
         mesh.edges.foreach_get("use_edge_sharp", by_angle)
         mesh.edges.foreach_set("use_edge_sharp", by_angle | marked)
+
+
+def said_of(error, names):
+    """What the user is told of `error`, a run that gave no mesh: a locked
+    curve that could not be held is named, from `names`, those of the curves
+    given, in order."""
+    curves = getattr(error, "curves", ())
+    if not curves:
+        return str(error)
+    named = [names[k] if k < len(names) else f"curve {k + 1}" for k in curves]
+    them = "it" if len(named) == 1 else "them"
+    return (
+        f"{', '.join(named)} could not be followed ({error.cause}). Untick Locked on {them} in the Loops panel "
+        f"to let the quads go their way there, or draw {them} elsewhere"
+    )
 
 
 def worth_a_line(message):
@@ -1248,6 +1263,9 @@ class Remeshing:
             for curves, marked in given_lines:
                 self.curves += curves
                 marks += marked
+            # What a locked curve that could not be held is called.
+            self.curve_names = loops.names_of(original.data)
+            self.curve_names += ["a curve drawn"] * (len(self.curves) - len(self.curve_names))
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
@@ -1547,7 +1565,7 @@ class Background:
             self.report({"WARNING"}, "openclare: stopped, nothing made")
             return {"CANCELLED"}
         if job.error is not None:
-            self.report({"ERROR"}, f"openclare: {job.error}")
+            self.report({"ERROR"}, f"openclare: {said_of(job.error, getattr(self, 'curve_names', []))}")
             return {"CANCELLED"}
         try:
             made = self.finish(context, self.original, job.made, job.given)
@@ -2232,6 +2250,7 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             row.label(text=loop.name, icon="ERROR" if red else "CURVE_PATH")
             row.label(text=loops.row_text(quads))
             # The marks of the loop, set here; and the loop deleted.
+            row.prop(loop, "locked", text="", icon="LOCKED" if loop.locked else "UNLOCKED")
             row.prop(loop, "sharp", text="", icon="EDGESEL")
             row.prop(loop, "seam", text="", icon="UV_ISLANDSEL")
             row.prop(loop, "crease", text="")

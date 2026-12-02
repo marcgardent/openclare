@@ -90,7 +90,7 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 
 Là où la ligne ne peut pas être posée sur la surface, la loop reste où elle était et l'en-tête le dit.
 Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Dans le panneau *Loops*,
-chaque loop a sa ligne : son compte d'arêtes, ses marques (*Sharp*, *Seam*, *Crease*) réglées
+chaque loop a sa ligne : son compte d'arêtes, un cadenas (*Locked*, voir la section 4), ses marques (*Sharp*, *Seam*, *Crease*) réglées
 là, et une croix qui la supprime ; *Clear* les supprime toutes.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
@@ -123,6 +123,18 @@ Ce que le moteur fait d'une loop n'est pas dans ce cahier : tenir toute loop, to
 travail de #44, #47 et #196 et de la branche `claude/curve-on-edges` (une loop par un sommet du
 maillage de travail). La part de l'outil est de ne jamais laisser une loop se perdre sans le
 dire.
+
+**Verrouillée ou lâchable (0.35.0, #389).** Chaque loop est verrouillée ou lâchable
+(`GuideCurve::free`, le drapeau `OPENCLARE_CURVE_FREE` de l'interface C, le cadenas de sa
+ligne). Une loop verrouillée, par défaut, n'est jamais lâchée : là où la carte se plie avec
+elle, les arêtes vives trouvées par leur angle près du pli cèdent d'abord ; si elle est encore
+lâchée, celles à moins de deux quads d'elle sont lâchées, puis toutes, chaque fois aussi sur les
+autres maillages de travail. Une loop verrouillée que rien ne tient ne donne aucun maillage : le
+remesh échoue et nomme la loop. Une loop lâchable est essayée sur le premier maillage de travail
+et lâchée là où elle ne peut être suivie, comme toutes les loops avant. Une loop n'est donnée
+qu'au morceau du maillage où elle est posée (une loop autour d'une tête qui passe sur les yeux y
+est coupée), et un essai qui lâche une loop verrouillée s'arrête avant la quantification, où
+partait le temps.
 
 ## 5. Ce qui est montré
 

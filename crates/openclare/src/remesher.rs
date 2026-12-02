@@ -590,7 +590,7 @@ impl Remesher for IntegerGrid {
         let size = WorkSize { per_quad: self.triangles_per_quad, least: self.min_triangles, most: self.max_triangles };
         // Its extraction counts on quads of one size: no sizing.
         let Fields { work, field, edge_length, .. } =
-            fields(input, config, &size, None, true, Corners::Free, &mut report, &mut clock, recorder)?;
+            fields(input, config, &size, None, true, Corners::Free, 0.0, &mut report, &mut clock, recorder)?;
 
         recorder.begin("parametrization")?;
         let map_request = parametrization::Request { edge_length, stiffening_rounds: self.stiffening_rounds };
@@ -645,6 +645,9 @@ pub struct QuadLayout {
     pub budget_tolerance: f64,
     /// Final placement of the vertices.
     pub relaxer: Squaring,
+    /// How far round a curve drawn locked, in quad edges, the hard edges
+    /// found by their angle give way to it: 0 until a run lets go of one.
+    pub locked_clearance: f64,
 }
 
 impl Default for QuadLayout {
@@ -655,6 +658,7 @@ impl Default for QuadLayout {
             max_triangles: 120_000,
             budget_tolerance: 0.02,
             relaxer: Squaring::default(),
+            locked_clearance: 0.0,
         }
     }
 }
@@ -756,16 +760,18 @@ impl Remesher for QuadLayout {
             return Ok(HardEdges { kept: back(found.kept), left_out: back(found.left_out) });
         }
         let asked = self.ask_pieces(surface, pieces, guides, config)?;
+        let curves = curves_by_piece(pieces, guides.curves);
         let found: Vec<Option<HardEdges>> = stitched
             .each
             .par_iter_mut()
             .zip(pieces.par_iter())
             .zip(asked.shares.par_iter())
-            .map(|((prepared, (piece, origin)), share)| {
+            .zip(curves.par_iter())
+            .map(|(((prepared, (piece, origin)), share), (curves, _))| {
                 let share = (*share)?;
                 let density: Option<Vec<f64>> =
                     guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
-                let piece_guides = Guides { density: density.as_deref(), ..*guides };
+                let piece_guides = Guides { density: density.as_deref(), curves, ..*guides };
                 let piece_config = asked.config_of(config, share);
                 // A piece the chain could not size is not meshed either.
                 let least = self.least_for(piece, asked.area);
@@ -1070,6 +1076,7 @@ impl QuadLayout {
         let thin_pieces = asked.thin.len();
         let quads_for_thin_pieces: usize = asked.thin.iter().map(|&(_, had, share)| share - had).sum();
 
+        let curves = curves_by_piece(&pieces, guides.curves);
         let mut merged = PolyMesh::default();
         let mut report =
             Report { edge_length, pieces: pieces.len(), thin_pieces, quads_for_thin_pieces, ..Default::default() };
@@ -1078,11 +1085,21 @@ impl QuadLayout {
             let (piece, origin) = &pieces[index];
             let density: Option<Vec<f64>> =
                 guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
-            let piece_guides = Guides { density: density.as_deref(), ..*guides };
+            let piece_guides = Guides { density: density.as_deref(), curves: &curves[index].0, ..*guides };
             let piece_config = asked.config_of(config, share);
             let mut least = self.least_for(piece, area);
             let mut recorder = recorder::Piece::new(recorder, index, pieces.len());
-            let mut done = self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder);
+            // A locked curve let go is told by its index among those given.
+            let given = |done: Result<(PolyMesh, Report)>| match done {
+                Err(Error::CurveLetGo { curves: let_go, cause }) => {
+                    let mut given: Vec<usize> = let_go.into_iter().map(|k| curves[index].1[k]).collect();
+                    given.sort_unstable();
+                    given.dedup();
+                    Err(Error::CurveLetGo { curves: given, cause })
+                }
+                done => done,
+            };
+            let mut done = given(self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder));
             // That work mesh may be too coarse for a small piece full of
             // detail, the rim of a wheel: its sizes then change by several
             // times within a few triangles, the field follows them with
@@ -1098,7 +1115,7 @@ impl QuadLayout {
                 least = (least * 4).min(self.min_triangles);
                 let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
                 recorder.record("notes/work mesh", Shape::Note(&note));
-                let again = self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder);
+                let again = given(self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder));
                 let Ok((mesh, _)) = &again else { break };
                 let off = |quads: usize| quads.abs_diff(share);
                 let nearest = done.as_ref().map_or(usize::MAX, |(mesh, _)| off(mesh.faces.len()));
@@ -1117,6 +1134,11 @@ impl QuadLayout {
         let mut first_error = None;
         for (&(index, _), done) in asked.iter().zip(meshed) {
             let mut recorder = recorder::Piece::new(recorder, index, pieces.len());
+            // A locked curve that could not be held: nothing is made, the
+            // other pieces no more than this one, and the user is told which.
+            if let Err(error @ Error::CurveLetGo { .. }) = done {
+                return Err(error);
+            }
             // A piece no chain made anything of, and smaller than a quad of
             // the mesh asked for: a screw, a rivet. Its box stands for it,
             // where it would otherwise be missing.
@@ -1151,6 +1173,10 @@ impl QuadLayout {
                     let listed = listed.chain(done.curve_edges.iter_mut().map(|(edge, _)| edge));
                     for edge in listed.chain(done.creases.iter_mut().map(|(edge, _)| edge)) {
                         *edge = edge.map(|v| v + offset);
+                    }
+                    // The piece numbers its curves among its own.
+                    for (_, curve) in &mut done.curve_edges {
+                        *curve = curves[index].1[*curve as usize] as u32;
                     }
                     merged.positions.extend(mesh.positions);
                     merged
@@ -1451,6 +1477,86 @@ fn shares_of(pieces: &[(TriMesh, Vec<u32>)], guides: &Guides, config: &RemeshCon
     shares.into_iter().zip(kept).map(|(share, kept)| kept.then_some(share)).collect()
 }
 
+/// The share of `curves` that lies on each of `pieces`: each point goes to
+/// the piece whose surface is nearest it, and a piece is given the runs of
+/// points in a row that went to it. A curve wholly on one piece is given to
+/// it as drawn; one that crosses from piece to piece (a loop round a head
+/// that passes over the eyes) is cut where it does. Without this, every
+/// piece was given every curve, laid on it wherever it projected: a loop
+/// round the head squashed onto each eye, which then let it go, at the
+/// cost of every try that letting go takes (#389).
+///
+/// Each piece's curves come with the index of the curve each was cut from,
+/// among those given.
+fn curves_by_piece(pieces: &[(TriMesh, Vec<u32>)], curves: &[GuideCurve]) -> Vec<(Vec<GuideCurve>, Vec<usize>)> {
+    let mut by_piece: Vec<(Vec<GuideCurve>, Vec<usize>)> = vec![(Vec::new(), Vec::new()); pieces.len()];
+    if curves.is_empty() {
+        return by_piece;
+    }
+    let surfaces: Vec<Bvh> = pieces.iter().map(|(piece, _)| Bvh::build(piece)).collect();
+    let nearest = |p: Vec3| -> usize {
+        let mut best = (f64::INFINITY, 0);
+        for (index, surface) in surfaces.iter().enumerate() {
+            if let Some(hit) = surface.closest_point_where(p, best.0.sqrt(), |_| true)
+                && hit.distance_squared < best.0
+            {
+                best = (hit.distance_squared, index);
+            }
+        }
+        best.1
+    };
+    for (index, curve) in curves.iter().enumerate() {
+        let owner: Vec<usize> = curve.points.iter().map(|&p| nearest(p)).collect();
+        let Some(&first) = owner.first() else { continue };
+        if owner.iter().all(|&o| o == first) {
+            by_piece[first].0.push(curve.clone());
+            by_piece[first].1.push(index);
+            continue;
+        }
+        // Runs of points in a row on one piece; on a closed curve, the run
+        // the start falls in goes on from the end.
+        let count = owner.len();
+        let start = if curve.closed {
+            (0..count).find(|&k| owner[k] != owner[(k + count - 1) % count]).unwrap_or(0)
+        } else {
+            0
+        };
+        let mut run: Vec<Vec3> = Vec::new();
+        for step in 0..count {
+            let k = (start + step) % count;
+            run.push(curve.points[k]);
+            let ends = step + 1 == count || owner[(k + 1) % count] != owner[k];
+            if ends {
+                if run.len() >= 2 {
+                    let points = std::mem::take(&mut run);
+                    by_piece[owner[k]].0.push(GuideCurve { points, closed: false, ..curve.clone() });
+                    by_piece[owner[k]].1.push(index);
+                }
+                run.clear();
+            }
+        }
+    }
+    by_piece
+}
+
+/// Which runs of the chain are finished (quantized and meshed) once the map
+/// is made: whether a map that lets go of lines is worth going on with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hold {
+    /// Every run: what it lets go of is told with the mesh.
+    Any,
+    /// Runs whose map holds the locked curves drawn: a mesh without one of
+    /// them is not wanted (#389).
+    Locked,
+    /// As [`Self::Locked`], a run made once, without the tries that follow
+    /// a map that lets go: done again on another work mesh, or with hard
+    /// edges let go, after a first run that made them.
+    LockedOnce,
+    /// Runs whose map holds every line, curves drawn and hard edges alike:
+    /// a run tried in case it does better than one already finished.
+    All,
+}
+
 /// What is done where a curve drawn meets a hard edge at an acute angle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Corners {
@@ -1464,22 +1570,15 @@ enum Corners {
 
 /// Whether acute corners were held in the field `outcome` was made from.
 fn outcome_held_corners(outcome: &LayoutOutcome) -> bool {
-    matches!(outcome, LayoutOutcome::Done(_, report, _) if report.corners_held > 0)
-}
-
-/// How much of the lines `outcome` lets go of: hard edges of the shape
-/// first, then lines drawn.
-fn lets_go_of(outcome: &LayoutOutcome) -> (usize, usize) {
-    match outcome {
-        LayoutOutcome::Done(_, report, shape) => (*shape, report.guides_let_go),
-        LayoutOutcome::FallBack { .. } => (usize::MAX, usize::MAX),
-    }
+    matches!(outcome, LayoutOutcome::Done(_, report, _) | LayoutOutcome::LetGo(report, _) if report.corners_held > 0)
 }
 
 /// Why lines are let go round the tips where two meet at an acute angle.
 const TIPS_LET_GO: &str = "let go round tips where two lines meet at an acute angle";
 /// Why hard edges of the shape are let go, with lines drawn on it.
 const EDGE_LET_GO: &str = "a hard edge is let go of or broken";
+/// Why the curves are let go when a piece is done again without its lines.
+const LINES_DROPPED: &str = "the map folds over with them, and with the hard edges near them";
 /// Why a curve is let go that the map kept on grid lines: they were given no
 /// length, and the curve came out as a single vertex, or none.
 const CURVE_LOST: &str = "a curve came out with no edge along it";
@@ -1491,6 +1590,13 @@ const UNDERFED: &str = "the layout has more rectangles than quads asked for";
 /// quads. Of 38 runs where it folded (564 loop files on a cube), the first leaves
 /// 14, the second 9 and the third 2; a fourth, at 0.75, none less.
 const OTHER_WORK_MESHES: [f64; 3] = [1.15, 0.87, 1.32];
+
+/// How far round a locked curve, in quad edges, the hard edges found by
+/// their angle give way to it once a run let go of it; then all of them
+/// do (#389). On a box, a loop that cuts across an edge takes a stretch of
+/// it; on a low-poly head, whose facets are as many hard edges, the loop is
+/// held at last without them.
+const LOCKED_CLEARANCE: f64 = 2.0;
 
 /// How bad what a run on a piece with lines drawn lets go of is, the lines
 /// round acute tips aside, the worst first: no mesh, the other chain, a hard
@@ -1519,6 +1625,10 @@ enum LayoutOutcome {
         cause: &'static str,
         underfed: bool,
     },
+    /// The map lets go of a line, on a run asked to hold them all: not
+    /// quantized nor meshed, since only a run that holds them is wanted.
+    /// The report so far, and the edges of the shape let go.
+    LetGo(Report, usize),
 }
 
 impl QuadLayout {
@@ -1545,9 +1655,17 @@ impl QuadLayout {
         Ok((mesh, report))
     }
 
-    /// [`Self::remesh_piece_once`], done again on other work meshes while it
-    /// lets go of a line drawn: the first that lets go of none is kept, or
-    /// the least bad of them all.
+    /// [`Self::remesh_piece_once`], done again while it lets go of a line
+    /// that must be kept: a locked curve drawn, or a line asked for.
+    ///
+    /// Where a locked curve is let go, the hard edges found by their angle
+    /// give way to it first: they are kept where the quads can follow them,
+    /// a curve drawn is kept whatever it takes (#389). Then other work
+    /// meshes are tried, on which a run is only finished if the map holds
+    /// its lines: the first run that lets go of nothing is kept, or the
+    /// least bad of them all. A locked curve still let go after all that is
+    /// an error that names it ([`Error::CurveLetGo`]), not a mesh without it.
+    /// Curves free to be let go are tried once, on the first work mesh.
     fn remesh_piece_on_some(
         &self,
         input: &TriMesh,
@@ -1566,64 +1684,141 @@ impl QuadLayout {
                 report.guides_let_go = report.guides_let_go.max(1);
             }
         };
-        let mut kept = self.remesh_piece_once(input, guides, config, least, recorder);
+        let locked: Vec<usize> = (0..guides.curves.len()).filter(|&k| !guides.curves[k].free).collect();
+        // With a locked curve, a run that lets it go is not worth finishing.
+        let first = if locked.is_empty() { Hold::Any } else { Hold::Locked };
+        let mut kept = self.remesh_piece_once(input, guides, config, least, first, recorder);
         count_lost(&mut kept);
-        if guides.curves.is_empty() && guides.lines.is_empty() {
+        if locked.is_empty() && guides.lines.is_empty() {
             return kept;
         }
-        for times in OTHER_WORK_MESHES {
-            let again = match &kept {
-                Err(Error::Numerical(_)) => true,
-                Err(_) => false,
-                // More triangles do not make for more quads.
+        let retried = if locked.is_empty() { Hold::All } else { Hold::LockedOnce };
+        // The locked curves a run let go of.
+        let locked_let_go = |run: &Result<(PolyMesh, Report)>| -> Vec<usize> {
+            match run {
                 Ok((_, report)) => {
-                    badness(&kept).0 > 0 && !report.fallback_causes.iter().any(|(cause, _)| *cause == UNDERFED)
+                    let all = report.fell_back
+                        || report.line_causes.iter().any(|(cause, _)| *cause == CURVE_LOST || *cause == LINES_DROPPED);
+                    let let_go: HashSet<usize> = report.curves_let_go.iter().map(|&k| k as usize).collect();
+                    locked.iter().copied().filter(|k| all || let_go.contains(k)).collect()
                 }
+                Err(Error::Numerical(_)) => locked.clone(),
+                Err(_) => Vec::new(),
+            }
+        };
+        // Which of two runs is better: the one that holds its locked curves,
+        // then the least bad.
+        let better = |run: &Result<(PolyMesh, Report)>, than: &Result<(PolyMesh, Report)>| {
+            (locked_let_go(run).len(), badness(run)) < (locked_let_go(than).len(), badness(than))
+        };
+        // Then the run is done again on other work meshes; with a locked
+        // curve let go, the hard edges found by their angle give way to it,
+        // near it first, then all of them, and the work meshes are tried
+        // again with each. Those runs are made once each, without the tries
+        // of [`Self::remesh_piece_once`] that the first run made: on a
+        // low-poly head, where each costs seconds, they were most of the
+        // time (#389).
+        let mut phases = vec![(0.0, config.clone())];
+        if !locked.is_empty() && config.edge_angle.is_some() {
+            phases.push((LOCKED_CLEARANCE, config.clone()));
+            phases.push((0.0, RemeshConfig { edge_angle: None, ..config.clone() }));
+        }
+        for (phase, (clearance, phase_config)) in phases.iter().enumerate() {
+            let base = Self { locked_clearance: *clearance, ..self.clone() };
+            if phase > 0 {
+                if locked_let_go(&kept).is_empty() {
+                    break;
+                }
+                let note = if phase_config.edge_angle.is_some() {
+                    format!(
+                        "done again with the hard edges found by their angle let go within {clearance} quads of a locked curve"
+                    )
+                } else {
+                    "done again without the hard edges found by their angle: they give way to a locked curve"
+                        .to_string()
+                };
+                recorder.record("notes/lines", Shape::Note(&note));
+                let mut other = base.remesh_piece_once(input, guides, phase_config, least, retried, recorder);
+                count_lost(&mut other);
+                match &other {
+                    Err(Error::Numerical(_)) | Ok(_) => {}
+                    Err(_) => return other,
+                }
+                if better(&other, &kept) {
+                    kept = other;
+                }
+            }
+            for times in OTHER_WORK_MESHES {
+                let again = match &kept {
+                    Err(Error::Numerical(_)) => true,
+                    Err(_) => false,
+                    // More triangles do not make for more quads.
+                    Ok((_, report)) => {
+                        badness(&kept).0 > 0 && !report.fallback_causes.iter().any(|(cause, _)| *cause == UNDERFED)
+                    }
+                };
+                if !again {
+                    break;
+                }
+                let note = format!(
+                    "done again on another work mesh, of {times} times the triangles: lines were let go, or quads turned over"
+                );
+                recorder.record("notes/lines", Shape::Note(&note));
+                let scaled = |triangles: usize| (triangles as f64 * times) as usize;
+                let chain = Self {
+                    triangles_per_quad: self.triangles_per_quad * times,
+                    max_triangles: scaled(self.max_triangles),
+                    ..base.clone()
+                };
+                // Only finished if its map holds the lines that must be kept:
+                // the locked curves, or once they are held, every line.
+                let hold = if locked_let_go(&kept).is_empty() { Hold::All } else { retried };
+                let mut other = chain.remesh_piece_once(input, guides, phase_config, scaled(least), hold, recorder);
+                count_lost(&mut other);
+                match &other {
+                    Err(Error::Numerical(_)) | Ok(_) => {}
+                    Err(_) => return other,
+                }
+                if better(&other, &kept) {
+                    kept = other;
+                }
+            }
+        }
+        let let_go = locked_let_go(&kept);
+        if !let_go.is_empty() {
+            let cause = match &kept {
+                Ok((_, report)) => report.line_causes.first().map_or("the map folds over with it", |(cause, _)| cause),
+                Err(_) => "no mesh could be made with it",
             };
-            if !again {
-                break;
-            }
-            let note = format!(
-                "done again on another work mesh, of {times} times the triangles: lines were let go, or quads turned over"
-            );
-            recorder.record("notes/lines", Shape::Note(&note));
-            let scaled = |triangles: usize| (triangles as f64 * times) as usize;
-            let chain = Self {
-                triangles_per_quad: self.triangles_per_quad * times,
-                max_triangles: scaled(self.max_triangles),
-                ..self.clone()
-            };
-            let mut other = chain.remesh_piece_once(input, guides, config, scaled(least), recorder);
-            count_lost(&mut other);
-            match &other {
-                Err(Error::Numerical(_)) | Ok(_) => {}
-                Err(_) => return other,
-            }
-            if badness(&other) < badness(&kept) {
-                kept = other;
-            }
+            return Err(Error::CurveLetGo { curves: let_go, cause: cause.to_string() });
         }
         kept
     }
 
     /// [`Self::remesh_piece`], before what was let go round the tips is told,
-    /// on one work mesh.
+    /// on one work mesh. `hold` says which of its runs are finished (see
+    /// [`Hold`]); unless it is [`Hold::Any`], a piece whose map lets go of
+    /// what must be held is not done again without its lines, and comes out
+    /// as an error, cheaply.
     fn remesh_piece_once(
         &self,
         input: &TriMesh,
         guides: &Guides,
         config: &RemeshConfig,
         least: usize,
+        hold: Hold,
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
         let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
+        // The tries below, on a run that is not made once.
+        let tries = drawn && hold != Hold::LockedOnce;
         // The acute corners between a curve drawn and a hard edge are given
         // a quarter turn, to hold both (see
         // [`singularity::lock_acute_corners`]). Where the map cannot be made
         // so, or folds, the chain is run again without: the field then
         // matches the two lines as it will, and the one of the two that
         // lets go of less is kept.
-        let mut outcome = match self.layout_piece(input, guides, config, least, true, Corners::Held, recorder) {
+        let mut outcome = match self.layout_piece(input, guides, config, least, true, Corners::Held, hold, recorder) {
             Ok(outcome) => outcome,
             Err(Error::Numerical(cause)) if drawn => {
                 recorder
@@ -1631,28 +1826,33 @@ impl QuadLayout {
                 // Where that cannot be made either, it is the lines at the
                 // tips that cannot all be followed, whatever the field does
                 // between them: they are let go there.
-                match self.layout_piece(input, guides, config, least, true, Corners::Free, recorder) {
+                match self.layout_piece(input, guides, config, least, true, Corners::Free, hold, recorder) {
                     Err(Error::Numerical(cause)) => {
                         recorder.record(
                             "notes/lines",
                             Shape::Note(&format!("done again with its curves let go round acute corners: {cause}")),
                         );
-                        self.layout_piece(input, guides, config, least, true, Corners::Released, recorder)?
+                        self.layout_piece(input, guides, config, least, true, Corners::Released, hold, recorder)?
                     }
                     again => again?,
                 }
             }
             Err(error) => return Err(error),
         };
-        let held_corners_let_go = match &outcome {
+        // Whether a map lets go of any line, curves drawn and hard edges
+        // alike. The runs below are tried for a map that does not, and only
+        // finished if it does not: those that let go are cut short.
+        let strict = Hold::All;
+        let misses = |outcome: &LayoutOutcome| match outcome {
             LayoutOutcome::Done(_, report, shape) => report.guides_let_go > 0 || *shape > 0,
+            LayoutOutcome::LetGo(..) => true,
             LayoutOutcome::FallBack { underfed, .. } => !underfed,
         };
-        if drawn && held_corners_let_go && outcome_held_corners(&outcome) {
+        if tries && misses(&outcome) && outcome_held_corners(&outcome) {
             recorder.record("notes/lines", Shape::Note("done again without its acute corners held: the map let go"));
             // Without, the map may not be made either: the first is kept.
-            if let Ok(again) = self.layout_piece(input, guides, config, least, true, Corners::Free, recorder)
-                && lets_go_of(&again) == (0, 0)
+            if let Ok(again) = self.layout_piece(input, guides, config, least, true, Corners::Free, strict, recorder)
+                && !misses(&again)
             {
                 outcome = again;
             }
@@ -1662,18 +1862,14 @@ impl QuadLayout {
         // drawn on the flat face of a box, between singularities half a
         // quad on either side of it (#195). Before any line is let go, the
         // chain is run again with no cancellation across the lines.
-        let let_go = match &outcome {
-            LayoutOutcome::Done(_, report, shape) => report.guides_let_go > 0 || *shape > 0,
-            LayoutOutcome::FallBack { underfed, .. } => !underfed,
-        };
-        if drawn && let_go && config.singularity_reach > 0.0 {
+        if tries && misses(&outcome) && config.singularity_reach > 0.0 {
             recorder.record("notes/lines", Shape::Note("done again with no singularities cancelled across its lines"));
-            let again = match self.try_layout_piece(input, guides, config, least, false, recorder) {
+            let again = match self.layout_piece(input, guides, config, least, false, Corners::Held, strict, recorder) {
                 Err(Error::Numerical(_)) => None,
                 again => Some(again?),
             };
             if let Some(again) = again
-                && lets_go_of(&again) == (0, 0)
+                && !misses(&again)
             {
                 outcome = again;
             }
@@ -1681,10 +1877,12 @@ impl QuadLayout {
         // Last, the curves are let go round those corners, and that is
         // told: better than letting go of all of them.
         let acute = match &outcome {
-            LayoutOutcome::Done(_, report, shape) => report.acute_corners > 0 || *shape > 0,
+            LayoutOutcome::Done(_, report, shape) | LayoutOutcome::LetGo(report, shape) => {
+                report.acute_corners > 0 || *shape > 0
+            }
             LayoutOutcome::FallBack { .. } => true,
         };
-        if drawn && acute && lets_go_of(&outcome) > (0, 0) {
+        if tries && acute && misses(&outcome) {
             recorder.record("notes/lines", Shape::Note("done again with its curves let go round acute corners"));
             // With singularities cancelled across the lines, then without;
             // as above, only a map that lets go of nothing more is taken.
@@ -1692,19 +1890,25 @@ impl QuadLayout {
                 if !across_lines && config.singularity_reach <= 0.0 {
                     break;
                 }
-                if let Ok(LayoutOutcome::Done(mesh, report, 0)) =
-                    self.layout_piece(input, guides, config, least, across_lines, Corners::Released, recorder)
-                    && report.guides_let_go == 0
+                if let Ok(again) =
+                    self.layout_piece(input, guides, config, least, across_lines, Corners::Released, strict, recorder)
+                    && matches!(again, LayoutOutcome::Done(..))
+                    && !misses(&again)
                 {
                     // What was let go round the tips is told with the rest
                     // (see [`Self::remesh_piece`]).
-                    outcome = LayoutOutcome::Done(mesh, report, 0);
+                    outcome = again;
                     break;
                 }
             }
         }
+        // A piece that must hold its lines is not done again without them.
+        let finishing = hold == Hold::Any;
+        let every_curve = (0..guides.curves.len() as u32).collect::<Vec<u32>>();
         match outcome {
             LayoutOutcome::Done(mesh, report, 0) => Ok((mesh, report)),
+            LayoutOutcome::LetGo(..) => Err(Error::Numerical("the map lets go of a line that must be held".into())),
+            LayoutOutcome::FallBack { cause, .. } if !finishing => Err(Error::Numerical(cause.into())),
             LayoutOutcome::Done(mesh, mut report, _) => {
                 // The map let go of hard edges of the shape with the lines
                 // drawn: the field was made for those lines, and without
@@ -1713,7 +1917,7 @@ impl QuadLayout {
                 // box rounded where the line was let go (#195).
                 let held: Vec<[Vec3; 2]> =
                     guides.lines.iter().copied().filter(|line| guides.held.contains(line)).collect();
-                if !guides.curves.is_empty() || held.len() < guides.lines.len() {
+                if finishing && (!guides.curves.is_empty() || held.len() < guides.lines.len()) {
                     let free = Guides { curves: &[], lines: &held, ..*guides };
                     recorder.record(
                         "notes/lines",
@@ -1723,8 +1927,8 @@ impl QuadLayout {
                         self.try_layout_piece(input, &free, config, least, true, recorder)?
                     {
                         report.guides_let_go = 1;
-                        report.line_causes =
-                            vec![("the map folds over with them, and with the hard edges near them", 1)];
+                        report.line_causes = vec![(LINES_DROPPED, 1)];
+                        report.curves_let_go = every_curve;
                         return Ok((mesh, report));
                     }
                 }
@@ -1750,6 +1954,7 @@ impl QuadLayout {
                     {
                         report.guides_let_go = 1;
                         report.line_causes = vec![(cause, 1)];
+                        report.curves_let_go = every_curve;
                         return Ok((mesh, report));
                     }
                 }
@@ -1770,6 +1975,7 @@ impl QuadLayout {
                     {
                         report.guides_let_go = 1;
                         report.line_causes = vec![(cause, 1)];
+                        report.curves_let_go = every_curve;
                         return Ok((mesh, report));
                     }
                 }
@@ -1782,6 +1988,7 @@ impl QuadLayout {
                     {
                         report.guides_let_go = 1;
                         report.line_causes = vec![(cause, 1)];
+                        report.curves_let_go = every_curve;
                         if drawn && config.edge_angle.is_some() {
                             report.line_causes.push((EDGE_LET_GO, 1));
                         }
@@ -1804,7 +2011,7 @@ impl QuadLayout {
         across_lines: bool,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
-        self.layout_piece(input, guides, config, least, across_lines, Corners::Held, recorder)
+        self.layout_piece(input, guides, config, least, across_lines, Corners::Held, Hold::Any, recorder)
     }
 
     /// [`Self::try_layout_piece`], with the acute corners of the curves
@@ -1818,13 +2025,24 @@ impl QuadLayout {
         least: usize,
         across_lines: bool,
         corners: Corners,
+        hold: Hold,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
         let mut clock = Stopwatch::start();
         let mut report = Report::default();
         let size = WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles };
-        let Fields { work, field, edge_length, quads } =
-            fields(input, config, &size, Some(guides), across_lines, corners, &mut report, &mut clock, recorder)?;
+        let Fields { work, field, edge_length, quads } = fields(
+            input,
+            config,
+            &size,
+            Some(guides),
+            across_lines,
+            corners,
+            self.locked_clearance,
+            &mut report,
+            &mut clock,
+            recorder,
+        )?;
 
         recorder.begin("layout")?;
         let layout = tmesh::create(tmesh::Kind::Motorcycle).build(&work, &field, &tmesh::Request { edge_length })?;
@@ -1836,6 +2054,12 @@ impl QuadLayout {
             let shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().collect();
             layout.map.report.loose_guides.iter().filter(|edge| shape.contains(*edge)).count()
         };
+        let loose: HashSet<[u32; 2]> = layout.map.report.loose_guides.iter().copied().collect();
+        let mut curves_let_go: Vec<u32> =
+            work.guide_edge_curves.iter().filter(|(edge, _)| loose.contains(edge)).map(|&(_, curve)| curve).collect();
+        curves_let_go.sort_unstable();
+        curves_let_go.dedup();
+        report.curves_let_go = curves_let_go;
         if layout.map.report.guides_off_grid {
             let whole = layout.map.report.loose_guides.len() == work.guide_edges.len();
             report.line_causes = vec![(
@@ -1846,6 +2070,18 @@ impl QuadLayout {
         clock.lap(&mut report, "layout");
         recorder::show_map(recorder, &work, &layout.map);
         recorder::show_layout(recorder, &work, &layout.tmesh);
+        // A run that lets go of what must be held is not quantized: that is
+        // where the time goes, and its mesh would not be kept.
+        let lets_go = match hold {
+            Hold::Any => false,
+            Hold::Locked | Hold::LockedOnce => {
+                report.curves_let_go.iter().any(|&k| guides.curves.get(k as usize).is_some_and(|c| !c.free))
+            }
+            Hold::All => layout.map.report.guides_off_grid || shape_let_go > 0,
+        };
+        if lets_go {
+            return Ok(LayoutOutcome::LetGo(report, shape_let_go));
+        }
         // A piece of surface with neither singularity nor border (a torus)
         // has no layout; a layout that went wrong cannot be meshed from, nor
         // can vertices be read off a map that folds over. In all those
@@ -1966,7 +2202,10 @@ impl QuadLayout {
         // go of like those the map knows of.
         let mut shape_let_go = shape_let_go;
         if breaks_a_hard_edge(&mesh, &work, edge_length) {
-            if report.corners_held > 0 {
+            // With a locked curve, the hard edge gives way to it: the mesh
+            // that holds the curve is kept, and tells of the edge.
+            let locked = matches!(hold, Hold::Locked | Hold::LockedOnce);
+            if report.corners_held > 0 && !locked {
                 let cause = "a hard edge is broken round an acute corner held";
                 recorder.record("notes/lines", Shape::Note(cause));
                 return Ok(LayoutOutcome::FallBack { cause, underfed: false });
@@ -1977,8 +2216,12 @@ impl QuadLayout {
             shape_let_go = shape_let_go.max(1);
         }
         lines.into_report(&mut report);
-        if loses_a_curve(&mesh, &work, edge_length) {
+        let lost = lost_curves(&mesh, &work, edge_length);
+        if !lost.is_empty() {
             report.line_causes.push((CURVE_LOST, 1));
+            report.curves_let_go.extend(lost);
+            report.curves_let_go.sort_unstable();
+            report.curves_let_go.dedup();
         }
 
         report.turned_over = turned_over(&mesh, input, &work, edge_length);
@@ -2304,6 +2547,7 @@ fn fields(
     guides: Option<&Guides>,
     across_lines: bool,
     corners: Corners,
+    locked_clearance: f64,
     report: &mut Report,
     clock: &mut Stopwatch,
     recorder: &mut dyn Recorder,
@@ -2326,6 +2570,7 @@ fn fields(
         lines: guides.map_or(&[], |guides| guides.lines),
         refinement: None,
         release_tips: corners == Corners::Released,
+        locked_clearance: locked_clearance * edge_length,
         ..sharp_request(config, edge_length)
     };
     let mut work = preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &work_request)?;
@@ -2685,22 +2930,28 @@ fn breaks_a_hard_edge(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> boo
     lines.iter().any(|&[a, b, _]| kept.closest_point(0.5 * (a + b)).is_none_or(|hit| hit.distance_squared > far))
 }
 
-/// Whether a curve laid on `work` has no edge of `mesh` with both ends on it.
-/// The ends, as the middle of an edge strays from a curve that turns within
-/// a quad.
-fn loses_a_curve(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> bool {
+/// The curves laid on `work` that have no edge of `mesh` with both ends on
+/// them. The ends, as the middle of an edge strays from a curve that turns
+/// within a quad.
+fn lost_curves(mesh: &PolyMesh, work: &WorkMesh, edge_length: f64) -> Vec<u32> {
     let mut curves: HashMap<u32, Vec<[Vec3; 3]>> = HashMap::new();
     for (&[a, b], &curve) in work.guide_lines.iter().zip(&work.guide_line_curves) {
         curves.entry(curve).or_default().push([a, b, b]);
     }
     let near = (0.1 * edge_length).powi(2);
-    curves.into_values().any(|segments| {
-        let curve = Bvh::from_triangles(segments);
-        let on: Vec<bool> = (mesh.positions.iter())
-            .map(|&p| curve.closest_point(p).is_some_and(|hit| hit.distance_squared <= near))
-            .collect();
-        !mesh.faces.iter().any(|f| (0..f.len()).any(|k| on[f[k] as usize] && on[f[(k + 1) % f.len()] as usize]))
-    })
+    let mut lost: Vec<u32> = curves
+        .into_iter()
+        .filter(|(_, segments)| {
+            let curve = Bvh::from_triangles(segments.clone());
+            let on: Vec<bool> = (mesh.positions.iter())
+                .map(|&p| curve.closest_point(p).is_some_and(|hit| hit.distance_squared <= near))
+                .collect();
+            !mesh.faces.iter().any(|f| (0..f.len()).any(|k| on[f[k] as usize] && on[f[(k + 1) % f.len()] as usize]))
+        })
+        .map(|(curve, _)| curve)
+        .collect();
+    lost.sort_unstable();
+    lost
 }
 
 /// The edges of a finished mesh that are worth telling apart.

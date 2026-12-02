@@ -84,6 +84,15 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         options=set(), name="Seam", description="Mark the edges of the result along this loop as seams",
         update=redraw_views,
     )
+    locked: bpy.props.BoolProperty(
+        options=set(),
+        name="Locked",
+        description=(
+            "The quads keep to this loop: hard edges found by their angle give way to it, and if it still cannot "
+            "be followed nothing is made. Off, the quads may let go of it where they cannot follow it"
+        ),
+        default=True,
+    )
 
 
 class OpenclareLoops(bpy.types.PropertyGroup):
@@ -183,14 +192,15 @@ def made_curve(context, owner, loop, points, closed, tolerance):
 def loops_of(mesh):
     """The loops of `mesh` as the engine takes the curves, and their marks,
     as `curves_of` gives those of the curve objects: for each loop its
-    points in the space of the object, whether it closes and whether it is
-    sharp; alongside, its marks (sharp, crease, seam). Loops of fewer than
-    two points are left out."""
+    points in the space of the object, whether it closes, whether it is
+    sharp and whether the quads may let go of it (not locked); alongside, its
+    marks (sharp, crease, seam). Loops of fewer than two points are left
+    out."""
     curves, marks = [], []
     for loop in mesh.openclare_loops.items:
         if len(loop.points) < 2:
             continue
-        curves.append((points_of(loop), loop.closed and len(loop.points) > 2, loop.sharp))
+        curves.append((points_of(loop), loop.closed and len(loop.points) > 2, loop.sharp, not loop.locked))
         marks.append(marks_of(loop))
     return curves, marks
 
@@ -571,6 +581,11 @@ def marks_text(loop):
     if loop.crease > 0.0:
         said.append(f"crease {loop.crease:.2f}")
     return ", ".join(said) or "line of edges"
+
+
+def names_of(mesh):
+    """The names of the loops of `mesh` that `loops_of` gives, in order."""
+    return [loop.name for loop in mesh.openclare_loops.items if len(loop.points) >= 2]
 
 
 def summary(loops):
