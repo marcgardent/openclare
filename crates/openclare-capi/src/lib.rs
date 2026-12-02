@@ -283,7 +283,8 @@ unsafe fn remesh(
     let mut curves = curves.to_vec();
     for (chain, closed) in chains_of(edges.unwrap_or_default(), vertex_count)? {
         let points = chain.iter().map(|&v| input.positions[v as usize]).collect();
-        // As before curves could be locked: let go where they cannot be kept.
+        // Free, as before curves could be locked: edges marked by hand are many,
+        // and one that cannot be kept should not cost the whole mesh.
         curves.push(GuideCurve { points, closed, sharp: true, free: true });
     }
     let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles };
