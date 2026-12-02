@@ -727,7 +727,11 @@ processus d'une exécution, récolté par lab, compte ce que sa récolte a ajout
 à cette récolte, sans les autres enfants de lab (git, `nvidia-smi`, sudo), même quand toute l'exécution
 tient entre deux mesures. Une mesure lit les processus et ce compte d'un coup, sous un même verrou :
 un premier processus n'est jamais compté vivant et récolté à la fois. Pas compté : un processus à nous
-dont le parent a fini avant lui, rattaché à init et récolté par lui. Avant, seul ce qui vivait aux deux
+dont le parent a fini avant lui, rattaché à init et récolté par lui. Depuis #386, quand le service tourne dans l'unité que systemd
+a faite pour lui (§8.6), ce que lui et tous les processus qu'il a lancés ont utilisé se lit dans le `cpu.stat`
+de l'unité : le noyau y compte chaque processus de lab, quels que soient sa vie et son groupe, le git et les
+outils que lance le service aussi ; seul le run d'un service mort, dans son ancienne unité, se compte encore
+par ses processus. Avant, seul ce qui vivait aux deux
 mesures comptait : ce qu'un job faisait en commençant et en finissant (un `measure` après un `remesh`,
 un job qui se termine) partait au CPU étranger, et avec des jobs côte à côte cela suffisait à rendre
 chaque début « pas calme » (6 à 12 % en moyenne, des pointes à 42 %, le 2026-11-13) ; un job de
