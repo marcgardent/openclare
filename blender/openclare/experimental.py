@@ -17,7 +17,6 @@ ICON = "EXPERIMENTAL"
 # the setting. Triangles for the simulation are experimental and those for
 # the shape (Blender's Decimate) are not: hidden, triangles are for the shape.
 SETTINGS = {
-    "target": "COUNT",
     "triangles_for": "SHAPE",
     "quads_around": None,
     "follow_curvature": None,
@@ -107,10 +106,10 @@ class OpenclarePreferences(bpy.types.AddonPreferences):
     experimental: bpy.props.BoolProperty(
         name="Experimental Features",
         description=(
-            "Show the features that are not stable yet, marked with this icon: Ask For Sizes and Analyse, "
-            "Quads Around Thin Parts, Follow Curvature, Fewer Irregular Vertices, Volume Fit, triangles for "
-            "simulation, the curve objects, the poles and their tool. Hidden, they are left out of "
-            "the panels and the toolbar, and a remesh gives them their default values"
+            "Show the features that are not stable yet, marked with this icon: Quads Around Thin Parts, "
+            "Follow Curvature, Fewer Irregular Vertices, Volume Fit, triangles for simulation, the curve "
+            "objects, the poles and their tool. Hidden, they are left out of the panels and the toolbar, "
+            "and a remesh gives them their default values"
         ),
         default=True,
         update=toggled,

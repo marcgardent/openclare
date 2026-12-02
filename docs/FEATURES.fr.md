@@ -36,12 +36,9 @@ Le panneau *openclare* de l'éditeur Properties, dans l'onglet du maillage.
 | *Output: Triangles*, pour *Shape* (le *Decimate* de Blender) | stable | ne suit ni arête vive, ni courbe, ni matériau, comme le panneau le dit |
 | *Output: N-gons* | expérimental | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
 | *Ask For: Number* | stable | |
-| *Ask For: Sizes* (*Largest*, *Smallest*) | expérimental | le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253) ; pas encore mesuré sur le banc (batch `analyse-sizes`) |
-| *Analyse* | expérimental | la même chose (#253) |
-| *Show Sizes* | expérimental | montre ces tailles (#253) |
+| *Ask For: Sizes* (*Largest*, *Smallest*), avec *Quads per Turn* | stable | stable par décision de Marc, 2 décembre 2026 : le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253), pas encore mesuré sur le banc (batch `analyse-sizes`) ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour avec *Quads per Turn* (tous avec *Output: N-gons*). *Analyse* et *Show Sizes*, qui mesuraient et coloraient les tailles avant un remaillage, retirés en 0.34.0 : leur usage n'était pas clair |
 | *Density from Shape* | expérimental | lit la forme avec ces tailles (#253) |
 | *Adaptive Size* | stable | |
-| *Quads per Turn* | expérimental | avec *Ask For: Sizes* seulement ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour (tous avec *Output: N-gons*) |
 | *Quads Around Thin Parts* | expérimental | la borne sur la taille a des limites connues (#38) ; parties plus fines qu'un quad aux petits budgets (#18) |
 | *Hard Edges*, *Angle* | stable | |
 | *Marked Sharp* | stable | |
@@ -67,10 +64,10 @@ Les outils de la vue 3D, en Object Mode.
 | *Mesh*, *Sharp*, *Crease*, *Seam* d'une courbe | expérimental | une marque ne vaut que si la ligne d'arêtes qui la porte est là (#195) |
 | *Select Curves*, *Deselect Curves* | stable | |
 | Les loops de l'objet, gardées sur son maillage et dessinées sur lui et ses résultats ; *Convert Curves to Loops*, *Clear* ; envoyées au moteur avec les courbes | stable | nouvelles au 27 novembre 2026, jalon 1 de [LOOP_EDITING.fr.md](LOOP_EDITING.fr.md) : elles ne sont pas mieux tenues que les courbes (#195, #196, #44). Stables par décision de Marc, 1er décembre 2026, les issues nommées restant ouvertes |
-| Les quads le long des loops : une rangée de chaque côté, à la taille de quad du projet (les tailles d'*Analyse* quand elle tient, sinon une seule taille : le *Largest* avec *Sizes*, l'arête d'autant de carrés que de *Quads*) ; le nombre d'arêtes autour d'une loop fermée ; rouge là où un virage est plus serré qu'un quad ou qu'une loop, un bord ou la loop elle-même passe à côté à moins d'un quad ; un point à chaque bout ouvert | stable | nouveaux au 27 novembre 2026, jalon 2 de [LOOP_EDITING.fr.md](LOOP_EDITING.fr.md) : l'analyse ne se lance pas d'elle-même (*Analyse*), les arêtes dures ne rendent pas une rangée rouge, le moteur ne reçoit pas la demande de quads plus petits qu'une rangée rouge appelle (#196). Stables par décision de Marc, 1er décembre 2026, les issues nommées restant ouvertes |
+| Les quads le long des loops : une rangée de chaque côté, à la taille de quad du projet (une seule taille : le *Largest* avec *Sizes*, l'arête d'autant de carrés que de *Quads*) ; le nombre d'arêtes autour d'une loop fermée ; rouge là où un virage est plus serré qu'un quad ou qu'une loop, un bord ou la loop elle-même passe à côté à moins d'un quad ; un point à chaque bout ouvert | stable | nouveaux au 27 novembre 2026, jalon 2 de [LOOP_EDITING.fr.md](LOOP_EDITING.fr.md) : une seule taille pour toute la surface depuis le retrait d'*Analyse* (0.34.0), les arêtes dures ne rendent pas une rangée rouge, le moteur ne reçoit pas la demande de quads plus petits qu'une rangée rouge appelle (#196). Stables par décision de Marc, 1er décembre 2026, les issues nommées restant ouvertes |
 | Les pôles du dernier résultat, gardés sur l'objet et affichés ; ceux qu'on touche imposés au remaillage suivant | expérimental | nouveaux au 31 octobre 2026, ni mesurés sur le banc ni essayés par des artistes (#249) |
 | L'outil *Poles* : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | expérimental | la même chose (#249) |
-| *Quad Picker*, la pipette à côté de *Largest* et de *Smallest* : un carré dessiné sur la face cliquée, sa taille réglée en glissant, Entrée pour faire de son côté cette taille | expérimental | nouveau le 1er décembre 2026, pas encore essayé par des artistes (#253) |
+| *Quad Picker*, la pipette à côté de *Largest* et de *Smallest* : un carré dessiné sur la face cliquée, sa taille réglée en glissant, Entrée pour faire de son côté cette taille | stable | nouveau le 1er décembre 2026 ; stable avec *Ask For: Sizes*, par décision de Marc, 2 décembre 2026 |
 
 ## Le greffon : le contrôle des reflets
 

@@ -18,7 +18,7 @@ Un **quad** est une face à quatre sommets du résultat. Sa **taille** est la lo
 arêtes, `h`.
 
 Le projet de retopologie d'une source demande une taille en chaque point de sa surface,
-`h(p)` : celle dont *Show Sizes* colore l'objet et avec laquelle le moteur maille. Elle découle
+`h(p)` : celle avec laquelle le moteur maille. Elle découle
 des réglages du projet, par l'analyse du moteur (`engine.Analysis`) :
 
 - avec *Sizes*, de *Largest*, de *Smallest* et de la forme (`Analysis.at_vertices`) ;
@@ -28,7 +28,8 @@ des réglages du projet, par l'analyse du moteur (`engine.Analysis`) :
 est gardée tant que la forme et les réglages ne changent pas (`ANALYSES`) : elle se mesure une
 fois ; sur une sculpture de millions de faces cela prend des secondes, faites hors de la vue 3D.
 Tant qu'elle n'est pas prête, la taille est une seule pour toute la surface, l'arête d'autant de
-carrés égaux que de quads demandés, `sqrt(aire / quads)` (décision D1).
+carrés égaux que de quads demandés, `sqrt(aire / quads)` (décision D1). Depuis le greffon 0.34.0, qui a retiré *Analyse*, les rangées
+sont dessinées à cette seule taille, ou au *Largest* avec *Sizes*.
 
 `h(p)` est ce que le projet demande, pas ce que le moteur fait : les quads du résultat sont
 proches de cette taille, pas de cette taille.
