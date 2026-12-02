@@ -8,7 +8,8 @@
 //! between two samples included (see `our_ticks` and `reap`). The calm
 //! verdict is drawn from the last window of samples.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -278,7 +279,51 @@ fn reap_into(count: &Mutex<u64>, child: &mut Child) -> std::io::Result<Option<Ex
     status
 }
 
+/// The control group of the service, when systemd started it in a unit of its
+/// own (SPEC.md, §8.6): every process lab starts, whatever its life, is in it,
+/// and the kernel counts their CPU there (#386).
+#[derive(Clone, Debug)]
+pub struct Unit {
+    folder: PathBuf,
+}
+
+impl Unit {
+    /// This process's unit, if its control group is one systemd made for lab.
+    pub fn find() -> Option<Unit> {
+        let text = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+        Unit::of(&text, Path::new("/sys/fs/cgroup"))
+    }
+
+    /// From the text of `/proc/<pid>/cgroup` (cgroup v2: "0::/path").
+    fn of(text: &str, root: &Path) -> Option<Unit> {
+        let path = text.lines().find_map(|line| line.strip_prefix("0::"))?.trim();
+        let name = path.rsplit('/').next()?;
+        let folder = root.join(path.trim_start_matches('/'));
+        (name.starts_with("openclare-lab-") && folder.join("cpu.stat").is_file()).then_some(Unit { folder })
+    }
+
+    /// The CPU of every process of the unit since it began, in ticks.
+    fn ticks(&self) -> Option<u64> {
+        let text = std::fs::read_to_string(self.folder.join("cpu.stat")).ok()?;
+        let micro: u64 = text.lines().find_map(|line| line.strip_prefix("usage_usec "))?.trim().parse().ok()?;
+        Some(micro * TICKS as u64 / 1_000_000)
+    }
+
+    /// The processes in it now.
+    fn processes(&self) -> BTreeSet<i32> {
+        let text = std::fs::read_to_string(self.folder.join("cgroup.procs")).unwrap_or_default();
+        text.lines().filter_map(|line| line.trim().parse().ok()).collect()
+    }
+}
+
+/// The unit, looked for once.
+fn unit() -> Option<&'static Unit> {
+    static UNIT: std::sync::OnceLock<Option<Unit>> = std::sync::OnceLock::new();
+    UNIT.get_or_init(Unit::find).as_ref()
+}
+
 /// What a sample reads of the machine at one instant.
+#[derive(Clone)]
 struct Reading {
     at: Instant,
     cpu: Vec<(u64, u64)>,
@@ -287,18 +332,30 @@ struct Reading {
     ours: Vec<i32>,
     /// `REAPED` at that instant.
     reaped: u64,
+    /// The unit's CPU in ticks, and its processes, when there is one.
+    unit: Option<(u64, BTreeSet<i32>)>,
 }
 
 impl Reading {
     /// With `count`, `REAPED` in lab.
     fn take(groups: &[i32], count: &Mutex<u64>) -> Reading {
+        Reading::take_in(groups, count, unit())
+    }
+
+    fn take_in(groups: &[i32], count: &Mutex<u64>, unit: Option<&Unit>) -> Reading {
+        let unit = unit.and_then(|unit| Some((unit.ticks()?, unit.processes())));
         let cpu = cpu_ticks();
         let (processes, reaped) = {
             let reaped = count.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             (processes(), *reaped)
         };
         let ours = ours(groups, &processes);
-        Reading { at: Instant::now(), cpu, processes, ours, reaped }
+        Reading { at: Instant::now(), cpu, processes, ours, reaped, unit }
+    }
+
+    /// Whether `pid` is ours: of a run's group, or of the unit.
+    fn is_ours(&self, pid: i32) -> bool {
+        self.ours.contains(&pid) || self.unit.as_ref().is_some_and(|(_, procs)| procs.contains(&pid))
     }
 }
 
@@ -311,8 +368,25 @@ impl Reading {
 /// `REAPED`, even when the whole run fell between the two readings. Before
 /// (#304), only the processes alive at both readings counted, and the CPU of
 /// a job of short processes went to the foreign CPU. Not counted: a process
-/// of ours orphaned (its parent ended first) and reaped by init.
+/// of ours orphaned (its parent ended first) and reaped by init, unless lab
+/// runs in its systemd unit, where the kernel counts it (#386).
 fn our_ticks(before: &Reading, now: &Reading) -> u64 {
+    // In a unit (#386), the kernel counts every process of lab: the service, its
+    // jobs, a build's processes whatever their life, the git and the tools it
+    // runs. Only a run of a service that died, in its own old unit, is counted
+    // by its processes.
+    if let (Some((ticks0, _)), Some((ticks1, procs))) = (&before.unit, &now.unit) {
+        let outside = |reading: &Reading| -> u64 {
+            reading
+                .ours
+                .iter()
+                .filter(|pid| !procs.contains(pid))
+                .filter_map(|pid| reading.processes.get(pid))
+                .map(|(_, _, _, own, children)| own + children)
+                .sum()
+        };
+        return ticks1.saturating_sub(*ticks0) + outside(now).saturating_sub(outside(before));
+    }
     let whole = |reading: &Reading| -> u64 {
         reading
             .ours
@@ -369,7 +443,7 @@ fn heaviest(before: &Reading, now: &Reading, seconds: f64) -> Vec<Process> {
             // Born since the reading before: all its time is of this span.
             let ticks0 = before.processes.get(pid).map_or(0, |(_, _, _, ticks0, _)| *ticks0);
             let used = 100.0 * ticks.saturating_sub(ticks0) as f64 / TICKS / seconds;
-            (used > 0.0).then(|| Process { name: name.clone(), cpu: used, ours: now.ours.contains(pid) })
+            (used > 0.0).then(|| Process { name: name.clone(), cpu: used, ours: now.is_ours(*pid) })
         })
         .collect();
     heaviest.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
@@ -506,7 +580,46 @@ mod tests {
             .map(|&(pid, parent, group, own, children)| (pid, (format!("p{pid}"), parent, group, own, children)))
             .collect();
         let ours = ours(groups, &processes);
-        Reading { at: Instant::now(), cpu: Vec::new(), processes, ours, reaped }
+        Reading { at: Instant::now(), cpu: Vec::new(), processes, ours, reaped, unit: None }
+    }
+
+    /// A unit made of files, as the kernel shows one.
+    fn unit_in(name: &str, usage_usec: u64, procs: &[i32]) -> (PathBuf, Unit) {
+        let root = std::env::temp_dir().join(format!("lab-unit-{}-{name}", std::process::id()));
+        let folder = root.join("user.slice").join(format!("openclare-lab-0000-{name}.service"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("cpu.stat"), format!("usage_usec {usage_usec}\nuser_usec 1\n")).unwrap();
+        let procs: Vec<String> = procs.iter().map(i32::to_string).collect();
+        std::fs::write(folder.join("cgroup.procs"), procs.join("\n")).unwrap();
+        let text = format!("0::/user.slice/openclare-lab-0000-{name}.service\n");
+        (root.clone(), Unit::of(&text, &root).unwrap())
+    }
+
+    /// In a unit, what lab runs is ours whatever its life: a build's processes
+    /// that no reading saw, the git and the tools the service runs between two
+    /// jobs (#386). A run left by a service that died, outside the unit, by its processes.
+    #[test]
+    fn in_a_unit_the_kernel_counts_what_is_ours() {
+        let (root, unit) = unit_in("count", 1_000_000, &[10, 11]);
+        assert!(Unit::of("0::/user.slice/app.slice/konsole.scope\n", &root).is_none(), "not lab's");
+        let count = Mutex::new(0);
+        let before = Reading::take_in(&[], &count, Some(&unit));
+        assert_eq!(before.unit.as_ref().unwrap().0, 100);
+        assert!(before.unit.as_ref().unwrap().1.contains(&11));
+        // A second later, the unit used 1.5 s: two jobs and the service, none of them in a group read.
+        std::fs::write(unit.folder.join("cpu.stat"), "usage_usec 2500000\n").unwrap();
+        let now = Reading::take_in(&[], &count, Some(&unit));
+        assert_eq!(our_ticks(&before, &now), 150);
+        // An orphan of an old unit (group 40, 20 ticks more) adds to it.
+        let mut before = before;
+        let mut now = now;
+        before.processes.insert(40, ("old".to_string(), 1, 40, 30, 0));
+        now.processes.insert(40, ("old".to_string(), 1, 40, 50, 0));
+        before.ours = vec![40];
+        now.ours = vec![40];
+        assert_eq!(our_ticks(&before, &now), 170);
+        assert!(now.is_ours(11) && now.is_ours(40) && !now.is_ours(99));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -528,6 +641,51 @@ mod tests {
         let ours = 100.0 * our_ticks(&before, &now) as f64 / TICKS;
         assert!(foreign_on(&[69.0], &[0], ours).abs() < 1e-9);
         assert!((foreign_on(&[69.0], &[0], 100.0 * alive_at_both as f64 / TICKS) - 67.0).abs() < 1e-9);
+    }
+
+    /// In a unit systemd made for lab (run it by `systemd-run --user --pipe --wait
+    /// --unit=openclare-lab-test …  cargo test … -- --ignored`): a process that left
+    /// lab's process groups and its parent (setsid, then orphaned and reaped by
+    /// systemd), as a build's helper may, counts as ours all the same (#386).
+    #[test]
+    #[ignore = "needs a systemd unit named openclare-lab-*"]
+    fn in_a_real_unit_an_orphan_that_left_the_group_counts() {
+        let unit = Unit::find().expect("run in a unit named openclare-lab-*");
+        let folder = std::env::temp_dir().join(format!("lab-orphan-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let end = folder.join("end");
+        let count = Mutex::new(0);
+        let before = Reading::take_in(&[], &count, Some(&unit));
+        // Busy for about a second, in a session of its own, its parent gone at once.
+        let script = format!(
+            "setsid sh -c 'i=0; while [ $i -lt 400000 ]; do i=$((i+1)); done; cat /proc/$$/stat > {}' &",
+            end.display()
+        );
+        std::process::Command::new("sh").arg("-c").arg(&script).status().unwrap();
+        let begun = Instant::now();
+        while !end.exists() || std::fs::read_to_string(&end).unwrap().is_empty() {
+            assert!(begun.elapsed() < Duration::from_secs(30));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let now = Reading::take_in(&[], &count, Some(&unit));
+        let stat = std::fs::read_to_string(&end).unwrap();
+        let fields: Vec<&str> = stat.rsplit_once(')').unwrap().1.split_whitespace().collect();
+        // utime and stime: 11 and 12 after the name, the state being 0.
+        let truth: u64 = fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap();
+        let without_unit = {
+            let (mut before, mut now) =
+                (Reading { unit: None, ..before.clone() }, Reading { unit: None, ..now.clone() });
+            before.ours.clear();
+            now.ours.clear();
+            our_ticks(&before, &now)
+        };
+        let counted = our_ticks(&before, &now);
+        eprintln!("the orphan used {truth} ticks; counted {counted} in the unit, {without_unit} by the groups");
+        assert!(truth >= 20, "it ran {truth} ticks only");
+        assert!(counted >= truth, "{counted} < {truth}");
+        assert_eq!(without_unit, 0);
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     /// What `run_read` saw of a job, in ticks.

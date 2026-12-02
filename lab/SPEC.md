@@ -821,7 +821,10 @@ process, reaped by lab, counts what its reaping added to lab's own `cutime`, mea
 and not lab's other children (git, `nvidia-smi`, sudo), even when the whole run fell between two
 samples. A reading lists the processes and that count at once, under one lock, so a first process is
 never counted both alive and reaped. Not counted: a process of ours whose parent ended first,
-reparented to init and reaped by it. Before, only what was alive at both samples counted: what a job
+reparented to init and reaped by it. Since #386, when the service runs in the unit systemd
+made for it (§8.6), what it and every process it started used is read from the unit's `cpu.stat`: the kernel
+counts there every process of lab, whatever its life and its group, the git and the tools the service runs
+too; only the run of a service that died, in its old unit, is still counted by its processes. Before, only what was alive at both samples counted: what a job
 did as it started and ended (a `measure` after a `remesh`, a job ending) went to the foreign CPU, and
 with jobs side by side that was enough to make every start "not calm" (6 to 12 % in mean, peaks at
 42 %, 2026-11-13); a job of short processes was mostly foreign (`cargo build --release`, foreign CPU
