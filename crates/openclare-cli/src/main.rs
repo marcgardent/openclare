@@ -76,6 +76,9 @@ OPTIONS (remesh):
                                  of its faces is written next to it, as <output>.groups
     --skip-pieces-under <Q>      leave out the separate pieces whose share of the quads is below Q (default 0: keep all)
     --no-close-loops             leave the lines of quads round a part as the lengths make them, helices or not
+    --closing-work <W>           most states the closing of the loops of a piece may scan, in millions, its other
+                                 draws included; past it, the lengths closed within it or the plain ones (default
+                                 0: the engine's own bounds)
     --merge-singularities        let a 3 and a 5 (singularities whose valences add up to 3, 4 or 5) merge
                                  across a strip of no width instead of holding it one quad wide (experimental)
     --quality <standard|slow>    slow: after the engine, an exact solver (HiGHS) chooses which loops to close
@@ -503,6 +506,10 @@ fn remesh(args: &[String]) -> Result<(), String> {
             "--density-contrast" => config.density_contrast = parse(arg, value(arg)?)?,
             "--skip-pieces-under" => config.skip_pieces_under = parse(arg, value(arg)?)?,
             "--no-close-loops" => config.close_loops = false,
+            "--closing-work" => {
+                let millions: f64 = parse(arg, value(arg)?)?;
+                config.closing_work = (millions.max(0.0) * 1e6) as u64;
+            }
             "--merge-singularities" => config.merge_singularities = true,
             "--quality" => config.quality = value(arg)?.parse().map_err(|e: openclare::Error| e.to_string())?,
             "--slow-time-limit" => config.slow_time_limit = parse(arg, value(arg)?)?,

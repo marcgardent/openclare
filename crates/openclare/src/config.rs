@@ -84,6 +84,11 @@ pub struct RemeshConfig {
     /// Lines of quads that go round a part are closed into rings where the
     /// whole lengths would wind them into helices (DT-062).
     pub close_loops: bool,
+    /// Most states the closing of the loops of a piece may scan, its other
+    /// draws included (`quantization::Request::closing_work`); past it, the
+    /// lengths closed within it, or the plain ones. 0 for the engine's own
+    /// bounds. For a run that must end soon: in a browser, on one thread.
+    pub closing_work: u64,
     /// Singularities whose indices add up to a valence of 3, 4 or 5 (a 3
     /// and a 5 giving a regular vertex) may merge across arcs of length
     /// zero, instead of holding open a strip of quads between them (#171).
@@ -274,6 +279,7 @@ impl RemeshConfig {
             density_contrast: 4.0,
             skip_pieces_under: 0.0,
             close_loops: true,
+            closing_work: 0,
             merge_singularities: false,
             quality: Quality::Standard,
             faces: Faces::Quads,
@@ -521,6 +527,7 @@ impl RemeshConfig {
         writeln!(text, "density_contrast = {}", self.density_contrast).unwrap();
         writeln!(text, "skip_pieces_under = {}", self.skip_pieces_under).unwrap();
         writeln!(text, "close_loops = {}", self.close_loops).unwrap();
+        writeln!(text, "closing_work = {}", self.closing_work).unwrap();
         writeln!(text, "merge_singularities = {}", self.merge_singularities).unwrap();
         writeln!(text, "quality = {}", self.quality).unwrap();
         writeln!(text, "faces = {}", self.faces).unwrap();
@@ -595,6 +602,10 @@ impl RemeshConfig {
                 "skip_pieces_under" => config.skip_pieces_under = number_of("number")?,
                 "close_loops" => {
                     config.close_loops = value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
+                }
+                "closing_work" => {
+                    config.closing_work =
+                        value.parse().map_err(|_| error(format!("'{value}' is not a whole number")))?
                 }
                 "merge_singularities" => {
                     config.merge_singularities =

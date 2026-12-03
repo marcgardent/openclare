@@ -2120,6 +2120,7 @@ impl QuadLayout {
             tolerance: self.budget_tolerance,
             close_turns: config.close_loops,
             merge_singularities: config.merge_singularities,
+            closing_work: (config.closing_work > 0).then_some(config.closing_work),
             slow: (config.quality == crate::config::Quality::Slow).then(|| quantization::Slow {
                 selector: config.ring_selector.clone(),
                 time_limit: std::time::Duration::from_secs_f64(config.slow_time_limit),
@@ -2127,7 +2128,11 @@ impl QuadLayout {
             }),
             experiment: quantization::Experiment::from_env()?,
         };
-        let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize(&layout.tmesh, &request)?;
+        let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize_told(
+            &layout.tmesh,
+            &request,
+            &mut |step| recorder.begin(step),
+        )?;
         clock.lap(&mut report, "quantization");
         recorder::show_lengths(recorder, &work, &layout.tmesh, &quantized);
         if !quantized.report.is_valid() || quantized.report.quads == 0 {
