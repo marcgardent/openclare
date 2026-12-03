@@ -52,9 +52,9 @@ ADDON_FOLDER = os.path.dirname(os.path.abspath(__file__))
 BASE_PRESET = "organic"
 
 
-# The colour a curve drawn on a model takes in the viewport, by the marks it
-# gives the edges along it: a seam, else sharp or creased, else none (a line
-# of edges and nothing more).
+# The colour a loop takes in the viewport, by the marks it gives the edges
+# along it: a seam, else sharp or creased, else none (a line of edges and
+# nothing more).
 CURVE_COLOURS = {"seam": (1.0, 0.35, 0.2, 1.0), "hard": (0.6, 0.25, 1.0, 1.0), "line": (0.0, 0.85, 1.0, 1.0)}
 
 
@@ -522,70 +522,6 @@ class OpenclareSettings(bpy.types.PropertyGroup):
 
 
 
-def curve_mesh_changed(settings, context):
-    """The mesh of a curve set from its panel: the curve is made its child
-    where it is, and held on it."""
-    drawn, mesh = settings.id_data, settings.mesh
-    if not isinstance(drawn, bpy.types.Object) or drawn.parent == mesh:
-        return
-    where = drawn.matrix_world.copy()
-    drawn.parent = mesh
-    if mesh is not None:
-        drawn.matrix_parent_inverse = mesh.matrix_world.inverted()
-    drawn.matrix_world = where
-    wrap = drawn.modifiers.get(SHRINKWRAP)
-    if wrap is not None:
-        wrap.target = mesh
-
-
-def curve_marks_changed(settings, context):
-    drawn = settings.id_data
-    if isinstance(drawn, bpy.types.Object):
-        drawn.color = curve_colour(settings.sharp, settings.crease, settings.seam)
-
-
-class OpenclareCurveSettings(bpy.types.PropertyGroup):
-    """What a curve drawn on a mesh gives the result: a line of edges along
-    it, always, and the marks of those edges."""
-
-    mesh: bpy.props.PointerProperty(
-        options=set(),
-        name="Mesh",
-        type=bpy.types.Object,
-        poll=is_a_mesh,
-        description=(
-            "The mesh the result of which has a line of edges along this curve: its parent. Set here, the "
-            "curve is made its child where it is, and its Shrinkwrap holds it on it"
-        ),
-        update=curve_mesh_changed,
-    )
-    sharp: bpy.props.BoolProperty(
-        options=set(),
-        name="Sharp",
-        description="Mark the edges of the result along this curve sharp",
-        update=curve_marks_changed,
-    )
-    crease: bpy.props.FloatProperty(
-        options=set(),
-        name="Crease",
-        description=(
-            "Crease weight of the edges of the result along this curve, which a Subdivision Surface modifier "
-            "reads: 1 keeps them sharp, 0 leaves them smooth"
-        ),
-        subtype="FACTOR",
-        default=0.0,
-        min=0.0,
-        max=1.0,
-        update=curve_marks_changed,
-    )
-    seam: bpy.props.BoolProperty(
-        options=set(),
-        name="Seam",
-        description="Mark the edges of the result along this curve as seams, for the UVs to be cut along it",
-        update=curve_marks_changed,
-    )
-
-
 def weights_of(evaluated, mesh, name):
     """The weights of the vertex group `name` on `mesh`, the evaluated mesh
     of the object `evaluated`: one 32-bit float per vertex, 0 where the group
@@ -737,58 +673,6 @@ def crease_edges(mesh, pairs, weights):
     return int((values > 0).sum())
 
 
-def curve_objects(owner):
-    """The curves drawn on `owner`: its children that are curves."""
-    return [drawn for drawn in owner.children if drawn.type == "CURVE"]
-
-
-def curves_of(owner):
-    """The curves of `owner` as the engine takes them, and their marks: for
-    each stretch of each curve, its points in the space of `owner`, whether
-    it closes on itself and whether it is sharp; and alongside, for each, its
-    marks (sharp, crease, seam). Curves are taken as they are seen,
-    modifiers applied: a Shrinkwrap is what keeps a curve on a model."""
-    import numpy
-
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    into_owner = owner.matrix_world.inverted()
-    curves, marks = [], []
-    for drawn in curve_objects(owner):
-        told = drawn.openclare_curve
-        marked = (told.sharp, told.crease, told.seam)
-        evaluated = drawn.evaluated_get(depsgraph)
-        mesh = evaluated.to_mesh()
-        if mesh is None:
-            continue
-        matrix = into_owner @ evaluated.matrix_world
-        points = [matrix @ vertex.co for vertex in mesh.vertices]
-        # A curve comes out as chains of edges, one per stretch.
-        joined = [[] for _ in points]
-        for edge in mesh.edges:
-            a, b = edge.vertices
-            joined[a].append(b)
-            joined[b].append(a)
-        evaluated.to_mesh_clear()
-        seen = [False] * len(points)
-        ends = [v for v in range(len(points)) if len(joined[v]) == 1]
-        for start in ends + list(range(len(points))):
-            if seen[start] or not joined[start]:
-                continue
-            chain, previous, current = [start], None, start
-            seen[start] = True
-            while True:
-                onward = [v for v in joined[current] if v != previous and not seen[v]]
-                if not onward:
-                    break
-                previous, current = current, onward[0]
-                seen[current] = True
-                chain.append(current)
-            closed = len(chain) > 2 and chain[0] in joined[chain[-1]]
-            curves.append((numpy.array([tuple(points[v]) for v in chain], numpy.float32), closed, told.sharp))
-            marks.append(marked)
-    return curves, marks
-
-
 def mark_curve_edges(mesh, curve_edges, marks, report):
     """Gives the edges of `mesh` along each curve the marks of that curve:
     `curve_edges` as the engine gives them (the edges, and the index of the
@@ -831,8 +715,8 @@ def quads_of(
     `on_stage`, if given, is told the name of each stage as it begins.
     `materials` gives the mesh the materials of `source`, each face that of
     the surface it lies on, with the borders between them kept as lines of
-    edges. `curves` are guide curves, as `curves_of` gives them, in the space
-    of `source`. `sharp_edges` marks as sharp the edges that follow a hard
+    edges. `curves` are guide curves, as `loops.loops_of` gives them, in the
+    space of `source`. `sharp_edges` marks as sharp the edges that follow a hard
     edge of `source` or a sharp curve; `creases` gives a crease weight to
     the edges that should stay sharp when the mesh is subdivided. The three
     steps, for a run that does not wait: `engine_input`, `engine_run`,
@@ -1255,17 +1139,10 @@ class Remeshing:
         source = evaluated.to_mesh()
         try:
             engine_settings, density = engine_settings_of(original, evaluated, source)
-            # Curve objects and poles are experimental: hidden, there are
-            # none; the loops always are. The loops first, then the curve
-            # objects: one list, the index of each kept for its marks.
-            self.curves, marks = ([], [])
-            given_lines = [loops.loops_of(original.data)] + ([curves_of(original)] if experimental.shown() else [])
-            for curves, marked in given_lines:
-                self.curves += curves
-                marks += marked
-            # What a locked curve that could not be held is called.
+            # The loops, the index of each kept for its marks, and what a
+            # locked one that could not be held is called.
+            self.curves, marks = loops.loops_of(original.data)
             self.curve_names = loops.names_of(original.data)
-            self.curve_names += ["a curve drawn"] * (len(self.curves) - len(self.curve_names))
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
@@ -1708,74 +1585,10 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
         return {"FINISHED"}
 
 
-# How far a drawn curve may stray from the stroke it is fitted on, in steps
+# How far a loop drawn may stray from the stroke it is fitted on, in steps
 # of the stroke (a few pixels of the viewport each, where it was drawn): the
-# curve keeps as few control points as that allows.
+# loop keeps as few control points as that allows.
 FIT_STEPS = 1.0
-# The points of each Bezier segment of a drawn curve as it is seen, and read
-# by the engine: enough for a long segment to lie on the surface.
-DRAWN_RESOLUTION = 24
-SHRINKWRAP = "openclare on the surface"
-
-
-def bezier_spline(data, points, closed, tolerance):
-    """The one spline of the curve `data` made the Bezier curve of fewest
-    control points within `tolerance` of `points`: smooth joints with
-    aligned handles, corners with handles of their own."""
-    from . import fit
-
-    fitted = fit.fit(points, closed, tolerance)
-    data.splines.clear()
-    spline = data.splines.new("BEZIER")
-    spline.bezier_points.add(len(fitted) - 1)
-    for at, (point, left, right, corner) in zip(spline.bezier_points, fitted):
-        at.handle_left_type = at.handle_right_type = "FREE"
-        at.co, at.handle_left, at.handle_right = point, left, right
-        if not corner:
-            at.handle_left_type = at.handle_right_type = "ALIGNED"
-    spline.use_cyclic_u = closed
-    spline.resolution_u = DRAWN_RESOLUTION
-    return spline
-
-
-def drawn_curve(context, owner, points, closed, marks, tolerance):
-    """A curve drawn on `owner`, fitted on the stroke `points` given in the
-    space of `owner` (as the drawing tool lays them on its surface): a Bezier
-    curve of few control points, child of `owner` so that it moves with it
-    and is taken when it is remeshed, held on its surface by a Shrinkwrap so
-    that moving its points keeps it there, and giving the edges along it
-    `marks`, (sharp, crease, seam)."""
-    data = bpy.data.curves.new("openclare curve", "CURVE")
-    data.dimensions = "3D"
-    bezier_spline(data, points, closed, tolerance)
-    drawn = bpy.data.objects.new(data.name, data)
-    drawn.parent = owner
-    drawn.matrix_parent_inverse.identity()
-    drawn.matrix_basis.identity()
-    wrap = drawn.modifiers.new(SHRINKWRAP, "SHRINKWRAP")
-    wrap.target = owner
-    wrap.wrap_method = "NEAREST_SURFACEPOINT"
-    # On the curve as it is seen, not on its control points: off, the whole
-    # curve lies on the surface, not only its control points.
-    wrap.use_apply_on_spline = False
-    for collection in owner.users_collection or [context.scene.collection]:
-        collection.objects.link(drawn)
-    told = drawn.openclare_curve
-    told.mesh = owner
-    told.sharp, told.crease, told.seam = marks
-    drawn.color = curve_colour(*marks)
-    # Seen through the object it lies on, which hides half of a loop.
-    drawn.show_in_front = True
-    show_object_colours(context)
-    return drawn
-
-
-def show_object_colours(context):
-    """Has the 3D viewports of the screen draw wires in the colour of their
-    object, which is how the two categories are told apart."""
-    for area in context.screen.areas if context.screen else ():
-        if area.type == "VIEW_3D":
-            area.spaces.active.shading.wireframe_color_type = "OBJECT"
 
 
 class DataPanel:
@@ -2154,7 +1967,8 @@ class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
 class OPENCLARE_UL_loops(bpy.types.UIList):
     """The loops of the project as the outliner lists collections: a
     checkbox that takes one out of the remesh, its name (double click to
-    rename), its quads, its marks, and an eye that hides it in the viewport."""
+    rename), its quads, and an eye that hides it in the viewport. The rest of
+    the loop chosen is in the panel below (`OPENCLARE_PT_loop`)."""
 
     # The quads along each loop, in the order of the loops, as the panel last
     # had them (`loops.quads_shown`): set before the list is drawn.
@@ -2162,22 +1976,14 @@ class OPENCLARE_UL_loops(bpy.types.UIList):
 
     def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
         quads = self.rows[index] if index < len(self.rows) else None
-        red = quads is not None and (quads["red_left"].any() or quads["red_right"].any())
-        # Two halves, so that the marks line up from one row to the next.
-        split = layout.split(factor=0.55)
-        row = split.row(align=True)
+        row = layout.row(align=True)
         row.prop(loop, "use", text="")
         name = row.row(align=True)
         name.active = loop.use
-        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if red else "CURVE_PATH")
+        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if loops.red(quads) else "CURVE_PATH")
         name.label(text=loops.row_text(quads) if loop.use else "left out")
-        row = split.row(align=True)
-        marks = row.row(align=True)
-        marks.active = loop.use
-        marks.prop(loop, "locked", text="", icon="LOCKED" if loop.locked else "UNLOCKED", emboss=False)
-        marks.prop(loop, "sharp", text="", icon="EDGESEL")
-        marks.prop(loop, "seam", text="", icon="UV_ISLANDSEL")
-        marks.prop(loop, "crease", text="")
+        if any(loop.mirror):
+            name.label(text="", icon="MOD_MIRROR")
         row.prop(loop, "hide", text="", icon="HIDE_ON" if loop.hide else "HIDE_OFF", emboss=False)
 
 
@@ -2215,47 +2021,47 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             gone.operator(draw.OPENCLARE_OT_loop_delete.bl_idname, text="", icon="X").index = project.active
             layout.prop(project, "show")
             layout.operator(loops.OPENCLARE_OT_loops_clear.bl_idname)
-        # The curve objects of before the loops: read by a remesh while the
-        # experimental features are shown, made loops here.
-        curves = curve_objects(owner)
+        # The curve objects of before the loops, which a remesh no longer
+        # reads: made loops here.
+        curves = loops.old_curves(owner)
         if curves:
             box = layout.box()
-            box.label(text=f"{len(curves)} curve objects parented here", icon="OUTLINER_OB_CURVE")
+            box.label(text=f"{len(curves)} curves of an older openclare, no longer read", icon="OUTLINER_OB_CURVE")
             box.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
 
 
-class OPENCLARE_PT_curve(DataPanel, bpy.types.Panel):
-    """For a curve drawn on a mesh: which mesh, and the marks of the edges
-    of its result along the curve"""
+class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
+    """The loop chosen in the list of the loops: what the remesh is to do
+    along it, and its mirrors"""
 
-    bl_label = "openclare"
-    bl_idname = "OPENCLARE_PT_curve"
-    bl_order = -1
+    bl_label = "Loop"
+    bl_idname = "OPENCLARE_PT_loop"
+    bl_parent_id = "OPENCLARE_PT_loops"
 
     @classmethod
     def poll(cls, context):
-        drawn = getattr(context, "object", None)
-        return drawn is not None and drawn.type == "CURVE" and experimental.shown()
-
-    def draw_header(self, context):
-        self.layout.label(text="", icon=experimental.ICON)
+        owner = object_to_remesh(context)
+        return owner is not None and loops.chosen(owner.data) is not None
 
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
         layout.use_property_decorate = False
-        drawn = context.object
-        told = drawn.openclare_curve
-        layout.prop(told, "mesh")
-        if drawn.parent != told.mesh:
-            # Parented otherwise (Object Properties, Ctrl+P): the parent is
-            # what a run goes by.
-            parent = drawn.parent.name if drawn.parent is not None else "nothing"
-            layout.label(text=f"Its parent is {parent}: that is the mesh it guides", icon="INFO")
+        loop = loops.chosen(object_to_remesh(context).data)
+        layout.prop(loop, "name")
+        layout.active = loop.use
+        layout.prop(loop, "locked")
         column = layout.column(heading="Mark")
-        column.prop(told, "sharp")
-        column.prop(told, "seam")
-        layout.prop(told, "crease", slider=True)
+        column.prop(loop, "sharp")
+        column.prop(loop, "seam")
+        layout.prop(loop, "crease", slider=True)
+        row = layout.row(heading="Mirror", align=True)
+        for k, axis in enumerate("XYZ"):
+            row.prop(loop, "mirror", index=k, text=axis, toggle=True)
+        across = [axis for axis, on, crosses in zip("XYZ", loop.mirror, loops.crossed(loops.points_of(loop)))
+                  if on and crosses]
+        if across:
+            layout.label(text=f"It crosses the {', '.join(across)} plane: it is its own mirror there", icon="INFO")
 
 
 CLASSES = (
@@ -2267,7 +2073,6 @@ CLASSES = (
     OPENCLARE_OT_select_original,
     OPENCLARE_OT_shape_preset_add,
     OPENCLARE_PT_shape_presets,
-    OpenclareCurveSettings,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,
@@ -2275,8 +2080,8 @@ CLASSES = (
     OPENCLARE_PT_go,
     OPENCLARE_UL_loops,
     OPENCLARE_PT_loops,
+    OPENCLARE_PT_loop,
     OPENCLARE_PT_poles,
-    OPENCLARE_PT_curve,
 )
 
 
@@ -2303,7 +2108,6 @@ def register():
     draw.tools(True)
     experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=OpenclareSettings)
-    bpy.types.Object.openclare_curve = bpy.props.PointerProperty(type=OpenclareCurveSettings)
     # Where files of 0.1 kept the settings: read once, then given to objects.
     bpy.types.Scene.openclare = bpy.props.PointerProperty(type=OpenclareSettings)
     bpy.types.Object.openclare_source = bpy.props.PointerProperty(
@@ -2343,7 +2147,6 @@ def unregister():
         if handler in handlers:
             handlers.remove(handler)
     del bpy.types.Object.openclare_source
-    del bpy.types.Object.openclare_curve
     del bpy.types.Object.openclare
     del bpy.types.Scene.openclare
     for cls in reversed(CLASSES):
