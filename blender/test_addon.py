@@ -548,6 +548,11 @@ assert keys["S"][0] == "wm.call_menu" and dict(keys["S"][2]["properties"])["name
 assert dict(keys["V"][2]["properties"])["snap"] == "VALLEY" and dict(keys["R"][2]["properties"])["snap"] == "RIDGE"
 assert dict(keys["E"][2]["properties"])["snap"] == "EDGE"
 loop_keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap}
+# Edit Loop: E switches its Edge Snap, V opens the types of the handles.
+edit_keys = {entry[1]["type"]: entry for entry in openclare.edit.OPENCLARE_TL_loop_edit.bl_keymap}
+assert edit_keys["E"][0] == "object.openclare_edge_snap"
+assert dict(edit_keys["V"][2]["properties"])["name"] == "OPENCLARE_MT_handle_type"
+assert hasattr(bpy.ops.object, "openclare_handle_type") and hasattr(bpy.types, "OPENCLARE_MT_handle_type")
 assert dict(loop_keys["E"][2]["properties"])["snap"] == "EDGE"
 # The hard edges the Edge snap keeps to: the twelve of a cube, and those of
 # the box only once its faces are cut in four (a sharp mark or a border

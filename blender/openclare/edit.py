@@ -30,6 +30,8 @@ PICK = 12.0
 PATIENCE = 0.03
 # The size of the marks drawn, in pixels.
 POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
+# The control point whose handles V sets: in the orange of what Blender selects.
+CHOSEN = (1.0, 0.55, 0.0, 1.0)
 TORN = "The loop cannot be laid there: it stays where it was"
 SNAPPED = "Edge Snap: the point is on the edge"
 
@@ -258,6 +260,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             self.report({"WARNING"}, "No curve holds this loop: draw it again")
             return {"CANCELLED"}
         owner.data.openclare_loops.active = index
+        if self.action == "EDIT" and kind != "LINE":
+            # The control point pressed is the one V sets the handles of.
+            owner.data.openclare_loops.control = control
         fresh = not session.before[1]
         if fresh and kind == "POINT":
             return {"CANCELLED"}
@@ -269,6 +274,8 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             if not clicked(session, self.action, control, place):
                 self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the loop could not be laid")
                 return {"CANCELLED"}
+            if self.action == "REMOVE":
+                owner.data.openclare_loops.control = -1
             return {"FINISHED"}
         if kind in ("LEFT", "RIGHT"):
             start = session.curve[control][1 if kind == "LEFT" else 2]
@@ -341,7 +348,8 @@ def draw_controls():
         return
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
-    points, ends, lines = [], [], []
+    points, ends, lines, chosen = [], [], [], []
+    picked = owner.data.openclare_loops.control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
             continue
@@ -350,7 +358,7 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            points.append((at.x, at.y, 0.0))
+            (chosen if k == active and n == picked else points).append((at.x, at.y, 0.0))
             for kind in ("left", "right") if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -367,7 +375,8 @@ def draw_controls():
         shader.uniform_float("color", (1.0, 1.0, 1.0, 0.6))
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
-    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
+    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
+                                 (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:
             gpu.state.point_size_set(size)
             dot.bind()
@@ -405,13 +414,74 @@ class OPENCLARE_TL_loop_edit(draw.LoopTool, bpy.types.WorkSpaceTool):
         edit_key("EDIT"),
         ("object.openclare_edge_snap", {"type": "E", "value": "PRESS"}, None),
         draw.RADIUS_KEY,
+        ("wm.call_menu", {"type": "V", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_handle_type")]}),
     )
 
     def draw_settings(context, layout, tool):
         properties = tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
+        layout.menu(OPENCLARE_MT_handle_type.bl_idname)
         layout.prop(properties, "edge_snap")
         if properties.edge_snap:
             layout.prop(properties, "snap_radius")
+
+
+def chosen_control(context):
+    """(owner, loop index, control index) of the control point V sets the
+    handles of: the one pressed last in the loop edited last; None if none."""
+    owner = draw.target(context)
+    if owner is None:
+        return None
+    project = owner.data.openclare_loops
+    if not 0 <= project.active < len(project.items):
+        return None
+    if not 0 <= project.control < len(project.items[project.active].controls):
+        return None
+    return owner, project.active, project.control
+
+
+class OPENCLARE_OT_handle_type(bpy.types.Operator):
+    """Set the type of the handles of the control point pressed last, as V does in Blender's Edit Mode"""
+
+    bl_idname = "object.openclare_handle_type"
+    bl_label = "Set Handle Type"
+    bl_options = {"REGISTER", "UNDO"}
+
+    type: bpy.props.EnumProperty(
+        name="Type",
+        items=[
+            ("AUTOMATIC", "Automatic", "Smooth: the handles in line, along the way from the point before to the one after"),
+            ("VECTOR", "Vector", "Each handle straight at its neighbour: a corner"),
+            ("ALIGNED", "Aligned", "The handles in line, each keeping its length"),
+            ("FREE", "Free", "Each handle its own way: a corner"),
+        ],
+        default="AUTOMATIC",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return chosen_control(context) is not None
+
+    def execute(self, context):
+        owner, index, control = chosen_control(context)
+        session = Session(context, owner, index)
+        if not session.curve or control >= len(session.curve):
+            return {"CANCELLED"}
+        if not session.take(bezier.typed(session.curve, session.closed, control, self.type)):
+            self.report({"WARNING"}, TORN)
+            return {"CANCELLED"}
+        loops.redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_MT_handle_type(bpy.types.Menu):
+    """The types of the handles of a control point, on V"""
+
+    bl_label = "Handle Type"
+    bl_idname = "OPENCLARE_MT_handle_type"
+
+    def draw(self, context):
+        for value, label in (("AUTOMATIC", "Automatic"), ("VECTOR", "Vector"), ("ALIGNED", "Aligned"), ("FREE", "Free")):
+            self.layout.operator(OPENCLARE_OT_handle_type.bl_idname, text=label).type = value
 
 
 def edit_tool_properties(context):
@@ -490,11 +560,15 @@ HANDLES = []
 def register():
     bpy.utils.register_class(OPENCLARE_OT_loop_edit)
     bpy.utils.register_class(OPENCLARE_OT_edge_snap)
+    bpy.utils.register_class(OPENCLARE_OT_handle_type)
+    bpy.utils.register_class(OPENCLARE_MT_handle_type)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_controls, (), "WINDOW", "POST_PIXEL"))
 
 
 def unregister():
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
+    bpy.utils.unregister_class(OPENCLARE_MT_handle_type)
+    bpy.utils.unregister_class(OPENCLARE_OT_handle_type)
     bpy.utils.unregister_class(OPENCLARE_OT_edge_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_edit)

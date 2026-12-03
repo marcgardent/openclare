@@ -254,6 +254,51 @@ def moved(curve, closed, index, target, surface):
     return rescaled(curve, after, closed)
 
 
+# The types of the handles of a control point, as Blender's (V in Edit Mode).
+HANDLE_TYPES = ("AUTOMATIC", "VECTOR", "ALIGNED", "FREE")
+
+
+def typed(curve, closed, index, kind):
+    """The curve with the handles of control point `index` of type `kind`,
+    one of HANDLE_TYPES: Automatic, smooth, along the way from the point
+    before to the point after, a third of each segment long; Vector, each
+    straight at its neighbour, a third of the way, a corner; Aligned, in
+    line, each keeping its length; Free, each its own, a corner. The handle
+    of an open end that goes nowhere points away from the other one."""
+    count = len(curve)
+    point, left, right, _ = curve[index]
+    before = curve[index - 1][0] if closed or index > 0 else None
+    after = curve[(index + 1) % count][0] if closed or index < count - 1 else None
+    if count < 2:
+        return list(curve)
+
+    def toward(other, part):
+        return add(point, scale(sub(other, point), part))
+
+    if kind == "VECTOR":
+        new_left = toward(before, 1.0 / 3.0) if before is not None else sub(point, sub(toward(after, 1.0 / 3.0), point))
+        new_right = toward(after, 1.0 / 3.0) if after is not None else sub(point, sub(new_left, point))
+        control = (point, new_left, new_right, True)
+    elif kind == "AUTOMATIC":
+        way = sub(after if after is not None else point, before if before is not None else point)
+        direction = unit(way) if norm(way) > 1e-12 else unit(sub(right, left))
+        reach_left = norm(sub(point, before)) / 3.0 if before is not None else norm(sub(after, point)) / 3.0
+        reach_right = norm(sub(after, point)) / 3.0 if after is not None else reach_left
+        control = (point, sub(point, scale(direction, reach_left)), add(point, scale(direction, reach_right)), False)
+    elif kind == "ALIGNED":
+        way = sub(right, left)
+        if norm(way) < 1e-12:
+            return list(curve)
+        direction = unit(way)
+        control = (point, sub(point, scale(direction, norm(sub(left, point)))),
+                   add(point, scale(direction, norm(sub(right, point)))), False)
+    else:
+        control = (point, left, right, True)
+    out = list(curve)
+    out[index] = control
+    return out
+
+
 def axis_of(curve, closed, surface, samples=8):
     """The way a closed loop that goes round a volume slides: the normal of
     its plane, to which the surface it lies on is parallel nearly all round.
