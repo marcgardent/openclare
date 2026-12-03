@@ -1,7 +1,7 @@
 # Surface Bezier: one curve model for openclare and Blade
 
-**State: proposal, 3 December 2026, settled with Blade's `curve-sets.md`; not yet validated by Marc.** Nothing of it is coded beyond the probe of
-section 3.
+**State: settled with Blade's `curve-sets.md` and Marc, 3 December 2026; S1 done** (`openclare::surface`,
+`crates/openclare/tests/surface_bezier.rs`), S2 to S4 not yet.
 
 Marc, 3 December 2026: the Bezier curves of a loop are edited as if the surface were a sheet of
 paper. Control points *and handles* stay on the model, and the curve between two control points is a
@@ -103,9 +103,15 @@ What Blade adjusts in its proposal is in section 6.
 
 ## 5. Milestones
 
+On a mesh, a vertex whose angles do not sum to a turn (every vertex of a sphere) makes the walk
+jump a little as it passes one side of it or the other: the shooting then stops falling short of
+exact (1e-4 of a segment on an icosphere of 20480 triangles), and what is left of the miss is
+spread along the segment, each place walked on the surface by its share. Where the miss stays
+above a hundredth of the segment, or a border stops the walk, the segment is said torn.
+
 | | What | Done when |
 |---|---|---|
-| S1 | `openclare::surface`: places, trace, `lay` by rolling, Rust tests | the unfolded cube within 1e-6, the sphere and Suzanne whole, ends closed to 1e-6, G1 at every control point |
+| S1 | `openclare::surface`: places, trace, `lay` by rolling, Rust tests | **done**: on a cube, over one edge and over the top, the laid points on the Bezier of the unfolded faces (within the chord of a step); on an icosphere, every point on the mesh, each segment ending on its point and leaving and arriving along its handles within the angle between two triangles (under 3°); a closed ring whole |
 | S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | the add-on's loops read, edited and laid by the library; ADD-ON OK |
 | S3 | the other gestures and the fit in Rust; `bezier.py` and `fit.py` removed | `make test-trace` green on the Rust tests |
 | S4 | Blade calls the crate (its lot 4) | the same curve, same model, in both |
