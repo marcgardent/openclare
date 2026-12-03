@@ -109,7 +109,7 @@ fn a_circle_on_a_disc_has_no_pole_on_it() {
             Vec3::new(0.5 * turn.cos(), 0.5 * turn.sin(), 0.0)
         })
         .collect();
-    let curve = GuideCurve { points, closed: true, sharp: false };
+    let curve = GuideCurve { points, closed: true, sharp: false, free: false };
     let config = RemeshConfig { adaptivity: 0.0, ..RemeshConfig::for_organic(Target::QuadCount(1200)) };
     let (mesh, report) = remesh(&source, config, &[curve]);
     assert!(measure(&source, &mesh, Some(1200)).is_valid());
@@ -147,7 +147,7 @@ fn round_the_mouth() -> GuideCurve {
             Vec3::new(xyz[0], xyz[1], xyz[2])
         })
         .collect();
-    GuideCurve { points, closed: true, sharp: false }
+    GuideCurve { points, closed: true, sharp: false, free: false }
 }
 
 #[test]

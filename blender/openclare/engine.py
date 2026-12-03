@@ -2,6 +2,7 @@
 add-on and called through its C interface (see crates/openclare-capi)."""
 
 import ctypes
+import re
 import sys
 from pathlib import Path
 
@@ -14,7 +15,17 @@ _library = None
 
 
 class EngineError(RuntimeError):
-    """The engine could not be loaded, or gave no mesh."""
+    """The engine could not be loaded, or gave no mesh. `curves`: where it
+    is a locked curve that could not be held, their indices among the curves
+    given, and `cause`, why."""
+
+    curves = ()
+    cause = ""
+
+
+# How the engine says that locked curves could not be held, numbered from 1
+# among those it was given.
+LOCKED_LET_GO = re.compile(r"locked curves? ([\d, ]+) could not be held \((.*?)\):")
 
 
 def _own_copy(path):
@@ -232,8 +243,9 @@ def version():
 # The layers of texture coordinates the engine can give with a mesh.
 UV_LAYERS = {"grid": 0, "atlas": 1}
 # What a guide curve is, as the engine's flags: its last point joins the
-# first; the edges along it are hard edges of the result.
-CURVE_CLOSED, CURVE_SHARP = 1, 2
+# first; the edges along it are hard edges of the result; the quads may let
+# go of it (without, it is locked).
+CURVE_CLOSED, CURVE_SHARP, CURVE_FREE = 1, 2, 4
 
 
 class Remeshed:
@@ -319,19 +331,24 @@ def remesh(
             print(f"openclare: {error!r} while being told of a stage")
             return 0
 
+    # Each curve is (points, closed, sharp), and whether it is free to be let
+    # go of; a curve that does not say is locked.
     curves = [
-        (numpy.ascontiguousarray(points, numpy.float32).reshape(-1, 3), closed, sharp)
-        for points, closed, sharp in curves
+        (numpy.ascontiguousarray(curve[0], numpy.float32).reshape(-1, 3), curve[1], curve[2],
+         len(curve) > 3 and bool(curve[3]))
+        for curve in curves
     ]
     # The curves of fewer than two points are left out; the index of each
     # curve given to the engine is kept, to name it as the caller does.
     kept_curves = [index for index, curve in enumerate(curves) if len(curve[0]) >= 2]
     curves = [curves[index] for index in kept_curves]
     if curves:
-        curve_points = numpy.concatenate([points for points, _, _ in curves])
-        curve_sizes = numpy.array([len(points) for points, _, _ in curves], numpy.uint32)
+        curve_points = numpy.concatenate([points for points, _, _, _ in curves])
+        curve_sizes = numpy.array([len(points) for points, _, _, _ in curves], numpy.uint32)
         curve_flags = numpy.array(
-            [CURVE_CLOSED * bool(closed) + CURVE_SHARP * bool(sharp) for _, closed, sharp in curves], numpy.uint8
+            [CURVE_CLOSED * bool(closed) + CURVE_SHARP * bool(sharp) + CURVE_FREE * free
+             for _, closed, sharp, free in curves],
+            numpy.uint8,
         )
         curve_arguments = (curve_points.ctypes.data, curve_sizes.ctypes.data, curve_flags.ctypes.data, len(curves))
     else:
@@ -357,7 +374,14 @@ def remesh(
     )
     try:
         if not lib.openclare_result_ok(result):
-            raise EngineError(lib.openclare_result_error(result).decode())
+            message = lib.openclare_result_error(result).decode()
+            error = EngineError(message)
+            said = LOCKED_LET_GO.search(message)
+            if said is not None:
+                numbers = [int(n) for n in said.group(1).replace(" ", "").split(",") if n]
+                error.curves = [kept_curves[n - 1] for n in numbers if 0 < n <= len(kept_curves)]
+                error.cause = said.group(2)
+            raise error
         out = Remeshed()
         out.positions = numpy.empty(3 * lib.openclare_result_vertex_count(result), numpy.float32)
         out.sizes = numpy.empty(lib.openclare_result_face_count(result), numpy.uint32)

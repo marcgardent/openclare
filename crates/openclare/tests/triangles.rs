@@ -69,7 +69,7 @@ fn a_curve_drawn_on_a_ball_is_a_line_of_edges_of_the_triangles() {
             Vec3::new(radius * turn.cos(), radius * turn.sin(), height)
         })
         .collect();
-    let curves = [GuideCurve { points, closed: true, sharp: false }];
+    let curves = [GuideCurve { points, closed: true, sharp: false, free: false }];
     let (mesh, report) =
         triangles(3000).remesh_guided(&source, &Guides { curves: &curves, ..Default::default() }).unwrap();
     assert!(report.curve_edges.len() >= 40, "{} edges along the curve", report.curve_edges.len());

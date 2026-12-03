@@ -33,7 +33,7 @@ fn parallel(z: f64) -> GuideCurve {
             Vec3::new(radius * turn.cos(), radius * turn.sin(), z)
         })
         .collect();
-    GuideCurve { points, closed: true, sharp: false }
+    GuideCurve { points, closed: true, sharp: false, free: false }
 }
 
 #[test]
@@ -94,6 +94,7 @@ fn an_open_curve_gives_a_line_of_edges_from_end_to_end() {
         points: vec![Vec3::new(-0.61, 0.13, 0.0), Vec3::new(0.57, 0.13, 0.0)],
         closed: false,
         sharp: false,
+        free: false,
     };
     let (mesh, report) = remesh(&source, 400, &[curve]);
     assert!(measure(&source, &mesh, Some(400)).is_valid());
@@ -112,12 +113,17 @@ fn an_open_curve_gives_a_line_of_edges_from_end_to_end() {
 #[test]
 fn two_curves_that_cross_share_a_vertex() {
     let source = primitives::plane(24);
-    let across =
-        GuideCurve { points: vec![Vec3::new(-0.8, 0.13, 0.0), Vec3::new(0.8, 0.13, 0.0)], closed: false, sharp: false };
+    let across = GuideCurve {
+        points: vec![Vec3::new(-0.8, 0.13, 0.0), Vec3::new(0.8, 0.13, 0.0)],
+        closed: false,
+        sharp: false,
+        free: false,
+    };
     let up = GuideCurve {
         points: vec![Vec3::new(-0.21, -0.8, 0.0), Vec3::new(-0.21, 0.8, 0.0)],
         closed: false,
         sharp: false,
+        free: false,
     };
     let (mesh, report) = remesh(&source, 400, &[across, up]);
     assert!(measure(&source, &mesh, Some(400)).is_valid());
@@ -140,6 +146,7 @@ fn lines_let_go_round_an_acute_tip_are_told() {
         points: vec![Vec3::new(-0.8 * c, -0.8 * sign * s, 0.0), Vec3::new(0.8 * c, 0.8 * sign * s, 0.0)],
         closed: false,
         sharp: false,
+        free: false,
     };
     let (mesh, report) = remesh(&source, 400, &[line(1.0), line(-1.0)]);
     assert!(measure(&source, &mesh, Some(400)).is_valid());
@@ -155,7 +162,7 @@ fn a_curve_on_a_coarse_mesh_gives_a_line_of_edges() {
     // of the work mesh, as the drawing tools make them.
     let source = primitives::cube(1);
     let points = (0..31).map(|i| Vec3::new(-0.9 + 0.06 * f64::from(i), -1.0, 0.3)).collect();
-    let curve = GuideCurve { points, closed: false, sharp: false };
+    let curve = GuideCurve { points, closed: false, sharp: false, free: false };
     let (mesh, report) = remesh(&source, 600, &[curve]);
     assert!(measure(&source, &mesh, Some(600)).is_valid());
     let line = joined(&report.guide_edges);
@@ -175,7 +182,7 @@ fn a_ring_round_a_coarse_cube_is_one_loop_of_edges() {
     let corners =
         [Vec3::new(-1.0, -1.0, 0.3), Vec3::new(1.0, -1.0, 0.3), Vec3::new(1.0, 1.0, 0.3), Vec3::new(-1.0, 1.0, 0.3)];
     let points = (0..40).map(|k| corners[k / 10].lerp(corners[(k / 10 + 1) % 4], (k % 10) as f64 / 10.0)).collect();
-    let curve = GuideCurve { points, closed: true, sharp: false };
+    let curve = GuideCurve { points, closed: true, sharp: false, free: false };
     let (mesh, report) = remesh(&source, 600, &[curve]);
     assert!(measure(&source, &mesh, Some(600)).is_valid());
     let line = joined(&report.guide_edges);
@@ -195,7 +202,7 @@ fn a_diagonal_across_a_face_is_followed_with_no_singularity_for_it() {
     // that folded the map and let the line go (DT-164).
     let source = primitives::cube(1);
     let points = (0..31).map(|i| -0.6 + 0.04 * f64::from(i)).map(|t| Vec3::new(t, t, 1.0)).collect();
-    let curve = GuideCurve { points, closed: false, sharp: false };
+    let curve = GuideCurve { points, closed: false, sharp: false, free: false };
     let (mesh, report) = remesh(&source, 1000, &[curve]);
     assert!(measure(&source, &mesh, Some(1000)).is_valid());
     assert_eq!(report.singularities, (8, 0), "the corners of the cube, nothing more");
@@ -224,7 +231,7 @@ fn loop_on_top(a: f64, b: f64, centre: [f64; 2], turn: f64, wobble: f64) -> Guid
             Vec3::new(centre[0] + x * turn.cos() - y * turn.sin(), centre[1] + x * turn.sin() + y * turn.cos(), 1.0)
         })
         .collect();
-    GuideCurve { points, closed: true, sharp: false }
+    GuideCurve { points, closed: true, sharp: false, free: false }
 }
 
 /// The edges of `report` along the curve form one closed loop of edges on
@@ -319,9 +326,11 @@ fn a_loop_smaller_than_a_quad_is_one_loop_of_edges() {
     assert!(measure(&source, &mesh, Some(550)).is_valid());
     assert_eq!(report.guides_let_go, 0, "{:?}", report.line_causes);
     let on: Vec<u32> = (0..mesh.positions.len() as u32)
-        .filter(|&v| mesh.positions[v as usize].z > 0.99 && {
-            let p = mesh.positions[v as usize];
-            (p.x.hypot(p.y) - 0.06).abs() < 0.02
+        .filter(|&v| {
+            mesh.positions[v as usize].z > 0.99 && {
+                let p = mesh.positions[v as usize];
+                (p.x.hypot(p.y) - 0.06).abs() < 0.02
+            }
         })
         .collect();
     let edges = mesh.edge_uses();
@@ -337,16 +346,32 @@ fn a_loop_smaller_than_a_quad_is_one_loop_of_edges() {
 #[test]
 fn a_loop_too_small_to_hold_is_let_go_alone_and_told() {
     // So small that its lines are given no length, or none at all: nothing
-    // of it came out, and nothing said so. The edges of the cube are whole.
+    // of it came out, and nothing said so. Free to be let go, it is, and
+    // told; the edges of the cube are whole.
     let source = primitives::cube(1);
     for r in [0.03, 0.015] {
-        let curve = loop_on_top(r, r, [0.0, 0.0], 0.0, 0.0);
+        let curve = GuideCurve { free: true, ..loop_on_top(r, r, [0.0, 0.0], 0.0, 0.0) };
         let (mesh, report) = remesh(&source, 550, &[curve]);
         assert!(measure(&source, &mesh, Some(550)).is_valid());
         assert_eq!(report.guides_let_go, 1, "radius {r}");
         assert!(!report.line_causes.is_empty());
         let lengths = along_the_edges_of_the_cube(&mesh);
         assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+    }
+}
+
+#[test]
+fn a_locked_loop_too_small_to_hold_makes_nothing_and_is_named() {
+    // Locked, the same loop is not let go: nothing is made, and the error
+    // says which curve, among those given, could not be held (#389).
+    let source = primitives::cube(1);
+    let config = RemeshConfig { adaptivity: 0.0, ..RemeshConfig::for_organic(Target::QuadCount(550)) };
+    let free = GuideCurve { free: true, ..loop_on_top(0.45, 0.35, [0.0, 0.0], 0.0, 0.0) };
+    let small = loop_on_top(0.015, 0.015, [0.5, 0.5], 0.0, 0.0);
+    let curves = [free, small];
+    match config.remesh_guided(&source, &Guides { curves: &curves, ..Default::default() }) {
+        Err(openclare::Error::CurveLetGo { curves, .. }) => assert_eq!(curves, vec![1]),
+        other => panic!("{:?}", other.map(|(_, report)| report.line_causes)),
     }
 }
 
@@ -386,7 +411,7 @@ fn loops_let_go_together_leave_the_edges_of_a_cube_whole() {
                 )
             })
             .collect();
-        GuideCurve { points, closed: true, sharp: false }
+        GuideCurve { points, closed: true, sharp: false, free: false }
     };
     let curves = [
         uneven(0.118118, 0.873686, [0.157084, -0.457953], 2.449465, 0.148652),
@@ -455,8 +480,12 @@ fn a_loop_that_runs_onto_the_edges_of_a_cube_leaves_them_whole() {
 #[test]
 fn a_curve_away_from_the_surface_changes_nothing() {
     let source = primitives::icosphere(4);
-    let far =
-        GuideCurve { points: vec![Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 1.0, 0.0)], closed: false, sharp: false };
+    let far = GuideCurve {
+        points: vec![Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 1.0, 0.0)],
+        closed: false,
+        sharp: false,
+        free: false,
+    };
     // It is brought back onto the surface, where it is one short line.
     let (mesh, report) = remesh(&source, 300, &[far]);
     assert!(measure(&source, &mesh, Some(300)).is_valid());
@@ -506,7 +535,7 @@ fn the_edges_of_a_box_are_not_taken_for_a_curve_drawn_as_sharp() {
     // (DT-164).
     let source = primitives::cube(1);
     let points = (0..31).map(|i| -0.6 + 0.04 * f64::from(i)).map(|t| Vec3::new(t, t, 1.0)).collect();
-    let curve = GuideCurve { points, closed: false, sharp: true };
+    let curve = GuideCurve { points, closed: false, sharp: true, free: false };
     let (mesh, report) = remesh(&source, 1000, &[curve]);
     assert!(measure(&source, &mesh, Some(1000)).is_valid());
     let line = joined(&report.sharp_curve_edges);
@@ -532,6 +561,7 @@ fn no_edge_along_a_guide_curve_is_taken_for_a_hard_edge() {
                 .collect(),
             closed: true,
             sharp: false,
+            free: false,
         };
         let (mesh, report) = remesh(&source, 2400, &[loop_]);
         assert!(measure(&source, &mesh, Some(2400)).is_valid());
@@ -570,13 +600,13 @@ fn each_edge_along_a_curve_says_which_curve() {
     // sharp diagonal across its top: each edge of the result along a curve
     // comes with the index of that curve among those given.
     let source = primitives::cube(1);
-    let alone = GuideCurve { points: vec![Vec3::new(0.0, -1.0, 0.0)], closed: false, sharp: false };
+    let alone = GuideCurve { points: vec![Vec3::new(0.0, -1.0, 0.0)], closed: false, sharp: false, free: false };
     let corners =
         [Vec3::new(-1.0, -1.0, 0.3), Vec3::new(1.0, -1.0, 0.3), Vec3::new(1.0, 1.0, 0.3), Vec3::new(-1.0, 1.0, 0.3)];
     let points = (0..40).map(|k| corners[k / 10].lerp(corners[(k / 10 + 1) % 4], (k % 10) as f64 / 10.0)).collect();
-    let ring = GuideCurve { points, closed: true, sharp: false };
+    let ring = GuideCurve { points, closed: true, sharp: false, free: false };
     let points = (0..31).map(|i| -0.6 + 0.04 * f64::from(i)).map(|t| Vec3::new(t, t, 1.0)).collect();
-    let diagonal = GuideCurve { points, closed: false, sharp: true };
+    let diagonal = GuideCurve { points, closed: false, sharp: true, free: false };
     let (mesh, report) = remesh(&source, 1000, &[alone, ring, diagonal]);
     let of = |curve: u32| -> Vec<[u32; 2]> {
         report.curve_edges.iter().filter(|&&(_, c)| c == curve).map(|&(edge, _)| edge).collect()
@@ -618,7 +648,7 @@ fn a_ring_drawn_along_the_edges_of_the_input_is_kept() {
                 Vec3::new(x / s, y / s, z)
             })
             .collect();
-        let (mesh, report) = remesh(&source, 2000, &[GuideCurve { points, closed: true, sharp: false }]);
+        let (mesh, report) = remesh(&source, 2000, &[GuideCurve { points, closed: true, sharp: false, free: false }]);
         assert_eq!(report.guides_let_go, 0, "at {z}: {:?}", report.line_causes);
         let line = joined(&report.guide_edges);
         assert!(line.len() >= 60, "at {z}: {} vertices on the loop", line.len());
@@ -689,7 +719,7 @@ fn a_loop_past_the_corner_of_a_cube_always_gives_a_mesh() {
         .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
         .map(|t| Vec3::new(round(0.9 + 0.3 * t.cos()), round(0.9 + 0.3 * t.sin()), 1.0))
         .collect();
-    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false, free: false }]);
     assert!(measure(&source, &mesh, Some(550)).is_valid());
     assert!(report.tip_edges_let_go > 0 && report.guides_let_go > 0);
     let lengths = along_the_edges_of_the_cube(&mesh);
@@ -710,7 +740,7 @@ fn a_corner_held_never_breaks_the_edge_it_is_on() {
             .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
             .map(|t| Vec3::new(round(x + 0.3 * t.cos()), round(0.3 * t.sin()), 1.0))
             .collect();
-        let (mesh, _) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+        let (mesh, _) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false, free: false }]);
         let lengths = along_the_edges_of_the_cube(&mesh);
         assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "at {x}: {lengths:?}");
     }
@@ -776,7 +806,7 @@ fn uneven(r: f64, flat: f64, (cx, cy): (f64, f64), turn: f64, wobble: f64) -> Gu
             Vec3::new(round(cx + x * cos - y * sin), round(cy + x * sin + y * cos), 1.0)
         })
         .collect();
-    GuideCurve { points, closed: true, sharp: false }
+    GuideCurve { points, closed: true, sharp: false, free: false }
 }
 
 #[test]
@@ -799,9 +829,8 @@ fn lines_that_cannot_be_followed_are_tried_on_another_work_mesh() {
     // No map could be made, with the lines let go round the tips or not: an
     // error and no mesh. On another work mesh, all of the loops are kept.
     let source = cube_in_a_grid(48);
-    let curves = [
-        uneven(0.347763713743, 0.870511729363, (0.582229178642, -0.488220144876), 0.940325210408, 0.192957673753),
-    ];
+    let curves =
+        [uneven(0.347763713743, 0.870511729363, (0.582229178642, -0.488220144876), 0.940325210408, 0.192957673753)];
     let (mesh, report) = remesh(&source, 550, &curves);
     assert!(measure(&source, &mesh, Some(550)).is_valid());
     assert_eq!(report.guides_let_go, 0, "{:?}", report.line_causes);
@@ -813,9 +842,8 @@ fn lines_that_cannot_be_followed_are_tried_on_another_work_mesh() {
 fn a_map_that_folds_with_its_lines_is_tried_on_another_work_mesh() {
     // The map folded, and let go of all of the loops.
     let source = cube_cut_in_four_twice();
-    let curves = [
-        uneven(0.146726825315, 0.796807046276, (0.473762002162, -0.666114644505), 2.476860979470, 0.189618848454),
-    ];
+    let curves =
+        [uneven(0.146726825315, 0.796807046276, (0.473762002162, -0.666114644505), 2.476860979470, 0.189618848454)];
     let (mesh, report) = remesh(&source, 550, &curves);
     assert_eq!(report.guides_let_go, 0, "{:?}", report.line_causes);
     let lengths = along_the_edges_of_the_cube(&mesh);
@@ -833,7 +861,7 @@ fn a_border_is_not_taken_for_a_hard_edge_broken() {
         .map(|k| f64::from(k) * std::f64::consts::TAU / 100.0)
         .map(|t| Vec3::new(0.7 + 0.3 * t.cos(), 0.3 * t.sin(), 1.0))
         .collect();
-    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false }]);
+    let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false, free: false }]);
     assert!(report.guide_edges.len() >= 6, "{} edges along the loop", report.guide_edges.len());
     assert_eq!(report.line_causes, vec![]);
     let lengths = along_the_edges_of_the_cube(&mesh);

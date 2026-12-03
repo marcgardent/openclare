@@ -27,6 +27,11 @@ pub struct GuideCurve {
     /// Whether the edges along it are hard edges of the result, as if the
     /// surface had a crease there, and not only a line of edges.
     pub sharp: bool,
+    /// Whether the chain may let go of it where the quads cannot follow it:
+    /// a curve that may be let go. One that may not (the default) is
+    /// locked: other hard edges give way to it, and if nothing can hold it
+    /// the piece is not meshed (see [`crate::Error::CurveLetGo`]).
+    pub free: bool,
 }
 
 /// What laying the curves did.

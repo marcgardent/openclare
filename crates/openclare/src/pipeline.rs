@@ -156,6 +156,10 @@ pub struct Report {
     /// Pieces on which the guide curves could not be kept as lines of edges:
     /// there the edges only run along them, or not at all.
     pub guides_let_go: usize,
+    /// While one piece is meshed, the curves drawn on it that the map let
+    /// go of, by their index among its own: what tells a locked curve let
+    /// go from a free one. Not kept across pieces.
+    pub curves_let_go: Vec<u32>,
     /// Edges of lines to follow, curves drawn or hard edges of the shape,
     /// let go round the tips where two of them meet at an acute angle. Each
     /// piece with some is counted in [`Self::guides_let_go`].

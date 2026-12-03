@@ -665,7 +665,9 @@ impl LayoutBuilder for Motorcycle {
             // that is no rectangle: let go of those near that patch first,
             // then of the rest if need be. The lines drawn go before the
             // hard edges of the shape (#195), as in the map.
+            // A curve drawn locked is never let go of here (#389).
             let shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().collect();
+            let locked: HashSet<[u32; 2]> = work.locked_guide_edges.iter().copied().collect();
             let drawn = work.guide_edges.iter().any(|edge| !shape.contains(edge));
             let spare_shape: &[bool] = if drawn && !shape.is_empty() { &[true, false] } else { &[false] };
             let reach = 2.0 * request.edge_length;
@@ -687,7 +689,7 @@ impl LayoutBuilder for Motorcycle {
                         .collect();
                     let before = dropped.len();
                     for &edge in &work.guide_edges {
-                        if spared && shape.contains(&edge) {
+                        if (spared && shape.contains(&edge)) || locked.contains(&edge) {
                             continue;
                         }
                         let [a, b] = edge.map(|v| work.mesh.positions[v as usize]);
@@ -717,8 +719,12 @@ impl LayoutBuilder for Motorcycle {
             }
             // Then every line drawn, then every guide line.
             for spared in spare_shape {
-                let guides: HashSet<[u32; 2]> =
-                    work.guide_edges.iter().copied().filter(|edge| !(*spared && shape.contains(edge))).collect();
+                let guides: HashSet<[u32; 2]> = work
+                    .guide_edges
+                    .iter()
+                    .copied()
+                    .filter(|edge| !(*spared && shape.contains(edge)) && !locked.contains(edge))
+                    .collect();
                 let mut lighter = work.clone();
                 lighter.feature_edges.retain(|edge| !guides.contains(edge));
                 lighter.guide_edges.retain(|edge| !guides.contains(edge));

@@ -53,6 +53,10 @@ pub struct WorkMesh {
     /// Each guide edge along a curve, with the index of that curve among
     /// those given: what the edges of the output along it are told by.
     pub guide_edge_curves: Vec<([u32; 2], u32)>,
+    /// Those of the guide edges along a curve drawn locked, one the quads
+    /// may not let go of (see [`GuideCurve::free`]): where the map folds,
+    /// the other lines near the fold give way to them (#389).
+    pub locked_guide_edges: Vec<[u32; 2]>,
     /// Those of the guide edges that are edges of the shape itself, sharper
     /// than [`Request::edge_angle`]: the edges of the output along them come
     /// out as hard edges too, as the creases they are where they are kept.
@@ -100,6 +104,10 @@ pub struct Request<'a> {
     /// hard edge at an acute angle, as two hard edges are there, instead
     /// of held (see [`crate::singularity::lock_acute_corners`]).
     pub release_tips: bool,
+    /// How far round a curve drawn locked the hard edges found by their
+    /// angle ([`Self::edge_angle`]) give way to it: within that distance of
+    /// it they are not kept as lines. 0 keeps them all.
+    pub locked_clearance: f64,
 }
 
 impl Default for Request<'_> {
@@ -113,6 +121,7 @@ impl Default for Request<'_> {
             edge_angle: None,
             refinement: None,
             release_tips: false,
+            locked_clearance: 0.0,
         }
     }
 }
@@ -403,6 +412,12 @@ impl Preprocessor for Isotropic {
                     Some((edge, laid.curve[k]))
                 })
                 .collect();
+            work.locked_guide_edges = work
+                .guide_edge_curves
+                .iter()
+                .filter(|(_, curve)| request.curves.get(*curve as usize).is_some_and(|curve| !curve.free))
+                .map(|&(edge, _)| edge)
+                .collect();
             let sharp: HashSet<u32> = (0..laid.curve.len()).filter(|&k| laid.sharp[k]).map(|k| laid.curve[k]).collect();
             work.sharp_guide_edges = work
                 .guide_edge_curves
@@ -410,6 +425,9 @@ impl Preprocessor for Isotropic {
                 .filter(|(_, curve)| sharp.contains(curve))
                 .map(|&(edge, _)| edge)
                 .collect();
+        }
+        if request.locked_clearance > 0.0 && !work.locked_guide_edges.is_empty() {
+            give_way_to_locked(&mut work, request.locked_clearance);
         }
         work.guide_lines = laid.segments;
         work.guide_line_curves = laid.curve;
@@ -427,9 +445,28 @@ impl Preprocessor for Isotropic {
             work.guide_edges = kept.guide_edges;
             work.sharp_guide_edges = kept.sharp_guide_edges;
             work.guide_edge_curves = kept.guide_edge_curves;
+            work.locked_guide_edges = kept.locked_guide_edges;
             work.shape_guide_edges = kept.shape_guide_edges;
         }
         Ok(work)
+    }
+}
+
+/// The hard edges of the shape found by their angle within `reach` of a
+/// curve drawn locked, let go of: where the two fold the map together, the
+/// curve is kept (#389). Lines of the shape are let go of near it, not
+/// everywhere.
+fn give_way_to_locked(work: &mut WorkMesh, reach: f64) {
+    let positions = &work.mesh.positions;
+    let points: Vec<Vec3> =
+        work.locked_guide_edges.iter().flat_map(|edge| edge.map(|v| positions[v as usize])).collect();
+    let near = |v: u32| points.iter().any(|p| p.distance(positions[v as usize]) <= reach);
+    let gone: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().filter(|&[a, b]| near(a) || near(b)).collect();
+    if gone.is_empty() {
+        return;
+    }
+    for edges in [&mut work.feature_edges, &mut work.guide_edges, &mut work.shape_guide_edges] {
+        edges.retain(|edge| !gone.contains(edge));
     }
 }
 
@@ -507,8 +544,13 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
         })
         .collect();
     work.tip_edges_let_go += gone.len();
-    let lists =
-        [&mut work.feature_edges, &mut work.guide_edges, &mut work.sharp_guide_edges, &mut work.shape_guide_edges];
+    let lists = [
+        &mut work.feature_edges,
+        &mut work.guide_edges,
+        &mut work.sharp_guide_edges,
+        &mut work.shape_guide_edges,
+        &mut work.locked_guide_edges,
+    ];
     for edges in lists {
         edges.retain(|edge| !gone.contains(edge));
     }
@@ -787,6 +829,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         guide_edges: Vec::new(),
         sharp_guide_edges: Vec::new(),
         guide_edge_curves: Vec::new(),
+        locked_guide_edges: Vec::new(),
         imposed: Vec::new(),
         shape_guide_edges: Vec::new(),
         curvature,

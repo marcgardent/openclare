@@ -87,7 +87,7 @@ the mouse for *Delete Loop*.
 
 Where the line cannot be laid on the surface, the loop stays where it was and the header says so.
 Esc or the right button puts it back. Each action is one step of undo. In the *Loops* panel each loop has its row: its
-count of edges, its marks (*Sharp*, *Seam*, *Crease*) set there, and a cross that deletes it;
+count of edges, a padlock (*Locked*, see section 4), its marks (*Sharp*, *Seam*, *Crease*) set there, and a cross that deletes it;
 *Clear* deletes them all.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
@@ -118,6 +118,16 @@ Two additions to the report, small and in the engine:
 What the engine does with a loop is not in this specification: holding every loop, always, is
 the work of #44, #47 and #196 and of the branch `claude/curve-on-edges` (a loop through a vertex
 of the work mesh). The tool's part is to never let a loop go unseen.
+
+**Locked and free (0.35.0, #389).** Each loop is locked or free (`GuideCurve::free`, the flag
+`OPENCLARE_CURVE_FREE` of the C interface, the padlock of its row). A locked loop, the default,
+is never let go of: where the map folds with it, the hard edges found by their angle near the
+fold give way first; if it is still let go, those within two quads of it are let go of, then all
+of them, each time on the other work meshes too. A locked loop that nothing holds makes no mesh:
+the remesh fails and names the loop. A free loop is tried on the first work mesh and let go of
+where it cannot be followed, as all loops were before. A loop is given only to the piece of the
+mesh it lies on (a loop round a head that passes over the eyes is cut there), and a try that
+lets go of a locked loop stops before the quantization, where the time went.
 
 ## 5. What is shown
 
