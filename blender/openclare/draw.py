@@ -1644,16 +1644,41 @@ TOOL_IDS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_cut_volume.bl_idname
     tool.bl_idname for tool in LOOP_TOOLS}
 
 
+def tool_groups():
+    """The tools of the loops as the toolbar groups them: one button each
+    group, its other tools in the column that a long press opens, as
+    Blender groups its own (Draw, Smooth, Pinch... in Sculpt Mode). The
+    loops drawn, the loops reshaped, their control points."""
+    from . import edit
+
+    return (
+        LOOP_TOOLS,
+        (edit.OPENCLARE_TL_loop_edit, edit.OPENCLARE_TL_loop_slide),
+        (edit.OPENCLARE_TL_loop_add, edit.OPENCLARE_TL_loop_remove, edit.OPENCLARE_TL_loop_simplify),
+    )
+
+
 def tools(shown):
     """The tools of the loops put in the toolbar, or taken out (when the
     add-on is). They take the place of Draw Curve and Cut Volume."""
-    from . import edit
-
-    for index, tool in enumerate(LOOP_TOOLS + edit.TOOLS):
-        if shown:
-            bpy.utils.register_tool(tool, separator=index == 0)
+    groups = tool_groups()
+    if not shown:
+        for group in groups:
+            for tool in group:
+                bpy.utils.unregister_tool(tool)
+        return
+    previous = None
+    for group in groups:
+        first = group[0]
+        # A group starts after the one before it, ahead of the tools that
+        # other parts of the add-on put after a separator (the poles).
+        if previous is None:
+            bpy.utils.register_tool(first, separator=True, group=True)
         else:
-            bpy.utils.unregister_tool(tool)
+            bpy.utils.register_tool(first, after={previous.bl_idname}, group=True)
+        for tool in group[1:]:
+            bpy.utils.register_tool(tool, after={first.bl_idname})
+        previous = first
 
 
 def register():
