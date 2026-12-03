@@ -1364,3 +1364,62 @@ fn a_level_measured_over_its_cage_faces_says_which_want_more_quads() {
         openclare_level_free(again);
     }
 }
+
+#[test]
+fn a_surface_lays_a_curve_over_the_edge_of_a_cube() {
+    let mesh = openclare::mesh::primitives::cube(2);
+    let positions: Vec<f32> = mesh.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect();
+    let triangles: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+    unsafe {
+        let surface = openclare_surface(
+            positions.as_ptr(),
+            mesh.positions.len(),
+            triangles.as_ptr(),
+            mesh.triangles.len(),
+            std::ptr::null(),
+            0,
+        );
+        assert_eq!(openclare_surface_ok(surface), 1, "{}", text(openclare_surface_error(surface)));
+        // A handle from the top, half a unit toward the edge 0.3 away: 0.2 down the side.
+        let (point, tangent, mut end) = ([0.7, 0.2, 1.0], [0.5, 0.0, 0.0], [0.0; 3]);
+        assert_eq!(openclare_surface_exp(surface, point.as_ptr(), tangent.as_ptr(), end.as_mut_ptr()), 1);
+        assert!((end[0] - 1.0).abs() < 1e-6 && (end[1] - 0.2).abs() < 1e-6 && (end[2] - 0.8).abs() < 1e-6, "{end:?}");
+        let mut back = [0.0; 3];
+        assert_eq!(openclare_surface_log(surface, point.as_ptr(), end.as_ptr(), back.as_mut_ptr()), 1);
+        assert!((back[0] - 0.5).abs() < 1e-6 && back[1].abs() < 1e-6 && back[2].abs() < 1e-6, "{back:?}");
+
+        let points = [0.2, 0.0, 1.0, 1.0, 0.0, 0.2];
+        let lefts = [-0.3, 0.0, 0.0, 0.0, 0.0, 0.3];
+        let rights = [0.3, 0.0, 0.0, 0.0, 0.0, -0.3];
+        let laid = openclare_surface_lay(
+            surface,
+            points.as_ptr(),
+            lefts.as_ptr(),
+            rights.as_ptr(),
+            std::ptr::null(),
+            2,
+            0,
+            0.05,
+        );
+        let count = openclare_laid_point_count(laid);
+        assert!(count > 20, "{count}");
+        assert_eq!(openclare_laid_torn_count(laid), 0);
+        let mut line = vec![0.0; 3 * count];
+        openclare_laid_copy_points(laid, line.as_mut_ptr());
+        for p in line.chunks(3) {
+            // On the top or on the side x = 1, nowhere inside.
+            assert!((p[2] - 1.0).abs() < 1e-9 || (p[0] - 1.0).abs() < 1e-9, "{p:?}");
+        }
+        assert_eq!(&line[..3], &points[..3]);
+        assert_eq!(&line[3 * count - 3..], &points[3..]);
+        openclare_laid_free(laid);
+        openclare_laid_free(std::ptr::null_mut());
+
+        let none =
+            openclare_surface(positions.as_ptr(), mesh.positions.len(), triangles.as_ptr(), 0, std::ptr::null(), 0);
+        assert_eq!(openclare_surface_ok(none), 0);
+        assert_eq!(openclare_surface_exp(none, point.as_ptr(), tangent.as_ptr(), end.as_mut_ptr()), 0);
+        openclare_surface_free(none);
+        openclare_surface_free(surface);
+    }
+}

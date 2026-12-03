@@ -16,13 +16,15 @@
  * - The calls that do work (openclare_remesh, openclare_bake_height,
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
  *   openclare_hard_edge_finder_find, openclare_reflection_check,
- *   openclare_reflection_repair, openclare_project_level) never return
+ *   openclare_reflection_repair, openclare_project_level,
+ *   openclare_surface, openclare_surface_lay) never return
  *   NULL: they return a handle, which holds either what was made or the
  *   reason it was not. Each handle is freed by its own function, once:
  *   openclare_result_free, openclare_baked_free, openclare_level_free,
  *   openclare_analysis_free,
  *   openclare_hard_edges_free, openclare_hard_edge_finder_free,
- *   openclare_reflection_free, openclare_repair_free.
+ *   openclare_reflection_free, openclare_repair_free,
+ *   openclare_surface_free, openclare_laid_free.
  *   Freeing NULL is allowed.
  * - The copy functions write into arrays the caller allocates, of the size
  *   the matching count function gives.
@@ -848,6 +850,98 @@ void openclare_repair_copy_left(const OpenclareRepair *repair,
 
 /* Frees a handle of a reflection repair. NULL is fine; twice is not. */
 void openclare_repair_free(OpenclareRepair *repair);
+
+/* ------------------------------------------------------------------------ */
+/* Surface Bezier                                                           */
+/* ------------------------------------------------------------------------ */
+
+/* A mesh to draw curves on as on a sheet of paper (docs/SURFACE_BEZIER.md):
+ * built once, asked at each move of the mouse. Opaque; free with
+ * openclare_surface_free. */
+typedef struct OpenclareSurface OpenclareSurface;
+
+/*
+ * Takes in a mesh to draw on. The arguments are as for openclare_remesh;
+ * the arrays are copied, and may be freed on return.
+ *
+ * Never returns NULL; free the handle with openclare_surface_free. A handle
+ * is used by one thread at a time.
+ */
+OpenclareSurface *openclare_surface(const float *positions,
+                                    size_t vertex_count,
+                                    const uint32_t *triangles,
+                                    size_t triangle_count,
+                                    const uint32_t *corner_vertices,
+                                    size_t corner_count);
+
+/* 1 if the mesh was read, 0 if not or if surface is NULL. */
+int32_t openclare_surface_ok(const OpenclareSurface *surface);
+
+/* Why the mesh could not be read; "" if it was. Owned by the handle. */
+const char *openclare_surface_error(const OpenclareSurface *surface);
+
+/* Frees a surface. NULL is fine; twice is not. */
+void openclare_surface_free(OpenclareSurface *surface);
+
+/*
+ * The end on the surface of a handle: the place reached by walking the
+ * length of tangent in its direction from the place nearest point (three
+ * doubles each). Writes it in end and returns 1; 0, writing nothing, if
+ * there is no surface.
+ */
+int32_t openclare_surface_exp(const OpenclareSurface *surface,
+                              const double *point,
+                              const double *tangent,
+                              double *end);
+
+/*
+ * The tangent at the place nearest point whose end on the surface is the
+ * place nearest target: what a handle dragged there becomes. Writes it in
+ * tangent and returns 1; 0, writing nothing, if there is no surface.
+ */
+int32_t openclare_surface_log(const OpenclareSurface *surface,
+                              const double *point,
+                              const double *target,
+                              double *tangent);
+
+/* A curve laid on a surface. Opaque; free with openclare_laid_free. */
+typedef struct OpenclareLaid OpenclareLaid;
+
+/*
+ * The line of a surface Bezier of count control points: each laid on the
+ * place nearest points[k], its handles the tangent vectors lefts[k] and
+ * rights[k] (three doubles each), corners NULL or a byte each (non-zero: a
+ * corner). Each segment is rolled on the surface by steps about step long.
+ * A closed curve's points do not repeat the first.
+ *
+ * Never returns NULL; empty if there is no surface or fewer than two
+ * control points. Free the handle with openclare_laid_free.
+ */
+OpenclareLaid *openclare_surface_lay(const OpenclareSurface *surface,
+                                     const double *points,
+                                     const double *lefts,
+                                     const double *rights,
+                                     const uint8_t *corners,
+                                     size_t count,
+                                     int32_t closed,
+                                     double step);
+
+/* How many points the line has. */
+size_t openclare_laid_point_count(const OpenclareLaid *laid);
+
+/* Writes the points of the line, three doubles each; positions may be NULL. */
+void openclare_laid_copy_points(const OpenclareLaid *laid, double *positions);
+
+/* How many segments could not be laid (a border met, or the next control
+ * point not reached). */
+size_t openclare_laid_torn_count(const OpenclareLaid *laid);
+
+/* Writes the indices of those segments (segment k runs from control point k
+ * to the next); segments may be NULL. */
+void openclare_laid_copy_torn(const OpenclareLaid *laid, uint32_t *segments);
+
+/* Frees a laid line. NULL is fine; twice is not. */
+void openclare_laid_free(OpenclareLaid *laid);
 
 #ifdef __cplusplus
 } /* extern "C" */

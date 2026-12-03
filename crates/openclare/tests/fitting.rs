@@ -111,10 +111,10 @@ fn fitting_the_limit_surface_keeps_the_volume_once_subdivided() {
 
 // The fitter on its own, on meshes whose answer is known.
 
+use openclare::PolyMesh;
 use openclare::fitting::{Fitter, LeastSquares};
 use openclare::math::Vec3;
 use openclare::spatial::Bvh;
-use openclare::PolyMesh;
 
 /// The cube of side 2 in quads, four to a side, scaled along each axis.
 fn block(scale: Vec3) -> PolyMesh {
@@ -136,9 +136,8 @@ fn solid(scale: Vec3, moved: Vec3) -> TriMesh {
 
 /// The vertex of `mesh` nearest to `p`.
 fn vertex_at(mesh: &PolyMesh, p: Vec3) -> usize {
-    let nearest = (0..mesh.positions.len()).min_by(|&a, &b| {
-        mesh.positions[a].distance(p).partial_cmp(&mesh.positions[b].distance(p)).unwrap()
-    });
+    let nearest = (0..mesh.positions.len())
+        .min_by(|&a, &b| mesh.positions[a].distance(p).partial_cmp(&mesh.positions[b].distance(p)).unwrap());
     let v = nearest.unwrap();
     assert!(mesh.positions[v].distance(p) < 1e-9, "no vertex at {p}");
     v
@@ -222,7 +221,11 @@ fn a_face_that_would_turn_too_much_is_put_back() {
         (at(2) - at(0)).cross(at(3) - at(1)).normalize()
     };
     let most_turned = |mesh: &PolyMesh| {
-        start.faces.iter().map(|face| facing(&start, face).dot(facing(mesh, face)).clamp(-1.0, 1.0).acos()).fold(0.0, f64::max)
+        start
+            .faces
+            .iter()
+            .map(|face| facing(&start, face).dot(facing(mesh, face)).clamp(-1.0, 1.0).acos())
+            .fold(0.0, f64::max)
     };
 
     let mut loose = start.clone();
