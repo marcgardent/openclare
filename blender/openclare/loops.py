@@ -217,12 +217,12 @@ def fitted(context, owner, points, closed, tolerance):
     surface = draw.surface_of(draw.surface_tree(context, owner))
     step = 2.0 * tolerance
     bridge = draw.bridge_of(context, owner)
-    paper = draw.paper_of(context, owner)
+    lay = draw.laying(context, owner, step, 0.25 * tolerance)
     curve, gap = bezier.fit_on([tuple(map(float, point)) for point in points], closed, surface, step, tolerance, bridge,
-                               laid=lambda curve, closed: paper.lay(curve, closed, step))
+                               laid=lay)
     if not curve or gap > 2.0 * tolerance:
         return None
-    line, torn = paper.lay(curve, closed, step)
+    line, torn = lay(curve, closed)
     return None if torn or len(line) < 2 else (curve, line)
 
 
