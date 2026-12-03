@@ -1643,7 +1643,14 @@ impl QuadLayout {
         least: usize,
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
+        let began = Instant::now();
         let (mesh, mut report) = self.remesh_piece_on_some(input, guides, config, least, recorder)?;
+        // The stages are those of the run kept: the time of the runs thrown
+        // away (done again without the lines, or on another work mesh) and
+        // of the work between the stages is told apart, so that the stages
+        // add up to the time the piece took.
+        let staged: std::time::Duration = report.timings.iter().map(|(_, time)| *time).sum();
+        report.timings.push((OTHER_TIME, began.elapsed().saturating_sub(staged)));
         if report.tip_edges_let_go > 0 {
             let note = format!("{} edges of lines let go round acute tips", report.tip_edges_let_go);
             recorder.record("notes/lines", Shape::Note(&note));
@@ -2981,6 +2988,11 @@ impl Lines {
 }
 
 /// Times the stages of a chain.
+/// The time of a piece outside the stages of the run kept (see
+/// [`QuadLayout::remesh_piece`]): runs thrown away, and the work between the
+/// stages.
+pub const OTHER_TIME: &str = "other runs and work";
+
 struct Stopwatch(Instant);
 
 impl Stopwatch {
