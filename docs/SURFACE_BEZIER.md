@@ -1,6 +1,6 @@
 # Surface Bezier: one curve model for openclare and Blade
 
-**State: proposal, 3 December 2026, not validated.** Nothing of it is coded beyond the probe of
+**State: proposal, 3 December 2026, settled with Blade's `curve-sets.md`; not yet validated by Marc.** Nothing of it is coded beyond the probe of
 section 3.
 
 Marc, 3 December 2026: the Bezier curves of a loop are edited as if the surface were a sheet of
@@ -99,9 +99,7 @@ not idle.
 4. **Nothing in `Guides` or the remesh.** Later, if it helps, a `GuideCurve` could carry its
    `SurfacePoint`s and spare the engine its nearest points.
 
-What Blade adjusts in its proposal: C8 and C9 turn over (the surface and the curve geometry are
-openclare's, not `bf-surface-draw`'s), handles are 3D tangent vectors rather than 2D in a frame, and
-its tests are those of openclare.
+What Blade adjusts in its proposal is in section 6.
 
 ## 5. Milestones
 
@@ -112,11 +110,57 @@ its tests are those of openclare.
 | S3 | the other gestures and the fit in Rust; `bezier.py` and `fit.py` removed | `make test-trace` green on the Rust tests |
 | S4 | Blade calls the crate (its lot 4) | the same curve, same model, in both |
 
-## 6. Decisions for Marc
+## 6. Settled with Blade
 
-| # | Question | Recommended | Other |
+Read against Blade's `curve-sets.md` (section 4 bis, C12, C13), 3 December 2026. No conflict is left
+for Marc to arbitrate.
+
+| # | Question | Settled | Why it agrees with Blade |
 |---|---|---|---|
-| S1 | How a segment lies on the surface | **rolled from its start** (one trace a segment, exact on what unfolds flat) | geodesic De Casteljau (b/Surf): symmetric, shortest paths at every level |
-| S2 | Handles stored as | **3D tangent vectors** in the plane of the face | 2D in a tangent basis (Blade's draft): a basis to agree on |
-| S3 | Where the code lives | **a module of the core crate** (reuses its BVH and mesh) | a crate `openclare-surface` of its own |
-| S4 | A Python prototype in Edit Loop first | **no**: straight to Rust (S1), the probe stands for it | roll in Python in the add-on, to feel it before Rust |
+| S1 | How a segment lies on the surface | **rolled from its start**: the planar cubic in the tangent plane of its start, traced across the triangles, its end closed by shooting | Blade's 4 bis allows either "geodesic De Casteljau" or "the Bezier drawn in a local 2D chart (a log map from its start) and mapped back"; this is the second. One trace a segment instead of shortest paths at every level of every point; exact where the surface unfolds flat. Geodesic De Casteljau stays possible later behind the same function |
+| S2 | Handles | **tangent vectors in the plane of the anchor face, exchanged as 3D vectors** | the same tangent vector as Blade's "2D vector in a local frame", without a tangent basis both sides must build alike |
+| S3 | Where the code lives | **`openclare::surface`, a module of the core crate**; Blade calls it in Rust, the add-on through the C interface | C12 as Marc settled it (one implementation in openclare); C8 and C9 turn over |
+| S4 | A Python prototype in Edit Loop first | **no**: straight to Rust, the probe of section 3 stands for it | one implementation, as C12 |
+
+C13 is taken as Blade wrote it: face + barycentric + 3D position, a UV coordinate optional later.
+
+## 7. The contract
+
+Rust (what Blade calls), in `openclare::surface`:
+
+```rust
+pub struct SurfacePoint { pub face: u32, pub barycentric: [f64; 2], pub position: Vec3 }
+pub struct Control { pub point: SurfacePoint, pub left: Vec3, pub right: Vec3, pub corner: bool }
+// left and right: tangent vectors in the plane of point.face; corner false = kept opposite.
+
+pub struct Surface;                       // built once from the mesh as seen, one thread at a time
+impl Surface {
+    pub fn new(mesh: &TriMesh) -> Self;
+    pub fn nearest(&self, point: Vec3, facing: Option<Vec3>) -> Option<SurfacePoint>;
+    pub fn ray(&self, origin: Vec3, direction: Vec3) -> Option<SurfacePoint>;
+    pub fn reanchor(&self, point: &SurfacePoint) -> Option<SurfacePoint>;   // face gone: nearest
+    pub fn exp(&self, point: &SurfacePoint, tangent: Vec3) -> SurfacePoint; // a handle's end
+    pub fn lay(&self, curve: &[Control], closed: bool, step: f64) -> Laid;  // per segment
+    // gestures, each returning the new controls (None: refused, the curve stays):
+    pub fn moved(..), slid(..), bent(..), handle_moved(..), added(..), removed(..),
+    pub fn simplified(..), fit(&self, stroke: &[Vec3], closed: bool, tolerance: f64) -> Vec<Control>;
+}
+pub struct Laid { pub points: Vec<SurfacePoint>, pub segment_starts: Vec<usize> }
+```
+
+C (what the add-on calls), the same functions over flat data:
+
+```c
+typedef struct { uint32_t face; float barycentric[2]; float position[3];
+                 float left[3]; float right[3]; uint8_t corner; } OpenclareControl;
+OpenclareSurface *openclare_surface_new(positions, vertex_count, triangles, triangle_count,
+                                        corner_vertices, corner_count);   /* never NULL */
+int32_t openclare_surface_ok(const OpenclareSurface *);
+const char *openclare_surface_error(const OpenclareSurface *);
+void openclare_surface_free(OpenclareSurface *);
+/* one function per gesture: controls in, new controls and the laid line out, into arrays of the
+   caller sized by a count function, as the rest of openclare.h. */
+```
+
+What a reader of a curve set takes is still the polyline (`Laid.points` positions): it never needs
+the surface.
