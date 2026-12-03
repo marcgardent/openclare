@@ -1,6 +1,8 @@
-"""The loops as Bezier curves in Blender, without the engine: Draw Loop and
-Ring Loop keep a curve of few control points and its line on the surface; a
-stroke that cannot be one is kept as drawn; and the surface read from a BVH
+"""The loops as Bezier curves in Blender: Draw Loop and Ring Loop keep a
+curve of few control points and its line on the surface, laid by the engine
+as on a sheet of paper (docs/SURFACE_BEZIER.md; the library of
+blender/openclare/lib, made by make addon); a stroke that cannot be one is
+kept as drawn; the handles end on the model; and the surface read from a BVH
 tree keeps to one side of a thin plate.
 Run with blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_curves.py"""
 
@@ -60,7 +62,7 @@ draw.kept(bpy.context, ball, latitude(-0.3), True, marks, 1, 0.02)
 assert len(project.items) == 2 and arc.closed and loops.marks_of(arc) == (False, 0.0, True)
 # The curve is read back as it was stored.
 assert [len(c) for c in loops.curve_of(arc)] == [4] * len(arc.controls)
-line, torn = bezier.lay(loops.curve_of(arc), True, draw.surface_of(draw.surface_tree(bpy.context, ball)), 0.04, 0.005)
+line, torn = draw.paper_of(bpy.context, ball).lay(loops.curve_of(arc), True, 0.04)
 assert not torn and bezier.off_line(line, [tuple(map(float, p)) for p in loops.points_of(arc)], True) < 1e-3
 
 # Points set by hand have no curve; a stroke that cannot be laid is kept as drawn.
@@ -131,9 +133,15 @@ goal = unit(bezier.add(middle, (0.0, 0.0, 0.15)))
 assert drag.to(goal)
 assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state()[1]] == [c[0] for c in first[1]]
 session.put_back()
-# A handle.
-drag = edit.Drag(session, "RIGHT", 0, session.start[0][2], "EDIT")
-assert drag.to(bezier.add(session.start[0][2], (0.0, 0.0, 0.2))) and state()[1] != first[1]
+# The handles end on the model, and one dragged ends under the mouse there.
+tree = draw.surface_tree(bpy.context, ball)
+for left, right in edit.handle_ends(bpy.context, ball, loop):
+    assert tree.find_nearest(left)[3] < 1e-5 and tree.find_nearest(right)[3] < 1e-5
+end = edit.handle_ends(bpy.context, ball, loop)[0][1]
+drag = edit.Drag(session, "RIGHT", 0, end, "EDIT")
+goal = unit(bezier.add(end, (0.0, 0.0, 0.2)))
+assert drag.to(goal) and state()[1] != first[1]
+assert bezier.norm(bezier.sub(edit.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
 session.put_back()
 # The whole loop slides up, all of it.
 drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")
@@ -144,12 +152,19 @@ heights = [point[2] for point in state()[0]]
 assert min(heights) > 0.3 and max(heights) < 0.6 and max(heights) - min(heights) < 0.15, (min(heights), max(heights))
 session.put_back()
 assert state() == first
+# Where the engine cannot roll a segment (a handle that runs off the border
+# of the mesh), the curve in space is laid on the nearest places instead.
+sheet = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=8, y_subdivisions=8, size=2.0)
+off = [((0.8, 0.0, 0.0), (0.8, 0.0, 0.0), (1.8, 0.0, 0.0), True), ((0.8, 0.5, 0.0), (1.8, 0.5, 0.0), (0.8, 0.5, 0.0), True)]
+assert draw.paper_of(bpy.context, sheet).lay(off, False, 0.02)[1] == [0]
+line, torn = draw.laying(bpy.context, sheet, 0.02, 0.005)(off, False)
+assert not torn and len(line) > 10
 # A place where the line is torn: the loop stays as it was, and is not lost.
 apart = edit.Session(bpy.context, ball, 0)
 kept_before = state()
-apart.surface = lambda point, facing=None: ((point[0], point[1], float(round(5.0 * point[2] + 5.0 * point[0]))), (0.0, 0.0, 1.0))
-apart.bridge = lambda a, b: None
+apart.lay = lambda curve, closed: ([], [0])
 assert not apart.take(apart.curve) and state() == kept_before
+bpy.context.view_layer.objects.active = ball
 # Add, delete, simplify.
 session = edit.Session(bpy.context, ball, 0)
 count = len(loop.controls)

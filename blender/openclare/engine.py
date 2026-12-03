@@ -232,6 +232,22 @@ def library():
     lib.openclare_repair_copy_left.argtypes = [pointer] * 7
     lib.openclare_repair_free.restype = None
     lib.openclare_repair_free.argtypes = [pointer]
+    lib.openclare_surface.restype = pointer
+    lib.openclare_surface.argtypes = [pointer, size, pointer, size, pointer, size]
+    lib.openclare_surface_ok.restype = ctypes.c_int32
+    lib.openclare_surface_error.restype = text
+    lib.openclare_surface_ok.argtypes = lib.openclare_surface_error.argtypes = [pointer]
+    lib.openclare_surface_free.restype, lib.openclare_surface_free.argtypes = None, [pointer]
+    for name in ("exp", "log"):
+        function = getattr(lib, f"openclare_surface_{name}")
+        function.restype, function.argtypes = ctypes.c_int32, [pointer, pointer, pointer, pointer]
+    lib.openclare_surface_lay.restype = pointer
+    lib.openclare_surface_lay.argtypes = [pointer, pointer, pointer, pointer, pointer, size, ctypes.c_int32, ctypes.c_double]
+    lib.openclare_laid_point_count.restype = lib.openclare_laid_torn_count.restype = size
+    lib.openclare_laid_point_count.argtypes = lib.openclare_laid_torn_count.argtypes = [pointer]
+    lib.openclare_laid_copy_points.restype = lib.openclare_laid_copy_torn.restype = None
+    lib.openclare_laid_copy_points.argtypes = lib.openclare_laid_copy_torn.argtypes = [pointer, pointer]
+    lib.openclare_laid_free.restype, lib.openclare_laid_free.argtypes = None, [pointer]
     _library = lib
     return lib
 
@@ -502,6 +518,76 @@ class HardEdgeFinder:
             self._handle, None if density is None else density.ctypes.data, preset.encode(), lines.encode()
         )
         return _edges_of(self._lib, found)
+
+
+class Surface:
+    """A mesh to draw loops on as on a sheet of paper (docs/SURFACE_BEZIER.md):
+    taken in once by the engine, asked at each move of the mouse. A curve is
+    the add-on's: a list of (point, left, right, corner), its handles as the
+    places they point to; the engine takes them as tangent vectors. Used by
+    one thread at a time."""
+
+    def __init__(self, positions, vertex_count, triangles, triangle_count, corner_vertices=None, corner_count=0):
+        """The mesh as `hard_edges` takes it, read in place and copied."""
+        self._lib = library()
+        self._handle = self._lib.openclare_surface(
+            positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count
+        )
+        if not self._lib.openclare_surface_ok(self._handle):
+            error = self._lib.openclare_surface_error(self._handle).decode()
+            self._lib.openclare_surface_free(self._handle)
+            self._handle = None
+            raise EngineError(error)
+
+    def __del__(self):
+        if getattr(self, "_handle", None):
+            self._lib.openclare_surface_free(self._handle)
+            self._handle = None
+
+    def _walk(self, name, point, other):
+        three = ctypes.c_double * 3
+        out = three()
+        done = getattr(self._lib, f"openclare_surface_{name}")(
+            self._handle, three(*point), three(*other), out
+        )
+        return tuple(out) if done else None
+
+    def exp(self, point, tangent):
+        """Where a handle `tangent` at `point` ends on the surface."""
+        return self._walk("exp", point, tangent)
+
+    def log(self, point, target):
+        """The tangent at `point` whose end on the surface is `target`."""
+        return self._walk("log", point, target)
+
+    def end_of(self, control, side):
+        """Where handle `side` (1 left, 2 right) of a control point of the
+        add-on's curve ends on the surface."""
+        point = control[0]
+        return self.exp(point, tuple(h - p for h, p in zip(control[side], point)))
+
+    def lay(self, curve, closed, step):
+        """The line of the add-on's `curve` on the surface, as points about
+        `step` apart (a closed one does not repeat its first), and the
+        indices of the segments that could not be laid."""
+        count = len(curve)
+        if count < 2:
+            return [], []
+        floats = ctypes.c_double * (3 * count)
+        points = floats(*(x for control in curve for x in control[0]))
+        lefts = floats(*(h - p for control in curve for h, p in zip(control[1], control[0])))
+        rights = floats(*(h - p for control in curve for h, p in zip(control[2], control[0])))
+        corners = (ctypes.c_uint8 * count)(*(1 if control[3] else 0 for control in curve))
+        laid = self._lib.openclare_surface_lay(self._handle, points, lefts, rights, corners, count, int(bool(closed)), step)
+        try:
+            many = self._lib.openclare_laid_point_count(laid)
+            line = (ctypes.c_double * (3 * many))()
+            self._lib.openclare_laid_copy_points(laid, line)
+            torn = (ctypes.c_uint32 * self._lib.openclare_laid_torn_count(laid))()
+            self._lib.openclare_laid_copy_torn(laid, torn)
+            return [tuple(line[3 * k:3 * k + 3]) for k in range(many)], list(torn)
+        finally:
+            self._lib.openclare_laid_free(laid)
 
 
 def bake_height(positions, normals, triangles, uvs, source_positions, source_triangles, width, height, reach, padding=4):
