@@ -152,17 +152,18 @@ heights = [point[2] for point in state()[0]]
 assert min(heights) > 0.3 and max(heights) < 0.6 and max(heights) - min(heights) < 0.15, (min(heights), max(heights))
 session.put_back()
 assert state() == first
-# A place where the line is torn (a handle that runs off the border of the
-# mesh): the loop stays as it was, and is not lost.
+# Where the engine cannot roll a segment (a handle that runs off the border
+# of the mesh), the curve in space is laid on the nearest places instead.
+sheet = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=8, y_subdivisions=8, size=2.0)
+off = [((0.8, 0.0, 0.0), (0.8, 0.0, 0.0), (1.8, 0.0, 0.0), True), ((0.8, 0.5, 0.0), (1.8, 0.5, 0.0), (0.8, 0.5, 0.0), True)]
+assert draw.paper_of(bpy.context, sheet).lay(off, False, 0.02)[1] == [0]
+line, torn = draw.laying(bpy.context, sheet, 0.02, 0.005)(off, False)
+assert not torn and len(line) > 10
+# A place where the line is torn: the loop stays as it was, and is not lost.
 apart = edit.Session(bpy.context, ball, 0)
 kept_before = state()
-sheet = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=8, y_subdivisions=8, size=2.0)
-over = edit.Session.__new__(edit.Session)
-over.__dict__.update(apart.__dict__)
-over.paper = draw.paper_of(bpy.context, sheet)
-off = [((0.8, 0.0, 0.0), (0.8, 0.0, 0.0), (1.8, 0.0, 0.0), True), ((0.8, 0.5, 0.0), (1.8, 0.5, 0.0), (0.8, 0.5, 0.0), True)]
-over.closed = False
-assert not over.take(off) and state() == kept_before
+apart.lay = lambda curve, closed: ([], [0])
+assert not apart.take(apart.curve) and state() == kept_before
 bpy.context.view_layer.objects.active = ball
 # Add, delete, simplify.
 session = edit.Session(bpy.context, ball, 0)

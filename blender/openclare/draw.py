@@ -168,6 +168,25 @@ def paper_of(context, owner):
     return SURFACE["paper"]
 
 
+def laying(context, owner, step, tolerance):
+    """How a curve is laid on `owner`: lay(curve, closed) gives (line, torn).
+    Rolled on the surface by the engine, as on a sheet of paper; where that
+    cannot be done (across a hole of the mesh or between two of its pieces,
+    which no walk on it crosses), the curve in space laid on the nearest
+    places, as before (`bezier.lay`), so that no loop is lost."""
+    paper = paper_of(context, owner)
+    surface = surface_of(surface_tree(context, owner))
+    bridge = bridge_of(context, owner)
+
+    def lay(curve, closed):
+        line, torn = paper.lay(curve, closed, step)
+        if torn or len(line) < 2:
+            line, torn = bezier.lay(curve, closed, surface, step, tolerance, bridge)
+        return line, torn
+
+    return lay
+
+
 def cut_loops(surface, point, normal):
     """The loops the plane cuts on `surface` (`cut_surface`), from the
     triangles it may cross only."""

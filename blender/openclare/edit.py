@@ -49,11 +49,17 @@ class Session:
         self.tolerance = 0.25 * self.step
         self.bridge = draw.bridge_of(context, owner)
         self.paper = draw.paper_of(context, owner)
+        self.lay = draw.laying(context, owner, self.step, self.tolerance)
         self.spent, self.hurried = 0.0, False
         self.before = [tuple(map(float, point)) for point in loops.points_of(self.loop)], loops.curve_of(self.loop)
         self.curve = self.before[1]
         if not self.curve:
-            found = loops.fitted(context, owner, self.before[0], self.closed, self.step)
+            # A stroke kept as drawn: the curve that holds it best, looser and
+            # looser, rather than none to edit.
+            for looser in (1.0, 4.0, 16.0):
+                found = loops.fitted(context, owner, self.before[0], self.closed, looser * self.step)
+                if found is not None:
+                    break
             self.curve = found[0] if found is not None else []
         self.start = self.curve
 
@@ -71,7 +77,7 @@ class Session:
         if not curve:
             return False
         self.spent, self.hurried = 0.0, hurried
-        line, torn = self.paper.lay(curve, self.closed, self.step)
+        line, torn = self.lay(curve, self.closed)
         if torn or len(line) < 2:
             return False
         self.curve = curve
@@ -227,7 +233,7 @@ def clicked(session, action, control, place):
     if action == "REMOVE":
         return session.take(bezier.removed(curve, closed, control))
     fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut,
-                              laid=lambda curve, closed: session.paper.lay(curve, closed, session.step))
+                              laid=session.lay)
     return session.take(fewer)
 
 
