@@ -416,7 +416,7 @@ impl Surface {
     pub fn lay(&self, curve: &[Control], closed: bool, step: f64) -> Laid {
         let mut laid = Laid::default();
         let count = curve.len();
-        let segments = if closed && count > 2 { count } else { count.saturating_sub(1) };
+        let segments = if closed && count >= 2 { count } else { count.saturating_sub(1) };
         for k in 0..segments {
             let segment = self.segment(&curve[k], &curve[(k + 1) % count], step);
             laid.segment_starts.push(laid.points.len());
@@ -425,7 +425,7 @@ impl Surface {
             }
             laid.points.extend_from_slice(&segment.points[..segment.points.len() - 1]);
         }
-        if !(closed && count > 2)
+        if !(closed && count >= 2)
             && let Some(last) = curve.last()
         {
             laid.points.push(last.point);

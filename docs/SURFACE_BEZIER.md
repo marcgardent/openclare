@@ -1,7 +1,6 @@
 # Surface Bezier: one curve model for openclare and Blade
 
-**State: settled with Blade's `curve-sets.md` and Marc, 3 December 2026; S1 done** (`openclare::surface`,
-`crates/openclare/tests/surface_bezier.rs`), S2 to S4 not yet.
+**State: settled with Blade's `curve-sets.md` and Marc, 3 December 2026; S1 and S2 done** (`openclare::surface`, its C interface, the add-on 0.38.0), S3 and S4 not yet.
 
 Marc, 3 December 2026: the Bezier curves of a loop are edited as if the surface were a sheet of
 paper. Control points *and handles* stay on the model, and the curve between two control points is a
@@ -112,7 +111,7 @@ above a hundredth of the segment, or a border stops the walk, the segment is sai
 | | What | Done when |
 |---|---|---|
 | S1 | `openclare::surface`: places, trace, `lay` by rolling, Rust tests | **done**: on a cube, over one edge and over the top, the laid points on the Bezier of the unfolded faces (within the chord of a step); on an icosphere, every point on the mesh, each segment ending on its point and leaving and arriving along its handles within the angle between two triangles (under 3°); a closed ring whole |
-| S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | the add-on's loops read, edited and laid by the library; ADD-ON OK |
+| S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | **done** (0.38.0): `openclare_surface`, `_exp`, `_log`, `_lay`; every loop drawn or edited is laid by the library, and fitted against that line; the handles are drawn, taken and dragged at their ends on the model. Simplify and the gestures stay in Python (S3); the loops do not store their face yet (they are anchored again on the nearest place at each call) |
 | S3 | the other gestures and the fit in Rust; `bezier.py` and `fit.py` removed | `make test-trace` green on the Rust tests |
 | S4 | Blade calls the crate (its lot 4) | the same curve, same model, in both |
 

@@ -192,17 +192,19 @@ def off_line(points, line, closed):
     return math.sqrt(worst)
 
 
-def fit_on(points, closed, surface, step, tolerance, bridge=None, tries=5):
+def fit_on(points, closed, surface, step, tolerance, bridge=None, tries=5, laid=None):
     """The curve of a stroke on the surface: `fit`, whose tolerance is halved
     until the line laid holds every point of the stroke within `tolerance`
-    and is whole. The best curve found, and how far its line is."""
+    and is whole. The best curve found, and how far its line is. `laid`, if
+    given, lays a curve instead of `lay`: laid(curve, closed) gives (line,
+    torn), as the engine lays it on the surface as on a sheet of paper."""
     best, gap = None, math.inf
     asked = tolerance
     for _ in range(tries):
         # `fit` smooths the stroke, so its control points are near the surface.
         curve = [carried(control, surface(control[0]), surface) for control in fit(points, closed, asked)]
-        line, torn = lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
-        off = math.inf if torn else off_line(points, line, closed)
+        line, torn = laid(curve, closed) if laid else lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+        off = math.inf if torn or len(line) < 2 else off_line(points, line, closed)
         if best is None or off < gap:
             best, gap = curve, off
         if gap <= tolerance:
@@ -422,15 +424,18 @@ def removed(curve, closed, index):
     return [tuple(control) for control in out]
 
 
-def simplified(curve, closed, surface, step, tolerance, farthest, bridge=None):
+def simplified(curve, closed, surface, step, tolerance, farthest, bridge=None, laid=None):
     """A curve of fewer control points along the line of `curve`: the first
     found as the tolerance grows from `tolerance` to `farthest`; None if
-    there is none."""
-    line, torn = lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+    there is none. `laid` as for `fit_on`."""
+    if laid is None:
+        def laid(curve, closed):
+            return lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+    line, torn = laid(curve, closed)
     asked = tolerance
     while not torn and asked <= farthest:
         fewer = [carried(control, surface(control[0]), surface) for control in fit(line, closed, asked)]
-        if 2 <= len(fewer) < len(curve) and not lay(fewer, closed, surface, step, 0.25 * tolerance, bridge)[1]:
+        if 2 <= len(fewer) < len(curve) and not laid(fewer, closed)[1]:
             return fewer
         asked *= 1.5
     return None

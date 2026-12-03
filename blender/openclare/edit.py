@@ -48,6 +48,7 @@ class Session:
         self.step = draw.step_of(owner)
         self.tolerance = 0.25 * self.step
         self.bridge = draw.bridge_of(context, owner)
+        self.paper = draw.paper_of(context, owner)
         self.spent, self.hurried = 0.0, False
         self.before = [tuple(map(float, point)) for point in loops.points_of(self.loop)], loops.curve_of(self.loop)
         self.curve = self.before[1]
@@ -70,7 +71,7 @@ class Session:
         if not curve:
             return False
         self.spent, self.hurried = 0.0, hurried
-        line, torn = bezier.lay(curve, self.closed, self.surface, self.step, self.tolerance, self.cut)
+        line, torn = self.paper.lay(curve, self.closed, self.step)
         if torn or len(line) < 2:
             return False
         self.curve = curve
@@ -105,6 +106,15 @@ def seen(context, owner, tree, point):
     return place is None or (place - origin).length >= gap - 2.0 * draw.step_of(owner)
 
 
+def handle_ends(context, owner, loop):
+    """Where the two handles of each control point of `loop` end on the
+    surface: walked from the point along the surface, so that they are drawn
+    and taken on the model (docs/SURFACE_BEZIER.md)."""
+    paper = draw.paper_of(context, owner)
+    return [tuple(paper.exp(tuple(control.co), tuple(h - p for h, p in zip(getattr(control, side), control.co)))
+                  for side in ("left", "right")) for control in loop.controls]
+
+
 def pick(context, owner, mouse, what):
     """What a press at `mouse` takes, (kind, loop, control point), kind one
     of POINT, LEFT, RIGHT and LINE, those of `what`: the nearest of the first
@@ -133,9 +143,10 @@ def pick(context, owner, mouse, what):
             return found
     if "HANDLE" in what and 0 <= active < len(items) and loops.visible(items[active]):
         closed, count = items[active].closed, len(items[active].controls)
-        found = nearest([((kind, active, n), getattr(control, kind.lower()))
-                         for n, control in enumerate(items[active].controls) for kind in ("LEFT", "RIGHT")
-                         if closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT"))])
+        ends = handle_ends(context, owner, items[active])
+        found = nearest([((kind, active, n), ends[n][side]) for n in range(count)
+                         for side, kind in ((0, "LEFT"), (1, "RIGHT"))
+                         if ends[n][side] is not None and (closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT")))])
         if found is not None:
             return found
     if "LINE" in what:
@@ -193,9 +204,14 @@ class Drag:
             moved = target if exact else bezier.add(curve[self.control][0], bezier.sub(target, self.start))
             after = bezier.moved(curve, closed, self.control, moved, surface)
         elif self.kind in ("LEFT", "RIGHT"):
+            # The end of the handle goes where the mouse is on the model: the
+            # handle is the tangent that walks there along the surface.
             side = 1 if self.kind == "LEFT" else 2
-            after = bezier.handle_moved(curve, closed, self.control, side,
-                                        bezier.add(curve[self.control][side], bezier.sub(target, self.start)), surface)
+            point = curve[self.control][0]
+            arm = session.paper.log(point, target)
+            if arm is None or bezier.norm(arm) < 1e-12:
+                return False
+            after = bezier.handle_moved(curve, closed, self.control, side, bezier.add(point, arm), surface)
         else:
             after = bezier.bent(curve, closed, self.at[0], self.at[1], target, surface)
         return session.take(after, hurried=True)
@@ -210,7 +226,8 @@ def clicked(session, action, control, place):
         return 0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))
     if action == "REMOVE":
         return session.take(bezier.removed(curve, closed, control))
-    fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut)
+    fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut,
+                              laid=lambda curve, closed: session.paper.lay(curve, closed, session.step))
     return session.take(fewer)
 
 
@@ -277,15 +294,11 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             if self.action == "REMOVE":
                 owner.data.openclare_loops.control = -1
             return {"FINISHED"}
-        if kind in ("LEFT", "RIGHT"):
-            start = session.curve[control][1 if kind == "LEFT" else 2]
-        else:
-            start = draw.hit(context, owner, self.tree, mouse)
+        start = draw.hit(context, owner, self.tree, mouse)
         if start is None:
             return {"CANCELLED"}
         if fresh and not session.take(session.curve):
             return {"CANCELLED"}
-        self.handle_point = start if kind in ("LEFT", "RIGHT") else None
         self.drag = Drag(session, kind, control, start, self.action)
         draw.DRAWING.add(self)
         context.window_manager.modal_handler_add(self)
@@ -293,14 +306,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def under(self, context):
-        """Where the mouse is: on the surface, or for a handle, off it, in
-        the plane of the view through where the handle was."""
-        if self.handle_point is None:
-            return draw.hit(context, self.owner, self.tree, self.mouse)
-        region = context.region
-        world = self.owner.matrix_world @ mathutils.Vector(self.handle_point)
-        at = view3d_utils.region_2d_to_location_3d(region, context.region_data, self.mouse, world)
-        return tuple(self.owner.matrix_world.inverted() @ at)
+        """Where the mouse is on the surface: a control point and the end of
+        a handle are both dragged on the model."""
+        return draw.hit(context, self.owner, self.tree, self.mouse)
 
     def modal(self, context, event):
         if event.type in {"MOUSEMOVE", "LEFT_CTRL", "RIGHT_CTRL"}:
@@ -354,15 +362,18 @@ def draw_controls():
         if not loops.visible(loop):
             continue
         count = len(loop.controls)
+        handles = handle_ends(context, owner, loop) if k == active else None
         for n, control in enumerate(loop.controls):
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
             (chosen if k == active and n == picked else points).append((at.x, at.y, 0.0))
-            for kind in ("left", "right") if k == active else ():
+            for side, kind in enumerate(("left", "right")) if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
-                end = to_screen(context, owner, getattr(control, kind))
+                if handles[n][side] is None:
+                    continue
+                end = to_screen(context, owner, handles[n][side])
                 if end is not None:
                     ends.append((end.x, end.y, 0.0))
                     lines += [(at.x, at.y, 0.0), (end.x, end.y, 0.0)]

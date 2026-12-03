@@ -92,8 +92,9 @@ END_SIZE = 10.0
 OFFSET = 4.0
 
 # What was read of the surface last: the key it was read for, its tree, for
-# Ring Loop its `CutSurface`, and for the Edge snap its `HardEdges`.
-SURFACE = {"key": None, "tree": None, "cut": None, "edges": None}
+# Ring Loop its `CutSurface`, for the Edge snap its `HardEdges`, and the
+# engine's surface the loops are laid on (`paper_of`).
+SURFACE = {"key": None, "tree": None, "cut": None, "edges": None, "paper": None}
 # How many positions the key of the shape samples.
 KEY_SAMPLES = 64
 
@@ -113,7 +114,7 @@ def surface_tree(context, owner):
     depsgraph = context.evaluated_depsgraph_get()
     key = shape_key(owner, owner.evaluated_get(depsgraph).data)
     if SURFACE["key"] != key or SURFACE["tree"] is None:
-        SURFACE.update(key=key, tree=BVHTree.FromObject(owner, depsgraph), cut=None, edges=None)
+        SURFACE.update(key=key, tree=BVHTree.FromObject(owner, depsgraph), cut=None, edges=None, paper=None)
     return SURFACE["tree"]
 
 
@@ -149,6 +150,22 @@ def cut_surface(context, owner):
         mesh.loop_triangles.foreach_get("vertices", triangles)
         SURFACE["cut"] = CutSurface(positions.reshape(-1, 3).astype(numpy.float64), triangles.reshape(-1, 3))
     return SURFACE["cut"]
+
+
+def paper_of(context, owner):
+    """The engine's surface of `owner` as it is seen (`engine.Surface`), on
+    which a loop is laid as on a sheet of paper: taken in once per shape,
+    with the tree."""
+    import numpy
+
+    from . import engine
+
+    surface = cut_surface(context, owner)
+    if SURFACE["paper"] is None:
+        positions = numpy.ascontiguousarray(surface.positions, numpy.float32).reshape(-1)
+        triangles = numpy.ascontiguousarray(surface.triangles, numpy.uint32).reshape(-1)
+        SURFACE["paper"] = engine.Surface(positions.ctypes.data, len(positions) // 3, triangles.ctypes.data, len(triangles) // 3)
+    return SURFACE["paper"]
 
 
 def cut_loops(surface, point, normal):
