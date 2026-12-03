@@ -46,7 +46,11 @@ fn the_ogre_comes_out_closed_all_quads_on_budget_and_close_to_itself() {
         assert!(metrics.mean_distance < on_average, "{quads}: {} away on average", metrics.mean_distance);
         let alignment = metrics.alignment.unwrap();
         assert!(alignment < off_curvature, "{quads}: {alignment} degrees off the curvature");
-        assert!(metrics.angle_deviation_mean < off_square, "{quads}: corners {} degrees off", metrics.angle_deviation_mean);
+        assert!(
+            metrics.angle_deviation_mean < off_square,
+            "{quads}: corners {} degrees off",
+            metrics.angle_deviation_mean
+        );
     }
 }
 
@@ -71,6 +75,11 @@ fn the_ogre_keeps_its_thin_parts_when_asked_to() {
         assert!(with.thin_share > 0.02, "{quads}: {} of the ogre is thin", with.thin_share);
         let (near, far) = (with.thin_distance.unwrap(), without.thin_distance.unwrap());
         assert!(near < 0.6 * far, "{quads}: thin parts {near} quad edges away with, {far} without");
-        assert!(with.mean_distance < 1.35 * without.mean_distance, "{quads}: {} then {}", without.mean_distance, with.mean_distance);
+        assert!(
+            with.mean_distance < 1.35 * without.mean_distance,
+            "{quads}: {} then {}",
+            without.mean_distance,
+            with.mean_distance
+        );
     }
 }

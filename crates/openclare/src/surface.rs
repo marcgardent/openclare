@@ -258,16 +258,52 @@ impl Surface {
     /// round the artist meant.
     fn toward(&self, a: &Control, b: &Control) -> Vec3 {
         let (start, target) = (a.point.position, b.point.position);
-        let chord = target - start;
+        let middle = 0.125 * (start + target) + 0.375 * (start + a.right + target + b.left);
+        self.guess(&a.point, target, middle)
+    }
+
+    /// The chord from `start` to `target` laid in the plane of the start's
+    /// triangle, as long as the chord; if that leaves little of it, toward
+    /// the place under `middle`, as long as the way through it.
+    fn guess(&self, start: &SurfacePoint, target: Vec3, middle: Vec3) -> Vec3 {
+        let chord = target - start.position;
         let length = chord.length();
-        let way = self.flat(chord, a.point.face);
+        let way = self.flat(chord, start.face);
         if way.length() >= 0.5 * length {
             return way.normalize_or_zero() * length;
         }
-        let middle = 0.125 * (start + target) + 0.375 * (start + a.right + target + b.left);
         let Some(middle) = self.nearest(middle, None) else { return way };
-        let way = self.flat(middle.position - start, a.point.face);
-        way.normalize_or_zero() * (middle.position.distance(start) + target.distance(middle.position))
+        let way = self.flat(middle.position - start.position, start.face);
+        way.normalize_or_zero() * (middle.position.distance(start.position) + target.distance(middle.position))
+    }
+
+    /// The tangent vector at `point` whose end on the surface (`exp`) is
+    /// `target`: the way there, found by shooting from the chord. What a
+    /// handle dragged on the model becomes.
+    pub fn log(&self, point: &SurfacePoint, target: &SurfacePoint) -> Vec3 {
+        let (e1, e2) = tangent_frame(self.normal(point.face));
+        let chord = target.position - point.position;
+        let scale = chord.length();
+        if scale <= 0.0 {
+            return Vec3::ZERO;
+        }
+        let mut way = self.guess(point, target.position, point.position + 0.5 * chord);
+        let mut best = (f64::INFINITY, way);
+        for _ in 0..ROUNDS {
+            let trace = self.trace(point, way, way.length(), [e1, e2]);
+            let gap = target.position - trace.end.position;
+            let miss = gap.length();
+            if miss >= best.0 {
+                break;
+            }
+            best = (miss, way);
+            if miss <= CLOSED * scale {
+                break;
+            }
+            let along = self.flat(gap, trace.end.face).normalize_or_zero() * miss;
+            way += e1 * along.dot(trace.frame[0]) + e2 * along.dot(trace.frame[1]);
+        }
+        best.1
     }
 
     /// The planar curve `controls` (in the frame `frame` of the plane at
