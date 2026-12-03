@@ -1,0 +1,268 @@
+"""The loops anchored on the mesh they are drawn on (docs/DRAW_ON_MESH.md,
+milestone G0).
+
+Each point of a loop keeps where it lies on the mesh as seen: the three
+vertices of its triangle, and its weights on them. While the faces stay the
+same (a sculpt without Dyntopo, Grab in Edit Mode, a shape key, an
+armature), a loop follows the surface from its anchors, without a nearest
+place looked for: a point stays on its triangle, at its place in it, however
+far the sculpt moved it. The handles of a control point are read in the
+frame of its triangle, so they turn with it (decision M4).
+
+Whether the faces are the same is told by a key of the topology
+(`topology_key`): the counts of the mesh and a checksum of the vertices of
+its corners. A loop anchored on other faces is not moved: as before, the
+engine lays its points on the nearest places at the next remesh (G5 will
+anchor it again).
+
+The work is done by a timer, away from the tools: a loop written by a tool
+is anchored a moment later, and the loops follow a change of shape once it
+has stopped (a sculpt stroke ended), so that a stroke or a move of the mouse
+costs nothing more. Nothing runs while the shape stays the same.
+"""
+
+import zlib
+
+import bpy
+
+from . import draw, loops, preview
+
+# How often the timer looks, in seconds.
+INTERVAL = 0.25
+# A loop moved less than this (in the space of the object) is not written.
+MOVED = 1e-7
+
+# The generation of each object at the last tick, and the one its loops last
+# followed; the topology key of each object as seen, by generation; how many
+# times its loops had been written at the last tick.
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}}
+
+
+def topology_key(mesh):
+    """What tells whether the faces of `mesh` are the same: its counts, and
+    checksums of the vertices of its corners and of the sizes of its faces."""
+    import numpy
+
+    corners = numpy.empty(len(mesh.loops), numpy.int32)
+    mesh.loops.foreach_get("vertex_index", corners)
+    sizes = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    return (
+        f"{len(mesh.vertices)}:{len(mesh.polygons)}:{len(mesh.loops)}:"
+        f"{zlib.crc32(corners.tobytes()):08x}:{zlib.crc32(sizes.tobytes()):08x}"
+    )
+
+
+def seen(context, owner):
+    """The mesh of `owner` as it is seen."""
+    return owner.evaluated_get(context.evaluated_depsgraph_get()).data
+
+
+def key_of(context, owner):
+    """The topology key of `owner` as it is seen, worked out once per shape."""
+    name, generation = owner.name, preview.generation_of(owner.name)
+    kept = STATE["keys"].get(name)
+    if kept is None or kept[0] != generation:
+        kept = (generation, topology_key(seen(context, owner)))
+        STATE["keys"][name] = kept
+    return kept[1]
+
+
+def frame(a, b, c):
+    """The frame of triangle (a, b, c): its two edges from a, and its normal
+    scaled as they are."""
+    import numpy
+
+    first, second = b - a, c - a
+    normal = numpy.cross(first, second)
+    area = numpy.linalg.norm(normal)
+    if area > 0.0:
+        normal = normal / numpy.sqrt(area)
+    return numpy.array([first, second, normal]).T
+
+
+def places(context, owner, points):
+    """The anchors of `points` (in the space of the object) on `owner` as it
+    is seen: their vertices (n × 3) and weights (n × 2); None if the surface
+    has no place for one of them."""
+    import mathutils
+    import numpy
+
+    surface = draw.cut_surface(context, owner)
+    tree = draw.SURFACE["tree"]
+    polygons = surface.polygons
+    vertices = numpy.zeros((len(points), 3), numpy.int32)
+    weights = numpy.zeros((len(points), 2), numpy.float32)
+    for index, point in enumerate(points):
+        place, _, polygon, _ = tree.find_nearest(mathutils.Vector(point))
+        if place is None:
+            return None
+        place = numpy.array(place, numpy.float64)
+        # The triangles of that face: the one the place is most inside.
+        first = numpy.searchsorted(polygons, polygon, "left")
+        last = numpy.searchsorted(polygons, polygon, "right")
+        best = None
+        for triangle in range(first, max(last, first + 1)):
+            corners = surface.triangles[triangle]
+            a, b, c = (surface.positions[vertex] for vertex in corners)
+            u, v = barycentric(place, a, b, c)
+            inside = min(1.0 - u - v, u, v)
+            if best is None or inside > best[0]:
+                best = (inside, corners, u, v)
+        vertices[index], weights[index] = best[1], (best[2], best[3])
+    return vertices, weights
+
+
+def barycentric(point, a, b, c):
+    """The weights (on b, on c) of `point` in the plane of triangle (a, b, c)."""
+    first, second, offset = b - a, c - a, point - a
+    d00, d01, d11 = first @ first, first @ second, second @ second
+    d20, d21 = offset @ first, offset @ second
+    denominator = d00 * d11 - d01 * d01
+    if denominator <= 0.0:
+        return 0.0, 0.0
+    v = (d11 * d20 - d01 * d21) / denominator
+    w = (d00 * d21 - d01 * d20) / denominator
+    return float(v), float(w)
+
+
+def located(vertices, weights, positions):
+    """The positions of anchors on a mesh whose vertices are at `positions`."""
+    a, b, c = (positions[vertices[:, k]] for k in range(3))
+    u, v = weights[:, :1].astype(positions.dtype), weights[:, 1:].astype(positions.dtype)
+    return a * (1.0 - u - v) + b * u + c * v
+
+
+def read(collection, name, width, kind):
+    import numpy
+
+    flat = numpy.empty(width * len(collection), kind)
+    collection.foreach_get(name, flat)
+    return flat.reshape(-1, width)
+
+
+def anchor(context, owner, loop):
+    """Anchors `loop` on `owner` as it is seen now; leaves it unanchored if
+    one of its points has no place."""
+    import numpy
+
+    points = loops.points_of(loop).astype(numpy.float64)
+    found = places(context, owner, points)
+    controls = [numpy.array(control.co, numpy.float64) for control in loop.controls]
+    at_controls = places(context, owner, controls) if controls else (numpy.zeros((0, 3), numpy.int32), None)
+    preview.loops_written(owner.data)
+    if found is None or at_controls is None:
+        loop.anchored = ""
+        return
+    positions = draw.cut_surface(context, owner).positions
+    loop.points.foreach_set("anchor_vertices", found[0].reshape(-1))
+    loop.points.foreach_set("anchor_weights", found[1].reshape(-1))
+    # On their places: a point drawn off the surface is laid on it, as the
+    # engine would lay it.
+    loop.points.foreach_set("co", located(*found, positions).astype(numpy.float32).reshape(-1))
+    if controls:
+        for control, vertices, weights in zip(loop.controls, *at_controls):
+            control.anchor_vertices, control.anchor_weights = vertices.tolist(), weights.tolist()
+            axes = frame(*(positions[vertex] for vertex in vertices))
+            co = located(vertices[None], weights[None], positions)[0]
+            handles = [numpy.array(getattr(control, side), numpy.float64) - numpy.array(control.co) for side in ("left", "right")]
+            control.co = co.tolist()
+            for side, handle in zip(("left", "right"), handles):
+                setattr(control, side, (co + handle).tolist())
+                setattr(control, side + "_frame", numpy.linalg.lstsq(axes, handle, rcond=None)[0].tolist())
+    loop.anchored = key_of(context, owner)
+
+
+def follow(context, owner):
+    """Moves the loops of `owner` anchored on its faces as they are now to
+    their anchors. Returns how many moved."""
+    import numpy
+
+    key = key_of(context, owner)
+    mesh = seen(context, owner)
+    positions = None
+    moved = 0
+    for loop in owner.data.openclare_loops.items:
+        if not loop.anchored or loop.anchored != key or not len(loop.points):
+            continue
+        if positions is None:
+            positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
+        points = located(read(loop.points, "anchor_vertices", 3, numpy.int32),
+                         read(loop.points, "anchor_weights", 2, numpy.float32), positions)
+        if numpy.abs(points - loops.points_of(loop)).max() < MOVED:
+            continue
+        loop.points.foreach_set("co", points.astype(numpy.float32).reshape(-1))
+        for control in loop.controls:
+            vertices = numpy.array(control.anchor_vertices, numpy.int32)
+            co = located(vertices[None], numpy.array([control.anchor_weights], numpy.float32), positions)[0]
+            axes = frame(*(positions[vertex] for vertex in vertices))
+            control.co = co.tolist()
+            control.left = (co + axes @ numpy.array(control.left_frame)).tolist()
+            control.right = (co + axes @ numpy.array(control.right_frame)).tolist()
+        moved += 1
+    if moved:
+        preview.loops_written(owner.data)
+        loops.redraw_views()
+    return moved
+
+
+def owners():
+    """The objects whose mesh has loops, one for each mesh."""
+    done = set()
+    for owner in bpy.data.objects:
+        data = owner.data
+        if owner.type != "MESH" or data is None or data.as_pointer() in done:
+            continue
+        if len(data.openclare_loops.items):
+            done.add(data.as_pointer())
+            yield owner
+
+
+def step(context):
+    """One look of the timer: the loops of an object whose shape stopped
+    changing follow it, and the loops not yet anchored are."""
+    for owner in owners():
+        name, generation = owner.name, preview.generation_of(owner.name)
+        last = STATE["seen"].get(name)
+        STATE["seen"][name] = generation
+        if last != generation:
+            continue  # still changing, or just seen: wait for the next look
+        if STATE["followed"].get(name) != generation:
+            follow(context, owner)
+            STATE["followed"][name] = generation
+        writes = loops.WRITES.get(owner.data.as_pointer(), 0)
+        if STATE["writes"].get(name) != writes:
+            STATE["writes"][name] = writes
+            continue  # a tool is writing the loops: anchor them once it stops
+        for loop in owner.data.openclare_loops.items:
+            if not loop.anchored and len(loop.points):
+                anchor(context, owner, loop)
+
+
+def tick():
+    try:
+        step(bpy.context)
+    except Exception:  # a timer that raises is never called again
+        import traceback
+
+        traceback.print_exc()
+    return INTERVAL
+
+
+@bpy.app.handlers.persistent
+def file_loaded(*_):
+    STATE.update(seen={}, followed={}, keys={}, writes={})
+
+
+def register():
+    bpy.app.handlers.load_post.append(file_loaded)
+    if not bpy.app.timers.is_registered(tick):
+        bpy.app.timers.register(tick, first_interval=INTERVAL, persistent=True)
+
+
+def unregister():
+    if bpy.app.timers.is_registered(tick):
+        bpy.app.timers.unregister(tick)
+    if file_loaded in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(file_loaded)
+    STATE.update(seen={}, followed={}, keys={}, writes={})

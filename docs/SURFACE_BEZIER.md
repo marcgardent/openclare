@@ -111,7 +111,7 @@ above a hundredth of the segment, or a border stops the walk, the segment is sai
 | | What | Done when |
 |---|---|---|
 | S1 | `openclare::surface`: places, trace, `lay` by rolling, Rust tests | **done**: on a cube, over one edge and over the top, the laid points on the Bezier of the unfolded faces (within the chord of a step); on an icosphere, every point on the mesh, each segment ending on its point and leaving and arriving along its handles within the angle between two triangles (under 3°); a closed ring whole |
-| S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | **done** (0.38.0): `openclare_surface`, `_exp`, `_log`, `_lay`; every loop drawn or edited is laid by the library, and fitted against that line; the handles are drawn, taken and dragged at their ends on the model. Simplify and the gestures stay in Python (S3); the loops do not store their face yet (they are anchored again on the nearest place at each call) |
+| S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | **done** (0.38.0): `openclare_surface`, `_exp`, `_log`, `_lay`; every loop drawn or edited is laid by the library, and fitted against that line; the handles are drawn, taken and dragged at their ends on the model. Simplify and the gestures stay in Python (S3); the loops store their anchors since G0 of [DRAW_ON_MESH.md](DRAW_ON_MESH.md), but the library is still given their positions and anchors them again on the nearest place at each call |
 | S3 | the other gestures and the fit in Rust; `bezier.py` and `fit.py` removed | `make test-trace` green on the Rust tests |
 | S4 | Blade calls the crate (its lot 4) | the same curve, same model, in both |
 
