@@ -90,8 +90,8 @@ nothing knows the regions they close.
 Marc, 3 December 2026: the mesh on a mesh is the common base that opens the door to every use, and
 each patch can have its own algorithm. So the proposal has two layers, and only the first is fixed:
 
-1. **The layout**, shared data: strokes, nodes, edges with their counts, patches (section 3). It knows
-   nothing of quads. Every tool reads and writes it: the drawing tools, the engine, Blade, a future
+1. **The layout**, shared data: curves, and nothing else (section 3); nodes, edges and patches are
+   derived from them. It knows nothing of quads. Every tool reads and writes it: the drawing tools, the engine, Blade, a future
    Blender data type (section 7), uses that are not retopology at all (decals, cuts, regions for
    sculpt masks or materials).
 2. **Fillers**, interchangeable per patch: each patch names the filler that meshes it (section 5). A
@@ -102,38 +102,48 @@ each patch can have its own algorithm. So the proposal has two layers, and only 
 A whole retopology is then a layout plus a filler per patch, with a default for the patches the
 artist did not set.
 
-## 3. The model
+## 3. The model: curves only
 
-**Strokes are the source of truth; the graph is derived.** The artist edits a long loop as one thing
-(Takayama does the same). Its crossings with other strokes are computed, never stored as edits. This
-keeps the curve model of SURFACE_BEZIER.md as it is, and Blade's Curve Sets unchanged: a curve set is
-a set of strokes; the graph is a layer above it that Blade may take or leave (decision M2).
+Marc, 3 December 2026: the mesh on a mesh is stored as curves, on the model of Grease Pencil v3. In
+Blender 4.3 and later a Grease Pencil drawing is a `CurvesGeometry`: points and curves, each domain
+with generic attributes, gathered in layers. The layout is exactly that, and nothing more:
 
-```rust
-// openclare::surface::network (proposed)
-pub struct Stroke   { pub id: StrokeId, pub controls: Vec<Control>, pub closed: bool, pub marks: Marks }
-pub struct Node     { pub id: NodeId, pub at: SurfacePoint, pub kind: NodeKind }
-pub enum   NodeKind { Crossing(StrokeId, StrokeId), Junction { on: StrokeId, end_of: StrokeId },
-                      End(StrokeId), Border }
-pub struct Edge     { pub id: EdgeId, pub stroke: StrokeId, pub span: [f64; 2], // along the stroke
-                      pub nodes: [NodeId; 2], pub count: Count }             // quads along it
-pub enum   Count    { Free, Pinned(u32) }
-pub struct Patch    { pub boundary: Vec<HalfEdge>, pub kind: PatchKind }    // a face of the graph
-pub enum   PatchKind { Disk { sides: u8 }, Annulus, Other { genus: u32, holes: u32 }, Open }
-```
+| Domain | Attribute | What |
+|---|---|---|
+| point | `position`, `handle_left`, `handle_right`, `handle_type_*` | the Bezier controls, as any Curves (handles read as tangent vectors, SURFACE_BEZIER.md) |
+| point | `surface_face` (int), `surface_bary` (float2) | the anchor of the control (C13 of Blade) |
+| point | `count` (int, 0 = free) | quads from this control to the next control that is a crossing, pinned when not 0 |
+| curve | `cyclic`, `locked`, `sharp`, `seam`, `crease` | as loops today |
+| curve | `filler` (enum) | on a *label*: a one-point curve put inside a patch, which names the filler of the patch that holds it |
+| layer | name, visibility, default `filler` | one retopology; several layers are several retopologies of the same source |
 
-- **Stable ids.** A node is named by what makes it: the two strokes and the rank of the crossing
-  along the first. An edge is named by its stroke and its two ends. A patch by the smallest edge id on
-  its border and the side. So a setting the artist made (a pinned count, a pattern, a moved
-  singularity) survives redrawing the rest, and is dropped with a message when its owner is gone.
+**Everything else is derived, on the fly**: crossings and junctions (nodes), the spans between them
+(edges), the regions they close (patches, with their kind and sides), recomputed after every change
+by section 4. Nothing derived is stored, so nothing derived can fall out of date, and no id scheme is
+needed: a setting lives on the curve or point it is about. A pinned count sits on a control at the
+crossing (the tool adds one when the artist pins a count); a patch's filler sits on its label, which
+is anchored like any point and so follows the sculpt.
+
 - **Sides.** A patch's sides are the runs of its border between *corners*: nodes where the border turns
   by more than a threshold, or that the artist marked. A T-junction on a straight run is not a corner.
   This is how Takayama counts sides, and how a crossing of three strokes stays a four-sided patch.
 - **Counts** are per edge. A stroke's count is the sum along it, which is what the artist sets when
   they ask for "eight quads around the eye".
-- **Storage in the add-on**: `mesh.openclare_loops` gains a stroke id, face and barycentric
-  coordinates per control (S2 left them out), and a list of pinned counts and patch settings keyed by
-  the stable ids. Nodes, edges and patches are computed at load.
+- **Blade and the engine** read the same curves: Blade's Curve Sets are this model without the count
+  and filler attributes; the engine reads the curves and derives the graph itself.
+- **In the add-on** the loops (`mesh.openclare_loops`) gain `surface_face`, `surface_bary`, `count`
+  and the labels; moving them to a real Curves or Grease Pencil object later changes the container,
+  not the model.
+
+The derived graph, in Rust, for the code that needs it:
+
+```rust
+// openclare::surface::network (proposed), computed from the curves, never stored
+pub struct Node  { pub at: SurfacePoint, pub kind: NodeKind }     // crossing, junction, end, border
+pub struct Edge  { pub curve: u32, pub span: [f64; 2], pub nodes: [u32; 2], pub count: Option<u32> }
+pub struct Patch { pub boundary: Vec<HalfEdge>, pub kind: PatchKind, pub filler: Filler }
+pub enum PatchKind { Disk { sides: u8 }, Annulus, Other { genus: u32, holes: u32 }, Open }
+```
 
 ## 4. Crossings and patches while the artist draws
 
@@ -268,27 +278,19 @@ layout, not its storage (decision M8).
 
 ## 6 ter. What it changes for the Curve Mode
 
-The loop tools of the add-on (the toolbar groups Loops, Edit and Points, the Loops panel) become the
-editor of the mesh on a mesh. Nothing is taken away: with no patch closed, it is the Curve Mode of
-today, and the engine meshes as it does now (the 0 end of the principle).
+Little, since the data stays curves. The tools of the add-on keep drawing and editing curves; what is
+added is a view and three attributes:
 
-- **Loops stay strokes.** Open or closed, locked or free, with their marks; a stroke that closes
-  nothing guides the engine as a loop does today.
-- **Crossings become nodes**, drawn as vertices and taken by the tools. A node is derived (decision
-  M2), so dragging one edits the strokes: each gets a control point at the crossing if it has none,
-  and both move together, so they still cross there. Drawing a stroke whose end stops on another
-  makes a junction (section 4, snapping).
-- **Closed regions show as patches**, tinted by kind (section 4): a fillable disk, an annulus that
-  needs one more stroke, an unfillable count. Each shows its filler and, along its sides, the quad
-  counts; a count is changed on the edge as Blender's Loop Cut changes its number of cuts, and pinned
-  by doing so. The quads of a loop in the Loops panel become the sum of its edges.
-- **The toolbar gains a group Patches** beside Loops, Edit and Points: *Patch* (pick a patch, set its
-  filler, see its counts) and *Count* (set the count of an edge). A Patches panel lists them beside
-  the Loops panel. *Strokes from Face Sets* (section 6 bis) goes in the Loops panel.
-- **Remesh is unchanged**: one button, the engine choosing all counts and filling the rest.
+- **A view**: crossings drawn as dots, closed regions tinted by kind (fillable, an annulus that needs
+  one more stroke, counts that cannot be filled), the counts written along the edges. Derived, like
+  the quads drawn along a loop today.
+- **Three attributes to set**: the `count` of a span (on the panel of the loop, or by a wheel over the
+  span as Loop Cut sets its cuts), the `filler` of a patch (a label dropped in it), and the default
+  filler of the layer.
+- **Remesh is unchanged.**
 
-So the mode does not split into a "curve" tool and a "retopo" tool: drawing more simply moves the
-artist along the continuum.
+With no patch closed, it is the Curve Mode of today. No new mode and no new group of tools are needed
+for G1 to G3; a tool of its own for counts or labels only if setting them from the panel proves slow.
 
 ## 7. Why it is a good case for Blender
 
@@ -300,9 +302,11 @@ Curves attached to a surface by a UV coordinate (needs UVs, lost when they chang
 Surface Deform (bound to face indices, lost when they change).
 
 The proposal to Howard Trickey (owner of the Modeling module, author of the exact Boolean) would be a
-**surface anchor** for mesh and curve data: a `surface` object, and per vertex a face index and two
-barycentric coordinates, with the position evaluated from them; edges laid on the surface between
-their anchored ends. One data type serves retopology, decals and patches, hair roots without UVs, and
+**surface anchor** for Curves (and so Grease Pencil): Curves already have a `surface` object; it
+would add, per point, a face index and two barycentric coordinates in place of the UV coordinate,
+with the position evaluated from them, and segments laid on the surface between their anchored
+points. Nothing else: the mesh on a mesh is then curves with attributes, and its graph and patches
+are for add-ons and Geometry Nodes to derive. One data type serves retopology, decals and patches, hair roots without UVs, and
 cages that follow the sculpt. Three arguments to bring:
 
 - **It is the arrangement problem he solved.** Crossings of curves inside triangles, decided with exact
@@ -310,8 +314,8 @@ cages that follow the sculpt. Three arguments to bring:
   intersection, on a 2D domain instead of 3D.
 - **A reference implementation exists**: `openclare::surface` in Rust, with a C interface, tests with
   exact answers (the unfolded cube), and the Mesh on Mesh add-on as a working use.
-- **It is general and small**: two attributes and a pointer, readable by Geometry Nodes, with the
-  hair precedent showing the need.
+- **It is general and small**: two point attributes on a data type that exists, readable by Geometry
+  Nodes, with the hair precedent showing the need.
 
 Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
 gives something to show.
@@ -327,7 +331,7 @@ second tool, later, if invalid patches prove a nuisance.
 | # | Question | Recommended |
 |---|---|---|
 | M1 | Name in the add-on and the docs | **Mesh on Mesh**; *patch layout* in the code and the papers |
-| M2 | Source of truth | **strokes**; the graph derived, with stable ids for settings. A stroke that closes nothing still guides the engine, as a loop does today, so the continuum has no step |
+| M2 | What is stored | **settled by Marc: curves only, on the Grease Pencil v3 model** (points and curves with attributes, layers); crossings and patches derived on the fly; counts on points, fillers on label points, a layer per retopology |
 | M3 | Filling | **settled by the principle**: a filler per patch behind one trait; the engine's quantization (M6) chooses every count, drawn and undrawn; Grid or Pattern for closed patches, Engine for the rest |
 | M4 | Handles under the sculpt | read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
 | M5 | Anchors on the Multires base cage | not now; only if PRO Multires asks |
@@ -339,10 +343,10 @@ second tool, later, if invalid patches prove a nuisance.
 
 | | What | Done when |
 |---|---|---|
-| G0 | Loops store their anchors (end of S2/S3) | a loop reloaded after a sculpt without Dyntopo is where the sculpt took it, without nearest points |
+| G0 | Loops store their anchors as point attributes (`surface_face`, `surface_bary`; end of S2/S3) | a loop reloaded after a sculpt without Dyntopo is where the sculpt took it, without nearest points |
 | G1 | The graph: crossings, junctions, faces, kinds (section 4), Rust, exact predicates | the four probe cases of section 4 give their known answer; a random network of 50 strokes on an icosphere gives V − E + F = 1 + C (C its connected pieces) every time |
 | G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
-| G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); the Patches group and panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
+| G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); `count` and `filler` set from the panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
 | G2 bis | Face Sets both ways | a patch hidden as a Face Set; the Face Sets of a sculpt turned into strokes that close the same patches |
 | G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
