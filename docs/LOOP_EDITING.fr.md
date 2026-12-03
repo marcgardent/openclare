@@ -91,11 +91,14 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 Là où la ligne ne peut pas être posée sur la surface, la loop reste où elle était et l'en-tête le dit.
 Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Le panneau *Loops*
 liste les loops comme l'outliner liste les collections, une ligne chacune : une case qui sort la loop du remesh (gardée,
-dessinée en gris, sans quads le long), son nom (double clic pour le changer), son compte d'arêtes, un cadenas (*Locked*,
-voir la section 4), ses marques (*Sharp*, *Seam*, *Crease*) réglées là, et un œil qui la cache dans la vue (toujours
-remaillée, aucun outil ne la prend). La loop choisie dans la liste montre ses poignées ; la croix à côté de la liste la
-supprime, *Clear* les supprime toutes. Les objets courbes enfants du maillage, d'avant les loops, sont signalés sous la
-liste avec *Convert Curves to Loops*.
+dessinée en gris, sans quads le long), son nom (double clic pour le changer), son compte d'arêtes, et un œil qui la
+cache dans la vue (toujours remaillée, aucun outil ne la prend). La loop choisie dans la liste montre ses poignées, et
+le panneau *Loop* sous la liste règle le reste : son nom, *Locked* (voir la section 4), ses marques (*Sharp*, *Seam*,
+*Crease*), et *Mirror* X, Y, Z : des copies de la loop de l'autre côté de ces plans de l'objet, par son origine, comme
+les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la loop ; pas à travers un plan
+que la loop traverse, où elle est son propre miroir. La croix à côté de la liste supprime la loop choisie, *Clear* les
+supprime toutes. Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
+signalés sous la liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
 tombent les quads le long d'une loop) vont dans un module qui ignore Blender, comme `trace.py`
@@ -205,8 +208,8 @@ Les outils sont refaits sur des courbes de Bézier. Une loop est quelques points
   compte de la section 5 dit ce que donne la taille, il n'en demande pas un autre.
 - Le nombre de quads entre deux loops (un anneau d'arêtes), de même.
 - Une v2 avec un réglage de plusieurs loops : les rangées de part et d'autre tenues elles aussi, pas seulement la ligne du milieu (demandé par Marc le 27 novembre 2026). D'ici là, seule la loop va au moteur ; les rangées sont ce que demande la taille.
-- Une loop tracée d'un côté reflétée de l'autre sous *Symmetry* ; d'ici là, les loops passent
-  la coupe comme les courbes.
+- Une loop reflétée par *Symmetry* elle-même ; d'ici là, *Mirror* de chaque loop (section 3) fait
+  les copies, et les loops passent la coupe comme les courbes.
 
 ## 8. Décisions à valider
 

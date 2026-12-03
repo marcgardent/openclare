@@ -274,55 +274,36 @@ settings.shading = "BY_ANGLE"
 shape(settings, "organic")
 settings.quads = 800
 
-# Curves: two circles round a ball, each held on it by a Shrinkwrap, given
-# to the ball from the panel of the curve (its Mesh, which parents it where it
-# is). The first is a line of edges and nothing more; the second marks its
+# Loops: two circles of latitude round a ball, at heights 0.3 and -0.3. The
+# first is a line of edges and nothing more; the second, the ridge, marks its
 # edges sharp, creased in full and as seams.
 import mathutils  # noqa: E402
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1.0, location=(4.0, 0.0, 0.0))
 ball = bpy.context.active_object
+project = ball.data.openclare_loops
 
 
-def circle_at(height):
-    bpy.ops.curve.primitive_bezier_circle_add(radius=1.1, location=(4.0, 0.0, height))
-    circle = bpy.context.active_object
-    circle.data.resolution_u = 16
-    circle.modifiers.new("on the ball", "SHRINKWRAP").target = ball
-    circle.openclare_curve.mesh = ball
-    return circle
+def circle_at(height, count=96):
+    ring = (1.0 - height ** 2) ** 0.5
+    return [(ring * math.cos(2 * math.pi * k / count), ring * math.sin(2 * math.pi * k / count), height)
+            for k in range(count)]
 
 
-def coloured(drawn, colour):
-    return all(abs(got - wanted) < 1e-6 for got, wanted in zip(drawn.color, colour))
-
-
-loop, ridge = circle_at(0.3), circle_at(-0.3)
-assert loop.parent == ball and ridge.parent == ball
-assert (loop.matrix_world.translation - mathutils.Vector((4.0, 0.0, 0.3))).length < 1e-6, "parented, it moved"
-marked = ridge.openclare_curve
-marked.sharp, marked.crease, marked.seam = True, 1.0, True
-assert coloured(ridge, openclare.CURVE_COLOURS["seam"])
-marked.seam = False
-assert coloured(ridge, openclare.CURVE_COLOURS["hard"])
-marked.seam = True
-
+height = 0.3
+openclare.loops.add(ball.data, circle_at(height), True, (False, 0.0, False), "Upper")
+marked = openclare.loops.add(ball.data, circle_at(-height), True, (True, 1.0, True), "Ridge")
 alone(ball)
 settings.quads, settings.adaptive_size = 600, 0.0
-curves, marks = openclare.curves_of(ball)
-assert len(curves) == 2 and all(closed for _, closed, _ in curves), "two closed curves expected"
+curves, marks = openclare.loops.loops_of(ball.data)
+assert len(curves) == 2 and all(closed for _, closed, _, _ in curves), "two closed loops expected"
 assert sorted(marks) == [(False, 0.0, False), (True, 1.0, True)], marks
-loop_points = curves[[m[0] for m in marks].index(False)][0]
-assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in loop_points), "the circle is not on the ball"
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
-# The Shrinkwrap brought each circle to the nearest points of the ball, a
-# circle of latitude; the loop is at its height.
-height = sum(float(point[2]) for point in loop_points) / len(loop_points)
 on_the_loop = {vertex.index for vertex in mesh.vertices if abs(vertex.co.z - height) < 0.01}
 on_the_ridge = {vertex.index for vertex in mesh.vertices if abs(vertex.co.z + height) < 0.01}
-print("CURVES a loop of", len(on_the_loop), "vertices at height %.3f," % height, len(on_the_ridge), "on the ridge")
-assert len(on_the_loop) >= 12 and len(on_the_ridge) >= 12, "the curves have no loop of edges"
+print("LOOPS a loop of", len(on_the_loop), "vertices at height %.3f," % height, len(on_the_ridge), "on the ridge")
+assert len(on_the_loop) >= 12 and len(on_the_ridge) >= 12, "the loops have no line of edges"
 # Sharp, creased in full and seams along the ridge, and nowhere else.
 weights = mesh.attributes["crease_edge"].data
 along_ridge = [edge for edge in mesh.edges if set(edge.vertices) <= on_the_ridge]
@@ -344,32 +325,22 @@ assert not any(edge.use_seam for edge in mesh.edges) and not any(edge.use_edge_s
 print("MARKS sharp, crease 1 and seam along the ridge, then a crease of 0.5 alone:", len(along_ridge), "edges")
 
 # Under a scale that is not the same on every axis the engine is given the
-# ball stretched, and the curves stretched with it: the loops stay on them.
+# ball stretched, and the loops stretched with it: the edges stay on them.
 ball.scale = (1.0, 1.0, 2.0)
 bpy.context.view_layer.update()
-curves, marks = openclare.curves_of(ball)
-loop_points = curves[[m[1] for m in marks].index(0.0)][0]
-height = sum(float(point[2]) for point in loop_points) / len(loop_points)
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
 stretched = [vertex.index for vertex in mesh.vertices if abs(vertex.co.z - height) < 0.01]
-print("CURVES STRETCHED a loop of", len(stretched), "vertices at height %.3f" % height)
-assert len(stretched) >= 12, "the guide curve is lost under a scale of 1, 1, 2"
+print("LOOPS STRETCHED a loop of", len(stretched), "vertices at height %.3f" % height)
+assert len(stretched) >= 12, "the loop is lost under a scale of 1, 1, 2"
 ball.scale = (1.0, 1.0, 1.0)
 bpy.context.view_layer.update()
+project.items.clear()
 
-# No mesh: the curve is let go of where it is, and the ball no longer takes it.
-where = ridge.matrix_world.translation.copy()
-ridge.openclare_curve.mesh = None
-assert ridge.parent is None and (ridge.matrix_world.translation - where).length < 1e-6
-assert len(openclare.curves_of(ball)[0]) == 1
-for circle in (loop, ridge):
-    bpy.data.objects.remove(circle)
-
-# A curve drawn on the ball with the drawing tool's logic: a stroke round it
-# at a height of 0.5, closed on its start, made into a curve of no mark. The
-# result has a loop of edges on it.
+# A loop drawn on the ball with the drawing tool's logic: a stroke round it
+# at a height of 0.5, closed on its start, made a loop of no mark. The
+# result has a line of edges on it.
 from openclare import trace  # noqa: E402
 
 settings.quads, settings.adaptive_size = 600, 0.0
@@ -380,29 +351,23 @@ for degrees in range(3, 360, 3):
     stroke.move((ring * math.cos(math.radians(degrees)), ring * math.sin(math.radians(degrees)), height))
 points, closed = stroke.curve()
 assert closed, "the stroke round the ball did not close"
-drawn = openclare.drawn_curve(bpy.context, ball, points, closed, (False, 0.0, False), 0.02 * 2 * 3 ** 0.5)
-assert openclare.curve_objects(ball) == [drawn] and coloured(drawn, openclare.CURVE_COLOURS["line"])
-assert drawn.openclare_curve.mesh == ball
-# Few control points: a ring of 268 points of the stroke is two Bezier
-# segments; the curve is a child of the ball, held on it by a Shrinkwrap.
-spline = drawn.data.splines[0]
-assert spline.type == "BEZIER" and spline.use_cyclic_u and len(spline.bezier_points) <= 4, len(spline.bezier_points)
-assert drawn.parent == ball and drawn.modifiers[openclare.SHRINKWRAP].target == ball
-curves, _ = openclare.curves_of(ball)
-assert len(curves) == 1 and curves[0][1], "the drawn curve is not read back as one closed curve"
-off = max(abs(float(sum(x * x for x in point)) ** 0.5 - 1.0) for point in curves[0][0])
-assert off < 0.01, f"the drawn curve is {off:.4f} off the ball"
+openclare.draw.kept(bpy.context, ball, points, closed, (False, 0.0, False), None, 0.02 * 2 * 3 ** 0.5)
+drawn = project.items[0]
+# Few control points: a ring of the stroke is a few Bezier segments, its
+# line laid on the ball.
+assert len(project.items) == 1 and drawn.closed and 2 <= len(drawn.controls) <= 4, len(drawn.controls)
+off = max(abs(float(sum(x * x for x in point)) ** 0.5 - 1.0) for point in openclare.loops.points_of(drawn))
+assert off < 0.01, f"the loop drawn is {off:.4f} off the ball"
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
 on_it = [vertex.index for vertex in mesh.vertices if abs(vertex.co.z - height) < 0.01]
 print("DRAWN a stroke of", len(points), "points round the ball, a loop of", len(on_it), "vertices on it")
-assert len(on_it) >= 12, "the drawn curve has no loop of edges"
+assert len(on_it) >= 12, "the loop drawn has no line of edges"
 
 # The tools of the loops, one for each action: in the toolbar of the 3D
-# viewport in Object Mode, in the place of Draw Curve and Cut Volume, whose
-# operators Draw Loop and Ring Loop call. The mouse cannot be driven here;
-# what it relies on can.
+# viewport in Object Mode. The mouse cannot be driven here; what it relies on
+# can.
 from bl_ui.space_toolsystem_common import ToolSelectPanelHelper  # noqa: E402
 
 toolbar = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
@@ -421,14 +386,13 @@ for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS:
     left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE"]
     assert len(left) == 1, tool.bl_idname
     presses[tool.bl_idname] = (left[0][0], dict(left[0][2]["properties"]) if left[0][2] else {})
-assert presses["openclare.loop_draw"] == ("object.openclare_draw_curve", {"loop": True})
-assert presses["openclare.loop_ring"] == ("object.openclare_cut_volume", {"loop": True})
+assert presses["openclare.loop_draw"] == ("object.openclare_draw_loop", {})
+assert presses["openclare.loop_ring"] == ("object.openclare_ring_loop", {})
 assert {tool: press[1]["action"] for tool, press in presses.items() if press[0] == "object.openclare_loop_edit"} == {
     "openclare.loop_edit": "EDIT", "openclare.loop_slide": "SLIDE", "openclare.loop_add": "ADD",
     "openclare.loop_remove": "REMOVE", "openclare.loop_simplify": "SIMPLIFY"}
 assert presses["openclare.loop_delete"] == ("object.openclare_loop_delete", {})
-assert hasattr(bpy.ops.object, "openclare_cut_volume")
-assert hasattr(bpy.ops.object, "openclare_draw_curve")
+assert not hasattr(bpy.types, "OBJECT_OT_openclare_draw_curve") and not hasattr(bpy.types, "OBJECT_OT_openclare_cut_volume")
 # The tools draw on the active object if it is a selected mesh; otherwise
 # they cannot, and show it by their cursor, which the timer sets through the
 # tool system of Blender: what it relies on is there.
@@ -438,10 +402,13 @@ bpy.context.view_layer.objects.active = ball
 assert openclare.draw.target(bpy.context) == ball and not openclare.draw.disabled_in(bpy.context.view_layer)
 ball.select_set(False)
 assert openclare.draw.target(bpy.context) is None and openclare.draw.disabled_in(bpy.context.view_layer)
-bpy.context.view_layer.objects.active = drawn
-drawn.select_set(True)
+# Nor on an object that is not a mesh.
+empty = bpy.data.objects.new("not a mesh", None)
+bpy.context.scene.collection.objects.link(empty)
+bpy.context.view_layer.objects.active = empty
+empty.select_set(True)
 assert openclare.draw.target(bpy.context) is None and openclare.draw.disabled_in(bpy.context.view_layer)
-drawn.select_set(False)
+bpy.data.objects.remove(empty)
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
 from bl_ui.space_toolsystem_common import _activate_by_item  # noqa: E402,F401
@@ -495,7 +462,7 @@ bpy.data.objects.remove(block, do_unlink=True)
 bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
-draw_properties = bpy.ops.object.openclare_draw_curve.get_rna_type().properties
+draw_properties = bpy.ops.object.openclare_draw_loop.get_rna_type().properties
 assert draw_properties["rope"].default == 30.0 and draw_properties["snap"].default == "NONE"
 assert draw_properties["snap_radius"].default == 15.0
 assert [draw_properties[name].default for name in ("width", "spacing", "back_band", "close", "fit")] == [8.0, 5.0, 30.0, 15.0, 5.0]
@@ -537,13 +504,13 @@ assert abs(ridge[0] - 0.123) < 1e-3 and abs(ridge[2] - 1.0) < 1e-3, ridge
 assert abs(valley[0] - 0.123) < 1e-3 and abs(valley[2]) < 1e-3, valley
 assert abs(under[0] - 0.05) < 1e-6, under
 print("SNAP onto the ridge at x = %.4f, into the valley at %.4f, for 0.123; Valley on the ridge leaves the mouse" % (ridge[0], valley[0]))
-# F sets the radius of the snap, in the tool of Draw Curve.
+# F sets the radius of the snap, in the tool of Draw Loop.
 assert hasattr(bpy.ops.object, "openclare_snap_radius")
 assert any(entry[0] == "object.openclare_snap_radius" and entry[1]["type"] == "F"
-           for entry in openclare.draw.OPENCLARE_TL_draw_curve.bl_keymap)
+           for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap)
 # S opens the menu of the snaps; V and R switch Valley and Ridge on, and off
 # again when on.
-keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_draw_curve.bl_keymap}
+keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap}
 assert keys["S"][0] == "wm.call_menu" and dict(keys["S"][2]["properties"])["name"] == "OPENCLARE_MT_snap"
 assert dict(keys["V"][2]["properties"])["snap"] == "VALLEY" and dict(keys["R"][2]["properties"])["snap"] == "RIDGE"
 assert dict(keys["E"][2]["properties"])["snap"] == "EDGE"
@@ -631,30 +598,20 @@ ball.data.update()
 tree = openclare.draw.surface_tree(bpy.context, ball)
 assert openclare.draw.surface_tree(bpy.context, ball) is tree
 assert abs(openclare.draw.step_of(ball) - 0.01 * 2 * 3 ** 0.5) < 1e-3, openclare.draw.step_of(ball)
-# The curve drawn above is one that can be taken up again, and its points set
-# anew (as a stroke taken up and drawn on).
-found = openclare.draw.drawn_curves(bpy.context, ball)
-assert len(found) == 1 and found[0][0] == drawn and found[0][2], found
-openclare.bezier_spline(drawn.data, points[:100], False, 0.02)
-assert drawn.data.splines[0].type == "BEZIER" and not drawn.data.splines[0].use_cyclic_u
-# The curve moves with the ball.
-ball.location.x += 1.0
-bpy.context.view_layer.update()
-assert abs(drawn.matrix_world.translation.x - ball.matrix_world.translation.x) < 1e-6
-ball.location.x -= 1.0
-bpy.context.view_layer.update()
-print("DRAWN as", len(spline.bezier_points), "control points, a child of the ball, held on it")
-assert drawn.show_in_front, "a drawn curve is hidden half behind the object"
+# The loop drawn above is one that can be taken up again.
+found = openclare.draw.drawn_loops(ball)
+assert len(found) == 1 and found[0][0] == 0 and found[0][2], found
+project.items.clear()
 
-# What Cut Volume makes of a cut: the plane of a line across the ball at a
-# height of -0.4 cuts it in one closed loop, made a closed curve of few
+# What Ring Loop makes of a cut: the plane of a line across the ball at a
+# height of -0.4 cuts it in one closed loop, made a closed loop of few
 # control points on it.
 surface = openclare.draw.cut_surface(bpy.context, ball)
 assert openclare.draw.cut_surface(bpy.context, ball) is surface, "the triangles were read again"
 loops = openclare.draw.cut_loops(surface, (0.0, 0.0, -0.4), (0.0, 0.0, 1.0))
 loop, gap = openclare.cut.nearest_loop(loops, (0.0, -0.9, -0.4))
 assert len(loops) == 1 and loop[1] and gap < 0.05, [(len(p), c) for p, c in loops]
-# The same cut made by the thread of Cut Volume, away from Blender.
+# The same cut made by the thread of Ring Loop, away from Blender.
 cutter = openclare.draw.Cutter(surface, 0.05)
 cutter.ask(1, ((0.0, 0.0, -0.4), (0.0, 0.0, 1.0)), (0.0, -0.9, -0.4))
 for _ in range(500):
@@ -666,30 +623,19 @@ cutter.close()
 assert done is not None and done[0] == 1 and done[1][1] is None and len(done[1][0]) == len(loop[0]), done
 step = openclare.draw.step_of(ball)
 ring = openclare.trace.resampled([tuple(point) for point in loop[0]], step, closed=True)
-belt = openclare.drawn_curve(bpy.context, ball, ring, True, (True, 1.0, False), step)
-assert coloured(belt, openclare.CURVE_COLOURS["hard"]) and belt.openclare_curve.sharp
-assert belt.data.splines[0].use_cyclic_u and len(belt.data.splines[0].bezier_points) <= 4
-print("CUT a loop of", len(loop[0]), "points round the ball, made", len(belt.data.splines[0].bezier_points), "control points")
-# A copy of the ball alone (Shift+D) takes none of its curves: they are the
-# children of the ball; a curve drawn on the copy is the copy's.
-bpy.ops.object.select_all(action="DESELECT")
-ball.select_set(True)
-bpy.context.view_layer.objects.active = ball
-bpy.ops.object.duplicate()
-copy = bpy.context.active_object
-copy.location.x += 5.0
-assert openclare.curve_objects(copy) == []
-openclare.drawn_curve(bpy.context, copy, ring, True, (False, 0.0, False), step)
-bpy.context.view_layer.update()
-assert len(openclare.curve_objects(ball)) == 2 and len(openclare.curve_objects(copy)) == 1
-print("COPY the copy of the ball has its own curve; the ball keeps its 2")
-bpy.data.objects.remove(copy)
+belt = openclare.loops.add(ball.data, ring, True, (True, 1.0, False))
+openclare.loops.made_curve(bpy.context, ball, belt, ring, True, step)
+assert belt.closed and belt.sharp and 2 <= len(belt.controls) <= 4, len(belt.controls)
+print("CUT a loop of", len(loop[0]), "points round the ball, made", len(belt.controls), "control points")
+project.items.clear()
 
 
-# Loops (docs/LOOP_EDITING.md, milestone 1): the two curves of the ball made
-# loops of its mesh by Convert Curves to Loops, their points and marks kept
-# and the curve objects taken away; the result has the same edges along the
-# loops as it had along the curves, and the same marks on them.
+# Curve objects of an openclare of before the loops (docs/LOOP_EDITING.md,
+# milestone 1): two circles held on the ball by a Shrinkwrap, children of it,
+# their marks kept as the file kept them. A remesh no longer reads them;
+# Convert Curves to Loops makes them loops of its mesh, their points and marks
+# kept, and takes the curve objects away. A curve child of the ball that
+# openclare did not make is left alone.
 def remeshed_ball():
     alone(ball)
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -701,31 +647,46 @@ def remeshed_ball():
     return made, sharp
 
 
+def old_circle(height, marks):
+    bpy.ops.curve.primitive_bezier_circle_add(radius=1.1, location=(4.0, 0.0, height))
+    circle = bpy.context.active_object
+    circle.data.resolution_u = 16
+    circle.modifiers.new("on the ball", "SHRINKWRAP").target = ball
+    circle.parent = ball
+    circle.matrix_parent_inverse = ball.matrix_world.inverted()
+    if marks is not None:
+        circle["openclare_curve"] = {"sharp": marks[0], "crease": marks[1], "seam": marks[2]}
+    return circle
+
+
 settings.quads, settings.adaptive_size = 600, 0.0
-curves, marks = openclare.curves_of(ball)
-with_curves, sharp_with_curves = remeshed_ball()
+without, _ = remeshed_ball()
+old = [old_circle(0.3, (False, 0.0, False)), old_circle(-0.3, (True, 1.0, True))]
+other = old_circle(0.6, None)
+assert openclare.loops.old_curves(ball) == old
+assert remeshed_ball()[0] == without, "a remesh still reads the curve objects"
+curves, marks = openclare.loops.old_curves_of(ball)
 alone(ball)
 assert bpy.ops.object.openclare_curves_to_loops() == {"FINISHED"}
-assert openclare.curve_objects(ball) == [], "the curves are still there"
-project = ball.data.openclare_loops
+assert openclare.loops.old_curves(ball) == [] and other.parent == ball, "the curves are still there, or another went"
+bpy.data.objects.remove(other)
 assert len(project.items) == len(curves) == 2
-for loop, (points, closed, sharp), marked in zip(project.items, curves, marks):
+for loop, (points, closed), marked in zip(project.items, curves, marks):
     assert loop.closed == closed and openclare.loops.marks_of(loop) == marked
     assert (openclare.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
-assert openclare.loops.summary(project) == "2 loops: 1 closed, 1 open", openclare.loops.summary(project)
+assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in curves[0][0]), "the circle is not on the ball"
+assert openclare.loops.summary(project) == "2 loops: 2 closed, 0 open", openclare.loops.summary(project)
 assert openclare.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
 with_loops, sharp_with_loops = remeshed_ball()
-print("LOOPS 2 curves made loops:", len(with_loops), "vertices with the loops,", len(with_curves), "with the curves;",
-      len(sharp_with_loops), "sharp edges along the belt")
+print("LOOPS 2 curves made loops:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
 assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
-assert with_loops == with_curves and sharp_with_loops == sharp_with_curves, "the loops do not give what the curves gave"
 # As in the outliner: a loop hidden is still remeshed, but no tool takes it;
 # one taken out of the remesh is not sent, and its quads are not laid.
 belt = next(index for index, loop in enumerate(project.items) if loop.sharp)
 project.items[belt].hide = True
 assert len(openclare.loops.loops_of(ball.data)[0]) == 2
 assert belt not in [index for index, _, _ in openclare.draw.drawn_loops(ball)], "a hidden loop is taken up"
-assert openclare.loops.summary(project) == "2 loops: 1 closed, 1 open, 1 hidden", openclare.loops.summary(project)
+assert openclare.loops.summary(project) == "2 loops: 2 closed, 0 open, 1 hidden", openclare.loops.summary(project)
 project.items[belt].hide = False
 project.items[belt].use = False
 curves_left, marks_left = openclare.loops.loops_of(ball.data)
@@ -735,6 +696,30 @@ assert openclare.loops.quads_along(bpy.context, ball)[belt] is None, "quads are 
 _, sharp_without = remeshed_ball()
 assert not sharp_without, "the loop taken out still marks edges sharp"
 project.items[belt].use = True
+import numpy  # noqa: E402
+
+# Mirrored as the Mirror modifier does, across the planes of the object it
+# does not cross: an arc on the side x > 0, mirrored on X and Y, makes three
+# more lines, each with the marks of the loop; the belt crosses both planes
+# and is its own mirror.
+arc = openclare.loops.add(ball.data, [(math.cos(t), 0.2 + 0.5 * math.sin(t), 0.0) for t in (0.3, 0.5, 0.7, 0.9)],
+                          False, (False, 0.5, True), "Arc")
+arc.mirror = (True, True, False)
+project.items[belt].mirror = (True, True, True)
+assert openclare.loops.crossed(openclare.loops.points_of(arc)) == (False, False, False)
+# The belt, at z = -0.3, crosses x = 0 and y = 0: mirrored on Z only.
+assert openclare.loops.mirrors(project.items[belt]) == [(2,)], openclare.loops.mirrors(project.items[belt])
+project.items[belt].mirror = (True, True, False)
+assert openclare.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
+lines, marked = openclare.loops.loops_of(ball.data)
+assert len(lines) == 2 + 4 and marked[-1] == (False, 0.5, True), (len(lines), marked)
+assert (lines[-1][0] == openclare.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
+names = openclare.loops.names_of(ball.data)
+assert names[-3:] == ["Arc (mirror X)", "Arc (mirror Y)", "Arc (mirror XY)"], names
+row = openclare.loops.quads_along(bpy.context, ball)[len(project.items) - 1]
+assert len(row["mirrors"]) == 3 and row["mirrors"][0]["edges"] == row["edges"], "the mirrors have not their quads"
+project.items[belt].mirror = (False, False, False)
+project.items.remove(len(project.items) - 1)
 # A loop sculpted off the surface is laid on it again by the engine.
 belt_loop = next(loop for loop in project.items if loop.sharp)
 belt_loop.points.foreach_set("co", (openclare.loops.points_of(belt_loop) * 1.02).reshape(-1))
@@ -795,18 +780,18 @@ settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0
 # with the marks of the header, no curve object; a stroke from its end takes
 # it up again, and closing it closes the loop.
 stroke_points = latitude(0.2)[:120]
-openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, 0.5, False), None, True, 0.01)
-assert len(project.items) == 1 and openclare.curve_objects(ball) == []
+openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, 0.5, False), None, 0.01)
+assert len(project.items) == 1
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False) and not project.items[0].closed
 found = openclare.draw.drawn_loops(ball)
 assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) >= 12
-openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, 0.0, False), 0, True, 0.01)
+openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, 0.0, False), 0, 0.01)
 assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) >= 12
 # The stroke is a Bezier curve of few control points, its points the line of it.
 assert 2 <= len(project.items[0].controls) <= 8, len(project.items[0].controls)
 assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False), "taken up, the loop lost its marks"
 # Ring: a cut across the ball made a closed loop.
-openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, 0.0, True), None, True, 0.01)
+openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, 0.0, True), None, 0.01)
 assert len(project.items) == 2 and project.items[1].closed and project.items[1].seam
 # Delete Loop, or the cross of its row in the panel: that loop goes, the
 # other stays.
