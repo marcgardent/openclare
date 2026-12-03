@@ -77,7 +77,9 @@ impl Outcome {
             Error::Parse { .. } | Error::Io(_) => Status::Unreadable,
             Error::InvalidMesh(_) => Status::InvalidMesh,
             Error::InvalidParams(_) => Status::InvalidSettings,
-            Error::Numerical(_) | Error::Cancelled => Status::Numerical,
+            // No curve is given here: a curve let go cannot happen, but is a step
+            // that did not complete if it ever does.
+            Error::Numerical(_) | Error::Cancelled | Error::CurveLetGo { .. } => Status::Numerical,
         };
         Self::failed(status, error)
     }
