@@ -186,8 +186,8 @@ pub fn unfold(mesh: &PolyMesh) -> Layers {
                     let Some((g, j)) = neighbour(f, k) else { continue };
                     let there = place.across(k, j);
                     let within = there.cell.iter().all(|c| c.abs() <= reach);
-                    let agrees =
-                        (0..4).all(|c| vertex_at.get(&there.corner(c)).is_none_or(|&vertex| vertex == mesh.faces[g][c]));
+                    let agrees = (0..4)
+                        .all(|c| vertex_at.get(&there.corner(c)).is_none_or(|&vertex| vertex == mesh.faces[g][c]));
                     if island_of[g] == usize::MAX && within && agrees && taken.insert(there.cell) {
                         for c in 0..4 {
                             vertex_at.insert(there.corner(c), mesh.faces[g][c]);
@@ -318,7 +318,8 @@ pub fn unfold(mesh: &PolyMesh) -> Layers {
     };
     // Each on a thread of its own: a model in thousands of pieces has
     // thousands of islands to place, five times over.
-    let sheets = [1.05, 1.2, 1.35, 1.5, 1.7].map(|room: f64| ((room * total as f64).sqrt().ceil() as usize).max(widest));
+    let sheets =
+        [1.05, 1.2, 1.35, 1.5, 1.7].map(|room: f64| ((room * total as f64).sqrt().ceil() as usize).max(widest));
     let packed: Vec<(Vec<[usize; 3]>, usize)> = std::thread::scope(|scope| {
         let trials: Vec<_> = sheets.iter().map(|&sheet| scope.spawn(move || pack(sheet))).collect();
         trials.into_iter().map(|trial| trial.join().expect("an atlas packed without a panic")).collect()

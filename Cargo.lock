@@ -5958,7 +5958,7 @@ dependencies = [
 
 [[package]]
 name = "openclare"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "faer",
  "glam 0.34.1",
@@ -5967,7 +5967,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-blend"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "flate2",
  "ruzstd",
@@ -5975,14 +5975,14 @@ dependencies = [
 
 [[package]]
 name = "openclare-capi"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "openclare",
 ]
 
 [[package]]
 name = "openclare-cli"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "openclare",
  "openclare-highs",
@@ -5991,7 +5991,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-highs"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "highs",
  "highs-sys",
@@ -6000,7 +6000,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-rerun"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "openclare",
  "rerun",
@@ -6008,7 +6008,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-viewer"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "rerun",
  "tokio",
@@ -6016,7 +6016,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-wasm"
-version = "0.37.1"
+version = "0.38.1"
 dependencies = [
  "openclare",
  "openclare-blend",

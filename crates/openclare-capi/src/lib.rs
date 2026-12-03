@@ -2756,3 +2756,312 @@ unsafe fn write<T>(array: *mut T, index: usize, value: T) {
         unsafe { array.add(index).write(value) };
     }
 }
+
+/// A mesh to draw curves on as on a sheet of paper (`openclare::surface`):
+/// built once, asked at each move of the mouse.
+pub struct OpenclareSurface {
+    /// None when the mesh could not be read.
+    surface: Option<openclare::surface::Surface>,
+    /// Empty when all went well.
+    error: CString,
+}
+
+/// Takes in a mesh to draw on. The arguments are as for
+/// [`openclare_remesh`]; they are copied, and may be freed on return.
+///
+/// Returns a handle to free with [`openclare_surface_free`], never null. A
+/// handle is used by one thread at a time.
+///
+/// # Safety
+///
+/// As for [`openclare_remesh`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+) -> *mut OpenclareSurface {
+    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::surface::Surface, String> {
+        // SAFETY: the caller vouches for the pointers and their lengths.
+        let input = unsafe {
+            let corners =
+                (!corner_vertices.is_null()).then(|| std::slice::from_raw_parts(corner_vertices, corner_count));
+            input_of(positions, vertex_count, triangles, triangle_count, corners)
+        }?;
+        if input.triangles.is_empty() {
+            return Err("the mesh has no triangle".into());
+        }
+        Ok(openclare::surface::Surface::new(&input))
+    }));
+    let (surface, error) = match outcome {
+        Ok(Ok(surface)) => (Some(surface), CString::default()),
+        Ok(Err(message)) => (None, text(message)),
+        Err(_) => (None, text("openclare failed unexpectedly while reading the mesh".to_string())),
+    };
+    Box::into_raw(Box::new(OpenclareSurface { surface, error }))
+}
+
+/// 1 if the mesh was read, 0 if not or if `surface` is null.
+///
+/// # Safety
+///
+/// `surface` must be null or a handle from [`openclare_surface`] not yet
+/// freed; the same goes for every function below that takes one.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_ok(surface: *const OpenclareSurface) -> i32 {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { surface.as_ref() }.is_some_and(|surface| surface.surface.is_some()) as i32
+}
+
+/// Why the mesh could not be read; empty if it was. Valid until freed.
+///
+/// # Safety
+///
+/// See [`openclare_surface_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_error(surface: *const OpenclareSurface) -> *const c_char {
+    // SAFETY: null or a live handle, by contract.
+    match unsafe { surface.as_ref() } {
+        Some(surface) => surface.error.as_ptr(),
+        None => c"no mesh".as_ptr(),
+    }
+}
+
+/// Frees a surface. Null is fine; twice is not.
+///
+/// # Safety
+///
+/// See [`openclare_surface_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_free(surface: *mut OpenclareSurface) {
+    if !surface.is_null() {
+        // SAFETY: made by `Box::into_raw` in `openclare_surface`.
+        drop(unsafe { Box::from_raw(surface) });
+    }
+}
+
+/// The surface of a live handle; None for null or a mesh not read.
+unsafe fn surface_and<'a>(surface: *const OpenclareSurface) -> Option<&'a openclare::surface::Surface> {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { surface.as_ref() }.and_then(|surface| surface.surface.as_ref())
+}
+
+unsafe fn vector_at(at: *const f64, index: usize) -> Vec3 {
+    // SAFETY: the caller vouches for three doubles per index.
+    unsafe { Vec3::new(*at.add(3 * index), *at.add(3 * index + 1), *at.add(3 * index + 2)) }
+}
+
+unsafe fn write_vector(to: *mut f64, index: usize, vector: Vec3) {
+    // SAFETY: the caller vouches for three doubles per index.
+    unsafe {
+        *to.add(3 * index) = vector.x;
+        *to.add(3 * index + 1) = vector.y;
+        *to.add(3 * index + 2) = vector.z;
+    }
+}
+
+/// The end on the surface of a handle: the place reached by walking the
+/// length of `tangent` in its direction from the place of the surface
+/// nearest `point` (the exponential map). Writes it in `end` and returns 1;
+/// 0, writing nothing, if there is no surface.
+///
+/// # Safety
+///
+/// `surface` as for [`openclare_surface_ok`]; `point`, `tangent` and `end`
+/// three doubles each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_exp(
+    surface: *const OpenclareSurface,
+    point: *const f64,
+    tangent: *const f64,
+    end: *mut f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: by contract.
+        unsafe {
+            let Some(surface) = surface_and(surface) else { return 0 };
+            if point.is_null() || tangent.is_null() || end.is_null() {
+                return 0;
+            }
+            let Some(place) = surface.nearest(vector_at(point, 0), None) else { return 0 };
+            write_vector(end, 0, surface.exp(&place, vector_at(tangent, 0)).position);
+            1
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// The tangent at the place nearest `point` whose end on the surface is the
+/// place nearest `target`: what a handle dragged there becomes. Writes it in
+/// `tangent` and returns 1; 0, writing nothing, if there is no surface.
+///
+/// # Safety
+///
+/// As for [`openclare_surface_exp`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_log(
+    surface: *const OpenclareSurface,
+    point: *const f64,
+    target: *const f64,
+    tangent: *mut f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: by contract.
+        unsafe {
+            let Some(surface) = surface_and(surface) else { return 0 };
+            if point.is_null() || target.is_null() || tangent.is_null() {
+                return 0;
+            }
+            let (Some(from), Some(to)) =
+                (surface.nearest(vector_at(point, 0), None), surface.nearest(vector_at(target, 0), None))
+            else {
+                return 0;
+            };
+            write_vector(tangent, 0, surface.log(&from, &to));
+            1
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// A curve laid on a surface: its points, and the segments that could not
+/// be laid.
+pub struct OpenclareLaid {
+    points: Vec<Vec3>,
+    torn: Vec<u32>,
+}
+
+/// The line of a surface Bezier of `count` control points: each control
+/// point is laid on the place of the surface nearest `points[k]`, its
+/// handles are the tangent vectors `lefts[k]` and `rights[k]` (flattened
+/// into the surface there), `corners` (null: none) says which are corners.
+/// Each segment is rolled on the surface (docs/SURFACE_BEZIER.md) by steps
+/// about `step` long. A closed curve's points do not repeat the first.
+///
+/// Returns a handle to free with [`openclare_laid_free`], never null; empty
+/// if there is no surface or fewer than two control points.
+///
+/// # Safety
+///
+/// `surface` as for [`openclare_surface_ok`]; `points`, `lefts` and
+/// `rights` three doubles per control point, `corners` null or one byte per
+/// control point.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_lay(
+    surface: *const OpenclareSurface,
+    points: *const f64,
+    lefts: *const f64,
+    rights: *const f64,
+    corners: *const u8,
+    count: usize,
+    closed: i32,
+    step: f64,
+) -> *mut OpenclareLaid {
+    let laid = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: by contract.
+        unsafe {
+            let empty = OpenclareLaid { points: Vec::new(), torn: Vec::new() };
+            let Some(surface) = surface_and(surface) else { return empty };
+            if count < 2 || points.is_null() || lefts.is_null() || rights.is_null() || !(step > 0.0) {
+                return empty;
+            }
+            let mut curve = Vec::with_capacity(count);
+            for k in 0..count {
+                let Some(point) = surface.nearest(vector_at(points, k), None) else { return empty };
+                let corner = !corners.is_null() && *corners.add(k) != 0;
+                curve.push(openclare::surface::Control {
+                    point,
+                    left: vector_at(lefts, k),
+                    right: vector_at(rights, k),
+                    corner,
+                });
+            }
+            let laid = surface.lay(&curve, closed != 0, step);
+            OpenclareLaid {
+                points: laid.points.iter().map(|point| point.position).collect(),
+                torn: laid.torn.iter().map(|&segment| segment as u32).collect(),
+            }
+        }
+    }))
+    .unwrap_or(OpenclareLaid { points: Vec::new(), torn: Vec::new() });
+    Box::into_raw(Box::new(laid))
+}
+
+/// How many points the line has.
+///
+/// # Safety
+///
+/// `laid` must be null or a handle from [`openclare_surface_lay`] not yet
+/// freed; the same goes for every function below.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_laid_point_count(laid: *const OpenclareLaid) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { laid.as_ref() }.map_or(0, |laid| laid.points.len())
+}
+
+/// Writes the points of the line, three doubles each.
+///
+/// # Safety
+///
+/// See [`openclare_laid_point_count`]; `positions` holds three doubles per
+/// point, or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_laid_copy_points(laid: *const OpenclareLaid, positions: *mut f64) {
+    // SAFETY: by contract.
+    unsafe {
+        if let Some(laid) = laid.as_ref()
+            && !positions.is_null()
+        {
+            for (k, point) in laid.points.iter().enumerate() {
+                write_vector(positions, k, *point);
+            }
+        }
+    }
+}
+
+/// How many segments could not be laid (a border met, or the next control
+/// point not reached).
+///
+/// # Safety
+///
+/// See [`openclare_laid_point_count`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_laid_torn_count(laid: *const OpenclareLaid) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { laid.as_ref() }.map_or(0, |laid| laid.torn.len())
+}
+
+/// Writes the indices of the segments that could not be laid (segment k
+/// runs from control point k to the next).
+///
+/// # Safety
+///
+/// See [`openclare_laid_point_count`]; `segments` holds as many as
+/// [`openclare_laid_torn_count`] says, or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_laid_copy_torn(laid: *const OpenclareLaid, segments: *mut u32) {
+    // SAFETY: by contract.
+    unsafe {
+        if let Some(laid) = laid.as_ref()
+            && !segments.is_null()
+        {
+            std::ptr::copy_nonoverlapping(laid.torn.as_ptr(), segments, laid.torn.len());
+        }
+    }
+}
+
+/// Frees a laid line. Null is fine; twice is not.
+///
+/// # Safety
+///
+/// See [`openclare_laid_point_count`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_laid_free(laid: *mut OpenclareLaid) {
+    if !laid.is_null() {
+        // SAFETY: made by `Box::into_raw` in `openclare_surface_lay`.
+        drop(unsafe { Box::from_raw(laid) });
+    }
+}

@@ -239,7 +239,8 @@ fn one_sided_band(around: u32, across: u32) -> TriMesh {
         for j in 0..across {
             let (a, b) = (i * row + j, i * row + j + 1);
             // The last row meets the first one the other way up.
-            let (c, d) = if i + 1 < around { ((i + 1) * row + j, (i + 1) * row + j + 1) } else { (across - j, across - j - 1) };
+            let (c, d) =
+                if i + 1 < around { ((i + 1) * row + j, (i + 1) * row + j + 1) } else { (across - j, across - j - 1) };
             mesh.triangles.push([a, c, b]);
             mesh.triangles.push([b, c, d]);
         }
