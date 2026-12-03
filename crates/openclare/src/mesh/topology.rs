@@ -1,6 +1,3 @@
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
-
 use super::TriMesh;
 use crate::math::INVALID;
 
@@ -21,25 +18,13 @@ pub struct Topology {
 
 impl Topology {
     pub fn build(mesh: &TriMesh) -> Self {
-        let half_edges = 3 * mesh.triangles.len();
-        let mut by_endpoints: HashMap<(u32, u32), u32, BuildHasherDefault<PairHasher>> =
-            HashMap::with_capacity_and_hasher(half_edges, Default::default());
-        let mut non_manifold_edges = 0;
-        for h in 0..half_edges {
-            if by_endpoints.insert(half_edge_vertices(mesh, h), h as u32).is_some() {
-                non_manifold_edges += 1;
-            }
-        }
-
+        let (opposite, non_manifold_edges) = twins(mesh);
         let mut neighbors = vec![Vec::new(); mesh.positions.len()];
-        let opposite = (0..half_edges)
-            .map(|h| {
-                let (a, b) = half_edge_vertices(mesh, h);
-                neighbors[a as usize].push(b);
-                neighbors[b as usize].push(a);
-                by_endpoints.get(&(b, a)).copied().unwrap_or(INVALID)
-            })
-            .collect();
+        for h in 0..3 * mesh.triangles.len() {
+            let (a, b) = half_edge_vertices(mesh, h);
+            neighbors[a as usize].push(b);
+            neighbors[b as usize].push(a);
+        }
         for list in &mut neighbors {
             list.sort_unstable();
             list.dedup();
@@ -62,38 +47,101 @@ impl Topology {
     }
 }
 
-/// Hashes the two vertices of a half-edge by multiplying and rotating, as
-/// the Rust compiler hashes its own keys: several times quicker than the
-/// default hasher, whose guard against keys chosen to collide vertex
-/// numbers have no use for. The map is only looked into, never gone
-/// through: what it gives does not depend on the hasher.
-#[derive(Default)]
-struct PairHasher(u64);
-
-impl PairHasher {
-    const FACTOR: u64 = 0x517c_c1b7_2722_0a95;
-
-    fn add(&mut self, word: u64) {
-        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(Self::FACTOR);
+/// The twin of each half-edge, [`INVALID`] on a boundary, and how many
+/// directed edges repeat one before them. Where a directed edge is used more
+/// than once, the twin of the opposite way is the last half-edge along it.
+/// The half-edges leaving each vertex are sorted by the vertex they reach,
+/// so that a twin is looked for among those of one vertex: no map of all the
+/// edges, which takes several times longer on a big mesh.
+pub fn twins(mesh: &TriMesh) -> (Vec<u32>, usize) {
+    let half_edges = 3 * mesh.triangles.len();
+    let mut start = vec![0usize; mesh.positions.len() + 1];
+    for h in 0..half_edges {
+        start[half_edge_vertices(mesh, h).0 as usize + 1] += 1;
     }
-}
-
-impl Hasher for PairHasher {
-    fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|&byte| self.add(byte as u64));
+    for v in 1..start.len() {
+        start[v] += start[v - 1];
     }
-
-    fn write_u32(&mut self, word: u32) {
-        self.add(word as u64);
+    // Each half-edge leaving a vertex, as the vertex it reaches (high bits)
+    // and its own index (low bits): sorted, by the vertex reached, then in
+    // the order of the half-edges.
+    let mut leaving = vec![0u64; half_edges];
+    let mut next = start.clone();
+    for h in 0..half_edges {
+        let (a, b) = half_edge_vertices(mesh, h);
+        leaving[next[a as usize]] = (u64::from(b) << 32) | h as u64;
+        next[a as usize] += 1;
     }
-
-    fn finish(&self) -> u64 {
-        self.0
+    let mut non_manifold_edges = 0;
+    for v in 0..mesh.positions.len() {
+        let out = &mut leaving[start[v]..start[v + 1]];
+        out.sort_unstable();
+        non_manifold_edges += out.windows(2).filter(|pair| pair[0] >> 32 == pair[1] >> 32).count();
     }
+    let opposite = (0..half_edges)
+        .map(|h| {
+            let (a, b) = half_edge_vertices(mesh, h);
+            let out = &leaving[start[b as usize]..start[b as usize + 1]];
+            let past = out.partition_point(|&key| key >> 32 <= u64::from(a));
+            match past.checked_sub(1).map(|last| out[last]) {
+                Some(key) if key >> 32 == u64::from(a) => key as u32,
+                _ => INVALID,
+            }
+        })
+        .collect();
+    (opposite, non_manifold_edges)
 }
 
 #[inline]
 pub fn half_edge_vertices(mesh: &TriMesh, h: usize) -> (u32, u32) {
     let tri = mesh.triangles[h / 3];
     (tri[h % 3], tri[(h + 1) % 3])
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+    use crate::math::Vec3;
+
+    /// The twins as a map of every directed edge finds them: each later
+    /// half-edge along a directed edge takes its place.
+    fn by_map(mesh: &TriMesh) -> (Vec<u32>, usize) {
+        let mut by_endpoints = HashMap::new();
+        let mut repeated = 0;
+        for h in 0..3 * mesh.triangles.len() {
+            if by_endpoints.insert(half_edge_vertices(mesh, h), h as u32).is_some() {
+                repeated += 1;
+            }
+        }
+        let opposite = (0..3 * mesh.triangles.len())
+            .map(|h| {
+                let (a, b) = half_edge_vertices(mesh, h);
+                by_endpoints.get(&(b, a)).copied().unwrap_or(INVALID)
+            })
+            .collect();
+        (opposite, repeated)
+    }
+
+    #[test]
+    fn twins_are_those_of_a_map_of_the_edges() {
+        // Random triangles over few vertices: borders, edges used many times
+        // either way, and triangles with a repeated corner.
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut random = |below: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % u64::from(below)) as u32
+        };
+        for (vertices, triangles) in [(3, 1), (4, 2), (5, 12), (8, 40), (30, 200), (200, 300)] {
+            let positions = (0..vertices).map(|v| Vec3::new(f64::from(v), 0.0, 0.0)).collect();
+            let triangles = (0..triangles).map(|_| [random(vertices), random(vertices), random(vertices)]).collect();
+            let mesh = TriMesh { positions, triangles };
+            assert_eq!(twins(&mesh), by_map(&mesh), "{vertices} vertices");
+            let topology = Topology::build(&mesh);
+            assert_eq!((topology.opposite, topology.non_manifold_edges), by_map(&mesh));
+        }
+    }
 }

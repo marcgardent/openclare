@@ -183,6 +183,8 @@ def set_points(loop, points, closed):
     """`loop` made to go through `points` (in the space of the object)."""
     import numpy
 
+    from . import preview
+
     flat = numpy.asarray(points, numpy.float32).reshape(-1)
     loop.points.clear()
     for _ in range(len(flat) // 3):
@@ -190,6 +192,7 @@ def set_points(loop, points, closed):
     loop.points.foreach_set("co", flat)
     loop.controls.clear()
     loop.closed = bool(closed)
+    preview.loops_written(loop.id_data)
     redraw_views()
 
 
@@ -350,7 +353,8 @@ class SizeField:
 
 # The quads along the loops of the object shown, and the size field they were
 # laid with: each kept with what it was made from.
-QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field": None, "owner": None}
+QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field": None, "owner": None,
+         "kept_for": None, "placed_kept": {}, "rows_kept": {}}
 
 
 def field_key(owner):
@@ -384,7 +388,9 @@ def quads_along(context, owner):
     """The quads along each loop of `owner` (`loop_quads.row`), in the order
     of its loops, laid on its surface, those along its mirrors in the list
     "mirrors" of its row; None for a loop the remesh does not follow
-    (`sent`)."""
+    (`sent`). What each line gives is kept with what it was made from, so
+    that while one loop is dragged only it, and the rows of the lines it
+    comes near, are worked out again."""
     import numpy
     from mathutils import Vector
 
@@ -392,6 +398,11 @@ def quads_along(context, owner):
 
     field = size_field(context, owner)
     tree = draw.surface_tree(context, owner)
+    # Kept for this field and this surface only.
+    kept_for = QUADS.get("kept_for")
+    if kept_for is None or kept_for[0] is not field or kept_for[1] is not tree:
+        QUADS["kept_for"], QUADS["placed_kept"], QUADS["rows_kept"] = (field, tree), {}, {}
+    placed_kept, rows_kept = {}, {}
 
     def laid(points):
         found = [tree.find_nearest(Vector(point)) for point in points]
@@ -402,39 +413,57 @@ def quads_along(context, owner):
     # Each line: the loop it is of, and where its quads go. A loop the
     # remesh does without has no quads along it, and crowds none of the
     # others.
-    placed, of = [], []
+    placed, of, keys = [], [], []
     for index, loop in enumerate(owner.data.openclare_loops.items):
         if not sent(loop):
             continue
         closed = loop.closed and len(loop.points) > 2
         for points, _ in lines_of(loop):
-            on, _, polygons = laid(points.astype(numpy.float64))
-            sizes = numpy.array([field.at(polygon, point) for polygon, point in zip(polygons, on)])
-            stations, at, _ = loop_quads.stations(on, sizes, closed)
-            stations, normals, _ = laid(stations)
-            placed.append((stations, normals, at, closed))
+            points = points.astype(numpy.float64)
+            key = (points.tobytes(), closed)
+            here = QUADS["placed_kept"].get(key)
+            if here is None:
+                on, _, polygons = laid(points)
+                sizes = numpy.array([field.at(polygon, point) for polygon, point in zip(polygons, on)])
+                stations, at, _ = loop_quads.stations(on, sizes, closed)
+                stations, normals, _ = laid(stations)
+                here = (stations, normals, at, closed, loop_quads.tangents(stations, closed))
+            placed_kept[key] = here
+            placed.append(here)
             of.append(index)
+            keys.append(key)
     made = [None] * len(owner.data.openclare_loops.items)
     for index, here in enumerate(placed):
-        stations, normals, at, closed = here
+        stations, normals, at, closed, _ = here
         reach = float(at.max())
         low, high = stations.min(axis=0) - reach, stations.max(axis=0) + reach
-        others = []
+        # What lies beyond the box of the stations, grown by the largest
+        # size, is farther than any size from them, and crowds none: the
+        # others are only their points within it.
+        others, near = [], []
         for other, there in enumerate(placed):
             if other != index:
-                others.append((there[0], loop_quads.tangents(there[0], there[3])))
+                inside = ((there[0] >= low) & (there[0] <= high)).all(axis=1)
+                others.append((there[0][inside], there[4][inside]))
+                if inside.any():
+                    near.append((keys[other], inside.tobytes()))
         middles, directions = field.borders
         inside = ((middles >= low) & (middles <= high)).all(axis=1)
         if inside.any():
             others.append((middles[inside], directions[inside]))
-        row = loop_quads.row(stations, normals, at, closed, others)
-        row["left"] = laid(row["left"])[0]
-        row["right"] = laid(row["right"])[0]
-        row["mirrors"] = []
+        key = (keys[index], tuple(near), inside.tobytes())
+        row = QUADS["rows_kept"].get(key)
+        if row is None:
+            row = loop_quads.row(stations, normals, at, closed, others)
+            row["left"] = laid(row["left"])[0]
+            row["right"] = laid(row["right"])[0]
+        rows_kept[key] = row
+        row = dict(row, mirrors=[])
         if made[of[index]] is None:
             made[of[index]] = row
         else:
             made[of[index]]["mirrors"].append(row)
+    QUADS["placed_kept"], QUADS["rows_kept"] = placed_kept, rows_kept
     return made
 
 
@@ -483,11 +512,30 @@ def owner_shown(context):
     return owner
 
 
+def lifted_towards(points, matrix, eye, backwards, perspective, lift):
+    """`points` (of the object, n by 3) in the world by `matrix`, each brought
+    `lift` towards the eye at `eye` (along `backwards` in an orthographic
+    view), so that the surface does not hide them: an array of n by 3, all
+    at once, the points of a loop being many."""
+    import numpy
+
+    matrix = numpy.array(matrix)
+    points = numpy.asarray(points, numpy.float64).reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+    if not perspective:
+        return points + lift * numpy.array(backwards)
+    towards = numpy.array(eye) - points
+    size = numpy.linalg.norm(towards, axis=1)[:, None]
+    # As Vector.normalized: a point at the eye is not moved.
+    towards = numpy.divide(towards, size, out=numpy.zeros_like(towards), where=size > 0.0)
+    return points + lift * towards
+
+
 def draw_loops():
     """Draws the loops of the object shown, in the 3D view, on it and on the
     active result made from it when that is elsewhere, a little towards the
     viewer so that the surface does not hide them."""
     import gpu
+    import numpy
     from gpu_extras.batch import batch_for_shader
     from mathutils import Vector
 
@@ -520,15 +568,10 @@ def draw_loops():
             continue
         shader.uniform_float("color", curve_colour(*marks_of(loop)) if loop.use else UNUSED)
         for (line, _), matrix in itertools.product(lines_of(loop), places):
-            local = [Vector(tuple(point)) for point in line]
             if loop.closed:
-                local.append(local[0])
-            lifted = []
-            for point in local:
-                point = matrix @ point
-                towards = (eye - point).normalized() if view.is_perspective else backwards
-                lifted.append(point + towards * lift)
-            batch_for_shader(shader, "LINE_STRIP", {"pos": lifted}).draw(shader)
+                line = numpy.concatenate([line, line[:1]])
+            lifted = lifted_towards(line, matrix, eye, backwards, view.is_perspective, lift)
+            batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
     rows = quads_shown(owner)
     if rows:
         draw_rows(rows, owner, places, eye, backwards, view.is_perspective, lift, shader)
@@ -551,7 +594,6 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
     open end."""
     import gpu
     from gpu_extras.batch import batch_for_shader
-    from mathutils import Vector
 
     from . import curve_colour
 
@@ -562,12 +604,7 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
         for matrix in places:
 
             def seen(points):
-                out = []
-                for point in points:
-                    point = matrix @ Vector(tuple(point))
-                    towards = (eye - point).normalized() if perspective else backwards
-                    out.append(point + towards * lift)
-                return out
+                return lifted_towards(points, matrix, eye, backwards, perspective, lift).tolist()
 
             stations, left, right = seen(row["stations"]), seen(row["left"]), seen(row["right"])
             count = len(stations)
@@ -803,7 +840,7 @@ def unregister():
     handles.clear()
     if bpy.app.timers.is_registered(refresh):
         bpy.app.timers.unregister(refresh)
-    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None)
+    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})
     del bpy.types.Mesh.openclare_loops
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

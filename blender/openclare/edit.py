@@ -121,50 +121,83 @@ def handle_ends(context, owner, loop):
                   for side in ("left", "right")) for control in loop.controls]
 
 
+def screen_of(context, owner, points):
+    """The pixels of the region `points` (of the object, an array of n by 3)
+    are at, as `to_screen` gives each, all at once: an array of n by 2,
+    infinite for a point behind the eye."""
+    import numpy
+
+    region = context.region
+    view = getattr(region, "data", None) or context.region_data
+    matrix = numpy.array(view.perspective_matrix @ owner.matrix_world)
+    points = numpy.asarray(points, numpy.float64).reshape(-1, 3)
+    clip = points @ matrix[:3, :3].T + matrix[:3, 3]
+    depth = points @ matrix[3, :3] + matrix[3, 3]
+    screen = numpy.full((len(points), 2), numpy.inf)
+    ahead = depth > 0.0
+    half = numpy.array((region.width / 2.0, region.height / 2.0))
+    screen[ahead] = half + half * clip[ahead, :2] / depth[ahead, None]
+    return screen
+
+
 def pick(context, owner, mouse, what):
     """What a press at `mouse` takes, (kind, loop, control point), kind one
     of POINT, LEFT, RIGHT and LINE, those of `what`: the nearest of the first
     kind that has one near and not hidden. The handles are those of the loop
-    edited last. None if there is none."""
+    edited last. None if there is none. The places are put on the screen all
+    at once: the mouse is followed over many loops without a lag."""
+    import numpy
+
     tree = draw.surface_tree(context, owner)
     items = owner.data.openclare_loops.items
     active = owner.data.openclare_loops.active
 
-    def nearest(candidates):
-        near = []
-        for found, point in candidates:
-            at = to_screen(context, owner, point)
-            gap = float("inf") if at is None else ((at.x - mouse[0]) ** 2 + (at.y - mouse[1]) ** 2) ** 0.5
-            if gap <= PICK:
-                near.append((gap, found, point))
-        for _, found, point in sorted(near, key=lambda one: one[0]):
-            if seen(context, owner, tree, point):
-                return found
+    def nearest(found, points):
+        if not len(found):
+            return None
+        at = screen_of(context, owner, points)
+        gap = numpy.hypot(at[:, 0] - mouse[0], at[:, 1] - mouse[1])
+        near = numpy.flatnonzero(gap <= PICK)
+        for index in near[numpy.argsort(gap[near], kind="stable")]:
+            if seen(context, owner, tree, tuple(map(float, points[index]))):
+                return found[index]
         return None
 
     if "POINT" in what:
-        found = nearest([(("POINT", k, n), control.co) for k, loop in enumerate(items) if loops.visible(loop)
-                         for n, control in enumerate(loop.controls)])
+        found, points = [], []
+        for k, loop in enumerate(items):
+            if not loops.visible(loop):
+                continue
+            controls = numpy.empty(3 * len(loop.controls), numpy.float32)
+            loop.controls.foreach_get("co", controls)
+            found += [("POINT", k, n) for n in range(len(loop.controls))]
+            points.append(controls.reshape(-1, 3))
+        found = nearest(found, numpy.concatenate(points) if points else [])
         if found is not None:
             return found
     if "HANDLE" in what and 0 <= active < len(items) and loops.visible(items[active]):
         closed, count = items[active].closed, len(items[active].controls)
         ends = handle_ends(context, owner, items[active])
-        found = nearest([((kind, active, n), ends[n][side]) for n in range(count)
-                         for side, kind in ((0, "LEFT"), (1, "RIGHT"))
-                         if ends[n][side] is not None and (closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT")))])
+        candidates = [((kind, active, n), ends[n][side]) for n in range(count)
+                      for side, kind in ((0, "LEFT"), (1, "RIGHT"))
+                      if ends[n][side] is not None and (closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT")))]
+        found = nearest([one for one, _ in candidates], numpy.array([end for _, end in candidates]))
         if found is not None:
             return found
     if "LINE" in what:
-        # The line between its points too: a straight one has few.
-        lines = []
+        # The line between its points too, at quarters: a straight one has few.
+        found, lines = [], []
+        quarters = numpy.array((0.0, 0.25, 0.5, 0.75))[None, :, None]
         for k, loop in enumerate(items):
             if not loops.visible(loop):
                 continue
-            points = [mathutils.Vector(point) for point in loops.points_of(loop)]
-            ends = list(zip(points, points[1:] + (points[:1] if loop.closed else [])))
-            lines += [(("LINE", k, -1), a.lerp(b, t)) for a, b in ends for t in (0.0, 0.25, 0.5, 0.75)]
-        return nearest(lines)
+            points = loops.points_of(loop).astype(numpy.float64)
+            starts = points if loop.closed else points[:-1]
+            ends = numpy.roll(points, -1, axis=0) if loop.closed else points[1:]
+            between = (starts[:, None, :] + quarters * (ends - starts)[:, None, :]).reshape(-1, 3)
+            found += [("LINE", k, -1)] * len(between)
+            lines.append(between)
+        return nearest(found, numpy.concatenate(lines) if lines else [])
     return None
 
 

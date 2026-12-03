@@ -1486,6 +1486,7 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         # The list keeps its place: on the loop after, or the last one.
         if project.active > self.index or project.active >= len(project.items):
             project.active -= 1
+        preview.loops_written(owner.data)
         loops.redraw_views()
         return {"FINISHED"}
 

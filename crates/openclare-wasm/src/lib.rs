@@ -34,6 +34,12 @@ use openclare::recorder::Shape;
 use openclare::{Error, Guides, Recorder, RemeshConfig, Result, Target};
 use openclare_blend::Blend;
 
+/// Most states the closing of the loops of a piece scans in the module
+/// (`RemeshConfig::closing_work`): Pablo, Blade's parrot, at 1857 quads,
+/// takes 25 s on one native thread with it and 360 s without, its spiral
+/// loop edges 10.4 % instead of 4.6 % (11.6 % with no loop closed).
+pub const CLOSING_WORK: u64 = 300_000_000;
+
 /// The presets of the page, by their number.
 pub const PRESETS: [&str; 2] = ["organic", "hard-surface"];
 
@@ -105,6 +111,9 @@ fn remeshed(
     stage: impl FnMut(&str),
 ) -> Result<(Vec<u8>, String)> {
     let mut config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
+    // On one thread of a page, the closing of the loops is bounded: past it,
+    // the loops closed within it, or the plain lengths (more spirals).
+    config.closing_work = CLOSING_WORK;
     if let Some(adaptivity) = adaptivity {
         config.adaptivity = adaptivity;
         config.validate()?;

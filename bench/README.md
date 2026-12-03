@@ -70,6 +70,23 @@ Two of the tools are not on the machine until `python3 bench/fetch_remeshers.py`
 them (see [Remeshers of the literature](#remeshers-of-the-literature)); without them their runs
 fail with "not found".
 
+## The loop tools
+
+How long the loop tools of the add-on take is measured apart, without a window: what the first
+stroke reads of a mesh, Draw Loop let go, each frame with the loops shown, the frame after a tool
+wrote a loop, the rows of quads along the loops, the hover and the drags of Edit Loop and Slide
+Loop. The view is a stand-in and nothing is drawn; rings cut across the mesh are the loops. After
+`make addon`:
+
+```bash
+python3 bench/tools_profile.py ico:8 --against main
+```
+
+`ico:N` is an ico sphere of N subdivisions (8: 1.3 million triangles, the size of a sculpt), or
+give an OBJ. `--against` profiles the add-on of another commit too, with the engine library of
+this checkout, side by side, and says whether the rows of quads along the loops are the same. In
+lab it is the batch `tools-profile`, one job per mesh.
+
 ## Scenes
 
 A model of the bench is a **scene**: a `.blend` that holds one object to remesh and the
