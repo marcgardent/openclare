@@ -1,7 +1,14 @@
 # Mesh on Mesh: a retopology drawn on the model
 
-**State: study, 3 December 2026. Nothing decided; section 9 lists the decisions, section 10 the
-milestones.** UVs are out of scope (openclare PRO).
+**State: study, 3 December 2026. The principle below is settled (Marc); section 9 lists the other
+decisions, section 10 the milestones.** UVs are out of scope (openclare PRO).
+
+**Principle (Marc, 3 December 2026): the engine stays, from 0 to 100.** Retopology runs on one
+continuum. With nothing drawn, it is fully automatic, as openclare is today. The more the artist
+draws (loops, crossings, closed patches), the more the engine follows their intent. With everything
+drawn, it is a fully manual retopology, but accelerated: closed patches are filled by the Grid and
+Pattern fillers. At every point of the continuum the engine chooses the quad counts of the whole
+mesh, drawn and undrawn together, and meshes what is not drawn.
 
 Marc's idea: the surface curves of openclare (`openclare::surface`, [SURFACE_BEZIER.md](SURFACE_BEZIER.md)),
 taken to their end, are a retopology drawn on the model. Curves that cross make a graph laid on the
@@ -182,7 +189,9 @@ and extraction confined to the patch, or to several patches at once), **Manual**
 places, kept as they are), and later **Curves** (Bessmeltsev 2012) or **Learnt** (Marcias 2015). A
 patch with no filler set takes the default (decision M3).
 
-The three strategies below are then ways to use fillers, not three products; C is recommended.
+The three strategies below are then ways to use fillers, not three products. The principle settles
+it: C, since only C keeps the engine at every point of the continuum (A drops it, B ignores the
+fillers).
 
 **A. Each patch by a pattern, as Takayama.** The counts come first: a small integer program over the
 edges, minimizing the squared difference between each count and the edge's length over the asked size
@@ -199,7 +208,7 @@ The best quads openclare can make, singularities where the shape wants them; but
 on a sculpt, not while drawing, and the engine may add singularities inside a patch the artist
 closed.
 
-**C. The network as a partial T-mesh (recommended).** A drawn network *is* a T-mesh in the sense of
+**C. The network as a partial T-mesh (settled by the principle).** A drawn network *is* a T-mesh in the sense of
 M5: nodes, arcs, patches. So:
 
 - patches the artist closed and that are disks of two to six sides are filled by patterns, at once,
@@ -294,8 +303,8 @@ second tool, later, if invalid patches prove a nuisance.
 | # | Question | Recommended |
 |---|---|---|
 | M1 | Name in the add-on and the docs | **Mesh on Mesh**; *patch layout* in the code and the papers |
-| M2 | Source of truth | **strokes**; the graph derived, with stable ids for settings |
-| M3 | Filling | **a filler per patch** behind one trait; counts solved once for the layout; default **C**: Pattern for closed patches while drawing, Engine for the rest at remesh, one quantization for all counts |
+| M2 | Source of truth | **strokes**; the graph derived, with stable ids for settings. A stroke that closes nothing still guides the engine, as a loop does today, so the continuum has no step |
+| M3 | Filling | **settled by the principle**: a filler per patch behind one trait; the engine's quantization (M6) chooses every count, drawn and undrawn; Grid or Pattern for closed patches, Engine for the rest |
 | M4 | Handles under the sculpt | read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
 | M5 | Anchors on the Multires base cage | not now; only if PRO Multires asks |
 | M6 | Proposal to Blender | after G3, as a design task on projects.blender.org; Marc sends it |
@@ -315,5 +324,7 @@ second tool, later, if invalid patches prove a nuisance.
 | G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
 | G6 | The case for Blender | a short design note and a demo, for M6 |
 
-G1 to G3 alone already give Takayama's tool inside Blender, on openclare's curves; G4 is what no
-published tool has: a drawn layout and a global quad engine solving one set of counts.
+G1 to G3 alone give Takayama's tool inside Blender, the manual end of the continuum with counts
+solved locally; G4 joins it to the automatic end, and is what no published tool has: a drawn layout
+and a global quad engine solving one set of counts. Under the principle, G4 is the goal, not an
+option: G3's local counts are only the preview while drawing.
