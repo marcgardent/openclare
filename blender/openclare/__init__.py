@@ -1778,40 +1778,6 @@ def show_object_colours(context):
             area.spaces.active.shading.wireframe_color_type = "OBJECT"
 
 
-class OPENCLARE_OT_curves_select(bpy.types.Operator):
-    """Select the curves drawn on this object"""
-
-    bl_idname = "object.openclare_curves_select"
-    bl_label = "Select Curves"
-    bl_options = {"REGISTER", "UNDO"}
-
-    select: bpy.props.BoolProperty(default=True, options={"HIDDEN"})
-
-    @classmethod
-    def poll(cls, context):
-        return object_to_remesh(context) is not None and context.mode == "OBJECT"
-
-    @classmethod
-    def description(cls, context, properties):
-        return "Select the curves drawn on this object" if properties.select else "Deselect them"
-
-    def execute(self, context):
-        for drawn in curve_objects(object_to_remesh(context)):
-            # Only what this view layer shows can be selected.
-            # The object stays the active one: its panel stays shown.
-            if drawn.name in context.view_layer.objects and (drawn.visible_get() or not self.select):
-                drawn.select_set(self.select)
-        return {"FINISHED"}
-
-
-def marks_text(told):
-    """The marks of a curve, in a few words."""
-    said = [name for name, on in (("sharp", told.sharp), ("seam", told.seam)) if on]
-    if told.crease > 0.0:
-        said.append(f"crease {told.crease:.2f}")
-    return ", ".join(said) or "line of edges"
-
-
 class DataPanel:
     """Where the panels are: in the Properties editor, on the tab of the
     mesh of the object."""
@@ -2156,39 +2122,6 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
         draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH")
 
 
-class OPENCLARE_PT_curves(DataPanel, bpy.types.Panel):
-    """Curves drawn on the model for the result to have edges along"""
-
-    bl_label = "Curves"
-    bl_idname = "OPENCLARE_PT_curves"
-    bl_parent_id = "OPENCLARE_PT_input"
-    bl_options = {"DEFAULT_CLOSED"}
-
-    @classmethod
-    def poll(cls, context):
-        return is_source(context) and experimental.shown()
-
-    def draw_header(self, context):
-        self.layout.label(text="", icon=experimental.ICON)
-
-    def draw(self, context):
-        layout = self.layout
-        owner = object_to_remesh(context)
-        drawn = curve_objects(owner)
-        if not drawn:
-            layout.label(text="Parent a curve here, or draw loops with the Draw Loop tool (T)", icon="INFO")
-            return
-        layout.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
-        column = layout.column(align=True)
-        for curve in drawn:
-            row = column.row(align=True)
-            row.label(text=curve.name, icon="OUTLINER_OB_CURVE")
-            row.label(text=marks_text(curve.openclare_curve))
-        row = layout.row(align=True)
-        for text, select in (("Select", True), ("Deselect", False)):
-            row.operator(OPENCLARE_OT_curves_select.bl_idname, text=text).select = select
-
-
 class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
     """The poles of the retopo project: those of the last result, and those
     touched by hand, which the next remesh keeps"""
@@ -2218,6 +2151,36 @@ class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
         row.operator(poles.OPENCLARE_OT_poles_clear.bl_idname)
 
 
+class OPENCLARE_UL_loops(bpy.types.UIList):
+    """The loops of the project as the outliner lists collections: a
+    checkbox that takes one out of the remesh, its name (double click to
+    rename), its quads, its marks, and an eye that hides it in the viewport."""
+
+    # The quads along each loop, in the order of the loops, as the panel last
+    # had them (`loops.quads_shown`): set before the list is drawn.
+    rows = []
+
+    def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
+        quads = self.rows[index] if index < len(self.rows) else None
+        red = quads is not None and (quads["red_left"].any() or quads["red_right"].any())
+        # Two halves, so that the marks line up from one row to the next.
+        split = layout.split(factor=0.55)
+        row = split.row(align=True)
+        row.prop(loop, "use", text="")
+        name = row.row(align=True)
+        name.active = loop.use
+        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if red else "CURVE_PATH")
+        name.label(text=loops.row_text(quads) if loop.use else "left out")
+        row = split.row(align=True)
+        marks = row.row(align=True)
+        marks.active = loop.use
+        marks.prop(loop, "locked", text="", icon="LOCKED" if loop.locked else "UNLOCKED", emboss=False)
+        marks.prop(loop, "sharp", text="", icon="EDGESEL")
+        marks.prop(loop, "seam", text="", icon="UV_ISLANDSEL")
+        marks.prop(loop, "crease", text="")
+        row.prop(loop, "hide", text="", icon="HIDE_ON" if loop.hide else "HIDE_OFF", emboss=False)
+
+
 class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
     """The loops of the retopo project: lines on the object the result is to
     have edges along"""
@@ -2236,29 +2199,29 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
         owner = object_to_remesh(context)
         project = owner.data.openclare_loops
         if not project.items:
-            layout.label(text="Draw with the Draw Loop tool (T), or convert the curves drawn on the object", icon="INFO")
-            layout.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
-            return
-        layout.label(text=loops.summary(project))
-        rows = loops.quads_shown(owner) or [None] * len(project.items)
-        if loops.QUADS["field"] is not None and loops.QUADS["field_key"] == loops.field_key(owner):
-            layout.label(text=loops.QUADS["field"].said())
-        column = layout.column(align=True)
-        for index, (loop, quads) in enumerate(zip(project.items, rows)):
-            row = column.row(align=True)
-            red = quads is not None and (quads["red_left"].any() or quads["red_right"].any())
-            row.label(text=loop.name, icon="ERROR" if red else "CURVE_PATH")
-            row.label(text=loops.row_text(quads))
-            # The marks of the loop, set here; and the loop deleted.
-            row.prop(loop, "locked", text="", icon="LOCKED" if loop.locked else "UNLOCKED")
-            row.prop(loop, "sharp", text="", icon="EDGESEL")
-            row.prop(loop, "seam", text="", icon="UV_ISLANDSEL")
-            row.prop(loop, "crease", text="")
-            row.operator(draw.OPENCLARE_OT_loop_delete.bl_idname, text="", icon="X").index = index
-        layout.prop(project, "show")
-        row = layout.row(align=True)
-        row.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
-        row.operator(loops.OPENCLARE_OT_loops_clear.bl_idname)
+            layout.label(text="Draw with the Draw Loop tool (T)", icon="INFO")
+        else:
+            layout.label(text=loops.summary(project))
+            OPENCLARE_UL_loops.rows = loops.quads_shown(owner) or []
+            if loops.QUADS["field"] is not None and loops.QUADS["field_key"] == loops.field_key(owner):
+                layout.label(text=loops.QUADS["field"].said())
+            row = layout.row()
+            row.template_list(
+                "OPENCLARE_UL_loops", "", project, "items", project, "active", rows=min(max(len(project.items), 3), 10)
+            )
+            side = row.column(align=True)
+            gone = side.row()
+            gone.enabled = 0 <= project.active < len(project.items)
+            gone.operator(draw.OPENCLARE_OT_loop_delete.bl_idname, text="", icon="X").index = project.active
+            layout.prop(project, "show")
+            layout.operator(loops.OPENCLARE_OT_loops_clear.bl_idname)
+        # The curve objects of before the loops: read by a remesh while the
+        # experimental features are shown, made loops here.
+        curves = curve_objects(owner)
+        if curves:
+            box = layout.box()
+            box.label(text=f"{len(curves)} curve objects parented here", icon="OUTLINER_OB_CURVE")
+            box.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
 
 
 class OPENCLARE_PT_curve(DataPanel, bpy.types.Panel):
@@ -2305,13 +2268,12 @@ CLASSES = (
     OPENCLARE_OT_shape_preset_add,
     OPENCLARE_PT_shape_presets,
     OpenclareCurveSettings,
-    OPENCLARE_OT_curves_select,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,
     OPENCLARE_PT_output,
     OPENCLARE_PT_go,
-    OPENCLARE_PT_curves,
+    OPENCLARE_UL_loops,
     OPENCLARE_PT_loops,
     OPENCLARE_PT_poles,
     OPENCLARE_PT_curve,

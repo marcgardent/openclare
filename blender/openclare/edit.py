@@ -118,11 +118,11 @@ def pick(context, owner, mouse, what):
         return None
 
     if "POINT" in what:
-        found = nearest([(("POINT", k, n), control.co) for k, loop in enumerate(items)
+        found = nearest([(("POINT", k, n), control.co) for k, loop in enumerate(items) if loops.visible(loop)
                          for n, control in enumerate(loop.controls)])
         if found is not None:
             return found
-    if "HANDLE" in what and 0 <= active < len(items):
+    if "HANDLE" in what and 0 <= active < len(items) and loops.visible(items[active]):
         closed, count = items[active].closed, len(items[active].controls)
         found = nearest([((kind, active, n), getattr(control, kind.lower()))
                          for n, control in enumerate(items[active].controls) for kind in ("LEFT", "RIGHT")
@@ -133,6 +133,8 @@ def pick(context, owner, mouse, what):
         # The line between its points too: a straight one has few.
         lines = []
         for k, loop in enumerate(items):
+            if not loops.visible(loop):
+                continue
             points = [mathutils.Vector(point) for point in loops.points_of(loop)]
             ends = list(zip(points, points[1:] + (points[:1] if loop.closed else [])))
             lines += [(("LINE", k, -1), a.lerp(b, t)) for a, b in ends for t in (0.0, 0.25, 0.5, 0.75)]
@@ -313,6 +315,8 @@ def draw_controls():
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
     points, ends, lines = [], [], []
     for k, loop in enumerate(items):
+        if not loops.visible(loop):
+            continue
         count = len(loop.controls)
         for n, control in enumerate(loop.controls):
             if not seen(context, owner, tree, control.co):

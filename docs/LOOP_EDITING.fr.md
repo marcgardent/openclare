@@ -89,9 +89,13 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 | **Join, Close** | un trait ou un Move qui finit sur un bout | un bout lâché sur le bout d'une autre loop joint les deux ; sur le départ de la loop elle-même, la ferme. |
 
 Là où la ligne ne peut pas être posée sur la surface, la loop reste où elle était et l'en-tête le dit.
-Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Dans le panneau *Loops*,
-chaque loop a sa ligne : son compte d'arêtes, un cadenas (*Locked*, voir la section 4), ses marques (*Sharp*, *Seam*, *Crease*) réglées
-là, et une croix qui la supprime ; *Clear* les supprime toutes.
+Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Le panneau *Loops*
+liste les loops comme l'outliner liste les collections, une ligne chacune : une case qui sort la loop du remesh (gardée,
+dessinée en gris, sans quads le long), son nom (double clic pour le changer), son compte d'arêtes, un cadenas (*Locked*,
+voir la section 4), ses marques (*Sharp*, *Seam*, *Crease*) réglées là, et un œil qui la cache dans la vue (toujours
+remaillée, aucun outil ne la prend). La loop choisie dans la liste montre ses poignées ; la croix à côté de la liste la
+supprime, *Clear* les supprime toutes. Les objets courbes enfants du maillage, d'avant les loops, sont signalés sous la
+liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
 tombent les quads le long d'une loop) vont dans un module qui ignore Blender, comme `trace.py`

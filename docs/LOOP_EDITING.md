@@ -86,9 +86,12 @@ the mouse for *Delete Loop*.
 | **Join, Close** | a stroke or a Move that ends on an end | an end let go on the end of another loop joins the two; on the loop's own start, closes it. |
 
 Where the line cannot be laid on the surface, the loop stays where it was and the header says so.
-Esc or the right button puts it back. Each action is one step of undo. In the *Loops* panel each loop has its row: its
-count of edges, a padlock (*Locked*, see section 4), its marks (*Sharp*, *Seam*, *Crease*) set there, and a cross that deletes it;
-*Clear* deletes them all.
+Esc or the right button puts it back. Each action is one step of undo. The *Loops* panel lists the loops as the outliner lists
+collections, one row each: a checkbox that takes the loop out of the remesh (kept, drawn grey, no quads along it), its
+name (double click renames it), its count of edges, a padlock (*Locked*, see section 4), its marks (*Sharp*, *Seam*,
+*Crease*) set there, and an eye that hides it in the viewport (still remeshed, no tool takes it). The loop chosen in the
+list shows its handles; the cross beside the list deletes it, *Clear* deletes them all. Curve objects parented to the
+mesh, of before the loops, are told below the list with *Convert Curves to Loops*.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
 the quads along a loop fall) go in a module that knows nothing of Blender, as `trace.py` does

@@ -307,14 +307,6 @@ marked.seam = False
 assert coloured(ridge, openclare.CURVE_COLOURS["hard"])
 marked.seam = True
 
-# Select and Deselect act on the curves of the ball.
-alone(ball)
-assert bpy.ops.object.openclare_curves_select(select=True) == {"FINISHED"}
-assert ridge.select_get() and loop.select_get()
-assert bpy.context.view_layer.objects.active == ball, "the ball is no longer active: its panel would go"
-assert bpy.ops.object.openclare_curves_select(select=False) == {"FINISHED"}
-assert not ridge.select_get() and not loop.select_get()
-
 alone(ball)
 settings.quads, settings.adaptive_size = 600, 0.0
 curves, marks = openclare.curves_of(ball)
@@ -696,6 +688,22 @@ print("LOOPS 2 curves made loops:", len(with_loops), "vertices with the loops,",
       len(sharp_with_loops), "sharp edges along the belt")
 assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
 assert with_loops == with_curves and sharp_with_loops == sharp_with_curves, "the loops do not give what the curves gave"
+# As in the outliner: a loop hidden is still remeshed, but no tool takes it;
+# one taken out of the remesh is not sent, and its quads are not laid.
+belt = next(index for index, loop in enumerate(project.items) if loop.sharp)
+project.items[belt].hide = True
+assert len(openclare.loops.loops_of(ball.data)[0]) == 2
+assert belt not in [index for index, _, _ in openclare.draw.drawn_loops(ball)], "a hidden loop is taken up"
+assert openclare.loops.summary(project) == "2 loops: 1 closed, 1 open, 1 hidden", openclare.loops.summary(project)
+project.items[belt].hide = False
+project.items[belt].use = False
+curves_left, marks_left = openclare.loops.loops_of(ball.data)
+assert len(curves_left) == 1 and not marks_left[0][0], "the loop taken out is still sent"
+assert openclare.loops.names_of(ball.data) == [loop.name for loop in project.items if loop.use]
+assert openclare.loops.quads_along(bpy.context, ball)[belt] is None, "quads are laid along a loop taken out"
+_, sharp_without = remeshed_ball()
+assert not sharp_without, "the loop taken out still marks edges sharp"
+project.items[belt].use = True
 # A loop sculpted off the surface is laid on it again by the engine.
 belt_loop = next(loop for loop in project.items if loop.sharp)
 belt_loop.points.foreach_set("co", (openclare.loops.points_of(belt_loop) * 1.02).reshape(-1))
@@ -1017,7 +1025,7 @@ second.openclare.quads = 500
 assert openclare.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
-assert openclare.OPENCLARE_PT_curves.bl_parent_id == openclare.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.OPENCLARE_PT_loops.bl_parent_id == openclare.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_input"
 assert not bpy.ops.object.openclare_remesh_again.poll()
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
@@ -1745,7 +1753,7 @@ experimental.apply()
 # The loops are not experimental: their tools and their panel stay.
 assert our_tools() == LOOP_TOOLS, our_tools()
 assert openclare.OPENCLARE_PT_loops.poll(bpy.context)
-assert not openclare.OPENCLARE_PT_curves.poll(bpy.context) and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
+assert not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
 # what the object keeps is left as it is. The sizes are not experimental:
 # the Largest is still given.

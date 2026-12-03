@@ -106,7 +106,7 @@ square in the scene.
 Some features are experimental: they run, but are not tested enough yet, or have a known issue.
 They carry the icon of a flask, *Experimental* starts their tooltip, and an option of the
 add-on's preferences, *Experimental Features* (on by default), hides them all: their settings,
-the *Curves* and *Poles* blocks, the *Reflection Check* panel, and the tools *Draw Curve*, *Cut Volume* and *Poles*. Hidden,
+the *Poles* block, the *Reflection Check* panel, and the tools *Draw Curve*, *Cut Volume* and *Poles*. Hidden,
 a remesh gives their settings the default values, asks for a number of quads, makes triangles
 with Blender's *Decimate*, and follows no curve and no pole placed by hand.
 
@@ -131,7 +131,8 @@ line of edges and nothing more.
   points, a child of the model, held on it by a *Shrinkwrap*: it can be edited as any curve.
 - The *openclare* panel of a curve (its Object Data tab) sets its marks, and its *Mesh*: set
   there, the curve is made a child of that mesh where it is. A curve made by hand works too.
-- The *Curves* block of the mesh's panel lists its curves and their marks, and selects them.
+- The *Loops* block of the mesh's panel tells the curve objects parented to it, and makes them loops
+  (*Convert Curves to Loops*).
 
 With the result selected, the same panel says what it was remeshed from and how the run went:
 how many quads, and, as a warning, what did not go as asked (far fewer quads than asked for, a

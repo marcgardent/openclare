@@ -398,7 +398,7 @@ def drawn_loops(owner):
     return [
         (index, [tuple(point) for point in loops.points_of(loop)], loop.closed)
         for index, loop in enumerate(owner.data.openclare_loops.items)
-        if len(loop.points) >= 2
+        if len(loop.points) >= 2 and loops.visible(loop)
     ]
 
 
@@ -794,7 +794,7 @@ def loop_pressed(context, owner, mouse, near):
     best = None
     for index, loop in enumerate(owner.data.openclare_loops.items):
         points = loops.points_of(loop)
-        if not len(points):
+        if not len(points) or not loops.visible(loop):
             continue
         clip = numpy.hstack([points, numpy.ones((len(points), 1))]) @ matrix.T
         seen = clip[:, 3] > 1e-9
@@ -1419,7 +1419,11 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
 
         if owner is None or not 0 <= self.index < len(owner.data.openclare_loops.items):
             return {"CANCELLED"}
-        owner.data.openclare_loops.items.remove(self.index)
+        project = owner.data.openclare_loops
+        project.items.remove(self.index)
+        # The list keeps its place: on the loop after, or the last one.
+        if project.active > self.index or project.active >= len(project.items):
+            project.active -= 1
         loops.redraw_views()
         return {"FINISHED"}
 

@@ -33,6 +33,8 @@ ROW_WIDTH = 1.5
 RED = (0.9, 0.15, 0.15, 1.0)
 RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
+# Grey, for a loop the remesh does without.
+UNUSED = (0.5, 0.5, 0.5, 0.6)
 
 
 def redraw_views(_settings=None, _context=None):
@@ -93,6 +95,22 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         ),
         default=True,
     )
+    # As a collection of the outliner has them: the checkbox that takes it out
+    # of the remesh, and the eye that hides it in the viewport.
+    use: bpy.props.BoolProperty(
+        options=set(),
+        name="Remesh With",
+        description="The remesh follows this loop. Off, it is kept and drawn grey, and the remesh does without it",
+        default=True,
+        update=redraw_views,
+    )
+    hide: bpy.props.BoolProperty(
+        options=set(),
+        name="Hide in Viewport",
+        description="Hide this loop in the viewport: the tools no longer take it, and the remesh still follows it",
+        default=False,
+        update=redraw_views,
+    )
 
 
 class OpenclareLoops(bpy.types.PropertyGroup):
@@ -100,7 +118,11 @@ class OpenclareLoops(bpy.types.PropertyGroup):
 
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
     active: bpy.props.IntProperty(
-        options={"HIDDEN"}, name="Loop Edited", description="The loop edited last, whose handles are shown", default=-1
+        options={"HIDDEN"},
+        name="Loop Edited",
+        description="The loop edited last, or chosen in the list: its handles are shown",
+        default=-1,
+        update=redraw_views,
     )
     show: bpy.props.BoolProperty(
         options=set(),
@@ -189,16 +211,27 @@ def made_curve(context, owner, loop, points, closed, tolerance):
         set_curve(loop, found[0], found[1], closed)
 
 
+def sent(loop):
+    """Whether the remesh follows `loop`: it has a line, and is not taken
+    out of the remesh."""
+    return loop.use and len(loop.points) >= 2
+
+
+def visible(loop):
+    """Whether `loop` is drawn in the viewport and the tools take it."""
+    return not loop.hide
+
+
 def loops_of(mesh):
     """The loops of `mesh` as the engine takes the curves, and their marks,
     as `curves_of` gives those of the curve objects: for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
-    marks (sharp, crease, seam). Loops of fewer than two points are left
-    out."""
+    marks (sharp, crease, seam). Loops of fewer than two points, and those
+    taken out of the remesh, are left out."""
     curves, marks = [], []
     for loop in mesh.openclare_loops.items:
-        if len(loop.points) < 2:
+        if not sent(loop):
             continue
         curves.append((points_of(loop), loop.closed and len(loop.points) > 2, loop.sharp, not loop.locked))
         marks.append(marks_of(loop))
@@ -267,7 +300,7 @@ def field_key(owner):
 
 def quads_key(owner):
     loops_seen = tuple(
-        (len(loop.points), loop.closed, round(float(points_of(loop).sum()), 6) if len(loop.points) else 0.0)
+        (len(loop.points), loop.closed, loop.use, round(float(points_of(loop).sum()), 6) if len(loop.points) else 0.0)
         for loop in owner.data.openclare_loops.items
     )
     return field_key(owner), loops_seen
@@ -284,8 +317,8 @@ def size_field(context, owner):
 
 def quads_along(context, owner):
     """The quads along each loop of `owner` (`loop_quads.row`), in the order
-    of its loops, laid on its surface; None for a loop of fewer than two
-    points."""
+    of its loops, laid on its surface; None for a loop the remesh does not
+    follow (`sent`)."""
     import numpy
     from mathutils import Vector
 
@@ -302,7 +335,9 @@ def quads_along(context, owner):
 
     placed = []
     for loop in owner.data.openclare_loops.items:
-        if len(loop.points) < 2:
+        # A loop the remesh does without has no quads along it, and crowds
+        # none of the others.
+        if not sent(loop):
             placed.append(None)
             continue
         points, closed = points_of(loop).astype(numpy.float64), loop.closed and len(loop.points) > 2
@@ -412,12 +447,12 @@ def draw_loops():
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
     for loop in owner.data.openclare_loops.items:
-        if len(loop.points) < 2:
+        if len(loop.points) < 2 or not visible(loop):
             continue
         local = [Vector(point) for point in points_of(loop)]
         if loop.closed:
             local.append(local[0])
-        shader.uniform_float("color", curve_colour(*marks_of(loop)))
+        shader.uniform_float("color", curve_colour(*marks_of(loop)) if loop.use else UNUSED)
         for matrix in places:
             lifted = []
             for point in local:
@@ -446,7 +481,7 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
     dots = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
     shader.uniform_float("lineWidth", ROW_WIDTH)
     for loop, row in zip(owner.data.openclare_loops.items, rows):
-        if row is None:
+        if row is None or not visible(loop):
             continue
         for matrix in places:
 
@@ -503,8 +538,8 @@ def draw_counts():
         return
     font = 0
     blf.size(font, 14.0 * context.preferences.system.ui_scale)
-    for row in rows:
-        if row is None or not row["closed"]:
+    for loop, row in zip(owner.data.openclare_loops.items, rows):
+        if row is None or not row["closed"] or not visible(loop):
             continue
         at = view3d_utils.location_3d_to_region_2d(
             context.region, context.region_data, owner.matrix_world @ Vector(tuple(row["right"][0]))
@@ -575,24 +610,22 @@ class OPENCLARE_OT_loops_clear(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def marks_text(loop):
-    """The marks of a loop, in a few words."""
-    said = [name for name, on in (("sharp", loop.sharp), ("seam", loop.seam)) if on]
-    if loop.crease > 0.0:
-        said.append(f"crease {loop.crease:.2f}")
-    return ", ".join(said) or "line of edges"
-
-
 def names_of(mesh):
     """The names of the loops of `mesh` that `loops_of` gives, in order."""
-    return [loop.name for loop in mesh.openclare_loops.items if len(loop.points) >= 2]
+    return [loop.name for loop in mesh.openclare_loops.items if sent(loop)]
 
 
 def summary(loops):
     """What the panel says of the loops of a project."""
     items = loops.items
     closed = sum(loop.closed for loop in items)
-    return f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
+    said = f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
+    left_out, hidden = sum(not loop.use for loop in items), sum(loop.hide for loop in items)
+    if left_out:
+        said += f", {left_out} left out"
+    if hidden:
+        said += f", {hidden} hidden"
+    return said
 
 
 CLASSES = (
