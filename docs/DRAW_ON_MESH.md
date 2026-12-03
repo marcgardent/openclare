@@ -235,26 +235,65 @@ The artist can then draw the face and leave the back of the head to the engine, 
 or nothing (today's openclare). What M6 needs that it has not: arcs with a pinned length, and a
 patch marked "no singularity inside". Both are constraints of the kind it already takes (#360).
 
-## 6. Surviving the sculpt
+## 6. Surviving the sculpt and Edit Mode
 
-Three kinds of change to the source, from the easiest:
+Strokes, not quads, are what must survive: the quad mesh is recomputed from them. An anchor is a face
+index and barycentric coordinates, plus the 3D position it had. Sculpt Mode is the easy case (vertices
+move, faces stay, except with Dyntopo); Edit Mode is the hard one.
 
-- **Vertices move, faces stay** (sculpting without Dyntopo, shape keys, an armature). An anchor is a
-  face and barycentric coordinates, so its position follows the sculpt for free; strokes are laid
-  again from their controls, nodes and patches recomputed with the same ids, counts kept. Handles are
-  stored as 3D tangent vectors; to follow the face as it turns, a handle should be read in the face's
-  own edge frame (two numbers) and turned back into 3D on the moved face (decision M4). This case
-  also makes the retopo follow an animation, as Surface Deform does.
-- **Faces change** (Dyntopo, Remesh, Decimate, applying Multires). The faces are gone; each anchor is
-  found again from its stored position by `reanchor` (nearest place, facing the old normal so that it
-  does not jump across a thin lip). Then the graph is compared with the one before: same nodes, same
-  order round each node, same sides per patch. If it differs, the patches concerned are marked and
-  shown, never silently rebuilt into another layout.
-- **Multires levels.** Anchoring on the base cage, not on the level shown, would make the network
-  survive changing the level. Worth it only if the PRO Multires work needs it (decision M5).
+**What goes wrong in Edit Mode.**
 
-Strokes, not quads, are what survive: the quad mesh is recomputed from them, so nothing on the result
-needs re-anchoring.
+- Leaving Edit Mode rebuilds the mesh from BMesh: as soon as the topology changed, face indices are
+  renumbered, so `surface_face` points at the wrong face, silently.
+- Faces are cut (Knife, Bisect, Loop Cut, Subdivide), merged (Dissolve), deleted, or new ones made
+  (Extrude, Fill). Blender keeps no stable id per face.
+- Anchors refer to the mesh as seen (S2), so a modifier that changes the topology (Multires, Subdivision)
+  changes the faces too: changing its level is a topology change (decision M5).
+- Undo restores the mesh and its loops together (the loops are data of the mesh), so undo is safe.
+  Shape keys and armatures only move vertices.
+
+**Three levels of defence.**
+
+1. **Vertices moved, faces kept** (sculpt without Dyntopo, Grab in Edit Mode, shape keys, an
+   armature): nothing to do. The anchor follows the face, the strokes are laid again, the counts and
+   fillers stay on their points. Handles are read in the face's own edge frame (M4), so they turn with
+   it. The drawing follows an animation, as Surface Deform does.
+2. **Topology changed: detected, then re-anchored from the 3D position.** A hash of the face corners
+   (`corner_verts`) and the face count, kept beside the loops, says whether the faces are still the
+   same. If not, each point is found again by `reanchor`: the nearest place to its stored position,
+   facing its old normal, so that it does not jump across a thin lip.
+3. **An anchor id per face**, an integer attribute set once on every face of the source, narrows the
+   search: a point looks first among the faces that carry its face's old id. Checked in Blender 5.3
+   (headless, a 4×4 grid whose faces carry ids 100 to 115): Subdivide, Triangulate, Bisect, Poke and
+   Extrude give every new face the id of the face it came from; Dissolve keeps one of the merged ids;
+   but Fill gives the new face the id of a neighbour, so an id alone is not proof. A point whose id
+   survives but whose nearest face with that id is further than a few quads from its old position is
+   treated as having lost it.
+
+**Orphans (Marc, 3 December 2026).** A point whose face was deleted, with no descendant carrying its
+id near where it was, is an *orphan*. It is never re-attached automatically: it is kept at its old 3D
+position, drawn as orphan, and the artist hooks it again where they want (moving it onto the surface
+anchors it). The strokes through it are shown torn until then; a remesh leaves them out and names them,
+as it does for a locked loop it cannot hold.
+
+**The graph after re-anchoring** is compared with the one before: same nodes, same order round each
+node, same sides per patch. If it differs, the patches concerned are marked, never silently rebuilt
+into another layout.
+
+**Cost on a large sculpt.** Nothing runs while the topology is the same, which is every sculpt stroke
+without Dyntopo: anchors are read, not searched. After a topology change the work is, for a mesh of
+`F` faces and a drawing of `P` points:
+
+| Step | Cost | When |
+|---|---|---|
+| hash of the corners | O(F), one pass over the corner array | once, when the depsgraph says the geometry changed |
+| BVH of the surface | O(F log F) | already rebuilt then by the tools (PR #398 reuses it while the shape is the same), so not an extra cost |
+| map anchor id → faces | O(F) | once per topology change |
+| re-anchoring | O(P · k), `k` the faces with a point's old id; O(P log F) by the BVH where the id is gone | lazily: only points whose face changed, only when a tool or the remesh reads the drawing |
+
+`P` is hundreds to a few thousand points, against millions of faces, so the cost is the passes over
+`F`, the same order as the BVH the tools already build. These are estimates: G5 measures them with
+`bench/tools_profile.py` on a sculpt of a million faces (i7-7700K, idle, through lab).
 
 ## 6 bis. Face Sets: not now
 
@@ -335,7 +374,7 @@ second tool, later, if invalid patches prove a nuisance.
 | G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
 | G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); `count` and `filler` set from the panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
-| G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
+| G5 | Survival (section 6) | the anchor id and the topology hash; after Subdivide, Bisect, Dissolve, Delete and Dyntopo every point either back on its place or named orphan, never moved elsewhere; a changed patch shown, never rebuilt silently; the costs of section 6 measured on a million faces |
 | G6 | The case for Blender | a short design note and a demo, for M6 |
 
 G1 to G3 alone give Takayama's tool inside Blender, the manual end of the continuum with counts
