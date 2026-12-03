@@ -1,7 +1,7 @@
 # Draw on Mesh: a retopology drawn on the model
 
-**State: study, 3 December 2026. The principle below is settled (Marc); section 9 lists the other
-decisions, section 10 the milestones.** UVs are out of scope (openclare PRO).
+**State: study, 3 December 2026. The principle below and every decision of section 9 are settled
+(Marc); section 10 gives the milestones.** UVs are out of scope (openclare PRO).
 
 **Principle (Marc, 3 December 2026): the engine stays, from 0 to 100.** Retopology runs on one
 continuum. With nothing drawn, it is fully automatic, as openclare is today. The more the artist
@@ -320,10 +320,10 @@ second tool, later, if invalid patches prove a nuisance.
 | M1 | Name | **settled by Marc: Draw on Mesh** (what is stored is a drawing, not a mesh); *patch layout* in the code and the papers |
 | M2 | What is stored | **settled by Marc: curves only, on the Grease Pencil v3 model** (points and curves with attributes, layers); crossings and patches derived on the fly; counts on points, fillers on label points, a layer per retopology |
 | M3 | Filling | **settled by the principle**: a filler per patch behind one trait; the engine's quantization (M6) chooses every count, drawn and undrawn; Grid or Pattern for closed patches, Engine for the rest |
-| M4 | Handles under the sculpt | read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
-| M5 | Anchors on the Multires base cage | not now; only if PRO Multires asks |
-| M6 | Proposal to Blender | after G3, as a design task on projects.blender.org; Marc sends it |
-| M7 | Patches of more than six sides | Takayama 2014's N-sided method, not a hand table beyond four |
+| M4 | Handles under the sculpt | **settled by Marc:** read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
+| M5 | Anchors on the Multires base cage | **settled by Marc:** not now; only if PRO Multires asks |
+| M6 | Proposal to Blender | **settled by Marc:** after G3, as a design task on projects.blender.org; Marc sends it |
+| M7 | Patches of more than six sides | **settled by Marc:** Takayama 2014's N-sided method, not a hand table beyond four |
 | M8 | Face Sets | **settled by Marc: not now** |
 
 ## 10. Milestones
