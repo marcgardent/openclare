@@ -270,11 +270,19 @@ move, faces stay, except with Dyntopo); Edit Mode is the hard one.
    survives but whose nearest face with that id is further than a few quads from its old position is
    treated as having lost it.
 
-**Orphans (Marc, 3 December 2026).** A point whose face was deleted, with no descendant carrying its
-id near where it was, is an *orphan*. It is never re-attached automatically: it is kept at its old 3D
-position, drawn as orphan, and the artist hooks it again where they want (moving it onto the surface
-anchors it). The strokes through it are shown torn until then; a remesh leaves them out and names them,
-as it does for a locked loop it cannot hold.
+**Orphans are deleted (Marc, 3 December 2026).** A control point whose face was deleted, with no
+descendant carrying its id near where it was, is deleted with it: the curve then runs through the
+points left, laid again between them. Its counts and, for a label, its filler go with it. The edge
+cases:
+
+- a curve left with **one point** (or a closed one with two) is deleted, as a curve under two points
+  says nothing; a curve left with **no point** is deleted;
+- a point that carried a pinned `count` hands it to nobody: the span becomes free, and the engine
+  chooses it again;
+- **undo** restores everything: the drawing is data of the mesh, so undoing the edit brings back the
+  faces and the points together, and redoing it deletes the points again when the change is seen
+  (G5 checks both);
+- a tool or the remesh says how many points and curves went, once, so that the loss is not silent.
 
 **The graph after re-anchoring** is compared with the one before: same nodes, same order round each
 node, same sides per patch. If it differs, the patches concerned are marked, never silently rebuilt
@@ -374,7 +382,7 @@ second tool, later, if invalid patches prove a nuisance.
 | G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
 | G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); `count` and `filler` set from the panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
-| G5 | Survival (section 6) | the anchor id and the topology hash; after Subdivide, Bisect, Dissolve, Delete and Dyntopo every point either back on its place or named orphan, never moved elsewhere; a changed patch shown, never rebuilt silently; the costs of section 6 measured on a million faces |
+| G5 | Survival (section 6) | the anchor id and the topology hash; after Subdivide, Bisect, Dissolve, Delete and Dyntopo every point either back on its place or deleted with its face (curves under two points gone, undo restoring all), never moved elsewhere; a changed patch shown, never rebuilt silently; the costs of section 6 measured on a million faces |
 | G6 | The case for Blender | a short design note and a demo, for M6 |
 
 G1 to G3 alone give Takayama's tool inside Blender, the manual end of the continuum with counts
