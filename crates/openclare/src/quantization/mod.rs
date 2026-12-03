@@ -50,6 +50,13 @@ pub struct Request {
     /// indices add up to a valence of 3, 4 or 5, a 3 and a 5 giving a
     /// regular vertex, instead of holding an arc open between them (#171).
     pub merge_singularities: bool,
+    /// Most states the closing of the loops of a piece may scan, its other
+    /// draws included: each way round is searched within an even share of
+    /// what the plain search left, the draws are as many as the rest leaves
+    /// room for, and the plain lengths are kept where none closes within
+    /// it. `None` for the engine's own bounds. A run that must end soon
+    /// (in a browser, on one thread) gives one.
+    pub closing_work: Option<u64>,
 }
 
 impl Default for Request {
@@ -61,6 +68,7 @@ impl Default for Request {
             slow: None,
             experiment: Experiment::default(),
             merge_singularities: false,
+            closing_work: None,
         }
     }
 }
@@ -162,6 +170,20 @@ impl Quantization {
 pub trait Quantizer {
     fn kind(&self) -> Kind;
     fn quantize(&self, tmesh: &TMesh, request: &Request) -> Result<Quantization>;
+
+    /// [`Self::quantize`], telling `told` how far it is ("quantization 3/12")
+    /// between its steps, from the thread that called it: a step is a search
+    /// that can take a while. An error from `told` stops it there, and is
+    /// what is given back.
+    fn quantize_told(
+        &self,
+        tmesh: &TMesh,
+        request: &Request,
+        told: &mut dyn FnMut(&str) -> Result<()>,
+    ) -> Result<Quantization> {
+        let _ = told;
+        self.quantize(tmesh, request)
+    }
 }
 
 /// The quantizers [`create`] knows how to build.
@@ -1067,6 +1089,15 @@ impl Quantizer for WalkCancelling {
     }
 
     fn quantize(&self, tmesh: &TMesh, request: &Request) -> Result<Quantization> {
+        self.quantize_told(tmesh, request, &mut |_| Ok(()))
+    }
+
+    fn quantize_told(
+        &self,
+        tmesh: &TMesh,
+        request: &Request,
+        told: &mut dyn FnMut(&str) -> Result<()>,
+    ) -> Result<Quantization> {
         if tmesh.patches.iter().any(|patch| patch.sides.is_none()) {
             return Err(Error::InvalidMesh("the T-mesh is not a partition into rectangles".into()));
         }
@@ -1199,54 +1230,84 @@ impl Quantizer for WalkCancelling {
             // could be kept, closed by cuts a few rounds; the ones kept are
             // the same as if they had been searched in turn.
             let closing = closing.as_ref();
-            let tried: Vec<_> = ways
-                .par_iter()
-                .map(|((index, ..), found, held)| {
-                    let mut own = Report::default();
-                    let tried = self.closed_search(
-                        tmesh,
-                        &network,
-                        &pull,
-                        &real,
-                        request,
-                        &mut own,
-                        found,
-                        held,
-                        false,
-                        None,
-                        closing.unwrap(),
-                        &sphere,
-                        Some(*index),
-                    );
-                    // Only lengths that could be kept are refined by cuts;
-                    // lengths given by an experiment are taken as they are.
-                    let admissible = tried.2.abs_diff(wanted) <= allowed && deviation(&tried, &real) <= most_deviation;
-                    let cut = if admissible && experiment.cut_rounds && experiment.way_lengths(tmesh, *index).is_none()
-                    {
-                        self.cut_rounds(
-                            tmesh,
-                            &network,
-                            &pull,
-                            &real,
-                            request,
-                            &mut own,
-                            found,
-                            held,
-                            &tried,
-                            closing.unwrap(),
-                            &sphere,
-                        )
-                    } else {
-                        Vec::new()
-                    };
-                    let in_first = in_corridor(held, &tried.0);
-                    let candidates: Vec<_> = std::iter::once((tried, held.len(), in_first))
-                        .chain(cut)
-                        .map(|(tried, held, in_corridor)| (spirals(tmesh, &tried.0), tried, held, in_corridor))
-                        .collect();
-                    (candidates, own.moves, own.scans, own.bounded)
-                })
-                .collect();
+            // Within a bound of work, each way has an even share of what the
+            // plain search left; with none left, the plain lengths are kept.
+            let closer = match request.closing_work {
+                Some(work) => {
+                    let share = work.saturating_sub(report.scans) / ways.len().max(1) as u64;
+                    if share == 0 && !ways.is_empty() {
+                        report.bounded = true;
+                        ways.clear();
+                    }
+                    Self { search_work: self.search_work.min(share), ..self.clone() }
+                }
+                None => self.clone(),
+            };
+            // The steps told: the plain search, each way, each other draw.
+            let steps = 1 + ways.len() + experiment.extra_draws.unwrap_or(OTHER_DRAWS);
+            told(&format!("quantization 1/{steps}"))?;
+            // Searched a few at a time, as many as there are threads, so
+            // that how far it is can be told between them; on one thread,
+            // one at a time.
+            let at_once = rayon::current_num_threads().max(1);
+            let mut tried = Vec::with_capacity(ways.len());
+            for (batch, some) in ways.chunks(at_once).enumerate() {
+                if batch > 0 {
+                    told(&format!("quantization {}/{steps}", 1 + batch * at_once))?;
+                }
+                tried.extend(
+                    some.par_iter()
+                        .map(|((index, ..), found, held)| {
+                            let mut own = Report::default();
+                            let tried = closer.closed_search(
+                                tmesh,
+                                &network,
+                                &pull,
+                                &real,
+                                request,
+                                &mut own,
+                                found,
+                                held,
+                                false,
+                                None,
+                                closing.unwrap(),
+                                &sphere,
+                                Some(*index),
+                            );
+                            // Only lengths that could be kept are refined by cuts;
+                            // lengths given by an experiment are taken as they are.
+                            let admissible =
+                                tried.2.abs_diff(wanted) <= allowed && deviation(&tried, &real) <= most_deviation;
+                            let cut = if admissible
+                                && experiment.cut_rounds
+                                && experiment.way_lengths(tmesh, *index).is_none()
+                            {
+                                closer.cut_rounds(
+                                    tmesh,
+                                    &network,
+                                    &pull,
+                                    &real,
+                                    request,
+                                    &mut own,
+                                    found,
+                                    held,
+                                    &tried,
+                                    closing.unwrap(),
+                                    &sphere,
+                                )
+                            } else {
+                                Vec::new()
+                            };
+                            let in_first = in_corridor(held, &tried.0);
+                            let candidates: Vec<_> = std::iter::once((tried, held.len(), in_first))
+                                .chain(cut)
+                                .map(|(tried, held, in_corridor)| (spirals(tmesh, &tried.0), tried, held, in_corridor))
+                                .collect();
+                            (candidates, own.moves, own.scans, own.bounded)
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
             // All the lengths with fewer spirals than the plain ones, within the
             // budget, not too far from the real lengths nor off the folds.
             let mut kept: Vec<Kept> = Vec::new();
@@ -1367,35 +1428,45 @@ impl Quantizer for WalkCancelling {
             // Each draw costs about what the engine's own lengths did: as many
             // as the work of the piece leaves room for, the same on any
             // machine.
-            let room = self.total_work.saturating_sub(report.scans) / report.scans.max(1);
+            let total = request.closing_work.map_or(self.total_work, |work| work.min(self.total_work));
+            let room = total.saturating_sub(report.scans) / report.scans.max(1);
             let draws = asked.min(usize::try_from(room).unwrap_or(usize::MAX));
             report.bounded |= draws < asked && sound && fewest > 0.0;
             if draws > 0 && sound && fewest > 0.0 {
                 let clock = crate::clock::Instant::now();
                 let mut added = 0;
                 // Drawn side by side, looked at in the order of their seeds.
-                let drawn: Vec<_> = (1..=draws as u64)
-                    .into_par_iter()
-                    .map(|draw| {
-                        let other = Request {
-                            slow: None,
-                            experiment: Experiment {
-                                jitter_seed: experiment.jitter_seed.wrapping_add(draw),
-                                extra_draws: Some(0),
-                                export: None,
-                                ..experiment.clone()
-                            },
-                            ..request.clone()
-                        };
-                        // Only the lengths its closing kept: its plain ones
-                        // are no other candidate.
-                        let drawn = self.quantize(tmesh, &other).ok()?;
-                        (drawn.report.turns_held > 0).then(|| {
-                            let x: Vec<i64> = drawn.lengths.iter().map(|&length| length as i64).collect();
-                            ((x, drawn.report.scale, drawn.report.quads, plain.3.clone()), drawn.report.turns_held)
-                        })
-                    })
-                    .collect();
+                let seeds: Vec<u64> = (1..=draws as u64).collect();
+                let mut drawn = Vec::with_capacity(draws);
+                for some in seeds.chunks(at_once) {
+                    told(&format!("quantization {}/{steps}", 1 + ways.len() + some[0] as usize))?;
+                    drawn.extend(
+                        some.par_iter()
+                            .map(|&draw| {
+                                let other = Request {
+                                    slow: None,
+                                    experiment: Experiment {
+                                        jitter_seed: experiment.jitter_seed.wrapping_add(draw),
+                                        extra_draws: Some(0),
+                                        export: None,
+                                        ..experiment.clone()
+                                    },
+                                    ..request.clone()
+                                };
+                                // Only the lengths its closing kept: its plain ones
+                                // are no other candidate.
+                                let drawn = self.quantize(tmesh, &other).ok()?;
+                                (drawn.report.turns_held > 0).then(|| {
+                                    let x: Vec<i64> = drawn.lengths.iter().map(|&length| length as i64).collect();
+                                    (
+                                        (x, drawn.report.scale, drawn.report.quads, plain.3.clone()),
+                                        drawn.report.turns_held,
+                                    )
+                                })
+                            })
+                            .collect::<Vec<_>>(),
+                    );
+                }
                 // No further from the real lengths than the engine's choice:
                 // on the ogre at 600 quads a draw spiralling less was 16 %
                 // further from the shape on average.
