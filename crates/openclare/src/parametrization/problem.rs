@@ -15,7 +15,7 @@ use std::f64::consts::FRAC_PI_2;
 use super::cut::{CutMesh, next_corner};
 use crate::crossfield::{CrossField, FaceFrames, prepare};
 use crate::error::{Error, Result};
-use crate::linalg::SymmetricBuilder;
+use crate::linalg::{Reuse, SymmetricBuilder};
 use crate::math::INVALID;
 use crate::mesh::Topology;
 use crate::preprocess::WorkMesh;
@@ -70,6 +70,9 @@ pub(super) struct Problem<'a> {
     /// Arms of the combed cross of each face.
     pub arms: Vec<[crate::math::Vec3; 2]>,
     pub unknowns: usize,
+    /// What each solve leaves for the next: its systems mostly differ in
+    /// their values only.
+    reuse: Reuse,
 }
 
 impl<'a> Problem<'a> {
@@ -106,7 +109,7 @@ impl<'a> Problem<'a> {
             })
             .collect();
         let unknowns = 2 * cut.wedge_count;
-        let mut problem = Self { work, topology, frames, cut, ideal, arms, unknowns };
+        let mut problem = Self { work, topology, frames, cut, ideal, arms, unknowns, reuse: Reuse::default() };
         // A triangle with two edges on the same feature line (it cuts a
         // slight bend of the line) has all three corners on one grid line
         // once that line is: it is bound to be flat in the map. Like a
@@ -402,7 +405,7 @@ impl<'a> Problem<'a> {
         for i in 0..self.unknowns {
             matrix.add(i, i, 1e-12 * penalty);
         }
-        let factorization = matrix.factorize()?;
+        let factorization = matrix.factorize_reusing(&self.reuse)?;
 
         let mut multipliers = vec![0.0; constraints.len()];
         let mut worst = f64::INFINITY;
