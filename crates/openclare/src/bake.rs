@@ -179,8 +179,12 @@ pub fn height_map(
                         let of_b = ((c[0] - q[0]) * (a[1] - q[1]) - (c[1] - q[1]) * (a[0] - q[0])) / area;
                         [of_a, of_b]
                     };
-                    let place =
-                        Place { texel, triangle: triangle as u32, weights: shares(p), past: Some((shares(on_edge), away)) };
+                    let place = Place {
+                        texel,
+                        triangle: triangle as u32,
+                        weights: shares(p),
+                        past: Some((shares(on_edge), away)),
+                    };
                     beyond.insert(texel, (away, place));
                 }
             }
@@ -195,7 +199,8 @@ pub fn height_map(
         let [a, b, c] = target.triangles[triangle as usize].map(|v| v as usize);
         let of_c = 1.0 - of_a - of_b;
         let point = target.positions[a] * of_a + target.positions[b] * of_b + target.positions[c] * of_c;
-        let normal = (target.normals[a] * of_a + target.normals[b] * of_b + target.normals[c] * of_c).normalize_or_zero();
+        let normal =
+            (target.normals[a] * of_a + target.normals[b] * of_b + target.normals[c] * of_c).normalize_or_zero();
         if normal == Vec3::ZERO {
             return (0.0, true);
         }
@@ -264,7 +269,8 @@ mod tests {
     /// A square of side 1 in the plane z = `z`, facing up, or down if
     /// `flipped`.
     fn sheet(z: f64, flipped: bool) -> TriMesh {
-        let positions = vec![Vec3::new(0.0, 0.0, z), Vec3::new(1.0, 0.0, z), Vec3::new(1.0, 1.0, z), Vec3::new(0.0, 1.0, z)];
+        let positions =
+            vec![Vec3::new(0.0, 0.0, z), Vec3::new(1.0, 0.0, z), Vec3::new(1.0, 1.0, z), Vec3::new(0.0, 1.0, z)];
         let triangles = if flipped { vec![[0, 2, 1], [0, 3, 2]] } else { vec![[0, 1, 2], [0, 2, 3]] };
         TriMesh { positions, triangles }
     }
@@ -364,7 +370,9 @@ mod tests {
         let flat = sheet(0.0, false);
         let normals = vec![normal; 4];
         let across = (high - low) / 16.0;
-        let uv = |v: u32| [low / 16.0 + flat.positions[v as usize].x * across, low / 16.0 + flat.positions[v as usize].y * across];
+        let uv = |v: u32| {
+            [low / 16.0 + flat.positions[v as usize].x * across, low / 16.0 + flat.positions[v as usize].y * across]
+        };
         let uvs: Vec<[[f64; 2]; 3]> = flat.triangles.iter().map(|tri| tri.map(uv)).collect();
         let target = Target { positions: &flat.positions, normals: &normals, triangles: &flat.triangles, uvs: &uvs };
         height_map(&target, source, 16, 16, 0.5, padding).unwrap()
@@ -413,7 +421,11 @@ mod tests {
         let baked = bake_in_the_middle(&wide(|_, _| 0.2), 0.0, 16.0, leaning, 0);
         assert_eq!((baked.covered, baked.astray), (256, 0));
         let expected = 0.2 * std::f64::consts::SQRT_2;
-        assert!(baked.heights.iter().all(|&height| (height as f64 - expected).abs() < 1e-6), "{:?}", &baked.heights[..4]);
+        assert!(
+            baked.heights.iter().all(|&height| (height as f64 - expected).abs() < 1e-6),
+            "{:?}",
+            &baked.heights[..4]
+        );
         // Without a normal there is no way to look: no height, and counted.
         let none = bake_in_the_middle(&wide(|_, _| 0.2), 0.0, 16.0, Vec3::ZERO, 0);
         assert_eq!((none.covered, none.astray), (256, 256));
@@ -493,7 +505,8 @@ mod tests {
         let baked = height_map(&target, &wide(slope), 16, 16, 0.5, 0).unwrap();
         // How much of each corner of a triangle a point of the texture is
         // made of, by the areas of the triangles it makes with the others.
-        let twice = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        let twice =
+            |p: [f64; 2], q: [f64; 2], r: [f64; 2]| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
         let mut under = 0;
         for row in 0..16 {
             for column in 0..16 {
@@ -598,7 +611,8 @@ mod tests {
                 .map(|k| {
                     let (from, to) = (corner(k), corner(k + 1));
                     let (side, to_p) = ([to[0] - from[0], to[1] - from[1]], [x - from[0], y - from[1]]);
-                    let t = ((to_p[0] * side[0] + to_p[1] * side[1]) / (side[0] * side[0] + side[1] * side[1])).clamp(0.0, 1.0);
+                    let t = ((to_p[0] * side[0] + to_p[1] * side[1]) / (side[0] * side[0] + side[1] * side[1]))
+                        .clamp(0.0, 1.0);
                     (x - from[0] - t * side[0]).hypot(y - from[1] - t * side[1])
                 })
                 .fold(f64::INFINITY, f64::min)
@@ -638,8 +652,11 @@ mod tests {
             let left = |v: u32| [both.positions[v as usize].x * 6.0 / 16.0, both.positions[v as usize].y];
             let right = |v: u32| [(10.0 + both.positions[v as usize].x * 6.0) / 16.0, both.positions[v as usize].y];
             let mut triangles = both.triangles.clone();
-            let mut uvs: Vec<[[f64; 2]; 3]> =
-                triangles.iter().enumerate().map(|(k, tri)| if k < 2 { tri.map(left) } else { tri.map(right) }).collect();
+            let mut uvs: Vec<[[f64; 2]; 3]> = triangles
+                .iter()
+                .enumerate()
+                .map(|(k, tri)| if k < 2 { tri.map(left) } else { tri.map(right) })
+                .collect();
             if swapped {
                 triangles.reverse();
                 uvs.reverse();

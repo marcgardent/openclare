@@ -202,3 +202,19 @@ fn a_handle_ends_on_the_surface_and_a_point_is_anchored_again() {
     assert!(surface.reanchor(&moved).unwrap().position.distance(point.position) < 1e-12);
     assert_eq!(surface.reanchor(&point).unwrap().face, point.face);
 }
+
+#[test]
+fn the_way_to_a_handle_end_is_the_tangent_that_reaches_it() {
+    let surface = Surface::new(&cube(2));
+    let point = surface.nearest(Vec3::new(0.7, 0.2, 1.0), None).unwrap();
+    let target = surface.nearest(Vec3::new(1.0, 0.4, 0.7), None).unwrap();
+    let tangent = surface.log(&point, &target);
+    // On the unfolded faces: 0.3 to the edge and 0.3 down, 0.2 across.
+    assert!(tangent.distance(Vec3::new(0.6, 0.2, 0.0)) < 1e-9, "{tangent:?}");
+    assert!(surface.exp(&point, tangent).position.distance(target.position) < 1e-9);
+    let sphere = Surface::new(&icosphere(4));
+    let point = sphere.nearest(Vec3::new(1.0, 0.1, 0.2), None).unwrap();
+    let target = sphere.nearest(Vec3::new(0.7, 0.6, -0.1), None).unwrap();
+    let tangent = sphere.log(&point, &target);
+    assert!(sphere.exp(&point, tangent).position.distance(target.position) < 1e-6);
+}
