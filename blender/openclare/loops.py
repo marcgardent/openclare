@@ -9,8 +9,10 @@ takes it as it takes a curve (`engine.remesh`, `curves`) and lays each point
 on the nearest point of the surface, so that a loop the artist sculpted
 away from is laid on the surface again at the next remesh.
 
-The curves drawn so far are still read; Convert Curves to Loops makes them
-loops, one per stretch, and takes the curve objects away.
+Before the loops, the lines were curve objects, children of the mesh, drawn
+by Draw Curve and Cut Volume. They are no longer read by a remesh; Convert
+Curves to Loops makes those of a file of before loops, one per stretch, and
+takes the curve objects away.
 
 Each loop is drawn with the quads along it (`loop_quads`): a row either
 side, of the size the project asks for, `h` (`SizeField`): one size for the
@@ -19,6 +21,7 @@ draw, by a timer, and kept while the loops, the shape and the sizes stay
 the same.
 """
 
+import itertools
 import math
 
 import bpy
@@ -33,6 +36,8 @@ ROW_WIDTH = 1.5
 RED = (0.9, 0.15, 0.15, 1.0)
 RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
+# Grey, for a loop the remesh does without.
+UNUSED = (0.5, 0.5, 0.5, 0.6)
 
 
 def redraw_views(_settings=None, _context=None):
@@ -93,6 +98,34 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         ),
         default=True,
     )
+    # As a collection of the outliner has them: the checkbox that takes it out
+    # of the remesh, and the eye that hides it in the viewport.
+    use: bpy.props.BoolProperty(
+        options=set(),
+        name="Remesh With",
+        description="The remesh follows this loop. Off, it is kept and drawn grey, and the remesh does without it",
+        default=True,
+        update=redraw_views,
+    )
+    mirror: bpy.props.BoolVectorProperty(
+        options=set(),
+        name="Mirror",
+        description=(
+            "Mirror the loop across these planes of the object, through its origin, as the Mirror modifier does: "
+            "the remesh follows the copies too. Not across a plane the loop crosses, which it is its own mirror on"
+        ),
+        size=3,
+        subtype="XYZ",
+        default=(False, False, False),
+        update=redraw_views,
+    )
+    hide: bpy.props.BoolProperty(
+        options=set(),
+        name="Hide in Viewport",
+        description="Hide this loop in the viewport: the tools no longer take it, and the remesh still follows it",
+        default=False,
+        update=redraw_views,
+    )
 
 
 class OpenclareLoops(bpy.types.PropertyGroup):
@@ -100,7 +133,19 @@ class OpenclareLoops(bpy.types.PropertyGroup):
 
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
     active: bpy.props.IntProperty(
-        options={"HIDDEN"}, name="Loop Edited", description="The loop edited last, whose handles are shown", default=-1
+        options={"HIDDEN"},
+        name="Loop Edited",
+        description="The loop edited last, or chosen in the list: its handles are shown",
+        default=-1,
+        update=redraw_views,
+    )
+    control: bpy.props.IntProperty(
+        options={"HIDDEN"},
+        name="Control Point",
+        description="The control point of the loop edited last that was pressed last: the type of its handles is set "
+        "with V",
+        default=-1,
+        update=redraw_views,
     )
     show: bpy.props.BoolProperty(
         options=set(),
@@ -189,19 +234,70 @@ def made_curve(context, owner, loop, points, closed, tolerance):
         set_curve(loop, found[0], found[1], closed)
 
 
+def sent(loop):
+    """Whether the remesh follows `loop`: it has a line, and is not taken
+    out of the remesh."""
+    return loop.use and len(loop.points) >= 2
+
+
+def visible(loop):
+    """Whether `loop` is drawn in the viewport and the tools take it."""
+    return not loop.hide
+
+
+def crossed(points):
+    """The planes of the object, x = 0, y = 0, z = 0, that `points` cross:
+    some on either side, beyond a hair of their size."""
+    if not len(points):
+        return (False, False, False)
+    hair = 1e-4 * float(((points.max(axis=0) - points.min(axis=0)) ** 2).sum()) ** 0.5
+    return tuple(bool(points[:, k].min() < -hair and points[:, k].max() > hair) for k in range(3))
+
+
+def mirrors(loop):
+    """The mirrors of `loop` asked for and made: for each, the axes it flips
+    (one, two or three of 0, 1, 2), every combination of the axes of Mirror
+    that the loop does not cross, as the Mirror modifier makes them."""
+    import itertools
+
+    axes = [k for k in range(3) if loop.mirror[k]]
+    if not axes:
+        return []
+    across = crossed(points_of(loop))
+    axes = [k for k in axes if not across[k]]
+    return [flip for n in range(1, len(axes) + 1) for flip in itertools.combinations(axes, n)]
+
+
+def flipped(points, flip):
+    """`points` mirrored across the planes of the axes `flip`."""
+    out = points.copy()
+    for k in flip:
+        out[:, k] = -out[:, k]
+    return out
+
+
+def lines_of(loop):
+    """The lines of `loop` the remesh follows: its own, then its mirrors,
+    each (points, the axes flipped)."""
+    points = points_of(loop)
+    return [(points, ())] + [(flipped(points, flip), flip) for flip in mirrors(loop)]
+
+
 def loops_of(mesh):
-    """The loops of `mesh` as the engine takes the curves, and their marks,
-    as `curves_of` gives those of the curve objects: for each loop its
+    """The loops of `mesh` as the engine takes the curves, and their marks:
+    for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
-    marks (sharp, crease, seam). Loops of fewer than two points are left
-    out."""
+    marks (sharp, crease, seam). Each mirror of a loop follows it, as one
+    more. Loops of fewer than two points, and those taken out of the remesh,
+    are left out."""
     curves, marks = [], []
     for loop in mesh.openclare_loops.items:
-        if len(loop.points) < 2:
+        if not sent(loop):
             continue
-        curves.append((points_of(loop), loop.closed and len(loop.points) > 2, loop.sharp, not loop.locked))
-        marks.append(marks_of(loop))
+        for points, _ in lines_of(loop):
+            curves.append((points, loop.closed and len(loop.points) > 2, loop.sharp, not loop.locked))
+            marks.append(marks_of(loop))
     return curves, marks
 
 
@@ -267,7 +363,7 @@ def field_key(owner):
 
 def quads_key(owner):
     loops_seen = tuple(
-        (len(loop.points), loop.closed, round(float(points_of(loop).sum()), 6) if len(loop.points) else 0.0)
+        (len(loop.points), loop.closed, loop.use, tuple(loop.mirror), round(float(points_of(loop).sum()), 6) if len(loop.points) else 0.0)
         for loop in owner.data.openclare_loops.items
     )
     return field_key(owner), loops_seen
@@ -284,8 +380,9 @@ def size_field(context, owner):
 
 def quads_along(context, owner):
     """The quads along each loop of `owner` (`loop_quads.row`), in the order
-    of its loops, laid on its surface; None for a loop of fewer than two
-    points."""
+    of its loops, laid on its surface, those along its mirrors in the list
+    "mirrors" of its row; None for a loop the remesh does not follow
+    (`sent`)."""
     import numpy
     from mathutils import Vector
 
@@ -300,28 +397,29 @@ def quads_along(context, owner):
         normals = numpy.array([tuple(hit[1]) if hit[1] is not None else (0.0, 0.0, 1.0) for hit in found])
         return at, normals, [hit[2] for hit in found]
 
-    placed = []
-    for loop in owner.data.openclare_loops.items:
-        if len(loop.points) < 2:
-            placed.append(None)
+    # Each line: the loop it is of, and where its quads go. A loop the
+    # remesh does without has no quads along it, and crowds none of the
+    # others.
+    placed, of = [], []
+    for index, loop in enumerate(owner.data.openclare_loops.items):
+        if not sent(loop):
             continue
-        points, closed = points_of(loop).astype(numpy.float64), loop.closed and len(loop.points) > 2
-        on, _, polygons = laid(points)
-        sizes = numpy.array([field.at(polygon, point) for polygon, point in zip(polygons, on)])
-        stations, at, _ = loop_quads.stations(on, sizes, closed)
-        stations, normals, _ = laid(stations)
-        placed.append((stations, normals, at, closed))
-    made = []
+        closed = loop.closed and len(loop.points) > 2
+        for points, _ in lines_of(loop):
+            on, _, polygons = laid(points.astype(numpy.float64))
+            sizes = numpy.array([field.at(polygon, point) for polygon, point in zip(polygons, on)])
+            stations, at, _ = loop_quads.stations(on, sizes, closed)
+            stations, normals, _ = laid(stations)
+            placed.append((stations, normals, at, closed))
+            of.append(index)
+    made = [None] * len(owner.data.openclare_loops.items)
     for index, here in enumerate(placed):
-        if here is None:
-            made.append(None)
-            continue
         stations, normals, at, closed = here
         reach = float(at.max())
         low, high = stations.min(axis=0) - reach, stations.max(axis=0) + reach
         others = []
         for other, there in enumerate(placed):
-            if there is not None and other != index:
+            if other != index:
                 others.append((there[0], loop_quads.tangents(there[0], there[3])))
         middles, directions = field.borders
         inside = ((middles >= low) & (middles <= high)).all(axis=1)
@@ -330,7 +428,11 @@ def quads_along(context, owner):
         row = loop_quads.row(stations, normals, at, closed, others)
         row["left"] = laid(row["left"])[0]
         row["right"] = laid(row["right"])[0]
-        made.append(row)
+        row["mirrors"] = []
+        if made[of[index]] is None:
+            made[of[index]] = row
+        else:
+            made[of[index]]["mirrors"].append(row)
     return made
 
 
@@ -412,13 +514,13 @@ def draw_loops():
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
     for loop in owner.data.openclare_loops.items:
-        if len(loop.points) < 2:
+        if len(loop.points) < 2 or not visible(loop):
             continue
-        local = [Vector(point) for point in points_of(loop)]
-        if loop.closed:
-            local.append(local[0])
-        shader.uniform_float("color", curve_colour(*marks_of(loop)))
-        for matrix in places:
+        shader.uniform_float("color", curve_colour(*marks_of(loop)) if loop.use else UNUSED)
+        for (line, _), matrix in itertools.product(lines_of(loop), places):
+            local = [Vector(tuple(point)) for point in line]
+            if loop.closed:
+                local.append(local[0])
             lifted = []
             for point in local:
                 point = matrix @ point
@@ -430,6 +532,15 @@ def draw_loops():
         draw_rows(rows, owner, places, eye, backwards, view.is_perspective, lift, shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
+
+
+def each_row(owner, rows):
+    """The rows of quads drawn, with the loop of each: along the loops
+    shown, and their mirrors."""
+    for loop, row in zip(owner.data.openclare_loops.items, rows):
+        if row is not None and visible(loop):
+            for one in [row] + row["mirrors"]:
+                yield loop, one
 
 
 def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
@@ -445,9 +556,7 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
     flat = gpu.shader.from_builtin("UNIFORM_COLOR")
     dots = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
     shader.uniform_float("lineWidth", ROW_WIDTH)
-    for loop, row in zip(owner.data.openclare_loops.items, rows):
-        if row is None:
-            continue
+    for loop, row in each_row(owner, rows):
         for matrix in places:
 
             def seen(points):
@@ -503,8 +612,8 @@ def draw_counts():
         return
     font = 0
     blf.size(font, 14.0 * context.preferences.system.ui_scale)
-    for row in rows:
-        if row is None or not row["closed"]:
+    for loop, row in each_row(owner, rows):
+        if not row["closed"]:
             continue
         at = view3d_utils.location_3d_to_region_2d(
             context.region, context.region_data, owner.matrix_world @ Vector(tuple(row["right"][0]))
@@ -514,6 +623,19 @@ def draw_counts():
         blf.color(font, 1.0, 1.0, 1.0, 1.0)
         blf.position(font, at.x + 6.0, at.y + 6.0, 0.0)
         blf.draw(font, f"{row['edges']}")
+
+
+def chosen(mesh):
+    """The loop chosen in the list of the loops of `mesh`; None if none is."""
+    project = mesh.openclare_loops
+    return project.items[project.active] if 0 <= project.active < len(project.items) else None
+
+
+def red(row):
+    """Whether quads along a loop, or along one of its mirrors, cannot be
+    laid."""
+    return row is not None and any(
+        one["red_left"].any() or one["red_right"].any() for one in [row] + row["mirrors"])
 
 
 def row_text(row):
@@ -529,9 +651,63 @@ def row_text(row):
     return said
 
 
+def old_curves(owner):
+    """The curve objects an openclare of before the loops drew on `owner`:
+    its children that are curves and carry their marks (`openclare_curve`,
+    kept by the file as it was, whose properties are no longer registered)."""
+    return [drawn for drawn in owner.children if drawn.type == "CURVE" and "openclare_curve" in drawn]
+
+
+def old_curves_of(owner):
+    """The lines of the curves of `old_curves`, in the space of `owner`, and
+    the marks of each: for each stretch of each curve, its points and
+    whether it closes on itself; alongside, its marks (sharp, crease, seam).
+    Curves are taken as they are seen, modifiers applied: a Shrinkwrap is
+    what kept a curve on a model."""
+    import numpy
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    into_owner = owner.matrix_world.inverted()
+    curves, marks = [], []
+    for drawn in old_curves(owner):
+        told = drawn["openclare_curve"]
+        marked = (bool(told.get("sharp", False)), float(told.get("crease", 0.0)), bool(told.get("seam", False)))
+        evaluated = drawn.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        if mesh is None:
+            continue
+        matrix = into_owner @ evaluated.matrix_world
+        points = [matrix @ vertex.co for vertex in mesh.vertices]
+        # A curve comes out as chains of edges, one per stretch.
+        joined = [[] for _ in points]
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            joined[a].append(b)
+            joined[b].append(a)
+        evaluated.to_mesh_clear()
+        taken = [False] * len(points)
+        ends = [v for v in range(len(points)) if len(joined[v]) == 1]
+        for start in ends + list(range(len(points))):
+            if taken[start] or not joined[start]:
+                continue
+            chain, previous, current = [start], None, start
+            taken[start] = True
+            while True:
+                onward = [v for v in joined[current] if v != previous and not taken[v]]
+                if not onward:
+                    break
+                previous, current = current, onward[0]
+                taken[current] = True
+                chain.append(current)
+            closed = len(chain) > 2 and chain[0] in joined[chain[-1]]
+            curves.append((numpy.array([tuple(points[v]) for v in chain], numpy.float32), closed))
+            marks.append(marked)
+    return curves, marks
+
+
 class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
-    """Make the curves drawn on this object loops of it, one per stretch,
-    their marks kept, and take the curve objects away"""
+    """Make the curve objects an openclare of before the loops drew on this object loops of it, one per
+    stretch, their marks kept, and take the curve objects away"""
 
     bl_idname = "object.openclare_curves_to_loops"
     bl_label = "Convert Curves to Loops"
@@ -539,19 +715,19 @@ class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        from . import curve_objects, object_to_remesh
+        from . import object_to_remesh
 
         owner = object_to_remesh(context)
-        return owner is not None and owner.type == "MESH" and bool(curve_objects(owner))
+        return owner is not None and owner.type == "MESH" and bool(old_curves(owner))
 
     def execute(self, context):
-        from . import curve_objects, curves_of, object_to_remesh
+        from . import object_to_remesh
 
         owner = object_to_remesh(context)
-        curves, marks = curves_of(owner)
-        for (points, closed, _), marked in zip(curves, marks):
+        curves, marks = old_curves_of(owner)
+        for (points, closed), marked in zip(curves, marks):
             add(owner.data, points, closed, marked)
-        drawn = curve_objects(owner)
+        drawn = old_curves(owner)
         for curve in drawn:
             bpy.data.objects.remove(curve)
         self.report({"INFO"}, f"openclare: {len(curves)} loops made of {len(drawn)} curves")
@@ -575,24 +751,28 @@ class OPENCLARE_OT_loops_clear(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def marks_text(loop):
-    """The marks of a loop, in a few words."""
-    said = [name for name, on in (("sharp", loop.sharp), ("seam", loop.seam)) if on]
-    if loop.crease > 0.0:
-        said.append(f"crease {loop.crease:.2f}")
-    return ", ".join(said) or "line of edges"
-
-
 def names_of(mesh):
-    """The names of the loops of `mesh` that `loops_of` gives, in order."""
-    return [loop.name for loop in mesh.openclare_loops.items if len(loop.points) >= 2]
+    """The names of the loops of `mesh` that `loops_of` gives, in order:
+    a mirror is named after its loop and the axes it flips."""
+    return [
+        loop.name + (f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
+        for loop in mesh.openclare_loops.items
+        if sent(loop)
+        for _, flip in lines_of(loop)
+    ]
 
 
 def summary(loops):
     """What the panel says of the loops of a project."""
     items = loops.items
     closed = sum(loop.closed for loop in items)
-    return f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
+    said = f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
+    left_out, hidden = sum(not loop.use for loop in items), sum(loop.hide for loop in items)
+    if left_out:
+        said += f", {left_out} left out"
+    if hidden:
+        said += f", {hidden} hidden"
+    return said
 
 
 CLASSES = (

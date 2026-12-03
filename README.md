@@ -106,32 +106,33 @@ square in the scene.
 Some features are experimental: they run, but are not tested enough yet, or have a known issue.
 They carry the icon of a flask, *Experimental* starts their tooltip, and an option of the
 add-on's preferences, *Experimental Features* (on by default), hides them all: their settings,
-the *Curves* and *Poles* blocks, the *Reflection Check* panel, and the tools *Draw Curve*, *Cut Volume* and *Poles*. Hidden,
+the *Poles* block, the *Reflection Check* panel, and the tool *Poles*. Hidden,
 a remesh gives their settings the default values, asks for a number of quads, makes triangles
-with Blender's *Decimate*, and follows no curve and no pole placed by hand.
+with Blender's *Decimate*, and follows no pole placed by hand.
 
-### Curves
+### Loops
 
-Curves drawn on the model give the result a line of edges along each: a loop round an eye, a
-limb, a muscle. Each curve also says what to mark the edges along it with: *Sharp*, a *Crease*
+Loops drawn on the model give the result a line of edges along each: a loop round an eye, a
+limb, a muscle. Each loop also says what to mark the edges along it with: *Sharp*, a *Crease*
 weight (1 keeps them sharp under a *Subdivision Surface* modifier), a *Seam*. With no mark, it is a
-line of edges and nothing more.
+line of edges and nothing more. The loops are kept on the mesh, as Bezier curves laid on its
+surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
 
-- **Draw Curve**, in the toolbar of the 3D viewport (T) in Object Mode, draws on the active
+- **Draw Loop**, in the toolbar of the 3D viewport (T) in Object Mode, draws on the active
   mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
-  go at its start closes it; pressing near an end of a curve takes it up again. Esc or the right
-  button drops the stroke under way. The header of the tool sets the marks of the curves to come,
+  go at its start closes it; pressing near an end of a loop takes it up again. Esc or the right
+  button drops the stroke under way. The header of the tool sets the marks of the loops to come,
   the rope that steadies the hand, and a snap that keeps the stroke to a ridge or a valley near
   it, within a radius that F sets. S opens the menu of the snaps; V and R switch Valley and Ridge
-  on and off, in the middle of a stroke too. While the tool is active, the circle of the snap
-  follows the mouse, with the name of the snap beside it, dashed when there is none.
-- **Cut Volume**, under the same button, draws a straight line across a limb: the curve is the
-  loop round it, the hidden side too, shown while the line is drawn.
-- A curve is the mesh's when it is its child. A drawn curve is a Bezier curve of few control
-  points, a child of the model, held on it by a *Shrinkwrap*: it can be edited as any curve.
-- The *openclare* panel of a curve (its Object Data tab) sets its marks, and its *Mesh*: set
-  there, the curve is made a child of that mesh where it is. A curve made by hand works too.
-- The *Curves* block of the mesh's panel lists its curves and their marks, and selects them.
+  on and off, in the middle of a stroke too.
+- **Ring Loop** draws a straight line across a limb: the loop goes round it, the hidden side
+  too, shown while the line is drawn.
+- **Edit Loop**, **Slide Loop**, **Add Point**, **Delete Point**, **Simplify Loop** and
+  **Delete Loop** change the loops drawn.
+- The *Loops* block of the mesh's panel lists the loops as the outliner lists collections: a
+  checkbox takes one out of the remesh, an eye hides it. The *Loop* panel below sets the loop
+  chosen: its marks, *Locked*, and *Mirror* X, Y, Z. Curves drawn by an older openclare are
+  told there, and *Convert Curves to Loops* makes them loops.
 
 With the result selected, the same panel says what it was remeshed from and how the run went:
 how many quads, and, as a warning, what did not go as asked (far fewer quads than asked for, a
