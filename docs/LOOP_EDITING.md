@@ -73,9 +73,9 @@ the mouse for *Delete Loop*.
 
 | Tool | Input | What it does |
 |---|---|---|
-| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley* snap, F for the radius. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
+| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
 | **Ring Loop** | drag across a limb | a closed loop all round it, as *Cut Volume* makes it. Marks in the header. |
-| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle turns the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. |
+| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle turns the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. With *Edge Snap* on in the header (E switches it, Ctrl held while dragging turns it the other way), a dragged control point lands on the hard edge near the mouse, on a corner of them first; F for the radius. The control point pressed last is drawn orange; V (or *Handle Type* in the header) sets its handles: *Automatic*, *Vector*, *Aligned*, *Free*, as Blender's. |
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |

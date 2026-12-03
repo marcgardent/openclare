@@ -21,8 +21,10 @@ turns are rounded; the rope is drawn. With a snap chosen in the header, the
 point keeps to the ridge or the valley that a few rays
 across the stroke find near it (`trace.crease`), as far as a radius drawn
 as a circle; F sets the radius with the mouse, as it does that of a brush.
-S opens the menu of the snaps, V and R switch Valley and Ridge on and off,
-in the middle of a stroke too. While the tool is active the circle of the
+With the Edge snap, the point keeps to the
+hard edges of the mesh, as those of a cube, and turns at their corners
+(`edge_snap`). S opens the menu of the snaps, V, R and E switch Valley, Ridge
+and Edge on and off, in the middle of a stroke too. While the tool is active the circle of the
 snap is drawn round the mouse, in the colour of the marks, with the name of
 the snap beside it, dashed when there is none: what the next stroke does
 is seen before it is drawn.
@@ -61,7 +63,7 @@ import mathutils
 from bpy_extras import view3d_utils
 from mathutils.bvhtree import BVHTree
 
-from . import bezier, cut, preview, trace
+from . import bezier, cut, edge_snap, preview, trace
 
 # The spacing of the points of a stroke, in pixels of the viewport where it
 # starts, so that the ribbon follows the mouse however near the eye is; the
@@ -76,6 +78,9 @@ BACK_PIXELS = 30.0
 SNAP_RAYS = 5
 SNAP_HALVINGS = 8
 SNAP_ANGLE = 0.14  # 8 degrees
+# How long a way off the hard edges, in radii of the snap, the Edge snap takes
+# back to turn at the corner of the edge it left and the one it comes to.
+CORNER_CUT = 6.0
 # How far a loop of Ring Loop may pass from the surface under the line, as
 # a share of the diagonal of the box of the object.
 STEP_SHARE = 0.01
@@ -86,9 +91,9 @@ END_SIZE = 10.0
 # surface: as the preview of the hard edges does.
 OFFSET = 4.0
 
-# What was read of the surface last: the key it was read for, its tree, and
-# for Ring Loop its `CutSurface`.
-SURFACE = {"key": None, "tree": None, "cut": None}
+# What was read of the surface last: the key it was read for, its tree, for
+# Ring Loop its `CutSurface`, and for the Edge snap its `HardEdges`.
+SURFACE = {"key": None, "tree": None, "cut": None, "edges": None}
 # How many positions the key of the shape samples.
 KEY_SAMPLES = 64
 
@@ -108,7 +113,7 @@ def surface_tree(context, owner):
     depsgraph = context.evaluated_depsgraph_get()
     key = shape_key(owner, owner.evaluated_get(depsgraph).data)
     if SURFACE["key"] != key or SURFACE["tree"] is None:
-        SURFACE.update(key=key, tree=BVHTree.FromObject(owner, depsgraph), cut=None)
+        SURFACE.update(key=key, tree=BVHTree.FromObject(owner, depsgraph), cut=None, edges=None)
     return SURFACE["tree"]
 
 
@@ -295,6 +300,97 @@ def snapped(context, owner, tree, mouse, across, kind, radius):
     return samples[index][0] if edge is None else edge
 
 
+class HardEdges:
+    """The edges of `owner` as it is seen, modifiers applied, that the Edge
+    snap keeps to (`edge_snap.feature_edges`): the positions of the mesh,
+    in the space of `owner`, and the pairs of vertices of those edges."""
+
+    def __init__(self, context, owner):
+        import numpy
+
+        depsgraph = context.evaluated_depsgraph_get()
+        evaluated = owner.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        try:
+            positions = numpy.empty(3 * len(mesh.vertices))
+            mesh.vertices.foreach_get("co", positions)
+            edges = numpy.empty(2 * len(mesh.edges), dtype=numpy.int32)
+            mesh.edges.foreach_get("vertices", edges)
+            loop_edges = numpy.empty(len(mesh.loops), dtype=numpy.int32)
+            mesh.loops.foreach_get("edge_index", loop_edges)
+            totals = numpy.empty(len(mesh.polygons), dtype=numpy.int32)
+            mesh.polygons.foreach_get("loop_total", totals)
+            starts = numpy.empty(len(mesh.polygons), dtype=numpy.int32)
+            mesh.polygons.foreach_get("loop_start", starts)
+            # The face of each corner: the corners of a face follow its start.
+            loop_faces = numpy.zeros(len(mesh.loops), dtype=numpy.int64)
+            loop_faces[numpy.repeat(starts, totals) + _within(totals)] = numpy.repeat(
+                numpy.arange(len(mesh.polygons)), totals)
+            normals = numpy.empty(3 * len(mesh.polygons))
+            mesh.polygons.foreach_get("normal", normals)
+            sharp = None
+            attribute = mesh.attributes.get("sharp_edge")
+            if attribute is not None and attribute.domain == "EDGE" and attribute.data_type == "BOOLEAN":
+                sharp = numpy.zeros(len(mesh.edges), dtype=bool)
+                attribute.data.foreach_get("value", sharp)
+            edges = edges.reshape(-1, 2)
+            mask = edge_snap.feature_edges(edges, loop_edges, loop_faces, normals.reshape(-1, 3), sharp)
+            self.positions = positions.reshape(-1, 3)
+            self.edges = edges[mask]
+            self.corners = edge_snap.corners(self.edges)
+        finally:
+            evaluated.to_mesh_clear()
+
+
+def _within(totals):
+    """For each corner of the faces of `totals` corners, its place in its face."""
+    import numpy
+
+    starts = numpy.repeat(numpy.cumsum(totals) - totals, totals)
+    return numpy.arange(int(totals.sum())) - starts
+
+
+def hard_edges(context, owner):
+    """The `HardEdges` of `owner`, read again only when its shape changed."""
+    surface_tree(context, owner)
+    if SURFACE["edges"] is None:
+        SURFACE["edges"] = HardEdges(context, owner)
+    return SURFACE["edges"]
+
+
+def on_edge(context, owner, tree, mouse, radius):
+    """The point of the hard edge of `owner` seen nearest `mouse`, within
+    `radius` pixels, that the eye sees (not behind the object), and that
+    edge as its pair of vertices: (point, edge) in the space of `owner`; a
+    corner of the edges near is taken first, its edge (vertex, vertex). The
+    point of the surface under `mouse` and None if no edge is near."""
+    region, view = context.region, context.region_data
+    found = hard_edges(context, owner)
+    matrix = view.perspective_matrix @ owner.matrix_world
+    size = (region.width, region.height)
+    for vertex, _ in edge_snap.nearest_corner(found.positions, found.corners, matrix, size, mouse, radius):
+        point = tuple(float(x) for x in found.positions[vertex])
+        if seen(context, owner, tree, point):
+            return point, (vertex, vertex)
+    for index, point, _ in edge_snap.nearest_edges(found.positions, found.edges, matrix,
+                                                    size, mouse, radius):
+        if seen(context, owner, tree, point):
+            return point, tuple(int(vertex) for vertex in found.edges[index])
+    return hit(context, owner, tree, mouse), None
+
+
+def seen(context, owner, tree, point):
+    """Whether the eye sees `point` of the surface of `owner`: the ray from
+    the eye through it meets the surface there first."""
+    region, view = context.region, context.region_data
+    world = owner.matrix_world @ mathutils.Vector(point)
+    at = view3d_utils.location_3d_to_region_2d(region, view, world)
+    if at is None:
+        return False
+    found, _ = surface_at(context, owner, tree, at)
+    return found is not None and trace.distance(found, point) <= 3.0 * pixel_at(context, owner, point)
+
+
 def target(context):
     """The mesh the tools draw on: the active object, if it is a mesh and
     selected; None otherwise."""
@@ -417,6 +513,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             ("NONE", "None", "The stroke goes where the mouse goes"),
             ("RIDGE", "Ridge", "The stroke keeps to the ridge near it: a crest, a bump, an edge that stands out (convex)"),
             ("VALLEY", "Valley", "The stroke keeps to the valley near it: a fold, a hollow, an edge that goes in (concave)"),
+            ("EDGE", "Edge", "The stroke keeps to the hard edges of the mesh near it, as those of a cube, and turns at "
+             "their corners"),
         ],
         default="NONE",
     )
@@ -499,6 +597,11 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.pixel = pixel
         step, near, back = self.spacing * pixel, self.close * pixel, self.back_band * pixel
         self.taken = None
+        # The hard edge the stroke is on, for the Edge snap to turn at the
+        # corner when it goes on to the next one.
+        self.edge, self.edge_at = None, 1
+        if self.snap == "EDGE":
+            start, self.edge = on_edge(context, self.owner, self.tree, mouse, self.snap_radius)
         curves = drawn_loops(self.owner)
         end = trace.end_near([(points, closed) for _, points, closed in curves], start, near)
         if end is not None:
@@ -539,11 +642,15 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             if pull != (0.0, 0.0):
                 if self.snap == "NONE":
                     point = hit(context, self.owner, self.tree, head)
+                elif self.snap == "EDGE":
+                    point, edge = on_edge(context, self.owner, self.tree, head, self.snap_radius)
+                    changed = self.edge_step(context, point, edge)
+                    point = None
                 else:
                     length = (pull[0] ** 2 + pull[1] ** 2) ** 0.5
                     point = snapped(context, self.owner, self.tree, head, (-pull[1] / length, pull[0] / length), self.snap,
                                     self.snap_radius)
-                changed = point is not None and self.stroke.move(point) != "still"
+                changed = (point is not None and self.stroke.move(point) != "still") or changed
             # Closing is judged under the mouse, not at the head that lags
             # it on the rope.
             was = self.stroke.closed
@@ -571,6 +678,28 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
                 properties.snap = self.snap
             context.region.tag_redraw()
         return {"RUNNING_MODAL"}
+
+    def edge_step(self, context, point, edge):
+        """The stroke goes on to `point` with the Edge snap, `edge` the hard
+        edge it is on (None off the edges): whether the stroke changed. From
+        one edge to the next one, it goes through their corner; where it
+        left the edges a short way to cut the corner (the rope rounds it),
+        that way is taken back and the corner put in its place."""
+        if point is None:
+            return False
+        changed = False
+        turn = edge_snap.corner(self.edge, edge)
+        if turn is not None:
+            off = self.stroke.points[self.edge_at:]
+            way = sum(trace.distance(a, b) for a, b in zip(off, off[1:]))
+            if self.edge_at < len(self.stroke.points) and way <= CORNER_CUT * self.snap_radius * self.pixel:
+                del self.stroke.points[max(self.edge_at, 1):]
+                changed = True
+            changed = self.stroke.move(tuple(hard_edges(context, self.owner).positions[turn])) != "still" or changed
+        changed = self.stroke.move(point) != "still" or changed
+        if edge is not None:
+            self.edge, self.edge_at = edge, len(self.stroke.points)
+        return changed
 
     def finish(self, context):
         self.stop(context)
@@ -621,8 +750,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
 
 # The keys that switch a snap on and off, and the names of the snaps.
-SNAP_KEYS = {"V": "VALLEY", "R": "RIDGE"}
-SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley"}
+SNAP_KEYS = {"V": "VALLEY", "R": "RIDGE", "E": "EDGE"}
+SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley", "EDGE": "Edge"}
 # A stroke under way draws its own circle: the cursor waits.
 DRAWING = set()
 # The handle of the cursor drawn while a tool of the loops is the active one.
@@ -896,6 +1025,7 @@ class OPENCLARE_OT_snap(bpy.types.Operator):
             ("NONE", "None", "No snap"),
             ("RIDGE", "Ridge", "Keep the stroke to a ridge"),
             ("VALLEY", "Valley", "Keep the stroke to a valley"),
+            ("EDGE", "Edge", "Keep the stroke to the hard edges of the mesh"),
         ],
         default="NONE",
     )
@@ -921,10 +1051,19 @@ class OPENCLARE_MT_snap(bpy.types.Menu):
 
     def draw(self, context):
         properties = draw_tool_properties(context)
-        for value, label in (("NONE", "None"), ("RIDGE", "Ridge  (R)"), ("VALLEY", "Valley  (V)")):
+        for value, label in (("NONE", "None"), ("RIDGE", "Ridge  (R)"), ("VALLEY", "Valley  (V)"),
+                             ("EDGE", "Edge  (E)")):
             on = properties is not None and properties.snap == value
             item = self.layout.operator(OPENCLARE_OT_snap.bl_idname, text=label, icon="RADIOBUT_ON" if on else "RADIOBUT_OFF")
             item.snap, item.toggle = value, False
+
+
+def snap_settings(context):
+    """The settings that hold the radius of a snap: those of Draw Curve or
+    Draw Loop, or of Edit Loop, whichever is the active tool; else None."""
+    from . import edit
+
+    return draw_tool_properties(context) or edit.edit_tool_properties(context)
 
 
 class OPENCLARE_OT_snap_radius(bpy.types.Operator):
@@ -937,10 +1076,10 @@ class OPENCLARE_OT_snap_radius(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and draw_tool_properties(context) is not None
+        return context.area is not None and context.area.type == "VIEW_3D" and snap_settings(context) is not None
 
     def invoke(self, context, event):
-        self.properties_of_tool = draw_tool_properties(context)
+        self.properties_of_tool = snap_settings(context)
         mouse = (event.mouse_region_x, event.mouse_region_y)
         self.setting, self.label = "snap_radius", "Snap Radius"
         self.before = getattr(self.properties_of_tool, self.setting)
@@ -1349,6 +1488,7 @@ class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
         ("wm.call_menu", {"type": "S", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_snap")]}),
         ("object.openclare_snap", {"type": "V", "value": "PRESS"}, {"properties": [("snap", "VALLEY")]}),
         ("object.openclare_snap", {"type": "R", "value": "PRESS"}, {"properties": [("snap", "RIDGE")]}),
+        ("object.openclare_snap", {"type": "E", "value": "PRESS"}, {"properties": [("snap", "EDGE")]}),
     )
 
     def draw_settings(context, layout, tool, *, extra=False):

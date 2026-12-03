@@ -139,6 +139,14 @@ class OpenclareLoops(bpy.types.PropertyGroup):
         default=-1,
         update=redraw_views,
     )
+    control: bpy.props.IntProperty(
+        options={"HIDDEN"},
+        name="Control Point",
+        description="The control point of the loop edited last that was pressed last: the type of its handles is set "
+        "with V",
+        default=-1,
+        update=redraw_views,
+    )
     show: bpy.props.BoolProperty(
         options=set(),
         name="Show Loops",

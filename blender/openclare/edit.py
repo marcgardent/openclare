@@ -4,6 +4,12 @@ point, a handle, or the line between two points, which bends; Slide Loop
 drags the whole loop along the surface; Add Point and Delete Point take a
 click, Simplify Loop too.
 
+With Edge Snap on in the header of Edit Loop (E switches it, Ctrl held while
+dragging turns it the other way, as Blender's snapping), a control point
+dragged lands on the hard edge of the mesh near the mouse, on a corner of
+them before an edge (`edge_snap`): a loop is set on the edge of a cube point
+by point.
+
 What a press would take is ringed before it. The line is laid on the surface
 at each move of the mouse; where it cannot be laid whole, the loop stays as
 it was the last time it could, and the header says so. Esc or the right button
@@ -24,7 +30,10 @@ PICK = 12.0
 PATIENCE = 0.03
 # The size of the marks drawn, in pixels.
 POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
+# The control point whose handles V sets: in the orange of what Blender selects.
+CHOSEN = (1.0, 0.55, 0.0, 1.0)
 TORN = "The loop cannot be laid there: it stays where it was"
+SNAPPED = "Edge Snap: the point is on the edge"
 
 
 class Session:
@@ -164,9 +173,10 @@ class Drag:
         if kind == "LINE" and action == "EDIT":
             self.at = bezier.nearest_on(session.curve, session.closed, self.start, session.surface)
 
-    def to(self, target):
+    def to(self, target, exact=False):
         """The loop after the mouse has gone to `target`, a place of the
-        surface; False if it could not be laid, and stays."""
+        surface; False if it could not be laid, and stays. `exact`: a control
+        point is put at `target` itself (snapped), not moved as the mouse."""
         session, target = self.session, tuple(target)
         curve, closed, surface = session.start, session.closed, session.surface
         if self.action == "SLIDE":
@@ -180,7 +190,7 @@ class Drag:
                 self.last = target
             return done
         if self.kind == "POINT":
-            moved = bezier.add(curve[self.control][0], bezier.sub(target, self.start))
+            moved = target if exact else bezier.add(curve[self.control][0], bezier.sub(target, self.start))
             after = bezier.moved(curve, closed, self.control, moved, surface)
         elif self.kind in ("LEFT", "RIGHT"):
             side = 1 if self.kind == "LEFT" else 2
@@ -214,6 +224,22 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
     action: bpy.props.EnumProperty(
         items=[(key, word, word) for key, word in WORDS.items()], default="EDIT", options={"SKIP_SAVE", "HIDDEN"}
     )
+    edge_snap: bpy.props.BoolProperty(
+        name="Edge Snap",
+        description=(
+            "A control point dragged lands on the hard edge of the mesh near the mouse, on a corner of them first "
+            "(E switches it; Ctrl held while dragging turns it the other way)"
+        ),
+        default=False,
+    )
+    snap_radius: bpy.props.FloatProperty(
+        name="Radius",
+        description="How far from the mouse the Edge Snap looks for an edge, in pixels",
+        subtype="PIXEL",
+        default=15.0,
+        min=3.0,
+        soft_max=100.0,
+    )
 
     @classmethod
     def poll(cls, context):
@@ -234,6 +260,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             self.report({"WARNING"}, "No curve holds this loop: draw it again")
             return {"CANCELLED"}
         owner.data.openclare_loops.active = index
+        if self.action == "EDIT" and kind != "LINE":
+            # The control point pressed is the one V sets the handles of.
+            owner.data.openclare_loops.control = control
         fresh = not session.before[1]
         if fresh and kind == "POINT":
             return {"CANCELLED"}
@@ -245,6 +274,8 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             if not clicked(session, self.action, control, place):
                 self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the loop could not be laid")
                 return {"CANCELLED"}
+            if self.action == "REMOVE":
+                owner.data.openclare_loops.control = -1
             return {"FINISHED"}
         if kind in ("LEFT", "RIGHT"):
             start = session.curve[control][1 if kind == "LEFT" else 2]
@@ -272,12 +303,16 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         return tuple(self.owner.matrix_world.inverted() @ at)
 
     def modal(self, context, event):
-        if event.type == "MOUSEMOVE":
+        if event.type in {"MOUSEMOVE", "LEFT_CTRL", "RIGHT_CTRL"}:
             self.mouse = (event.mouse_region_x, event.mouse_region_y)
-            place = self.under(context)
+            place, exact = self.under(context), False
+            if self.drag.kind == "POINT" and self.action == "EDIT" and self.edge_snap != event.ctrl:
+                snapped, edge = draw.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius)
+                if edge is not None:
+                    place, exact = snapped, True
             if place is not None:
-                done = self.drag.to(place)
-                context.area.header_text_set(None if done else TORN)
+                done = self.drag.to(place, exact)
+                context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
             self.stop(context)
@@ -313,7 +348,8 @@ def draw_controls():
         return
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
-    points, ends, lines = [], [], []
+    points, ends, lines, chosen = [], [], [], []
+    picked = owner.data.openclare_loops.control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
             continue
@@ -322,7 +358,7 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            points.append((at.x, at.y, 0.0))
+            (chosen if k == active and n == picked else points).append((at.x, at.y, 0.0))
             for kind in ("left", "right") if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -339,7 +375,8 @@ def draw_controls():
         shader.uniform_float("color", (1.0, 1.0, 1.0, 0.6))
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
-    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
+    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
+                                 (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:
             gpu.state.point_size_set(size)
             dot.bind()
@@ -373,7 +410,105 @@ class OPENCLARE_TL_loop_edit(draw.LoopTool, bpy.types.WorkSpaceTool):
         "bend it. The loop stays on the surface; Esc puts it back"
     )
     bl_icon = "ops.curve.pen"
-    bl_keymap = (edit_key("EDIT"),)
+    bl_keymap = (
+        edit_key("EDIT"),
+        ("object.openclare_edge_snap", {"type": "E", "value": "PRESS"}, None),
+        draw.RADIUS_KEY,
+        ("wm.call_menu", {"type": "V", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_handle_type")]}),
+    )
+
+    def draw_settings(context, layout, tool):
+        properties = tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
+        layout.menu(OPENCLARE_MT_handle_type.bl_idname)
+        layout.prop(properties, "edge_snap")
+        if properties.edge_snap:
+            layout.prop(properties, "snap_radius")
+
+
+def chosen_control(context):
+    """(owner, loop index, control index) of the control point V sets the
+    handles of: the one pressed last in the loop edited last; None if none."""
+    owner = draw.target(context)
+    if owner is None:
+        return None
+    project = owner.data.openclare_loops
+    if not 0 <= project.active < len(project.items):
+        return None
+    if not 0 <= project.control < len(project.items[project.active].controls):
+        return None
+    return owner, project.active, project.control
+
+
+class OPENCLARE_OT_handle_type(bpy.types.Operator):
+    """Set the type of the handles of the control point pressed last, as V does in Blender's Edit Mode"""
+
+    bl_idname = "object.openclare_handle_type"
+    bl_label = "Set Handle Type"
+    bl_options = {"REGISTER", "UNDO"}
+
+    type: bpy.props.EnumProperty(
+        name="Type",
+        items=[
+            ("AUTOMATIC", "Automatic", "Smooth: the handles in line, along the way from the point before to the one after"),
+            ("VECTOR", "Vector", "Each handle straight at its neighbour: a corner"),
+            ("ALIGNED", "Aligned", "The handles in line, each keeping its length"),
+            ("FREE", "Free", "Each handle its own way: a corner"),
+        ],
+        default="AUTOMATIC",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return chosen_control(context) is not None
+
+    def execute(self, context):
+        owner, index, control = chosen_control(context)
+        session = Session(context, owner, index)
+        if not session.curve or control >= len(session.curve):
+            return {"CANCELLED"}
+        if not session.take(bezier.typed(session.curve, session.closed, control, self.type)):
+            self.report({"WARNING"}, TORN)
+            return {"CANCELLED"}
+        loops.redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_MT_handle_type(bpy.types.Menu):
+    """The types of the handles of a control point, on V"""
+
+    bl_label = "Handle Type"
+    bl_idname = "OPENCLARE_MT_handle_type"
+
+    def draw(self, context):
+        for value, label in (("AUTOMATIC", "Automatic"), ("VECTOR", "Vector"), ("ALIGNED", "Aligned"), ("FREE", "Free")):
+            self.layout.operator(OPENCLARE_OT_handle_type.bl_idname, text=label).type = value
+
+
+def edit_tool_properties(context):
+    """The settings of Edit Loop, if it is the active tool."""
+    tool = draw.active_tool(context)
+    if tool is None or tool.idname != OPENCLARE_TL_loop_edit.bl_idname:
+        return None
+    return tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
+
+
+class OPENCLARE_OT_edge_snap(bpy.types.Operator):
+    """Switch the Edge Snap of Edit Loop on, or off if it is on"""
+
+    bl_idname = "object.openclare_edge_snap"
+    bl_label = "Edge Snap"
+    bl_options = {"INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        return edit_tool_properties(context) is not None
+
+    def execute(self, context):
+        properties = edit_tool_properties(context)
+        properties.edge_snap = not properties.edge_snap
+        if context.area is not None:
+            context.area.tag_redraw()
+        return {"FINISHED"}
 
 
 class OPENCLARE_TL_loop_slide(draw.LoopTool, bpy.types.WorkSpaceTool):
@@ -424,10 +559,16 @@ HANDLES = []
 
 def register():
     bpy.utils.register_class(OPENCLARE_OT_loop_edit)
+    bpy.utils.register_class(OPENCLARE_OT_edge_snap)
+    bpy.utils.register_class(OPENCLARE_OT_handle_type)
+    bpy.utils.register_class(OPENCLARE_MT_handle_type)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_controls, (), "WINDOW", "POST_PIXEL"))
 
 
 def unregister():
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
+    bpy.utils.unregister_class(OPENCLARE_MT_handle_type)
+    bpy.utils.unregister_class(OPENCLARE_OT_handle_type)
+    bpy.utils.unregister_class(OPENCLARE_OT_edge_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_edit)
