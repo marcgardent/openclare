@@ -236,12 +236,33 @@ Three kinds of change to the source, from the easiest:
 Strokes, not quads, are what survive: the quad mesh is recomputed from them, so nothing on the result
 needs re-anchoring.
 
+## 6 bis. Face Sets: the patches Blender's sculpt already has
+
+Blender's sculpt mode partitions the mesh into **Face Sets**: an integer per face (the attribute
+`.sculpt_face_set`), drawn as colours, used to hide, isolate, mask and auto-mask by set or by set
+border, created from a mask, from normals, from materials, seams or sharp edges, or from the faces
+selected in Edit Mode. They are patches in the artist's hands, and the two meet both ways:
+
+- **Patch → Face Set.** A patch of the layout gives the set of source faces it covers, so the artist
+  can hide, isolate or mask a patch to sculpt it. Since a stroke crosses triangles, a face it cuts is
+  given to the patch that holds most of its area.
+- **Face Sets → a first layout.** The borders between existing Face Sets are chains of mesh edges;
+  smoothed and fitted as strokes (`fit`), they give a layout to start from, which the artist then
+  edits. The same holds for seams and sharp edges.
+
+The difference is what the border is. A Face Set border follows the edges of the mesh: a staircase on
+a dense sculpt, gone with Dyntopo or a remesh, and only as fine as the triangles. A stroke is a smooth
+curve that crosses the triangles, anchored by barycentric coordinates, independent of the mesh's
+resolution, and found again after a remesh (section 6). So Face Sets are a view and an entry of the
+layout, not its storage (decision M8).
+
 ## 7. Why it is a good case for Blender
 
 Retopology in Blender today makes a second mesh beside the source and keeps it there by snapping:
 each vertex to its nearest point, edges straight through the volume, and the link lost as soon as the
-source changes. Add-ons rebuild the missing link each in their own way. Blender already has two half
-answers: hair Curves attached to a surface by a UV coordinate (needs UVs, lost when they change), and
+source changes. Add-ons rebuild the missing link each in their own way. Blender already has three half
+answers: Face Sets (patches, but bounded by mesh edges and lost on a remesh, section 6 bis), hair
+Curves attached to a surface by a UV coordinate (needs UVs, lost when they change), and
 Surface Deform (bound to face indices, lost when they change).
 
 The proposal to Howard Trickey (owner of the Modeling module, author of the exact Boolean) would be a
@@ -278,16 +299,18 @@ second tool, later, if invalid patches prove a nuisance.
 | M5 | Anchors on the Multires base cage | not now; only if PRO Multires asks |
 | M6 | Proposal to Blender | after G3, as a design task on projects.blender.org; Marc sends it |
 | M7 | Patches of more than six sides | Takayama 2014's N-sided method, not a hand table beyond four |
+| M8 | Face Sets | a view (patch → Face Set) and an entry (Face Set borders → strokes), never the storage |
 
 ## 10. Milestones
 
 | | What | Done when |
 |---|---|---|
 | G0 | Loops store their anchors (end of S2/S3) | a loop reloaded after a sculpt without Dyntopo is where the sculpt took it, without nearest points |
-| G1 | The graph: crossings, junctions, faces, kinds (section 4), Rust, exact predicates | the four probe cases of section 4 give their known answer; a random network of 50 strokes on an icosphere gives V − E + F = 2 every time |
+| G1 | The graph: crossings, junctions, faces, kinds (section 4), Rust, exact predicates | the four probe cases of section 4 give their known answer; a random network of 50 strokes on an icosphere gives V − E + F = 1 + C (C its connected pieces) every time |
 | G2 | Drawing shows the graph | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
 | G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A) | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
+| G2 bis | Face Sets both ways | a patch hidden as a Face Set; the Face Sets of a sculpt turned into strokes that close the same patches |
 | G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
 | G6 | The case for Blender | a short design note and a demo, for M6 |
 
