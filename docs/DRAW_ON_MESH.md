@@ -275,7 +275,7 @@ descendant carrying its id near where it was, is deleted with it: the curve then
 points left, laid again between them. Its counts and, for a label, its filler go with it. The edge
 cases:
 
-- a curve left with **one point** (or a closed one with two) is deleted, as a curve under two points
+- a curve left with **one point** is deleted, as a curve under two points
   says nothing; a curve left with **no point** is deleted;
 - a point that carried a pinned `count` hands it to nobody: the span becomes free, and the engine
   chooses it again;
