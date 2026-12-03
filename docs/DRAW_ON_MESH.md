@@ -1,4 +1,4 @@
-# Mesh on Mesh: a retopology drawn on the model
+# Draw on Mesh: a retopology drawn on the model
 
 **State: study, 3 December 2026. The principle below is settled (Marc); section 9 lists the other
 decisions, section 10 the milestones.** UVs are out of scope (openclare PRO).
@@ -17,8 +17,9 @@ as `SurfacePoint`), its curves are edges (rolled Beziers), and the regions they 
 filled with quads. The quad mesh then lives *on* the source mesh, not beside it: a **mesh on a mesh**.
 
 The field calls the graph a *curve network on a surface* or a *surface-embedded graph*, and the
-coarse partition it makes a *patch layout* (a *quad layout* when every patch has four sides). "Mesh on
-Mesh" is the product name proposed here (decision M1). It is built in two layers (section 2 bis):
+coarse partition it makes a *patch layout* (a *quad layout* when every patch has four sides). The
+product name is **Draw on Mesh** (decision M1, Marc): what is stored is a drawing, curves on the
+model (section 3), not a mesh; the quad mesh is what the drawing produces. It is built in two layers (section 2 bis):
 the layout, shared by every use, and a filler chosen per patch.
 
 ## 1. What the literature gives
@@ -71,7 +72,7 @@ vertices of one mesh to the faces of another. Neither carries edges *on* the sur
 
 ## 2. Where openclare stands
 
-Three pieces exist, and Mesh on Mesh joins them.
+Three pieces exist, and Draw on Mesh joins them.
 
 - **Curves on the surface** (`openclare::surface`, add-on 0.38.0): controls anchored by face and
   barycentric coordinates, segments rolled across the triangles, `exp`, `log`, `lay`, `reanchor`.
@@ -87,7 +88,7 @@ nothing knows the regions they close.
 
 ## 2 bis. Two layers
 
-Marc, 3 December 2026: the mesh on a mesh is the common base that opens the door to every use, and
+Marc, 3 December 2026: the drawing on the mesh is the common base that opens the door to every use, and
 each patch can have its own algorithm. So the proposal has two layers, and only the first is fixed:
 
 1. **The layout**, shared data: curves, and nothing else (section 3); nodes, edges and patches are
@@ -104,7 +105,7 @@ artist did not set.
 
 ## 3. The model: curves only
 
-Marc, 3 December 2026: the mesh on a mesh is stored as curves, on the model of Grease Pencil v3. In
+Marc, 3 December 2026: the drawing is stored as curves, on the model of Grease Pencil v3. In
 Blender 4.3 and later a Grease Pencil drawing is a `CurvesGeometry`: points and curves, each domain
 with generic attributes, gathered in layers. The layout is exactly that, and nothing more:
 
@@ -255,26 +256,12 @@ Three kinds of change to the source, from the easiest:
 Strokes, not quads, are what survive: the quad mesh is recomputed from them, so nothing on the result
 needs re-anchoring.
 
-## 6 bis. Face Sets: the patches Blender's sculpt already has
+## 6 bis. Face Sets: not now
 
-Blender's sculpt mode partitions the mesh into **Face Sets**: an integer per face (the attribute
-`.sculpt_face_set`), drawn as colours, used to hide, isolate, mask and auto-mask by set or by set
-border, created from a mask, from normals, from materials, seams or sharp edges, or from the faces
-selected in Edit Mode. They are patches in the artist's hands, and the two meet both ways:
-
-- **Patch → Face Set.** A patch of the layout gives the set of source faces it covers, so the artist
-  can hide, isolate or mask a patch to sculpt it. Since a stroke crosses triangles, a face it cuts is
-  given to the patch that holds most of its area.
-- **Face Sets → a first layout.** The borders between existing Face Sets are chains of mesh edges;
-  smoothed and fitted as strokes (`fit`), they give a layout to start from, which the artist then
-  edits. The same holds for seams and sharp edges.
-
-The difference is what the border is. A Face Set border follows the edges of the mesh: a staircase on
-a dense sculpt, only as fine as the triangles, and rebuilt as a new staircase when Dyntopo or a
-remesh changes the faces (voxel remesh can carry the sets over, not their shape). A stroke is a smooth
-curve that crosses the triangles, anchored by barycentric coordinates, independent of the mesh's
-resolution, and found again after a remesh (section 6). So Face Sets are a view and an entry of the
-layout, not its storage (decision M8).
+Blender's sculpt mode already partitions the mesh into Face Sets (an integer per face,
+`.sculpt_face_set`), bounded by mesh edges, so a staircase at the resolution of the sculpt, where
+strokes are smooth curves across the triangles. A patch could become a Face Set to sculpt it, and
+Face Set borders could seed strokes. Marc, 3 December 2026: no link to Face Sets for now (decision M8).
 
 ## 6 ter. What it changes for the Curve Mode
 
@@ -305,7 +292,7 @@ The proposal to Howard Trickey (owner of the Modeling module, author of the exac
 **surface anchor** for Curves (and so Grease Pencil): Curves already have a `surface` object; it
 would add, per point, a face index and two barycentric coordinates in place of the UV coordinate,
 with the position evaluated from them, and segments laid on the surface between their anchored
-points. Nothing else: the mesh on a mesh is then curves with attributes, and its graph and patches
+points. Nothing else: the drawing on a mesh is then curves with attributes, and its graph and patches
 are for add-ons and Geometry Nodes to derive. One data type serves retopology, decals and patches, hair roots without UVs, and
 cages that follow the sculpt. Three arguments to bring:
 
@@ -313,7 +300,7 @@ cages that follow the sculpt. Three arguments to bring:
   predicates and glued along edges, is the same per-triangle arrangement as the exact Boolean's mesh
   intersection, on a 2D domain instead of 3D.
 - **A reference implementation exists**: `openclare::surface` in Rust, with a C interface, tests with
-  exact answers (the unfolded cube), and the Mesh on Mesh add-on as a working use.
+  exact answers (the unfolded cube), and the Draw on Mesh tools as a working use.
 - **It is general and small**: two point attributes on a data type that exists, readable by Geometry
   Nodes, with the hair precedent showing the need.
 
@@ -330,14 +317,14 @@ second tool, later, if invalid patches prove a nuisance.
 
 | # | Question | Recommended |
 |---|---|---|
-| M1 | Name in the add-on and the docs | **Mesh on Mesh**; *patch layout* in the code and the papers |
+| M1 | Name | **settled by Marc: Draw on Mesh** (what is stored is a drawing, not a mesh); *patch layout* in the code and the papers |
 | M2 | What is stored | **settled by Marc: curves only, on the Grease Pencil v3 model** (points and curves with attributes, layers); crossings and patches derived on the fly; counts on points, fillers on label points, a layer per retopology |
 | M3 | Filling | **settled by the principle**: a filler per patch behind one trait; the engine's quantization (M6) chooses every count, drawn and undrawn; Grid or Pattern for closed patches, Engine for the rest |
 | M4 | Handles under the sculpt | read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
 | M5 | Anchors on the Multires base cage | not now; only if PRO Multires asks |
 | M6 | Proposal to Blender | after G3, as a design task on projects.blender.org; Marc sends it |
 | M7 | Patches of more than six sides | Takayama 2014's N-sided method, not a hand table beyond four |
-| M8 | Face Sets | a view (patch → Face Set) and an entry (Face Set borders → strokes), never the storage |
+| M8 | Face Sets | **settled by Marc: not now** |
 
 ## 10. Milestones
 
@@ -348,7 +335,6 @@ second tool, later, if invalid patches prove a nuisance.
 | G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
 | G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); `count` and `filler` set from the panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
-| G2 bis | Face Sets both ways | a patch hidden as a Face Set; the Face Sets of a sculpt turned into strokes that close the same patches |
 | G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
 | G6 | The case for Blender | a short design note and a demo, for M6 |
 
