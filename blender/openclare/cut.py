@@ -1,5 +1,5 @@
-"""The loops a plane cuts on a triangle mesh: what the Cut Volume tool makes
-a curve of, the loop round a limb where the user drew across it.
+"""The loops a plane cuts on a triangle mesh: what the Ring Loop tool makes
+a loop of, the loop round a limb where the user drew across it.
 
 Each triangle the plane crosses gives a segment between two of its edges;
 the segments are chained edge to edge into polylines. On a closed surface

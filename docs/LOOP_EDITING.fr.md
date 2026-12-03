@@ -76,9 +76,9 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 
 | Outil | Entrée | Ce qu'il fait |
 |---|---|---|
-| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*, F pour le rayon. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. |
+| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*/*Edge*, F pour le rayon ; *Edge* (E) garde le trait sur les arêtes vives du maillage, comme celles d'un cube, et tourne à leurs coins. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. |
 | **Ring Loop** | glisser à travers un membre | une loop fermée tout autour, comme la fait *Cut Volume*. Marques dans l'en-tête. |
-| **Edit Loop** | glisser un point, une poignée, ou la ligne | le point de contrôle suit la souris sur la surface ; une poignée tourne la courbe à son point, l'autre poignée reste alignée sauf à un coin ; la ligne entre deux points se plie par la souris. |
+| **Edit Loop** | glisser un point, une poignée, ou la ligne | le point de contrôle suit la souris sur la surface ; une poignée tourne la courbe à son point, l'autre poignée reste alignée sauf à un coin ; la ligne entre deux points se plie par la souris. Avec *Edge Snap* coché dans l'en-tête (E le bascule, Ctrl tenu pendant le glisser l'inverse), un point de contrôle glissé se pose sur l'arête vive près de la souris, sur un coin d'abord ; F pour le rayon. Le dernier point de contrôle pressé est en orange ; V (ou *Handle Type* dans l'en-tête) règle ses poignées : *Automatic*, *Vector*, *Aligned*, *Free*, comme dans Blender. |
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |
@@ -89,9 +89,16 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 | **Join, Close** | un trait ou un Move qui finit sur un bout | un bout lâché sur le bout d'une autre loop joint les deux ; sur le départ de la loop elle-même, la ferme. |
 
 Là où la ligne ne peut pas être posée sur la surface, la loop reste où elle était et l'en-tête le dit.
-Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Dans le panneau *Loops*,
-chaque loop a sa ligne : son compte d'arêtes, un cadenas (*Locked*, voir la section 4), ses marques (*Sharp*, *Seam*, *Crease*) réglées
-là, et une croix qui la supprime ; *Clear* les supprime toutes.
+Échap ou le clic droit la remet en place. Chaque action est une étape d'annulation. Le panneau *Loops*
+liste les loops comme l'outliner liste les collections, une ligne chacune : une case qui sort la loop du remesh (gardée,
+dessinée en gris, sans quads le long), son nom (double clic pour le changer), son compte d'arêtes, et un œil qui la
+cache dans la vue (toujours remaillée, aucun outil ne la prend). La loop choisie dans la liste montre ses poignées, et
+le panneau *Loop* sous la liste règle le reste : son nom, *Locked* (voir la section 4), ses marques (*Sharp*, *Seam*,
+*Crease*), et *Mirror* X, Y, Z : des copies de la loop de l'autre côté de ces plans de l'objet, par son origine, comme
+les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la loop ; pas à travers un plan
+que la loop traverse, où elle est son propre miroir. La croix à côté de la liste supprime la loop choisie, *Clear* les
+supprime toutes. Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
+signalés sous la liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
 tombent les quads le long d'une loop) vont dans un module qui ignore Blender, comme `trace.py`
@@ -201,8 +208,8 @@ Les outils sont refaits sur des courbes de Bézier. Une loop est quelques points
   compte de la section 5 dit ce que donne la taille, il n'en demande pas un autre.
 - Le nombre de quads entre deux loops (un anneau d'arêtes), de même.
 - Une v2 avec un réglage de plusieurs loops : les rangées de part et d'autre tenues elles aussi, pas seulement la ligne du milieu (demandé par Marc le 27 novembre 2026). D'ici là, seule la loop va au moteur ; les rangées sont ce que demande la taille.
-- Une loop tracée d'un côté reflétée de l'autre sous *Symmetry* ; d'ici là, les loops passent
-  la coupe comme les courbes.
+- Une loop reflétée par *Symmetry* elle-même ; d'ici là, *Mirror* de chaque loop (section 3) fait
+  les copies, et les loops passent la coupe comme les courbes.
 
 ## 8. Décisions à valider
 

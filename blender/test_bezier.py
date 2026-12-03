@@ -236,4 +236,27 @@ poor = bezier.simplified(rich, True, sphere, STEP, 1e-4, 0.2)
 assert poor is not None and 2 <= len(poor) < len(rich), (len(rich), poor and len(poor))
 assert bezier.off_line(whole("SIMPLIFIED", poor, True, sphere), bezier.lay(rich, True, sphere, STEP, 0.005)[0], True) < 0.05
 
+# The types of the handles, as Blender's V: a bent open curve of three
+# points, its middle one set each way.
+bent = [((0.0, 0.0, 0.0), (-0.2, 0.0, 0.0), (0.2, 0.1, 0.0), False),
+        ((1.0, 0.0, 0.0), (0.7, -0.3, 0.0), (1.4, 0.5, 0.0), False),
+        ((1.0, 1.0, 0.0), (1.0, 0.8, 0.0), (1.0, 1.2, 0.0), False)]
+vector = bezier.typed(bent, False, 1, "VECTOR")[1]
+assert vector[3] and numpy.allclose(vector[1], (2.0 / 3.0, 0.0, 0.0)) and numpy.allclose(vector[2], (1.0, 1.0 / 3.0, 0.0)), vector
+auto = bezier.typed(bent, False, 1, "AUTOMATIC")[1]
+way = numpy.subtract(auto[2], auto[1])
+assert not auto[3] and numpy.allclose(numpy.cross(way, (0.0, 1.0, 0.0) - numpy.array((-1.0, 0.0, 0.0))), 0.0), auto
+assert numpy.isclose(numpy.linalg.norm(numpy.subtract(auto[1], auto[0])), 1.0 / 3.0), auto
+aligned = bezier.typed(bent, False, 1, "ALIGNED")[1]
+left, right = numpy.subtract(aligned[1], aligned[0]), numpy.subtract(aligned[2], aligned[0])
+assert not aligned[3] and numpy.isclose(numpy.dot(left, right), -numpy.linalg.norm(left) * numpy.linalg.norm(right))
+assert numpy.isclose(numpy.linalg.norm(left), numpy.linalg.norm((-0.3, -0.3))) and numpy.isclose(numpy.linalg.norm(right), numpy.linalg.norm((0.4, 0.5)))
+free = bezier.typed(vector and bezier.typed(bent, False, 1, "AUTOMATIC"), False, 1, "FREE")[1]
+assert free[3] and free[1:3] == auto[1:3]
+# An open end: Vector points its lone handle at its neighbour, the other away.
+end = bezier.typed(bent, False, 0, "VECTOR")[0]
+assert numpy.allclose(end[2], (1.0 / 3.0, 0.0, 0.0)) and numpy.allclose(end[1], (-1.0 / 3.0, 0.0, 0.0)), end
+# The other control points are left as they were.
+assert bezier.typed(bent, False, 1, "VECTOR")[0] == bent[0] and bezier.typed(bent, False, 1, "VECTOR")[2] == bent[2]
+
 print("bezier: all good")

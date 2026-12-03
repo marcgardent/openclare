@@ -73,9 +73,9 @@ the mouse for *Delete Loop*.
 
 | Tool | Input | What it does |
 |---|---|---|
-| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley* snap, F for the radius. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
+| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
 | **Ring Loop** | drag across a limb | a closed loop all round it, as *Cut Volume* makes it. Marks in the header. |
-| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle turns the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. |
+| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle turns the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. With *Edge Snap* on in the header (E switches it, Ctrl held while dragging turns it the other way), a dragged control point lands on the hard edge near the mouse, on a corner of them first; F for the radius. The control point pressed last is drawn orange; V (or *Handle Type* in the header) sets its handles: *Automatic*, *Vector*, *Aligned*, *Free*, as Blender's. |
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |
@@ -86,9 +86,15 @@ the mouse for *Delete Loop*.
 | **Join, Close** | a stroke or a Move that ends on an end | an end let go on the end of another loop joins the two; on the loop's own start, closes it. |
 
 Where the line cannot be laid on the surface, the loop stays where it was and the header says so.
-Esc or the right button puts it back. Each action is one step of undo. In the *Loops* panel each loop has its row: its
-count of edges, a padlock (*Locked*, see section 4), its marks (*Sharp*, *Seam*, *Crease*) set there, and a cross that deletes it;
-*Clear* deletes them all.
+Esc or the right button puts it back. Each action is one step of undo. The *Loops* panel lists the loops as the outliner lists
+collections, one row each: a checkbox that takes the loop out of the remesh (kept, drawn grey, no quads along it), its
+name (double click renames it), its count of edges, and an eye that hides it in the viewport (still remeshed, no tool
+takes it). The loop chosen in the list shows its handles, and the *Loop* panel below the list sets the rest of it: its
+name, *Locked* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the loop across
+those planes of the object, through its origin, as the Mirror modifier makes them, drawn and followed by the remesh
+with the marks of the loop; not across a plane the loop crosses, where it is its own mirror. The cross beside the list
+deletes the loop chosen, *Clear* deletes them all. Curve objects of an older openclare,
+which a remesh no longer reads, are told below the list with *Convert Curves to Loops*.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
 the quads along a loop fall) go in a module that knows nothing of Blender, as `trace.py` does
@@ -192,8 +198,8 @@ The tools are made again on Bezier curves. A loop is a few control points, edite
   count of section 5 says what the size gives, it does not ask for another.
 - The number of quads between two loops (an edge ring), the same.
 - A v2 with a setting of several loops: the rows either side held too, not only the line in the middle (asked by Marc on 27 November 2026). Until then only the loop itself goes to the engine; the rows are what the size asks for.
-- A loop drawn on one side mirrored on the other under *Symmetry*; until then, the loops go
-  through the cut as the curves do.
+- A loop mirrored by *Symmetry* itself; until then, *Mirror* of each loop (section 3) makes the
+  copies, and the loops go through the cut as the curves do.
 
 ## 8. Decisions for review
 
