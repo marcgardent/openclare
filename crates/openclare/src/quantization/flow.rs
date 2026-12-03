@@ -297,12 +297,13 @@ impl Network {
     /// `effort` is spent.
     fn negative_walk(&self, entry: &[f64], effort: &mut Effort, search: &mut Search) -> Option<Vec<usize>> {
         let states = entry.len();
-        let Search { distance, previous, active, next_active, queued, seen, searches } = search;
-        distance.fill(0.0);
-        previous.fill(usize::MAX);
+        let Search { reach, previous, active, next_active, queued, seen, searches } = search;
+        reach.clear();
+        reach.extend(entry.iter().map(|&entry| (0.0, entry)));
+        previous.fill(NONE);
         queued.fill(false);
         active.clear();
-        active.extend(0..states);
+        active.extend(0..states as u32);
         for _ in 0..=states {
             next_active.clear();
             if effort.is_spent() {
@@ -310,15 +311,15 @@ impl Network {
             }
             effort.scans += active.len() as u64;
             for &state in active.iter() {
-                let base = distance[state];
-                for &next in self.next_of(state) {
-                    let next = next as usize;
-                    let candidate = base + entry[next];
-                    if candidate < distance[next] - NOISE {
-                        distance[next] = candidate;
-                        previous[next] = state;
-                        if !queued[next] {
-                            queued[next] = true;
+                let base = reach[state as usize].0;
+                for &next in self.next_of(state as usize) {
+                    let (distance, entry) = &mut reach[next as usize];
+                    let candidate = base + *entry;
+                    if candidate < *distance - NOISE {
+                        *distance = candidate;
+                        previous[next as usize] = state;
+                        if !queued[next as usize] {
+                            queued[next as usize] = true;
                             next_active.push(next);
                         }
                     }
@@ -328,7 +329,7 @@ impl Network {
                 return None;
             }
             for &state in next_active.iter() {
-                queued[state] = false;
+                queued[state as usize] = false;
             }
             if let Some(walk) = cycle_among(previous, next_active, seen, searches) {
                 return Some(walk);
@@ -342,10 +343,14 @@ impl Network {
 /// What a search for a negative walk works in, kept from one search to the
 /// next instead of made anew.
 struct Search {
-    distance: Vec<f64>,
-    previous: Vec<usize>,
-    active: Vec<usize>,
-    next_active: Vec<usize>,
+    /// Per state, its distance and what it costs to enter it, side by side
+    /// as the search reads them together.
+    reach: Vec<(f64, f64)>,
+    /// Per state, the one the search came from, [`NONE`] if none yet; and
+    /// the states to look from in this pass and the next one.
+    previous: Vec<u32>,
+    active: Vec<u32>,
+    next_active: Vec<u32>,
     queued: Vec<bool>,
     /// Which search for a cycle saw each state last, counted over all of
     /// them: no clearing between passes, nor between searches.
@@ -356,8 +361,8 @@ struct Search {
 impl Search {
     fn new(states: usize) -> Self {
         Self {
-            distance: vec![0.0; states],
-            previous: vec![usize::MAX; states],
+            reach: Vec::with_capacity(states),
+            previous: vec![NONE; states],
             active: Vec::with_capacity(states),
             next_active: Vec::with_capacity(states),
             queued: vec![false; states],
@@ -371,29 +376,32 @@ impl Search {
 /// `seen` holds, per state, the number of the last search that reached it,
 /// and `searches` how many there have been: those of earlier calls count as
 /// not seen.
-fn cycle_among(previous: &[usize], from: &[usize], seen: &mut [u64], searches: &mut u64) -> Option<Vec<usize>> {
+fn cycle_among(previous: &[u32], from: &[u32], seen: &mut [u64], searches: &mut u64) -> Option<Vec<usize>> {
     let first = *searches + 1;
     for &start in from {
         *searches += 1;
         let search = *searches;
         let mut state = start;
-        while state != usize::MAX && seen[state] < first {
-            seen[state] = search;
-            state = previous[state];
+        while state != NONE && seen[state as usize] < first {
+            seen[state as usize] = search;
+            state = previous[state as usize];
         }
-        if state != usize::MAX && seen[state] == search {
+        if state != NONE && seen[state as usize] == search {
             // Came back onto this very search: `state` is on a cycle.
-            let mut walk = vec![state];
-            let mut at = previous[state];
+            let mut walk = vec![state as usize];
+            let mut at = previous[state as usize];
             while at != state {
-                walk.push(at);
-                at = previous[at];
+                walk.push(at as usize);
+                at = previous[at as usize];
             }
             return Some(walk);
         }
     }
     None
 }
+
+/// No state: where a search has not come from anywhere yet.
+const NONE: u32 = u32::MAX;
 
 #[cfg(test)]
 mod tests {
