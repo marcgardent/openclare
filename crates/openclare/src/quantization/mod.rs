@@ -2119,6 +2119,21 @@ mod tests {
     }
 
     #[test]
+    fn the_corridor_of_each_strip_kept_is_that_of_its_walk_alone() {
+        // Strips found again and again are kept once, and only then given
+        // their corridor: the same as walking that strip alone gives.
+        let tmesh = ball();
+        let lengths = numbers(&quantized(&tmesh, Some(600)).lengths.iter().map(|&l| l as i64).collect::<Vec<_>>());
+        let strips = tubes::lattice_turns(&tmesh, &lengths, 4, 1e9);
+        assert!(!strips.is_empty());
+        for strip in &strips {
+            let alone = tubes::walk(&tmesh, &lengths, strip.patch, strip.side, strip.offset).unwrap();
+            assert_eq!(alone.corridor, strip.corridor);
+            assert_eq!(alone.shift, strip.shift);
+        }
+    }
+
+    #[test]
     fn the_walk_of_every_strip_holds_at_the_lengths_it_was_walked_at() {
         // Each condition of a walk says the strip crosses an arc half a quad
         // edge or more from either end: the strips of whole lengths cross at

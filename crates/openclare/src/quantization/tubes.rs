@@ -141,6 +141,7 @@ pub(super) fn turns(tmesh: &TMesh, steps_per_patch: usize, offsets: &[f64], long
         &|side_length| offsets.iter().map(|share| share * side_length).collect(),
         longest,
         false,
+        false,
     )
     .into_iter()
     .map(|(turn, _)| turn)
@@ -177,12 +178,7 @@ fn lattice_ways(
     walks: bool,
 ) -> Vec<(Turn, Vec<Condition>)> {
     let middles = |side_length: f64| (0..side_length.round() as usize).map(|k| k as f64 + 0.5).collect();
-    let mut found = turns_with(tmesh, lengths, steps_per_patch, &middles, longest, walks);
-    let mut seen = std::collections::HashSet::new();
-    found.retain(|(turn, _)| {
-        seen.insert(turn.shift.iter().map(|&(arc, c)| (arc, c.round() as i64)).collect::<Vec<_>>())
-    });
-    found
+    turns_with(tmesh, lengths, steps_per_patch, &middles, longest, walks, true)
 }
 
 /// The way from side `side` of rectangle `patch`, `offset` along it, at the
@@ -192,10 +188,14 @@ pub(super) fn walk(tmesh: &TMesh, lengths: &[f64], patch: usize, side: usize, of
     let rims = rims(tmesh, lengths);
     let place = places(tmesh, &rims);
     let steps = 4 * tmesh.patches.len().max(1);
-    go_round(tmesh, lengths, &rims, &place, patch, side, offset, steps, f64::INFINITY, None)
+    let (mut turn, crossings) = go_round(tmesh, lengths, &rims, &place, patch, side, offset, steps, f64::INFINITY)?;
+    turn.corridor = singular_corridor(tmesh, &rims, &crossings, lengths, offset);
+    Some(turn)
 }
 
-/// Turns from the places `starts` gives along each side, from its length.
+/// Turns from the places `starts` gives along each side, from its length;
+/// with `walks`, the conditions of each (see [`go_round`]); if `once`, each
+/// way found once, the first time.
 fn turns_with(
     tmesh: &TMesh,
     lengths: &[f64],
@@ -203,11 +203,16 @@ fn turns_with(
     starts: &dyn Fn(f64) -> Vec<f64>,
     longest: f64,
     walks: bool,
+    once: bool,
 ) -> Vec<(Turn, Vec<Condition>)> {
     let rims = rims(tmesh, lengths);
     let place = places(tmesh, &rims);
     let steps = steps_per_patch * tmesh.patches.len().max(1);
+    // The ways, and the crossings of each: the same way is found again from
+    // every side it crosses, and its corridor and conditions are worked out
+    // only for the one kept.
     let mut found = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for (start_patch, rim) in rims.iter().enumerate() {
         let Some(rim) = rim else { continue };
         for start_side in 0..4 {
@@ -219,17 +224,37 @@ fn turns_with(
                 continue;
             }
             for offset in starts(side_length) {
-                let mut conditions = Vec::new();
-                let walk = if walks { Some(&mut conditions) } else { None };
-                if let Some(turn) =
-                    go_round(tmesh, lengths, &rims, &place, start_patch, start_side, offset, steps, longest, walk)
+                if let Some((turn, crossings)) =
+                    go_round(tmesh, lengths, &rims, &place, start_patch, start_side, offset, steps, longest)
                 {
-                    found.push((turn, conditions));
+                    if once
+                        && !seen.insert(turn.shift.iter().map(|&(arc, c)| (arc, c.round() as i64)).collect::<Vec<_>>())
+                    {
+                        continue;
+                    }
+                    found.push((turn, crossings));
                 }
             }
         }
     }
     found
+        .into_iter()
+        .map(|(mut turn, crossings)| {
+            turn.corridor = singular_corridor(tmesh, &rims, &crossings, lengths, turn.offset);
+            let mut conditions = Vec::new();
+            if walks {
+                // What keeps the lengths from making it another way: two
+                // per crossing, the conditions of its corridor at its offset.
+                let mut walk = Walk::default();
+                for &(patch, k, next, k_next) in &crossings {
+                    let (Some(rim), Some(next_rim)) = (&rims[patch], &rims[next]) else { break };
+                    walk.cross(rim, k, next_rim, k_next);
+                }
+                conditions.extend(walk.corridor.conditions(turn.offset));
+            }
+            (turn, conditions)
+        })
+        .collect()
 }
 
 /// Where each half-arc is on a rim: the rectangle and the place.
@@ -411,10 +436,10 @@ fn singular_corridor(
 
 /// Goes straight across from side `side` of rectangle `patch`, `offset`
 /// along it, until it comes back in through that side going the same way,
-/// or has gone further than `longest`. With `conditions`, adds to them,
-/// crossing after crossing, what keeps the lengths from making it another
-/// way: two per crossing, the conditions of its [`Corridor`] at `offset`.
-#[allow(clippy::too_many_arguments)]
+/// or has gone further than `longest`. The turn comes without its corridor,
+/// with the way it took: per crossing, the rectangle left and the place on
+/// its rim, the one entered and the place on its rim.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn go_round(
     tmesh: &TMesh,
     lengths: &[f64],
@@ -425,11 +450,8 @@ fn go_round(
     offset: f64,
     steps: usize,
     longest: f64,
-    mut conditions: Option<&mut Vec<Condition>>,
-) -> Option<Turn> {
+) -> Option<(Turn, Vec<(usize, usize, usize, usize)>)> {
     let (start_patch, start_side, start_offset) = (patch, side, offset);
-    // The corridor of the arcs crossed, where its conditions are asked.
-    let mut corridor = conditions.is_some().then(Walk::default);
     let (mut patch, mut side, mut offset) = (patch, side, offset);
     let mut quarter_turns = 0usize;
     let mut around = 0.0;
@@ -475,17 +497,11 @@ fn go_round(
         let next_side = next_rim.halves[k_next].1;
         let next_begin = next_rim.side_start[next_side];
         let before_twin: f64 = (next_begin..k_next).map(|m| lengths[next_rim.halves[m].0 as usize / 2]).sum();
-        if let Some(corridor) = corridor.as_mut() {
-            corridor.cross(rim, k, next_rim, k_next);
-        }
         crossings.push((patch, k, next, k_next));
         walked.push((patch, half, next, into));
         quarter_turns = (quarter_turns + (next_side + 2 + 4 - opposite) % 4) % 4;
         (patch, side, offset) = (next, next_side, before_twin + (lengths[half as usize / 2] - into));
         if patch == start_patch && side == start_side && quarter_turns == 0 {
-            if let (Some(conditions), Some(corridor)) = (conditions.as_deref_mut(), corridor.take()) {
-                conditions.extend(corridor.corridor.conditions(start_offset));
-            }
             let across = if DIRECTION[start_side][0] != 0.0 { 0 } else { 1 };
             let [first, second] = shift_along(tmesh, rims, &crossings);
             let (shift, along) = if across == 0 { (first, second) } else { (second, first) };
@@ -496,7 +512,7 @@ fn go_round(
                 shift.iter().chain(&along).all(|&(_, c)| c.fract() == 0.0),
                 "a turn from rectangle {start_patch} has a coefficient that is not whole: {shift:?} / {along:?}"
             );
-            return Some(Turn {
+            let turn = Turn {
                 shift,
                 along,
                 around,
@@ -504,8 +520,9 @@ fn go_round(
                 side: start_side,
                 offset: start_offset,
                 crossings: walked,
-                corridor: singular_corridor(tmesh, rims, &crossings, lengths, start_offset),
-            });
+                corridor: Corridor::default(),
+            };
+            return Some((turn, crossings));
         }
     }
     None
