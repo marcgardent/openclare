@@ -503,7 +503,7 @@ assert [draw_properties[name].default for name in ("width", "spacing", "back_ban
 # Blender's own tools: drawn without fault in a layout of a panel.
 draw_tool = next(item for item in tools if item.idname == "openclare.loop_draw")
 assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).parameters
-assert {item.identifier for item in draw_properties["snap"].enum_items} == {"NONE", "RIDGE", "VALLEY"}
+assert {item.identifier for item in draw_properties["snap"].enum_items} == {"NONE", "RIDGE", "VALLEY", "EDGE"}
 # The snap on a roof with a sharp ridge at x = 0.123, the screen seen from
 # above (a pixel is 0.01): the mouse 7 pixels from the ridge, within a radius
 # of 15, is moved onto it by Ridge, and stays where it is by Valley.
@@ -546,6 +546,32 @@ assert any(entry[0] == "object.openclare_snap_radius" and entry[1]["type"] == "F
 keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_draw_curve.bl_keymap}
 assert keys["S"][0] == "wm.call_menu" and dict(keys["S"][2]["properties"])["name"] == "OPENCLARE_MT_snap"
 assert dict(keys["V"][2]["properties"])["snap"] == "VALLEY" and dict(keys["R"][2]["properties"])["snap"] == "RIDGE"
+assert dict(keys["E"][2]["properties"])["snap"] == "EDGE"
+loop_keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap}
+assert dict(loop_keys["E"][2]["properties"])["snap"] == "EDGE"
+# The hard edges the Edge snap keeps to: the twelve of a cube, and those of
+# the box only once its faces are cut in four (a sharp mark or a border
+# counts too: test_edge_snap.py).
+import bmesh  # noqa: E402
+
+box = bpy.data.objects.new("Edges of a box", bpy.data.meshes.new("Edges of a box"))
+bpy.context.collection.objects.link(box)
+made = bmesh.new()
+bmesh.ops.create_cube(made, size=2.0)
+made.to_mesh(box.data)
+openclare.draw.SURFACE["key"] = None
+assert len(openclare.draw.HardEdges(bpy.context, box).edges) == 12
+bmesh.ops.subdivide_edges(made, edges=made.edges[:], cuts=1, use_grid_fill=True)
+made.to_mesh(box.data)
+made.free()
+box.data.update()
+hard = openclare.draw.HardEdges(bpy.context, box)
+assert len(box.data.edges) > 24 and len(hard.edges) == 24, (len(box.data.edges), len(hard.edges))
+for a, b in hard.edges:
+    for vertex in (hard.positions[a], hard.positions[b]):
+        assert sum(abs(abs(c) - 1.0) < 1e-6 for c in vertex) >= 2, vertex
+print("EDGE SNAP the", len(hard.edges), "edges of a box cut in four, none inside its faces")
+bpy.data.objects.remove(box)
 assert hasattr(bpy.ops.object, "openclare_snap") and hasattr(bpy.types, "OPENCLARE_MT_snap")
 toggled = openclare.draw.toggled
 assert toggled("NONE", "RIDGE") == "RIDGE" and toggled("RIDGE", "RIDGE") == "NONE" and toggled("RIDGE", "VALLEY") == "VALLEY"
