@@ -389,6 +389,92 @@ fn check_turns(tmesh: &TMesh, network: &Network, turns: &[tubes::Turn], sphere: 
 /// vanishing.
 type Lengths = (Vec<i64>, f64, usize, Vec<i64>);
 
+/// How far a set of turns is shifted in all at whole lengths: the sizes of
+/// their shifts added up. A walk is judged on the lengths before it and
+/// after, again and again for the same lengths before while walks are
+/// turned down, and changes a few arcs only: the shifts are kept for the
+/// lengths last asked about, and after a walk only the turns through the
+/// arcs it changed are worked out again.
+struct Shifts<'a> {
+    every: &'a [tubes::Turn],
+    /// Per arc, the turns whose shift it is in.
+    turns_of: Vec<Vec<usize>>,
+    /// The lengths last asked about, the shift of each turn there and their
+    /// sizes added up; the same for the lengths after the last walk judged.
+    at: (Vec<i64>, Vec<f64>, f64),
+    moved: (Vec<i64>, Vec<f64>, f64),
+    /// Per turn, whether a walk changed it.
+    touched: Vec<bool>,
+}
+
+impl<'a> Shifts<'a> {
+    fn new(every: &'a [tubes::Turn], arcs: usize) -> Self {
+        let mut turns_of = vec![Vec::new(); arcs];
+        for (index, turn) in every.iter().enumerate() {
+            for &(arc, _) in &turn.shift {
+                if turns_of[arc].last() != Some(&index) {
+                    turns_of[arc].push(index);
+                }
+            }
+        }
+        Self {
+            every,
+            turns_of,
+            at: (Vec::new(), Vec::new(), 0.0),
+            moved: (Vec::new(), Vec::new(), 0.0),
+            touched: vec![false; every.len()],
+        }
+    }
+
+    /// The shift of every turn at the lengths `x`.
+    fn each(every: &[tubes::Turn], x: &[i64]) -> Vec<f64> {
+        let lengths = numbers(x);
+        every.iter().map(|turn| tubes::value(&turn.shift, &lengths)).collect()
+    }
+
+    fn total(values: &[f64]) -> f64 {
+        values.iter().map(|w| w.abs()).sum()
+    }
+
+    /// The turns shifted in all at the lengths `x`.
+    fn at(&mut self, x: &[i64]) -> f64 {
+        if self.at.0 != x {
+            if self.moved.0 == x {
+                std::mem::swap(&mut self.at, &mut self.moved);
+            } else {
+                let values = Self::each(self.every, x);
+                let total = Self::total(&values);
+                self.at = (x.to_vec(), values, total);
+            }
+        }
+        self.at.2
+    }
+
+    /// The turns shifted in all at the lengths `moved`, a walk away from `x`.
+    fn after(&mut self, x: &[i64], moved: &[i64]) -> f64 {
+        self.at(x);
+        let (at, values, _) = &self.at;
+        let mut changed = Vec::new();
+        for arc in (0..x.len()).filter(|&arc| at[arc] != moved[arc]) {
+            for &turn in &self.turns_of[arc] {
+                if !self.touched[turn] {
+                    self.touched[turn] = true;
+                    changed.push(turn);
+                }
+            }
+        }
+        let mut then = values.clone();
+        let lengths = numbers(moved);
+        for &turn in &changed {
+            then[turn] = tubes::value(&self.every[turn].shift, &lengths);
+            self.touched[turn] = false;
+        }
+        let total = Self::total(&then);
+        self.moved = (moved.to_vec(), then, total);
+        total
+    }
+}
+
 /// Walks taken one at a time on `x`, guided by a lean towards less shift,
 /// taken only if they shift the turns of `every` less in all, cost little
 /// away from `target`, keep the number of quads within `budget` if there is
@@ -413,12 +499,8 @@ fn repair(
 ) {
     let clock = crate::clock::Instant::now();
     let weight: Vec<f64> = target.iter().map(|length| 1.0 / (length + 1.0)).collect();
-    let left_by = |x: &[i64]| -> Vec<f64> {
-        let lengths: Vec<f64> = x.iter().map(|&length| length as f64).collect();
-        every.iter().map(|turn| tubes::value(&turn.shift, &lengths)).collect()
-    };
     let mut bias = vec![0.0; target.len()];
-    for (turn, shift) in every.iter().zip(left_by(x)) {
+    for (turn, shift) in every.iter().zip(Shifts::each(every, x)) {
         if shift.abs() >= 0.5 {
             for &(arc, c) in &turn.shift {
                 bias[arc] += REPAIR_LEAN * shift.signum() * c;
@@ -429,9 +511,10 @@ fn repair(
     let leant = Cost { target, weight: &weight, lower, bias: &bias, folds: pull };
     // Fewer quads shift every turn less: a walk may not take the number of
     // quads further from the budget than it allows, or than it already is.
+    let sizes = PatchSizes::of(tmesh);
     let within = |x: &[i64], moved: &[i64]| -> bool {
         budget.is_none_or(|(wanted, allowed)| {
-            count_quads(tmesh, moved).abs_diff(wanted) <= allowed.max(count_quads(tmesh, x).abs_diff(wanted))
+            sizes.quads(moved).abs_diff(wanted) <= allowed.max(sizes.quads(x).abs_diff(wanted))
         })
     };
     // A walk that takes a turn out of its corridor, of `corridors`, makes
@@ -440,10 +523,11 @@ fn repair(
         let (before, after) = (numbers(x), numbers(moved));
         corridors.iter().all(|corridor| corridor.room(&after).0 >= 0.0 || corridor.room(&before).0 < 0.0)
     };
+    let mut shifts = Shifts::new(every, x.len());
     let mut judge = |x: &[i64], change: &[i64]| -> bool {
         let moved: Vec<i64> = x.iter().zip(change).map(|(a, b)| a + b).collect();
-        let now: f64 = left_by(x).iter().map(|w| w.abs()).sum();
-        let then: f64 = left_by(&moved).iter().map(|w| w.abs()).sum();
+        let now = shifts.at(x);
+        let then = shifts.after(x, &moved);
         let cost: f64 = change
             .iter()
             .enumerate()
@@ -502,7 +586,7 @@ fn repair(
             // walk taken may when every arc is at or above its bound and
             // the price of one unit below is more than all the rest.
             let rest: f64 = (0..x.len()).map(|arc| plain.of(arc, x[arc])).sum();
-            let now: f64 = left_by(x).iter().map(|w| w.abs()).sum();
+            let now = shifts.at(x);
             let bounded = x.iter().zip(lower).all(|(&length, &bound)| length >= bound)
                 && flow::SHORTFALL - rest >= REPAIR_PRICE * now.max(1.0);
             let least: f64 =
@@ -536,8 +620,8 @@ fn repair(
                 work::count(&work::WALKS_SPARED);
                 return false;
             }
-            let now: f64 = left_by(x).iter().map(|w| w.abs()).sum();
-            let then: f64 = left_by(&moved).iter().map(|w| w.abs()).sum();
+            let now = shifts.at(x);
+            let then = shifts.after(x, &moved);
             let cost: f64 = change
                 .iter()
                 .enumerate()
@@ -1633,6 +1717,42 @@ fn numbers(x: &[i64]) -> Vec<f64> {
     x.iter().map(|&length| length as f64).collect()
 }
 
+/// The arcs on the first side of each rectangle of a T-mesh and on the
+/// second, found once to count the quads of many lengths.
+struct PatchSizes(Vec<[Vec<usize>; 2]>);
+
+impl PatchSizes {
+    fn of(tmesh: &TMesh) -> Self {
+        let sides = tmesh
+            .patches
+            .iter()
+            .map(|patch| {
+                let mut arcs = [Vec::new(), Vec::new()];
+                if let Some(side_of) = patch.side_of_each() {
+                    for (&half, &side) in patch.boundary.iter().zip(&side_of) {
+                        if side < 2 {
+                            arcs[side as usize].push(half as usize / 2);
+                        }
+                    }
+                }
+                arcs
+            })
+            .collect();
+        Self(sides)
+    }
+
+    /// The quads the lengths `x` make, as [`count_quads`] counts them.
+    fn quads(&self, x: &[i64]) -> usize {
+        self.0
+            .iter()
+            .map(|arcs| {
+                let size = arcs.each_ref().map(|arcs| arcs.iter().map(|&arc| x[arc]).sum::<i64>());
+                (size[0] * size[1]) as usize
+            })
+            .sum()
+    }
+}
+
 fn count_quads(tmesh: &TMesh, x: &[i64]) -> usize {
     tmesh
         .patches
@@ -1970,6 +2090,32 @@ mod tests {
     /// as spirals, some of them, at most numbers of quads.
     fn ring() -> TMesh {
         layout(&primitives::torus(1.0, 0.5, 64, 32), None, 0.0, 0.1)
+    }
+
+    #[test]
+    fn shifts_and_quads_kept_between_walks_are_those_worked_out_anew() {
+        let tmesh = ring();
+        let x: Vec<i64> = quantized(&tmesh, Some(600)).lengths.iter().map(|&length| length as i64).collect();
+        let every = tubes::lattice_turns(&tmesh, &numbers(&x), 4, 1e9);
+        assert!(!every.is_empty());
+        let anew = |x: &[i64]| Shifts::total(&Shifts::each(&every, x));
+        let (mut shifts, sizes) = (Shifts::new(&every, x.len()), PatchSizes::of(&tmesh));
+        let mut rng = Rng::new(3);
+        let mut at = x.clone();
+        for _ in 0..40 {
+            // A few arcs changed, as by a walk; taken one time in two.
+            let mut moved = at.clone();
+            for _ in 0..3 {
+                let arc = (rng.next_f64() * x.len() as f64) as usize;
+                moved[arc] = (moved[arc] + if rng.next_f64() < 0.5 { -1 } else { 1 }).max(0);
+            }
+            assert_eq!(shifts.at(&at).to_bits(), anew(&at).to_bits());
+            assert_eq!(shifts.after(&at, &moved).to_bits(), anew(&moved).to_bits());
+            assert_eq!(sizes.quads(&moved), count_quads(&tmesh, &moved));
+            if rng.next_f64() < 0.5 {
+                at = moved;
+            }
+        }
     }
 
     #[test]
