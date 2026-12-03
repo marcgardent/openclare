@@ -192,4 +192,56 @@ for tool in edit.TOOLS:
     assert [entry[1]["type"] for entry in tool.bl_keymap].count("LEFTMOUSE") == 1, tool
 assert sorted(entry[1]["type"] for entry in edit.OPENCLARE_TL_loop_edit.bl_keymap) == ["E", "F", "LEFTMOUSE", "V"]
 
+# A loop written by the tools is no change of shape, though Blender takes it
+# for one of the geometry: what was read of the surface is kept. A change of
+# the mesh, even of a vertex the key of the shape does not sample, reads it
+# again.
+from openclare import preview  # noqa: E402
+
+bpy.app.handlers.depsgraph_update_post.append(preview.shape_changed)
+bpy.context.view_layer.update()
+tree, paper = draw.surface_tree(bpy.context, ball), draw.paper_of(bpy.context, ball)
+loops.set_points(loop, latitude(0.1), True)
+bpy.context.view_layer.update()
+assert draw.surface_tree(bpy.context, ball) is tree and draw.paper_of(bpy.context, ball) is paper
+ball.data.vertices[1].co.z += 0.01
+ball.data.update()
+bpy.context.view_layer.update()
+assert draw.surface_tree(bpy.context, ball) is not tree
+bpy.app.handlers.depsgraph_update_post.remove(preview.shape_changed)
+
+# What a press takes, the places put on the screen all at once: as each one
+# is put there by Blender, and the nearest seen of the first kind near.
+from bpy_extras import view3d_utils  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
+
+
+class View:
+    # The eye at (-5, 0, 0), looking along x, in perspective.
+    view_matrix = Matrix(((0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, -5), (0, 0, 0, 1)))
+    perspective_matrix = Matrix(((2, 0, 0, 0), (0, 2.5, 0, 0), (0, 0, -1.002, -0.02), (0, 0, -1, 0))) @ view_matrix
+    is_perspective, view_perspective = True, "PERSP"
+
+
+class Region:
+    width, height, data = 800, 640, View()
+
+
+seen_from = type("Context", (), {"region": Region(), "region_data": View(), "evaluated_depsgraph_get": bpy.context.evaluated_depsgraph_get})()
+session = edit.Session(bpy.context, ball, 0)
+assert session.take(session.curve)
+places = loops.points_of(loop)
+screen = edit.screen_of(seen_from, ball, places)
+for place, at in zip(places, screen):
+    blender = view3d_utils.location_3d_to_region_2d(Region(), View(), ball.matrix_world @ Vector(place))
+    assert (blender is None) == (at[0] == float("inf")) and (blender is None or (blender - Vector(at)).length < 1e-3)
+front = min(range(len(loop.controls)), key=lambda n: loop.controls[n].co.x)
+mouse = tuple(edit.screen_of(seen_from, ball, [loop.controls[front].co])[0])
+assert edit.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
+assert edit.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
+nearest = min(range(len(places)), key=lambda k: places[k][0])
+mouse = tuple(screen[nearest])
+assert edit.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
+assert edit.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
+
 print("LOOP CURVES all checks passed")

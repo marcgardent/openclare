@@ -175,6 +175,9 @@ class State:
         self.error = None
         # How many times the shape of each object, by name, has changed.
         self.generations = {}
+        # The meshes (by address) whose loops or poles the add-on wrote since
+        # Blender last told its updates (`loops_written`).
+        self.loops_written = set()
 
 
 state = State()
@@ -522,13 +525,34 @@ def draw_lines(shown, matrix_world, viewport_size, view_distance, stale=False):
     gpu.state.depth_test_set("NONE")
 
 
+def loops_written(mesh):
+    """The add-on wrote the loops or the poles of `mesh`. They are properties
+    of the mesh, and Blender takes a change of them for one of its geometry:
+    the update that follows is not counted as a change of shape, so that what
+    was read of the surface (its trees, the engine's surface, the hard edges)
+    is not read again at each move of a loop."""
+    state.loops_written.add(mesh.as_pointer())
+
+
 @bpy.app.handlers.persistent
 def shape_changed(scene, depsgraph):
-    """Counts the changes of shape of each object: an edit, a modifier."""
+    """Counts the changes of shape of each object: an edit, a modifier. An
+    update of an object whose mesh only had its loops written is none; the
+    loops written are forgotten once Blender has told its updates, so that a
+    change that comes after counts."""
+    written, state.loops_written = state.loops_written, set()
     for update in depsgraph.updates:
         if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
+            if written and loops_only(update.id, written):
+                continue
             name = update.id.name
             state.generations[name] = state.generations.get(name, 0) + 1
+
+
+def loops_only(owner, written):
+    """Whether the update of `owner` is that of the loops written to its mesh."""
+    data = getattr(owner.original, "data", None)
+    return isinstance(data, bpy.types.Mesh) and data.as_pointer() in written
 
 
 def generation_of(name):
@@ -542,6 +566,7 @@ def file_loaded(*_):
     """Another file: what was drawn was of the objects of the one before."""
     clear()
     state.generations = {}
+    state.loops_written = set()
     if is_on() and not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
 

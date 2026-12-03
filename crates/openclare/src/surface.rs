@@ -21,7 +21,7 @@ use glam::{DQuat, DVec2};
 
 use crate::math::{INVALID, Vec3, tangent_frame};
 use crate::mesh::TriMesh;
-use crate::mesh::topology::Topology;
+use crate::mesh::topology::twins;
 use crate::spatial::Bvh;
 
 /// How many times the end of a segment is corrected at most.
@@ -85,7 +85,8 @@ pub struct Laid {
 /// asked at each move of the mouse. One thread at a time.
 pub struct Surface {
     mesh: TriMesh,
-    topology: Topology,
+    /// The twin of each half-edge (`Topology::opposite`).
+    opposite: Vec<u32>,
     bvh: Bvh,
     normals: Vec<Vec3>,
 }
@@ -93,7 +94,7 @@ pub struct Surface {
 impl Surface {
     pub fn new(mesh: &TriMesh) -> Self {
         let normals = (0..mesh.triangles.len()).map(|f| mesh.area_vector(f).normalize_or_zero()).collect();
-        Self { mesh: mesh.clone(), topology: Topology::build(mesh), bvh: Bvh::build(mesh), normals }
+        Self { mesh: mesh.clone(), opposite: twins(mesh).0, bvh: Bvh::build(mesh), normals }
     }
 
     pub fn mesh(&self) -> &TriMesh {
@@ -216,7 +217,7 @@ impl Surface {
             position += distance * way;
             left -= distance;
             stuck = if distance <= 1e-12 { stuck + 1 } else { 0 };
-            let twin = self.topology.opposite[3 * face as usize + edge];
+            let twin = self.opposite[3 * face as usize + edge];
             if twin == INVALID || stuck > 64 {
                 stopped = true;
                 break;
