@@ -93,8 +93,8 @@ takes it). The loop chosen in the list shows its handles, and the *Loop* panel b
 name, *Locked* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the loop across
 those planes of the object, through its origin, as the Mirror modifier makes them, drawn and followed by the remesh
 with the marks of the loop; not across a plane the loop crosses, where it is its own mirror. The cross beside the list
-deletes the loop chosen, *Clear* deletes them all. Curve objects parented to the
-mesh, of before the loops, are told below the list with *Convert Curves to Loops*.
+deletes the loop chosen, *Clear* deletes them all. Curve objects of an older openclare,
+which a remesh no longer reads, are told below the list with *Convert Curves to Loops*.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
 the quads along a loop fall) go in a module that knows nothing of Blender, as `trace.py` does

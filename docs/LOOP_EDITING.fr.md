@@ -97,8 +97,8 @@ le panneau *Loop* sous la liste règle le reste : son nom, *Locked* (voir la sec
 *Crease*), et *Mirror* X, Y, Z : des copies de la loop de l'autre côté de ces plans de l'objet, par son origine, comme
 les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la loop ; pas à travers un plan
 que la loop traverse, où elle est son propre miroir. La croix à côté de la liste supprime la loop choisie, *Clear* les
-supprime toutes. Les objets courbes enfants du maillage, d'avant les loops, sont signalés sous la
-liste avec *Convert Curves to Loops*.
+supprime toutes. Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
+signalés sous la liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
 tombent les quads le long d'une loop) vont dans un module qui ignore Blender, comme `trace.py`

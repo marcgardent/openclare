@@ -9,8 +9,10 @@ takes it as it takes a curve (`engine.remesh`, `curves`) and lays each point
 on the nearest point of the surface, so that a loop the artist sculpted
 away from is laid on the surface again at the next remesh.
 
-The curves drawn so far are still read; Convert Curves to Loops makes them
-loops, one per stretch, and takes the curve objects away.
+Before the loops, the lines were curve objects, children of the mesh, drawn
+by Draw Curve and Cut Volume. They are no longer read by a remesh; Convert
+Curves to Loops makes those of a file of before loops, one per stretch, and
+takes the curve objects away.
 
 Each loop is drawn with the quads along it (`loop_quads`): a row either
 side, of the size the project asks for, `h` (`SizeField`): one size for the
@@ -274,8 +276,8 @@ def lines_of(loop):
 
 
 def loops_of(mesh):
-    """The loops of `mesh` as the engine takes the curves, and their marks,
-    as `curves_of` gives those of the curve objects: for each loop its
+    """The loops of `mesh` as the engine takes the curves, and their marks:
+    for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
     marks (sharp, crease, seam). Each mirror of a loop follows it, as one
@@ -641,9 +643,63 @@ def row_text(row):
     return said
 
 
+def old_curves(owner):
+    """The curve objects an openclare of before the loops drew on `owner`:
+    its children that are curves and carry their marks (`openclare_curve`,
+    kept by the file as it was, whose properties are no longer registered)."""
+    return [drawn for drawn in owner.children if drawn.type == "CURVE" and "openclare_curve" in drawn]
+
+
+def old_curves_of(owner):
+    """The lines of the curves of `old_curves`, in the space of `owner`, and
+    the marks of each: for each stretch of each curve, its points and
+    whether it closes on itself; alongside, its marks (sharp, crease, seam).
+    Curves are taken as they are seen, modifiers applied: a Shrinkwrap is
+    what kept a curve on a model."""
+    import numpy
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    into_owner = owner.matrix_world.inverted()
+    curves, marks = [], []
+    for drawn in old_curves(owner):
+        told = drawn["openclare_curve"]
+        marked = (bool(told.get("sharp", False)), float(told.get("crease", 0.0)), bool(told.get("seam", False)))
+        evaluated = drawn.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        if mesh is None:
+            continue
+        matrix = into_owner @ evaluated.matrix_world
+        points = [matrix @ vertex.co for vertex in mesh.vertices]
+        # A curve comes out as chains of edges, one per stretch.
+        joined = [[] for _ in points]
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            joined[a].append(b)
+            joined[b].append(a)
+        evaluated.to_mesh_clear()
+        taken = [False] * len(points)
+        ends = [v for v in range(len(points)) if len(joined[v]) == 1]
+        for start in ends + list(range(len(points))):
+            if taken[start] or not joined[start]:
+                continue
+            chain, previous, current = [start], None, start
+            taken[start] = True
+            while True:
+                onward = [v for v in joined[current] if v != previous and not taken[v]]
+                if not onward:
+                    break
+                previous, current = current, onward[0]
+                taken[current] = True
+                chain.append(current)
+            closed = len(chain) > 2 and chain[0] in joined[chain[-1]]
+            curves.append((numpy.array([tuple(points[v]) for v in chain], numpy.float32), closed))
+            marks.append(marked)
+    return curves, marks
+
+
 class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
-    """Make the curves drawn on this object loops of it, one per stretch,
-    their marks kept, and take the curve objects away"""
+    """Make the curve objects an openclare of before the loops drew on this object loops of it, one per
+    stretch, their marks kept, and take the curve objects away"""
 
     bl_idname = "object.openclare_curves_to_loops"
     bl_label = "Convert Curves to Loops"
@@ -651,19 +707,19 @@ class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        from . import curve_objects, object_to_remesh
+        from . import object_to_remesh
 
         owner = object_to_remesh(context)
-        return owner is not None and owner.type == "MESH" and bool(curve_objects(owner))
+        return owner is not None and owner.type == "MESH" and bool(old_curves(owner))
 
     def execute(self, context):
-        from . import curve_objects, curves_of, object_to_remesh
+        from . import object_to_remesh
 
         owner = object_to_remesh(context)
-        curves, marks = curves_of(owner)
-        for (points, closed, _), marked in zip(curves, marks):
+        curves, marks = old_curves_of(owner)
+        for (points, closed), marked in zip(curves, marks):
             add(owner.data, points, closed, marked)
-        drawn = curve_objects(owner)
+        drawn = old_curves(owner)
         for curve in drawn:
             bpy.data.objects.remove(curve)
         self.report({"INFO"}, f"openclare: {len(curves)} loops made of {len(drawn)} curves")

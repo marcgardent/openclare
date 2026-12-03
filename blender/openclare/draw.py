@@ -1,22 +1,18 @@
 """The tools of the loops, one for each action, in the toolbar of the 3D
-viewport (T) in Object Mode (docs/LOOP_EDITING.md): Draw Loop and Ring Loop
-(the Draw Curve and Cut Volume they are made of), and Delete Loop; those that
-edit a loop are in `edit`. Their strokes make loops of the mesh (`loops`),
-kept as Bezier curves (`bezier`); called alone, as before the loops, Draw Curve and Cut Volume make curve objects. What follows is said of a
-curve and holds for a loop: a curve drawn with the mouse straight on a
-mesh, for the result to have a line of edges along it, instead of a curve
-object held on it by a Shrinkwrap by hand. The mesh drawn on is the active
-object, selected; when the active object is not a selected mesh, the tools
-show the cursor of a thing that cannot be done, and a click does nothing. A
-curve is a child of the mesh it was drawn on: its children that are curves
-are what a mesh is remeshed with.
+viewport (T) in Object Mode (docs/LOOP_EDITING.md): Draw Loop, Ring Loop and
+Delete Loop; those that edit a loop are in `edit`. Their strokes make loops
+of the mesh (`loops`), kept as Bezier curves (`bezier`): lines drawn with
+the mouse straight on a mesh, for the result to have a line of edges along
+each. The mesh drawn on is the active object, selected; when the active
+object is not a selected mesh, the tools show the cursor of a thing that
+cannot be done, and a click does nothing.
 
 The left button held down draws a stroke on the surface, as `trace` keeps
 it: forward, back along the stroke to undo it, closed if let go with the
-mouse at its start (a ring round the start fills to show it); pressed near an end of a curve drawn
-before, it takes that curve up again from there. A ribbon is drawn over the
-surface while the stroke goes on; on release the stroke becomes a curve with
-the marks chosen in the header of the tool (`drawn_curve`), one step of undo. Esc or the right
+mouse at its start (a ring round the start fills to show it); pressed near an end of a loop drawn
+before, it takes that loop up again from there. A ribbon is drawn over the
+surface while the stroke goes on; on release the stroke becomes a loop with
+the marks chosen in the header of the tool, one step of undo. Esc or the right
 button drops the stroke under way.
 
 The point that draws is pulled by the mouse on a rope (`trace.pulled`), as
@@ -34,18 +30,18 @@ is seen before it is drawn.
 Delete Loop shows the loop under the mouse in red, and a click deletes it. The
 tools that edit a loop are in `edit`.
 
-Cut Volume draws a straight line across a limb, as a knife would, from one
+Ring Loop draws a straight line across a limb, as a knife would, from one
 side of it to the other: the plane of the view through the line cuts the
-object, and the loop of that cut under the line is the curve, all round the
+object, and the loop of that cut under the line is the loop made, all round the
 limb, the hidden side too. The loop is shown while the line is drawn, so
 that what is let go is what was seen; a cut that does not go round (through
-a hole, off a border) or that finds nothing under the line makes no curve,
+a hole, off a border) or that finds nothing under the line makes no loop,
 and says why.
 
 The surface is the object as it is seen, modifiers applied, found by a ray
 from the mouse into a BVH tree of it. The tree is built at the first stroke
 on a shape and kept while the shape stays the same, so the strokes after
-the first start at once; Cut Volume reads the triangles too, at its first
+the first start at once; Ring Loop reads the triangles too, at its first
 cut. The cut of the line is made away from the mouse, by a thread of its
 own: on a big mesh the line follows the mouse at full speed and the loop
 follows it as fast as it is cut.
@@ -80,7 +76,7 @@ BACK_PIXELS = 30.0
 SNAP_RAYS = 5
 SNAP_HALVINGS = 8
 SNAP_ANGLE = 0.14  # 8 degrees
-# How far a loop of Cut Volume may pass from the surface under the line, as
+# How far a loop of Ring Loop may pass from the surface under the line, as
 # a share of the diagonal of the box of the object.
 STEP_SHARE = 0.01
 # The width of the ribbon, in pixels, and of the dots at its ends.
@@ -91,7 +87,7 @@ END_SIZE = 10.0
 OFFSET = 4.0
 
 # What was read of the surface last: the key it was read for, its tree, and
-# for Cut Volume its `CutSurface`.
+# for Ring Loop its `CutSurface`.
 SURFACE = {"key": None, "tree": None, "cut": None}
 # How many positions the key of the shape samples.
 KEY_SAMPLES = 64
@@ -117,7 +113,7 @@ def surface_tree(context, owner):
 
 
 class CutSurface:
-    """What Cut Volume cuts: positions (64-bit floats) and triangles, and the
+    """What Ring Loop cuts: positions (64-bit floats) and triangles, and the
     spheres round the triangles (`cut.bounds`), made the first time they are
     needed, in whichever thread needs them first: on a big mesh, the thread
     of the cut, while the mouse moves on."""
@@ -349,50 +345,21 @@ def follow_cursor():
     return LOOK_FOR_CURSOR
 
 
-def drawn_curves(context, owner):
-    """The curves drawn on `owner` that can be taken up again: its children
-    that are curves of one spline each. A list of (object, points as the
-    curve is seen on the surface, in the space of `owner`, closed)."""
-    found = []
-    depsgraph = context.evaluated_depsgraph_get()
-    for drawn in owner.children:
-        if drawn.type != "CURVE" or len(drawn.data.splines) != 1:
-            continue
-        evaluated = drawn.evaluated_get(depsgraph)
-        mesh = evaluated.to_mesh()
-        if mesh is None:
-            continue
-        into = owner.matrix_world.inverted() @ evaluated.matrix_world
-        points = [tuple(into @ vertex.co) for vertex in mesh.vertices]
-        evaluated.to_mesh_clear()
-        closed = drawn.data.splines[0].use_cyclic_u
-        if closed and len(points) > 1 and trace.distance(points[0], points[-1]) < 1e-9:
-            points.pop()
-        found.append((drawn, points, closed))
-    return found
+def kept(context, owner, points, closed, marks, taken, tolerance):
+    """What a stroke let go makes: a loop of `owner`, or the loop of that
+    index `taken` up again, fitted within `tolerance`."""
+    from . import loops
 
-
-def kept(context, owner, points, closed, marks, taken, as_loop, tolerance):
-    """What a stroke let go makes: with `as_loop`, a loop of `owner`, or the
-    loop of that index `taken` up again; else a curve object, or the curve
-    `taken` up again, fitted within `tolerance`."""
-    from . import bezier_spline, drawn_curve, loops
-
-    if as_loop:
-        if taken is not None:
-            loop = owner.data.openclare_loops.items[taken]
-        else:
-            loop = loops.add(owner.data, points, closed, marks)
-        loops.made_curve(context, owner, loop, points, closed, tolerance)
-    elif taken is not None:
-        bezier_spline(taken.data, points, closed, tolerance)
+    if taken is not None:
+        loop = owner.data.openclare_loops.items[taken]
     else:
-        drawn_curve(context, owner, points, closed, marks, tolerance)
+        loop = loops.add(owner.data, points, closed, marks)
+    loops.made_curve(context, owner, loop, points, closed, tolerance)
 
 
 def drawn_loops(owner):
-    """The loops of `owner` that can be taken up again, as `drawn_curves`
-    gives the curves: (index, points, closed)."""
+    """The loops of `owner` that can be taken up again: (index, points,
+    closed)."""
     from . import loops
 
     return [
@@ -410,33 +377,27 @@ def nothing_to_draw_on(mouse):
     return {"CANCELLED"}
 
 
-class OPENCLARE_OT_draw_curve(bpy.types.Operator):
-    """Draw a curve on the object: forward to draw, back along it to undo, let go at its start to close
-    it; from an end of a curve to take it up again"""
+class OPENCLARE_OT_draw_loop(bpy.types.Operator):
+    """Draw a loop on the object: forward to draw, back along it to undo, let go at its start to close
+    it; from an end of a loop to take it up again"""
 
-    bl_idname = "object.openclare_draw_curve"
-    bl_label = "Draw Curve"
+    bl_idname = "object.openclare_draw_loop"
+    bl_label = "Draw Loop"
     bl_options = {"REGISTER", "UNDO"}
 
     sharp: bpy.props.BoolProperty(
-        name="Sharp", description="The edges of the result along the curve are marked sharp", default=False
+        name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
     )
     crease: bpy.props.FloatProperty(
         name="Crease",
-        description="Crease weight of the edges of the result along the curve: 1 keeps them sharp under subdivision",
+        description="Crease weight of the edges of the result along the loop: 1 keeps them sharp under subdivision",
         subtype="FACTOR",
         default=0.0,
         min=0.0,
         max=1.0,
     )
     seam: bpy.props.BoolProperty(
-        name="Seam", description="The edges of the result along the curve are marked as seams", default=False
-    )
-    loop: bpy.props.BoolProperty(
-        name="Loop",
-        description="Make a loop of the mesh (the tools of the loops), not a curve object",
-        default=False,
-        options={"SKIP_SAVE", "HIDDEN"},
+        name="Seam", description="The edges of the result along the loop are marked as seams", default=False
     )
     rope: bpy.props.FloatProperty(
         name="Rope",
@@ -486,8 +447,8 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
     close: bpy.props.FloatProperty(
         name="Close",
         description=(
-            "How near its start the stroke must be let go to close it, and how near an end of a curve a press "
-            "takes the curve up again, in pixels"
+            "How near its start the stroke must be let go to close it, and how near an end of a loop a press "
+            "takes the loop up again, in pixels"
         ),
         subtype="PIXEL",
         default=BRUSH_PIXELS,
@@ -523,7 +484,7 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
     def invoke(self, context, event):
         from . import curve_colour
 
-        self.timings = Timings("Draw Curve")
+        self.timings = Timings("Draw Loop")
         DRAWING.add(self)
         mouse = (event.mouse_region_x, event.mouse_region_y)
         self.owner = target(context)
@@ -538,7 +499,7 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         self.pixel = pixel
         step, near, back = self.spacing * pixel, self.close * pixel, self.back_band * pixel
         self.taken = None
-        curves = drawn_loops(self.owner) if self.loop else drawn_curves(context, self.owner)
+        curves = drawn_loops(self.owner)
         end = trace.end_near([(points, closed) for _, points, closed in curves], start, near)
         if end is not None:
             index, at_start = end
@@ -548,7 +509,7 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
             self.stroke = trace.Trace(start, step, near, back=back)
         self.colour = curve_colour(self.sharp, self.crease, self.seam)
         if self.taken is not None:
-            told = self.owner.data.openclare_loops.items[self.taken] if self.loop else self.taken.openclare_curve
+            told = self.owner.data.openclare_loops.items[self.taken]
             self.colour = curve_colour(told.sharp, told.crease, told.seam)
         # The point that draws, on the screen, and the mouse that pulls it.
         self.head = self.mouse = mouse
@@ -617,8 +578,7 @@ class OPENCLARE_OT_draw_curve(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken, self.loop,
-             self.fit * self.pixel)
+        kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken, self.fit * self.pixel)
         return {"FINISHED"}
 
     def stop(self, context):
@@ -665,7 +625,7 @@ SNAP_KEYS = {"V": "VALLEY", "R": "RIDGE"}
 SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley"}
 # A stroke under way draws its own circle: the cursor waits.
 DRAWING = set()
-# The handle of the cursor drawn while Draw Curve is the active tool.
+# The handle of the cursor drawn while a tool of the loops is the active one.
 CURSOR = []
 
 
@@ -836,7 +796,7 @@ DOOMED = (1.0, 0.25, 0.2, 1.0)
 
 
 def draw_cursor(mouse):
-    """While a tool of the loops (or Draw Curve) is active and there is a
+    """While a tool of the loops is active and there is a
     mesh to draw on, what a press would do, round the mouse: the circle of
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
     the circle of the brush for Move, Push and Smooth; the loop that would go, in
@@ -916,17 +876,16 @@ def active_tool(context):
 
 
 def draw_tool_properties(context):
-    """The settings of Draw Curve in the header of the active tool, when it
-    is one of those that run it (Draw Curve, Draw Loop);
-    None otherwise."""
+    """The settings of Draw Loop in the header of the active tool, when it
+    is Draw Loop; None otherwise."""
     tool = active_tool(context)
     if tool is None or tool.idname not in STROKE_TOOLS:
         return None
-    return tool.operator_properties(OPENCLARE_OT_draw_curve.bl_idname)
+    return tool.operator_properties(OPENCLARE_OT_draw_loop.bl_idname)
 
 
 class OPENCLARE_OT_snap(bpy.types.Operator):
-    """Switch the snap of Draw Curve: on, or off if it is on already"""
+    """Switch the snap of Draw Loop: on, or off if it is on already"""
 
     bl_idname = "object.openclare_snap"
     bl_label = "Snap"
@@ -955,7 +914,7 @@ class OPENCLARE_OT_snap(bpy.types.Operator):
 
 
 class OPENCLARE_MT_snap(bpy.types.Menu):
-    """The snaps of Draw Curve, on S"""
+    """The snaps of Draw Loop, on S"""
 
     bl_label = "Snap"
     bl_idname = "OPENCLARE_MT_snap"
@@ -1045,48 +1004,10 @@ class OPENCLARE_OT_snap_radius(bpy.types.Operator):
 
 
 def draw_marks(layout, properties):
-    """The marks of the curves to come, in the header of a tool."""
+    """The marks of the loops to come, in the header of a tool."""
     layout.prop(properties, "sharp")
     layout.prop(properties, "seam")
     layout.prop(properties, "crease", slider=True)
-
-
-class OPENCLARE_TL_draw_curve(bpy.types.WorkSpaceTool):
-    """The tool in the toolbar: the left button draws with the operator above,
-    the marks of whose curves are set in the header of the tool."""
-
-    bl_space_type = "VIEW_3D"
-    bl_context_mode = "OBJECT"
-    bl_idname = "openclare.draw_curve"
-    bl_label = "Draw Curve (openclare)"
-    bl_description = (
-        "Experimental. Draw curves straight on the selected mesh, for its result to have edges along them: forward to "
-        "draw, back along the stroke to undo, let go at its start to close it, from an end of a curve to "
-        "take it up again"
-    )
-    bl_icon = "ops.curve.draw"
-    bl_widget = None
-    bl_keymap = (
-        (OPENCLARE_OT_draw_curve.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
-        (OPENCLARE_OT_snap_radius.bl_idname, {"type": "F", "value": "PRESS"}, None),
-        ("wm.call_menu", {"type": "S", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_snap")]}),
-        ("object.openclare_snap", {"type": "V", "value": "PRESS"}, {"properties": [("snap", "VALLEY")]}),
-        ("object.openclare_snap", {"type": "R", "value": "PRESS"}, {"properties": [("snap", "RIDGE")]}),
-    )
-
-    def draw_settings(context, layout, tool, *, extra=False):
-        properties = tool.operator_properties(OPENCLARE_OT_draw_curve.bl_idname)
-        if extra:
-            # The popover "..." of the header, as Blender's own tools have.
-            for name in ("width", "spacing", "back_band", "close", "fit"):
-                layout.prop(properties, name)
-            return
-        draw_marks(layout, properties)
-        layout.prop(properties, "rope")
-        layout.prop(properties, "snap", expand=True)
-        if properties.snap != "NONE":
-            layout.prop(properties, "snap_radius")
-        layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
 
 # How many points along the line drawn are looked under for the surface the
@@ -1199,43 +1120,37 @@ class Cutter:
                 self.done = (serial, made)
 
 
-class OPENCLARE_OT_cut_volume(bpy.types.Operator):
-    """Draw a line across a limb, from one side to the other: the curve goes all round it, where the line cut
+class OPENCLARE_OT_ring_loop(bpy.types.Operator):
+    """Draw a line across a limb, from one side to the other: the loop goes all round it, where the line cut
     it, the hidden side too"""
 
-    bl_idname = "object.openclare_cut_volume"
-    bl_label = "Cut Volume"
+    bl_idname = "object.openclare_ring_loop"
+    bl_label = "Ring Loop"
     bl_options = {"REGISTER", "UNDO"}
 
     sharp: bpy.props.BoolProperty(
-        name="Sharp", description="The edges of the result along the curve are marked sharp", default=False
+        name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
     )
     crease: bpy.props.FloatProperty(
         name="Crease",
-        description="Crease weight of the edges of the result along the curve: 1 keeps them sharp under subdivision",
+        description="Crease weight of the edges of the result along the loop: 1 keeps them sharp under subdivision",
         subtype="FACTOR",
         default=0.0,
         min=0.0,
         max=1.0,
     )
     seam: bpy.props.BoolProperty(
-        name="Seam", description="The edges of the result along the curve are marked as seams", default=False
-    )
-    loop: bpy.props.BoolProperty(
-        name="Loop",
-        description="Make a loop of the mesh (the tools of the loops), not a curve object",
-        default=False,
-        options={"SKIP_SAVE", "HIDDEN"},
+        name="Seam", description="The edges of the result along the loop are marked as seams", default=False
     )
 
     @classmethod
     def poll(cls, context):
-        return OPENCLARE_OT_draw_curve.poll(context)
+        return OPENCLARE_OT_draw_loop.poll(context)
 
     def invoke(self, context, event):
         from . import curve_colour
 
-        self.timings = Timings("Cut Volume")
+        self.timings = Timings("Ring Loop")
         self.start = self.end = self.asked_end = (event.mouse_region_x, event.mouse_region_y)
         self.owner = target(context)
         if self.owner is None:
@@ -1285,7 +1200,7 @@ class OPENCLARE_OT_cut_volume(bpy.types.Operator):
                 self.ring, self.why = (None, why) if plane is None else loop_under(self.surface, plane, under, self.farthest)
             self.stop(context)
             if self.ring is None:
-                self.report({"WARNING"}, f"openclare: no curve made: {self.why or 'draw a line across the limb'}")
+                self.report({"WARNING"}, f"openclare: no loop made: {self.why or 'draw a line across the limb'}")
                 return {"CANCELLED"}
             return self.make(context)
         if event.type in {"ESC", "RIGHTMOUSE"}:
@@ -1307,25 +1222,20 @@ class OPENCLARE_OT_cut_volume(bpy.types.Operator):
 
     def show(self, context, serial, loop, why):
         self.shown, self.ring, self.why = serial, loop, why
-        header = f"Cut Volume: {why}" if why else "Cut Volume"
+        header = f"Ring Loop: {why}" if why else "Ring Loop"
         if header != self.header:
             self.header = header
             context.area.header_text_set(header)
         context.region.tag_redraw()
 
     def make(self, context):
-        from . import FIT_STEPS, drawn_curve
-
-        from . import loops
+        from . import FIT_STEPS, loops
 
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = STEP_PIXELS * pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        if self.loop:
-            loop = loops.add(self.owner.data, points, True, (self.sharp, self.crease, self.seam))
-            loops.made_curve(context, self.owner, loop, points, True, FIT_STEPS * step)
-        else:
-            drawn_curve(context, self.owner, points, True, (self.sharp, self.crease, self.seam), FIT_STEPS * step)
+        loop = loops.add(self.owner.data, points, True, (self.sharp, self.crease, self.seam))
+        loops.made_curve(context, self.owner, loop, points, True, FIT_STEPS * step)
         return {"FINISHED"}
 
     def stop(self, context):
@@ -1359,29 +1269,6 @@ class OPENCLARE_OT_cut_volume(bpy.types.Operator):
 
 def distance_2d(a, b):
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
-
-
-class OPENCLARE_TL_cut_volume(bpy.types.WorkSpaceTool):
-    """The other tool of the same button: a line across a limb makes the curve
-    all round it."""
-
-    bl_space_type = "VIEW_3D"
-    bl_context_mode = "OBJECT"
-    bl_idname = "openclare.cut_volume"
-    bl_label = "Cut Volume (openclare)"
-    bl_description = (
-        "Experimental. Draw a line across a limb, from one side to the other: a curve goes all round it where "
-        "the line cut it. The loop is shown while the line is drawn"
-    )
-    bl_icon = "ops.mesh.knife_tool"
-    bl_widget = None
-    bl_keymap = (
-        (OPENCLARE_OT_cut_volume.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
-    )
-
-    def draw_settings(context, layout, tool):
-        properties = tool.operator_properties(OPENCLARE_OT_cut_volume.bl_idname)
-        draw_marks(layout, properties)
 
 
 class OPENCLARE_OT_loop_delete(bpy.types.Operator):
@@ -1437,15 +1324,16 @@ class LoopTool:
 
 
 def loop_key():
-    return (OPENCLARE_OT_draw_curve.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, {"properties": [("loop", True)]})
+    return (OPENCLARE_OT_draw_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)
 
 
 RADIUS_KEY = (OPENCLARE_OT_snap_radius.bl_idname, {"type": "F", "value": "PRESS"}, None)
 
 
 class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
-    """Draw Loop (docs/LOOP_EDITING.md): the strokes of Draw Curve made
-    loops of the mesh, with the marks set in its header."""
+    """Draw Loop (docs/LOOP_EDITING.md): the left button draws with
+    `OPENCLARE_OT_draw_loop`, the marks of the loops to come set in the
+    header of the tool."""
 
     bl_idname = "openclare.loop_draw"
     bl_label = "Draw Loop (openclare)"
@@ -1464,11 +1352,22 @@ class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
     )
 
     def draw_settings(context, layout, tool, *, extra=False):
-        OPENCLARE_TL_draw_curve.draw_settings(context, layout, tool, extra=extra)
+        properties = tool.operator_properties(OPENCLARE_OT_draw_loop.bl_idname)
+        if extra:
+            # The popover "..." of the header, as Blender's own tools have.
+            for name in ("width", "spacing", "back_band", "close", "fit"):
+                layout.prop(properties, name)
+            return
+        draw_marks(layout, properties)
+        layout.prop(properties, "rope")
+        layout.prop(properties, "snap", expand=True)
+        if properties.snap != "NONE":
+            layout.prop(properties, "snap_radius")
+        layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
 
 class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
-    """Ring Loop: the cut of Cut Volume made a loop of the mesh."""
+    """Ring Loop: a line across a limb makes the loop all round it."""
 
     bl_idname = "openclare.loop_ring"
     bl_label = "Ring Loop (openclare)"
@@ -1478,11 +1377,11 @@ class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
     )
     bl_icon = "ops.mesh.knife_tool"
     bl_keymap = (
-        (OPENCLARE_OT_cut_volume.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, {"properties": [("loop", True)]}),
+        (OPENCLARE_OT_ring_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
     )
 
     def draw_settings(context, layout, tool):
-        OPENCLARE_TL_cut_volume.draw_settings(context, layout, tool)
+        draw_marks(layout, tool.operator_properties(OPENCLARE_OT_ring_loop.bl_idname))
 
 
 class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
@@ -1497,15 +1396,14 @@ class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
 
 # The tools of the loops, in the order of the toolbar.
 LOOP_TOOLS = (OPENCLARE_TL_loop_draw, OPENCLARE_TL_loop_ring, OPENCLARE_TL_loop_delete)
-# The tools whose press runs Draw Curve, and so whose header holds its settings.
-STROKE_TOOLS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_loop_draw.bl_idname}
-TOOL_IDS = {OPENCLARE_TL_draw_curve.bl_idname, OPENCLARE_TL_cut_volume.bl_idname} | {
-    tool.bl_idname for tool in LOOP_TOOLS}
+# The tools whose press runs Draw Loop, and so whose header holds its settings.
+STROKE_TOOLS = {OPENCLARE_TL_loop_draw.bl_idname}
+TOOL_IDS = {tool.bl_idname for tool in LOOP_TOOLS}
 
 
 def tools(shown):
     """The tools of the loops put in the toolbar, or taken out (when the
-    add-on is). They take the place of Draw Curve and Cut Volume."""
+    add-on is)."""
     from . import edit
 
     for index, tool in enumerate(LOOP_TOOLS + edit.TOOLS):
@@ -1516,8 +1414,8 @@ def tools(shown):
 
 
 def register():
-    bpy.utils.register_class(OPENCLARE_OT_draw_curve)
-    bpy.utils.register_class(OPENCLARE_OT_cut_volume)
+    bpy.utils.register_class(OPENCLARE_OT_draw_loop)
+    bpy.utils.register_class(OPENCLARE_OT_ring_loop)
     bpy.utils.register_class(OPENCLARE_OT_snap_radius)
     bpy.utils.register_class(OPENCLARE_OT_loop_delete)
     bpy.utils.register_class(OPENCLARE_OT_snap)
@@ -1537,6 +1435,6 @@ def unregister():
     bpy.utils.unregister_class(OPENCLARE_OT_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_delete)
     bpy.utils.unregister_class(OPENCLARE_OT_snap_radius)
-    bpy.utils.unregister_class(OPENCLARE_OT_cut_volume)
-    bpy.utils.unregister_class(OPENCLARE_OT_draw_curve)
+    bpy.utils.unregister_class(OPENCLARE_OT_ring_loop)
+    bpy.utils.unregister_class(OPENCLARE_OT_draw_loop)
     SURFACE.update(key=None, tree=None, cut=None)

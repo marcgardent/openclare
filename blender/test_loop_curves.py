@@ -43,7 +43,7 @@ project = ball.data.openclare_loops
 marks = (True, 0.5, False)
 
 # A ring: closed, few control points, marks kept, on the surface.
-draw.kept(bpy.context, ball, latitude(0.2), True, marks, None, True, 0.02)
+draw.kept(bpy.context, ball, latitude(0.2), True, marks, None, 0.02)
 assert len(project.items) == 1
 ring = project.items[0]
 assert ring.closed and 2 <= len(ring.controls) <= 8, len(ring.controls)
@@ -51,12 +51,12 @@ assert loops.marks_of(ring) == marks and on_surface(ball, ring) < 0.02, on_surfa
 assert bezier.off_line(latitude(0.2), [tuple(map(float, p)) for p in loops.points_of(ring)], True) < 0.04
 
 # An open stroke, taken up again and closed: one loop, its marks its own.
-draw.kept(bpy.context, ball, latitude(-0.3)[:120], False, (False, 0.0, True), None, True, 0.02)
+draw.kept(bpy.context, ball, latitude(-0.3)[:120], False, (False, 0.0, True), None, 0.02)
 arc = project.items[1]
 assert not arc.closed and 2 <= len(arc.controls) <= 6
 ends = (tuple(map(float, loops.points_of(arc)[0])), tuple(map(float, loops.points_of(arc)[-1])))
 assert bezier.norm(bezier.sub(ends[0], latitude(-0.3)[0])) < 0.04 and bezier.norm(bezier.sub(ends[1], latitude(-0.3)[119])) < 0.04
-draw.kept(bpy.context, ball, latitude(-0.3), True, marks, 1, True, 0.02)
+draw.kept(bpy.context, ball, latitude(-0.3), True, marks, 1, 0.02)
 assert len(project.items) == 2 and arc.closed and loops.marks_of(arc) == (False, 0.0, True)
 # The curve is read back as it was stored.
 assert [len(c) for c in loops.curve_of(arc)] == [4] * len(arc.controls)
@@ -67,7 +67,7 @@ assert not torn and bezier.off_line(line, [tuple(map(float, p)) for p in loops.p
 loops.set_points(arc, latitude(-0.3), True)
 assert not arc.controls
 far = [(5.0 + 0.1 * k, 0.0, 0.0) for k in range(20)]
-draw.kept(bpy.context, ball, far, False, marks, None, True, 0.02)
+draw.kept(bpy.context, ball, far, False, marks, None, 0.02)
 assert len(project.items[2].points) == 20 and not project.items[2].controls
 
 # The curve goes in the file, and comes back.
@@ -95,7 +95,7 @@ assert way and min(point[2] for point in way) > 0.8
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
 items = ball.data.openclare_loops.items
-draw.kept(bpy.context, ball, latitude(0.0), True, marks, None, True, 0.02)
+draw.kept(bpy.context, ball, latitude(0.0), True, marks, None, 0.02)
 loop = items[0]
 
 
