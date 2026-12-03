@@ -266,6 +266,30 @@ curve that crosses the triangles, anchored by barycentric coordinates, independe
 resolution, and found again after a remesh (section 6). So Face Sets are a view and an entry of the
 layout, not its storage (decision M8).
 
+## 6 ter. What it changes for the Curve Mode
+
+The loop tools of the add-on (the toolbar groups Loops, Edit and Points, the Loops panel) become the
+editor of the mesh on a mesh. Nothing is taken away: with no patch closed, it is the Curve Mode of
+today, and the engine meshes as it does now (the 0 end of the principle).
+
+- **Loops stay strokes.** Open or closed, locked or free, with their marks; a stroke that closes
+  nothing guides the engine as a loop does today.
+- **Crossings become nodes**, drawn as vertices and taken by the tools. A node is derived (decision
+  M2), so dragging one edits the strokes: each gets a control point at the crossing if it has none,
+  and both move together, so they still cross there. Drawing a stroke whose end stops on another
+  makes a junction (section 4, snapping).
+- **Closed regions show as patches**, tinted by kind (section 4): a fillable disk, an annulus that
+  needs one more stroke, an unfillable count. Each shows its filler and, along its sides, the quad
+  counts; a count is changed on the edge as Blender's Loop Cut changes its number of cuts, and pinned
+  by doing so. The quads of a loop in the Loops panel become the sum of its edges.
+- **The toolbar gains a group Patches** beside Loops, Edit and Points: *Patch* (pick a patch, set its
+  filler, see its counts) and *Count* (set the count of an edge). A Patches panel lists them beside
+  the Loops panel. *Strokes from Face Sets* (section 6 bis) goes in the Loops panel.
+- **Remesh is unchanged**: one button, the engine choosing all counts and filling the rest.
+
+So the mode does not split into a "curve" tool and a "retopo" tool: drawing more simply moves the
+artist along the continuum.
+
 ## 7. Why it is a good case for Blender
 
 Retopology in Blender today makes a second mesh beside the source and keeps it there by snapping:
@@ -317,8 +341,8 @@ second tool, later, if invalid patches prove a nuisance.
 |---|---|---|
 | G0 | Loops store their anchors (end of S2/S3) | a loop reloaded after a sculpt without Dyntopo is where the sculpt took it, without nearest points |
 | G1 | The graph: crossings, junctions, faces, kinds (section 4), Rust, exact predicates | the four probe cases of section 4 give their known answer; a random network of 50 strokes on an icosphere gives V − E + F = 1 + C (C its connected pieces) every time |
-| G2 | Drawing shows the graph | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
-| G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A) | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
+| G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
+| G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); the Patches group and panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
 | G2 bis | Face Sets both ways | a patch hidden as a Face Set; the Face Sets of a sculpt turned into strokes that close the same patches |
 | G5 | Survival | the graph compared before and after Dyntopo; a changed patch shown, never rebuilt silently |
