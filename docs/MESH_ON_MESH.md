@@ -251,7 +251,8 @@ selected in Edit Mode. They are patches in the artist's hands, and the two meet 
   edits. The same holds for seams and sharp edges.
 
 The difference is what the border is. A Face Set border follows the edges of the mesh: a staircase on
-a dense sculpt, gone with Dyntopo or a remesh, and only as fine as the triangles. A stroke is a smooth
+a dense sculpt, only as fine as the triangles, and rebuilt as a new staircase when Dyntopo or a
+remesh changes the faces (voxel remesh can carry the sets over, not their shape). A stroke is a smooth
 curve that crosses the triangles, anchored by barycentric coordinates, independent of the mesh's
 resolution, and found again after a remesh (section 6). So Face Sets are a view and an entry of the
 layout, not its storage (decision M8).
@@ -261,7 +262,7 @@ layout, not its storage (decision M8).
 Retopology in Blender today makes a second mesh beside the source and keeps it there by snapping:
 each vertex to its nearest point, edges straight through the volume, and the link lost as soon as the
 source changes. Add-ons rebuild the missing link each in their own way. Blender already has three half
-answers: Face Sets (patches, but bounded by mesh edges and lost on a remesh, section 6 bis), hair
+answers: Face Sets (patches, but bounded by mesh edges, a staircase at each resolution, section 6 bis), hair
 Curves attached to a surface by a UV coordinate (needs UVs, lost when they change), and
 Surface Deform (bound to face indices, lost when they change).
 
