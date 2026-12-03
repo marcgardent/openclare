@@ -2154,7 +2154,8 @@ class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
 class OPENCLARE_UL_loops(bpy.types.UIList):
     """The loops of the project as the outliner lists collections: a
     checkbox that takes one out of the remesh, its name (double click to
-    rename), its quads, its marks, and an eye that hides it in the viewport."""
+    rename), its quads, and an eye that hides it in the viewport. The rest of
+    the loop chosen is in the panel below (`OPENCLARE_PT_loop`)."""
 
     # The quads along each loop, in the order of the loops, as the panel last
     # had them (`loops.quads_shown`): set before the list is drawn.
@@ -2162,22 +2163,14 @@ class OPENCLARE_UL_loops(bpy.types.UIList):
 
     def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
         quads = self.rows[index] if index < len(self.rows) else None
-        red = quads is not None and (quads["red_left"].any() or quads["red_right"].any())
-        # Two halves, so that the marks line up from one row to the next.
-        split = layout.split(factor=0.55)
-        row = split.row(align=True)
+        row = layout.row(align=True)
         row.prop(loop, "use", text="")
         name = row.row(align=True)
         name.active = loop.use
-        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if red else "CURVE_PATH")
+        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if loops.red(quads) else "CURVE_PATH")
         name.label(text=loops.row_text(quads) if loop.use else "left out")
-        row = split.row(align=True)
-        marks = row.row(align=True)
-        marks.active = loop.use
-        marks.prop(loop, "locked", text="", icon="LOCKED" if loop.locked else "UNLOCKED", emboss=False)
-        marks.prop(loop, "sharp", text="", icon="EDGESEL")
-        marks.prop(loop, "seam", text="", icon="UV_ISLANDSEL")
-        marks.prop(loop, "crease", text="")
+        if any(loop.mirror):
+            name.label(text="", icon="MOD_MIRROR")
         row.prop(loop, "hide", text="", icon="HIDE_ON" if loop.hide else "HIDE_OFF", emboss=False)
 
 
@@ -2222,6 +2215,40 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             box = layout.box()
             box.label(text=f"{len(curves)} curve objects parented here", icon="OUTLINER_OB_CURVE")
             box.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
+
+
+class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
+    """The loop chosen in the list of the loops: what the remesh is to do
+    along it, and its mirrors"""
+
+    bl_label = "Loop"
+    bl_idname = "OPENCLARE_PT_loop"
+    bl_parent_id = "OPENCLARE_PT_loops"
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and loops.chosen(owner.data) is not None
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        loop = loops.chosen(object_to_remesh(context).data)
+        layout.prop(loop, "name")
+        layout.active = loop.use
+        layout.prop(loop, "locked")
+        column = layout.column(heading="Mark")
+        column.prop(loop, "sharp")
+        column.prop(loop, "seam")
+        layout.prop(loop, "crease", slider=True)
+        row = layout.row(heading="Mirror", align=True)
+        for k, axis in enumerate("XYZ"):
+            row.prop(loop, "mirror", index=k, text=axis, toggle=True)
+        across = [axis for axis, on, crosses in zip("XYZ", loop.mirror, loops.crossed(loops.points_of(loop)))
+                  if on and crosses]
+        if across:
+            layout.label(text=f"It crosses the {', '.join(across)} plane: it is its own mirror there", icon="INFO")
 
 
 class OPENCLARE_PT_curve(DataPanel, bpy.types.Panel):
@@ -2275,6 +2302,7 @@ CLASSES = (
     OPENCLARE_PT_go,
     OPENCLARE_UL_loops,
     OPENCLARE_PT_loops,
+    OPENCLARE_PT_loop,
     OPENCLARE_PT_poles,
     OPENCLARE_PT_curve,
 )

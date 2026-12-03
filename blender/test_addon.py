@@ -704,6 +704,30 @@ assert openclare.loops.quads_along(bpy.context, ball)[belt] is None, "quads are 
 _, sharp_without = remeshed_ball()
 assert not sharp_without, "the loop taken out still marks edges sharp"
 project.items[belt].use = True
+import numpy  # noqa: E402
+
+# Mirrored as the Mirror modifier does, across the planes of the object it
+# does not cross: an arc on the side x > 0, mirrored on X and Y, makes three
+# more lines, each with the marks of the loop; the belt crosses both planes
+# and is its own mirror.
+arc = openclare.loops.add(ball.data, [(math.cos(t), 0.2 + 0.5 * math.sin(t), 0.0) for t in (0.3, 0.5, 0.7, 0.9)],
+                          False, (False, 0.5, True), "Arc")
+arc.mirror = (True, True, False)
+project.items[belt].mirror = (True, True, True)
+assert openclare.loops.crossed(openclare.loops.points_of(arc)) == (False, False, False)
+# The belt, at z = -0.3, crosses x = 0 and y = 0: mirrored on Z only.
+assert openclare.loops.mirrors(project.items[belt]) == [(2,)], openclare.loops.mirrors(project.items[belt])
+project.items[belt].mirror = (True, True, False)
+assert openclare.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
+lines, marked = openclare.loops.loops_of(ball.data)
+assert len(lines) == 2 + 4 and marked[-1] == (False, 0.5, True), (len(lines), marked)
+assert (lines[-1][0] == openclare.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
+names = openclare.loops.names_of(ball.data)
+assert names[-3:] == ["Arc (mirror X)", "Arc (mirror Y)", "Arc (mirror XY)"], names
+row = openclare.loops.quads_along(bpy.context, ball)[len(project.items) - 1]
+assert len(row["mirrors"]) == 3 and row["mirrors"][0]["edges"] == row["edges"], "the mirrors have not their quads"
+project.items[belt].mirror = (False, False, False)
+project.items.remove(len(project.items) - 1)
 # A loop sculpted off the surface is laid on it again by the engine.
 belt_loop = next(loop for loop in project.items if loop.sharp)
 belt_loop.points.foreach_set("co", (openclare.loops.points_of(belt_loop) * 1.02).reshape(-1))
