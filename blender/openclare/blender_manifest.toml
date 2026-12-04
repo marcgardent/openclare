@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "openclare"
-version = "0.38.2"
+version = "0.39.0"
 name = "openclare"
 tagline = "Automatic quad retopology, Community edition"
 maintainer = "Ludopant Creative Studio"
