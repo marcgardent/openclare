@@ -146,6 +146,9 @@ impl Surface {
     pub fn reanchor(&self, point: &SurfacePoint) -> Option<SurfacePoint>;   // face gone: nearest
     pub fn exp(&self, point: &SurfacePoint, tangent: Vec3) -> SurfacePoint; // a handle's end
     pub fn lay(&self, curve: &[Control], closed: bool, step: f64) -> Laid;  // per segment
+    // GP3.1's T pins (DRAW_ON_MESH.md §3 bis): a place along a segment, by length, and back
+    pub fn at(&self, curve: &[Control], closed: bool, segment: usize, s: f64, step: f64) -> Option<SurfacePoint>;
+    pub fn along(&self, curve: &[Control], closed: bool, position: Vec3, step: f64) -> Option<(usize, f64)>;
     // gestures, each returning the new controls (None: refused, the curve stays):
     pub fn moved(..), slid(..), bent(..), handle_moved(..), added(..), removed(..),
     pub fn simplified(..), fit(&self, stroke: &[Vec3], closed: bool, tolerance: f64) -> Vec<Control>;
