@@ -244,4 +244,41 @@ mouse = tuple(screen[nearest])
 assert edit.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
 assert edit.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
 
+# The keyboard mode of the Loops tool (keyboard.py): the screen moves of G,
+# R and S; a point put after an end; the points chosen, kept while they are,
+# deleted, a loop left with fewer than two going.
+from openclare import keyboard  # noqa: E402
+
+assert keyboard.placed("MOVE", (10.0, 10.0), (0.0, 0.0), (5.0, 3.0), (2.0, 1.0)) == (13.0, 12.0)
+turned = keyboard.placed("ROTATE", (10.0, 0.0), (0.0, 0.0), (0.0, 5.0), (5.0, 0.0))
+assert abs(turned[0]) < 1e-9 and abs(turned[1] - 10.0) < 1e-9
+assert keyboard.placed("SCALE", (10.0, 0.0), (0.0, 0.0), (8.0, 0.0), (4.0, 0.0)) == (20.0, 0.0)
+curve = [((0.0, 0.0, 1.0),) * 3 + (False,), ((0.3, 0.0, 0.95),) * 3 + (False,)]
+longer, new = keyboard.extended(curve, 1, (0.6, 0.0, 0.8))
+assert new == 2 and len(longer) == 3 and longer[2][0] == (0.6, 0.0, 0.8)
+assert bezier.norm(bezier.sub(longer[2][1], longer[2][0])) > 1e-6, "the new end has no handle"
+before, new = keyboard.extended(curve, 0, (-0.3, 0.0, 0.95))
+assert new == 0 and before[0][0] == (-0.3, 0.0, 0.95) and before[1][0] == (0.0, 0.0, 1.0)
+keyboard.register()
+bpy.ops.object.select_all(action="DESELECT")
+ball.select_set(True)
+bpy.context.view_layer.objects.active = ball
+project = ball.data.openclare_loops
+count = len(project.items)
+assert bpy.ops.object.openclare_loops_select_all(action="SELECT") == {"FINISHED"}
+assert set(keyboard.chosen(ball)) == {k for k in range(count) if loops.visible(project.items[k]) and project.items[k].controls}
+bpy.ops.object.openclare_loops_select_all(action="DESELECT")
+assert keyboard.chosen(ball) == {}
+session = edit.Session(bpy.context, ball, 0)
+assert session.take(bezier.added(session.curve, session.closed, 0, 0.5, session.surface))
+points = len(project.items[0].controls)
+assert points >= 3
+keyboard.choose(ball, {0: {0}, 99: {1}})
+assert keyboard.chosen(ball) == {0: {0}}, "a loop that is no more is not chosen"
+assert bpy.ops.object.openclare_loops_delete() == {"FINISHED"}
+assert len(project.items) == count and len(project.items[0].controls) == points - 1 and keyboard.chosen(ball) == {}
+keyboard.choose(ball, {0: set(range(len(project.items[0].controls)))})
+assert bpy.ops.object.openclare_loops_delete() == {"FINISHED"} and len(project.items) == count - 1
+keyboard.unregister()
+
 print("LOOP CURVES all checks passed")

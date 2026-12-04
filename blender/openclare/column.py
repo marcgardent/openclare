@@ -14,11 +14,13 @@ tool; the operator of a mode that is not the one picked lets the press pass
 
 import bpy
 
-from . import draw, edit, glyphs
+from . import draw, edit, glyphs, keyboard
 
 # The modes in the order of the column, in blocks: drawn, reshaped, points.
+# The keyboard mode, that of the button of the toolbar, is in none.
 BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:])
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
+MODE_CLASSES[draw.LOOPS] = keyboard.OPENCLARE_TL_loops_keyboard
 KEYS = {idname: key for key, idname in draw.MODES.items()}
 
 # The sizes of the column, in widget units of Blender's interface (20 pixels
@@ -233,7 +235,7 @@ class OPENCLARE_OT_loops_mode(bpy.types.Operator):
         name="Mode",
         items=[(key, MODE_CLASSES[idname].bl_label, MODE_CLASSES[idname].bl_description)
                for key, idname in draw.MODES.items()],
-        default="DRAW",
+        default="KEYBOARD",
     )
 
     @classmethod
@@ -258,7 +260,8 @@ class OPENCLARE_OT_loops_pick(bpy.types.Operator):
         if under is None:
             return {"PASS_THROUGH"}
         if under:
-            set_mode(context, under)
+            # The mode lit already, clicked again: back to the keyboard mode.
+            set_mode(context, draw.LOOPS if under == draw.loop_tool(context) else under)
         return {"FINISHED"}
 
 
@@ -273,7 +276,7 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
 
     def invoke(self, context, event):
         mode = MODE_CLASSES.get(draw.loop_tool(context))
-        found = [entry for entry in mode.bl_keymap if entry[1]["type"] == self.key] if mode is not None else []
+        found = [entry for entry in mode.bl_keymap if signature(entry[1]) == self.key] if mode is not None else []
         if not found:
             return {"PASS_THROUGH"}
         idname, _, extra = found[0]
@@ -283,23 +286,31 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
         return {"FINISHED"} if done & {"FINISHED", "RUNNING_MODAL"} else {"CANCELLED"}
 
 
+MODIFIERS = ("shift", "ctrl", "alt")
+
+
+def signature(event):
+    """An event of a keymap as a word: "E:PRESS", "LEFTMOUSE:CLICK:ctrl"."""
+    return ":".join([event["type"], event["value"]] + [key for key in MODIFIERS if event.get(key)])
+
+
 def keymap():
-    """The press of the column first, then the press of each mode (each
-    lets the others' pass), then the keys of the modes, handed to the one
-    picked."""
+    """The press of the column first, then the plain presses and clicks of
+    each mode (each lets the others' pass, the settings of the tool given to
+    its operator), then the keys of the modes and the clicks with a modifier,
+    handed to the mode picked."""
     entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)]
-    keys = []
+    handed = []
     for mode in MODE_CLASSES.values():
         for idname, event, _ in mode.bl_keymap:
-            if event["type"] == "LEFTMOUSE":
+            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS):
                 press = (idname, dict(event), None)
                 if press not in entries:
                     entries.append(press)
-            elif event["type"] not in keys:
-                keys.append(event["type"])
+            elif event not in handed:
+                handed.append(dict(event))
     return tuple(entries) + tuple(
-        (OPENCLARE_OT_loops_key.bl_idname, {"type": key, "value": "PRESS"}, {"properties": [("key", key)]})
-        for key in keys)
+        (OPENCLARE_OT_loops_key.bl_idname, event, {"properties": [("key", signature(event))]}) for event in handed)
 
 
 class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
@@ -310,9 +321,10 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
     bl_idname = draw.LOOPS
     bl_label = "Loops (openclare)"
     bl_description = (
-        "Draw and edit the loops of the selected mesh, for its result to have edges along them. The column "
-        "beside the toolbar picks what a press does: draw a loop, ring a limb, delete a loop, edit or slide "
-        "it, add or delete a point, simplify it"
+        "Draw and edit the loops of the selected mesh, for its result to have edges along them. Picked here, "
+        "the keys of Blender's curves: click to choose points, G, R, S, X, Ctrl+click, E. The column beside "
+        "the toolbar picks a mode instead: draw a loop, ring a limb, delete a loop, edit or slide it, add or "
+        "delete a point, simplify it; clicked again, back to the keys"
     )
     bl_icon = glyphs.icon_path("loops")
     bl_widget = None
@@ -325,9 +337,35 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
             if mode is draw.OPENCLARE_TL_loop_draw:
                 settings(context, layout, tool, extra=True)
             return
-        layout.label(text=mode.bl_label)
+        layout.label(text="Keys" if mode is keyboard.OPENCLARE_TL_loops_keyboard else mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
+
+
+def watch_activation(shown):
+    """A click on the button of the Loops tool, active already or not, puts
+    it in its keyboard mode. Blender says nothing of a tool set again: the
+    function its button runs is wrapped, and given back."""
+    from bl_ui import space_toolsystem_common as toolsystem
+
+    if not shown:
+        toolsystem.activate_by_id = getattr(toolsystem.activate_by_id, "openclare_wrapped", toolsystem.activate_by_id)
+        return
+    if hasattr(toolsystem.activate_by_id, "openclare_wrapped"):
+        return
+    wrapped = toolsystem.activate_by_id
+
+    def activate_by_id(context, space_type, idname, *, as_fallback=False):
+        done = wrapped(context, space_type, idname, as_fallback=as_fallback)
+        if done and idname == draw.LOOPS and space_type == "VIEW_3D":
+            try:
+                set_mode(context, draw.LOOPS)
+            except Exception:  # noqa: BLE001 - only the mode is not set back
+                pass
+        return done
+
+    activate_by_id.openclare_wrapped = wrapped
+    toolsystem.activate_by_id = activate_by_id
 
 
 HANDLES = []
@@ -335,14 +373,18 @@ CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_
 
 
 def register():
+    keyboard.register()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_column, (), "WINDOW", "POST_PIXEL"))
+    watch_activation(True)
 
 
 def unregister():
+    watch_activation(False)
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    keyboard.unregister()
     ICONS.clear()

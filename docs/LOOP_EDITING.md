@@ -71,7 +71,20 @@ drawn (*Draw Loop*, *Ring Loop*, *Delete Loop*), reshaped (*Edit Loop*, *Slide L
 (*Add Point*, *Delete Point*, *Simplify Loop*). A click there picks what a press does; the mouse over
 a mode gives its name and help. The column and its icons are drawn on the GPU (`column.py`,
 `glyphs.py`), as Blender draws the brushes of Sculpt Mode beside its toolbar; the mode is kept on
-the tool, one for each workspace. No modifier key, no shortcut to learn beyond those Blender's own tools have (F for
+the tool, one for each workspace.
+
+The button of the tool itself is its keyboard mode (`keyboard.py`), no mode of the column lit: a
+click on the button, or on the mode lit in the column, comes back to it. The loops are then edited
+with the keys of Blender's curves in Edit Mode, the keymap of the tool coming before that of Object
+Mode: a click chooses a control point (Shift+click adds or takes away), the line the whole loop,
+nothing none; A all, Alt+A none; a drag moves what it presses, as *Edit Loop*. G moves the points
+chosen on the surface, R turns them round their middle, S scales them from it (one point alone:
+its handles); each point is laid back on the surface under its place on the screen, and stays where
+it was last on the object when it leaves it. A click or Enter keeps it, Esc or the right button
+puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
+Ctrl+click puts a point on the loop clicked, or takes the chosen end of an open loop on to the
+mouse; E does the same from the chosen end, the new point following the mouse. V sets the handles.
+The modes of the column stay for a pen and the gestures used less. In them, no modifier key, no shortcut to learn beyond those Blender's own tools have (F for
 a radius, Esc to undo a drag). What a press would do is shown before it is done: the snap
 circle of *Draw Loop*, the point, handle or line *Edit Loop* and the others would take, ringed, the loop in red under
 the mouse for *Delete Loop*.

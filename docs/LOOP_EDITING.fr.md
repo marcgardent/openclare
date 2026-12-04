@@ -74,7 +74,21 @@ trois blocs : tracer (*Draw Loop*, *Ring Loop*, *Delete Loop*), déformer (*Edit
 Loop*), points (*Add Point*, *Delete Point*, *Simplify Loop*). Un clic y choisit ce que fait un
 appui ; la souris sur un mode donne son nom et son aide. La colonne et ses icônes sont dessinées en
 GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mode à côté de sa
-barre ; le mode est gardé sur l'outil, un par espace de travail. Aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
+barre ; le mode est gardé sur l'outil, un par espace de travail.
+
+Le bouton de l'outil est son mode clavier (`keyboard.py`), aucun mode de la colonne allumé : un clic
+sur le bouton, ou sur le mode allumé de la colonne, y ramène. Les loops s'éditent alors avec les
+touches des courbes de Blender en Edit Mode, le keymap de l'outil passant avant celui de l'Object
+Mode : un clic choisit un point de contrôle (Shift+clic ajoute ou retire), la ligne toute la loop,
+le vide aucun ; A tout, Alt+A rien ; un glisser déplace ce qu'il presse, comme *Edit Loop*. G
+déplace les points choisis sur la surface, R les tourne autour de leur milieu, S les met à l'échelle
+depuis lui (un point seul : ses poignées) ; chaque point est reposé sur la surface sous sa place à
+l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un clic ou Entrée garde,
+Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
+deux s'en va. Ctrl+clic pose un point sur la loop cliquée, ou prolonge jusqu'à la souris le bout
+choisi d'une loop ouverte ; E fait de même depuis le bout choisi, le nouveau point suivant la souris.
+V règle les poignées. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
+ceux-ci, aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
 des outils de Blender (F pour un rayon, Échap pour défaire un glisser). Ce qu'un appui ferait se
 voit avant d'être fait : le cercle d'accroche de *Draw Loop*, le point, la poignée ou la ligne que prendraient *Edit Loop* et les autres,
 entouré, la loop en rouge sous la souris pour *Delete Loop*.

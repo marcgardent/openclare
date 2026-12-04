@@ -378,7 +378,8 @@ loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_dele
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
 assert shown == ["openclare.loops"], shown
 column = openclare.column
-assert list(column.MODE_CLASSES) == loop_tools and list(openclare.draw.MODES.values()) == loop_tools
+assert list(column.MODE_CLASSES) == loop_tools + ["openclare.loops"]
+assert list(openclare.draw.MODES.values()) == ["openclare.loops"] + loop_tools
 assert [len(block) for block in column.BLOCKS] == [3, 2, 3]
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # Its icon is a file of triangles as Blender's own, written from glyphs.py;
@@ -388,17 +389,34 @@ assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loop
 assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
 assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
 # Its keymap: the press of the column first, which lets a press elsewhere
-# pass; then the press of each mode, each letting the others' pass; then the
-# keys of the modes, handed to the one picked.
+# pass; then the plain press or click of each mode, each letting the others'
+# pass; then the keys of the modes and the clicks with a modifier, handed to
+# the one picked. No Alt with the mouse: Emulate 3 Button Mouse keeps Alt +
+# drag to orbit the view.
 entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.column.OPENCLARE_TL_loops.bl_keymap
 assert entries[0][0] == "object.openclare_loops_pick"
-assert [entry[0] for entry in entries if entry[1]["type"] == "LEFTMOUSE"] == [
+assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
-    "object.openclare_loop_delete", "object.openclare_loop_edit"]
-assert sorted(entry[1]["type"] for entry in entries if entry[0] == "object.openclare_loops_key") == ["E", "F", "R", "S", "V"]
-assert not any(set(entry[1]) - {"type", "value"} for entry in entries), "a key with a modifier"
-# The mode is kept on the tool, Draw Loop first.
+    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loops_select"]
+handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
+assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:ctrl",
+                  "LEFTMOUSE:CLICK:shift", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
+assert not any(entry[1]["type"].endswith("MOUSE") and entry[1].get("alt") for entry in entries), "Alt with the mouse"
+# The keys of Blender's curves in the keyboard mode, the mode of the button:
+# G, R, S on the surface, X and Delete, Ctrl+click and E, A and Alt+A.
+keys_of = {column.signature(entry[1]): entry for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap}
+assert {name: dict(keys_of[name + ":PRESS"][2]["properties"])["kind"] for name in "GRS"} == {
+    "G": "MOVE", "R": "ROTATE", "S": "SCALE"}
+assert keys_of["X:PRESS"][0] == keys_of["DEL:PRESS"][0] == "object.openclare_loops_delete"
+assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.openclare_loops_add"
+# The tool set, by its button or a key, is in its keyboard mode: Blender's
+# function for it is wrapped, and given back when the add-on goes.
 bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")
+assert openclare.draw.loop_tool(bpy.context) == "openclare.loops"
+bpy.ops.object.openclare_loops_mode(mode="SLIDE")
+bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")
+assert openclare.draw.loop_tool(bpy.context) == "openclare.loops"
+bpy.ops.object.openclare_loops_mode(mode="DRAW")
 assert openclare.draw.loop_tool(bpy.context) == "openclare.loop_draw"
 assert bpy.ops.object.openclare_loops_mode(mode="EDIT") == {"FINISHED"}
 assert openclare.draw.loop_tool(bpy.context) == "openclare.loop_edit"
@@ -1820,6 +1838,9 @@ print("EXPERIMENTAL hidden and shown again")
 
 openclare.unregister()
 assert not hasattr(bpy.types.Mesh, "openclare_poles")
+from bl_ui import space_toolsystem_common  # noqa: E402
+
+assert not hasattr(space_toolsystem_common.activate_by_id, "openclare_wrapped"), "Blender's function not given back"
 # The drawing goes with the add-on.
 assert preview.state.handle is None and preview.state.shown is None
 assert not bpy.app.timers.is_registered(preview.tick)

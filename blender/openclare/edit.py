@@ -209,8 +209,9 @@ TAKES = {
     "ADD": ("LINE",),
     "REMOVE": ("POINT",),
     "SIMPLIFY": ("POINT", "LINE"),
+    "SELECT": ("POINT", "HANDLE", "LINE"),
 }
-WORDS = {"EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
+WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
 
 
 class Drag:
@@ -303,12 +304,13 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D"
 
     def invoke(self, context, event):
-        if draw.other_mode(context, event, IDS):
+        if draw.other_mode(context, event, set(IDS) | {draw.LOOPS}):
             return {"PASS_THROUGH"}
         mode = draw.loop_tool(context)
-        if mode in IDS and draw.active_tool(context).idname == draw.LOOPS:
-            # The Loops tool has one press for these modes: its mode says what it does.
-            self.action = IDS[mode]
+        if mode in set(IDS) | {draw.LOOPS} and draw.active_tool(context).idname == draw.LOOPS:
+            # The Loops tool has one press for these modes: its mode says what it
+            # does; its keyboard mode drags as Edit Loop.
+            self.action = IDS.get(mode, "EDIT")
         mouse = (event.mouse_region_x, event.mouse_region_y)
         owner = draw.target(context)
         if owner is None:
@@ -326,6 +328,11 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if self.action == "EDIT" and kind != "LINE":
             # The control point pressed is the one V sets the handles of.
             owner.data.openclare_loops.control = control
+        from . import keyboard
+
+        if mode == draw.LOOPS and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
+            # In the keyboard mode, the point dragged is the one chosen.
+            keyboard.choose(owner, {index: {control}})
         fresh = not session.before[1]
         if fresh and kind == "POINT":
             return {"CANCELLED"}
@@ -394,7 +401,10 @@ def draw_controls():
     from gpu_extras.batch import batch_for_shader
 
     context = bpy.context
-    if shown_tool(context) not in IDS:
+    from . import keyboard
+
+    tool = shown_tool(context)
+    if tool not in IDS and tool != draw.LOOPS:
         return
     owner = draw.target(context)
     if owner is None:
@@ -412,7 +422,8 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            (chosen if k == active and n == picked else points).append((at.x, at.y, 0.0))
+            lit = keyboard.is_chosen(owner, k, n) if tool == draw.LOOPS else k == active and n == picked
+            (chosen if lit else points).append((at.x, at.y, 0.0))
             for side, kind in enumerate(("left", "right")) if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -445,7 +456,7 @@ def draw_controls():
 def draw_hover(context, owner, tool, mouse, corner):
     """What a press would take, ringed, with what it would do beside it;
     `mouse` in the window, `corner` that of the region in it."""
-    action = IDS[tool]
+    action = IDS.get(tool, "SELECT")
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
     if pick(context, owner, in_region, TAKES[action]) is None:
         return
@@ -541,7 +552,7 @@ class OPENCLARE_MT_handle_type(bpy.types.Menu):
 
 def edit_tool_properties(context):
     """The settings of Edit Loop, if it is the active tool."""
-    if draw.loop_tool(context) != OPENCLARE_TL_loop_edit.bl_idname:
+    if draw.loop_tool(context) not in (OPENCLARE_TL_loop_edit.bl_idname, draw.LOOPS):
         return None
     return draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
 
