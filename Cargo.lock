@@ -6020,6 +6020,7 @@ version = "0.39.0"
 dependencies = [
  "openclare",
  "openclare-blend",
+ "rayon",
 ]
 
 [[package]]
