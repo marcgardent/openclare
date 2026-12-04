@@ -397,10 +397,12 @@ entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.
 assert entries[0][0] == "object.openclare_loops_pick"
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
-    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loops_select"]
+    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loops_select",
+    "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:ctrl",
-                  "LEFTMOUSE:CLICK:shift", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
+                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
+                  "P:PRESS:alt", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
 assert not any(entry[1]["type"].endswith("MOUSE") and entry[1].get("alt") for entry in entries), "Alt with the mouse"
 # The keys of Blender's curves in the keyboard mode, the mode of the button:
 # G, R, S on the surface, X and Delete, Ctrl+click and E, A and Alt+A.
@@ -409,6 +411,9 @@ assert {name: dict(keys_of[name + ":PRESS"][2]["properties"])["kind"] for name i
     "G": "MOVE", "R": "ROTATE", "S": "SCALE"}
 assert keys_of["X:PRESS"][0] == keys_of["DEL:PRESS"][0] == "object.openclare_loops_delete"
 assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.openclare_loops_add"
+# P pins what is chosen, Alt+P unpins; a drag from nothing draws a lasso.
+assert keys_of["P:PRESS"][0] == "object.openclare_loops_pin" and keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
+assert keys_of["LEFTMOUSE:CLICK_DRAG"][0] == "object.openclare_loops_lasso"
 # The tool set, by its button or a key, is in its keyboard mode: Blender's
 # function for it is wrapped, and given back when the add-on goes.
 bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")

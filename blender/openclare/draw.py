@@ -1535,6 +1535,9 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         if owner is None or not 0 <= self.index < len(owner.data.openclare_loops.items):
             return {"CANCELLED"}
         project = owner.data.openclare_loops
+        from . import pins
+
+        pins.forget_loop(project, self.index)
         project.items.remove(self.index)
         # The list keeps its place: on the loop after, or the last one.
         if project.active > self.index or project.active >= len(project.items):

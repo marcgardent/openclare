@@ -84,6 +84,14 @@ it was last on the object when it leaves it. A click or Enter keeps it, Esc or t
 puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
 Ctrl+click puts a point on the loop clicked, or takes the chosen end of an open loop on to the
 mouse; E does the same from the chosen end, the new point following the mouse. V sets the handles.
+A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
+away. P pins what is chosen ([GP3_1.md](GP3_1.md), `pins.py`): two points become one place (an X,
+ringed blue: dragging one drags the other); a point and a whole loop, the point rests on the loop
+(a T, ringed green: it follows the loop, and slides along it when dragged); two whole loops, a
+control point is put in each where they cross and each pair made an X. Alt+P unpins the points
+chosen. A pin names its points by ids of their own, never by a position: it outlives the points put
+in or taken out, a sculpt and the anchoring again after a change of faces, the pins imposed again
+after it.
 The modes of the column stay for a pen and the gestures used less. In them, no modifier key, no shortcut to learn beyond those Blender's own tools have (F for
 a radius, Esc to undo a drag). What a press would do is shown before it is done: the snap
 circle of *Draw Loop*, the point, handle or line *Edit Loop* and the others would take, ringed, the loop in red under

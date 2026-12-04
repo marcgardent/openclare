@@ -2968,17 +2968,7 @@ pub unsafe extern "C" fn openclare_surface_lay(
             if count < 2 || points.is_null() || lefts.is_null() || rights.is_null() || !(step > 0.0) {
                 return empty;
             }
-            let mut curve = Vec::with_capacity(count);
-            for k in 0..count {
-                let Some(point) = surface.nearest(vector_at(points, k), None) else { return empty };
-                let corner = !corners.is_null() && *corners.add(k) != 0;
-                curve.push(openclare::surface::Control {
-                    point,
-                    left: vector_at(lefts, k),
-                    right: vector_at(rights, k),
-                    corner,
-                });
-            }
+            let Some(curve) = curve_at(surface, points, lefts, rights, corners, count) else { return empty };
             let laid = surface.lay(&curve, closed != 0, step);
             OpenclareLaid {
                 points: laid.points.iter().map(|point| point.position).collect(),
@@ -2988,6 +2978,129 @@ pub unsafe extern "C" fn openclare_surface_lay(
     }))
     .unwrap_or(OpenclareLaid { points: Vec::new(), torn: Vec::new() });
     Box::into_raw(Box::new(laid))
+}
+
+/// The curve of `count` control points as [`openclare_surface_lay`] takes
+/// them, each laid on the surface; None if one has no place.
+///
+/// # Safety
+///
+/// As for [`openclare_surface_lay`], the pointers not null.
+unsafe fn curve_at(
+    surface: &openclare::surface::Surface,
+    points: *const f64,
+    lefts: *const f64,
+    rights: *const f64,
+    corners: *const u8,
+    count: usize,
+) -> Option<Vec<openclare::surface::Control>> {
+    let mut curve = Vec::with_capacity(count);
+    for k in 0..count {
+        // SAFETY: by contract.
+        unsafe {
+            let point = surface.nearest(vector_at(points, k), None)?;
+            let corner = !corners.is_null() && *corners.add(k) != 0;
+            curve.push(openclare::surface::Control {
+                point,
+                left: vector_at(lefts, k),
+                right: vector_at(rights, k),
+                corner,
+            });
+        }
+    }
+    Some(curve)
+}
+
+/// The place `s` of the way (0 to 1, by length along the line laid with
+/// `step`) along segment `segment` of a surface Bezier given as to
+/// [`openclare_surface_lay`]: where the end of a T pin rests (GP3.1). Writes
+/// it in `place` and returns 1; 0, writing nothing, if the curve has no such
+/// segment or there is no surface.
+///
+/// # Safety
+///
+/// As for [`openclare_surface_lay`]; `place` holds three doubles.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_at(
+    surface: *const OpenclareSurface,
+    points: *const f64,
+    lefts: *const f64,
+    rights: *const f64,
+    corners: *const u8,
+    count: usize,
+    closed: i32,
+    segment: usize,
+    s: f64,
+    step: f64,
+    place: *mut f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: by contract.
+        unsafe {
+            let Some(surface) = surface_and(surface) else { return 0 };
+            if count < 2 || points.is_null() || lefts.is_null() || rights.is_null() || place.is_null() || !(step > 0.0)
+            {
+                return 0;
+            }
+            let Some(curve) = curve_at(surface, points, lefts, rights, corners, count) else { return 0 };
+            let Some(found) = surface.at(&curve, closed != 0, segment, s, step) else { return 0 };
+            write_vector(place, 0, found.position);
+            1
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// The segment of a surface Bezier (given as to [`openclare_surface_lay`])
+/// whose line passes nearest `position`, and how far along it (0 to 1, by
+/// length) its nearest place is: what a T pin keeps of where its end rests,
+/// [`openclare_surface_at`]'s other way. Writes them in `segment` and `s`
+/// and returns 1; 0, writing nothing, for fewer than two control points or
+/// no surface.
+///
+/// # Safety
+///
+/// As for [`openclare_surface_lay`]; `position` three doubles, `segment`
+/// and `s` one each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_surface_along(
+    surface: *const OpenclareSurface,
+    points: *const f64,
+    lefts: *const f64,
+    rights: *const f64,
+    corners: *const u8,
+    count: usize,
+    closed: i32,
+    position: *const f64,
+    step: f64,
+    segment: *mut usize,
+    s: *mut f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: by contract.
+        unsafe {
+            let Some(surface) = surface_and(surface) else { return 0 };
+            if count < 2
+                || points.is_null()
+                || lefts.is_null()
+                || rights.is_null()
+                || position.is_null()
+                || segment.is_null()
+                || s.is_null()
+                || !(step > 0.0)
+            {
+                return 0;
+            }
+            let Some(curve) = curve_at(surface, points, lefts, rights, corners, count) else { return 0 };
+            let Some((found, along)) = surface.along(&curve, closed != 0, vector_at(position, 0), step) else {
+                return 0;
+            };
+            *segment = found;
+            *s = along;
+            1
+        }
+    }))
+    .unwrap_or(0)
 }
 
 /// How many points the line has.

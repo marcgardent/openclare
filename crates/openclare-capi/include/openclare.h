@@ -926,6 +926,42 @@ OpenclareLaid *openclare_surface_lay(const OpenclareSurface *surface,
                                      int32_t closed,
                                      double step);
 
+/*
+ * The place s of the way (0 to 1, by length along the line laid with step)
+ * along segment segment of a curve given as to openclare_surface_lay: where
+ * the end of a T pin rests (GP3.1). Writes it in place (three doubles) and
+ * returns 1; 0, writing nothing, if the curve has no such segment.
+ */
+int32_t openclare_surface_at(const OpenclareSurface *surface,
+                             const double *points,
+                             const double *lefts,
+                             const double *rights,
+                             const uint8_t *corners,
+                             size_t count,
+                             int32_t closed,
+                             size_t segment,
+                             double s,
+                             double step,
+                             double *place);
+
+/*
+ * The segment of a curve given as to openclare_surface_lay whose line passes
+ * nearest position, and how far along it (0 to 1, by length) its nearest
+ * place is: openclare_surface_at's other way. Writes them in segment and s
+ * and returns 1; 0, writing nothing, for fewer than two control points.
+ */
+int32_t openclare_surface_along(const OpenclareSurface *surface,
+                                const double *points,
+                                const double *lefts,
+                                const double *rights,
+                                const uint8_t *corners,
+                                size_t count,
+                                int32_t closed,
+                                const double *position,
+                                double step,
+                                size_t *segment,
+                                double *s);
+
 /* How many points the line has. */
 size_t openclare_laid_point_count(const OpenclareLaid *laid);
 

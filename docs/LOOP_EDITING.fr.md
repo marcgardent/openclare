@@ -87,7 +87,15 @@ l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un cli
 Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
 deux s'en va. Ctrl+clic pose un point sur la loop cliquée, ou prolonge jusqu'à la souris le bout
 choisi d'une loop ouverte ; E fait de même depuis le bout choisi, le nouveau point suivant la souris.
-V règle les poignées. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
+V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
+Shift les ajoute, Ctrl les retire. P épingle ce qui est choisi ([GP3_1.md](GP3_1.md), `pins.py`) :
+deux points deviennent un seul endroit (un X, cerclé de bleu : en glisser un glisse l'autre) ; un
+point et une loop entière, le point se pose sur la loop (un T, cerclé de vert : il suit la loop, et
+glisse le long d'elle quand on le tire) ; deux loops entières, un point de contrôle est posé dans
+chacune à leurs croisements et chaque paire devient un X. Alt+P désépingle les points choisis. Un
+pin nomme ses points par des numéros à eux, jamais par une position : il survit aux points ajoutés
+ou retirés, à une sculpture et au réancrage après un changement de faces, les pins étant imposés
+de nouveau ensuite. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
 ceux-ci, aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
 des outils de Blender (F pour un rayon, Échap pour défaire un glisser). Ce qu'un appui ferait se
 voit avant d'être fait : le cercle d'accroche de *Draw Loop*, le point, la poignée ou la ligne que prendraient *Edit Loop* et les autres,
