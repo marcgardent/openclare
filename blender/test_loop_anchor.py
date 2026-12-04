@@ -50,6 +50,8 @@ def looks():
     bpy.context.view_layer.update()
     for _ in range(3):
         anchor.step(bpy.context)
+    # The loops written told to Blender, as a window would at once.
+    bpy.context.view_layer.update()
 
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
@@ -113,7 +115,7 @@ followed = {loop.name: loops.points_of(loop).copy() for loop in (ring, side)}
 looks()
 assert all((loops.points_of(loop) == followed[loop.name]).all() for loop in (ring, side))
 
-# Other faces: the loops are left where they are, and not anchored on them.
+# Other faces: the loops are anchored again on them, from where they are.
 bm = bmesh.new()
 bm.from_mesh(mesh)
 bmesh.ops.subdivide_edges(bm, edges=bm.edges[:40], cuts=1)
@@ -121,9 +123,51 @@ bm.to_mesh(mesh)
 bm.free()
 mesh.update()
 looks()
-assert anchor.key_of(bpy.context, ball) != key, "the topology key missed a change of the faces"
-assert all((loops.points_of(loop) == followed[loop.name]).all() for loop in (ring, side)), "moved on other faces"
-assert ring.anchored == key, "a loop anchored on other faces was anchored again"
+looks()
+new_key = anchor.key_of(bpy.context, ball)
+assert new_key != key, "the topology key missed a change of the faces"
+assert ring.anchored == new_key and side.anchored == new_key, "a loop on other faces was not anchored again"
+assert len(ring.controls) == len(before_controls), "a control point went though its faces stayed"
+for loop in (ring, side):
+    off = max(numpy.linalg.norm(followed[loop.name] - point, axis=1).min() for point in loops.points_of(loop))
+    assert off < 0.05, f"{loop.name} moved when anchored again ({off})"
+
+# Faces deleted under a control point of the ring and across the meridian:
+# the points on them go with them, the loops stay, on the surface, editable.
+control = numpy.array(ring.controls[0].co)
+middle = loops.points_of(side)[len(side.points) // 2].astype(numpy.float64)
+counts = len(ring.controls), len(side.points)
+bm = bmesh.new()
+bm.from_mesh(mesh)
+doomed = [face for face in bm.faces if min(numpy.linalg.norm(numpy.array(face.calc_center_median()) - at) for at in (control, middle)) < 0.2]
+bmesh.ops.delete(bm, geom=doomed, context="FACES")
+bm.to_mesh(mesh)
+bm.free()
+mesh.update()
+looks()
+looks()
+holed = anchor.key_of(bpy.context, ball)
+assert ring.anchored == holed and side.anchored == holed, "a loop over a hole was not anchored again"
+assert 2 <= len(ring.controls) < counts[0], f"the control point over the hole stayed ({counts[0]} -> {len(ring.controls)})"
+assert 2 <= len(side.points) < counts[1], "the points over the hole stayed"
+tree = draw.surface_tree(bpy.context, ball)
+assert max(tree.find_nearest(tuple(c.co))[3] for c in ring.controls) < 1e-5, "a control point left off the surface"
+print(f"ANCHOR hole: the ring kept {len(ring.controls)} of {counts[0]} control points, the meridian {len(side.points)} of {counts[1]} points")
+
+# A loop left with fewer than two points goes.
+loops.add(ball.data, [(0.2 * math.cos(a), 0.2 * math.sin(a), -0.98) for a in (0.0, 2.0, 4.0)], True, (False, 0.0, False))
+looks()
+assert len(project.items) == 3 and project.items[2].anchored
+bm = bmesh.new()
+bm.from_mesh(mesh)
+bmesh.ops.delete(bm, geom=[face for face in bm.faces if face.calc_center_median().z < -0.6], context="FACES")
+bm.to_mesh(mesh)
+bm.free()
+mesh.update()
+looks()
+looks()
+assert len(project.items) == 2, f"a loop with its faces all gone stayed ({len(project.items)} loops)"
+assert ring.anchored == side.anchored == anchor.key_of(bpy.context, ball)
 
 # A tool writing a loop at each move is not interrupted: the loop is
 # anchored once the writes stop.

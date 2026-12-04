@@ -1,6 +1,6 @@
 # Shortcuts for the common tasks. `make help` lists them.
 
-.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test test-trace extensions-test capi-test version release paper paper-version paper-arxiv paper-clean proofs lean-check site site-serve lab-install lab-uninstall
+.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test capi-test version release paper paper-version paper-arxiv paper-clean proofs lean-check site site-serve lab-install lab-uninstall
 
 help:
 	@echo "make build       build the openclare binary (release)"
@@ -302,6 +302,12 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_level.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_curves.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_anchor.py
+
+# The loops following a real stroke of Sculpt Mode: a Blender with its
+# window, in a screen of its own (xvfb-run), driven by simulated events.
+addon-test-sculpt: addon
+	ulimit -v $(BLENDER_MEMORY_CAP); env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" \
+		blender --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_anchor_sculpt.py
 
 # The C interface called from C: crates/openclare-capi/tests/c/smoke.c, built
 # with the header crates/openclare-capi/include/openclare.h and linked to the

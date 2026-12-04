@@ -11,14 +11,29 @@ frame of its triangle, so they turn with it (decision M4).
 
 Whether the faces are the same is told by a key of the topology
 (`topology_key`): the counts of the mesh and a checksum of the vertices of
-its corners. A loop anchored on other faces is not moved: as before, the
-engine lays its points on the nearest places at the next remesh (G5 will
-anchor it again).
+its corners. A loop anchored on other faces (a cut, a dissolve, faces
+deleted) is anchored again from where its points are, once back in Object
+Mode (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
+nearest place of the surface; a point whose faces were deleted, with no
+surface near where it was, goes with them, and the curve runs through the
+points left. A loop left with fewer than two points goes.
 
 The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
 has stopped (a sculpt stroke ended), so that a stroke or a move of the mouse
 costs nothing more. Nothing runs while the shape stays the same.
+
+In Sculpt Mode the mesh as seen is the mesh itself: a stroke moves its
+vertices, Blender draws them as they are, and tells no change of geometry
+(only one of shading) while the evaluated mesh keeps the shape from before
+the stroke until Sculpt Mode is left. So an update of an object in Sculpt
+Mode is counted here as a change of shape (`sculpted`), and the loops follow
+the vertices of the mesh itself.
+
+In Edit Mode the shape is in the edit mesh: once a move is confirmed, the
+mesh is brought up to date from it (`update_from_editmode`) and the loops
+follow its vertices, if the faces are the same. Nothing is read while an
+operator of Edit Mode runs (a move under way).
 """
 
 import zlib
@@ -31,11 +46,14 @@ from . import draw, loops, preview
 INTERVAL = 0.25
 # A loop moved less than this (in the space of the object) is not written.
 MOVED = 1e-7
+# A point anchored again further than this from its place, in steps of the
+# object (`draw.step_of`), had its faces deleted: it goes with them.
+ORPHAN = 2.0
 
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
 # times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}}
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}}
 
 
 def topology_key(mesh):
@@ -53,14 +71,53 @@ def topology_key(mesh):
     )
 
 
+def sculpting(owner):
+    """Whether `owner` is in Sculpt Mode, where the mesh seen is its own."""
+    return owner.mode == "SCULPT"
+
+
 def seen(context, owner):
-    """The mesh of `owner` as it is seen."""
+    """The mesh of `owner` as it is seen: in Sculpt Mode the mesh itself,
+    whose vertices the strokes move; in Edit Mode the mesh itself brought up
+    to date from the edit mesh; otherwise the evaluated one."""
+    if sculpting(owner):
+        return owner.data
+    if owner.mode == "EDIT":
+        owner.update_from_editmode()
+        return owner.data
     return owner.evaluated_get(context.evaluated_depsgraph_get()).data
+
+
+def generation_of(owner):
+    """What changes when the shape of `owner` as seen changes: the changes
+    counted by the preview, those of Sculpt Mode, and the mode."""
+    name = owner.name
+    return preview.generation_of(name), STATE["sculpted"].get(name, 0), owner.mode
+
+
+def editing(context):
+    """Whether an operator of Edit Mode or a move runs in a window: the edit
+    mesh is its own to change until it is confirmed."""
+    for window in context.window_manager.windows:
+        for operator in getattr(window, "modal_operators", ()):
+            if operator.bl_idname.startswith(("TRANSFORM_OT", "MESH_OT")):
+                return True
+    return False
+
+
+@bpy.app.handlers.persistent
+def sculpted(scene, depsgraph):
+    """Counts the updates of the objects in Sculpt Mode: a stroke tells only
+    one of shading (see above)."""
+    for update in depsgraph.updates:
+        if isinstance(update.id, bpy.types.Object) and update.id.original.mode == "SCULPT":
+            name = update.id.original.name
+            STATE["sculpted"][name] = STATE["sculpted"].get(name, 0) + 1
 
 
 def key_of(context, owner):
     """The topology key of `owner` as it is seen, worked out once per shape."""
-    name, generation = owner.name, preview.generation_of(owner.name)
+    name, generation = owner.name, generation_of(owner)
     kept = STATE["keys"].get(name)
     if kept is None or kept[0] != generation:
         kept = (generation, topology_key(seen(context, owner)))
@@ -173,6 +230,49 @@ def anchor(context, owner, loop):
     loop.anchored = key_of(context, owner)
 
 
+def reanchor(context, owner, loop):
+    """`loop`, anchored on faces that are no longer the mesh's, laid again
+    from where its points are: each on the nearest place of the surface, the
+    points with no surface near where they were (their faces deleted) gone.
+    Returns how many control points or points went, and whether the loop
+    went (fewer than two left). Anchored by the timer a moment later."""
+    import mathutils
+    import numpy
+
+    from . import bezier
+
+    tree = draw.surface_tree(context, owner)
+    far = ORPHAN * draw.step_of(owner)
+
+    def placed(point):
+        place = tree.find_nearest(tuple(point))[0]
+        return None if place is None or (place - mathutils.Vector(point)).length > far else tuple(place)
+
+    closed = loop.closed
+    if len(loop.controls):
+        curve = []
+        for co, left, right, corner in loops.curve_of(loop):
+            place = placed(co)
+            if place is not None:
+                shift = bezier.sub(place, co)
+                curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
+        gone = len(loop.controls) - len(curve)
+        closed = closed and len(curve) > 2
+        if len(curve) >= 2:
+            step = draw.step_of(owner)
+            line, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
+            if len(line) >= 2:
+                loops.set_curve(loop, curve, line, closed)
+                return gone, False
+    else:
+        points = [place for place in map(placed, loops.points_of(loop).astype(numpy.float64)) if place is not None]
+        gone = len(loop.points) - len(points)
+        if len(points) >= 2:
+            loops.set_points(loop, points, closed and len(points) > 2)
+            return gone, False
+    return gone, True
+
+
 def follow(context, owner):
     """Moves the loops of `owner` anchored on its faces as they are now to
     their anchors. Returns how many moved."""
@@ -206,6 +306,16 @@ def follow(context, owner):
     return moved
 
 
+def remove(owner, index):
+    """Loop `index` of `owner` taken away, the list keeping its place."""
+    project = owner.data.openclare_loops
+    project.items.remove(index)
+    if project.active > index or project.active >= len(project.items):
+        project.active -= 1
+    preview.loops_written(owner.data)
+    loops.redraw_views()
+
+
 def owners():
     """The objects whose mesh has loops, one for each mesh."""
     done = set()
@@ -221,8 +331,10 @@ def owners():
 def step(context):
     """One look of the timer: the loops of an object whose shape stopped
     changing follow it, and the loops not yet anchored are."""
+    if editing(context):
+        return
     for owner in owners():
-        name, generation = owner.name, preview.generation_of(owner.name)
+        name, generation = owner.name, generation_of(owner)
         last = STATE["seen"].get(name)
         STATE["seen"][name] = generation
         if last != generation:
@@ -234,9 +346,29 @@ def step(context):
         if STATE["writes"].get(name) != writes:
             STATE["writes"][name] = writes
             continue  # a tool is writing the loops: anchor them once it stops
-        for loop in owner.data.openclare_loops.items:
-            if not loop.anchored and len(loop.points):
+        if owner.mode != "OBJECT":
+            # The surface the tools read (`draw.cut_surface`) is the
+            # evaluated mesh, from before the strokes or the edit: a loop is
+            # anchored once back in Object Mode.
+            continue
+        key = key_of(context, owner)
+        items = owner.data.openclare_loops.items
+        lost = [0, 0]
+        for index in reversed(range(len(items))):
+            loop = items[index]
+            if not len(loop.points):
+                continue
+            if not loop.anchored:
                 anchor(context, owner, loop)
+            elif loop.anchored != key:
+                gone, whole = reanchor(context, owner, loop)
+                lost[0] += gone
+                if whole:
+                    remove(owner, index)
+                    lost[1] += 1
+        if any(lost):
+            print(f"openclare: {owner.name}: faces gone under the loops: {lost[0]} of their points and "
+                  f"{lost[1]} loops went with them")
 
 
 def tick():
@@ -251,11 +383,12 @@ def tick():
 
 @bpy.app.handlers.persistent
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
 
 
 def register():
     bpy.app.handlers.load_post.append(file_loaded)
+    bpy.app.handlers.depsgraph_update_post.append(sculpted)
     if not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=INTERVAL, persistent=True)
 
@@ -265,4 +398,6 @@ def unregister():
         bpy.app.timers.unregister(tick)
     if file_loaded in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(file_loaded)
-    STATE.update(seen={}, followed={}, keys={}, writes={})
+    if sculpted in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(sculpted)
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
