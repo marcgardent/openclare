@@ -118,8 +118,9 @@ weight (1 keeps them sharp under a *Subdivision Surface* modifier), a *Seam*. Wi
 line of edges and nothing more. The loops are kept on the mesh, as Bezier curves laid on its
 surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
 
-- **Draw Loop**, in the toolbar of the 3D viewport (T) in Object Mode, draws on the active
-  mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
+- **Loops**, one tool in the toolbar of the 3D viewport (T) in Object Mode: while it is active, a
+  column beside the toolbar picks what a press does, among the modes below.
+- **Draw Loop** draws on the active mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
   go at its start closes it; pressing near an end of a loop takes it up again. Esc or the right
   button drops the stroke under way. The header of the tool sets the marks of the loops to come,
   the rope that steadies the hand, and a snap that keeps the stroke to a ridge or a valley near

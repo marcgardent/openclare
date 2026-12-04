@@ -457,7 +457,7 @@ def follow_cursor():
     window_manager = getattr(bpy.context, "window_manager", None)
     for window in window_manager.windows if window_manager is not None else ():
         tool = window.workspace.tools.from_space_view3d_mode("OBJECT", create=False)
-        if tool is None or tool.idname not in TOOL_IDS or window.view_layer is None:
+        if tool is None or tool.idname != LOOPS or window.view_layer is None:
             CURSORS.pop(window.as_pointer(), None)
             continue
         disabled = disabled_in(window.view_layer)
@@ -618,6 +618,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def invoke(self, context, event):
         from . import curve_colour
 
+        if other_mode(context, event, STROKE_TOOLS):
+            return {"PASS_THROUGH"}
         self.timings = Timings("Draw Loop")
         DRAWING.add(self)
         mouse = (event.mouse_region_x, event.mouse_region_y)
@@ -968,22 +970,26 @@ def draw_cursor(mouse):
     red, for Delete."""
     from . import curve_colour, edit
 
+    from . import column
+
     context = bpy.context
+    if not DRAWING and column.draw_hover(context, mouse):
+        return
     owner = target(context)
-    tool = active_tool(context)
+    tool = loop_tool(context)
     if DRAWING or owner is None or tool is None:
         return
     # The cursor is drawn in the coordinates of the window, the loops are
     # found in those of the region.
     corner = (context.region.x, context.region.y)
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
-    if tool.idname == OPENCLARE_TL_loop_delete.bl_idname:
+    if tool == OPENCLARE_TL_loop_delete.bl_idname:
         index, screen = loop_pressed(context, owner, in_region, BRUSH_PIXELS)
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
-    if tool.idname in edit.IDS:
-        edit.draw_hover(context, owner, tool.idname, mouse, corner)
+    if tool in edit.IDS:
+        edit.draw_hover(context, owner, tool, mouse, corner)
         return
     properties = draw_tool_properties(context)
     if properties is None:
@@ -1040,13 +1046,52 @@ def active_tool(context):
     return workspace.tools.from_space_view3d_mode("OBJECT", create=False) if workspace is not None else None
 
 
+# The one tool of the loops in the toolbar, and its modes, picked in the
+# column beside the toolbar (column.py): what a press does. A mode is kept on
+# the tool, in the settings of OPENCLARE_OT_loops_mode.
+LOOPS = "openclare.loops"
+MODE_OPERATOR = "object.openclare_loops_mode"
+MODES = {
+    "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
+    "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
+    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify",
+}
+
+
+def loop_tool(context):
+    """The mode of the Loops tool, if it is the active tool (as
+    "openclare.loop_draw"); None otherwise."""
+    tool = active_tool(context)
+    if tool is None:
+        return None
+    if tool.idname == LOOPS:
+        return MODES[tool.operator_properties(MODE_OPERATOR).mode]
+    # A mode given as the tool itself (bench/tools_profile.py).
+    return tool.idname if tool.idname in MODES.values() else None
+
+
+def other_mode(context, event, modes):
+    """Whether a press on the Loops tool is not for `modes`: for another of
+    its modes, or for its column. The operator lets it pass to the next."""
+    from . import column
+
+    tool = active_tool(context)
+    area, region = context.area, context.region
+    if tool is None or tool.idname != LOOPS or area is None or area.type != "VIEW_3D":
+        return False
+    if region is None or region.type != "WINDOW":
+        return False
+    if column.hit(context, (event.mouse_region_x, event.mouse_region_y)) is not None:
+        return True
+    return loop_tool(context) not in modes
+
+
 def draw_tool_properties(context):
     """The settings of Draw Loop in the header of the active tool, when it
     is Draw Loop; None otherwise."""
-    tool = active_tool(context)
-    if tool is None or tool.idname not in STROKE_TOOLS:
+    if loop_tool(context) not in STROKE_TOOLS:
         return None
-    return tool.operator_properties(OPENCLARE_OT_draw_loop.bl_idname)
+    return active_tool(context).operator_properties(OPENCLARE_OT_draw_loop.bl_idname)
 
 
 class OPENCLARE_OT_snap(bpy.types.Operator):
@@ -1325,6 +1370,8 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
     def invoke(self, context, event):
         from . import curve_colour
 
+        if other_mode(context, event, {OPENCLARE_TL_loop_ring.bl_idname}):
+            return {"PASS_THROUGH"}
         self.timings = Timings("Ring Loop")
         self.start = self.end = self.asked_end = (event.mouse_region_x, event.mouse_region_y)
         self.owner = target(context)
@@ -1462,6 +1509,8 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
     def invoke(self, context, event):
         if self.index >= 0:
             return self.execute(context)
+        if other_mode(context, event, {OPENCLARE_TL_loop_delete.bl_idname}):
+            return {"PASS_THROUGH"}
         owner = target(context)
         if owner is None:
             return nothing_to_draw_on((event.mouse_region_x, event.mouse_region_y))
@@ -1492,11 +1541,9 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
 
 
 class LoopTool:
-    """What the tools of the loops share: Object Mode in the 3D viewport."""
-
-    bl_space_type = "VIEW_3D"
-    bl_context_mode = "OBJECT"
-    bl_widget = None
+    """A mode of the Loops tool (column.py): its name and help in the column,
+    its press and keys, the settings of the header. Its icon is drawn by
+    glyphs.py."""
 
 
 def loop_key():
@@ -1506,19 +1553,18 @@ def loop_key():
 RADIUS_KEY = (OPENCLARE_OT_snap_radius.bl_idname, {"type": "F", "value": "PRESS"}, None)
 
 
-class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_draw(LoopTool):
     """Draw Loop (docs/LOOP_EDITING.md): the left button draws with
     `OPENCLARE_OT_draw_loop`, the marks of the loops to come set in the
     header of the tool."""
 
     bl_idname = "openclare.loop_draw"
-    bl_label = "Draw Loop (openclare)"
+    bl_label = "Draw Loop"
     bl_description = (
         "Draw the loops of the selected mesh, for its result to have edges along them: forward to draw, "
         "back along the stroke to undo, let go with the mouse on its start to close it, from an end of a loop to take "
         "it up again. The quads along each loop are drawn"
     )
-    bl_icon = "ops.curve.draw"
     bl_keymap = (
         loop_key(),
         RADIUS_KEY,
@@ -1543,16 +1589,15 @@ class OPENCLARE_TL_loop_draw(LoopTool, bpy.types.WorkSpaceTool):
         layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
 
-class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_ring(LoopTool):
     """Ring Loop: a line across a limb makes the loop all round it."""
 
     bl_idname = "openclare.loop_ring"
-    bl_label = "Ring Loop (openclare)"
+    bl_label = "Ring Loop"
     bl_description = (
         "Draw a line across a limb, from one side to the other: a loop goes all round it where the line "
         "cut it. The loop is shown while the line is drawn"
     )
-    bl_icon = "ops.mesh.knife_tool"
     bl_keymap = (
         (OPENCLARE_OT_ring_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
     )
@@ -1561,58 +1606,30 @@ class OPENCLARE_TL_loop_ring(LoopTool, bpy.types.WorkSpaceTool):
         draw_marks(layout, tool.operator_properties(OPENCLARE_OT_ring_loop.bl_idname))
 
 
-class OPENCLARE_TL_loop_delete(LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_delete(LoopTool):
     """Delete Loop: the loop clicked on goes."""
 
     bl_idname = "openclare.loop_delete"
-    bl_label = "Delete Loop (openclare)"
+    bl_label = "Delete Loop"
     bl_description = "Click on a loop to delete it: the loop under the mouse is shown in red first"
-    bl_icon = "ops.generic.select_circle"
     bl_keymap = ((OPENCLARE_OT_loop_delete.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
 
-# The tools of the loops, in the order of the toolbar.
+# The modes of the Loops tool drawn here, in the order of its column.
 LOOP_TOOLS = (OPENCLARE_TL_loop_draw, OPENCLARE_TL_loop_ring, OPENCLARE_TL_loop_delete)
-# The tools whose press runs Draw Loop, and so whose header holds its settings.
+# The modes whose press runs Draw Loop, and so whose header holds its settings.
 STROKE_TOOLS = {OPENCLARE_TL_loop_draw.bl_idname}
-TOOL_IDS = {tool.bl_idname for tool in LOOP_TOOLS}
-
-
-def tool_groups():
-    """The tools of the loops as the toolbar groups them: one button each
-    group, its other tools in the column that a long press opens, as
-    Blender groups its own (Draw, Smooth, Pinch... in Sculpt Mode). The
-    loops drawn, the loops reshaped, their control points."""
-    from . import edit
-
-    return (
-        LOOP_TOOLS,
-        (edit.OPENCLARE_TL_loop_edit, edit.OPENCLARE_TL_loop_slide),
-        (edit.OPENCLARE_TL_loop_add, edit.OPENCLARE_TL_loop_remove, edit.OPENCLARE_TL_loop_simplify),
-    )
 
 
 def tools(shown):
-    """The tools of the loops put in the toolbar, or taken out (when the
-    add-on is)."""
-    groups = tool_groups()
-    if not shown:
-        for group in groups:
-            for tool in group:
-                bpy.utils.unregister_tool(tool)
-        return
-    previous = None
-    for group in groups:
-        first = group[0]
-        # A group starts after the one before it, ahead of the tools that
-        # other parts of the add-on put after a separator (the poles).
-        if previous is None:
-            bpy.utils.register_tool(first, separator=True, group=True)
-        else:
-            bpy.utils.register_tool(first, after={previous.bl_idname}, group=True)
-        for tool in group[1:]:
-            bpy.utils.register_tool(tool, after={first.bl_idname})
-        previous = first
+    """The Loops tool put in the toolbar, or taken out (when the add-on
+    is)."""
+    from . import column
+
+    if shown:
+        bpy.utils.register_tool(column.OPENCLARE_TL_loops, separator=True)
+    else:
+        bpy.utils.unregister_tool(column.OPENCLARE_TL_loops)
 
 
 def register():
@@ -1622,6 +1639,9 @@ def register():
     bpy.utils.register_class(OPENCLARE_OT_loop_delete)
     bpy.utils.register_class(OPENCLARE_OT_snap)
     bpy.utils.register_class(OPENCLARE_MT_snap)
+    from . import column
+
+    column.register()
     CURSOR.append(bpy.types.WindowManager.draw_cursor_add(draw_cursor, (), "VIEW_3D", "WINDOW"))
     if not bpy.app.timers.is_registered(follow_cursor):
         bpy.app.timers.register(follow_cursor, first_interval=LOOK_FOR_CURSOR, persistent=True)
@@ -1633,6 +1653,9 @@ def unregister():
     CURSORS.clear()
     while CURSOR:
         bpy.types.WindowManager.draw_cursor_remove(CURSOR.pop())
+    from . import column
+
+    column.unregister()
     bpy.utils.unregister_class(OPENCLARE_MT_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_delete)

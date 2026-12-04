@@ -65,13 +65,18 @@ with the loops. *Convert Curves to Loops* turns them into loops, one per stretch
 
 ## 3. Gestures
 
-One tool for each action, side by side in the toolbar (T) in Object Mode, on the mesh selected
-and active: no modifier key, no shortcut to learn beyond those Blender's own tools have (F for
+One tool in the toolbar (T) in Object Mode, *Loops*, on the mesh selected and active. While it is
+the active tool, a column beside the toolbar holds its modes, one for each action, in three blocks:
+drawn (*Draw Loop*, *Ring Loop*, *Delete Loop*), reshaped (*Edit Loop*, *Slide Loop*), points
+(*Add Point*, *Delete Point*, *Simplify Loop*). A click there picks what a press does; the mouse over
+a mode gives its name and help. The column and its icons are drawn on the GPU (`column.py`,
+`glyphs.py`), as Blender draws the brushes of Sculpt Mode beside its toolbar; the mode is kept on
+the tool, one for each workspace. No modifier key, no shortcut to learn beyond those Blender's own tools have (F for
 a radius, Esc to undo a drag). What a press would do is shown before it is done: the snap
 circle of *Draw Loop*, the point, handle or line *Edit Loop* and the others would take, ringed, the loop in red under
 the mouse for *Delete Loop*.
 
-| Tool | Input | What it does |
+| Mode | Input | What it does |
 |---|---|---|
 | **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
 | **Ring Loop** | drag across a limb | a closed loop all round it, as *Cut Volume* makes it. Marks in the header. |

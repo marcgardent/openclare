@@ -1,0 +1,348 @@
+"""The Loops tool: one button in the toolbar of the 3D viewport, and while it
+is the active tool, a column beside the toolbar with its modes, drawn on the
+GPU as Blender draws the brushes of Sculpt Mode beside its own. A click in
+the column picks the mode: what a press of the tool does (Draw Loop, Edit
+Loop...). The mode is kept on the tool, so each workspace has its own.
+
+The modes are the classes of draw.py and edit.py whose names start with
+OPENCLARE_TL_loop: each gives its name and help, its press and its keys, and
+the settings of the header. The press of every mode is in the keymap of the
+tool; the operator of a mode that is not the one picked lets the press pass
+(`draw.other_mode`). A key is handed to the mode picked
+(`OPENCLARE_OT_loops_key`), so that E, V and F do what they did in each.
+"""
+
+import bpy
+
+from . import draw, edit, glyphs
+
+# The modes in the order of the column, in blocks: drawn, reshaped, points.
+BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:])
+MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
+KEYS = {idname: key for key, idname in draw.MODES.items()}
+
+# The sizes of the column, in widget units of Blender's interface (20 pixels
+# at a scale of 1).
+BUTTON, GAP, PADDING, SPACE, MARGIN, TEXT = 2.0, 0.15, 0.25, 0.35, 0.3, 3.2
+BACKDROP = (0.11, 0.11, 0.11, 0.85)
+FACE = (0.24, 0.24, 0.24, 1.0)
+HOVERED = (0.33, 0.33, 0.33, 1.0)
+PICKED = (0.278, 0.447, 0.702, 1.0)
+TIP = (0.09, 0.09, 0.09, 0.95)
+
+
+def unit(context):
+    return 20.0 * context.preferences.system.ui_scale
+
+
+def shown(context):
+    """Whether the column is drawn: the Loops tool is the active tool of
+    Object Mode, in a 3D viewport in Object Mode."""
+    tool = draw.active_tool(context)
+    return (tool is not None and tool.idname == draw.LOOPS and context.mode == "OBJECT"
+            and context.area is not None and context.area.type == "VIEW_3D")
+
+
+def layout(context, region=None):
+    """The column in the region: its backdrop (x, y, width, height) and its
+    buttons (mode, x, y, size), from the top, in pixels of the region. Next
+    to the toolbar when the toolbar is over the region, below the headers
+    that are over it."""
+    region = region or context.region
+    size = unit(context)
+    left, top = 0.0, float(region.height)
+    for other in context.area.regions:
+        if other.width <= 1 or other.height <= 1:
+            continue
+        if other.type == "TOOLS" and other.x <= region.x + region.width / 2:
+            left = max(left, other.x + other.width - region.x)
+        if other.type in {"HEADER", "TOOL_HEADER"} and other.y >= region.y + region.height / 2:
+            top = min(top, other.y - region.y)
+    overlay = getattr(context.space_data, "overlay", None)
+    if overlay is not None and overlay.show_overlays and overlay.show_text:
+        # Below the name of the view and of the object, written at the top.
+        top -= TEXT * size
+    x = left + MARGIN * size
+    y = top - MARGIN * size - PADDING * size
+    buttons = []
+    for number, block in enumerate(BLOCKS):
+        if number:
+            y -= SPACE * size
+        for mode in block:
+            y -= BUTTON * size
+            buttons.append((mode.bl_idname, x + PADDING * size, y, BUTTON * size))
+            y -= GAP * size
+    y += GAP * size - PADDING * size
+    width = (BUTTON + 2 * PADDING) * size
+    return (x, y, width, top - MARGIN * size - y), buttons
+
+
+def hit(context, mouse):
+    """The mode of the button under `mouse` (in the region), the column
+    itself ("") if it is between buttons, or None outside it."""
+    if not shown(context) or context.region is None or context.region.type != "WINDOW":
+        return None
+    (x, y, width, height), buttons = layout(context)
+    if not (x <= mouse[0] <= x + width and y <= mouse[1] <= y + height):
+        return None
+    for mode, left, bottom, size in buttons:
+        if left <= mouse[0] <= left + size and bottom <= mouse[1] <= bottom + size:
+            return mode
+    return ""
+
+
+def rounded(x, y, width, height, radius, steps=4):
+    """The corners of a rectangle with rounded corners, round its centre."""
+    import math
+
+    corners = []
+    for cx, cy, start in ((x + width - radius, y + height - radius, 0), (x + radius, y + height - radius, 90),
+                          (x + radius, y + radius, 180), (x + width - radius, y + radius, 270)):
+        for step in range(steps + 1):
+            angle = math.radians(start + 90 * step / steps)
+            corners.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle), 0.0))
+    return corners
+
+
+def fill(corners, colour):
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    centre = (sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners), 0.0)
+    triangles = []
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        triangles += [centre, a, b]
+    shader.bind()
+    shader.uniform_float("color", colour)
+    batch_for_shader(shader, "TRIS", {"pos": triangles}).draw(shader)
+
+
+# The triangles of each icon, made once.
+ICONS = {}
+
+
+def draw_icon(name, x, y, size):
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    if name not in ICONS:
+        positions, colours = [], []
+        for corners, colour in glyphs.triangles(name):
+            positions += [(cx, cy, 0.0) for cx, cy in corners]
+            colours += [colour] * 3
+        ICONS[name] = (positions, colours)
+    positions, colours = ICONS[name]
+    placed = [(x + px * size, y + py * size, 0.0) for px, py, _ in positions]
+    shader = gpu.shader.from_builtin("SMOOTH_COLOR")
+    batch_for_shader(shader, "TRIS", {"pos": placed, "color": colours}).draw(shader)
+
+
+def draw_column():
+    """The column, in the region of the 3D viewport (a handler of it)."""
+    import gpu
+
+    context = bpy.context
+    if not shown(context):
+        return
+    (x, y, width, height), buttons = layout(context)
+    size = unit(context)
+    picked = draw.loop_tool(context)
+    gpu.state.blend_set("ALPHA")
+    fill(rounded(x, y, width, height, 0.3 * size), BACKDROP)
+    for mode, left, bottom, side in buttons:
+        fill(rounded(left, bottom, side, side, 0.2 * size), PICKED if mode == picked else FACE)
+        inset = 0.12 * side
+        draw_icon(mode, left + inset, bottom + inset, side - 2 * inset)
+    gpu.state.blend_set("NONE")
+
+
+def wrapped(font, text, width):
+    import blf
+
+    lines, line = [], ""
+    for word in text.split():
+        tried = f"{line} {word}".strip()
+        if line and blf.dimensions(font, tried)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = tried
+    return lines + [line] if line else lines
+
+
+def draw_hover(context, mouse):
+    """With the mouse over the column (`mouse` in the window): the button
+    under it lit, and its name and help beside it. Whether the mouse is over
+    the column, for the cursor of the tool not to be drawn there."""
+    import blf
+    import gpu
+
+    region = context.region
+    if region is None:
+        return False
+    corner = (region.x, region.y)
+    under = hit(context, (mouse[0] - corner[0], mouse[1] - corner[1]))
+    if under is None:
+        return False
+    if not under:
+        return True
+    _, buttons = layout(context)
+    mode, left, bottom, side = next(button for button in buttons if button[0] == under)
+    left, bottom = left + corner[0], bottom + corner[1]
+    size = unit(context)
+    gpu.state.blend_set("ALPHA")
+    if under != draw.loop_tool(context):
+        fill(rounded(left, bottom, side, side, 0.2 * size), HOVERED)
+        inset = 0.12 * side
+        draw_icon(mode, left + inset, bottom + inset, side - 2 * inset)
+    font = 0
+    cls = MODE_CLASSES[mode]
+    blf.size(font, 0.6 * size)
+    lines = wrapped(font, cls.bl_description, 14.0 * size)
+    leading = 0.9 * size
+    width = max([blf.dimensions(font, text)[0] for text in [cls.bl_label] + lines]) + size
+    height = leading * (len(lines) + 1) + 0.8 * size
+    tip_x, tip_top = left + side + 0.4 * size, bottom + side
+    fill(rounded(tip_x, tip_top - height, width, height, 0.2 * size), TIP)
+    y = tip_top - 0.4 * size - 0.65 * size
+    for number, text in enumerate([cls.bl_label] + lines):
+        blf.color(font, *((1.0, 1.0, 1.0, 1.0) if number == 0 else (0.78, 0.78, 0.78, 1.0)))
+        blf.position(font, tip_x + 0.5 * size, y, 0)
+        blf.draw(font, text)
+        y -= leading
+    gpu.state.blend_set("NONE")
+    return True
+
+
+def set_mode(context, mode):
+    tool = draw.active_tool(context)
+    tool.operator_properties(draw.MODE_OPERATOR).mode = KEYS[mode]
+    for area in context.screen.areas if context.screen is not None else ():
+        area.tag_redraw()
+
+
+class OPENCLARE_OT_loops_mode(bpy.types.Operator):
+    """Pick what a press of the Loops tool does"""
+
+    bl_idname = draw.MODE_OPERATOR
+    bl_label = "Loops Mode"
+    bl_options = {"INTERNAL"}
+
+    mode: bpy.props.EnumProperty(
+        name="Mode",
+        items=[(key, MODE_CLASSES[idname].bl_label, MODE_CLASSES[idname].bl_description)
+               for key, idname in draw.MODES.items()],
+        default="DRAW",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        tool = draw.active_tool(context)
+        return tool is not None and tool.idname == draw.LOOPS
+
+    def execute(self, context):
+        set_mode(context, draw.MODES[self.mode])
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_loops_pick(bpy.types.Operator):
+    """Pick the mode of the Loops tool in its column, if the press is there"""
+
+    bl_idname = "object.openclare_loops_pick"
+    bl_label = "Pick Loops Mode"
+    bl_options = {"INTERNAL"}
+
+    def invoke(self, context, event):
+        under = hit(context, (event.mouse_region_x, event.mouse_region_y))
+        if under is None:
+            return {"PASS_THROUGH"}
+        if under:
+            set_mode(context, under)
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_loops_key(bpy.types.Operator):
+    """A key of the Loops tool, handed to its mode: what it did in that tool"""
+
+    bl_idname = "object.openclare_loops_key"
+    bl_label = "Loops Key"
+    bl_options = {"INTERNAL"}
+
+    key: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        mode = MODE_CLASSES.get(draw.loop_tool(context))
+        found = [entry for entry in mode.bl_keymap if entry[1]["type"] == self.key] if mode is not None else []
+        if not found:
+            return {"PASS_THROUGH"}
+        idname, _, extra = found[0]
+        given = dict(extra["properties"]) if extra else {}
+        group, name = idname.split(".")
+        done = getattr(getattr(bpy.ops, group), name)("INVOKE_DEFAULT", **given)
+        return {"FINISHED"} if done & {"FINISHED", "RUNNING_MODAL"} else {"CANCELLED"}
+
+
+def keymap():
+    """The press of the column first, then the press of each mode (each
+    lets the others' pass), then the keys of the modes, handed to the one
+    picked."""
+    entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)]
+    keys = []
+    for mode in MODE_CLASSES.values():
+        for idname, event, _ in mode.bl_keymap:
+            if event["type"] == "LEFTMOUSE":
+                press = (idname, dict(event), None)
+                if press not in entries:
+                    entries.append(press)
+            elif event["type"] not in keys:
+                keys.append(event["type"])
+    return tuple(entries) + tuple(
+        (OPENCLARE_OT_loops_key.bl_idname, {"type": key, "value": "PRESS"}, {"properties": [("key", key)]})
+        for key in keys)
+
+
+class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
+    """The Loops tool: the mode picked in its column says what a press does."""
+
+    bl_space_type = "VIEW_3D"
+    bl_context_mode = "OBJECT"
+    bl_idname = draw.LOOPS
+    bl_label = "Loops (openclare)"
+    bl_description = (
+        "Draw and edit the loops of the selected mesh, for its result to have edges along them. The column "
+        "beside the toolbar picks what a press does: draw a loop, ring a limb, delete a loop, edit or slide "
+        "it, add or delete a point, simplify it"
+    )
+    bl_icon = glyphs.icon_path("loops")
+    bl_widget = None
+    bl_keymap = keymap()
+
+    def draw_settings(context, layout, tool, *, extra=False):
+        mode = MODE_CLASSES[draw.MODES[tool.operator_properties(draw.MODE_OPERATOR).mode]]
+        settings = getattr(mode, "draw_settings", None)
+        if extra:
+            if mode is draw.OPENCLARE_TL_loop_draw:
+                settings(context, layout, tool, extra=True)
+            return
+        layout.label(text=mode.bl_label)
+        if settings is not None:
+            settings(context, layout, tool)
+
+
+HANDLES = []
+CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key)
+
+
+def register():
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+    HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_column, (), "WINDOW", "POST_PIXEL"))
+
+
+def unregister():
+    while HANDLES:
+        bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
+    ICONS.clear()

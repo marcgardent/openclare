@@ -1,5 +1,6 @@
-"""The tools that edit a loop as a Bezier curve (docs/LOOP_EDITING.md), one
-for each action, in Object Mode, no modifier key: Edit Loop drags a control
+"""The modes of the Loops tool that edit a loop as a Bezier curve
+(docs/LOOP_EDITING.md, column.py), one for each action, in Object Mode, no
+modifier key: Edit Loop drags a control
 point, a handle, or the line between two points, which bends; Slide Loop
 drags the whole loop along the surface; Add Point and Delete Point take a
 click, Simplify Loop too.
@@ -302,6 +303,12 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D"
 
     def invoke(self, context, event):
+        if draw.other_mode(context, event, IDS):
+            return {"PASS_THROUGH"}
+        mode = draw.loop_tool(context)
+        if mode in IDS and draw.active_tool(context).idname == draw.LOOPS:
+            # The Loops tool has one press for these modes: its mode says what it does.
+            self.action = IDS[mode]
         mouse = (event.mouse_region_x, event.mouse_region_y)
         owner = draw.target(context)
         if owner is None:
@@ -377,8 +384,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
 
 
 def shown_tool(context):
-    tool = draw.active_tool(context)
-    return tool.idname if tool is not None else None
+    return draw.loop_tool(context)
 
 
 def draw_controls():
@@ -450,16 +456,15 @@ def edit_key(action):
     return (OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, {"properties": [("action", action)]})
 
 
-class OPENCLARE_TL_loop_edit(draw.LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_edit(draw.LoopTool):
     """Edit Loop: its control points, handles and segments dragged."""
 
     bl_idname = "openclare.loop_edit"
-    bl_label = "Edit Loop (openclare)"
+    bl_label = "Edit Loop"
     bl_description = (
         "Drag a point of a loop, a handle of the loop edited last, or the loop between two points to "
         "bend it. The loop stays on the surface; Esc puts it back"
     )
-    bl_icon = "ops.curve.pen"
     bl_keymap = (
         edit_key("EDIT"),
         ("object.openclare_edge_snap", {"type": "E", "value": "PRESS"}, None),
@@ -536,10 +541,9 @@ class OPENCLARE_MT_handle_type(bpy.types.Menu):
 
 def edit_tool_properties(context):
     """The settings of Edit Loop, if it is the active tool."""
-    tool = draw.active_tool(context)
-    if tool is None or tool.idname != OPENCLARE_TL_loop_edit.bl_idname:
+    if draw.loop_tool(context) != OPENCLARE_TL_loop_edit.bl_idname:
         return None
-    return tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
+    return draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
 
 
 class OPENCLARE_OT_edge_snap(bpy.types.Operator):
@@ -561,43 +565,39 @@ class OPENCLARE_OT_edge_snap(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OPENCLARE_TL_loop_slide(draw.LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_slide(draw.LoopTool):
     """Slide Loop: the whole loop dragged along the surface."""
 
     bl_idname = "openclare.loop_slide"
-    bl_label = "Slide Loop (openclare)"
+    bl_label = "Slide Loop"
     bl_description = "Drag a loop to slide the whole of it along the surface. Esc puts it back"
-    bl_icon = "ops.transform.translate"
     bl_keymap = (edit_key("SLIDE"),)
 
 
-class OPENCLARE_TL_loop_add(draw.LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_add(draw.LoopTool):
     """Add Point: a control point put where the loop is clicked."""
 
     bl_idname = "openclare.loop_add"
-    bl_label = "Add Point (openclare)"
+    bl_label = "Add Point"
     bl_description = "Click on a loop to put a control point there"
-    bl_icon = "ops.curve.extrude_move"
     bl_keymap = (edit_key("ADD"),)
 
 
-class OPENCLARE_TL_loop_remove(draw.LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_remove(draw.LoopTool):
     """Delete Point: the control point clicked on goes."""
 
     bl_idname = "openclare.loop_remove"
-    bl_label = "Delete Point (openclare)"
+    bl_label = "Delete Point"
     bl_description = "Click on a control point of a loop to delete it; a loop keeps at least two"
-    bl_icon = "ops.generic.select_lasso"
     bl_keymap = (edit_key("REMOVE"),)
 
 
-class OPENCLARE_TL_loop_simplify(draw.LoopTool, bpy.types.WorkSpaceTool):
+class OPENCLARE_TL_loop_simplify(draw.LoopTool):
     """Simplify Loop: fewer control points at each click."""
 
     bl_idname = "openclare.loop_simplify"
-    bl_label = "Simplify Loop (openclare)"
+    bl_label = "Simplify Loop"
     bl_description = "Click on a loop to give it fewer control points: its shape smooths a little at each click"
-    bl_icon = "ops.sculpt.mesh_filter"
     bl_keymap = (edit_key("SIMPLIFY"),)
 
 
