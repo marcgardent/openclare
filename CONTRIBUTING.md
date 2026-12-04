@@ -38,6 +38,13 @@ The add-on, in a Blender without interface (it needs `blender` on the `PATH`):
 make addon-test
 ```
 
+The loops following a real stroke of Sculpt Mode, in a Blender window drawn in a screen of its own (it needs
+`xvfb-run`):
+
+```bash
+make addon-test-sculpt
+```
+
 The engine in WebAssembly, built, then run in Node (18.3 or later) against the native engine (it needs the
 Rust target `wasm32-unknown-unknown`):
 

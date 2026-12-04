@@ -19,6 +19,13 @@ The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
 has stopped (a sculpt stroke ended), so that a stroke or a move of the mouse
 costs nothing more. Nothing runs while the shape stays the same.
+
+In Sculpt Mode the mesh as seen is the mesh itself: a stroke moves its
+vertices, Blender draws them as they are, and tells no change of geometry
+(only one of shading) while the evaluated mesh keeps the shape from before
+the stroke until Sculpt Mode is left. So an update of an object in Sculpt
+Mode is counted here as a change of shape (`sculpted`), and the loops follow
+the vertices of the mesh itself.
 """
 
 import zlib
@@ -35,7 +42,7 @@ MOVED = 1e-7
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
 # times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}}
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}}
 
 
 def topology_key(mesh):
@@ -53,14 +60,39 @@ def topology_key(mesh):
     )
 
 
+def sculpting(owner):
+    """Whether `owner` is in Sculpt Mode, where the mesh seen is its own."""
+    return owner.mode == "SCULPT"
+
+
 def seen(context, owner):
-    """The mesh of `owner` as it is seen."""
+    """The mesh of `owner` as it is seen: in Sculpt Mode the mesh itself,
+    whose vertices the strokes move; otherwise the evaluated one."""
+    if sculpting(owner):
+        return owner.data
     return owner.evaluated_get(context.evaluated_depsgraph_get()).data
+
+
+def generation_of(owner):
+    """What changes when the shape of `owner` as seen changes: the changes
+    counted by the preview, those of Sculpt Mode, and the mode."""
+    name = owner.name
+    return preview.generation_of(name), STATE["sculpted"].get(name, 0), sculpting(owner)
+
+
+@bpy.app.handlers.persistent
+def sculpted(scene, depsgraph):
+    """Counts the updates of the objects in Sculpt Mode: a stroke tells only
+    one of shading (see above)."""
+    for update in depsgraph.updates:
+        if isinstance(update.id, bpy.types.Object) and update.id.original.mode == "SCULPT":
+            name = update.id.original.name
+            STATE["sculpted"][name] = STATE["sculpted"].get(name, 0) + 1
 
 
 def key_of(context, owner):
     """The topology key of `owner` as it is seen, worked out once per shape."""
-    name, generation = owner.name, preview.generation_of(owner.name)
+    name, generation = owner.name, generation_of(owner)
     kept = STATE["keys"].get(name)
     if kept is None or kept[0] != generation:
         kept = (generation, topology_key(seen(context, owner)))
@@ -222,7 +254,7 @@ def step(context):
     """One look of the timer: the loops of an object whose shape stopped
     changing follow it, and the loops not yet anchored are."""
     for owner in owners():
-        name, generation = owner.name, preview.generation_of(owner.name)
+        name, generation = owner.name, generation_of(owner)
         last = STATE["seen"].get(name)
         STATE["seen"][name] = generation
         if last != generation:
@@ -234,6 +266,11 @@ def step(context):
         if STATE["writes"].get(name) != writes:
             STATE["writes"][name] = writes
             continue  # a tool is writing the loops: anchor them once it stops
+        if sculpting(owner):
+            # The surface the tools read (`draw.cut_surface`) is the
+            # evaluated mesh, from before the strokes: a loop is anchored
+            # once Sculpt Mode is left.
+            continue
         for loop in owner.data.openclare_loops.items:
             if not loop.anchored and len(loop.points):
                 anchor(context, owner, loop)
@@ -251,11 +288,12 @@ def tick():
 
 @bpy.app.handlers.persistent
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
 
 
 def register():
     bpy.app.handlers.load_post.append(file_loaded)
+    bpy.app.handlers.depsgraph_update_post.append(sculpted)
     if not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=INTERVAL, persistent=True)
 
@@ -265,4 +303,6 @@ def unregister():
         bpy.app.timers.unregister(tick)
     if file_loaded in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(file_loaded)
-    STATE.update(seen={}, followed={}, keys={}, writes={})
+    if sculpted in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(sculpted)
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
