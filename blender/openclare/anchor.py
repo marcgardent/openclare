@@ -14,9 +14,12 @@ Whether the faces are the same is told by a key of the topology
 its corners. A loop anchored on other faces (a cut, a dissolve, faces
 deleted) is anchored again from where its points are, once back in Object
 Mode (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
-nearest place of the surface; a point whose faces were deleted, with no
-surface near where it was, goes with them, and the curve runs through the
-points left. A loop left with fewer than two points goes.
+nearest place of the surface. Only faces deleted take points away (Marc, 4
+December 2026): a point hanging over a hole, whose nearest place is on an
+open edge of the mesh and far from it, goes with its faces, and the curve
+runs through the points left; a new topology (Subdivide, Knife, a remesh)
+moves points without taking any away, for it opens no edge on a closed
+surface. A loop left with fewer than two points goes.
 
 The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
@@ -46,8 +49,9 @@ from . import draw, loops, preview
 INTERVAL = 0.25
 # A loop moved less than this (in the space of the object) is not written.
 MOVED = 1e-7
-# A point anchored again further than this from its place, in steps of the
-# object (`draw.step_of`), had its faces deleted: it goes with them.
+# A point anchored again on an open edge of the mesh (the rim of a hole),
+# further than this from it in steps of the object (`draw.step_of`), had its
+# faces deleted: it goes with them.
 ORPHAN = 2.0
 
 # The generation of each object at the last tick, and the one its loops last
@@ -230,23 +234,60 @@ def anchor(context, owner, loop):
     loop.anchored = key_of(context, owner)
 
 
+def rim(context, owner):
+    """Whether a place on face `polygon` of `owner` as it is seen lies on
+    one of its open edges (an edge of a single face, the rim of a hole):
+    on_rim(place, polygon)."""
+    import numpy
+
+    mesh = seen(context, owner)
+    edges = read(mesh.edges, "vertices", 2, numpy.int32)
+    corners = numpy.empty(len(mesh.loops), numpy.int32)
+    mesh.loops.foreach_get("edge_index", corners)
+    open_edges = numpy.bincount(corners, minlength=len(edges)) == 1
+    starts = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_start", starts)
+    sizes = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
+    near = 1e-4 * draw.step_of(owner)
+
+    def on_rim(place, polygon):
+        if not open_edges.any() or not 0 <= polygon < len(starts):
+            return False
+        point = numpy.array(place, numpy.float64)
+        for edge in corners[starts[polygon]:starts[polygon] + sizes[polygon]]:
+            if not open_edges[edge]:
+                continue
+            a, b = positions[edges[edge, 0]], positions[edges[edge, 1]]
+            along = b - a
+            t = numpy.clip((point - a) @ along / max(along @ along, 1e-30), 0.0, 1.0)
+            if numpy.linalg.norm(a + t * along - point) <= near:
+                return True
+        return False
+
+    return on_rim
+
+
 def reanchor(context, owner, loop):
     """`loop`, anchored on faces that are no longer the mesh's, laid again
     from where its points are: each on the nearest place of the surface, the
     points with no surface near where they were (their faces deleted) gone.
     Returns how many control points or points went, and whether the loop
     went (fewer than two left). Anchored by the timer a moment later."""
-    import mathutils
     import numpy
 
     from . import bezier
 
     tree = draw.surface_tree(context, owner)
     far = ORPHAN * draw.step_of(owner)
+    on_rim = rim(context, owner)
 
     def placed(point):
-        place = tree.find_nearest(tuple(point))[0]
-        return None if place is None or (place - mathutils.Vector(point)).length > far else tuple(place)
+        place, _, polygon, gap = tree.find_nearest(tuple(point))
+        if place is None or (gap > far and on_rim(place, polygon)):
+            return None
+        return tuple(place)
 
     closed = loop.closed
     if len(loop.controls):

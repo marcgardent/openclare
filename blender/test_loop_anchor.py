@@ -169,6 +169,26 @@ looks()
 assert len(project.items) == 2, f"a loop with its faces all gone stayed ({len(project.items)} loops)"
 assert ring.anchored == side.anchored == anchor.key_of(bpy.context, ball)
 
+# A new topology takes no point away, however far it moves the surface:
+# a cube made round by a Subdivision applied, its corners drawn in.
+bpy.ops.mesh.primitive_cube_add()
+cube = bpy.context.active_object
+belt = loops.add(cube.data, [(x, y, 0.0) for x, y in
+                             [(-1 + k / 10, -1) for k in range(20)] + [(1, -1 + k / 10) for k in range(20)] +
+                             [(1 - k / 10, 1) for k in range(20)] + [(-1, 1 - k / 10) for k in range(20)]],
+                 True, (False, 0.0, False))
+looks()
+assert belt.anchored
+cube.modifiers.new("round", "SUBSURF").levels = 2
+bpy.ops.object.modifier_apply(modifier="round")
+looks()
+looks()
+corner = numpy.linalg.norm(loops.points_of(belt)[:, :2], axis=1).max()
+print(f"ANCHOR new topology: the belt kept {len(belt.points)} of 80 points, its corners drawn in to {corner:.2f}")
+assert len(belt.points) == 80, f"a new topology took points away ({len(belt.points)} of 80 left)"
+assert belt.anchored == anchor.key_of(bpy.context, cube)
+assert corner < 1.3, "the belt was not laid on the round cube"
+
 # A tool writing a loop at each move is not interrupted: the loop is
 # anchored once the writes stop.
 for _ in range(3):
