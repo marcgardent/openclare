@@ -385,7 +385,7 @@ cages that follow the sculpt. Three arguments to bring:
 - **It is general and small**: two point attributes on a data type that exists, readable by Geometry
   Nodes, with the hair precedent showing the need.
 
-The proposal itself is drafted as an RFC: [RFC_GP3_1.md](RFC_GP3_1.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
+The proposal itself is drafted as a design proposal: [GP3_1.md](GP3_1.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
 gives something to show.
 
 ## 8. What stays out
