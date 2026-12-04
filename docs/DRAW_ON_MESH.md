@@ -146,6 +146,36 @@ pub struct Patch { pub boundary: Vec<HalfEdge>, pub kind: PatchKind, pub filler:
 pub enum PatchKind { Disk { sides: u8 }, Annulus, Other { genus: u32, holes: u32 }, Open }
 ```
 
+## 3 bis. Pins: curves held on curves
+
+Marc, 4 December 2026: the Grease Pencil v3 model has no way to hold a curve on another. An end that
+rests on a curve, or two curves that cross, are so only by geometry: move the second curve and the
+end stays behind, or the crossing slides away. The drawing adds one thing to the curves: **pins**. Marc names the whole model **GP3.1**: the curves of
+Grease Pencil v3, anchored on the surface by face and barycentric coordinates, and held on each other
+by pins.
+
+| Field | What |
+|---|---|
+| `id` (point attribute, int) | a number per point, unique in the layer and never reused, so that a pin outlives the points added or removed before it |
+| pin `kind` | **T**: an end of curve A rests on curve B; **X**: curves A and B cross at a point they share |
+| pin `a` | the id of the point of A: its end (T) or its point at the crossing (X) |
+| pin `b` | T: the id of the control point that starts the segment of B, and the parameter `s` along that segment; X: the id of B's point at the crossing |
+
+- **T.** A's end is put at B(segment, `s`), laid on B's rolled segment. When B moves or is reshaped,
+  A's end follows and A is laid again; dragging A's end slides `s` along B.
+- **X.** Pinning a crossing gives each curve a control point there; the pin ties the two. Dragging
+  one drags the other, so the curves keep crossing there.
+- **No position in a pin.** The points it ties are anchored on the surface like any other (face and
+  barycentric coordinates); the pin only says which are held together. After a topology change the
+  points are found again (section 6), then the pins are imposed again (a T end put back on B).
+- **Lost ends.** A pin goes with any point it ties (its face deleted, the point removed); when B is
+  deleted, the T pins on it go and A keeps its end where it was.
+
+Pins make the graph explicit: every pin is a node, without a snapping tolerance. Crossings found by
+section 4 that are not pinned are still nodes; the tools pin what the artist means (an end stopped on
+a curve is pinned as it is drawn, section 4 step 3). From the graph come the patches, and from the
+patches the fillers and masks.
+
 ## 4. Crossings and patches while the artist draws
 
 The rolled segments already give, for each stroke, a polyline whose every point knows its triangle,
@@ -160,8 +190,8 @@ problem local and exact:
    adaptive predicates, or rationals), not with a 3D distance tolerance. A crossing on a mesh edge
    itself is decided once, on the edge parameter shared by both triangles. The graph is then a planar
    arrangement per triangle glued along edges: consistent by construction, whatever the floats.
-3. **Snap what is meant, in screen space.** An end that stops within a few pixels of another stroke
-   becomes a junction on it; within a few pixels of a node, it joins the node. Two strokes running
+3. **Pin what is meant, in screen space.** An end that stops within a few pixels of another stroke
+   is pinned on it (a T pin, section 3 bis); within a few pixels of a node, it joins the node. Two strokes running
    along each other within that distance are flagged, not crossed a hundred times. The tolerance is
    the artist's (pixels at the time of drawing); what is stored is exact.
 4. **Faces by the rotation system.** At each node the edges are ordered around it in the tangent
@@ -258,10 +288,12 @@ move, faces stay, except with Dyntopo); Edit Mode is the hard one.
    armature): nothing to do. The anchor follows the face, the strokes are laid again, the counts and
    fillers stay on their points. Handles are read in the face's own edge frame (M4), so they turn with
    it. The drawing follows an animation, as Surface Deform does.
-2. **Topology changed: detected, then re-anchored from the 3D position.** A hash of the face corners
+2. **Topology changed: detected, then re-anchored from the 3D position** (Marc, 4 December 2026: the
+   only way; there is no second, "projected" mode of anchoring). A hash of the face corners
    (`corner_verts`) and the face count, kept beside the loops, says whether the faces are still the
    same. If not, each point is found again by `reanchor`: the nearest place to its stored position,
-   facing its old normal, so that it does not jump across a thin lip.
+   facing its old normal, so that it does not jump across a thin lip; its face and barycentric
+   coordinates are then worked out again there, and the pins imposed again (section 3 bis).
 3. **An anchor id per face**, an integer attribute set once on every face of the source, narrows the
    search: a point looks first among the faces that carry its face's old id. Checked in Blender 5.3
    (headless, a 4×4 grid whose faces carry ids 100 to 115): Subdivide, Triangulate, Bisect, Poke and
@@ -348,6 +380,8 @@ cages that follow the sculpt. Three arguments to bring:
   intersection, on a 2D domain instead of 3D.
 - **A reference implementation exists**: `openclare::surface` in Rust, with a C interface, tests with
   exact answers (the unfolded cube), and the Draw on Mesh tools as a working use.
+- **It fills a gap of Grease Pencil v3**: curves anchored on a surface and pinned on each other
+  (GP3.1, section 3 bis), which no curve data of Blender can hold today.
 - **It is general and small**: two point attributes on a data type that exists, readable by Geometry
   Nodes, with the hair precedent showing the need.
 
@@ -365,13 +399,15 @@ second tool, later, if invalid patches prove a nuisance.
 | # | Question | Recommended |
 |---|---|---|
 | M1 | Name | **settled by Marc: Draw on Mesh** (what is stored is a drawing, not a mesh); *patch layout* in the code and the papers |
-| M2 | What is stored | **settled by Marc: curves only, on the Grease Pencil v3 model** (points and curves with attributes, layers); crossings and patches derived on the fly; counts on points, fillers on label points, a layer per retopology |
+| M2 | What is stored | **settled by Marc: curves only, on the Grease Pencil v3 model**, with anchors and pins: **GP3.1** (points and curves with attributes, layers); crossings and patches derived on the fly; counts on points, fillers on label points, a layer per retopology |
 | M3 | Filling | **settled by the principle**: a filler per patch behind one trait; the engine's quantization (M6) chooses every count, drawn and undrawn; Grid or Pattern for closed patches, Engine for the rest |
 | M4 | Handles under the sculpt | **settled by Marc:** read in the face's edge frame, kept as 3D vectors in the interface (S2 unchanged) |
 | M5 | Anchors on the Multires base cage | **settled by Marc:** not now; only if PRO Multires asks |
 | M6 | Proposal to Blender | **settled by Marc:** after G3, as a design task on projects.blender.org; Marc sends it |
 | M7 | Patches of more than six sides | **settled by Marc:** Takayama 2014's N-sided method, not a hand table beyond four |
 | M8 | Face Sets | **settled by Marc: not now** |
+| M9 | Curves held on curves | **settled by Marc: pins** (T and X), on point ids, holding no position (section 3 bis) |
+| M10 | Anchoring after a topology change | **settled by Marc: one way**, the nearest place to the stored 3D position, then face and barycentric coordinates again; no projected mode |
 
 ## 10. Milestones
 
@@ -379,6 +415,7 @@ second tool, later, if invalid patches prove a nuisance.
 |---|---|---|
 | G0 | Loops store their anchors as point attributes (`surface_face`, `surface_bary`; end of S2/S3). **Done** in the add-on (`anchor.py`): a point keeps its triangle as its three vertices, so that the anchor does not depend on how Blender splits a face into triangles, and its weights on them; handles in the frame of that triangle; a topology key per loop; anchored and followed by a timer, never while a tool writes; in Sculpt Mode, where a stroke tells Blender no change of geometry and the evaluated mesh keeps the shape from before, the loops follow the vertices of the mesh itself after each stroke | a loop reloaded after a sculpt without Dyntopo is where the sculpt took it, without nearest points |
 | G1 | The graph: crossings, junctions, faces, kinds (section 4), Rust, exact predicates | the four probe cases of section 4 give their known answer; a random network of 50 strokes on an icosphere gives V − E + F = 1 + C (C its connected pieces) every time |
+| G1 bis | Pins (section 3 bis): point ids, T and X, kept by the tools | an end drawn onto a ring follows the ring when it is moved; two pinned rings dragged by their crossing stay crossed there; a pin outlives points added before it |
 | G2 | The Curve Mode shows the graph (section 6 ter) | nodes drawn, patches tinted by kind, unfillable ones named, under a frame per move on a sculpt of a million faces (i7-7700K, idle) |
 | G3 | The `Filler` trait, Grid and Pattern fillers, local counts (A); `count` and `filler` set from the panel | sides 2 to 6 filled with the parity met; a cube's 24 patches give the 24·n² grid exactly; two neighbours filled by Grid and Pattern share their border vertices |
 | G4 | The Engine filler: the network in M5/M6 (C) | pinned arcs and closed patches held by the quantization; the drawn part identical to G3, the rest the engine's, one conforming mesh |
