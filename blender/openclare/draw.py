@@ -124,8 +124,10 @@ class CutSurface:
     needed, in whichever thread needs them first: on a big mesh, the thread
     of the cut, while the mouse moves on."""
 
-    def __init__(self, positions, triangles):
+    def __init__(self, positions, triangles, polygons=None):
         self.positions, self.triangles = positions, triangles
+        # The face of the mesh each triangle is of, in order (`anchor`).
+        self.polygons = polygons
         self.bounds, self.lock = None, threading.Lock()
 
     def spheres(self):
@@ -148,7 +150,9 @@ def cut_surface(context, owner):
         mesh.calc_loop_triangles()
         triangles = numpy.empty(3 * len(mesh.loop_triangles), numpy.int32)
         mesh.loop_triangles.foreach_get("vertices", triangles)
-        SURFACE["cut"] = CutSurface(positions.reshape(-1, 3).astype(numpy.float64), triangles.reshape(-1, 3))
+        polygons = numpy.empty(len(mesh.loop_triangles), numpy.int32)
+        mesh.loop_triangles.foreach_get("polygon_index", polygons)
+        SURFACE["cut"] = CutSurface(positions.reshape(-1, 3).astype(numpy.float64), triangles.reshape(-1, 3), polygons)
     return SURFACE["cut"]
 
 

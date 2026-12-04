@@ -7,7 +7,9 @@ whether it closes on itself, and the marks of the edges of the result along
 it: sharp, crease, seam, as a curve drawn on the mesh has them. The engine
 takes it as it takes a curve (`engine.remesh`, `curves`) and lays each point
 on the nearest point of the surface, so that a loop the artist sculpted
-away from is laid on the surface again at the next remesh.
+away from is laid on the surface again at the next remesh. Each point also
+keeps where it lies on the mesh (`anchor`), so that a loop follows a sculpt
+that keeps the faces.
 
 Before the loops, the lines were curve objects, children of the mesh, drawn
 by Draw Curve and Cut Volume. They are no longer read by a remesh; Convert
@@ -38,6 +40,9 @@ RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
 # Grey, for a loop the remesh does without.
 UNUSED = (0.5, 0.5, 0.5, 0.6)
+# How many times the loops of each mesh were written (`set_points`), by the
+# address of the mesh: a tool still writing them is not interrupted.
+WRITES = {}
 
 
 def redraw_views(_settings=None, _context=None):
@@ -51,6 +56,10 @@ class OpenclareLoopPoint(bpy.types.PropertyGroup):
     """A point of a loop, in the space of the object."""
 
     co: bpy.props.FloatVectorProperty(options=set(), name="Position", size=3, subtype="XYZ")
+    # Where it lies on the mesh as seen (`anchor`): the three vertices of its
+    # triangle, and its weights on the second and third.
+    anchor_vertices: bpy.props.IntVectorProperty(options={"HIDDEN"}, size=3)
+    anchor_weights: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=2)
 
 
 class OpenclareLoopControl(bpy.types.PropertyGroup):
@@ -60,6 +69,12 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     left: bpy.props.FloatVectorProperty(options=set(), name="Left Handle", size=3, subtype="XYZ")
     right: bpy.props.FloatVectorProperty(options=set(), name="Right Handle", size=3, subtype="XYZ")
     corner: bpy.props.BoolProperty(options=set(), name="Corner", description="The loop turns sharply there")
+    # As a point's, and each handle read in the frame of that triangle, so
+    # that it turns with it (`anchor`).
+    anchor_vertices: bpy.props.IntVectorProperty(options={"HIDDEN"}, size=3)
+    anchor_weights: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=2)
+    left_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
+    right_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
 
 
 class OpenclareLoop(bpy.types.PropertyGroup):
@@ -119,6 +134,9 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         default=(False, False, False),
         update=redraw_views,
     )
+    # The faces of the mesh as seen when its points were anchored
+    # (`anchor.topology_key`); empty while they are not.
+    anchored: bpy.props.StringProperty(options={"HIDDEN"})
     hide: bpy.props.BoolProperty(
         options=set(),
         name="Hide in Viewport",
@@ -192,6 +210,9 @@ def set_points(loop, points, closed):
     loop.points.foreach_set("co", flat)
     loop.controls.clear()
     loop.closed = bool(closed)
+    # Anchored by the timer of `anchor`, once the tool that writes it stops.
+    loop.anchored = ""
+    WRITES[loop.id_data.as_pointer()] = WRITES.get(loop.id_data.as_pointer(), 0) + 1
     preview.loops_written(loop.id_data)
     redraw_views()
 
