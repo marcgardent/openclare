@@ -8,6 +8,7 @@ own, adding the repository, installing the archive of its system, and
 updating it to the next release. Run with python3 scripts/test_extensions.py
 (make extensions-test)."""
 
+import http.server
 import importlib.util
 import json
 import os
@@ -16,7 +17,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import urllib.error
 import zipfile
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("extensions", HERE / "extensions.py")
@@ -114,6 +118,75 @@ def test_refusals(root):
     print("refused: two versions, two archives for one system, no archive")
 
 
+def test_fetch_retries(_root):
+    """A retry follows the release URL again, rather than reusing its redirect."""
+    paths = []
+
+    class AssetServer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            if self.path == "/release":
+                self.send_response(302)
+                self.send_header("Location", "/old-asset" if paths.count("/release") == 1 else "/new-asset")
+            elif self.path == "/old-asset":
+                self.send_response(618, "expired redirect")
+            elif self.path == "/new-asset":
+                self.send_response(200)
+            elif self.path == "/unavailable":
+                self.send_response(503)
+            elif self.path == "/forbidden":
+                self.send_response(403)
+            else:
+                self.send_response(404)
+            self.end_headers()
+            if self.path == "/new-asset":
+                self.wfile.write(b"archive")
+
+        def log_message(self, *_args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), AssetServer) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with mock.patch("time.sleep") as pause:
+                assert extensions.fetch(origin + "/release") == b"archive"
+                assert paths == ["/release", "/old-asset", "/release", "/new-asset"]
+                assert pause.call_count == 1
+
+                for route, code, attempts in (("/unavailable", 503, 3), ("/missing", 404, 1), ("/forbidden", 403, 1)):
+                    paths.clear()
+                    pause.reset_mock()
+                    try:
+                        extensions.fetch(origin + route)
+                    except urllib.error.HTTPError as error:
+                        assert error.code == code
+                        error.close()
+                    else:
+                        raise AssertionError(f"{route}: a failed download must not succeed")
+                    assert paths == [route] * attempts
+                    assert pause.call_count == attempts - 1
+        finally:
+            server.shutdown()
+            thread.join()
+    print("download: fresh redirect, bounded retry, and immediate 403/404")
+
+
+def test_fetch_transport_failure(_root):
+    """A temporary network failure starts a fresh request with the same URL."""
+    url = "https://example.invalid/release"
+    response = mock.MagicMock()
+    response.__enter__.return_value.read.return_value = b"archive"
+    for error in (urllib.error.URLError("temporary"), TimeoutError()):
+        with mock.patch("urllib.request.urlopen", side_effect=[error, response]) as request, mock.patch("time.sleep") as pause:
+            assert extensions.fetch(url) == b"archive"
+            assert [call.args[0].full_url for call in request.call_args_list] == [url, url]
+            pause.assert_called_once_with(1)
+    print("download: URL error and timeout recover")
+
+
+
 def blender(user, *arguments):
     """Blender without interface, with the user configuration in `user`."""
     environment = dict(os.environ, BLENDER_USER_RESOURCES=str(user))
@@ -179,7 +252,7 @@ def test_in_blender(root):
 def main():
     with tempfile.TemporaryDirectory() as folder:
         root = pathlib.Path(folder)
-        for test in (test_listing, test_refusals):
+        for test in (test_listing, test_refusals, test_fetch_retries, test_fetch_transport_failure):
             place = root / test.__name__
             place.mkdir()
             test(place)

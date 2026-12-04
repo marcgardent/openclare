@@ -31,7 +31,9 @@ import json
 import os
 import shutil
 import sys
+import time
 import tomllib
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -160,13 +162,25 @@ def write(out, archives):
 
 
 def fetch(url, token=None, accept=None):
-    request = urllib.request.Request(url, headers={"User-Agent": "openclare-extensions"})
-    if accept:
-        request.add_header("Accept", accept)
-    if token and url.startswith(API):
-        request.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
+    for attempt in range(3):
+        request = urllib.request.Request(url, headers={"User-Agent": "openclare-extensions"})
+        if accept:
+            request.add_header("Accept", accept)
+        if token and url.startswith(API):
+            request.add_header("Authorization", f"Bearer {token}")
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            # 618 was returned for an expired release-asset redirect (#380).
+            # Retry the original URL so GitHub can issue a fresh redirect.
+            if attempt == 2 or not (error.code in (408, 618) or 500 <= error.code < 600):
+                raise
+            error.close()
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
 
 
 def from_release(repository, folder, token):
