@@ -440,6 +440,11 @@ impl Surface {
     /// the curve has no such segment.
     pub fn at(&self, curve: &[Control], closed: bool, segment: usize, s: f64, step: f64) -> Option<SurfacePoint> {
         let line = self.segment_line(curve, closed, segment, step)?;
+        // A segment of no length (two controls at one place) lays a single
+        // point: that is its every place.
+        if line.len() < 2 {
+            return line.first().copied();
+        }
         let lengths = running_lengths(&line);
         let total = *lengths.last()?;
         let target = s.clamp(0.0, 1.0) * total;
@@ -561,6 +566,13 @@ mod tests {
         let (segment, s) = surface.along(&curve, false, quarter.position, step).unwrap();
         assert!(segment == 1 && (s - 0.25).abs() < 1e-9, "{segment} {s}");
         assert!(surface.at(&curve, false, 2, 0.5, step).is_none(), "an open curve of three points has two segments");
+        // A segment of no length: its one place, at any s.
+        let still = straight(&surface, &[[0.4, 0.4], [0.4, 0.4]]);
+        for s in [0.0, 0.5, 1.0] {
+            let at = surface.at(&still, false, 0, s, step).unwrap();
+            assert!(at.position.distance(Vec3::new(0.4, 0.4, 0.0)) < 1e-12, "{:?}", at.position);
+        }
+        assert_eq!(surface.along(&still, false, Vec3::new(0.5, 0.5, 0.0), step), None);
         let (segment, _) = surface.along(&curve, true, Vec3::new(0.5, 0.52, 0.0), step).unwrap();
         assert_eq!(segment, 2, "closed: the segment back to the start");
     }
