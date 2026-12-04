@@ -365,9 +365,9 @@ on_it = [vertex.index for vertex in mesh.vertices if abs(vertex.co.z - height) <
 print("DRAWN a stroke of", len(points), "points round the ball, a loop of", len(on_it), "vertices on it")
 assert len(on_it) >= 12, "the loop drawn has no line of edges"
 
-# The tools of the loops, one for each action: in the toolbar of the 3D
-# viewport in Object Mode. The mouse cannot be driven here; what it relies on
-# can.
+# The Loops tool, one button in the toolbar of the 3D viewport in Object
+# Mode, and its modes in the column beside it, one for each action. The mouse
+# cannot be driven here; what it relies on can.
 from bl_ui.space_toolsystem_common import ToolSelectPanelHelper  # noqa: E402
 
 toolbar = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
@@ -375,10 +375,37 @@ tools = [item for item in ToolSelectPanelHelper._tools_flatten(toolbar.tools_fro
          if item is not None]
 loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_delete", "openclare.loop_edit",
               "openclare.loop_slide", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_simplify"]
-shown = [item.idname for item in tools if item.idname.startswith("openclare.loop_")]
-assert shown == loop_tools, shown
+shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
+assert shown == ["openclare.loops"], shown
+column = openclare.column
+assert list(column.MODE_CLASSES) == loop_tools and list(openclare.draw.MODES.values()) == loop_tools
+assert [len(block) for block in column.BLOCKS] == [3, 2, 3]
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
-# One left press each, and no Alt nor Ctrl: Emulate 3 Button Mouse keeps
+# Its icon is a file of triangles as Blender's own, written from glyphs.py;
+# each mode has its icon in the column.
+loops_item = next(item for item in tools if item.idname == "openclare.loops")
+assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loops"), "python3 blender/openclare/glyphs.py"
+assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
+assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
+# Its keymap: the press of the column first, which lets a press elsewhere
+# pass; then the press of each mode, each letting the others' pass; then the
+# keys of the modes, handed to the one picked.
+entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.column.OPENCLARE_TL_loops.bl_keymap
+assert entries[0][0] == "object.openclare_loops_pick"
+assert [entry[0] for entry in entries if entry[1]["type"] == "LEFTMOUSE"] == [
+    "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
+    "object.openclare_loop_delete", "object.openclare_loop_edit"]
+assert sorted(entry[1]["type"] for entry in entries if entry[0] == "object.openclare_loops_key") == ["E", "F", "R", "S", "V"]
+assert not any(set(entry[1]) - {"type", "value"} for entry in entries), "a key with a modifier"
+# The mode is kept on the tool, Draw Loop first.
+bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")
+assert openclare.draw.loop_tool(bpy.context) == "openclare.loop_draw"
+assert bpy.ops.object.openclare_loops_mode(mode="EDIT") == {"FINISHED"}
+assert openclare.draw.loop_tool(bpy.context) == "openclare.loop_edit"
+assert openclare.edit.edit_tool_properties(bpy.context) is not None and openclare.draw.draw_tool_properties(bpy.context) is None
+bpy.ops.object.openclare_loops_mode(mode="DRAW")
+assert openclare.draw.draw_tool_properties(bpy.context) is not None and openclare.edit.edit_tool_properties(bpy.context) is None
+# One left press each mode, and no Alt nor Ctrl: Emulate 3 Button Mouse keeps
 # Alt + drag to orbit the view.
 presses = {}
 for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS:
@@ -413,7 +440,7 @@ ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
 from bl_ui.space_toolsystem_common import _activate_by_item  # noqa: E402,F401
 
-item = next(item for item in tools if item.idname == "openclare.loop_draw")
+item = next(item for item in tools if item.idname == "openclare.loops")
 assert item._replace(cursor=openclare.draw.DISABLED).cursor == "STOP"
 assert "STOP" in {e.identifier for e in bpy.types.Window.bl_rna.functions["cursor_set"].parameters["cursor"].enum_items}
 assert openclare.draw.follow_cursor() == openclare.draw.LOOK_FOR_CURSOR
@@ -468,8 +495,9 @@ assert draw_properties["snap_radius"].default == 15.0
 assert [draw_properties[name].default for name in ("width", "spacing", "back_band", "close", "fit")] == [8.0, 5.0, 30.0, 15.0, 5.0]
 # The settings of the stroke are in the popover of the header, as those of
 # Blender's own tools: drawn without fault in a layout of a panel.
-draw_tool = next(item for item in tools if item.idname == "openclare.loop_draw")
+draw_tool = next(item for item in tools if item.idname == "openclare.loops")
 assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).parameters
+assert "extra" in __import__("inspect").signature(openclare.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
 assert {item.identifier for item in draw_properties["snap"].enum_items} == {"NONE", "RIDGE", "VALLEY", "EDGE"}
 # The snap on a roof with a sharp ridge at x = 0.123, the screen seen from
 # above (a pixel is 0.01): the mouse 7 pixels from the ridge, within a radius
@@ -1755,7 +1783,7 @@ def our_tools():
     return {item.idname for item in found if getattr(item, "idname", "").startswith("openclare.")}
 
 
-LOOP_TOOLS = set(loop_tools)
+LOOP_TOOLS = {"openclare.loops"}
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 settings = ball.openclare
 settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2

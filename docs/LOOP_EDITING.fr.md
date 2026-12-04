@@ -68,8 +68,13 @@ gardées.
 
 ## 3. Les gestes
 
-Un outil par action, côte à côte dans la barre d'outils (T) en Object Mode, sur le maillage
-sélectionné et actif : aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
+Un seul outil dans la barre d'outils (T) en Object Mode, *Loops*, sur le maillage sélectionné et
+actif. Quand il est l'outil actif, une colonne à côté de la barre porte ses modes, un par action, en
+trois blocs : tracer (*Draw Loop*, *Ring Loop*, *Delete Loop*), déformer (*Edit Loop*, *Slide
+Loop*), points (*Add Point*, *Delete Point*, *Simplify Loop*). Un clic y choisit ce que fait un
+appui ; la souris sur un mode donne son nom et son aide. La colonne et ses icônes sont dessinées en
+GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mode à côté de sa
+barre ; le mode est gardé sur l'outil, un par espace de travail. Aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
 des outils de Blender (F pour un rayon, Échap pour défaire un glisser). Ce qu'un appui ferait se
 voit avant d'être fait : le cercle d'accroche de *Draw Loop*, le point, la poignée ou la ligne que prendraient *Edit Loop* et les autres,
 entouré, la loop en rouge sous la souris pour *Delete Loop*.
