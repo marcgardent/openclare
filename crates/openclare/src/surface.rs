@@ -433,6 +433,80 @@ impl Surface {
         }
         laid
     }
+
+    /// The place `s` of the way (0 to 1, by length along the line laid
+    /// with `step`) along segment `segment` of `curve`: where the end of a
+    /// T pin rests on that segment (GP3.1, DRAW_ON_MESH.md §3 bis). None if
+    /// the curve has no such segment.
+    pub fn at(&self, curve: &[Control], closed: bool, segment: usize, s: f64, step: f64) -> Option<SurfacePoint> {
+        let line = self.segment_line(curve, closed, segment, step)?;
+        // A segment of no length (two controls at one place) lays a single
+        // point: that is its every place.
+        if line.len() < 2 {
+            return line.first().copied();
+        }
+        let lengths = running_lengths(&line);
+        let total = *lengths.last()?;
+        let target = s.clamp(0.0, 1.0) * total;
+        let i = lengths.partition_point(|&l| l < target).clamp(1, line.len() - 1);
+        let span = lengths[i] - lengths[i - 1];
+        let t = if span > 0.0 { (target - lengths[i - 1]) / span } else { 0.0 };
+        let place = line[i - 1].position.lerp(line[i].position, t);
+        // Between two places of the line, on the surface again.
+        let facing = self.normal(line[i - 1].face);
+        self.nearest(place, Some(facing))
+    }
+
+    /// The segment of `curve` whose line passes nearest `position`, and how
+    /// far along it (0 to 1, by length) its nearest place is: what a T pin
+    /// keeps of where its end rests, `at`'s other way. None for a curve of
+    /// fewer than two points.
+    pub fn along(&self, curve: &[Control], closed: bool, position: Vec3, step: f64) -> Option<(usize, f64)> {
+        let count = curve.len();
+        let segments = if closed && count >= 2 { count } else { count.saturating_sub(1) };
+        let mut best: Option<(f64, usize, f64)> = None;
+        for k in 0..segments {
+            let Some(line) = self.segment_line(curve, closed, k, step) else { continue };
+            let lengths = running_lengths(&line);
+            let total = lengths.last().copied().unwrap_or(0.0);
+            for i in 1..line.len() {
+                let (a, b) = (line[i - 1].position, line[i].position);
+                let ab = b - a;
+                let t = if ab.length_squared() > 0.0 {
+                    ((position - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let distance = (a + t * ab).distance(position);
+                if best.is_none_or(|(d, _, _)| distance < d) {
+                    let s = if total > 0.0 { (lengths[i - 1] + t * ab.length()) / total } else { 0.0 };
+                    best = Some((distance, k, s));
+                }
+            }
+        }
+        best.map(|(_, k, s)| (k, s))
+    }
+
+    /// The line of segment `segment` of `curve`, from its control point to
+    /// the next.
+    fn segment_line(&self, curve: &[Control], closed: bool, segment: usize, step: f64) -> Option<Vec<SurfacePoint>> {
+        let count = curve.len();
+        let segments = if closed && count >= 2 { count } else { count.saturating_sub(1) };
+        (segment < segments).then(|| self.segment(&curve[segment], &curve[(segment + 1) % count], step).points)
+    }
+}
+
+/// The length of `line` from its start to each of its places.
+fn running_lengths(line: &[SurfacePoint]) -> Vec<f64> {
+    let mut total = 0.0;
+    let mut lengths = Vec::with_capacity(line.len());
+    for (i, p) in line.iter().enumerate() {
+        if i > 0 {
+            total += line[i - 1].position.distance(p.position);
+        }
+        lengths.push(total);
+    }
+    lengths
 }
 
 fn cubic(controls: [DVec2; 4], t: f64) -> DVec2 {
@@ -444,8 +518,8 @@ fn cubic(controls: [DVec2; 4], t: f64) -> DVec2 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_trace_on_a_flat_grid_goes_straight() {
+    /// A flat unit square cut in 6 × 6 squares, each two triangles.
+    fn grid() -> TriMesh {
         let mut mesh = TriMesh { positions: Vec::new(), triangles: Vec::new() };
         let n = 6u32;
         for j in 0..=n {
@@ -460,6 +534,52 @@ mod tests {
                 mesh.triangles.push([v, v + n + 2, v + n + 1]);
             }
         }
+        mesh
+    }
+
+    /// A curve of straight segments on the grid, through `points` (x, y).
+    fn straight(surface: &Surface, points: &[[f64; 2]]) -> Vec<Control> {
+        points
+            .iter()
+            .map(|&[x, y]| Control {
+                point: surface.nearest(Vec3::new(x, y, 0.0), None).unwrap(),
+                left: Vec3::ZERO,
+                right: Vec3::ZERO,
+                corner: true,
+            })
+            .collect()
+    }
+
+    /// A T pin's end, put at a place along a segment and read back there.
+    #[test]
+    fn at_and_along_are_each_other_s_way() {
+        let surface = Surface::new(&grid());
+        let curve = straight(&surface, &[[0.1, 0.2], [0.9, 0.2], [0.9, 0.8]]);
+        let step = 0.01;
+        let middle = surface.at(&curve, false, 0, 0.5, step).unwrap();
+        assert!(middle.position.distance(Vec3::new(0.5, 0.2, 0.0)) < 1e-9, "{:?}", middle.position);
+        let quarter = surface.at(&curve, false, 1, 0.25, step).unwrap();
+        assert!(quarter.position.distance(Vec3::new(0.9, 0.35, 0.0)) < 1e-9, "{:?}", quarter.position);
+        let (segment, s) = surface.along(&curve, false, Vec3::new(0.3, 0.25, 0.0), step).unwrap();
+        assert_eq!(segment, 0);
+        assert!((s - 0.25).abs() < 1e-9, "{s}");
+        let (segment, s) = surface.along(&curve, false, quarter.position, step).unwrap();
+        assert!(segment == 1 && (s - 0.25).abs() < 1e-9, "{segment} {s}");
+        assert!(surface.at(&curve, false, 2, 0.5, step).is_none(), "an open curve of three points has two segments");
+        // A segment of no length: its one place, at any s.
+        let still = straight(&surface, &[[0.4, 0.4], [0.4, 0.4]]);
+        for s in [0.0, 0.5, 1.0] {
+            let at = surface.at(&still, false, 0, s, step).unwrap();
+            assert!(at.position.distance(Vec3::new(0.4, 0.4, 0.0)) < 1e-12, "{:?}", at.position);
+        }
+        assert_eq!(surface.along(&still, false, Vec3::new(0.5, 0.5, 0.0), step), None);
+        let (segment, _) = surface.along(&curve, true, Vec3::new(0.5, 0.52, 0.0), step).unwrap();
+        assert_eq!(segment, 2, "closed: the segment back to the start");
+    }
+
+    #[test]
+    fn a_trace_on_a_flat_grid_goes_straight() {
+        let mesh = grid();
         let surface = Surface::new(&mesh);
         let start = surface.nearest(Vec3::new(0.1, 0.13, 0.0), None).unwrap();
         let frame = [Vec3::X, Vec3::Y];

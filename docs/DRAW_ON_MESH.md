@@ -159,7 +159,7 @@ by pins.
 | `id` (point attribute, int) | a number per point, unique in the layer and never reused, so that a pin outlives the points added or removed before it |
 | pin `kind` | **T**: an end of curve A rests on curve B; **X**: curves A and B cross at a point they share |
 | pin `a` | the id of the point of A: its end (T) or its point at the crossing (X) |
-| pin `b` | T: the id of the control point that starts the segment of B, and the parameter `s` along that segment; X: the id of B's point at the crossing |
+| pin `b` | T: the id of the control point that starts the segment of B, and the parameter `s` along that segment: the share of the segment's length laid on the surface (0 to 1, `Surface::at` and `Surface::along`), not the Bezier parameter; X: the id of B's point at the crossing |
 
 - **T.** A's end is put at B(segment, `s`), laid on B's rolled segment. When B moves or is reshaped,
   A's end follows and A is laid again; dragging A's end slides `s` along B.
