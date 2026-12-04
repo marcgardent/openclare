@@ -4,21 +4,24 @@
 //
 // Read from the environment: OPENCLARE_WASM, the module, and OPENCLARE_CLI,
 // the native command line, both of the same commit (by default where
-// `cargo build` puts them).
+// `cargo build` puts them); OPENCLARE_WASM_THREADS, the module built with
+// threads (scripts/wasm-threads.sh), whose tests are skipped where it is not.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import { remesh } from "./engine.mjs";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const WASM = process.env.OPENCLARE_WASM ?? join(ROOT, "target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm");
 const CLI = process.env.OPENCLARE_CLI ?? join(ROOT, "target/release/openclare");
+const WASM_THREADS = process.env.OPENCLARE_WASM_THREADS ?? join(ROOT, "target/wasm-threads/openclare_wasm_threads.wasm");
 const module = new WebAssembly.Module(readFileSync(WASM));
 const folder = mkdtempSync(join(tmpdir(), "openclare-wasm-"));
 after(() => rmSync(folder, { recursive: true }));
@@ -60,6 +63,20 @@ for (const [name, path, quads, preset, fellBack = false] of [
     assert.equal(stages.at(-1), "fitting");
   });
 }
+
+test("with threads, the same file as without", { skip: !existsSync(WASM_THREADS) }, () => {
+  const threaded = new WebAssembly.Module(readFileSync(WASM_THREADS));
+  const makeWorker = (data) => new Worker(new URL("./thread.mjs", import.meta.url), { workerData: data });
+  const input = readFileSync(primitive("torus", 64));
+  const alone = remesh(module, input, { quads: 1000 });
+  for (const threads of [1, 3]) {
+    const stages = [];
+    const result = remesh(threaded, input, { quads: 1000, threads, makeWorker, onStage: (name) => stages.push(name) });
+    assert.equal(result.status, 0, result.text);
+    assert.deepEqual(result.obj, alone.obj, `${threads} threads`);
+    assert.ok(stages.some((name) => /^quantization \d+\/\d+$/.test(name)), stages.join(", "));
+  }
+});
 
 test("the same input gives the same file", () => {
   const input = readFileSync(primitive("torus", 64));

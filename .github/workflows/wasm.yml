@@ -15,6 +15,7 @@ on:
       - "Cargo.lock"
       - ".github/workflows/wasm.yml"
       - "site/**"
+      - "scripts/wasm-threads.sh"
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -36,6 +37,8 @@ jobs:
         run: cargo build --release --locked -p openclare-cli --no-default-features
       - name: The crate's tests
         run: cargo test --release --locked -p openclare-wasm -p openclare-blend
+      - name: The module with threads (docs/WEB_REMESH.md, section 8)
+        run: rustup component add rust-src && scripts/wasm-threads.sh --locked
       - name: The module in Node, against the native engine
         run: node --test crates/openclare-wasm/node/test.mjs
       # As pages.yml publishes it.
@@ -50,9 +53,12 @@ jobs:
           node --test site/test_try_firefox.mjs
       - name: Its size
         run: |
-          module=target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
-          echo "$(stat -c %s $module) bytes, $(gzip -9c $module | wc -c) in gzip" >> "$GITHUB_STEP_SUMMARY"
+          for module in target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm target/wasm-threads/openclare_wasm_threads.wasm; do
+            echo "$(basename $module): $(stat -c %s $module) bytes, $(gzip -9c $module | wc -c) in gzip" >> "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: openclare-wasm
-          path: target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+          path: |
+            target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+            target/wasm-threads/openclare_wasm_threads.wasm

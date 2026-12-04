@@ -26,6 +26,8 @@
 //! `openclare_remesh`; the memory may have grown meanwhile, so a host reads
 //! its buffer anew after each call.
 
+#![cfg_attr(all(target_family = "wasm", target_feature = "atomics"), feature(thread_local))]
+
 use std::fmt::Write;
 
 use openclare::math::Vec3;
@@ -113,7 +115,7 @@ fn remeshed(
     let mut config = RemeshConfig::preset(preset, Target::QuadCount(quads))?;
     // On one thread of a page, the closing of the loops is bounded: past it,
     // the loops closed within it, or the plain lengths (more spirals).
-    config.closing_work = CLOSING_WORK;
+    config.closing_work = CLOSING_WORK * rayon::current_num_threads() as u64;
     if let Some(adaptivity) = adaptivity {
         config.adaptivity = adaptivity;
         config.validate()?;
@@ -219,6 +221,72 @@ impl<F: FnMut(&str)> Recorder for Stages<F> {
     fn begin(&mut self, stage: &str) -> Result<()> {
         (self.0)(stage);
         Ok(())
+    }
+}
+
+#[cfg(all(target_family = "wasm", target_feature = "atomics"))]
+mod alloc;
+
+#[cfg(all(target_family = "wasm", target_feature = "atomics"))]
+#[global_allocator]
+static ALLOCATOR: alloc::Cached = alloc::Cached;
+
+/// The threads of the module built with atomics (`openclare_wasm_threads.wasm`,
+/// docs/WEB_REMESH.md): rayon's, each run by a Worker of the host on the same
+/// memory. The host calls `openclare_threads(count)` once, before any run;
+/// for each thread the module asks it, through `openclare_spawn(job, stack,
+/// tls)`, for a Worker that instantiates the module on the same memory, sets
+/// its `__stack_pointer` to `stack`, calls `__wasm_init_tls(tls)`, then
+/// `openclare_thread(job)`, which does not return.
+#[cfg(all(target_family = "wasm", target_feature = "atomics"))]
+mod threads {
+    use std::alloc::{Layout, alloc};
+
+    #[link(wasm_import_module = "env")]
+    unsafe extern "C" {
+        fn openclare_spawn(job: usize, stack: usize, tls: usize);
+        /// The size and the alignment of the thread-local block, which the
+        /// host reads from the exports `__tls_size` and `__tls_align`.
+        fn openclare_tls_size() -> usize;
+        fn openclare_tls_align() -> usize;
+    }
+
+    /// The stack of each thread: wasm has no guard page, a stack overrun
+    /// writes over the heap, so it is ample.
+    const STACK: usize = 4 << 20;
+
+    /// Starts `count` threads for rayon, once: the number of its threads.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_threads(count: u32) -> u32 {
+        let _ = rayon::ThreadPoolBuilder::new()
+            .num_threads(count.max(1) as usize)
+            .spawn_handler(|thread| {
+                // SAFETY: sizes are those of the module, never zero for the
+                // stack; what is allocated lives as long as the thread, which
+                // lives as long as the instance.
+                unsafe {
+                    let stack = alloc(Layout::from_size_align(STACK, 16).expect("a stack layout"));
+                    let tls_layout = Layout::from_size_align(openclare_tls_size().max(1), openclare_tls_align().max(1))
+                        .expect("the layout of the thread-local block");
+                    let tls = alloc(tls_layout);
+                    if stack.is_null() || tls.is_null() {
+                        return Err(std::io::Error::other("no memory for a thread"));
+                    }
+                    let job = Box::into_raw(Box::new(thread));
+                    openclare_spawn(job as usize, stack as usize + STACK, tls as usize);
+                }
+                Ok(())
+            })
+            .build_global();
+        rayon::current_num_threads() as u32
+    }
+
+    /// Runs a thread of rayon in a Worker of the host: does not return.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn openclare_thread(job: usize) {
+        // SAFETY: `job` is a thread given once to `openclare_spawn` above.
+        let thread = unsafe { Box::from_raw(job as *mut rayon::ThreadBuilder) };
+        thread.run();
     }
 }
 

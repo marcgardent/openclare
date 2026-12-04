@@ -6,7 +6,7 @@ Une page, `try.html`, où chacun essaie le remesh sans rien installer : déposer
 combien de sommets, récupérer le maillage en quads. Le remesh seulement.
 
 **État :** les jalons 1 à 3 sont fusionnés ; le jalon 4, l'ouverture, met la page en ligne. Les
-décisions sont en section 6, l'étude qui a précédé en section 7.
+décisions sont en section 6, l'étude qui a précédé en section 7, le module à threads pour Blade en section 8.
 
 ## 1. La visite
 
@@ -95,7 +95,7 @@ et au doigt.
 ## 4. Hors périmètre
 
 Courbes guides et vives, pôles imposés, densité peinte, symétrie, taille des quads, N-gons,
-triangles, UV, bake, Multires, qualité lente, threads, GPU, glTF et FBX, comptes, sauvegarde,
+triangles, UV, bake, Multires, qualité lente, GPU, glTF et FBX, comptes, sauvegarde,
 partage, usage hors ligne, API pour d'autres sites.
 
 ## 5. Jalons
@@ -126,7 +126,7 @@ application plutôt qu'une page du site, à la manière de Blade.
 | D2 | Formats d'entrée | OBJ, STL et `.blend` ; GLB plus tard si on le demande |
 | D3 | Format de sortie | OBJ seulement |
 | D4 | Limites | R6 ; pas de maximum à ce qu'on demande. Le modèle de 4,7 millions est bien passé, à 3,3 Gio sur 4 : trop près |
-| D5 | Threads | aucun : un thread, pas d'en-tête spécial |
+| D5 | Threads | aucun pour la page : un thread, pas d'en-tête spécial. Le 4 décembre 2026, pour Blade sur le serveur de Marc : un second module à threads (section 8), celui d'un thread gardé à côté |
 | D6 | Hébergement | le site actuel, GitHub Pages, sous `try.html` |
 | D7 | Le wasm servi | construit de `main` à chaque publication, plutôt que de la dernière release |
 | D8 | R1 comme exigence | oui, avec CSP et test |
@@ -193,7 +193,7 @@ wasm à la fin, qui ne rétrécit jamais, donc le maximum, texte OBJ compris :
   (`coi-serviceworker`, MIT), au prix d'un rechargement à la première visite, et pas dans les
   fenêtres privées de Firefox.
 - Le wasm à threads demande Rust nightly et une bibliothèque standard reconstruite ; cette
-  version n'a **pas** été compilée (`rust-src` n'est pas installé sur nightly).
+  version n'a **pas** été compilée (`rust-src` n'est pas installé sur nightly). Elle l'a été depuis, par le compilateur stable : section 8.
 - wasm64 lèverait les 4 Gio, mais Safari ne le livre pas.
 
 **Inconnu :** le temps. Aucun n'est donné ici, aucun n'ayant été mesuré par lab. Ce que dit le
@@ -206,3 +206,46 @@ le moteur natif aussi : le corps de `bench/reference/handmade/human_male.obj` à
 après 8 minutes sur une machine chargée (une borne, pas un temps), dans `Network::negative_walk`.
 Le risque est donc celui du moteur plutôt que de wasm, et *Arrêter* ne suffit pas à une page :
 voir #27.
+
+## 8. Threads (pour Blade)
+
+Un second module, `openclare_wasm_threads.wasm`, fait tourner les threads de rayon dans des Workers
+de l'hôte, sur une mémoire partagée. Il lui faut une page *isolée* (`crossOriginIsolated` : les
+en-têtes `Cross-Origin-Opener-Policy: same-origin` et `Cross-Origin-Embedder-Policy:
+require-corp`), que GitHub Pages ne sait pas poser ; ailleurs, et là où la mémoire partagée manque
+(certains iPad), l'hôte prend le module d'un thread, inchangé.
+
+**Construit par** `scripts/wasm-threads.sh` : la bibliothèque standard recompilée avec les atomics
+de wasm (`-Z build-std`), par le compilateur stable avec `RUSTC_BOOTSTRAP=1`, sans nightly ; la
+mémoire est importée et partagée, et le module exporte `__stack_pointer`, `__wasm_init_tls`,
+`__tls_size` et `__tls_align` en plus des siens. Les petits blocs viennent d'un cache par thread
+(`crates/openclare-wasm/src/alloc.rs`) : l'allocateur de la bibliothèque standard prend un seul
+verrou, attendu en tournant, pour toute la mémoire, et avec quatre threads il rendait le calcul plus
+lent qu'avec un.
+
+**Le protocole**, sans wasm-bindgen (D10), tel que `crates/openclare-wasm/node/engine.mjs` et
+`thread.mjs` le font :
+
+1. L'hôte crée une mémoire partagée (`new WebAssembly.Memory({ initial: 256, maximum: 65536,
+   shared: true })`) et instancie le module avec elle en `env.memory`, avec les imports du module
+   d'un thread, plus trois : `openclare_spawn(job, stack, tls)`, `openclare_tls_size()` et
+   `openclare_tls_align()` (les valeurs des exports `__tls_size` et `__tls_align`).
+2. Il appelle une fois `openclare_threads(count)`, avant tout calcul : le nombre de threads créés.
+   Pour chacun, le module appelle `openclare_spawn`, et l'hôte démarre un Worker qui reçoit
+   `{ module, memory, job, stack, tls }`, instancie le module sur cette mémoire, pose
+   `__stack_pointer.value = stack`, appelle `__wasm_init_tls(tls)`, puis `openclare_thread(job)`,
+   qui ne rend pas la main.
+3. Ensuite le calcul comme avec un thread : `openclare_input`, `openclare_remesh`, les sorties.
+   L'instance et ses Workers finissent avec lui ; rien ne survit à un calcul.
+
+Dans un navigateur, le moteur tourne dans un Worker (une attente sur la mémoire partagée est refusée
+sur le fil principal), et un Worker démarré depuis lui ne commence qu'une fois celui-ci au repos :
+l'hôte laisse aux threads le temps de démarrer avant le calcul, par un `await` après
+`openclare_threads`.
+
+**Ce que ça donne.** La fermeture des boucles est bornée à 300 millions d'états par thread
+(`CLOSING_WORK`) : avec plus de threads, plus de boucles se ferment dans le même temps. Pablo, le
+perroquet de Blade (10 morceaux), à 1857 quads, sous Node 22 sur l'i7-7700K (4 cœurs, 2017) en
+charge 3 à 4 : un thread 28 s et 12,9 % des arêtes de boucles en spirale ; quatre threads 22 s et
+9,0 %, pour 172 Mio. Sur un tore, le module à un ou trois threads écrit le fichier du module sans
+threads, à l'octet près (`test.mjs`).
