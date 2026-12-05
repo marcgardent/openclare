@@ -190,7 +190,7 @@ bezier.lay(many, False, lambda p, f=None: ((0.0 if p[0] < 0.5 else 1.0, p[1], p[
 assert len(asked) == bezier.BRIDGES, len(asked)
 
 # A control point put in changes nothing of the line; taken out again, the
-# line comes back near what it was. Fewer than two are never left.
+# line comes back (dissolved). Fewer than two are never left.
 for name, curve in rings.items():
     surface = surfaces[name]
     before = whole(name, curve, True, surface)
@@ -198,20 +198,15 @@ for name, curve in rings.items():
         more = bezier.added(curve, True, k, 0.4, surface)
         assert len(more) == len(curve) + 1
         assert bezier.off_line(before, whole(name + " added", more, True, surface), True) < TOLERANCE
-        less = bezier.removed(more, True, k + 1 if k + 1 < len(more) else 0)
+        less = bezier.dissolved(more, True, {k + 1 if k + 1 < len(more) else 0})
         assert len(less) == len(curve)
-        if name == "SPHERE":
-            assert bezier.off_line(before, whole(name + " back", less, True, surface), True) < 0.05
-assert bezier.removed(rings["SPHERE"][:2], True, 0) is None
+        gap = bezier.off_line(before, whole(name + " back", less, True, surface), True)
+        assert gap < (TOLERANCE if name == "SPHERE" else 0.05), (name, gap)
+assert bezier.dissolved(rings["SPHERE"][:2], True, {0}) is None
 arc = bezier.fit_on([sphere((math.cos(a), math.sin(a), 0.2))[0] for a in (0.02 * k for k in range(100))], False, sphere,
                     STEP, TOLERANCE)[0]
 arc = bezier.added(arc, False, 0, 0.5, sphere)
-# A segment that takes the place of two has their handles, as long as it is.
-less = bezier.removed(arc, False, 1)
-p, q, r = arc[0][0], arc[1][0], arc[2][0]
-share = (norm(sub(q, p)) + norm(sub(r, q))) / norm(sub(q, p))
-assert abs(norm(sub(less[0][2], p)) - share * norm(sub(arc[0][2], p))) < 1e-9
-assert len(bezier.removed(arc, False, 0)) == len(arc) - 1
+assert len(bezier.dissolved(arc, False, {0})) == len(arc) - 1
 
 # A handle dragged: in the plane of the surface, the other one in line and as long.
 curve = bezier.fit_on(ring(sphere, tilt=0.0), True, sphere, STEP, TOLERANCE)[0]
@@ -258,5 +253,44 @@ end = bezier.typed(bent, False, 0, "VECTOR")[0]
 assert numpy.allclose(end[2], (1.0 / 3.0, 0.0, 0.0)) and numpy.allclose(end[1], (-1.0 / 3.0, 0.0, 0.0)), end
 # The other control points are left as they were.
 assert bezier.typed(bent, False, 1, "VECTOR")[0] == bent[0] and bezier.typed(bent, False, 1, "VECTOR")[2] == bent[2]
+
+# Dissolve (Ctrl X, docs/DOM.md DOM-15 1c): a cubic cut in three by de
+# Casteljau, its two inner points dissolved, is the cubic again; Delete
+# (`pieces`) cuts the curve there instead.
+def split(segment, t):
+    p0, p1, p2, p3 = (numpy.array(point) for point in segment)
+    a, b, c = p0 + t * (p1 - p0), p1 + t * (p2 - p1), p2 + t * (p3 - p2)
+    d, e = a + t * (b - a), b + t * (c - b)
+    f = d + t * (e - d)
+    return (p0, a, d, f), (f, e, c, p3)
+
+
+whole_cubic = ((0.0, 0.0, 0.0), (0.3, 0.8, 0.0), (1.2, 0.9, 0.2), (1.5, 0.0, 0.1))
+first_part, rest = split(whole_cubic, 0.3)
+second_part, third_part = split(rest, 0.5)
+three = [tuple(map(float, point)) for point in (first_part[0], first_part[3], second_part[3], third_part[3])]
+handles_in = [first_part[0], first_part[2], second_part[2], third_part[2]]
+handles_out = [first_part[1], second_part[1], third_part[1], third_part[3]]
+cut_curve = [(three[k], tuple(map(float, handles_in[k])), tuple(map(float, handles_out[k])), False) for k in range(4)]
+back = bezier.dissolved(cut_curve, False, {1, 2})
+assert len(back) == 2 and numpy.allclose(back[0][2], whole_cubic[1], atol=1e-3) and numpy.allclose(
+    back[1][1], whole_cubic[2], atol=1e-3), back
+assert back[0][0] == cut_curve[0][0] and back[0][1] == cut_curve[0][1] and back[1][2] == cut_curve[3][2]
+assert bezier.pieces(4, False, {1}) == [[2, 3]] and bezier.pieces(6, False, {2}) == [[0, 1], [3, 4, 5]]
+assert bezier.pieces(6, True, {2}) == [[3, 4, 5, 0, 1]] and bezier.pieces(6, True, {1, 4}) == [[2, 3], [5, 0]]
+assert bezier.pieces(3, True, {0}) == [[1, 2]] and bezier.pieces(3, False, {1}) == []
+# An end dissolved is cut off, the rest as it was; too few left: None.
+assert bezier.dissolved(cut_curve, False, {0}) == cut_curve[1:]
+assert bezier.dissolved(cut_curve, False, {0, 1, 2}) is None
+# A closed ring of eight on a circle, every other point dissolved: four
+# points left, the line still the circle's.
+ring_of = [((math.cos(a), math.sin(a), 0.0), (math.cos(a) + 0.2652 * math.sin(a), math.sin(a) - 0.2652 * math.cos(a), 0.0),
+            (math.cos(a) - 0.2652 * math.sin(a), math.sin(a) + 0.2652 * math.cos(a), 0.0), False)
+           for a in (2 * math.pi * k / 8 for k in range(8))]
+four = bezier.dissolved(ring_of, True, {1, 3, 5, 7})
+assert len(four) == 4
+for one, two in bezier.pairs(four, True):
+    for t in (0.25, 0.5, 0.75):
+        assert abs(norm(bezier.bezier((one[0], one[2], two[1], two[0]), t)) - 1.0) < 2e-3
 
 print("bezier: all good")

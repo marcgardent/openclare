@@ -152,7 +152,7 @@ group = next(group for group in pins.groups(found()) if 0 in {found()[one][0] fo
 (k, n, _), (j, m, _) = sorted(found()[one][:2] + (None,) for one in group)
 partner = items[j].controls[m].id
 session = edit.Session(context, ball, k)
-assert session.take(bezier.removed(session.curve, session.closed, n))
+assert session.take(bezier.dissolved(session.curve, session.closed, {n}))
 assert found()[partner][2].pin_kind == pins.NONE
 
 # E on a point inside a loop: a new loop from it, pinned to it.
@@ -264,5 +264,29 @@ print("F, two ends:", said)
 fused = gl.items[min(a, b)]
 said = pins.join(context, globe, (min(a, b), 0), (min(a, b), len(fused.controls) - 1))
 assert fused.closed, said
+
+# Delete cuts a loop at a point (docs/DOM.md DOM-15): a wavy upright arc across
+# the equator, pinned there, cut above the pin; its lower piece is a new
+# loop, and its point keeps the pin.
+from openclare import keyboard  # noqa: E402
+
+draw.kept(context, globe, [bezier.unit((0.3 + 0.12 * math.sin(0.3 * k), -0.9, 0.5 - 0.0125 * k)) for k in range(81)], False,
+          marks, None, 0.005)
+upright = len(gl.items) - 1
+said = pins.pin_inside(context, globe, {}, [0, upright], lambda place: True)
+pinned = next(n for n, c in enumerate(gl.items[upright].controls) if c.pin_kind)
+assert pinned >= 2, (pinned, said)
+partner = next(one for one in pins.group_of(pins.by_id(gl), gl.items[upright].controls[pinned].id)
+               if pins.by_id(gl)[one][0] == 0)
+loops_count, count = len(gl.items), len(gl.items[upright].controls)
+session = edit.Session(context, globe, upright)
+assert keyboard.delete_points(context, globe, upright, {pinned - 1}, session)
+assert len(gl.items) == loops_count + 1 and len(gl.items[upright].controls) == pinned - 1
+piece = gl.items[-1]
+assert len(piece.controls) == count - pinned and piece.controls[0].pin_kind == pins.X
+assert partner in pins.group_of(pins.by_id(gl), piece.controls[0].id), "the pin went with its point"
+ids = [control.id for loop in gl.items for control in loop.controls]
+assert len(set(ids)) == len(ids), "no id twice"
+print("Delete: the loop cut, the pin kept on the piece")
 
 print("pins: all good")

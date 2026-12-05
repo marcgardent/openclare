@@ -133,7 +133,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
-- **R2.** Les touches des courbes (G, R, S, E, F, V, X, A, P…) marchent quel que soit l'outil allumé ;
+- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, A, P…) marchent quel que soit l'outil allumé ;
   aucune touche des courbes ne retombe sur l'objet.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
@@ -191,7 +191,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
 | DOM-13 | Extruder | Ctrl+clic OU E puis clic | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
 | DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C (**Alt C à faire**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
-| DOM-15 | Supprimer | X OU Suppr OU clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
+| DOM-15 | Supprimer, dissoudre | X OU Suppr ; Ctrl X ; clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplifier une courbe | Simplify, clic | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Épingler en glissant un point | Pin, glisser | PINS UC1 | `UC-DOM-28` |
 | DOM-18 | Épingler un croisement | Alt+clic OU lasso autour | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
@@ -348,14 +348,29 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 
-### DOM-15 · Supprimer
+### DOM-15 · Supprimer, dissoudre
 
-1. USER presse X OU Suppr, OU clique un point dans *Delete Point*.
-2. SYSTEM retire aussitôt les points sélectionnés (ou le point cliqué) ; une courbe laissée sous deux
-   points part, une courbe fermée laissée à deux points s'ouvre ; leurs pins partent avec eux.
+Comme les courbes et les maillages de Blender : supprimer retire un point avec ses segments, dissoudre
+retire le point et garde la ligne.
+
+1. USER presse X OU Suppr.
+2. SYSTEM retire les points sélectionnés et les segments de part et d'autre de chacun : une courbe
+   ouverte est coupée là en morceaux, une courbe fermée s'ouvre là ; un morceau laissé sous deux
+   points part. Chaque morceau est une courbe à part, le premier gardant la place de la courbe dans
+   son calque ; les pins des points restants restent sur eux, ceux des points retirés partent avec
+   eux.
 
 - 1a. USER clique une courbe dans *Delete Curve* : SYSTEM retire cette courbe.
 - 1b. Plus d'une courbe à la fois (un calque, *Clear*) : SYSTEM demande d'abord.
+- 1c. USER presse Ctrl X : SYSTEM dissout les points sélectionnés : chacun part, et la courbe se
+  referme entre les points restants de part et d'autre, dont les poignées gardent leur direction et
+  prennent les longueurs qui laissent la ligne où elle était (Dissolve Vertices de Blender). Un bout
+  dissous est coupé. Une courbe laissée sous deux points part ; les pins des points dissous partent
+  avec eux.
+- 1d. Au stylet, sans clavier : USER, dans *Delete Point*, clique un point. SYSTEM le dissout (1c), OU
+  le supprime (2) quand l'en-tête de l'outil dit *Delete* au lieu de *Dissolve*, le réglage par
+  défaut. Avant le clic, l'outil écrit « Dissolve » ou « Delete » à côté de la souris (R5).
+- 1e. X, Suppr et Ctrl X marchent dans tous les modes de l'outil (R2).
 
 ### DOM-16 · Simplifier une courbe
 

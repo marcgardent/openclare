@@ -327,7 +327,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
     bl_label = "Loops (openclare)"
     bl_description = (
         "Draw and edit the loops of the selected mesh, for its result to have edges along them. Picked here, "
-        "the keys of Blender's curves: click to choose points, G, R, S, X, Ctrl+click, E. The column beside "
+        "the keys of Blender's curves: click to choose points, G, R, S, X, Ctrl+X, Ctrl+click, E. The column beside "
         "the toolbar picks a mode instead: draw a loop, ring a limb, delete a loop, edit or slide it, add or "
         "delete a point, simplify it; clicked again, back to the keys"
     )

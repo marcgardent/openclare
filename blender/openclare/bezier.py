@@ -24,7 +24,7 @@ import math
 import numpy
 
 from . import cut
-from .fit import add, bezier, dot, fit, norm, scale, sub, unit
+from .fit import add, bezier, chord_parameters, dot, fit, handles, norm, placed_again, scale, sub, unit
 
 # A walk of a move goes by steps of this part of the size of the object.
 WALK = 0.02
@@ -406,22 +406,61 @@ def added(curve, closed, index, t, surface):
     return out
 
 
-def removed(curve, closed, index):
-    """The curve without a control point, the handles of its neighbours made
-    longer for the segment they now hold alone; None if too few are left."""
+def pieces(count, closed, indices):
+    """What is left of a curve of `count` control points once the points
+    `indices` are deleted with their segments: the runs of points left, each
+    a list of indices in order, an open curve each. A closed curve opens at
+    the first point deleted; a run under two points goes."""
+    gone = {index % count for index in indices}
+    if not gone:
+        return [list(range(count))]
+    start = min(gone) if closed else -1
+    order = [(start + 1 + step) % count for step in range(count - 1)] if closed else range(count)
+    runs, run = [], []
+    for index in order:
+        if index in gone:
+            runs.append(run)
+            run = []
+        else:
+            run.append(index)
+    runs.append(run)
+    return [run for run in runs if len(run) >= 2]
+
+
+def dissolved(curve, closed, indices, samples=16, rounds=40):
+    """The curve without the control points `indices`, its line kept as it
+    was, as Blender's Dissolve Vertices (Ctrl X on curves): each run of points
+    taken away between two points left becomes one segment, whose two handles
+    keep their way and take the lengths that fit the old line best (`fit`).
+    A run at an end of an open curve is cut off. None if too few are left."""
     count = len(curve)
-    if count <= 2:
-        return None
-    before, after = (index - 1) % count, (index + 1) % count
-    out = [list(control) for control in curve]
-    if closed or 0 < index < count - 1:
-        p, q, r = curve[before][0], curve[index][0], curve[after][0]
-        first, second = norm(sub(q, p)), norm(sub(r, q))
-        whole = first + second
-        out[before][2] = add(p, scale(sub(curve[before][2], p), whole / max(first, 1e-12)))
-        out[after][1] = add(r, scale(sub(curve[after][1], r), whole / max(second, 1e-12)))
-    del out[index]
-    return [tuple(control) for control in out]
+    gone = {index % count for index in indices}
+    kept = [index for index in range(count) if index not in gone]
+    if len(kept) < 2 or not gone:
+        return None if len(kept) < 2 else list(curve)
+    out = {index: list(curve[index]) for index in kept}
+    spans = list(zip(kept, kept[1:]))
+    if closed:
+        spans.append((kept[-1], kept[0]))
+    for a, b in spans:
+        if (b - a) % count == 1:
+            continue
+        run = [a]
+        while run[-1] != b:
+            run.append((run[-1] + 1) % count)
+        line = [curve[a][0]]
+        for one, two in zip(run, run[1:]):
+            segment = (curve[one][0], curve[one][2], curve[two][1], curve[two][0])
+            line.extend(bezier(segment, step / samples) for step in range(1, samples + 1))
+        start, end = sub(curve[a][2], curve[a][0]), sub(curve[b][1], curve[b][0])
+        start = unit(start) if norm(start) > 1e-12 else unit(sub(line[1], line[0]))
+        end = unit(end) if norm(end) > 1e-12 else unit(sub(line[-2], line[-1]))
+        parameters = chord_parameters(line)
+        for _ in range(rounds):
+            segment = handles(line, parameters, start, end)
+            parameters = placed_again(line, parameters, segment)
+        out[a][2], out[b][1] = segment[1], segment[2]
+    return [tuple(out[index]) for index in kept]
 
 
 def simplified(curve, closed, surface, step, tolerance, farthest, bridge=None, laid=None):

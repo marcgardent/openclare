@@ -277,33 +277,96 @@ def delete_loops(owner, indices):
     preview.loops_written(owner.data)
 
 
+def take_away(context, action):
+    """The control points chosen taken away from their loops by
+    `action(context, owner, k, points, session)`, which says whether loop `k`
+    stays; a loop left with fewer than two, or all chosen, goes.
+    {"FINISHED"} or {"CANCELLED"}."""
+    owner = draw.target(context)
+    if owner is None:
+        return {"CANCELLED"}
+    found = chosen(owner)
+    if not found:
+        return {"CANCELLED"}
+    gone = []
+    for k, points in found.items():
+        session = edit.Session(context, owner, k)
+        if not session.curve or not action(context, owner, k, points, session):
+            gone.append(k)
+    if gone:
+        delete_loops(owner, gone)
+    owner.data.openclare_loops.control = -1
+    choose(owner, {})
+    return {"FINISHED"}
+
+
+def dissolve_points(context, owner, k, points, session):
+    """Loop `k` without its control points `points`, its line kept
+    (`bezier.dissolved`): whether it stays."""
+    curve = bezier.dissolved(session.curve, session.closed, points)
+    return bool(curve) and len(curve) >= 2 and session.take(curve)
+
+
+# What a loop split by Delete hands on to its pieces.
+SETTINGS = ("sharp", "crease", "seam", "locked", "use", "mirror", "hide")
+
+
+def delete_points(context, owner, k, points, session):
+    """Loop `k` without its control points `points` and the segments on
+    either side of them (docs/DOM.md DOM-15): an open loop cut in pieces, a
+    closed one opened; a piece under two points goes. The first piece stays
+    loop `k`, the others are new loops after the last, each point keeping
+    its pins. Whether loop `k` stays."""
+    curve = session.curve
+    runs = bezier.pieces(len(curve), session.closed, points)
+    if not runs:
+        return False
+    project = owner.data.openclare_loops
+    for run in runs[1:]:
+        piece = [curve[n] for n in run]
+        # Adding to the collection moves its items: each looked up again.
+        new = loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
+        index = len(project.items) - 1
+        new, old = project.items[index], project.items[k]
+        for name in SETTINGS:
+            setattr(new, name, getattr(old, name))
+        with pins.quiet():
+            if not edit.Session(context, owner, index).take(piece):
+                project.items.remove(index)
+                continue
+        made, old = project.items[index], project.items[k]
+        for n, control in zip(run, made.controls):
+            for name in loops.KEPT:
+                setattr(control, name, getattr(old.controls[n], name))
+            # The id and its pin are the new loop's now: not gone from `k`.
+            old.controls[n].id = 0
+            pins.unpin(old.controls[n])
+    session.loop, session.closed = project.items[k], False
+    return session.take([curve[n] for n in runs[0]])
+
+
 class OPENCLARE_OT_loops_delete(bpy.types.Operator):
-    """Delete the control points chosen; a loop left with fewer than two, or all chosen, goes"""
+    """Delete the control points chosen and their segments: a loop is cut there, a closed one opened; a piece left
+    with fewer than two points goes"""
 
     bl_idname = "object.openclare_loops_delete"
     bl_label = "Delete Loop Points"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        owner = draw.target(context)
-        if owner is None:
-            return {"CANCELLED"}
-        found = chosen(owner)
-        if not found:
-            return {"CANCELLED"}
-        gone = []
-        for k, points in found.items():
-            session = edit.Session(context, owner, k)
-            curve = session.curve
-            for n in sorted(points, reverse=True):
-                curve = bezier.removed(curve, session.closed, n) if curve else None
-            if not curve or len(curve) < 2 or not session.take(curve):
-                gone.append(k)
-        if gone:
-            delete_loops(owner, gone)
-        owner.data.openclare_loops.control = -1
-        choose(owner, {})
-        return {"FINISHED"}
+        return take_away(context, delete_points)
+
+
+class OPENCLARE_OT_loops_dissolve(bpy.types.Operator):
+    """Dissolve the control points chosen, as Blender's Dissolve Vertices: the loop keeps its line, the handles of
+    the points left fitted to it; their pins go with them"""
+
+    bl_idname = "object.openclare_loops_dissolve"
+    bl_label = "Dissolve Loop Points"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        return take_away(context, dissolve_points)
 
 
 def one_chosen(owner):
@@ -777,7 +840,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
     bl_label = "Loops"
     bl_description = (
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
-        "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click makes a point, or extrudes "
+        "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
         "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins two "
         "points: closes a loop, or completes one to the other and pins"
@@ -798,6 +861,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_transform.bl_idname, {"type": "S", "value": "PRESS"}, {"properties": [("kind", "SCALE")]}),
         (OPENCLARE_OT_loops_delete.bl_idname, {"type": "X", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_delete.bl_idname, {"type": "DEL", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_dissolve.bl_idname, {"type": "X", "value": "PRESS", "ctrl": True}, None),
         (OPENCLARE_OT_loops_add.bl_idname, {"type": "E", "value": "PRESS"}, {"properties": [("extrude", True)]}),
         ("wm.call_menu", {"type": "V", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_handle_type")]}),
         (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None),
@@ -818,8 +882,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
 
 
 CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
-           OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin, OPENCLARE_OT_loops_lasso,
-           OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join)
+           OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_dissolve, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin,
+           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join)
 
 
 def register():

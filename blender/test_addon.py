@@ -404,7 +404,7 @@ handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entr
 assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:alt",
                   "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
-                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
+                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS", "X:PRESS:ctrl"], handed
 # Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
 # the mouse, a click and not a drag, so Alt + drag still orbits the view.
 assert [dict(entry[2]["properties"])["key"] for entry in entries
@@ -415,6 +415,8 @@ keys_of = {column.signature(entry[1]): entry for entry in openclare.keyboard.OPE
 assert {name: dict(keys_of[name + ":PRESS"][2]["properties"])["kind"] for name in "GRS"} == {
     "G": "MOVE", "R": "ROTATE", "S": "SCALE"}
 assert keys_of["X:PRESS"][0] == keys_of["DEL:PRESS"][0] == "object.openclare_loops_delete"
+# Ctrl+X dissolves, as Blender's Dissolve Vertices on curves.
+assert keys_of["X:PRESS:ctrl"][0] == "object.openclare_loops_dissolve"
 assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.openclare_loops_add"
 # P pins what is chosen, Alt+P unpins; a drag from nothing draws a lasso.
 assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of["P:PRESS"][2]["properties"])["mode"] == "PIN"
@@ -1864,6 +1866,8 @@ assert all(group in shortcuts.GROUPS + ("Other",) for group, _, _, _ in rows), [
 assert all(kmis for _, _, kmis, _ in rows), [row[:2] for row in rows if not row[2]]
 deleting = next(row for row in rows if "X:PRESS" in row[3])
 assert deleting[3] == ["X:PRESS", "DEL:PRESS"] and [item.type for item in deleting[2]] == ["X", "DEL"]
+dissolving = next(row for row in rows if row[3] == ["X:PRESS:ctrl"])
+assert dissolving[0] == "Edit" and shortcuts.icons(dissolving[2][0]) == [("EVENT_CTRL", ""), ("EVENT_X", "")]
 adding = next(row for row in rows if row[3] == ["LEFTMOUSE:CLICK:shift"])
 assert shortcuts.icons(adding[2][0]) == [("EVENT_SHIFT", ""), ("MOUSE_LMB", "")]
 grab = next(item for item in keymap.keymap_items if item.idname == "object.openclare_loops_key"
