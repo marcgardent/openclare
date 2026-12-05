@@ -171,7 +171,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-03 | Draw a curve | Draw, drag | `LOOPS-DRAW` | `UC-DOM-24` |
 | DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ring a limb | Ring, drag | `LOOPS-RING` | — |
-| DOM-06 | Select | click; Shift+click; line click OR L (**L to do**); Ctrl L; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
+| DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
 | DOM-07 | Select by lasso | drag from nothing | PINS.md (#414) | `UC-DOM-08` (box) |
 | DOM-08 | Move, rotate, scale the selection | drag a point OR G; R; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` to `UC-DOM-12` |
 | DOM-09 | Reshape a segment | drag a handle OR the line | `LOOPS-EDIT` | `UC-DOM-13` |
@@ -179,7 +179,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-11 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
 | DOM-13 | Extrude | Ctrl+click OR E then click OR Extrude tap | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C (**Alt C to do**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Delete, dissolve | X OR Delete; Ctrl X; Delete Point click; Delete Curve click | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
@@ -190,6 +190,43 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-22 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped | `LOOPS-MIRROR` | — |
+
+### Keyboard and pen
+
+Each action with its gesture at the keyboard (a key, or a click with a modifier held) and with a pen
+alone (a mode of the column or a button of the header, then a tap or a drag; no key held). In
+openclare on main; "header" is that of the keyboard mode.
+
+| Action | Keyboard | Pen | Case |
+|---|---|---|---|
+| Choose a mode | Shift Space | tap in the column | DOM-02 |
+| Draw a curve | — (Ctrl+click from a point, E) | *Draw*, drag | DOM-03 |
+| Keep a stroke on a ridge, valley, edge | in *Draw*: S menu; R, V, E | header of *Draw* | DOM-04 |
+| Set the snap radius | in *Draw*: F | header of *Draw* | DOM-04 |
+| Ring a limb | — | *Ring*, drag | DOM-05 |
+| Select a point; a whole curve | click; click on its line | tap; tap on its line | DOM-06 |
+| Add to, take from the selection | Shift+click | header *Extend*, *Subtract*, then tap | DOM-06 |
+| Select all; none | A; Alt A, click on nothing | header menu *Select*: All; None, tap on nothing | DOM-06 |
+| Select linked, invert | L, Shift L, Ctrl L, Ctrl I | header menu *Select*: Linked, Invert | DOM-06 |
+| Select by lasso; add; take away | drag from nothing; Shift; Ctrl | drag from nothing; header *Extend*; *Subtract* | DOM-07 |
+| Move | drag a point; G | drag a point | DOM-08 |
+| Rotate, scale | R, S | header *Rotate*, *Scale*; a tap keeps | DOM-08 |
+| Reshape a segment, a handle | drag the line, a handle | *Edit*, drag | DOM-09 |
+| Edge Snap | in *Edit*: E | header of *Edit* | DOM-09 |
+| Slide a curve | — | *Slide*, drag | DOM-10 |
+| Set the handle type | V | header: *Handle Type* | DOM-11 |
+| Insert a point | Alt+click | *Add Point*, tap | DOM-12 |
+| Extrude from a point | Ctrl+click; E | *Extrude*, tap a point, then tap on | DOM-13 |
+| Join two curves; close one | F, Ctrl P; Alt C | *Pin*, drag an end onto the other; header menu *Curve*: Toggle Cyclic | DOM-14 |
+| Delete points (cut the curve) | X, Delete | *Delete Point* set to *Delete*, tap | DOM-15 |
+| Dissolve points (keep the line) | Ctrl X | *Delete Point* set to *Dissolve*, tap | DOM-15 |
+| Delete a curve | — (all its points, X) | *Delete Curve*, tap | DOM-15 |
+| Simplify a curve | — | *Simplify*, tap | DOM-16 |
+| Pin two points, a point on a curve | P (lasso); Alt+click a crossing | *Pin*, drag onto a point or a curve; lasso | DOM-17 to DOM-19 |
+| Unpin | Alt P; Y on a pinned point | *Split*, tap a pinned point; header menu *Curve*: Unpin | DOM-20 |
+| Split a curve in two at a point | Y | *Split*, tap a point; header menu *Curve*: Split | DOM-20 |
+| Mirror | header *Mirror* X, Y, Z | header *Mirror* | DOM-24 |
+| Cancel a gesture | Esc, right button | the pen's side button (right button) | R4 |
 
 ### DOM-01 · Start drawing on a mesh
 
@@ -249,7 +286,7 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 1. USER clicks a point: SYSTEM selects it alone and shows its handles.
 2. USER Shift+clicks another: SYSTEM adds it, or takes it away if it was selected.
 
-- 1a. USER clicks the line of a curve, OR points at it and presses L (**L to do**): SYSTEM selects
+- 1a. USER clicks the line of a curve, OR points at it and presses L: SYSTEM selects
   every point of that curve (a click: alone; L: added to the selection).
 - 1b. USER Shift+clicks the line, OR points at it and presses Shift+L: SYSTEM switches the points of
   that curve in or out of the selection.
