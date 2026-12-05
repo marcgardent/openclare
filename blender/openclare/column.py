@@ -14,11 +14,11 @@ tool; the operator of a mode that is not the one picked lets the press pass
 
 import bpy
 
-from . import draw, edit, glyphs, keyboard
+from . import draw, edit, glyphs, keyboard, shortcuts
 
-# The modes in the order of the column, in blocks: drawn, reshaped, points.
-# The keyboard mode, that of the button of the toolbar, is in none.
-BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:])
+# The modes in the order of the column, in blocks: drawn, reshaped, points,
+# pins. The keyboard mode, that of the button of the toolbar, is in none.
+BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:], keyboard.TOOLS)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
 MODE_CLASSES[draw.LOOPS] = keyboard.OPENCLARE_TL_loops_keyboard
 KEYS = {idname: key for key, idname in draw.MODES.items()}
@@ -340,6 +340,8 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
         layout.label(text="Keys" if mode is keyboard.OPENCLARE_TL_loops_keyboard else mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
+        if mode is keyboard.OPENCLARE_TL_loops_keyboard:
+            shortcuts.draw_button(layout)
 
 
 def watch_activation(shown):
@@ -374,6 +376,7 @@ CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_
 
 def register():
     keyboard.register()
+    shortcuts.register()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_column, (), "WINDOW", "POST_PIXEL"))
@@ -386,5 +389,6 @@ def unregister():
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    shortcuts.unregister()
     keyboard.unregister()
     ICONS.clear()

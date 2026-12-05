@@ -491,6 +491,7 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
     else:
         loop = loops.add(owner.data, points, closed, marks)
     loops.made_curve(context, owner, loop, points, closed, tolerance)
+    return taken if taken is not None else len(owner.data.openclare_loops.items) - 1
 
 
 def drawn_loops(owner):
@@ -749,7 +750,15 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken, self.fit * self.pixel)
+        index = kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken,
+                     self.fit * self.pixel)
+        # Pinned where it crosses the other loops, and where it starts or
+        # ends on one, its end snapped there (`pins.pin_drawn`).
+        from . import pins
+
+        said = pins.pin_drawn(context, self.owner, index, self.close * self.pixel)
+        if said:
+            self.report({"INFO"}, said)
         return {"FINISHED"}
 
     def stop(self, context):
@@ -1058,7 +1067,7 @@ MODE_OPERATOR = "object.openclare_loops_mode"
 MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
     "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
-    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify",
+    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "PIN": "openclare.loop_pin",
 }
 
 
@@ -1535,6 +1544,9 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         if owner is None or not 0 <= self.index < len(owner.data.openclare_loops.items):
             return {"CANCELLED"}
         project = owner.data.openclare_loops
+        from . import pins
+
+        pins.forget_loop(project, self.index)
         project.items.remove(self.index)
         # The list keeps its place: on the loop after, or the last one.
         if project.active > self.index or project.active >= len(project.items):

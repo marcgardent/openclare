@@ -243,6 +243,11 @@ def library():
         function.restype, function.argtypes = ctypes.c_int32, [pointer, pointer, pointer, pointer]
     lib.openclare_surface_lay.restype = pointer
     lib.openclare_surface_lay.argtypes = [pointer, pointer, pointer, pointer, pointer, size, ctypes.c_int32, ctypes.c_double]
+    curve = [pointer, pointer, pointer, pointer, size, ctypes.c_int32]
+    lib.openclare_surface_at.restype = ctypes.c_int32
+    lib.openclare_surface_at.argtypes = [pointer, *curve, size, ctypes.c_double, ctypes.c_double, pointer]
+    lib.openclare_surface_along.restype = ctypes.c_int32
+    lib.openclare_surface_along.argtypes = [pointer, *curve, pointer, ctypes.c_double, pointer, pointer]
     lib.openclare_laid_point_count.restype = lib.openclare_laid_torn_count.restype = size
     lib.openclare_laid_point_count.argtypes = lib.openclare_laid_torn_count.argtypes = [pointer]
     lib.openclare_laid_copy_points.restype = lib.openclare_laid_copy_torn.restype = None
@@ -566,19 +571,48 @@ class Surface:
         point = control[0]
         return self.exp(point, tuple(h - p for h, p in zip(control[side], point)))
 
-    def lay(self, curve, closed, step):
-        """The line of the add-on's `curve` on the surface, as points about
-        `step` apart (a closed one does not repeat its first), and the
-        indices of the segments that could not be laid."""
+    @staticmethod
+    def _curve(curve, closed):
+        """The add-on's `curve` as the engine takes it: points, tangents,
+        corners, count, closed."""
         count = len(curve)
-        if count < 2:
-            return [], []
         floats = ctypes.c_double * (3 * count)
         points = floats(*(x for control in curve for x in control[0]))
         lefts = floats(*(h - p for control in curve for h, p in zip(control[1], control[0])))
         rights = floats(*(h - p for control in curve for h, p in zip(control[2], control[0])))
         corners = (ctypes.c_uint8 * count)(*(1 if control[3] else 0 for control in curve))
-        laid = self._lib.openclare_surface_lay(self._handle, points, lefts, rights, corners, count, int(bool(closed)), step)
+        return points, lefts, rights, corners, count, int(bool(closed))
+
+    def at(self, curve, closed, segment, s, step):
+        """The place `s` of the way (0 to 1, by length along its line laid
+        with `step`) along segment `segment` of the add-on's `curve`: where
+        the end of a T pin rests (docs/GP3_1.md). None if it has no such
+        segment."""
+        if len(curve) < 2 or segment < 0:
+            return None
+        place = (ctypes.c_double * 3)()
+        done = self._lib.openclare_surface_at(self._handle, *self._curve(curve, closed), segment, s, step, place)
+        return tuple(place) if done else None
+
+    def along(self, curve, closed, position, step):
+        """The segment of the add-on's `curve` whose line passes nearest
+        `position`, and how far along it (0 to 1, by length): `at`'s other
+        way. None for fewer than two control points."""
+        if len(curve) < 2:
+            return None
+        segment, s = ctypes.c_size_t(), ctypes.c_double()
+        done = self._lib.openclare_surface_along(self._handle, *self._curve(curve, closed),
+                                                 (ctypes.c_double * 3)(*position), step, ctypes.byref(segment),
+                                                 ctypes.byref(s))
+        return (segment.value, s.value) if done else None
+
+    def lay(self, curve, closed, step):
+        """The line of the add-on's `curve` on the surface, as points about
+        `step` apart (a closed one does not repeat its first), and the
+        indices of the segments that could not be laid."""
+        if len(curve) < 2:
+            return [], []
+        laid = self._lib.openclare_surface_lay(self._handle, *self._curve(curve, closed), step)
         try:
             many = self._lib.openclare_laid_point_count(laid)
             line = (ctypes.c_double * (3 * many))()

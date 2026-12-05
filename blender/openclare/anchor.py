@@ -14,9 +14,12 @@ Whether the faces are the same is told by a key of the topology
 its corners. A loop anchored on other faces (a cut, a dissolve, faces
 deleted) is anchored again from where its points are, once back in Object
 Mode (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
-nearest place of the surface; a point whose faces were deleted, with no
-surface near where it was, goes with them, and the curve runs through the
-points left. A loop left with fewer than two points goes.
+nearest place of the surface. Only faces deleted take points away (Marc, 4
+December 2026): a point hanging over a hole, whose nearest place is on an
+open edge of the mesh and far from it, goes with its faces, and the curve
+runs through the points left; a new topology (Subdivide, Knife, a remesh)
+moves points without taking any away, for it opens no edge on a closed
+surface. A loop left with fewer than two points goes.
 
 The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
@@ -40,20 +43,21 @@ import zlib
 
 import bpy
 
-from . import draw, loops, preview
+from . import draw, loops, pins, preview
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
 # A loop moved less than this (in the space of the object) is not written.
 MOVED = 1e-7
-# A point anchored again further than this from its place, in steps of the
-# object (`draw.step_of`), had its faces deleted: it goes with them.
+# A point anchored again on an open edge of the mesh (the rim of a hole),
+# further than this from it in steps of the object (`draw.step_of`), had its
+# faces deleted: it goes with them.
 ORPHAN = 2.0
 
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
 # times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}}
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set()}
 
 
 def topology_key(mesh):
@@ -230,39 +234,78 @@ def anchor(context, owner, loop):
     loop.anchored = key_of(context, owner)
 
 
+def rim(context, owner):
+    """Whether a place on face `polygon` of `owner` as it is seen lies on
+    one of its open edges (an edge of a single face, the rim of a hole):
+    on_rim(place, polygon)."""
+    import numpy
+
+    mesh = seen(context, owner)
+    edges = read(mesh.edges, "vertices", 2, numpy.int32)
+    corners = numpy.empty(len(mesh.loops), numpy.int32)
+    mesh.loops.foreach_get("edge_index", corners)
+    open_edges = numpy.bincount(corners, minlength=len(edges)) == 1
+    starts = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_start", starts)
+    sizes = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
+    near = 1e-4 * draw.step_of(owner)
+
+    def on_rim(place, polygon):
+        if not open_edges.any() or not 0 <= polygon < len(starts):
+            return False
+        point = numpy.array(place, numpy.float64)
+        for edge in corners[starts[polygon]:starts[polygon] + sizes[polygon]]:
+            if not open_edges[edge]:
+                continue
+            a, b = positions[edges[edge, 0]], positions[edges[edge, 1]]
+            along = b - a
+            t = numpy.clip((point - a) @ along / max(along @ along, 1e-30), 0.0, 1.0)
+            if numpy.linalg.norm(a + t * along - point) <= near:
+                return True
+        return False
+
+    return on_rim
+
+
 def reanchor(context, owner, loop):
     """`loop`, anchored on faces that are no longer the mesh's, laid again
     from where its points are: each on the nearest place of the surface, the
     points with no surface near where they were (their faces deleted) gone.
     Returns how many control points or points went, and whether the loop
     went (fewer than two left). Anchored by the timer a moment later."""
-    import mathutils
     import numpy
 
     from . import bezier
 
     tree = draw.surface_tree(context, owner)
     far = ORPHAN * draw.step_of(owner)
+    on_rim = rim(context, owner)
 
     def placed(point):
-        place = tree.find_nearest(tuple(point))[0]
-        return None if place is None or (place - mathutils.Vector(point)).length > far else tuple(place)
+        place, _, polygon, gap = tree.find_nearest(tuple(point))
+        if place is None or (gap > far and on_rim(place, polygon)):
+            return None
+        return tuple(place)
 
     closed = loop.closed
     if len(loop.controls):
-        curve = []
-        for co, left, right, corner in loops.curve_of(loop):
+        curve, kept = [], []
+        for index, (co, left, right, corner) in enumerate(loops.curve_of(loop)):
             place = placed(co)
             if place is not None:
                 shift = bezier.sub(place, co)
                 curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
+                kept.append(index)
         gone = len(loop.controls) - len(curve)
         closed = closed and len(curve) > 2
         if len(curve) >= 2:
             step = draw.step_of(owner)
             line, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
             if len(line) >= 2:
-                loops.set_curve(loop, curve, line, closed)
+                # Each point left keeps its id, and its pin (`pins`).
+                loops.set_curve(loop, curve, line, closed, kept)
                 return gone, False
     else:
         points = [place for place in map(placed, loops.points_of(loop).astype(numpy.float64)) if place is not None]
@@ -309,6 +352,7 @@ def follow(context, owner):
 def remove(owner, index):
     """Loop `index` of `owner` taken away, the list keeping its place."""
     project = owner.data.openclare_loops
+    pins.forget_loop(project, index)
     project.items.remove(index)
     if project.active > index or project.active >= len(project.items):
         project.active -= 1
@@ -340,7 +384,8 @@ def step(context):
         if last != generation:
             continue  # still changing, or just seen: wait for the next look
         if STATE["followed"].get(name) != generation:
-            follow(context, owner)
+            if follow(context, owner):
+                STATE["settle"].add(name)
             STATE["followed"][name] = generation
         writes = loops.WRITES.get(owner.data.as_pointer(), 0)
         if STATE["writes"].get(name) != writes:
@@ -362,10 +407,16 @@ def step(context):
                 anchor(context, owner, loop)
             elif loop.anchored != key:
                 gone, whole = reanchor(context, owner, loop)
+                STATE["settle"].add(name)
                 lost[0] += gone
                 if whole:
                     remove(owner, index)
                     lost[1] += 1
+        if name in STATE["settle"]:
+            # The pins put right on the loops moved by the shape: after the
+            # points are found again, the pins are imposed again (docs/GP3_1.md).
+            STATE["settle"].discard(name)
+            pins.impose(context, owner, set(), settle=True)
         if any(lost):
             print(f"openclare: {owner.name}: faces gone under the loops: {lost[0]} of their points and "
                   f"{lost[1]} loops went with them")
@@ -383,7 +434,7 @@ def tick():
 
 @bpy.app.handlers.persistent
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())
 
 
 def register():
@@ -400,4 +451,4 @@ def unregister():
         bpy.app.handlers.load_post.remove(file_loaded)
     if sculpted in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sculpted)
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())

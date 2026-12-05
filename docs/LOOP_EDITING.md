@@ -74,7 +74,9 @@ a mode gives its name and help. The column and its icons are drawn on the GPU (`
 the tool, one for each workspace.
 
 The button of the tool itself is its keyboard mode (`keyboard.py`), no mode of the column lit: a
-click on the button, or on the mode lit in the column, comes back to it. The loops are then edited
+click on the button, or on the mode lit in the column, comes back to it. *Shortcuts*, in the header
+of the tool, lists its keys in groups, read from the tool's keymap: a key changed in the
+Preferences shows as it is (`shortcuts.py`). The loops are then edited
 with the keys of Blender's curves in Edit Mode, the keymap of the tool coming before that of Object
 Mode: a click chooses a control point (Shift+click adds or takes away), the line the whole loop,
 nothing none; A all, Alt+A none; a drag moves what it presses, as *Edit Loop*. G moves the points
@@ -82,8 +84,25 @@ chosen on the surface, R turns them round their middle, S scales them from it (o
 its handles); each point is laid back on the surface under its place on the screen, and stays where
 it was last on the object when it leaves it. A click or Enter keeps it, Esc or the right button
 puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
-Ctrl+click puts a point on the loop clicked, or takes the chosen end of an open loop on to the
-mouse; E does the same from the chosen end, the new point following the mouse. V sets the handles.
+Ctrl+click, as in Blender: with nothing chosen, a new point alone where clicked; with a point
+chosen, an extrusion from it to the click (from an end, the loop goes on; from inside a loop, a new
+loop pinned to it); it never snaps to another loop. Alt+click puts a point on the loop clicked, pins the curves at a
+soft pin clicked, or with a point of another loop chosen, completes its loop to the point put there
+and pins them. E extrudes from the point chosen, the new point following the mouse (from inside a
+loop, a new loop pinned to it). The pins: [PINS.md](PINS.md).
+V sets the handles.
+A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
+away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`). Only points
+are pinned, two or more, never two of one loop: made one place, ringed blue, dragging one drags
+the others. The lasso pins the points inside it and a control point put on each other loop running
+through it; with no point inside, where two loops cross in it. Two ends of lines taken alone are
+merged, not pinned: the two loops become one, or one loop closes. Alt+P unpins the points chosen.
+F joins two points chosen: the two ends of a loop close it; of two loops, the loop of one is
+completed by a new point at the other, pinned with it ([PINS.md](PINS.md) UC3). These are **hard pins**, declared and
+kept in the file; where loops cross with no hard pin is a **soft pin**, a pale dot found again as
+the loops move and gone when they no longer cross; a lasso round it makes it hard. A pin names its points by ids of their own, never by a position: it outlives the points put
+in or taken out, a sculpt and the anchoring again after a change of faces, the pins imposed again
+after it.
 The modes of the column stay for a pen and the gestures used less. In them, no modifier key, no shortcut to learn beyond those Blender's own tools have (F for
 a radius, Esc to undo a drag). What a press would do is shown before it is done: the snap
 circle of *Draw Loop*, the point, handle or line *Edit Loop* and the others would take, ringed, the loop in red under
@@ -91,12 +110,13 @@ the mouse for *Delete Loop*.
 
 | Mode | Input | What it does |
 |---|---|---|
-| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. |
+| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. The stroke let go is pinned at each crossing with another loop, and an end that starts or stops on a loop is snapped onto it and pinned there. |
 | **Ring Loop** | drag across a limb | a closed loop all round it, as *Cut Volume* makes it. Marks in the header. |
 | **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle ends on the model (walked from its point along the surface, `docs/SURFACE_BEZIER.md`) and is dragged there, turning the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. With *Edge Snap* on in the header (E switches it, Ctrl held while dragging turns it the other way), a dragged control point lands on the hard edge near the mouse, on a corner of them first; F for the radius. The control point pressed last is drawn orange; V (or *Handle Type* in the header) sets its handles: *Automatic*, *Vector*, *Aligned*, *Free*, as Blender's. |
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |
+| **Pin** | drag a point, or a lasso | a point dragged and dropped on another point: the two pinned there (two ends: merged); dropped on another loop: a point put on the loop there, and the two pinned. Pressed elsewhere, a lasso pins what it takes, as P then a lasso in the keyboard mode. |
 | **Delete Loop** | click a loop | the loop goes. |
 | **Cut Loop** | click a loop | an open loop becomes two; a closed one is opened there. A stretch goes by cutting twice and deleting the middle. |
 | **Redraw Loop** | drag from a loop to it | the stretch between the two places is replaced by the stroke. |

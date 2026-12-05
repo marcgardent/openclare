@@ -77,7 +77,9 @@ GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mod
 barre ; le mode est gardé sur l'outil, un par espace de travail.
 
 Le bouton de l'outil est son mode clavier (`keyboard.py`), aucun mode de la colonne allumé : un clic
-sur le bouton, ou sur le mode allumé de la colonne, y ramène. Les loops s'éditent alors avec les
+sur le bouton, ou sur le mode allumé de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
+l'outil, liste ses touches par groupes, lues dans le keymap de l'outil : une touche changée dans
+les Préférences s'y voit telle quelle (`shortcuts.py`). Les loops s'éditent alors avec les
 touches des courbes de Blender en Edit Mode, le keymap de l'outil passant avant celui de l'Object
 Mode : un clic choisit un point de contrôle (Shift+clic ajoute ou retire), la ligne toute la loop,
 le vide aucun ; A tout, Alt+A rien ; un glisser déplace ce qu'il presse, comme *Edit Loop*. G
@@ -85,9 +87,29 @@ déplace les points choisis sur la surface, R les tourne autour de leur milieu, 
 depuis lui (un point seul : ses poignées) ; chaque point est reposé sur la surface sous sa place à
 l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un clic ou Entrée garde,
 Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
-deux s'en va. Ctrl+clic pose un point sur la loop cliquée, ou prolonge jusqu'à la souris le bout
-choisi d'une loop ouverte ; E fait de même depuis le bout choisi, le nouveau point suivant la souris.
-V règle les poignées. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
+deux s'en va. Ctrl+clic, comme dans Blender : rien de choisi, un point
+nouveau seul là où on clique ; un point choisi, une extrusion de lui jusqu'au clic (depuis un bout, la
+loop continue ; depuis l'intérieur d'une loop, une nouvelle loop épinglée à lui) ; il ne s'accroche
+jamais à une autre loop.
+Alt+clic pose un point sur la loop cliquée, épingle les courbes sur un soft pin cliqué, ou, un point
+d'une autre loop étant choisi, complète sa loop jusqu'au point posé là et les épingle. E extrude
+depuis le point choisi, le nouveau point suivant la souris (depuis l'intérieur d'une loop, une
+nouvelle loop épinglée à lui). Les pins : [PINS.fr.md](PINS.fr.md).
+V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
+Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
+([GP3_1.md](GP3_1.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
+d'une même loop : un seul endroit, cerclés de bleu, en glisser un glisse les autres. Le lasso
+épingle les points dedans et un point de contrôle posé sur chaque autre loop qui le traverse ; sans
+point dedans, là où deux loops s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :
+les deux loops n'en font qu'une, ou une loop se ferme. Alt+P désépingle les points choisis.
+F joint deux points choisis : les deux bouts d'une loop la ferment ; de deux loops, la loop de l'un
+est complétée d'un nouveau point à l'endroit de l'autre, épinglé avec lui ([PINS.fr.md](PINS.fr.md) UC3). Ce sont des **hard
+pins**, déclarés et gardés dans le fichier ; là où des loops se croisent sans hard pin, c'est un
+**soft pin**, un point pâle retrouvé quand les loops bougent et qui disparaît quand elles ne se
+croisent plus ; un lasso autour le durcit. Un
+pin nomme ses points par des numéros à eux, jamais par une position : il survit aux points ajoutés
+ou retirés, à une sculpture et au réancrage après un changement de faces, les pins étant imposés
+de nouveau ensuite. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
 ceux-ci, aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
 des outils de Blender (F pour un rayon, Échap pour défaire un glisser). Ce qu'un appui ferait se
 voit avant d'être fait : le cercle d'accroche de *Draw Loop*, le point, la poignée ou la ligne que prendraient *Edit Loop* et les autres,
@@ -95,12 +117,13 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 
 | Outil | Entrée | Ce qu'il fait |
 |---|---|---|
-| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*/*Edge*, F pour le rayon ; *Edge* (E) garde le trait sur les arêtes vives du maillage, comme celles d'un cube, et tourne à leurs coins. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. |
+| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*/*Edge*, F pour le rayon ; *Edge* (E) garde le trait sur les arêtes vives du maillage, comme celles d'un cube, et tourne à leurs coins. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. Le tracé fini est épinglé à chaque croisement avec une autre loop, et un bout qui commence ou finit sur une loop s'y accroche et y est épinglé. |
 | **Ring Loop** | glisser à travers un membre | une loop fermée tout autour, comme la fait *Cut Volume*. Marques dans l'en-tête. |
 | **Edit Loop** | glisser un point, une poignée, ou la ligne | le point de contrôle suit la souris sur la surface ; une poignée finit sur le modèle (parcourue depuis son point le long de la surface, `docs/SURFACE_BEZIER.md`) et s'y glisse, tournant la courbe à son point, l'autre poignée reste alignée sauf à un coin ; la ligne entre deux points se plie par la souris. Avec *Edge Snap* coché dans l'en-tête (E le bascule, Ctrl tenu pendant le glisser l'inverse), un point de contrôle glissé se pose sur l'arête vive près de la souris, sur un coin d'abord ; F pour le rayon. Le dernier point de contrôle pressé est en orange ; V (ou *Handle Type* dans l'en-tête) règle ses poignées : *Automatic*, *Vector*, *Aligned*, *Free*, comme dans Blender. |
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |
+| **Pin** | tirer un point, ou un lasso | un point tiré et lâché sur un autre point : les deux épinglés là (deux bouts : fusionnés) ; lâché sur une autre loop : un point posé sur la loop là, et les deux épinglés. Appuyé ailleurs, un lasso épingle ce qu'il prend, comme P puis un lasso dans le mode clavier. |
 | **Delete Loop** | clic sur une loop | la loop s'en va. |
 | **Cut Loop** | clic sur une loop | une loop ouverte en devient deux ; une fermée s'ouvre là. Un tronçon s'en va en coupant deux fois et en supprimant le milieu. |
 | **Redraw Loop** | glisser d'une loop jusqu'à elle | le tronçon entre les deux endroits est remplacé par le trait. |
