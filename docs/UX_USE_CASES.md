@@ -1,0 +1,1305 @@
+# The add-on as use cases
+
+What the Blender add-on (Community edition) does, gesture by gesture, written as use cases in the
+manner of the Unified Process: a numbered dialogue between the user and the system, a main
+scenario, its extensions, the preconditions it needs and the result it leaves. One case per
+gesture or tool, grouped by tool.
+
+It describes the code of `main` at add-on 0.40.0 (`blender/openclare/`), read line by line, not
+the specifications: what a spec asks for and the code does not do is left out, and listed in
+[section 8](#8-gaps-found-while-reading-the-code). The same document is to be written for Blade,
+the web edition, so that the two can be brought together: the format is kept the same in every
+case for that.
+
+Not covered here: the pins of the loops (written in PR #414, to be added in this format once
+merged), the PRO edition, the command line and the libraries.
+
+## Contents
+
+1. [Conventions](#1-conventions)
+2. [The panel: remeshing](#2-the-panel-remeshing)
+3. [Quad Picker](#3-quad-picker)
+4. [The Loops tool](#4-the-loops-tool)
+5. [The Loops panel](#5-the-loops-panel)
+6. [The Poles tool and panel](#6-the-poles-tool-and-panel)
+7. [Reflection Check](#7-reflection-check)
+8. [Gaps found while reading the code](#8-gaps-found-while-reading-the-code)
+
+Index of the cases:
+
+| Id | Case | Tool or place |
+|---|---|---|
+| [PANEL-SHOW](#panel-show--see-the-panel-of-an-object) | See the panel of an object | Properties, Object Data |
+| [REMESH-RUN](#remesh-run--remesh-to-quads) | Remesh to Quads | panel |
+| [REMESH-STOP](#remesh-stop--stop-a-run) | Stop a run | panel, Esc |
+| [REMESH-AGAIN](#remesh-again--remesh-again) | Remesh Again | panel of a result |
+| [REMESH-ORIGINAL](#remesh-original--select-the-original) | Select the original | panel of a result |
+| [SET-OUTPUT](#set-output--choose-what-comes-out) | Choose what comes out | panel, Output |
+| [SET-PRESET](#set-preset--apply-save-or-remove-a-shape-preset) | Apply, save or remove a shape preset | panel header |
+| [SET-HARD-EDGES](#set-hard-edges--preview-the-hard-edges) | Preview the hard edges | panel, Input |
+| [SET-DENSITY-SHAPE](#set-density-shape--density-from-shape) | Density from Shape | panel, Input |
+| [PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object) | Pick a quad size on the object | eyedropper |
+| [LOOPS-TOOL](#loops-tool--take-the-loops-tool-and-pick-a-mode) | Take the Loops tool and pick a mode | toolbar, column |
+| [LOOPS-DRAW](#loops-draw--draw-a-loop) | Draw a loop | Draw Loop |
+| [LOOPS-DRAW-SNAP](#loops-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge) | Keep a stroke to a crease or a hard edge | Draw Loop |
+| [LOOPS-RADIUS](#loops-radius--set-the-snap-radius-with-the-mouse) | Set the snap radius with the mouse | Draw Loop, Edit Loop |
+| [LOOPS-RING](#loops-ring--ring-a-limb) | Ring a limb | Ring Loop |
+| [LOOPS-DELETE](#loops-delete--delete-a-loop) | Delete a loop | Delete Loop |
+| [LOOPS-EDIT](#loops-edit--drag-a-point-a-handle-or-the-line) | Drag a point, a handle or the line | Edit Loop |
+| [LOOPS-HANDLE-TYPE](#loops-handle-type--set-the-handles-of-a-point) | Set the handles of a point | Edit Loop, keys |
+| [LOOPS-SLIDE](#loops-slide--slide-a-loop) | Slide a loop | Slide Loop |
+| [LOOPS-ADD-POINT](#loops-add-point--add-a-control-point) | Add a control point | Add Point |
+| [LOOPS-DELETE-POINT](#loops-delete-point--delete-a-control-point) | Delete a control point | Delete Point |
+| [LOOPS-SIMPLIFY](#loops-simplify--simplify-a-loop) | Simplify a loop | Simplify Loop |
+| [KEYS-SELECT](#keys-select--choose-points) | Choose points | keyboard mode |
+| [KEYS-DRAG](#keys-drag--drag-what-is-pressed) | Drag what is pressed | keyboard mode |
+| [KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points) | Move, turn or scale the chosen points | keyboard mode |
+| [KEYS-DELETE](#keys-delete--delete-the-chosen-points) | Delete the chosen points | keyboard mode |
+| [KEYS-ADD](#keys-add--add-a-point-or-extend-an-end) | Add a point, or extend an end | keyboard mode |
+| [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
+| [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
+| [LOOPS-FOLLOW](#loops-follow--loops-follow-a-change-of-the-mesh) | Loops follow a change of the mesh | system |
+| [LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-loop) | Choose, rename, leave out or hide a loop | Loops panel |
+| [LOOP-SET](#loop-set--set-a-loop) | Set a loop: locked, marks, mirror | Loop panel |
+| [LIST-DELETE](#list-delete--delete-the-loop-chosen) | Delete the loop chosen | Loops panel |
+| [LIST-CLEAR](#list-clear--clear-the-loops) | Clear the loops | Loops panel |
+| [LIST-CONVERT](#list-convert--convert-old-curves-to-loops) | Convert old curves to loops | Loops panel |
+| [POLES-MOVE](#poles-move--drag-a-pole) | Drag a pole | Poles tool |
+| [POLES-ADD](#poles-add--add-a-pole) | Add a pole | Poles tool |
+| [POLES-PIN](#poles-pin--pin-or-free-a-pole) | Pin or free a pole | Poles tool |
+| [POLES-REMOVE](#poles-remove--remove-a-pole) | Remove a pole | Poles tool |
+| [POLES-PANEL](#poles-panel--free-all-clear-show) | Free all, clear, show | Poles panel |
+| [REFLECT-SHOW](#reflect-show--turn-the-check-on) | Turn the check on | Reflection Check |
+| [REFLECT-CHECK](#reflect-check--check-on-demand) | Check on demand | Reflection Check |
+| [REFLECT-SELECT](#reflect-select--go-to-a-fault) | Go to a fault | Reflection Check |
+| [REFLECT-REPAIR](#reflect-repair--repair-in-place) | Repair in Place | Reflection Check |
+| [PREFS-EXPERIMENTAL](#prefs-experimental--show-or-hide-the-experimental-features) | Show or hide the experimental features | preferences |
+
+## 1. Conventions
+
+**Actors.** USER is the artist at the mouse and keyboard. SYSTEM is the add-on running in
+Blender; where Blender itself acts (its undo, its menus), the case says BLENDER.
+
+**Gestures.** A *press* is the left button going down, a *release* it coming up, a *click* a press
+and a release with no move between them, a *drag* a press, moves and a release. A key is named as
+Blender names it (`E`, `Ctrl+click`, `Esc`, `Enter`). *The mouse* is the pointer in the 3D
+viewport.
+
+**Words.** The *object* is the mesh the user works on (the source); a *result* is a mesh object
+the add-on made from it. A *loop* is a line on the surface of the object, which the result is to
+have edges along. A loop has *control points* with two *handles* each (a Bezier curve laid on the
+surface); its *line* is the curve laid on the surface. *Laid* means the line could be put whole on
+the surface; *torn*, that it could not. The *header* is the tool settings bar at the top of the
+3D viewport; the *status bar* is Blender's, at the bottom.
+
+**A case** has the same parts every time:
+
+- a table: where it happens, the *preconditions* (what must hold before), the *result* (what
+  holds after the main scenario), the *undo* (how many steps of Blender's undo it makes), and the
+  code it is read from;
+- the *main scenario*: the dialogue, numbered, USER and SYSTEM taking turns;
+- *extensions*: what may happen instead at a step, numbered after it (`3a`), and how the case
+  ends then;
+- *variants*: other ways to start the same case.
+
+## 2. The panel: remeshing
+
+### PANEL-SHOW · See the panel of an object
+
+| | |
+|---|---|
+| Place | Properties editor, Object Data tab (the green triangle) |
+| Preconditions | The object shown in the Properties editor is a mesh |
+| Result | The panel *openclare* is shown, above *Animation* and *Custom Properties* |
+| Undo | none |
+| Code | `__init__.py`: `OPENCLARE_PT_panel` and its sub-panels |
+
+**Main scenario**
+
+1. USER selects a mesh that is not a result and opens the Object Data tab.
+2. SYSTEM shows the panel *openclare*, with the preset menu in its header and four blocks:
+   - *Input*: *Hard Edges* (checkbox, *Angle*, an eye that previews them), *Marked Sharp*,
+     *Density* (a vertex group) and its *Factor*, the button *Density from Shape* (experimental);
+     under it the sub-panels *Loops* and *Poles* (experimental), both closed at first;
+   - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the experimental features shown,
+     *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
+   - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
+     *Simulation* (experimental) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
+     *Triangles*), or *Largest* and *Smallest*, each with an eyedropper, and *Quads per Turn*;
+     *Carry*: *Materials*, *Sharp*, *Creases*; *Shading*: *By Angle*, *Smooth*, *Flat*;
+   - the button *Remesh to Quads*, twice as tall as the others.
+
+**Extensions**
+
+- 1a. The object is a result. 2. SYSTEM shows "Remeshed from *name*" with a button that selects the
+  original ([REMESH-ORIGINAL](#remesh-original--select-the-original)), a box with the report of
+  the run (faces made and time; what went wrong, with an error icon: pieces missing, fewer quads
+  than asked, boxes, quads turned over, mended defects, triangles crossing), and *Remesh Again*.
+- 2a. Output is *Triangles* for *Shape*: SYSTEM says "By Blender's Decimate (Collapse): closest
+  to the shape", and greys the settings Decimate does not read (hard edges, density factor,
+  *Ask For*, *Remesh*, *Carry*, *Shading*).
+- 2b. *Ask For* is *Sizes*: *Adaptive Size* is greyed. With *Largest* at 0, a field *Largest from
+  Quads* stands for it.
+- 2c. Output is *N-gons*: *Creases* is replaced by "Creases: always, for N-gons".
+- 2d. The object is in Edit Mode under a Catmull-Clark Subdivision Surface: the panel
+  *Reflection Check* is shown below ([section 7](#7-reflection-check)).
+
+### REMESH-RUN · Remesh to Quads
+
+| | |
+|---|---|
+| Place | panel, *Remesh to Quads* |
+| Preconditions | Object Mode; the object is a mesh, not a result; no run under way |
+| Result | A new object, `<name>.quads` (`.tris`, `.ngons`), next to the object, in its collections, selected and active; the object is unchanged; the poles of the result are kept on the object |
+| Undo | one step |
+| Code | `__init__.py`: `OPENCLARE_OT_remesh`, `Background`, `Remeshing.finish` |
+
+**Main scenario**
+
+1. USER clicks *Remesh to Quads*.
+2. SYSTEM reads the object as it is seen (modifiers applied), its settings, its loops and its
+   poles, and starts the engine in a thread of its own.
+3. SYSTEM replaces the button by a progress bar naming the stage, with a stop button beside it,
+   and writes "openclare: *stage*... (Esc to stop)" in the status bar at each stage.
+4. USER goes on working in Blender meanwhile.
+5. SYSTEM, once the engine is done, makes the new object, makes it the only one selected and the
+   active one, and says in the status bar what was made ("openclare: 3012 quads in 4.2 s", and
+   what went wrong, as a warning when part of the object is missing or far fewer quads came out).
+6. SYSTEM shows the panel of the result ([PANEL-SHOW](#panel-show--see-the-panel-of-an-object),
+   1a).
+
+**Extensions**
+
+- 2a. The engine's library cannot be loaded, or the object cannot be read (a density group that
+  does not exist, a locked loop that no mesh can hold): SYSTEM reports the error; nothing is made.
+- 2b. Output is *Triangles* for *Shape*: SYSTEM runs Blender's Decimate (Collapse) at once, with no
+  thread and no bar, and goes to 5.
+- 3a. USER presses Esc, or the stop button: [REMESH-STOP](#remesh-stop--stop-a-run).
+- 5a. The engine fails: SYSTEM reports its error, naming a locked loop it could not hold; nothing
+  is made.
+- 5b. The object was deleted during the run: SYSTEM reports "the object was removed while it was
+  being remeshed".
+- 5c. An extension (the PRO edition) is installed: SYSTEM hands it the result; if it fails, SYSTEM
+  warns and keeps the result.
+
+**Variants**
+
+- From a script, or Blender in the background: SYSTEM waits for the engine, with no thread.
+
+### REMESH-STOP · Stop a run
+
+| | |
+|---|---|
+| Place | panel (stop button beside the bar), or Esc |
+| Preconditions | A run of REMESH-RUN or REMESH-AGAIN under way |
+| Result | Nothing made; the object unchanged |
+| Undo | none |
+| Code | `__init__.py`: `OPENCLARE_OT_stop`, `Background.modal` |
+
+**Main scenario**
+
+1. USER presses Esc in the window, or clicks the stop button.
+2. SYSTEM asks the engine to stop, shows "Stopping..." on the bar and "openclare: stopping..." in
+   the status bar.
+3. SYSTEM, once the engine has stopped, warns "openclare: stopped, nothing made" and shows the
+   button again.
+
+**Extensions**
+
+- 1a. Blender loads another file or closes: SYSTEM stops the engine and drops what it makes.
+
+### REMESH-AGAIN · Remesh Again
+
+| | |
+|---|---|
+| Place | panel of a result, *Remesh Again* |
+| Preconditions | Object Mode; the object shown is a result whose original still exists; no run under way |
+| Result | The result keeps its name, place and everything else, with the new mesh in place of its old one; the old mesh is removed if nothing else uses it |
+| Undo | one step |
+| Code | `__init__.py`: `OPENCLARE_OT_remesh_again` |
+
+**Main scenario**
+
+1. USER changes settings on the original (or its loops, its poles), selects the result, and clicks
+   *Remesh Again*.
+2. SYSTEM remeshes the original with its settings as they are now, as in
+   [REMESH-RUN](#remesh-run--remesh-to-quads), steps 2 to 4.
+3. SYSTEM puts the new mesh into the result, which is selected and active, and shows its new
+   report.
+
+**Extensions**
+
+- 1a. An extension says what the new mesh would lose (the PRO Multires levels): SYSTEM asks for a
+  confirmation, listing it, with the button *Remesh Again*; USER cancels, and nothing runs.
+- 3a. The result was deleted during the run: the new object stays as REMESH-RUN would leave it.
+
+### REMESH-ORIGINAL · Select the original
+
+| | |
+|---|---|
+| Place | panel of a result, the arrow button beside "Remeshed from *name*" |
+| Preconditions | Object Mode; the original is in the view layer |
+| Result | The original is shown (unhidden), the only one selected, and active |
+| Undo | one step |
+| Code | `__init__.py`: `OPENCLARE_OT_select_original` |
+
+**Main scenario**
+
+1. USER clicks the arrow button.
+2. SYSTEM unhides the original, selects it alone and makes it active; the Properties editor shows
+   its panel.
+
+### SET-OUTPUT · Choose what comes out
+
+| | |
+|---|---|
+| Place | panel, *Output* |
+| Preconditions | The object is not a result |
+| Result | The settings of the object changed; nothing remeshed |
+| Undo | Blender's, one step per change |
+| Code | `__init__.py`: `OPENCLARE_PT_output`, `draw_sizes`, `OpenclareSettings` |
+
+**Main scenario**
+
+1. USER picks *Quads*, *Triangles* or *N-gons*.
+2. SYSTEM shows the settings that go with it: *For* under *Triangles*; *Creases* fixed on under
+   *N-gons*.
+3. USER picks *Ask For*: *Number* or *Sizes*.
+4. SYSTEM shows *Quads* (or *Triangles*) for *Number*; for *Sizes*, *Largest* and *Smallest*
+   with an eyedropper each ([PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object)), and *Quads
+   per Turn*.
+5. USER sets them, and *Carry* and *Shading*.
+
+**Extensions**
+
+- 1a. The experimental features are hidden: *N-gons* is not offered, and *For* neither (triangles
+  are for *Shape*).
+- 4a. *Largest* is 0: SYSTEM shows *Largest from Quads*, the number of quads standing for it.
+
+### SET-PRESET · Apply, save or remove a shape preset
+
+| | |
+|---|---|
+| Place | the preset menu in the header of the panel |
+| Preconditions | The object is not a result |
+| Result | Applied: the settings of the shape set from the preset. Saved: a preset file in Blender's user folder, `presets/openclare_shape` |
+| Undo | Blender's |
+| Code | `__init__.py`: `OPENCLARE_PT_shape_presets`, `OPENCLARE_OT_shape_preset_add`, `SHAPE_NAMES` |
+
+**Main scenario**
+
+1. USER opens the preset menu.
+2. SYSTEM lists *Default* (shipped) and the presets USER saved, with a field and a + button to
+   save one.
+3. USER clicks a preset.
+4. SYSTEM sets *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts*, *Hard Edges*, *Angle*,
+   *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*, *Marked Sharp* and *Shading* from
+   it.
+
+**Variants**
+
+- 3'. USER types a name and clicks +: SYSTEM saves those settings of the object under that name.
+- 3''. USER clicks − beside a saved preset: SYSTEM removes it.
+
+### SET-HARD-EDGES · Preview the hard edges
+
+| | |
+|---|---|
+| Place | panel, *Input*, the eye beside *Angle* |
+| Preconditions | The active object is a mesh, not a result |
+| Result | Lines drawn over the object; nothing written into the mesh or the file |
+| Undo | none (the toggle is not saved) |
+| Code | `preview.py`; `__init__.py`: `OPENCLARE_PT_input` |
+
+**Main scenario**
+
+1. USER clicks the eye.
+2. SYSTEM waits until the object and its settings have been still for a moment (0.25 s after a
+   change of shape, 0.1 s after a change of settings), then finds the hard edges in a thread, at
+   the size of the quads asked for.
+3. SYSTEM shows a turning ring beside the eye and "Computing…" under it, and draws the lines of
+   before dimmed.
+4. SYSTEM draws, in cyan, the edges the quads will follow, and in a fainter orange those sharper
+   than the angle that are too small for the quads asked for; it shows a tick beside the eye and
+   "*n* followed, *m* left out".
+5. USER changes *Angle*, the size, the density or the shape: SYSTEM goes back to 2.
+
+**Extensions**
+
+- 3a. The search takes longer than 0.5 s: SYSTEM also writes "openclare: computing hard edges…"
+  in the viewport.
+- 4a. The engine fails: SYSTEM shows an error icon and its message.
+- 5a. USER clicks the eye again: SYSTEM stops and draws nothing.
+
+### SET-DENSITY-SHAPE · Density from Shape
+
+| | |
+|---|---|
+| Place | panel, *Input*, *Density from Shape* (experimental) |
+| Preconditions | Experimental features shown; the object is a mesh, not a result, not in Edit Mode |
+| Result | A vertex group of the density the shape calls for, made the *Density*; *Adaptive Size* and *Quads per Turn* switched off |
+| Undo | one step |
+| Code | `__init__.py`: `OPENCLARE_OT_density_from_shape` |
+
+**Main scenario**
+
+1. USER clicks *Density from Shape*.
+2. SYSTEM analyses the shape as it is seen, writes the sizes it calls for as weights into a vertex
+   group, sets that group as the *Density*, switches *Adaptive Size* and *Quads per Turn* off, and
+   says which setting the shape was read with and the range of the weights.
+3. USER paints on the group in Weight Paint.
+
+**Extensions**
+
+- 1a. *Factor* is 1: SYSTEM reports "a Factor of 1 gives the paint no effect: raise it"; nothing
+  written.
+- 2a. Part of the shape asks for smaller quads than the *Factor* can paint: SYSTEM adds the share
+  of it, and the *Factor* that would give them all.
+- 2b. The group was written before by this button and the settings are still off: SYSTEM reads the
+  shape with the *Adaptive Size* and *Quads per Turn* it switched off then.
+
+## 3. Quad Picker
+
+### PICK-SIZE · Pick a quad size on the object
+
+| | |
+|---|---|
+| Place | panel, *Output*, the eyedropper beside *Largest* or *Smallest* |
+| Preconditions | Object Mode; the object shown is a mesh and is visible |
+| Result | Kept: *Ask For* is *Sizes* and the size is the side of the square. Dropped: nothing changed |
+| Undo | one step when kept |
+| Code | `picker.py`: `OPENCLARE_OT_quad_size` |
+
+**Main scenario**
+
+1. USER clicks the eyedropper beside *Largest*.
+2. SYSTEM depresses the eyedropper, sets the cursor to an eyedropper, and writes "Click a face to
+   draw a quad, drag to size it    Enter: use its size    Esc: cancel" in the status bar.
+3. USER clicks a face of the object.
+4. SYSTEM draws a square flat on that face, of the size asked for now, its edges along the edge
+   of the face if it has four sides, else along the axis of the object the face follows best;
+   orange, filled lightly, fainter where the surface hides it; its length and "Enter: use this
+   size   Esc: drop" beside it.
+5. USER drags the square's edge, or drags from where they clicked: SYSTEM resizes the square, its
+   edge under the mouse, in the plane of the face.
+6. USER presses Enter.
+7. SYSTEM sets *Ask For* to *Sizes* and *Largest* to the side, says "openclare: largest quad
+   *length*", and ends.
+
+**Extensions**
+
+- 3a. USER clicks off the object: nothing is drawn; SYSTEM waits.
+- 3b. USER clicks elsewhere on the object with a square drawn: SYSTEM draws the square there, of
+  the same size.
+- 4a. Nothing asked yet (*Largest* at 0): the square has the edge of as many equal squares as
+  *Quads*; for *Smallest* at 0 with a *Largest*, an eighth of it.
+- 5a. USER presses Esc or the right button during a drag: that drag only is undone.
+- 5b. The plane of the square is seen edge on: no size is read.
+- 6a. USER presses Esc, or the right button over the viewport, or clicks the eyedropper again:
+  SYSTEM ends and leaves the size as it was.
+- 6b. USER clicks the other eyedropper: SYSTEM keeps the square and picks the other size.
+- 6c. The object leaves Object Mode or is deleted: SYSTEM ends with nothing changed.
+
+**Variants**
+
+- During the case the view turns, pans and zooms as usual, the panels work, Alt+drag orbits
+  (Emulate 3 Button Mouse); every other key is held back from the object.
+
+## 4. The Loops tool
+
+The tool *Loops (openclare)* is one button in the toolbar (T) of Object Mode. While it is
+active, a column beside the toolbar holds its modes in three blocks: drawn (*Draw Loop*, *Ring
+Loop*, *Delete Loop*), reshaped (*Edit Loop*, *Slide Loop*), points (*Add Point*, *Delete Point*,
+*Simplify Loop*). No mode lit is the *keyboard mode*, where the keys of Blender's curves edit the
+loops.
+
+The tool works on the active object, if it is a selected mesh: the *target*. Loops hidden in the
+list ([LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-loop)) are not drawn and no
+mode takes them. A point or a handle hidden by the surface is not taken.
+
+Keys at a glance (a key of a mode works only while that mode is picked; any other key goes to
+Blender's Object Mode):
+
+| Mode | Press, drag, click | Keys |
+|---|---|---|
+| keyboard | press and drag: as Edit Loop; click: choose a point or a loop; Shift+click: add or take away; Ctrl+click: add a point | A, Alt+A, G, R, S, X, Delete, E, V |
+| Draw Loop | drag: draw | S (menu of snaps), V, R, E (switch a snap), F (radius) |
+| Ring Loop | drag: line across a limb | |
+| Delete Loop | click: delete | |
+| Edit Loop | drag: point, handle or line; Ctrl held: Edge Snap the other way | E (Edge Snap), F (radius), V (handles) |
+| Slide Loop | drag | |
+| Add Point, Delete Point, Simplify Loop | click | |
+| in every drag | | Esc or right button: put back |
+
+### LOOPS-TOOL · Take the Loops tool and pick a mode
+
+| | |
+|---|---|
+| Place | toolbar of the 3D viewport, the column beside it |
+| Preconditions | Object Mode |
+| Result | The tool active, in the mode picked; the mode is kept on the tool, one for each workspace |
+| Undo | none |
+| Code | `column.py`; `draw.py`: `follow_cursor`, `nothing_to_draw_on` |
+
+**Main scenario**
+
+1. USER clicks the button of the Loops tool in the toolbar.
+2. SYSTEM makes the tool active in its keyboard mode, draws the column of modes beside the
+   toolbar (below the headers and the text of the view), and shows "Keys" in the header, with
+   *Handle Type* and *Edge Snap*.
+3. USER moves the mouse over a mode of the column.
+4. SYSTEM lights the button and shows beside it the name of the mode and its help.
+5. USER clicks the mode.
+6. SYSTEM lights it in blue, shows its name and its settings in the header, and draws round the
+   mouse what a press would do (see each mode).
+
+**Extensions**
+
+- 5a. USER clicks the mode already lit, or the button of the tool in the toolbar: SYSTEM goes back
+  to the keyboard mode.
+- 6a. The active object is not a selected mesh: SYSTEM gives the tool the cursor of a thing that
+  cannot be done, and draws no cue. A click in the viewport selects what is under the mouse, as
+  Blender's click does; a drag does nothing.
+
+### LOOPS-DRAW · Draw a loop
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Draw Loop* |
+| Preconditions | The target exists |
+| Result | A new loop, named "Loop *n*", with the marks of the header, kept as a Bezier curve laid on the surface; or the loop taken up, longer |
+| Undo | one step |
+| Code | `draw.py`: `OPENCLARE_OT_draw_loop`, `OPENCLARE_TL_loop_draw`; `trace.py`; `loops.py`: `made_curve` |
+
+**Main scenario**
+
+1. USER picks *Draw Loop*.
+2. SYSTEM shows in the header *Sharp*, *Seam*, *Crease* (the marks of the loops to come), *Rope*,
+   *Snap* (None, Ridge, Valley, Edge) and a "..." menu (*Width*, *Spacing*, *Back*, *Close*, *Fit*);
+   round the mouse, a dashed circle in the colour of the marks.
+3. USER presses on the object and drags.
+4. SYSTEM draws a ribbon on the surface in the colour of the marks, with a dot at each end; the
+   point that draws follows the mouse on a rope (30 pixels), drawn from the point to the mouse,
+   which leaves out the shake of the hand and rounds the turns.
+5. USER drags back along the stroke.
+6. SYSTEM takes the stroke back to there.
+7. USER releases.
+8. SYSTEM fits a Bezier curve within *Fit* pixels of the stroke, lays it on the surface, and adds
+   the loop; the quads along it appear ([LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them)).
+
+**Extensions**
+
+- 3a. USER presses off the object: nothing is drawn (see also
+  [section 8](#8-gaps-found-while-reading-the-code), item 1).
+- 3b. USER presses within *Close* pixels (15) of an end of an open loop: SYSTEM takes that loop
+  up again from there, in its own colour; going back along it erases it from that end; at 8 the
+  loop keeps its name and marks.
+- 4a. The stroke is longer than four times *Close* and comes back near its start: SYSTEM draws a
+  dashed ring round the start; with the mouse on the start, the ring is filled with "Close"
+  beside it.
+- 5a. USER crosses an older part of the stroke, further back than about three *Back* widths: the
+  stroke is not taken back; a loop may cross itself.
+- 7a. USER releases with the ring filled: the loop is closed.
+- 7b. USER presses Esc or the right button: SYSTEM drops the stroke; nothing is made.
+- 7c. The stroke has fewer than two points: nothing is made.
+- 8a. No curve holds the stroke: SYSTEM keeps it as drawn, a line with no control points, fitted
+  the first time it is edited.
+
+**Variants**
+
+- Snaps: [LOOPS-DRAW-SNAP](#loops-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge).
+- *Rope* at 0: the point draws under the mouse.
+
+### LOOPS-DRAW-SNAP · Keep a stroke to a crease or a hard edge
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Draw Loop* |
+| Preconditions | The target exists |
+| Result | The snap of the tool set; it stays for the next strokes |
+| Undo | none (a setting of the tool) |
+| Code | `draw.py`: `OPENCLARE_MT_snap`, `OPENCLARE_OT_snap`, `snapped`, `on_edge`, `edge_step`; `edge_snap.py` |
+
+**Main scenario**
+
+1. USER presses S.
+2. SYSTEM opens the menu *Snap*: *None*, *Ridge (R)*, *Valley (V)*, *Edge (E)*, the one in force
+   marked.
+3. USER picks *Ridge*.
+4. SYSTEM draws the circle round the mouse whole, with "Ridge" beside it, and shows *Radius* in
+   the header.
+5. USER draws a stroke ([LOOPS-DRAW](#loops-draw--draw-a-loop), 3 to 8).
+6. SYSTEM keeps the point that draws on the ridge that rays across the stroke find within the
+   radius (a crease of at least 8 degrees).
+
+**Extensions**
+
+- 3a. *Edge*: SYSTEM keeps the stroke on the hard edges of the mesh (those of a cube) near the
+  mouse, and where it goes from one edge on to the next, through their corner, taking back the
+  short way it cut across.
+- 5a. USER presses V, R or E during the stroke: SYSTEM switches that snap on, or off if it is on,
+  for this stroke and the next.
+
+**Variants**
+
+- 1'. USER presses V, R or E: SYSTEM switches Valley, Ridge or Edge on, or off if it is on.
+- 1''. USER picks the snap in the header.
+
+### LOOPS-RADIUS · Set the snap radius with the mouse
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Draw Loop* or *Edit Loop* |
+| Preconditions | The mode is picked |
+| Result | *Radius* of that mode set |
+| Undo | none |
+| Code | `draw.py`: `OPENCLARE_OT_snap_radius` |
+
+**Main scenario**
+
+1. USER presses F.
+2. SYSTEM draws a white circle whose edge is under the mouse, and writes "Snap Radius: *n* px" in
+   the header of the viewport.
+3. USER moves the mouse: SYSTEM resizes the circle (3 pixels at least).
+4. USER clicks, or presses Enter or Space.
+5. SYSTEM keeps the radius.
+
+**Extensions**
+
+- 4a. USER presses Esc or the right button: SYSTEM puts the radius back.
+
+### LOOPS-RING · Ring a limb
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Ring Loop* |
+| Preconditions | The target exists |
+| Result | A new closed loop all round the limb, hidden side included, with the marks of the header |
+| Undo | one step |
+| Code | `draw.py`: `OPENCLARE_OT_ring_loop`, `Cutter`, `cut_plane`, `loop_under`; `cut.py` |
+
+**Main scenario**
+
+1. USER picks *Ring Loop*.
+2. SYSTEM shows *Sharp*, *Seam*, *Crease* in the header.
+3. USER presses on one side of a limb (on or off the object) and drags a line across it.
+4. SYSTEM draws the line; cuts the object by the plane of the view through the line, in a thread
+   of its own; and draws the loop of that cut under the line, all round the limb, as the mouse
+   moves.
+5. USER releases.
+6. SYSTEM adds the loop that was shown, closed, fitted as a Bezier curve.
+
+**Extensions**
+
+- 4a. No loop for this line: SYSTEM draws the line faint and writes in the header "Ring Loop:"
+  and why: "draw a line across the limb", "the line does not cross the object", "the cut finds
+  no surface under the line", "the cut does not go round: it runs into a hole or a border".
+- 5a. USER releases on a line with no loop: SYSTEM warns "openclare: no loop made: *why*";
+  nothing is made.
+- 5b. USER presses Esc or the right button: SYSTEM drops the line.
+
+### LOOPS-DELETE · Delete a loop
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Delete Loop* |
+| Preconditions | The target exists |
+| Result | The loop removed; the list keeps its place |
+| Undo | one step |
+| Code | `draw.py`: `OPENCLARE_OT_loop_delete`, `draw_doomed` |
+
+**Main scenario**
+
+1. USER picks *Delete Loop* and moves the mouse over a loop.
+2. SYSTEM draws that loop over itself in red, with "Delete" beside the mouse.
+3. USER clicks.
+4. SYSTEM removes the loop.
+
+**Extensions**
+
+- 3a. Nothing within 15 pixels of the mouse: the click does nothing.
+
+**Variants**
+
+- The cross beside the list: [LIST-DELETE](#list-delete--delete-the-loop-chosen).
+
+### LOOPS-EDIT · Drag a point, a handle or the line
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Edit Loop* |
+| Preconditions | The target has loops |
+| Result | The loop reshaped, laid on the surface; it becomes the loop edited, and a point pressed becomes the point whose handles V sets |
+| Undo | one step |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit`, `Drag`, `pick`, `draw_controls`, `draw_hover` |
+
+**Main scenario**
+
+1. USER picks *Edit Loop*.
+2. SYSTEM draws the control points of every loop shown (white), and the handles of the loop
+   edited last (lines to yellow dots, which end on the surface); the point pressed last is
+   orange. The header shows *Handle Type* and *Edge Snap*.
+3. USER moves the mouse near a point, a handle or the line.
+4. SYSTEM rings what a press would take (a point first, then a handle of the loop edited, then the
+   line), with "Edit" beside the mouse.
+5. USER drags it.
+6. SYSTEM, at each move, lays the loop again on the surface: a point follows the mouse on the
+   surface; a handle ends under the mouse on the model and turns the curve at its point, its
+   other handle in line unless the point is a corner; the line between two points bends through
+   the mouse.
+7. USER releases: SYSTEM keeps the loop.
+
+**Extensions**
+
+- 3a. Nothing within 12 pixels: no ring; a press does nothing.
+- 5a. USER presses on the line of a loop that has no curve yet: SYSTEM fits one first.
+  If none can be fitted, SYSTEM warns "No curve holds this loop: draw it again".
+- 6a. The loop cannot be laid whole there: SYSTEM keeps it as it was the last time it could, and
+  writes "The loop cannot be laid there: it stays where it was" in the header.
+- 6b. *Edge Snap* is on (E switches it, or the header) and USER drags a point: the point lands on
+  the hard edge near the mouse within *Radius*, on a corner of them first, and the header says
+  "Edge Snap: the point is on the edge". Holding Ctrl during the drag turns the snap the other
+  way.
+- 7a. USER presses Esc or the right button: SYSTEM puts the loop back as before the drag.
+
+### LOOPS-HANDLE-TYPE · Set the handles of a point
+
+| | |
+|---|---|
+| Place | Loops tool, *Edit Loop* or keyboard mode: V, or *Handle Type* in the header |
+| Preconditions | A control point has been pressed (or chosen) in the loop edited last |
+| Result | That point's handles of the type picked |
+| Undo | one step |
+| Code | `edit.py`: `OPENCLARE_OT_handle_type`, `OPENCLARE_MT_handle_type` |
+
+**Main scenario**
+
+1. USER presses V.
+2. SYSTEM opens *Handle Type*: *Automatic*, *Vector*, *Aligned*, *Free*.
+3. USER picks one.
+4. SYSTEM sets the handles of the orange point and lays the loop again.
+
+**Extensions**
+
+- 1a. No point pressed yet: the items are greyed.
+- 4a. The loop cannot be laid with them: SYSTEM warns that it stays where it was.
+
+### LOOPS-SLIDE · Slide a loop
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Slide Loop* |
+| Preconditions | The target has loops |
+| Result | The whole loop moved along the surface |
+| Undo | one step |
+| Code | `edit.py`: `Drag.to` (action SLIDE) |
+
+**Main scenario**
+
+1. USER picks *Slide Loop* and moves near a loop.
+2. SYSTEM rings what a press would take, with "Slide".
+3. USER drags the loop.
+4. SYSTEM moves the whole loop along the surface with the mouse; a loop that goes round a limb
+   moves along the limb only.
+5. USER releases: SYSTEM keeps it.
+
+**Extensions**
+
+- 4a. The loop cannot be laid there: as LOOPS-EDIT 6a.
+- 5a. Esc or the right button: put back.
+
+### LOOPS-ADD-POINT · Add a control point
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Add Point* |
+| Preconditions | The target has loops |
+| Result | A control point on the loop where it was clicked, the shape kept |
+| Undo | one step |
+| Code | `edit.py`: `clicked` (ADD) |
+
+**Main scenario**
+
+1. USER picks *Add Point* and moves over the line of a loop.
+2. SYSTEM rings it, with "Add Point".
+3. USER clicks.
+4. SYSTEM puts a control point on the curve there.
+
+**Extensions**
+
+- 4a. The click falls on a control point already there (the ends of a segment), or the loop
+  cannot be laid: SYSTEM warns "Add Point: nothing to do there, or the loop could not be laid".
+
+### LOOPS-DELETE-POINT · Delete a control point
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Delete Point* |
+| Preconditions | The target has loops |
+| Result | The control point removed; the curve passes through the others |
+| Undo | one step |
+| Code | `edit.py`: `clicked` (REMOVE) |
+
+**Main scenario**
+
+1. USER picks *Delete Point* and moves over a control point.
+2. SYSTEM rings it, with "Delete Point".
+3. USER clicks: SYSTEM removes the point.
+
+**Extensions**
+
+- 3a. The loop would keep fewer than two points, or cannot be laid without it: SYSTEM warns
+  "Delete Point: nothing to do there, or the loop could not be laid".
+
+### LOOPS-SIMPLIFY · Simplify a loop
+
+| | |
+|---|---|
+| Place | Loops tool, mode *Simplify Loop* |
+| Preconditions | The target has loops |
+| Result | Fewer control points; the shape a little smoother |
+| Undo | one step |
+| Code | `edit.py`: `clicked` (SIMPLIFY); `bezier.py`: `simplified` |
+
+**Main scenario**
+
+1. USER picks *Simplify Loop* and moves over a loop (a point or its line).
+2. SYSTEM rings it, with "Simplify".
+3. USER clicks: SYSTEM fits the loop again with fewer control points.
+4. USER clicks again: fewer still, until nothing more can go.
+
+**Extensions**
+
+- 3a. Nothing can go: SYSTEM warns "Simplify: nothing to do there, or the loop could not be laid".
+
+### KEYS-SELECT · Choose points
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode |
+| Preconditions | The target has loops |
+| Result | Points chosen, drawn orange; kept while Blender runs, not saved in the file |
+| Undo | none |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_select`, `OPENCLARE_OT_loops_select_all` |
+
+**Main scenario**
+
+1. USER clicks a control point.
+2. SYSTEM chooses it alone; its loop becomes the loop edited, and the point the one V sets.
+3. USER Shift+clicks another.
+4. SYSTEM adds it to those chosen (or takes it away if it was).
+
+**Extensions**
+
+- 1a. USER clicks the line of a loop: SYSTEM chooses all its points; Shift+click on a loop all
+  chosen takes them away.
+- 1b. USER clicks on nothing: SYSTEM chooses none.
+
+**Variants**
+
+- A: SYSTEM chooses every point of the loops shown. Alt+A: none.
+
+### KEYS-DRAG · Drag what is pressed
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode |
+| Preconditions | The target has loops |
+| Result | As [LOOPS-EDIT](#loops-edit--drag-a-point-a-handle-or-the-line) |
+| Undo | one step |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (in the keyboard mode) |
+
+**Main scenario**
+
+1. USER moves near a point, a handle or a line.
+2. SYSTEM rings it, with "Select".
+3. USER drags it: SYSTEM does as LOOPS-EDIT 6 and 7; a point dragged that was not chosen becomes
+   the one chosen.
+
+**Extensions**
+
+- As LOOPS-EDIT; *Edge Snap* is set in the header (E extrudes in this mode), Ctrl held turns it
+  the other way.
+
+### KEYS-TRANSFORM · Move, turn or scale the chosen points
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode |
+| Preconditions | The target has loops |
+| Result | The chosen points moved; each laid on the surface under its place on the screen |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_transform` |
+
+**Main scenario**
+
+1. USER chooses points ([KEYS-SELECT](#keys-select--choose-points)) and presses G.
+2. SYSTEM moves the points with the mouse on the screen, lays each on the surface under where it
+   falls, and writes "Move: click or Enter to keep, Esc to put back".
+3. USER clicks, or presses Enter or Space: SYSTEM keeps them.
+
+**Extensions**
+
+- 1a. No point chosen: SYSTEM takes the point under the mouse, chosen; none: nothing happens.
+- 2a. A point leaves the object: it stays where it was last on it.
+- 2b. A loop cannot be laid: the header says it stays where it was.
+- 3a. USER presses Esc or the right button: SYSTEM puts every loop back.
+
+**Variants**
+
+- R turns the points round their middle on the screen; S scales them from it ("Rotate", "Scale").
+- R or S with one point alone: SYSTEM turns or scales its handles instead.
+
+### KEYS-DELETE · Delete the chosen points
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode, X or Delete |
+| Preconditions | Points chosen |
+| Result | The points removed; a loop left with fewer than two points, or that cannot be laid, removed |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_delete` |
+
+**Main scenario**
+
+1. USER presses X.
+2. SYSTEM removes the chosen points, removes the loops left with fewer than two, and chooses
+   none.
+
+**Extensions**
+
+- 1a. Nothing chosen: nothing happens.
+
+### KEYS-ADD · Add a point, or extend an end
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode, Ctrl+click |
+| Preconditions | The target has loops |
+| Result | A new control point, chosen alone |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_add` |
+
+**Main scenario**
+
+1. USER Ctrl+clicks on the line of a loop.
+2. SYSTEM puts a control point on the curve there and chooses it.
+
+**Extensions**
+
+- 1a. USER Ctrl+clicks off the loops with one end of an open loop chosen alone: SYSTEM adds a
+  point there after that end, the handles of both made smooth, and chooses it.
+- 1b. No end chosen: SYSTEM warns "Choose the end of an open loop first, or click on a loop".
+- 2a. The loop cannot be laid: SYSTEM warns that it stays where it was.
+
+### KEYS-EXTRUDE · Extrude from an end
+
+| | |
+|---|---|
+| Place | Loops tool, keyboard mode, E |
+| Preconditions | One end of an open loop chosen alone |
+| Result | The loop one point longer at that end |
+| Undo | two steps: the point added, then its move |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_add` (extrude), `OPENCLARE_OT_loops_transform` (follow) |
+
+**Main scenario**
+
+1. USER chooses the end point of an open loop and presses E.
+2. SYSTEM adds a point a little out from that end, chooses it, and starts moving it with the
+   mouse ([KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points), 2).
+3. USER clicks: SYSTEM keeps it.
+
+**Extensions**
+
+- 1a. No end chosen alone: SYSTEM warns "Choose the end of an open loop first, or click on a loop".
+- 3a. Esc or the right button: the move is put back; the added point stays at its first place.
+
+### LOOPS-SEE · See the loops and the quads along them
+
+| | |
+|---|---|
+| Place | 3D viewport, any tool |
+| Preconditions | The active object, or the original of the active result, has loops; *Show Loops* on |
+| Result | Drawn only; nothing written |
+| Undo | none |
+| Code | `loops.py`: `draw_loops`, `draw_rows`, `draw_counts`, `SizeField`, `quads_along` |
+
+**Main scenario**
+
+1. USER makes the object, or one of its results, active.
+2. SYSTEM draws each loop shown on the object, and on the active result if it is elsewhere:
+   orange red if it is a seam, else violet if it is sharp or creased, else cyan; grey if it is
+   left out of the remesh; with its mirrors.
+3. SYSTEM draws a row of quads either side of each loop the remesh follows, of the size the
+   project asks for: one size for the whole surface, the *Largest* with *Sizes*, else the edge of
+   as many equal squares as *Quads*; beside a closed loop, the number of edges round it.
+4. SYSTEM fills in red the quads that cannot be laid (a bend tighter than a quad; another loop, a
+   border or the loop itself closer than a quad), and puts a red dot at each open end.
+5. USER edits a loop: SYSTEM works the rows out again a moment later, showing those of before
+   meanwhile.
+
+### LOOPS-FOLLOW · Loops follow a change of the mesh
+
+| | |
+|---|---|
+| Place | the object, in Sculpt Mode, Edit Mode or Object Mode |
+| Preconditions | The object has loops |
+| Result | The loops on the surface as it now is |
+| Undo | with the change that caused it |
+| Code | `anchor.py` |
+
+**Main scenario**
+
+1. USER sculpts the object (no Dyntopo), moves vertices in Edit Mode, or changes a shape key or
+   an armature: the faces stay the same.
+2. SYSTEM, once the change has stopped (a stroke ended, a move confirmed), moves each point of each
+   loop with the triangle it lies on, and turns its handles with it.
+
+**Extensions**
+
+- 1a. The faces change (a cut, a dissolve, faces deleted). 2. SYSTEM, back in Object Mode, lays
+  each point on the nearest place of the surface; a point whose faces were deleted, with no
+  surface within two hundredths of the object's size, goes with them, and a loop left with fewer
+  than two points goes; SYSTEM says so in the console only.
+
+## 5. The Loops panel
+
+A sub-panel of *Input*, closed at first, for an object that is not a result.
+
+### LIST-CHOOSE · Choose, rename, leave out or hide a loop
+
+| | |
+|---|---|
+| Place | panel, *Loops*, the list |
+| Preconditions | The object has loops |
+| Result | As the gesture says; the loop chosen shows its handles in the viewport and its *Loop* panel |
+| Undo | Blender's |
+| Code | `__init__.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`, `row_text` |
+
+**Main scenario**
+
+1. USER opens *Loops*.
+2. SYSTEM says "*n* loops: *c* closed, *o* open" (and how many left out and hidden), "Quad size
+   *h* everywhere", and lists the loops, one row each: a checkbox, the name with an icon (red
+   error icon if quads along it are red), "*n* round" or "*n* along" (with "*r* red", "2 ends"),
+   a mirror icon if mirrored, and an eye; then *Show Loops* and *Clear*.
+3. USER clicks a row: SYSTEM makes that loop the one chosen (and the loop edited).
+
+**Variants**
+
+- Double click on the name: rename it.
+- The checkbox off: the loop is left out of the remesh, kept and drawn grey, with no quads along
+  it; the row says "left out".
+- The eye: the loop is hidden in the viewport; no tool takes it; the remesh still follows it.
+- *Show Loops* off: no loop is drawn.
+- With no loops, the panel says "Draw with the Draw Loop tool (T)".
+
+### LOOP-SET · Set a loop
+
+| | |
+|---|---|
+| Place | panel, *Loop*, under the list |
+| Preconditions | A loop chosen in the list |
+| Result | The loop's settings changed; the next remesh reads them |
+| Undo | Blender's |
+| Code | `__init__.py`: `OPENCLARE_PT_loop`; `loops.py`: `OpenclareLoop`, `mirrors` |
+
+**Main scenario**
+
+1. USER chooses a loop in the list.
+2. SYSTEM shows its *Name*, *Locked* (on by default), *Mark*: *Sharp*, *Seam*, *Crease*, and
+   *Mirror* X, Y, Z; all greyed while the loop is left out.
+3. USER sets them.
+4. SYSTEM draws the loop in the colour of its marks, and its mirrors across the planes of the
+   object through its origin.
+
+**Extensions**
+
+- 3a. USER switches on *Mirror* across a plane the loop crosses: SYSTEM makes no copy across it
+  and says "It crosses the *X* plane: it is its own mirror there".
+
+### LIST-DELETE · Delete the loop chosen
+
+| | |
+|---|---|
+| Place | panel, *Loops*, the cross beside the list |
+| Preconditions | A loop chosen |
+| Result | The loop removed; the list stays on the loop after, or the last |
+| Undo | one step |
+| Code | `draw.py`: `OPENCLARE_OT_loop_delete` (index given) |
+
+**Main scenario**
+
+1. USER clicks the cross: SYSTEM removes the loop chosen.
+
+### LIST-CLEAR · Clear the loops
+
+| | |
+|---|---|
+| Place | panel, *Loops*, *Clear* |
+| Preconditions | The object has loops |
+| Result | No loop left |
+| Undo | one step |
+| Code | `loops.py`: `OPENCLARE_OT_loops_clear` |
+
+**Main scenario**
+
+1. USER clicks *Clear*: SYSTEM removes every loop of the object, with no confirmation.
+
+### LIST-CONVERT · Convert old curves to loops
+
+| | |
+|---|---|
+| Place | panel, *Loops*, a box under the list |
+| Preconditions | The object has curve objects drawn by an openclare from before the loops |
+| Result | One loop per stretch of those curves, marks kept; the curve objects deleted |
+| Undo | one step |
+| Code | `loops.py`: `OPENCLARE_OT_curves_to_loops` |
+
+**Main scenario**
+
+1. USER opens a file from before the loops.
+2. SYSTEM says "*n* curves of an older openclare, no longer read", with *Convert Curves to Loops*.
+3. USER clicks it: SYSTEM makes the loops, deletes the curve objects, and says "*l* loops made of
+   *n* curves".
+
+## 6. The Poles tool and panel
+
+Experimental: shown only with the experimental features. The poles are the irregular vertices of
+the last result, kept on the object; those *touched* (moved, added or pinned) are kept by the
+next remesh, which places the others round them. A pole of valence 3 is drawn orange, of 5 blue;
+a touched one has a white ring.
+
+The tool *Poles (openclare)* works on the active object, or the original of the active result.
+
+| Gesture | Does |
+|---|---|
+| drag a pole | move it |
+| 3, 5 | add a pole of that valence under the mouse |
+| P | pin or free the pole under the mouse |
+| X, Delete | remove the pole under the mouse |
+
+### POLES-MOVE · Drag a pole
+
+| | |
+|---|---|
+| Place | Poles tool |
+| Preconditions | The object has poles (remeshed once) |
+| Result | The pole where it was let go, touched |
+| Undo | one step |
+| Code | `poles.py`: `OPENCLARE_OT_pole_move`, `under_mouse` |
+
+**Main scenario**
+
+1. USER takes the Poles tool.
+2. SYSTEM shows in the header "*n* poles: *a* of valence 3, *b* of 5; *t* touched", *Show Poles*
+   and *Free All*.
+3. USER drags a pole (within 15 pixels; of several, the nearest to the surface under the mouse).
+4. SYSTEM moves it along the surface with the mouse.
+5. USER releases: SYSTEM keeps it, touched.
+
+**Extensions**
+
+- 2a. The object has no poles: the header says "Remesh the object once to have its poles", and the
+  tool does nothing.
+- 3a. No pole under the mouse: the press goes to Blender.
+- 4a. USER presses Esc or the right button: SYSTEM puts it back, touched as it was.
+
+### POLES-ADD · Add a pole
+
+| | |
+|---|---|
+| Place | Poles tool, 3 or 5 |
+| Preconditions | The object has poles |
+| Result | A new touched pole of that valence on the surface under the mouse |
+| Undo | one step |
+| Code | `poles.py`: `OPENCLARE_OT_pole_add` |
+
+**Main scenario**
+
+1. USER points at the surface and presses 3 (or 5): SYSTEM adds the pole there.
+
+**Extensions**
+
+- 1a. The mouse is off the object: nothing happens.
+
+### POLES-PIN · Pin or free a pole
+
+| | |
+|---|---|
+| Place | Poles tool, P |
+| Preconditions | The object has poles |
+| Result | The pole touched if it was free, free if it was touched |
+| Undo | one step |
+| Code | `poles.py`: `OPENCLARE_OT_pole_pin` |
+
+**Main scenario**
+
+1. USER points at a pole and presses P: SYSTEM switches it, and rings it or takes its ring away.
+
+### POLES-REMOVE · Remove a pole
+
+| | |
+|---|---|
+| Place | Poles tool, X or Delete |
+| Preconditions | The object has poles |
+| Result | The pole removed |
+| Undo | one step |
+| Code | `poles.py`: `OPENCLARE_OT_pole_remove` |
+
+**Main scenario**
+
+1. USER points at a pole and presses X: SYSTEM removes it.
+
+### POLES-PANEL · Free all, clear, show
+
+| | |
+|---|---|
+| Place | panel, *Input*, *Poles* (closed at first); *Free All* also in the header of the tool |
+| Preconditions | Experimental features shown |
+| Result | As the button says |
+| Undo | one step |
+| Code | `__init__.py`: `OPENCLARE_PT_poles`; `poles.py` |
+
+**Main scenario**
+
+1. USER opens *Poles*.
+2. SYSTEM shows the count of the poles, *Show Poles*, *Free All* and *Clear*.
+3. USER clicks *Free All*: SYSTEM frees every pole; the next remesh places them all.
+
+**Variants**
+
+- *Clear*: SYSTEM forgets every pole; the next remesh starts the project again.
+- *Show Poles* off: the poles are not drawn.
+- No poles yet: the panel says "Remesh once: the poles of the result are kept here".
+
+## 7. Reflection Check
+
+Experimental. A panel for a mesh under a Catmull-Clark Subdivision Surface, closed at first, with
+its toggle in its header. It works on the cage in Edit Mode. Each kind of fault has its colour,
+the same in the list and the viewport: folded corner quads red, thin ones orange, faces off their
+plane yellow, pinches violet, poles on a curved zone blue, faces of no area magenta. Angles are
+measured on the cage, not on the subdivided surface.
+
+### REFLECT-SHOW · Turn the check on
+
+| | |
+|---|---|
+| Place | Properties, Object Data, *Reflection Check* |
+| Preconditions | Experimental features shown; the object is a mesh with a Catmull-Clark Subdivision Surface |
+| Result | The faults listed and drawn, kept up to date while the cage is edited |
+| Undo | none |
+| Code | `reflection.py`: `OPENCLARE_PT_reflection`, `draw_panel`, the handlers and the overlay |
+
+**Main scenario**
+
+1. USER ticks the checkbox in the header of *Reflection Check* and enters Edit Mode.
+2. SYSTEM shows "Angles are measured on the cage, not on the subdivided surface", *Show the N
+   Worst* (20), *Off the Plane*, *Fold*.
+3. SYSTEM checks the cage and lists "*n* shown out of *m*; *p* poles looked at", then the worst
+   first, one row each, with an icon saying whether it is mended by moving vertices or needs a
+   change of topology, and a legend of the two icons.
+4. SYSTEM draws the N worst in the viewport, each in its colour.
+5. USER edits the cage: SYSTEM draws nothing while the cage is out of date, and checks it again
+   once it has been still for 0.2 s.
+
+**Extensions**
+
+- 1a. Not in Edit Mode: the panel says "In Edit Mode, the faults of the cage are listed here".
+- 3a. *Use Creases* is off on the modifier: SYSTEM says "Use Creases is off: only borders are
+  sharp".
+- 5a. A check of this cage takes longer than 0.05 s (above some 25 000 faces): SYSTEM does not
+  check it by itself; it shows *Check* and "Out of date: a check takes *t* ms"
+  ([REFLECT-CHECK](#reflect-check--check-on-demand)).
+- 5b. A move, a slide or a view being turned is under way: SYSTEM waits for it to end.
+- 4a. Out of X-ray, a fault the cage hides is not drawn.
+
+### REFLECT-CHECK · Check on demand
+
+| | |
+|---|---|
+| Place | *Reflection Check*, *Check* |
+| Preconditions | Edit Mode, the check on, the list out of date |
+| Result | The list and the overlay up to date |
+| Undo | none |
+| Code | `reflection.py`: `OPENCLARE_OT_reflection_check` |
+
+**Main scenario**
+
+1. USER clicks *Check*: SYSTEM checks the cage and says "*n* faults, *t* ms".
+
+### REFLECT-SELECT · Go to a fault
+
+| | |
+|---|---|
+| Place | *Reflection Check*, a row of the list |
+| Preconditions | Edit Mode, faults listed |
+| Result | The face (or vertex) of the fault selected alone and active, in face (or vertex) select mode, the view framed on it |
+| Undo | one step |
+| Code | `reflection.py`: `OPENCLARE_OT_reflection_select` |
+
+**Main scenario**
+
+1. USER clicks a row.
+2. SYSTEM switches the select mode, selects that face or vertex alone, and frames the view on it.
+
+**Extensions**
+
+- 2a. The cage changed since the list was made: SYSTEM checks it again first; if the fault is gone,
+  it warns "No such fault: the cage was checked again".
+
+### REFLECT-REPAIR · Repair in Place
+
+| | |
+|---|---|
+| Place | *Reflection Check*, the box *Repair in Place* |
+| Preconditions | Edit Mode on a cage under Catmull-Clark |
+| Result | Vertices of the cage moved, every vertex, edge and face kept; creases set if asked; a table of what changed |
+| Undo | one step |
+| Code | `reflection.py`: `OPENCLARE_OT_reflection_repair`, `draw_repair`, `RepairSummary` |
+
+**Main scenario**
+
+1. USER selects faces, or none for the whole cage, sets *Bound* (10 %), *Apply the Proposed
+   Creases* (off) and *Sharp From* (30°), and clicks *Repair in Place*.
+2. SYSTEM moves vertices, no further than *Bound* of the shortest of its edges, to flatten the
+   n-gons and straighten the folded and thin corner quads, keeping each repair only if the score
+   of the check gets better.
+3. SYSTEM says what it did in one line, and shows in the box a table, per kind of fault, before
+   and after, and what is left, the worst first, with the reason each was not repaired.
+
+**Extensions**
+
+- 1a. *Apply the Proposed Creases* on: SYSTEM also sets a full crease on each edge folding by
+  *Sharp From* or more where a crease cures a pinch or a pole on a curved zone. If *Use Creases*
+  is off on the modifier, it warns "Use Creases is off on the Subdivision Surface: the creases
+  set do not count".
+- 2a. The engine fails or the cage cannot be read: SYSTEM reports it; nothing is written.
+
+## 8. Gaps found while reading the code
+
+What the code of `main` does that looks unintended, or what the documents say that it does not do.
+
+1. **A press of Draw Loop off the object stops every cue of the tool.** `OPENCLARE_OT_draw_loop.invoke`
+   adds itself to `draw.DRAWING` before it looks for the target and the surface under the mouse,
+   and leaves without taking itself out when there is none (no selected mesh, or the press off
+   the object). `draw_cursor` and the tooltips of the column draw nothing while `DRAWING` is not
+   empty: after such a press, the snap circle, the red of Delete Loop, the rings of the editing
+   modes and the help of the column are gone until Blender is restarted or the add-on reloaded.
+2. **Keys of another mode go to Blender.** In a mode of the column, a key that mode does not have
+   is handed to Blender's Object Mode: X in Draw Loop opens Blender's menu to delete the object,
+   A selects every object. In the keyboard mode the same keys act on the loops.
+3. **Clear and the cross of the list act on the active object, not on the one the panel shows.**
+   `OPENCLARE_OT_loops_clear` and `OPENCLARE_OT_loop_delete` (index given) take
+   `loops.owner_shown` (the active object, or the original of the active result), while the panel
+   shows `context.object`: with the Properties editor pinned to another object, they act on
+   another object's loops. *Clear* asks for no confirmation.
+4. **Points lost under deleted faces are said only in the console** (`anchor.py`), not in the
+   status bar or the panel.
+5. **LOOP_EDITING.md lists modes the code does not have.** Section 3 of
+   [LOOP_EDITING.md](LOOP_EDITING.md) has *Cut Loop*, *Redraw Loop*, *Pick Loop* and *Join,
+   Close*; none is in the column. Closing at the start of a stroke and taking up an end
+   ([LOOPS-DRAW](#loops-draw--draw-a-loop), 3b and 7a) are there; joining two loops is not.
+6. **The states of a loop after a remesh are not shown.** Section 5 of LOOP_EDITING.md asks for
+   *held*, *broken* and *let go* per loop in the list and on the strip; the list shows the quads
+   along each loop, and the report of a result counts the edges along all the loops together.
