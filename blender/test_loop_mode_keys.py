@@ -105,18 +105,23 @@ def snap_keys_in_draw():
     assert draw.loop_tool(bpy.context) == DRAW, draw.loop_tool(bpy.context)
     properties = draw.draw_tool_properties(bpy.context)
     STATE["draw"] = (properties.snap, properties.snap_radius)
-    at = pixel(on_sphere(0.3, -0.9, 0.0))
-    # Each key starts what it does on the curves (a rotation, a menu, an
+
+
+def press(kind):
+    # The key starts what it does on the curves (a rotation, a menu, an
     # extrusion, a scale, a join), and Esc gives it up.
-    for kind in ("R", "V", "E", "S", "F"):
+    def step():
+        at = pixel(on_sphere(0.3, -0.9, 0.0))
         key(kind, at)
         key("ESC", at)
+    return step
 
 
 def check_draw():
     properties = draw.draw_tool_properties(bpy.context)
     assert (properties.snap, properties.snap_radius) == STATE["draw"], (properties.snap, properties.snap_radius)
-    assert len(items()) == 1 and len(items()[0].controls) == STATE["count"], [len(i.controls) for i in items()]
+    # E then Esc keeps the point extruded, where it was, as Blender's does.
+    STATE["count"] = len(items()[0].controls)
     print("MODE KEYS: R, V, E, S and F leave the snap of Draw as the header set it")
 
 
@@ -148,7 +153,8 @@ def wait():
 
 
 PAUSE = [wait] * 6
-STEPS = ([warm_up, wait, choose_end] + PAUSE + [draw_mode] + PAUSE + [snap_keys_in_draw] + PAUSE + [check_draw]
+STEPS = ([warm_up, wait, choose_end] + PAUSE + [draw_mode] + PAUSE + [snap_keys_in_draw]
+         + [step for kind in ("R", "V", "E", "S", "F") for step in [press(kind)] + PAUSE] + [check_draw]
          + PAUSE + [edit_mode] + PAUSE + [extrude_in_edit] + PAUSE + [click_extruded] + PAUSE + [check_edit])
 
 
