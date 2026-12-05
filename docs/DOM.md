@@ -1,6 +1,6 @@
-# GP3.1: curves anchored on a mesh and pinned on each other
+# DOM, Draw On Mesh: curves anchored on a mesh and pinned on each other
 
-*[Version française](GP3_1.fr.md)*
+*[Version française](DOM.fr.md)*
 
 **State: draft, 4 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
 modules).** Author: Marc Gardent. Proof of concept: openclare, a GPL-3 retopology add-on and its Rust
@@ -17,7 +17,7 @@ things, both stored as ordinary point attributes:
 2. **Pins between curves**: an end of one curve resting on another (**T**), or two curves sharing a
    crossing point (**X**), kept when either curve moves.
 
-We call the result **GP3.1**: the curves of Grease Pencil v3, anchored on a surface, pinned on each
+We call the result **DOM**, for Draw On Mesh (first named GP3.1): the curves of Grease Pencil v3, anchored on a surface, pinned on each
 other. It turns a set of strokes drawn on a model into a graph whose regions are patches, a common
 base for retopology, masks, Geometry Nodes and painting without UVs.
 
@@ -100,11 +100,11 @@ a separate pin domain is the alternative (Q3).
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
   topology change, a pass over the faces (key, BVH) plus one nearest query per point, lazily.
 
-## Draw On Mesh (DOM): one set of use cases
+## Interaction: one set of use cases
 
-The interaction is named **Draw On Mesh**, **DOM** for short, in every program. The gestures below are one proposal for every program that draws GP3.1 curves on a mesh: openclare
+The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are one proposal for every program that draws DOM curves on a mesh: openclare
 (a tool in Blender's Object Mode) and Blade (a mode of its own) today, Blender's Grease Pencil and hair
-Curves if they take GP3.1. Each case is a dialogue between the USER and the SYSTEM, in the Unified
+Curves if they take DOM. Each case is a dialogue between the USER and the SYSTEM, in the Unified
 Process format of [UX_USE_CASES.md](UX_USE_CASES.md) and of Blade's
 `docs/ux/draw-on-mesh-use-cases.md`. What each program does today, and why each choice below was
 made, is in [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md); the pins follow [PINS.md](PINS.md).
@@ -394,7 +394,7 @@ outside this proposal.
 ## Proof of concept: openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
-GP3.1 as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
+DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
 
 - anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
   Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on

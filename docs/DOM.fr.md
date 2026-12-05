@@ -1,6 +1,6 @@
-# GP3.1 : des courbes ancrées sur un maillage et épinglées entre elles
+# DOM, Draw On Mesh : des courbes ancrées sur un maillage et épinglées entre elles
 
-*[English version](GP3_1.md)*
+*[English version](DOM.md)*
 
 **État : brouillon, 4 décembre 2026, à discuter avec les développeurs de Blender (modules Modeling et
 Grease Pencil).** Auteur : Marc Gardent. Preuve de concept : openclare, un greffon de retopologie sous
@@ -17,7 +17,7 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
 2. **Des pins entre courbes** : un bout d'une courbe posé sur une autre (**T**), ou deux courbes qui
    partagent un point de croisement (**X**), tenus quand l'une ou l'autre bouge.
 
-Nous appelons le résultat **GP3.1** : les courbes de Grease Pencil v3, ancrées sur une surface,
+Nous appelons le résultat **DOM**, pour Draw On Mesh (d'abord nommé GP3.1) : les courbes de Grease Pencil v3, ancrées sur une surface,
 épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe dont les régions
 sont des patchs, une base commune pour la retopologie, les masques, les Geometry Nodes et la peinture
 sans UV.
@@ -105,11 +105,11 @@ un pin ; trois courbes par un même point s'épinglent en cycle de pins X (A →
   ancrés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
   plus proche par point, à la demande.
 
-## Draw On Mesh (DOM) : un seul jeu de cas d'utilisation
+## Interaction : un seul jeu de cas d'utilisation
 
-L'interaction s'appelle **Draw On Mesh**, **DOM** en abrégé, dans tous les programmes. Les gestes ci-dessous sont une seule proposition pour tout programme qui dessine des courbes GP3.1 sur
+L'interaction garde le nom **Draw On Mesh**, **DOM**, dans tous les programmes. Les gestes ci-dessous sont une seule proposition pour tout programme qui dessine des courbes DOM sur
 un maillage : openclare (un outil dans l'Object Mode de Blender) et Blade (un mode à lui) aujourd'hui,
-Grease Pencil et les Curves des cheveux de Blender s'ils adoptent GP3.1. Chaque cas est un dialogue
+Grease Pencil et les Curves des cheveux de Blender s'ils adoptent DOM. Chaque cas est un dialogue
 entre l'USER et le SYSTEM, au format Unified Process de [UX_USE_CASES.md](UX_USE_CASES.md) et du
 `docs/ux/draw-on-mesh-use-cases.md` de Blade. Ce que fait chaque programme aujourd'hui, et pourquoi
 chaque choix ci-dessous a été fait, est dans [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md) ; les pins
@@ -407,7 +407,7 @@ le remaillage) lui appartiennent et sortent de cette proposition.
 ## Preuve de concept : openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare))
-implémente GP3.1 comme un greffon sur ses propres données de loops, la géométrie en Rust
+implémente DOM comme un greffon sur ses propres données de loops, la géométrie en Rust
 (`openclare::surface`) :
 
 - l'ancrage par point, les poignées dans le repère du triangle, une clé de topologie, le suivi du
