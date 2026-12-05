@@ -398,13 +398,17 @@ entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.
 assert entries[0][0] == "object.openclare_loops_pick"
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
-    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loops_lasso",
+    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_pin_drag",
     "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
-assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:ctrl",
+assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:alt",
+                  "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
                   "P:PRESS:alt", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
-assert not any(entry[1]["type"].endswith("MOUSE") and entry[1].get("alt") for entry in entries), "Alt with the mouse"
+# Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
+# the mouse, a click and not a drag, so Alt + drag still orbits the view.
+assert [dict(entry[2]["properties"])["key"] for entry in entries
+        if entry[1]["type"].endswith("MOUSE") and entry[1].get("alt")] == ["LEFTMOUSE:CLICK:alt"], "Alt with the mouse"
 # The keys of Blender's curves in the keyboard mode, the mode of the button:
 # G, R, S on the surface, X and Delete, Ctrl+click and E, A and Alt+A.
 keys_of = {column.signature(entry[1]): entry for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap}
@@ -444,7 +448,7 @@ assert {tool: press[1]["action"] for tool, press in presses.items() if press[0] 
     "openclare.loop_edit": "EDIT", "openclare.loop_slide": "SLIDE", "openclare.loop_add": "ADD",
     "openclare.loop_remove": "REMOVE", "openclare.loop_simplify": "SIMPLIFY"}
 assert presses["openclare.loop_delete"] == ("object.openclare_loop_delete", {})
-assert presses["openclare.loop_pin"] == ("object.openclare_loops_lasso", {"mode": "PIN"})
+assert presses["openclare.loop_pin"] == ("object.openclare_loop_pin_drag", {})
 assert not hasattr(bpy.types, "OBJECT_OT_openclare_draw_curve") and not hasattr(bpy.types, "OBJECT_OT_openclare_cut_volume")
 # The tools draw on the active object if it is a selected mesh; otherwise
 # they cannot, and show it by their cursor, which the timer sets through the

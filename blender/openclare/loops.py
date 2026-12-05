@@ -78,13 +78,11 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     # A number of its own in the mesh, never given again, that a pin names it
     # by (`pins`, docs/GP3_1.md); 0 for none yet.
     id: bpy.props.IntProperty(options={"HIDDEN"})
-    # Its pin: none, T (it rests on the segment of another loop that starts
-    # at the control point `pin_target`, `pin_along` of the way), or X (it is
-    # one place with the control point `pin_target`, the points of a crossing
-    # naming each other round a cycle).
+    # Its pin (`pins`): none (0), or pinned (2): one place with the control
+    # point `pin_target`, the points pinned together naming each other round
+    # a cycle.
     pin_kind: bpy.props.IntProperty(options={"HIDDEN"})
     pin_target: bpy.props.IntProperty(options={"HIDDEN"})
-    pin_along: bpy.props.FloatProperty(options={"HIDDEN"})
 
 
 class OpenclareLoop(bpy.types.PropertyGroup):
@@ -230,7 +228,7 @@ def set_points(loop, points, closed):
 
 
 # What a control point keeps from one curve of its loop to the next.
-KEPT = ("id", "pin_kind", "pin_target", "pin_along")
+KEPT = ("id", "pin_kind", "pin_target")
 
 
 def same_place(a, b):
@@ -271,7 +269,7 @@ def set_curve(loop, curve, line, closed, kept=None):
     project = loop.id_data.openclare_loops
     give_ids(project, (loop,))
     left = {before[was][1][0] for was in kept if was is not None and was < len(before)}
-    gone = {one: (kind, target) for _, (one, kind, target, _) in before if one > 0 and one not in left}
+    gone = {one: (kind, target) for _, (one, kind, target) in before if one > 0 and one not in left}
     if gone:
         # The pins on the points taken away mended (`pins`).
         from . import pins

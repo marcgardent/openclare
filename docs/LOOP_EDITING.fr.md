@@ -86,14 +86,16 @@ depuis lui (un point seul : ses poignées) ; chaque point est reposé sur la sur
 l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un clic ou Entrée garde,
 Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
 deux s'en va. Ctrl+clic pose un point sur la loop cliquée, ou prolonge jusqu'à la souris le bout
-choisi d'une loop ouverte ; E fait de même depuis le bout choisi, le nouveau point suivant la souris.
+choisi d'une loop ouverte ; Alt+clic pose seulement un point sur la loop cliquée. E fait de même
+depuis le bout choisi, le nouveau point suivant la souris ; sur un point à l'intérieur d'une loop, E
+part une nouvelle loop de ce point, épinglée à lui.
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
 Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
-([GP3_1.md](GP3_1.md), `pins.py`) : deux points deviennent un seul endroit (un X, cerclé de bleu :
-en glisser un glisse l'autre) ; un point et une loop qui traverse le lasso, le point se pose sur la
-loop (un T, cerclé de vert : il suit la loop, et glisse le long d'elle quand on le tire) ; deux
-loops qui se croisent dedans, un point de contrôle est posé dans chacune au croisement et la paire
-devient un X. Les pins ne se font qu'au lasso. Alt+P désépingle les points choisis. Un
+([GP3_1.md](GP3_1.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
+d'une même loop : un seul endroit, cerclés de bleu, en glisser un glisse les autres. Le lasso
+épingle les points dedans et un point de contrôle posé sur chaque autre loop qui le traverse ; sans
+point dedans, là où deux loops s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :
+les deux loops n'en font qu'une, ou une loop se ferme. Alt+P désépingle les points choisis. Un
 pin nomme ses points par des numéros à eux, jamais par une position : il survit aux points ajoutés
 ou retirés, à une sculpture et au réancrage après un changement de faces, les pins étant imposés
 de nouveau ensuite. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
@@ -110,7 +112,7 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |
-| **Pin** | un lasso | épingle ce qu'il prend, comme P puis un lasso dans le mode clavier : deux points, un seul endroit (X) ; un point et une loop qui le traverse, le point se pose sur la loop et glisse le long d'elle (T) ; deux loops qui s'y croisent, un X au croisement. |
+| **Pin** | tirer un point, ou un lasso | un point tiré et lâché sur un autre point : les deux épinglés là (deux bouts : fusionnés) ; lâché sur une autre loop : un point posé sur la loop là, et les deux épinglés. Appuyé ailleurs, un lasso épingle ce qu'il prend, comme P puis un lasso dans le mode clavier. |
 | **Delete Loop** | clic sur une loop | la loop s'en va. |
 | **Cut Loop** | clic sur une loop | une loop ouverte en devient deux ; une fermée s'ouvre là. Un tronçon s'en va en coupant deux fois et en supprimant le milieu. |
 | **Redraw Loop** | glisser d'une loop jusqu'à elle | le tronçon entre les deux endroits est remplacé par le trait. |

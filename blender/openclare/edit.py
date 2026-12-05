@@ -36,10 +36,9 @@ PATIENCE = 0.03
 POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
 # The control point whose handles V sets: in the orange of what Blender selects.
 CHOSEN = (1.0, 0.55, 0.0, 1.0)
-# The ring of a pinned point (`pins`): green for a T, on a loop, blue for an
-# X, on a point.
+# The ring of a pinned point (`pins`), in blue.
 PIN_SIZE = POINT_SIZE + 7.0
-PIN_T, PIN_X = (0.3, 0.85, 0.35, 1.0), (0.25, 0.6, 1.0, 1.0)
+PINNED = (0.25, 0.6, 1.0, 1.0)
 TORN = "The loop cannot be laid there: it stays where it was"
 SNAPPED = "Edge Snap: the point is on the edge"
 
@@ -437,7 +436,7 @@ def draw_controls():
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
     points, ends, lines, chosen = [], [], [], []
-    pinned = {pins.T: [], pins.X: []}
+    pinned = []
     picked = owner.data.openclare_loops.control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
@@ -451,7 +450,7 @@ def draw_controls():
             lit = keyboard.is_chosen(owner, k, n) if tool in (draw.LOOPS, PIN) else k == active and n == picked
             (chosen if lit else points).append((at.x, at.y, 0.0))
             if control.pin_kind:
-                pinned[control.pin_kind].append((at.x, at.y, 0.0))
+                pinned.append((at.x, at.y, 0.0))
             for side, kind in enumerate(("left", "right")) if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -471,7 +470,7 @@ def draw_controls():
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
     # A pinned point ringed in the colour of its pin, under its dot.
-    for places, size, colour in ((pinned[pins.T], PIN_SIZE, PIN_T), (pinned[pins.X], PIN_SIZE, PIN_X),
+    for places, size, colour in ((pinned, PIN_SIZE, PINNED),
                                  (points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
                                  (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:

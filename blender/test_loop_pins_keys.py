@@ -1,8 +1,11 @@
-"""Pins made by a lasso, driven by real events (blender/openclare/pins.py,
+"""Pins in the Loops tool, driven by real events (blender/openclare/pins.py,
 keyboard.py): P then a lasso round where the equator and a meridian of a
-sphere cross pins the crossing; a lasso alone chooses its two points; Alt+P
-unpins them; P then a lasso round two ends pins them together; the Pin mode,
-picked by its button in the column, pins the crossing again by a lasso.
+sphere cross pins the crossing; a lasso alone chooses its points; Alt+P
+unpins them; P then a lasso round two ends merges them; the Pin mode, picked
+by its button in the column, pins a point dropped on a point, the crossing
+again by a lasso, a point dropped on a loop; back in the keyboard mode,
+Alt+click puts a point on a loop and E from it starts a new loop pinned to
+it.
 
 Run with (no screen needed; OPENCLARE_SHOT=<file.png> keeps a picture of the
 window after the pins are made):
@@ -54,8 +57,13 @@ def setup():
     draw.kept(bpy.context, ball, ring(lambda a: (0.0, math.cos(a), math.sin(a))), True, marks, None, 0.02)
     # Two arcs on the front, ending near each other below the equator.
     for side in (-1.0, 1.0):
-        arc = [Vector((side * (0.5 - 0.0076 * k), -0.8, -0.3)).normalized() for k in range(60)]
+        # Ends near x = 0.3, away from the meridian, which a lasso round them
+        # would take too.
+        arc = [Vector((0.3 + side * (0.45 - 0.0068 * k), -0.8, -0.3)).normalized() for k in range(60)]
         draw.kept(bpy.context, ball, [tuple(point) for point in arc], False, marks, None, 0.02)
+    # A short arc above the equator, its ends free.
+    arc = [Vector((0.25 + 0.01 * k, -0.9, 0.35)).normalized() for k in range(40)]
+    draw.kept(bpy.context, ball, [tuple(point) for point in arc], False, marks, None, 0.02)
     assert all(len(loop.controls) >= 2 for loop in ball.data.openclare_loops.items)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
@@ -108,8 +116,7 @@ def lasso(around, radius=40, **keys):
 
 
 def pinned_front():
-    """The kinds of the pins at the front crossing: an X, or a T if only one
-    loop had a point there."""
+    """The kinds of the pins at the front crossing."""
     return {control.pin_kind for loop in owner().data.openclare_loops.items for control in loop.controls
             if control.pin_kind and math.dist(control.co, (0.0, -1.0, 0.0)) < 0.02}
 
@@ -150,6 +157,7 @@ def check_unpinned():
 
 def pin_ends():
     items = owner().data.openclare_loops.items
+    STATE["loops"] = len(items)
     a, b = (tuple(items[k].controls[-1].co) for k in (2, 3))
     gap = math.dist(pixel(a), pixel(b))
     key("P")
@@ -157,10 +165,11 @@ def pin_ends():
 
 
 def check_ends():
+    # Two ends alone: merged, not pinned; the two arcs are one loop now.
     items = owner().data.openclare_loops.items
-    a, b = items[2].controls[-1], items[3].controls[-1]
-    assert a.pin_kind == b.pin_kind == pins.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
-    print("PINS keys: P then a lasso round two ends pinned them together")
+    assert len(items) == STATE["loops"] - 1, (len(items), STATE["loops"])
+    assert not any(c.pin_kind for c in items[2].controls), [c.pin_kind for c in items[2].controls]
+    print("PINS keys: P then a lasso round two ends merged them")
 
 
 def column_button(mode):
@@ -180,9 +189,9 @@ def pick_pin_mode():
 
 def lasso_in_pin_mode():
     # The points of the front crossing, unpinned, pinned again by a lasso of
-    # the Pin mode, which may start on a loop.
+    # the Pin mode, started away from any point.
     assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
-    lasso((0.0, -1.0, 0.0), radius=8)
+    lasso((0.0, -1.0, 0.0))
 
 
 def check_lasso_pin_mode():
@@ -190,14 +199,113 @@ def check_lasso_pin_mode():
     print("PINS mode: a lasso round the crossing pinned it again")
 
 
+def drag(start, end, steps=12):
+    move(start)
+    event("LEFTMOUSE", "PRESS", start)
+    for k in range(1, steps + 1):
+        move((start[0] + (end[0] - start[0]) * k // steps, start[1] + (end[1] - start[1]) * k // steps))
+    event("LEFTMOUSE", "RELEASE", end)
+
+
+def drop_on_point():
+    # The first point of the short arc dragged and dropped on the point where
+    # the two low arcs were merged.
+    items = owner().data.openclare_loops.items
+    STATE["middle"] = len(items[2].controls) // 2
+    STATE["target"] = tuple(items[2].controls[STATE["middle"]].co)
+    drag(pixel(tuple(items[3].controls[0].co)), pixel(STATE["target"]))
+
+
+def check_drop_on_point():
+    items = owner().data.openclare_loops.items
+    a, b = items[3].controls[0], items[2].controls[STATE["middle"]]
+    assert a.pin_kind == b.pin_kind == pins.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
+    assert math.dist(b.co, STATE["target"]) < 0.02, "the point dropped on stays where it is"
+    print("PINS mode: a point dropped on a point: pinned together there")
+
+
+def drop_on_loop():
+    # The last point of the short arc dragged down and dropped on the equator.
+    items = owner().data.openclare_loops.items
+    curve = items[0].points
+    at = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (0.6, -0.8, 0.0)))
+    drag(pixel(tuple(items[3].controls[-1].co)), pixel(at))
+
+
+def check_drop_on_loop():
+    control = owner().data.openclare_loops.items[3].controls[-1]
+    assert control.pin_kind == pins.X and abs(control.co[2]) < 0.02 and control.co[0] > 0.3, tuple(control.co)
+    partner = pins.by_id(owner().data.openclare_loops)[control.pin_target]
+    assert partner[0] == 0, partner
+    print("PINS mode: a point dropped on a loop: a point put there, the two pinned")
+
+
+def back_to_keys():
+    # The Pin button clicked again: back to the keyboard mode.
+    click(column_button(keyboard.PIN))
+
+
+def alt_click():
+    assert draw.loop_tool(bpy.context) == draw.LOOPS, draw.loop_tool(bpy.context)
+    items = owner().data.openclare_loops.items
+    STATE["count"] = len(items[1].controls)
+    curve = items[1].points
+    STATE["added"] = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (0.0, -0.75, 0.66)))
+    click(pixel(STATE["added"]), alt=True)
+    key("LEFT_ALT")
+
+
+def check_alt_click():
+    items = owner().data.openclare_loops.items
+    assert len(items[1].controls) == STATE["count"] + 1, (len(items[1].controls), STATE["count"])
+    print("PINS keys: Alt+click put a point on the loop")
+
+
+def extrude_inside():
+    items = owner().data.openclare_loops.items
+    n = min(range(len(items[1].controls)), key=lambda n: math.dist(items[1].controls[n].co, STATE["added"]))
+    STATE["inside"], STATE["loops"] = n, len(items)
+    click(pixel(tuple(items[1].controls[n].co)))
+
+
+def press_e():
+    assert keyboard.chosen(owner()) == {1: {STATE["inside"]}}, keyboard.chosen(owner())
+    STATE["mouse"] = pixel(STATE["added"])
+    key("E")
+
+
+def follow_and_click():
+    at = pixel(bezier_point((0.4, -0.75, 0.55)))
+    move(at)
+    event("LEFTMOUSE", "PRESS", at)
+    event("LEFTMOUSE", "RELEASE", at)
+
+
+def bezier_point(point):
+    return tuple(x / math.sqrt(sum(c * c for c in point)) for x in point)
+
+
+def check_extrude():
+    items = owner().data.openclare_loops.items
+    assert len(items) == STATE["loops"] + 1, (len(items), STATE["loops"])
+    first, second = items[-1].controls[0], items[-1].controls[-1]
+    inside = items[1].controls[STATE["inside"]]
+    assert first.pin_kind == pins.X and math.dist(first.co, inside.co) < 1e-4, (tuple(first.co), tuple(inside.co))
+    assert math.dist(second.co, first.co) > 0.1 and second.co[0] > 0.2, tuple(second.co)  # taken by the mouse
+    print("PINS keys: E on a point inside a loop started a new loop pinned to it")
+
+
 def wait():
     pass
 
 
-PAUSE = [wait] * 4  # two clicks apart are not a double click
+PAUSE = [wait] * 8  # two clicks apart are not a double click
 STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, wait, unpin, wait, check_unpinned]
-         + PAUSE + [pin_ends, wait, check_ends] + PAUSE + [pick_pin_mode, wait, lasso_in_pin_mode, wait,
-                                                           check_lasso_pin_mode])
+         + PAUSE + [pin_ends, wait, check_ends] + PAUSE + [pick_pin_mode] + PAUSE
+         + [drop_on_point, wait, check_drop_on_point] + PAUSE + [lasso_in_pin_mode, wait, check_lasso_pin_mode]
+         + PAUSE + [drop_on_loop, wait, check_drop_on_loop] + PAUSE + [back_to_keys] + PAUSE
+         + [alt_click, wait, check_alt_click] + PAUSE + [extrude_inside] + PAUSE + [press_e, wait, follow_and_click,
+                                                                                    wait, check_extrude])
 
 
 def run():
