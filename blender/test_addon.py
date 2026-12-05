@@ -420,6 +420,7 @@ assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.op
 assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of["P:PRESS"][2]["properties"])["mode"] == "PIN"
 assert keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
 assert keys_of["LEFTMOUSE:CLICK_DRAG"][0] == "object.openclare_loops_lasso"
+assert keys_of["F:PRESS"][0] == "object.openclare_loops_join"
 # The tool set, by its button or a key, is in its keyboard mode: Blender's
 # function for it is wrapped, and given back when the add-on goes.
 bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")

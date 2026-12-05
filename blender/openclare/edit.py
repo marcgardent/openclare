@@ -36,9 +36,11 @@ PATIENCE = 0.03
 POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
 # The control point whose handles V sets: in the orange of what Blender selects.
 CHOSEN = (1.0, 0.55, 0.0, 1.0)
-# The ring of a pinned point (`pins`), in blue.
+# The ring of a hard pin (`pins`), in blue, and of a soft pin, a crossing
+# that holds nothing yet, in pale blue.
 PIN_SIZE = POINT_SIZE + 7.0
 PINNED = (0.25, 0.6, 1.0, 1.0)
+SOFT = (0.55, 0.75, 1.0, 0.7)
 TORN = "The loop cannot be laid there: it stays where it was"
 SNAPPED = "Edge Snap: the point is on the edge"
 
@@ -460,6 +462,12 @@ def draw_controls():
                 if end is not None:
                     ends.append((end.x, end.y, 0.0))
                     lines += [(at.x, at.y, 0.0), (end.x, end.y, 0.0)]
+    # The soft pins: where loops cross with no hard pin, a pale dot.
+    soft = []
+    for place in pins.soft_pins(owner):
+        at = to_screen(context, owner, place) if seen(context, owner, tree, place) else None
+        if at is not None:
+            soft.append((at.x, at.y, 0.0))
     gpu.state.blend_set("ALPHA")
     if lines:
         shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
@@ -470,7 +478,7 @@ def draw_controls():
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
     # A pinned point ringed in the colour of its pin, under its dot.
-    for places, size, colour in ((pinned, PIN_SIZE, PINNED),
+    for places, size, colour in ((soft, POINT_SIZE, SOFT), (pinned, PIN_SIZE, PINNED),
                                  (points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
                                  (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:

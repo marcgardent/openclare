@@ -317,6 +317,35 @@ def check_stroke():
     print("PINS draw: a stroke across the equator is pinned at the crossing")
 
 
+def back_from_draw():
+    click(column_button("openclare.loop_draw"))
+
+
+def choose_two_ends():
+    # The two ends of the low arc merged before: F closes it.
+    items = owner().data.openclare_loops.items
+    STATE["closing"] = 2
+    loop = items[2]
+    a, b = tuple(loop.controls[0].co), tuple(loop.controls[-1].co)
+    click(pixel(a))
+    STATE["second"] = pixel(b)
+
+
+def shift_second():
+    click(STATE["second"], shift=True)
+
+
+def press_f():
+    items = owner().data.openclare_loops.items
+    assert keyboard.chosen(owner()) == {2: {0, len(items[2].controls) - 1}}, keyboard.chosen(owner())
+    key("F")
+
+
+def check_f():
+    assert owner().data.openclare_loops.items[2].closed
+    print("PINS keys: F on the two ends of a loop closed it")
+
+
 def wait():
     pass
 
@@ -328,7 +357,8 @@ STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, 
          + PAUSE + [drop_on_loop, wait, check_drop_on_loop] + PAUSE + [back_to_keys] + PAUSE
          + [alt_click, wait, check_alt_click] + PAUSE + [extrude_inside] + PAUSE + [press_e, wait, follow_and_click,
                                                                                     wait, check_extrude]
-         + PAUSE + [draw_across] + PAUSE + [stroke] + PAUSE + [check_stroke])
+         + PAUSE + [draw_across] + PAUSE + [stroke] + PAUSE + [check_stroke] + PAUSE + [back_from_draw] + PAUSE
+         + [choose_two_ends] + PAUSE + [shift_second] + PAUSE + [press_f, wait, check_f])
 
 
 def run():

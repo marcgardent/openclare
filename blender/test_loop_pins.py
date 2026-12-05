@@ -223,4 +223,28 @@ crossing = [found_here[one][2].co for group in groups for one in group if found_
 assert len(crossing) == 1 and abs(crossing[0][2]) < 0.02, [tuple(co) for co in crossing]
 print("drawn:", said)
 
+# Soft pins: where loops cross with no hard pin. The stroke's crossing is
+# hard; a second stroke across the equator crosses it softly, until a lasso
+# round the crossing makes it hard.
+assert not pins.soft_pins(globe), pins.soft_pins(globe)
+other_stroke = [(-0.4, -math.sqrt(1.0 - 0.16 - z * z), z) for z in (0.3 - 0.6 * k / 30 for k in range(31))]
+index = draw.kept(context, globe, other_stroke, False, marks, None, 0.02)
+soft = pins.soft_pins(globe)
+assert len(soft) == 1 and abs(soft[0][2]) < 0.02, soft
+pins.pin_inside(context, globe, {}, [0, index], lambda place: True)
+assert not pins.soft_pins(globe), pins.soft_pins(globe)
+print("soft pins: one where two loops cross, hard once a lasso takes it")
+
+# F on two ends of two loops: a segment between them, one loop, every point
+# kept.
+for x in (-0.6, 0.1):
+    draw.kept(context, globe, [bezier.unit((x + 0.01 * k, -0.8, -0.5)) for k in range(41)], False, marks, None, 0.02)
+a, b = len(gl.items) - 2, len(gl.items) - 1
+both = len(gl.items[a].controls) + len(gl.items[b].controls)
+said = pins.merge_ends(context, globe, (a, len(gl.items[a].controls) - 1), (b, 0), segment=True)
+assert len(gl.items) == b and len(gl.items[a].controls) == both and not gl.items[a].closed, said
+said = pins.merge_ends(context, globe, (a, 0), (a, both - 1), segment=True) if both >= 3 else "two points"
+assert both < 3 or (gl.items[a].closed and len(gl.items[a].controls) == both), said
+print("F:", said)
+
 print("pins: all good")

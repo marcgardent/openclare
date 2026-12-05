@@ -6,6 +6,11 @@ loop or several, are one place, kept on each point by the id of the next
 (`OpenclareLoopControl.id`, `pin_target`), round a cycle (A to B to A for
 two), never by a position. Dragging one drags the others.
 
+These are the hard pins, declared by the artist and kept in the file; where
+two loops cross and no hard pin holds them is a soft pin (`soft_pins`), found
+again as the loops move, gone when they no longer cross, made hard by a
+lasso round it.
+
 Only points are pinned, two or more, never two of one loop. A lasso
 (`keyboard`) pins what it takes: the points inside, and a point put on each
 other loop running through it, all at the middle of the points, or with no
@@ -321,6 +326,43 @@ def nearest_control(curve, place):
     return min(range(len(curve)), key=lambda n: math.dist(curve[n][0], place))
 
 
+# The soft pins of each mesh, and what they were found from.
+SOFT = {}
+
+
+def soft_pins(owner):
+    """The soft pins of `owner`: the places where two visible loops cross
+    and no hard pin holds them, found again whenever the loops are written,
+    and gone when the loops no longer cross. A lasso round one makes it a
+    hard pin (`pin_inside`). Hard pins are those made by the artist and kept
+    in the file."""
+    from . import draw
+
+    mesh = owner.data
+    items = mesh.openclare_loops.items
+    # Written by a tool, or moved by a sculpt: the counts and sums say it.
+    key = (loops.WRITES.get(mesh.as_pointer(), 0), tuple(loop.hide for loop in items),
+           tuple((len(loop.points), round(float(loops.points_of(loop).sum()), 6) if len(loop.points) else 0.0)
+                 for loop in items))
+    kept = SOFT.get(mesh.as_pointer())
+    if kept is not None and kept[0] == key:
+        return kept[1]
+    near = 0.5 * draw.step_of(owner)
+    hard = [tuple(control.co) for loop in items for control in loop.controls if control.pin_kind]
+    lines = [(loops.points_of(loop), loop.closed and len(loop.points) > 2) if loops.visible(loop) and len(loop.points) >= 2
+             else None for loop in items]
+    found = []
+    for a in range(len(lines)):
+        for b in range(a + 1, len(lines)):
+            if lines[a] is None or lines[b] is None:
+                continue
+            for place in crossings(lines[a][0], lines[a][1], lines[b][0], lines[b][1], near):
+                if all(math.dist(place, other) > 4.0 * near for other in hard):
+                    found.append(place)
+    SOFT[mesh.as_pointer()] = (key, found)
+    return found
+
+
 class Refused(Exception):
     """Why the points chosen cannot be pinned."""
 
@@ -546,9 +588,10 @@ def pin_drawn(context, owner, k, reach):
     return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
-def merge_ends(context, owner, a, b):
+def merge_ends(context, owner, a, b, segment=False):
     """Two ends of open loops made one point, at their middle, without a pin:
-    the two loops joined into one, or one loop closed."""
+    the two loops joined into one, or one loop closed. `segment` (F, as in
+    Blender): the ends kept, a segment made between them."""
     from . import draw
 
     project = owner.data.openclare_loops
@@ -557,6 +600,19 @@ def merge_ends(context, owner, a, b):
     first, second = project.items[k].controls[n], project.items[j].controls[m]
     place = surface(bezier.scale(bezier.add(tuple(first.co), tuple(second.co)), 0.5))[0]
     sessions = Loops(context, owner)
+    if k == j and segment:
+        # Both ends of one loop: a segment from the last to the first.
+        loop, session = project.items[k], sessions[k]
+        if session is None or len(session.curve) < 3:
+            raise Refused("A loop of three points or more can be closed")
+        curve = list(session.curve)
+        for index in (0, len(curve) - 1):
+            curve = bezier.typed(curve, True, index, "AUTOMATIC")
+        line, torn = session.lay(curve, True)
+        if torn or len(line) < 2:
+            raise Refused("The loop cannot be closed there")
+        loops.set_curve(loop, curve, line, True, list(range(len(curve))))
+        return "Closed the loop"
     if k == j:
         # Both ends of one loop: it closes, its last point going into its first.
         loop = project.items[k]
@@ -588,15 +644,21 @@ def merge_ends(context, owner, a, b):
     keep_head = list(range(len(one.curve))) if n == len(one.curve) - 1 else list(reversed(range(len(one.curve))))
     tail_controls = [project.items[j].controls[i] for i in (range(len(tail)) if m == 0 else reversed(range(len(tail))))]
     carried = [(control.id, control.pin_kind, control.pin_target) for control in tail_controls]
-    merged = (place, head[-1][1], tail[0][2], head[-1][3] or tail[0][3])
-    curve = head[:-1] + [merged] + tail[1:]
+    if segment:
+        curve = head + tail
+        for index in (len(head) - 1, len(head)):
+            curve = bezier.typed(curve, False, index, "AUTOMATIC")
+    else:
+        merged = (place, head[-1][1], tail[0][2], head[-1][3] or tail[0][3])
+        curve = head[:-1] + [merged] + tail[1:]
     line, torn = one.lay(curve, False)
     if torn or len(line) < 2:
         raise Refused("The loops cannot be laid joined there")
-    loops.set_curve(project.items[k], curve, line, False, keep_head + [None] * (len(tail) - 1))
-    for control, (one_id, kind, target) in zip(list(project.items[k].controls)[len(head):], carried[1:]):
+    loops.set_curve(project.items[k], curve, line, False, keep_head + [None] * (len(curve) - len(head)))
+    moved = carried if segment else carried[1:]
+    for control, (one_id, kind, target) in zip(list(project.items[k].controls)[len(head):], moved):
         control.id, control.pin_kind, control.pin_target = one_id, kind, target
-    gone = {carried[0][0]: carried[0][1:]}
+    gone = {} if segment else {carried[0][0]: carried[0][1:]}
     # The second loop goes; its points are the first's now.
     for control in project.items[j].controls:
         control.id = 0
@@ -604,11 +666,12 @@ def merge_ends(context, owner, a, b):
     project.items.remove(j)
     if project.active >= len(project.items):
         project.active = len(project.items) - 1
-    mend(project, list(gone), gone)
+    if gone:
+        mend(project, list(gone), gone)
     from . import preview
 
     preview.loops_written(owner.data)
-    return "Merged the two ends: the loops are one"
+    return "Joined the two ends: the loops are one" if segment else "Merged the two ends: the loops are one"
 
 
 def reversed_curve(curve):

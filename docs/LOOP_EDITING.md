@@ -91,7 +91,11 @@ away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`)
 are pinned, two or more, never two of one loop: made one place, ringed blue, dragging one drags
 the others. The lasso pins the points inside it and a control point put on each other loop running
 through it; with no point inside, where two loops cross in it. Two ends of lines taken alone are
-merged, not pinned: the two loops become one, or one loop closes. Alt+P unpins the points chosen. A pin names its points by ids of their own, never by a position: it outlives the points put
+merged, not pinned: the two loops become one, or one loop closes. Alt+P unpins the points chosen.
+F joins the points chosen, as in Blender: the two ends of a loop close it, two ends of loops are
+joined by a segment, points of different loops are pinned. These are **hard pins**, declared and
+kept in the file; where loops cross with no hard pin is a **soft pin**, a pale dot found again as
+the loops move and gone when they no longer cross; a lasso round it makes it hard. A pin names its points by ids of their own, never by a position: it outlives the points put
 in or taken out, a sculpt and the anchoring again after a change of faces, the pins imposed again
 after it.
 The modes of the column stay for a pen and the gestures used less. In them, no modifier key, no shortcut to learn beyond those Blender's own tools have (F for

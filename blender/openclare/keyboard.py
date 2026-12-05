@@ -26,6 +26,9 @@ Object Mode while it is active:
   one place. Two points; a point and a loop running through it, a point put
   on the loop there; two loops crossing in it, a point put in each at the
   crossing. Alt+P unpins the points chosen.
+- F joins the points chosen, as in Blender: the two ends of a loop close
+  it, two ends of loops are joined by a segment into one loop, points of
+  different loops are pinned together.
 
 The points chosen are kept while Blender runs, not in the file.
 """
@@ -405,6 +408,33 @@ class OPENCLARE_OT_loops_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OPENCLARE_OT_loops_join(bpy.types.Operator):
+    """Join the points chosen, as F does in Blender: the two ends of a loop close it, two ends of loops are joined by a
+segment, points of different loops are pinned together"""
+
+    bl_idname = "object.openclare_loops_join"
+    bl_label = "Join Loop Points"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        owner = draw.target(context)
+        if owner is None:
+            return {"CANCELLED"}
+        taken = sorted((k, n) for k, points in chosen(owner).items() for n in points)
+        try:
+            if len(taken) == 2 and all(pins.is_end(owner, k, n) for k, n in taken):
+                # Two ends: a segment between them, as F in Blender.
+                said = pins.merge_ends(context, owner, *taken, segment=True)
+            else:
+                said = pins.pin_inside(context, owner, chosen(owner), [], None)
+        except pins.Refused as why:
+            self.report({"WARNING"}, str(why))
+            return {"CANCELLED"}
+        choose(owner, {})
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
 class OPENCLARE_OT_loops_unpin(bpy.types.Operator):
     """Take the pins of the points chosen away: they no longer hold on a point or a loop"""
 
@@ -720,7 +750,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click or Alt+click adds a point, E "
         "extrudes from an end, or a new loop pinned to a point inside; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins"
+        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins the "
+        "points chosen: closes a loop, joins two ends, or pins"
     )
     bl_keymap = (
         (edit.OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
@@ -748,6 +779,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "P", "value": "PRESS"},
          {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
+        (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
     )
 
     def draw_settings(context, layout, tool):
@@ -757,7 +789,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
 
 CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
            OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin, OPENCLARE_OT_loops_lasso,
-           OPENCLARE_OT_loop_pin_drag)
+           OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join)
 
 
 def register():
