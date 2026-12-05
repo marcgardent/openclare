@@ -589,6 +589,42 @@ def pin_drawn(context, owner, k, reach):
     return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
+def join(context, owner, a, b):
+    """F on two points (docs/PINS.md UC3): the two ends of one loop close
+    it; points of two loops, the loop of one (an end first) completed by a
+    new point at the other's place, pinned with it. No point is merged nor
+    moved. Returns what was done, in words; raises Refused."""
+    (k, n), (j, m) = a, b
+    if k == j:
+        if is_end(owner, k, n) and is_end(owner, j, m):
+            return merge_ends(context, owner, a, b, segment=True)
+        raise Refused("Two points of one loop are never pinned together")
+    if not is_end(owner, k, n) and is_end(owner, j, m):
+        (k, n), (j, m) = (j, m), (k, n)
+    project = owner.data.openclare_loops
+    place = tuple(project.items[j].controls[m].co)
+    if is_end(owner, k, n):
+        from . import keyboard
+
+        session = Loops(context, owner)[k]
+        if session is None:
+            raise Refused("A loop without a curve cannot be extended: edit it once")
+        curve, new = keyboard.extended(session.curve, n, place)
+        IMPOSING[0] = True
+        try:
+            if not session.take(curve):
+                raise Refused("The loop cannot be laid to that point")
+        finally:
+            IMPOSING[0] = False
+        loop, index = k, new
+    else:
+        loop, index = branch(context, owner, k, n, to=place), 1
+    found = by_id(project)
+    tie(found, project.items[loop].controls[index].id, project.items[j].controls[m].id)
+    remember(owner)
+    return "Completed the loop with a point, pinned to the other"
+
+
 def merge_ends(context, owner, a, b, segment=False):
     """Two ends of open loops made one point, at their middle, without a pin:
     the two loops joined into one, or one loop closed. `segment` (F, as in

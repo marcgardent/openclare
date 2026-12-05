@@ -55,14 +55,17 @@ Alternatives:
 
 ## UC3. Join the points chosen (F)
 
-1. USER chooses points (click, Shift+click, lasso) in the keyboard mode.
+1. USER chooses two points of two curves, A and B (click, Shift+click, lasso) in the keyboard mode.
 2. USER presses F.
-3. SYSTEM pins the points of different curves (R1).
+3. SYSTEM completes the curve of A with a new point at the place of B: from an end, the curve goes on to it; from
+   inside the curve, a new curve from A to it, pinned to A. The existing points are never merged nor moved.
+4. SYSTEM pins the new point with B (R1).
 
 Alternatives:
-- 3a. The two ends of one curve: SYSTEM closes it with a segment from its last point to its first.
-- 3b. Two ends of two curves: SYSTEM joins them by a segment into one curve.
-- 3c. Two points of one curve, not its ends: SYSTEM refuses (R1).
+- 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point with A.
+- 1b. The two ends of one curve: SYSTEM closes it with a segment from its last point to its first.
+- 1c. Two points of one curve, not its ends: SYSTEM refuses (R1).
+- 1d. More than two points: SYSTEM pins them as a lasso would (UC2 5).
 
 ## UC4. Extrude a point (Ctrl+click, E)
 

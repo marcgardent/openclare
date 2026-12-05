@@ -97,8 +97,8 @@ d'une même loop : un seul endroit, cerclés de bleu, en glisser un glisse les a
 épingle les points dedans et un point de contrôle posé sur chaque autre loop qui le traverse ; sans
 point dedans, là où deux loops s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :
 les deux loops n'en font qu'une, ou une loop se ferme. Alt+P désépingle les points choisis.
-F joint les points choisis, comme dans Blender : les deux bouts d'une loop la ferment, deux bouts de
-loops sont reliés par un segment, des points de loops différentes sont épinglés. Ce sont des **hard
+F joint deux points choisis : les deux bouts d'une loop la ferment ; de deux loops, la loop de l'un
+est complétée d'un nouveau point à l'endroit de l'autre, épinglé avec lui ([PINS.fr.md](PINS.fr.md) UC3). Ce sont des **hard
 pins**, déclarés et gardés dans le fichier ; là où des loops se croisent sans hard pin, c'est un
 **soft pin**, un point pâle retrouvé quand les loops bougent et qui disparaît quand elles ne se
 croisent plus ; un lasso autour le durcit. Un

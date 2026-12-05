@@ -235,16 +235,27 @@ pins.pin_inside(context, globe, {}, [0, index], lambda place: True)
 assert not pins.soft_pins(globe), pins.soft_pins(globe)
 print("soft pins: one where two loops cross, hard once a lasso takes it")
 
-# F on two ends of two loops: a segment between them, one loop, every point
-# kept.
+# F on two points of two loops (docs/PINS.md UC3): the loop of the end is
+# completed by a new point at the other's place, pinned with it; nothing
+# merged nor moved. Then F on a point inside a loop and another: a new loop.
 for x in (-0.6, 0.1):
     draw.kept(context, globe, [bezier.unit((x + 0.01 * k, -0.8, -0.5)) for k in range(41)], False, marks, None, 0.02)
 a, b = len(gl.items) - 2, len(gl.items) - 1
-both = len(gl.items[a].controls) + len(gl.items[b].controls)
-said = pins.merge_ends(context, globe, (a, len(gl.items[a].controls) - 1), (b, 0), segment=True)
-assert len(gl.items) == b and len(gl.items[a].controls) == both and not gl.items[a].closed, said
-said = pins.merge_ends(context, globe, (a, 0), (a, both - 1), segment=True) if both >= 3 else "two points"
-assert both < 3 or (gl.items[a].closed and len(gl.items[a].controls) == both), said
+count_a, count_b, loops_count = len(gl.items[a].controls), len(gl.items[b].controls), len(gl.items)
+other = tuple(gl.items[b].controls[0].co)
+said = pins.join(context, globe, (a, count_a - 1), (b, 0))
+assert len(gl.items) == loops_count and len(gl.items[a].controls) == count_a + 1, said
+assert len(gl.items[b].controls) == count_b and tuple(gl.items[b].controls[0].co) == other, "nothing moved"
+new = gl.items[a].controls[count_a]
+assert new.pin_kind == pins.X and math.dist(new.co, other) < 1e-5
+assert gl.items[b].controls[0].id in pins.group_of(pins.by_id(gl), new.id)
 print("F:", said)
+said = pins.join(context, globe, (0, 1), (1, 0))  # two closed rings: no end
+assert len(gl.items) == loops_count + 1 and gl.items[-1].controls[0].pin_kind == pins.X, said
+assert gl.items[-1].controls[-1].pin_kind == pins.X, "the new loop's end pinned with the other point"
+print("F from inside:", said)
+# The two ends of one loop: it closes.
+said = pins.join(context, globe, (b, 0), (b, count_b - 1)) if count_b >= 3 else "two points"
+assert count_b < 3 or gl.items[b].closed, said
 
 print("pins: all good")

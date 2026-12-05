@@ -26,9 +26,9 @@ Object Mode while it is active:
   one place. Two points; a point and a loop running through it, a point put
   on the loop there; two loops crossing in it, a point put in each at the
   crossing. Alt+P unpins the points chosen.
-- F joins the points chosen, as in Blender: the two ends of a loop close
-  it, two ends of loops are joined by a segment into one loop, points of
-  different loops are pinned together.
+- F joins two points chosen (docs/PINS.md UC3): the two ends of a loop
+  close it; of two loops, the loop of one is completed by a new point at
+  the other, pinned with it.
 
 The points chosen are kept while Blender runs, not in the file.
 """
@@ -419,8 +419,8 @@ def lone_point(owner, place):
 
 
 class OPENCLARE_OT_loops_join(bpy.types.Operator):
-    """Join the points chosen, as F does in Blender: the two ends of a loop close it, two ends of loops are joined by a
-segment, points of different loops are pinned together"""
+    """Join two points chosen (docs/PINS.md UC3): the two ends of a loop close it; of two loops, the loop of one is
+completed by a new point at the other, pinned with it"""
 
     bl_idname = "object.openclare_loops_join"
     bl_label = "Join Loop Points"
@@ -431,10 +431,12 @@ segment, points of different loops are pinned together"""
         if owner is None:
             return {"CANCELLED"}
         taken = sorted((k, n) for k, points in chosen(owner).items() for n in points)
+        project = owner.data.openclare_loops
+        # The point of the loop edited last first: its loop is completed.
+        taken.sort(key=lambda point: point[0] != project.active)
         try:
-            if len(taken) == 2 and all(pins.is_end(owner, k, n) for k, n in taken):
-                # Two ends: a segment between them, as F in Blender.
-                said = pins.merge_ends(context, owner, *taken, segment=True)
+            if len(taken) == 2:
+                said = pins.join(context, owner, *taken)
             else:
                 said = pins.pin_inside(context, owner, chosen(owner), [], None)
         except pins.Refused as why:
@@ -760,8 +762,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins the "
-        "points chosen: closes a loop, joins two ends, or pins"
+        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins two "
+        "points: closes a loop, or completes one to the other and pins"
     )
     bl_keymap = (
         (edit.OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
