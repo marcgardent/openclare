@@ -125,7 +125,8 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
 - **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no key of
-  the curves falls through to the object.
+  the curves falls through to the object. Only a plain left press or click belongs to the tool lit;
+  with a key held (Shift, Ctrl, Alt) it is a key of the curves, in every tool.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
 - **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made. During a gesture
@@ -346,6 +347,10 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 2. SYSTEM puts a point on the curve there, keeping its shape, and selects it.
 
 - 1a. The click is on a crossing of two curves: DOM-18.
+- 1b. In Blender, *Emulate 3 Button Mouse* on Alt makes Alt+click a middle click before any tool
+  sees it. openclare takes that middle click, on a line or a soft pin, as the Alt+click; an Alt+drag,
+  or a press elsewhere, still turns the view. With the emulation on the OS key, Alt+click comes
+  through as it is.
 
 ### DOM-13 · Extrude
 

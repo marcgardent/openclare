@@ -77,12 +77,62 @@ def is_chosen(owner, k, n):
 
 
 def in_keyboard_mode(context, event):
-    """Whether a press or a key is for the keyboard mode: not another mode,
-    not the column."""
+    """Whether a press or a key is for the keys of the curves: not on the
+    column; a plain left press or click only in the keyboard mode, every
+    other key and click in any mode (docs/DOM.md R2), as the tool hands
+    them on (`column.OPENCLARE_OT_loops_key`)."""
     tool = draw.active_tool(context)
     if tool is None or tool.idname != draw.LOOPS:
         return True
-    return not draw.other_mode(context, event, {draw.LOOPS})
+    plain = event.type == "LEFTMOUSE" and not (event.shift or event.ctrl or event.alt or event.oskey)
+    return not draw.other_mode(context, event, {draw.LOOPS} if plain else set(draw.MODES.values()))
+
+
+def alt_click_emulated(context):
+    """Whether Blender turns Alt+click into a middle click before the tool
+    sees it: Emulate 3 Button Mouse on, with Alt (Preferences > Input). With
+    the OS key, Alt+click comes through as it is."""
+    inputs = context.preferences.inputs
+    return inputs.use_mouse_emulate_3_button and inputs.mouse_emulate_3_button_modifier == "ALT"
+
+
+class OPENCLARE_OT_loops_middle_click(bpy.types.Operator):
+    """Alt+click when Emulate 3 Button Mouse makes it a middle click: on a loop or a soft pin, a click there does what
+Alt+click does; a drag, or a press elsewhere, turns the view as before"""
+
+    bl_idname = "object.openclare_loops_middle_click"
+    bl_label = "Alt+Click (Emulated Middle Click)"
+    bl_options = {"INTERNAL"}
+
+    def invoke(self, context, event):
+        if not alt_click_emulated(context) or not in_keyboard_mode(context, event):
+            return {"PASS_THROUGH"}
+        owner = draw.target(context)
+        if owner is None:
+            return {"PASS_THROUGH"}
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        on_line = edit.pick(context, owner, mouse, ("LINE",)) is not None
+        near_pin = any(
+            (at := edit.to_screen(context, owner, soft)) is not None and math.dist((at.x, at.y), mouse) <= edit.PICK
+            for soft in pins.soft_pins(owner))
+        if not (on_line or near_pin):
+            return {"PASS_THROUGH"}
+        self.press = mouse
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        if event.type == "MOUSEMOVE" and math.dist(mouse, self.press) > context.preferences.inputs.drag_threshold_mouse:
+            # A drag: the view turns, as Alt+drag does with the emulation.
+            bpy.ops.view3d.rotate("INVOKE_DEFAULT")
+            return {"FINISHED"}
+        if event.type == "MIDDLEMOUSE" and event.value == "RELEASE":
+            done = bpy.ops.object.openclare_loops_add("INVOKE_DEFAULT", on_line=True)
+            return {"FINISHED"} if "FINISHED" in done else {"CANCELLED"}
+        if event.type in {"ESC", "RIGHTMOUSE"}:
+            return {"CANCELLED"}
+        return {"RUNNING_MODAL"}
 
 
 def click_choose(owner, found, mode, now=None):
@@ -1205,6 +1255,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_select.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK", "shift": True},
          {"properties": [("extend", True)]}),
         (OPENCLARE_OT_loops_add.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK", "ctrl": True}, None),
+        (OPENCLARE_OT_loops_middle_click.bl_idname, {"type": "MIDDLEMOUSE", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_add.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK", "alt": True},
          {"properties": [("on_line", True)]}),
         (OPENCLARE_OT_loops_select_all.bl_idname, {"type": "A", "value": "PRESS"}, {"properties": [("action", "SELECT")]}),
@@ -1246,7 +1297,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         layout.prop(tool.operator_properties(edit.OPENCLARE_OT_loop_edit.bl_idname), "edge_snap")
 
 
-CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
+CLASSES = (OPENCLARE_OT_loops_middle_click, OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
            OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_dissolve, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin,
            OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join, OPENCLARE_OT_loops_split,
            OPENCLARE_OT_loop_split_click, OPENCLARE_OT_loops_select_linked, OPENCLARE_OT_loops_cyclic,

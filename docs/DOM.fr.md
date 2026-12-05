@@ -134,7 +134,9 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
 - **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit l'outil allumé ;
-  aucune touche des courbes ne retombe sur l'objet.
+  aucune touche des courbes ne retombe sur l'objet. Seuls un appui ou un clic gauche nus sont à
+  l'outil allumé ; avec une touche tenue (Shift, Ctrl, Alt), c'est une touche des courbes, dans tout
+  outil.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
 - **R4.** Échap OU le bouton droit annule tout geste et remet tout en place, en retirant ce qu'il a
@@ -360,6 +362,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne.
 
 - 1a. Le clic est sur un croisement de deux courbes : DOM-18.
+- 1b. Dans Blender, *Emulate 3 Button Mouse* sur Alt fait d'Alt+clic un clic du milieu avant
+  qu'aucun outil le voie. openclare prend ce clic du milieu, sur une ligne ou un pin mou, pour
+  l'Alt+clic ; un Alt+glisser, ou un appui ailleurs, tourne toujours la vue. Avec l'émulation sur la
+  touche OS, Alt+clic arrive tel quel.
 
 ### DOM-13 · Extruder
 
