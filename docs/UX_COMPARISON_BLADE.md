@@ -11,8 +11,7 @@ Sources, each read in full:
 - Blade: `docs/ux/draw-on-mesh-use-cases.md` in the Blade repository (read from the code at `fcfe23d`), cases cited
   as `DOM-05`… and its own gaps as `INC-nn`.
 
-Both are written from the code, as Unified Process use cases. Where a row says "none", the two agree. The proposals
-are gathered as one set of use cases for both programs in [GP3_1.md](GP3_1.md#interaction-one-set-of-use-cases).
+Both are written from the code, as Unified Process use cases. Where a row says "none", the two agree.
 
 ## 1. Words
 
@@ -83,7 +82,7 @@ are gathered as one set of use cases for both programs in [GP3_1.md](GP3_1.md#in
 | 5.6 Ctrl+drag | Nothing | A box that deselects (`DOM-08` 1b); a shaky Ctrl+click becomes one (`INC-06`) | — | Ctrl+drag stays the subtracting lasso of 4.5 only after a drag threshold, in both |
 | 5.7 Delete a point by click | Delete Point: click; warns if the curve would keep under two points (`LOOPS-DELETE-POINT`) | Delete Point: lights red, deletes on press, silent (`DOM-26`) | Press; message | On release, with openclare's message |
 | 5.8 Delete the selected points | X or Delete, at once; a curve under two points goes (`KEYS-DELETE`) | Same; a closed curve left with two opens (`DOM-20`) | none | Keep X without a menu in both (Blender's menu would only offer *Vertices* here) |
-| 5.9 Close a curve, join two | **(#414)** F: two ends of one curve close it, two ends of two curves join (`PIN-UC3`) | F, Make Segment; Alt C toggles cyclic (`DOM-18`, `DOM-19`) | Alt C | openclare adds Alt C |
+| 5.9 Close a curve, join two | **(#414)** F: the two ends of one curve close it; a point of each of two curves: one curve goes on with a new point at the other, pinned to it; nothing merged or moved (`PIN-UC3`) | F, Make Segment: two ends of two curves become one curve; Alt C toggles cyclic (`DOM-18`, `DOM-19`) | Two curves: extend and pin against merge; Alt C | openclare's F in both (the curves stay two, held by a pin); openclare adds Alt C |
 
 ## 6. Pins
 
@@ -92,11 +91,11 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 | Intent | openclare **(#414)** | Blade | Gap | Proposal |
 |---|---|---|---|---|
 | 6.1 Take the pin tool | Pin button in the column (`PIN-UC1`) | Pin in the toolbar, or Ctrl P (`DOM-27`) | Ctrl P | Ctrl P pins the selected points at once, as F does (Blade's `INC-17`), not a tool switch |
-| 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Marc's rule (PINS.md R2) in both: points only, n of them; Blade's T becomes a point put on the curve and pinned. Whether an end should slide along a curve is left as GP3.1's Q7 |
+| 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Marc's rule (PINS.md R2) in both: points only, n of them; Blade's T becomes a point put on the curve and pinned. Whether an end should slide along a curve is left open |
 | 6.3 Pin by dragging a point | Drag onto a point of another curve (pin) or a curve (point put there, pin); an end onto an end **merges** (R3) (`PIN-UC1`) | Drag onto a point (X) or a line (T); an end onto an end gives an X pin (`DOM-28`) | End on end: merge against pin | openclare's merge (R3): two ends taken alone are one curve the user wanted |
 | 6.4 Pin by lasso | P in the keyboard mode, or a drag from nothing in Pin; takes every point inside and the curves running through; all pinned at their middle; two ends alone merge (`PIN-UC2`) | Drag from nothing in Pin; exactly two points, a point and a line, or crossings; else refused with a message (`DOM-29`) | n points against 2; key P | openclare's n-way lasso and P key in both; Blade's refusal message for what cannot be pinned |
 | 6.5 Pin at a crossing | Lasso round it (`PIN-UC2` 4a; `PIN-UC9`) | Ctrl+click on it, or a lasso (`DOM-16`, `DOM-29`) | Ctrl+click | Both: Ctrl+click on a crossing pins it |
-| 6.6 Join the selected | F pins the points of different curves; ends close or join (`PIN-UC3`) | F joins or closes ends only (`DOM-18`) | F pins in openclare | openclare's F in both |
+| 6.6 Join the selected | F: a new point at the other point, pinned to it; more than two points: pinned as a lasso would (`PIN-UC3`) | F joins or closes ends only, no pin (`DOM-18`) | F pins in openclare | openclare's F in both |
 | 6.7 Unpin | Alt P on the selected points (`PIN-UC6`) | Alt P, also Y; Unpin tool, click (`DOM-30`, `DOM-31`) | Y; Unpin tool | Alt P in both; drop Y (Blender's Split, `INC-17`); the Unpin tool in both |
 | 6.8 Crossings no pin holds | Shown as a pale dot, a *soft pin*, made hard by a lasso (`PIN-UC9`) | Not shown | — | openclare's soft pin in both |
 | 6.9 Drag a pinned point | The others of its pin follow (`PIN-UC8`) | Same; a T end slides with its curve (`DOM-10`, `R5`) | none | — |
