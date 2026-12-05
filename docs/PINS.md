@@ -2,7 +2,7 @@
 
 Marc's rules, 4 and 5 December 2026, written as Unified Process use cases: a numbered dialogue between the USER and
 the SYSTEM, then the alternatives. The code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) follows this
-file; a change of behaviour changes this file first. Background: [GP3_1.md](GP3_1.md),
+file; a change of behaviour changes this file first. Background: [DOM.md](DOM.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
 ## Terms and rules

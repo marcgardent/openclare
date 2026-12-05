@@ -76,7 +76,7 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     left_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     right_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     # A number of its own in the mesh, never given again, that a pin names it
-    # by (`pins`, docs/GP3_1.md); 0 for none yet.
+    # by (`pins`, docs/DOM.md); 0 for none yet.
     id: bpy.props.IntProperty(options={"HIDDEN"})
     # Its pin (`pins`): none (0), or pinned (2): one place with the control
     # point `pin_target`, the points pinned together naming each other round

@@ -1,4 +1,4 @@
-"""Pins between loops (GP3.1, docs/GP3_1.md; blender/openclare/pins.py): only
+"""Pins between loops (GP3.1, docs/DOM.md; blender/openclare/pins.py): only
 points are pinned, made one place: two points; a point and a loop, a point
 being put on the loop there; two loops at each crossing, a point put in each.
 Points pinned together follow each other when one is dragged; ids and pins

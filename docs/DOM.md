@@ -1,6 +1,6 @@
-# GP3.1: curves anchored on a mesh and pinned on each other
+# DOM, Draw On Mesh: curves anchored on a mesh and pinned on each other
 
-*[Version française](GP3_1.fr.md)*
+*[Version française](DOM.fr.md)*
 
 **State: draft, 4 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
 modules).** Author: Marc Gardent. Proof of concept: openclare, a GPL-3 retopology add-on and its Rust
@@ -17,7 +17,7 @@ things, both stored as ordinary point attributes:
 2. **Pins between curves**: an end of one curve resting on another (**T**), or two curves sharing a
    crossing point (**X**), kept when either curve moves.
 
-We call the result **GP3.1**: the curves of Grease Pencil v3, anchored on a surface, pinned on each
+We call the result **DOM**, for Draw On Mesh (first named GP3.1): the curves of Grease Pencil v3, anchored on a surface, pinned on each
 other. It turns a set of strokes drawn on a model into a graph whose regions are patches, a common
 base for retopology, masks, Geometry Nodes and painting without UVs.
 
@@ -100,14 +100,16 @@ a separate pin domain is the alternative (Q3).
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
   topology change, a pass over the faces (key, BVH) plus one nearest query per point, lazily.
 
-## Draw On Mesh (DOM): one set of use cases
+## Interaction: one set of use cases
 
-The interaction is named **Draw On Mesh**, **DOM** for short, in every program. The gestures below are one proposal for every program that draws GP3.1 curves on a mesh: openclare
+The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are one proposal for every program that draws DOM curves on a mesh: openclare
 (a tool in Blender's Object Mode) and Blade (a mode of its own) today, Blender's Grease Pencil and hair
-Curves if they take GP3.1. Each case is a dialogue between the USER and the SYSTEM, in the Unified
+Curves if they take DOM. Each case is a dialogue between the USER and the SYSTEM, in the Unified
 Process format of [UX_USE_CASES.md](UX_USE_CASES.md) and of Blade's
 `docs/ux/draw-on-mesh-use-cases.md`. What each program does today, and why each choice below was
 made, is in [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md); the pins follow [PINS.md](PINS.md).
+
+Gestures that do the same thing are one case: a step names them joined by **OR**.
 
 ### Words
 
@@ -124,7 +126,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
   the curves falls through to the object.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
-- **R4.** Esc and the right button cancel every gesture and put everything back. During a gesture
+- **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made. During a gesture
   the status bar shows its keys.
 - **R5.** Before a click, the tool lights what it would take and writes its word beside the mouse
   ("Delete", "Add Point", "Pin"…). A click acts on release, so a press dragged away gives up.
@@ -133,6 +135,8 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 - **R8.** What a gesture makes becomes the selection.
 - **R9.** No gesture waits for a second click.
 - **R10.** One gesture is one undo step, named after it; a change of selection is a step.
+- **R11.** A curve that cannot be laid where a gesture puts it stays where it last could, and the
+  SYSTEM says so (R6).
 - **P1.** A pin holds two points or more, never two points of one curve.
 - **P2.** Only points are pinned. A point and a curve: the SYSTEM puts a point on the curve where the
   first is nearest, then pins the two points.
@@ -143,37 +147,36 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 
 ### Index
 
-| Id | Case | Keys | openclare now | Blade now |
+| Id | Case | Gestures | openclare now | Blade now |
 |---|---|---|---|---|
-| DOM-01 | Start drawing on a mesh | tool or mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choose a tool | toolbar, Shift Space, Esc | `LOOPS-TOOL` | `UC-DOM-04` |
+| DOM-01 | Start drawing on a mesh | tool OR mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
+| DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc | `LOOPS-TOOL` | `UC-DOM-04` |
 | DOM-03 | Draw a curve | Draw, drag | `LOOPS-DRAW` | `UC-DOM-24` |
-| DOM-04 | Keep a stroke on a crease or a hard edge | S, V, R, E, F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
+| DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ring a limb | Ring, drag | `LOOPS-RING` | — |
-| DOM-06 | Select | click, Shift, A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
-| DOM-07 | Select linked (**to do**) | L, Ctrl L | — | — (`INC-18`: L bound, does nothing) |
-| DOM-08 | Select by lasso | drag from nothing | PINS.md (#414) | `UC-DOM-08` (box) |
-| DOM-09 | Drag points, handles, a line | drag | `LOOPS-EDIT`, `KEYS-DRAG` | `UC-DOM-10`, `UC-DOM-13` |
-| DOM-10 | Move, rotate, scale | G, R, S | `KEYS-TRANSFORM` | `UC-DOM-11`, `UC-DOM-12` |
-| DOM-11 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
-| DOM-12 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-13 | Insert a point | Alt+click, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-14 | Add a point by Ctrl+click | Ctrl+click | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` to `UC-DOM-16` |
-| DOM-15 | Extrude | E | `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-17` |
-| DOM-16 | Join two points | F, Ctrl P, Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
-| DOM-17 | Delete | X, Delete, Delete Point, Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
-| DOM-18 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
-| DOM-19 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
-| DOM-20 | Pin by lasso | P, Pin | PINS UC2, UC9 | `UC-DOM-29` |
-| DOM-21 | Unpin | Alt P, Unpin | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
-| DOM-22 | Drag a pinned point | drag, G | PINS UC8 | `UC-DOM-10` |
-| DOM-23 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
-| DOM-24 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| DOM-06 | Select | click; Shift+click; line click OR L (**L to do**); Ctrl L; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
+| DOM-07 | Select by lasso | drag from nothing | PINS.md (#414) | `UC-DOM-08` (box) |
+| DOM-08 | Move, rotate, scale the selection | drag a point OR G; R; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` to `UC-DOM-12` |
+| DOM-09 | Reshape a segment | drag a handle OR the line | `LOOPS-EDIT` | `UC-DOM-13` |
+| DOM-10 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
+| DOM-11 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
+| DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
+| DOM-13 | Extrude | Ctrl+click OR E then click | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-15 | Delete | X OR Delete OR Delete Point click; Delete Curve click | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
+| DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
+| DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
+| DOM-18 | Pin a crossing | Alt+click OR lasso round it | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
+| DOM-19 | Pin by lasso | P OR drag from nothing in Pin | PINS UC2 | `UC-DOM-29` |
+| DOM-20 | Unpin | Alt P OR Unpin click | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
+| DOM-21 | Drag a pinned point | as DOM-08 | PINS UC8 | `UC-DOM-10` |
+| DOM-22 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
+| DOM-23 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 
 ### DOM-01 · Start drawing on a mesh
 
 1. USER makes a mesh active and takes the curve tool (openclare: *Draw On Mesh* in the toolbar of
-   Object Mode) or the mode (Blade: *Draw On Mesh*, Ctrl Tab).
+   Object Mode) OR the mode (Blade: *Draw On Mesh*, Ctrl Tab).
 2. SYSTEM draws the curves of the mesh over it, the active layer in colour, and lights the tool
    *Edit Curve*.
 
@@ -181,13 +184,13 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 
 ### DOM-02 · Choose a tool
 
-1. USER clicks a tool, or picks it from the list Shift Space opens.
+1. USER clicks a tool, OR picks it from the list Shift Space opens.
 2. SYSTEM lights it and shows its settings in the header.
 
 Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default), **Slide**;
 **Add Point**, **Delete Point**, **Simplify**; **Pin**, **Unpin**.
 
-- 1a. USER clicks the lit tool, or presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
+- 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
 
 ### DOM-03 · Draw a curve
 
@@ -204,12 +207,11 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1b. The press is near an open end: SYSTEM takes that curve up from there.
 - 2a. The stroke comes back near its start: SYSTEM rings the start, filled with "Close" when the mouse
   is on it; a release there closes the curve.
-- 4a. The stroke is too short: SYSTEM says so; nothing is made.
 
 ### DOM-04 · Keep a stroke on a crease or a hard edge
 
-1. USER presses S in *Draw*, and picks *Ridge*, *Valley* or *Edge* (or presses R, V or E, which switch
-   one on or off, also during a stroke).
+1. USER, in *Draw*, picks *Ridge*, *Valley* or *Edge* from the menu S opens, OR presses R, V or E,
+   which switch one on or off, also during a stroke.
 2. SYSTEM keeps the drawing point on that feature within the snap radius, drawn round the mouse.
 3. USER presses F to set the radius with the mouse.
 
@@ -224,87 +226,75 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 1. USER clicks a point: SYSTEM selects it alone and shows its handles.
 2. USER Shift+clicks another: SYSTEM adds it, or takes it away if it was selected.
 
-- 1a. A click on a line selects every point of its curve; Shift toggles them.
-- 1b. A click on nothing selects none.
-- A selects all, Alt A none, Ctrl I inverts.
+- 1a. USER clicks the line of a curve, OR points at it and presses L (**L to do**): SYSTEM selects
+  every point of that curve (a click: alone; L: added to the selection).
+- 1b. USER Shift+clicks the line, OR points at it and presses Shift+L: SYSTEM switches the points of
+  that curve in or out of the selection.
+- 1c. USER presses Ctrl L: SYSTEM selects every point of the curves that hold a selected point.
+- 1d. USER clicks on nothing, OR presses Alt A: SYSTEM selects none.
+- 1e. A selects all, Ctrl I inverts.
 
-### DOM-07 · Select linked (L)
-
-**To do** in openclare and Blade.
-
-1. USER points at a curve and presses L.
-2. SYSTEM selects every point of that curve and keeps the other selected points.
-
-- 1a. Shift+L: SYSTEM takes the points of that curve away from the selection.
-- 1b. Ctrl L: SYSTEM selects every point of the curves that hold a selected point.
-- 1c. Nothing under the mouse: SYSTEM does nothing.
-
-### DOM-08 · Select by lasso
+### DOM-07 · Select by lasso
 
 1. USER, in *Edit Curve*, presses on nothing and drags a lasso.
 2. SYSTEM selects the points inside it (Shift: adds; Ctrl: takes away).
 
-### DOM-09 · Drag points, handles, a line
+### DOM-08 · Move, rotate, scale the selection
 
-1. USER, in *Edit Curve*, drags a point.
-2. SYSTEM moves the selection with it (the point is selected first if it was not), each curve laid
-   again on the surface; pins are imposed (DOM-22).
+1. USER, in *Edit Curve*, drags a point, OR presses G.
+2. SYSTEM moves the selected points with the mouse (a point dragged is selected first if it was
+   not), each laid on the surface under its new place on the screen, each curve laid again; pins are
+   imposed (DOM-21).
+3. USER releases the drag, OR clicks, OR presses Enter OR Space: SYSTEM keeps it.
 
-- 1a. A handle end of a selected point: SYSTEM turns the curve at its point; an Automatic handle
-  becomes Aligned, a Vector one Free; the other handle stays in line unless Alt is held or the point
-  is a corner.
-- 1b. A line between two points: the line bends through the mouse.
-- 2a. Edge Snap on (E in the header, Ctrl held turns it the other way): the point lands on the hard
-  edge near the mouse.
-- 2b. The curve cannot be laid there: SYSTEM keeps it where it last could and says so.
+- 1a. USER presses R OR S: SYSTEM turns OR scales the selection round its middle on the screen; with
+  one point alone, its handles.
+- 2a. Edge Snap on (E in the header, Ctrl held turns it the other way): a dragged point lands on the
+  hard edge near the mouse.
 
-### DOM-10 · Move, rotate, scale
+### DOM-09 · Reshape a segment
 
-1. USER presses G, R or S.
-2. SYSTEM moves, turns or scales the selected points on the screen, each laid on the surface under its
-   new place; with one point alone, R and S turn or scale its handles.
-3. USER clicks, or presses Enter or Space: SYSTEM keeps it.
+1. USER, in *Edit Curve*, drags a handle end of a selected point, OR drags the line between two
+   points.
+2. SYSTEM bends the segment: a handle ends under the mouse on the model and turns the curve at its
+   point; a line bends through the mouse.
 
-- 1a. Nothing selected: SYSTEM says "Select points first".
+- 2a. A handle dragged: an Automatic handle becomes Aligned, a Vector one Free; the other handle stays
+  in line unless Alt is held or the point is a corner.
 
-### DOM-11 · Slide a curve
+### DOM-10 · Slide a curve
 
 1. USER, in *Slide*, drags a curve: SYSTEM moves the whole curve along the surface; round a limb, along
    the limb only.
 
-### DOM-12 · Set the handle type
+### DOM-11 · Set the handle type
 
 1. USER presses V.
 2. SYSTEM offers *Automatic*, *Vector*, *Aligned*, *Free*.
 3. USER picks one: SYSTEM sets both handles of every selected point.
 
-### DOM-13 · Insert a point
+### DOM-12 · Insert a point
 
-1. USER Alt+clicks on a line (any tool), or clicks it in *Add Point*.
+1. USER Alt+clicks on a line (any tool), OR clicks it in *Add Point*.
 2. SYSTEM puts a point on the curve there, keeping its shape, and selects it.
 
-### DOM-14 · Add a point by Ctrl+click
+- 1a. The click is on a crossing of two curves: DOM-18.
 
-1. USER selects one point and Ctrl+clicks on the model.
-2. SYSTEM adds a point there joined to it, and selects the new point: an end grows its curve; an inner
-   point starts a new curve whose first point is pinned to it.
+### DOM-13 · Extrude
 
-- 1a. Nothing selected: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on another curve's line: the new point is also put on that curve and pinned (P2).
-- 1c. The click is on a crossing of two curves: SYSTEM puts a point on each there and pins them.
+1. USER selects points, then Ctrl+clicks on the model, OR presses E then clicks.
+2. SYSTEM extrudes as Blender's *Extrude to Cursor or Add* and *Extrude* do: each selected end grows
+   its curve by a point; from each selected inner point, a new curve starts, its first point pinned
+   to that point. With E the new points follow the mouse until the click.
+3. SYSTEM selects the new points, one step "Extrude".
 
-### DOM-15 · Extrude
+- 1a. Nothing selected, Ctrl+click: SYSTEM makes a lone point, a new curve to go on from.
+- 1b. The click is on another curve or a crossing: the same; the new point does not catch on it.
+  Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
 
-1. USER selects points and presses E.
-2. SYSTEM grows each selected end by a point, and branches a new curve from each inner point (pinned to
-   it), then moves the new points with the mouse as DOM-10.
-3. USER clicks: SYSTEM keeps them, one step "Extrude".
+### DOM-14 · Join, close
 
-- 3a. Esc or the right button: SYSTEM removes what E made.
-
-### DOM-16 · Join two points (F)
-
-1. USER selects a point A of one curve and a point B of another, and presses F (or Ctrl P).
+1. USER selects a point A of one curve and a point B of another, and presses F OR Ctrl P.
 2. SYSTEM completes the curve of A with a new point at the place of B: from an end, the curve goes on
    to it; from an inner point, a new curve goes from A to it, pinned to A. No point is merged or
    moved.
@@ -312,70 +302,74 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 - 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point
   with A.
-- 1b. The two ends of one curve: SYSTEM closes it.
-- 1c. Two points of one curve, not its ends: SYSTEM refuses and says why (P1).
-- 1d. More than two points: SYSTEM pins them as a lasso would (DOM-20, 2).
-- Alt C closes an open curve, or opens a closed one.
+- 1b. USER selects the two ends of one curve and presses F, OR selects a point of an open curve and
+  presses Alt C: SYSTEM closes it. Alt C on a closed curve opens it.
+- 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
+- 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 
-### DOM-17 · Delete
+### DOM-15 · Delete
 
-1. USER presses X or Delete.
-2. SYSTEM removes the selected points at once; a curve left under two points goes, a closed one left
-   with two opens; their pins go with them.
+1. USER presses X OR Delete, OR clicks a point in *Delete Point*.
+2. SYSTEM removes the selected points (or the point clicked) at once; a curve left under two points
+   goes, a closed one left with two opens; their pins go with them.
 
-- In *Delete Point*, a click removes the point lit; in *Delete Curve*, the curve lit (R5).
-- Deleting more than one curve at once (a layer, *Clear*) asks first.
+- 1a. USER clicks a curve in *Delete Curve*: SYSTEM removes that curve.
+- 1b. More than one curve at once (a layer, *Clear*): SYSTEM asks first.
 
-### DOM-18 · Simplify a curve
+### DOM-16 · Simplify a curve
 
 1. USER, in *Simplify*, clicks a curve: SYSTEM fits it again with fewer points; each click removes
    more, until none can go.
 
-### DOM-19 · Pin by dragging a point
+### DOM-17 · Pin by dragging a point
 
 1. USER, in *Pin*, drags a point and lets go over a point of another curve.
 2. SYSTEM moves the point there and pins the two.
 
 - 1a. Over a curve: SYSTEM puts a point on it there and pins the two (P2).
 - 1b. An end over an end: SYSTEM merges them (P3).
-- 1c. Over nothing: SYSTEM does nothing.
-- 1d. A press away from any point: DOM-20.
+- 1c. A press away from any point: DOM-19.
 
-### DOM-20 · Pin by lasso
+### DOM-18 · Pin a crossing
 
-1. USER presses P, or drags from nothing in *Pin*, and draws a lasso.
+1. USER Alt+clicks where two curves cross, OR draws a lasso round the crossing (DOM-19).
+2. SYSTEM puts a point on each curve there, pins them and selects them.
+
+- 1a. The crossing is a soft pin (P4), drawn as a pale dot: it becomes hard.
+
+### DOM-19 · Pin by lasso
+
+1. USER presses P, OR presses on nothing in *Pin*, and draws a lasso.
 2. SYSTEM takes the points inside and the curves whose line runs through it, puts a point on each curve
    taken, moves them all to their middle and pins them (P1, P2).
 
-- 2a. No point inside, curves crossing inside: SYSTEM pins them at each crossing. A soft pin (P4),
-  drawn as a pale dot, is made hard this way.
+- 2a. No point inside, curves crossing inside: DOM-18.
 - 2b. Two ends alone: SYSTEM merges them (P3).
-- 2c. Nothing that can be pinned: SYSTEM says why.
 
-### DOM-21 · Unpin
+### DOM-20 · Unpin
 
-1. USER selects pinned points and presses Alt P, or clicks a pinned point in *Unpin*.
+1. USER selects pinned points and presses Alt P, OR clicks a pinned point in *Unpin*.
 2. SYSTEM takes them out of their pins; a pin left with one point goes.
 
-### DOM-22 · Drag a pinned point
+### DOM-21 · Drag a pinned point
 
-1. USER moves a pinned point (any drag, G, R, S).
+1. USER moves a pinned point (DOM-08).
 2. SYSTEM moves the other points of its pin with it, each curve laid again.
 
 Pins are drawn as a ring, also on a selected point.
 
-### DOM-23 · Curves follow the mesh
+### DOM-22 · Curves follow the mesh
 
-1. USER sculpts or edits the mesh.
+1. USER sculpts OR edits the mesh.
 2. SYSTEM, once the change ends, carries each point with its triangle (faces unchanged) or re-anchors it
    at the nearest place (faces changed), then imposes the pins.
 
 - 2a. Points lost with their faces: SYSTEM says how many, in the status bar.
 
-### DOM-24 · Manage Curve Layers
+### DOM-23 · Manage Curve Layers
 
 1. USER, in the Properties, adds (+), removes (−, after asking if it holds curves), renames (double
-   click), hides (eye) or makes active (click) a Curve Layer.
+   click), hides (eye) OR makes active (click) a Curve Layer.
 2. SYSTEM draws the active layer in colour, the others faded; hidden layers are not drawn and no tool
    takes them.
 
@@ -394,7 +388,7 @@ outside this proposal.
 ## Proof of concept: openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
-GP3.1 as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
+DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
 
 - anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
   Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on

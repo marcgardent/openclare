@@ -150,7 +150,7 @@ pub enum PatchKind { Disk { sides: u8 }, Annulus, Other { genus: u32, holes: u32
 
 Marc, 4 December 2026: the Grease Pencil v3 model has no way to hold a curve on another. An end that
 rests on a curve, or two curves that cross, are so only by geometry: move the second curve and the
-end stays behind, or the crossing slides away. The drawing adds one thing to the curves: **pins**. Marc names the whole model **GP3.1**: the curves of
+end stays behind, or the crossing slides away. The drawing adds one thing to the curves: **pins**. Marc names the whole model **GP3.1** (renamed **DOM**, Draw On Mesh, on 5 December 2026): the curves of
 Grease Pencil v3, anchored on the surface by face and barycentric coordinates, and held on each other
 by pins.
 
@@ -385,7 +385,7 @@ cages that follow the sculpt. Three arguments to bring:
 - **It is general and small**: two point attributes on a data type that exists, readable by Geometry
   Nodes, with the hair precedent showing the need.
 
-The proposal itself is drafted as a design proposal: [GP3_1.md](GP3_1.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
+The proposal itself is drafted as a design proposal: [DOM.md](DOM.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
 gives something to show.
 
 ## 8. What stays out

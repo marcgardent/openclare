@@ -1,4 +1,4 @@
-"""Pins: control points of loops held on each other (GP3.1, docs/GP3_1.md,
+"""Pins: control points of loops held on each other (GP3.1, docs/DOM.md,
 docs/DRAW_ON_MESH.md section 3 bis).
 
 A pin holds control points of loops together: two or more points, of one
