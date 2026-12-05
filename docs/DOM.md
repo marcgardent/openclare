@@ -198,8 +198,10 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 1. USER, in *Draw*, presses on the model and drags.
 2. SYSTEM draws the stroke on the surface; the point that draws follows the mouse on a rope, which
-   leaves out the shake of the hand. Before the release, SYSTEM rings each place the stroke will be
-   pinned (a crossing with another curve, an end on a curve) in the colour of a pin, with "Pin" (R5).
+   leaves out the shake of the hand. Before the release, SYSTEM rings each place the stroke will
+   connect (a crossing with another curve, an end on a curve), with the word of the connection rule,
+   "Pin" or "Fuse" (R5, P3). It judges under the mouse, not at the point that lags on the rope: the
+   stroke as if it went on to the mouse; a release there takes the stroke on to the mouse.
 3. USER drags back along the stroke: SYSTEM erases it back to there.
 4. USER releases.
 5. SYSTEM fits a Bezier curve to the stroke, lays it on the surface, adds it to the active layer

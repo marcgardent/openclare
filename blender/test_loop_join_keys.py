@@ -188,6 +188,41 @@ def check_ahead():
     event("LEFTMOUSE", "RELEASE", STATE["bottom"])
 
 
+def stroke_to_ring():
+    # A stroke stopped with the mouse on the ring: the head lags on the rope,
+    # the pin is judged under the mouse.
+    STATE["loops"] = len(items())
+    ring = items()[1]
+    STATE["target"] = target = tuple(ring.points[min(range(len(ring.points)),
+                                                     key=lambda n: math.dist(ring.points[n].co, on_sphere(0.65, -0.75, -0.3)))].co)
+    top, end = pixel(on_sphere(0.75, -0.6, 0.1)), pixel(target)
+    STATE["end"] = end
+    event("MOUSEMOVE", "NOTHING", top)
+    event("LEFTMOUSE", "PRESS", top)
+    for k in range(1, 31):
+        event("MOUSEMOVE", "NOTHING", (top[0] + (end[0] - top[0]) * k // 30, top[1] + (end[1] - top[1]) * k // 30))
+
+
+def check_under_mouse():
+    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    head = stroke.stroke.points[-1]
+    assert math.dist(head, STATE["target"]) > 0.03, "the head lags the mouse on the rope"
+    lit = [(place, word) for place, word in stroke.ahead if math.dist(place, STATE["target"]) < 0.05]
+    assert lit and lit[0][1] == "Pin", stroke.ahead
+    print("JOIN: the pin is lit under the mouse, not at the head that lags")
+    event("LEFTMOUSE", "RELEASE", STATE["end"])
+
+
+def check_released_on_ring():
+    assert len(items()) == STATE["loops"] + 1, (len(items()), STATE["loops"])
+    found = pins.by_id(owner().data.openclare_loops)
+    drawn = items()[-1]
+    ends = [drawn.controls[0], drawn.controls[-1]]
+    pinned = [c for c in ends if c.pin_kind and any(found[one][0] == 1 for one in pins.group_of(found, c.id))]
+    assert pinned and math.dist(pinned[0].co, STATE["target"]) < 0.05, [tuple(c.co) for c in ends]
+    print("JOIN: released there, the stroke went on to the mouse and is pinned to the ring")
+
+
 def check_pinned():
     arc, ring = items()[2], items()[1]
     assert len(arc.controls) == STATE["arc"] + 1, (len(arc.controls), STATE["arc"])
@@ -205,7 +240,8 @@ PAUSE = [wait] * 6
 STEPS = ([warm_up, wait, choose_ends] + PAUSE + [add_second_end] + PAUSE + [pin_mode] + PAUSE
          + [press_f_in_pin_mode, wait, check_fused] + PAUSE + [back_to_keys] + PAUSE + [choose_end_and_inner] + PAUSE
          + [add_inner] + PAUSE + [draw_mode] + PAUSE + [press_f_in_draw_mode, wait, check_pinned] + PAUSE
-         + [stroke_ahead, wait, check_ahead])
+         + [stroke_ahead, wait, check_ahead] + PAUSE + [stroke_to_ring, wait, check_under_mouse, wait, wait,
+                                                         check_released_on_ring])
 
 
 def run():

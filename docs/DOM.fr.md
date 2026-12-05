@@ -206,9 +206,11 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 1. USER, dans *Draw*, appuie sur le modèle et glisse.
 2. SYSTEM dessine le trait sur la surface ; le point qui trace suit la souris au bout d'une corde, qui
-   ôte le tremblement de la main. Avant le relâcher, SYSTEM entoure chaque endroit où le trait sera
-   épinglé (un croisement avec une autre courbe, un bout sur une courbe) dans la couleur d'un pin,
-   avec « Pin » (R5).
+   ôte le tremblement de la main. Avant le relâcher, SYSTEM entoure chaque endroit où le trait se
+   connectera (un croisement avec une autre courbe, un bout sur une courbe), avec le mot de la règle
+   de connexion, « Pin » ou « Fuse » (R5, P3). Il en juge sous la souris, pas au point qui traîne au
+   bout de la corde : le trait comme s'il allait jusqu'à la souris ; relâcher là mène le trait jusqu'à
+   elle.
 3. USER revient en arrière le long du trait : SYSTEM l'efface jusque-là.
 4. USER relâche.
 5. SYSTEM ajuste une courbe de Bézier au trait, la pose sur la surface, l'ajoute au calque actif (créé

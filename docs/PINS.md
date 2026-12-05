@@ -132,7 +132,8 @@ Alternatives:
 1. USER draws a stroke.
 2. While USER draws, before the release, SYSTEM rings each place where the stroke will connect (a crossing with
    another curve, an end on a curve) in the colour of a pin, with the word the connection rule gives: "Pin" or
-   "Fuse".
+   "Fuse". It judges under the mouse, not at the point that lags on the rope: the stroke as if it went on to the
+   mouse; a release there takes the stroke on to the mouse.
 3. USER lets go.
 4. SYSTEM makes a curve of it.
 5. SYSTEM pins it at each crossing with another curve: a point on each, a hard pin.

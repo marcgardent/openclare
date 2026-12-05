@@ -54,6 +54,7 @@ of the mouse, how far apart the frames of the viewport were, and for Cut
 Volume how long each cut took.
 """
 
+import math
 import os
 import threading
 import time
@@ -705,13 +706,15 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             # Only the region of the viewport is drawn again, and only when
             # the ribbon, the rope, the circle of the snap or the cue of
             # closing changed.
-            if changed:
-                # The pins the stroke would make, lit before the release.
-                from . import pins
+            # Where the stroke would connect, judged under the mouse, not at
+            # the head that lags it on the rope: the stroke as if it went on
+            # to the mouse (docs/DOM.md DOM-03).
+            from . import pins
 
-                self.ahead = pins.drawn_pins(self.owner, self.stroke.points, self.stroke.closed,
-                                             self.close * self.pixel, self.taken)
-            if changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
+            self.under = hit(context, self.owner, self.tree, self.mouse)
+            reaching = list(self.stroke.points) + ([tuple(self.under)] if self.under is not None else [])
+            self.ahead = pins.drawn_pins(self.owner, reaching, self.stroke.closed, self.close * self.pixel, self.taken)
+            if self.ahead or changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -752,6 +755,11 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
     def finish(self, context):
         self.stop(context)
+        under = getattr(self, "under", None)
+        if under is not None and not self.stroke.closed and any(
+                math.dist(place, under) <= self.close * self.pixel for place, _ in getattr(self, "ahead", ())):
+            # Let go with the mouse on what was lit: the stroke goes on to it.
+            self.stroke.move(tuple(under))
         made = self.stroke.curve()
         if made is None:
             return {"CANCELLED"}

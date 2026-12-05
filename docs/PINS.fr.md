@@ -136,7 +136,8 @@ Variantes :
 1. USER trace un trait.
 2. Pendant le tracé, avant de relâcher, SYSTEM entoure chaque endroit où le trait va se connecter (un croisement avec
    une autre courbe, un bout sur une courbe) dans la couleur d'un pin, avec le mot que donne la règle de connexion :
-   « Pin » ou « Fuse ».
+   « Pin » ou « Fuse ». Il en juge sous la souris, pas au point qui traîne au bout de la corde : le trait comme s'il
+   allait jusqu'à la souris ; relâcher là mène le trait jusqu'à elle.
 3. USER relâche.
 4. SYSTEM en fait une courbe.
 5. SYSTEM l'épingle à chaque croisement avec une autre courbe : un point sur chacune, un hard pin.
