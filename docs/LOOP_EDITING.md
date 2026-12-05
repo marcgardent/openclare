@@ -92,7 +92,7 @@ and pins them. E extrudes from the point chosen, the new point following the mou
 loop, a new loop pinned to it). The pins: [PINS.md](PINS.md).
 V sets the handles.
 A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
-away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`). Only points
+away. P then a lasso pins what the lasso takes ([DOM.md](DOM.md), `pins.py`). Only points
 are pinned, two or more, never two of one loop: made one place, ringed blue, dragging one drags
 the others. The lasso pins the points inside it and a control point put on each other loop running
 through it; with no point inside, where two loops cross in it. Two ends of lines taken alone are

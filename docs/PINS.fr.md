@@ -2,7 +2,7 @@
 
 Les règles de Marc, 4 et 5 décembre 2026, écrites en cas d'utilisation Unified Process : un dialogue numéroté entre
 l'USER et le SYSTEM, puis les variantes. Le code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) suit ce
-fichier ; un changement de comportement change d'abord ce fichier. Contexte : [GP3_1.md](GP3_1.md),
+fichier ; un changement de comportement change d'abord ce fichier. Contexte : [DOM.md](DOM.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
 ## Termes et règles

@@ -97,7 +97,7 @@ depuis le point choisi, le nouveau point suivant la souris (depuis l'intérieur 
 nouvelle loop épinglée à lui). Les pins : [PINS.fr.md](PINS.fr.md).
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
 Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
-([GP3_1.md](GP3_1.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
+([DOM.md](DOM.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
 d'une même loop : un seul endroit, cerclés de bleu, en glisser un glisse les autres. Le lasso
 épingle les points dedans et un point de contrôle posé sur chaque autre loop qui le traverse ; sans
 point dedans, là où deux loops s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :

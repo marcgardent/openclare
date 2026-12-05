@@ -586,7 +586,7 @@ class Surface:
     def at(self, curve, closed, segment, s, step):
         """The place `s` of the way (0 to 1, by length along its line laid
         with `step`) along segment `segment` of the add-on's `curve`: where
-        the end of a T pin rests (docs/GP3_1.md). None if it has no such
+        the end of a T pin rests (docs/DOM.md). None if it has no such
         segment."""
         if len(curve) < 2 or segment < 0:
             return None

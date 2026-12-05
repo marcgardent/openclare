@@ -414,7 +414,7 @@ def step(context):
                     lost[1] += 1
         if name in STATE["settle"]:
             # The pins put right on the loops moved by the shape: after the
-            # points are found again, the pins are imposed again (docs/GP3_1.md).
+            # points are found again, the pins are imposed again (docs/DOM.md).
             STATE["settle"].discard(name)
             pins.impose(context, owner, set(), settle=True)
         if any(lost):
