@@ -56,6 +56,8 @@ Index of the cases:
 | [KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points) | Move, turn or scale the chosen points | keyboard mode |
 | [KEYS-DELETE](#keys-delete--delete-the-chosen-points) | Delete the chosen points | keyboard mode |
 | [KEYS-DISSOLVE](#keys-dissolve--dissolve-the-chosen-points) | Dissolve the chosen points | keyboard mode |
+| [KEYS-SPLIT](#keys-split--unpin-or-split-at-the-chosen-points) | Unpin, or split at the chosen points | keyboard mode, Split |
+| [KEYS-PEN](#keys-pen--the-keys-gestures-with-a-pen) | The keys' gestures with a pen | header of the keyboard mode, Extrude |
 | [KEYS-ADD](#keys-add--add-a-point-or-extend-an-end) | Add a point, or extend an end | keyboard mode |
 | [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
 | [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
@@ -910,6 +912,59 @@ Blender's Object Mode):
 - 1a. Nothing chosen: nothing happens.
 - 2a. An end of an open loop: cut off, the rest as it was.
 - 2b. A loop left with fewer than two points goes; the pins of the points dissolved go with them.
+
+### KEYS-SPLIT · Unpin, or split at the chosen points
+
+| | |
+|---|---|
+| Place | Loops tool, any mode, Y; with a pen, the mode *Split* (a click) |
+| Preconditions | Points chosen, or a point under the mouse in *Split* |
+| Result | Each pinned point unpinned; each loop split at its other points chosen that are not ends |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `split_points`, `OPENCLARE_TL_loop_split`; `bezier.py`: `split_runs` |
+| Proposal | [DOM.md](DOM.md), DOM-20 |
+
+**Main scenario**
+
+1. USER presses Y.
+2. SYSTEM takes the pinned points chosen out of their pins (a mirror pin too), where they are.
+3. SYSTEM cuts each loop at its other points chosen, but its ends: two loops meeting there, the
+   second with a point of its own and the settings of the first; a closed loop opens there. The
+   line does not move. SYSTEM chooses none.
+
+**Extensions**
+
+- 1a. Alt+P: only 2.
+- 1b. USER, in *Split*, moves over a point: SYSTEM rings it with "Unpin" or "Split"; a click does
+  2 or 3 to that point alone.
+- 3a. Nothing to do (no pin, only ends): SYSTEM says so in the status bar.
+
+### KEYS-PEN · The keys' gestures with a pen
+
+| | |
+|---|---|
+| Place | Loops tool: the header of the keyboard mode; the Extrude mode; Shift Space |
+| Preconditions | The target is a mesh |
+| Result | Every key of the keyboard mode has a gesture with no key held (docs/DOM.md, "Keyboard and pen") |
+| Undo | one step each, as its key |
+| Code | `keyboard.py`: `pen_mode`, `click_choose`, `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
+| Proposal | [DOM.md](DOM.md), DOM-02, DOM-06 to DOM-08, DOM-13, DOM-14 |
+
+**Main scenario**
+
+1. USER sets **Extend** in the header, then taps points and lines: SYSTEM adds each to the choice;
+   **Subtract** takes them away; a lasso does the same; **Set** is the plain choice.
+2. USER picks All, None, Invert or Linked in the menu **Select** (keys A, Alt A, Ctrl I, Ctrl L).
+3. USER taps **Move**, **Rotate** or **Scale**: SYSTEM starts G, R or S on the points chosen; a tap
+   keeps, the side button puts back.
+4. USER picks *Toggle Cyclic* in the menu **Curve** (Alt C): SYSTEM closes the loop, or opens it.
+5. USER, in **Extrude**, taps an end, then taps on: each tap a new point after the last (Ctrl+click).
+
+**Extensions**
+
+- 1a. Shift or Ctrl held: they add or take away whatever the header says.
+- 2a. L with the mouse on a loop chooses it whole; Shift L takes it away.
+- 5a. Shift Space lists the modes; a click takes one.
 
 ### KEYS-ADD · Add a point, or extend an end
 

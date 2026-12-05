@@ -19,6 +19,10 @@ WORDS = {
     "LEFTMOUSE:CLICK:shift": ("Choose", "Add or take away"),
     "A:PRESS": ("Choose", "All"),
     "A:PRESS:alt": ("Choose", "None"),
+    "I:PRESS:ctrl": ("Choose", "Invert"),
+    "L:PRESS": ("Choose", "The loop under the mouse"),
+    "L:PRESS:shift": ("Choose", "Take away the loop under the mouse"),
+    "L:PRESS:ctrl": ("Choose", "Linked: the whole loops of the points chosen"),
     "LEFTMOUSE:CLICK_DRAG": ("Choose", "Lasso, from nothing"),
     "LEFTMOUSE:CLICK_DRAG:shift": ("Choose", "Lasso: add"),
     "LEFTMOUSE:CLICK_DRAG:ctrl": ("Choose", "Lasso: take away"),
@@ -34,6 +38,9 @@ WORDS = {
     "V:PRESS": ("Edit", "Handle type"),
     "P:PRESS": ("Pins", "Pin what a lasso takes"),
     "P:PRESS:alt": ("Pins", "Unpin the points chosen"),
+    "Y:PRESS": ("Pins", "Split: unpin, or cut the loop at the points chosen"),
+    "C:PRESS:alt": ("Edit", "Close the loop, or open it"),
+    "SPACE:PRESS:shift": ("Other", "The modes, in a menu"),
     "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
@@ -52,6 +59,9 @@ GROUP_OF = {
     "object.openclare_loops_join": "Edit",
     "wm.call_menu": "Edit",
     "object.openclare_loops_unpin": "Pins",
+    "object.openclare_loops_split": "Pins",
+    "object.openclare_loops_select_linked": "Choose",
+    "object.openclare_loops_cyclic": "Edit",
 }
 
 def tool_keymap(context):

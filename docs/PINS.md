@@ -122,10 +122,13 @@ Alternatives:
   point with a new point there (as UC3) and pins the two.
 - 1c. Not on a curve nor a soft pin: SYSTEM does nothing.
 
-## UC6. Unpin (Alt+P)
+## UC6. Unpin (Alt+P), split (Y)
 
 1. USER chooses pinned points, presses Alt+P.
 2. SYSTEM takes them out of their pins; a pin left with one point goes.
+
+- 1a. USER presses Y, OR clicks a point in the Split mode (a pen): SYSTEM unpins the pinned points as in 2, and
+  splits the curve at each other point chosen that is not an end (docs/DOM.md DOM-20).
 
 ## UC7. Draw a curve (Draw mode)
 

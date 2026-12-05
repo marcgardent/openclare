@@ -133,7 +133,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
-- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, A, P…) marchent quel que soit l'outil allumé ;
+- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit l'outil allumé ;
   aucune touche des courbes ne retombe sur l'objet.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
@@ -178,25 +178,25 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | Id | Cas | Gestes | openclare aujourd'hui | Blade aujourd'hui |
 |---|---|---|---|---|
 | DOM-01 | Commencer à dessiner sur un maillage | outil OU mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choisir un outil | barre d'outils OU Shift Space (**Shift Space à faire**) ; retour : outil allumé OU Échap | `LOOPS-TOOL` | `UC-DOM-04` |
+| DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap | `LOOPS-TOOL` | `UC-DOM-04` |
 | DOM-03 | Dessiner une courbe | Draw, glisser | `LOOPS-DRAW` | `UC-DOM-24` |
 | DOM-04 | Tenir un trait sur un pli ou une arête vive | menu S OU V, R, E ; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ceinturer un membre | Ring, glisser | `LOOPS-RING` | — |
-| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I (**L, Shift L, Ctrl L, Ctrl I à faire**) | `KEYS-SELECT` | `UC-DOM-05` à `UC-DOM-09` |
+| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` à `UC-DOM-09` |
 | DOM-07 | Sélectionner au lasso | glisser depuis le vide | PINS.md (#414) | `UC-DOM-08` (rectangle) |
 | DOM-08 | Déplacer, tourner, mettre à l'échelle la sélection | glisser un point OU G ; R ; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` à `UC-DOM-12` |
 | DOM-09 | Remodeler un segment | glisser une poignée OU la ligne | `LOOPS-EDIT` | `UC-DOM-13` |
 | DOM-10 | Faire glisser une courbe | Slide, glisser | `LOOPS-SLIDE` | — |
 | DOM-11 | Choisir le type des poignées | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-13 | Extruder | Ctrl+clic OU E puis clic | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C (**Alt C à faire**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-13 | Extruder | Ctrl+clic OU E puis clic OU toucher dans Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Supprimer, dissoudre | X OU Suppr ; Ctrl X ; clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplifier une courbe | Simplify, clic | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Épingler en glissant un point | Pin, glisser | PINS UC1 | `UC-DOM-28` |
 | DOM-18 | Épingler un croisement | Alt+clic OU lasso autour | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
 | DOM-19 | Épingler au lasso | P OU glisser depuis le vide dans Pin | PINS UC2 | `UC-DOM-29` |
-| DOM-20 | Désépingler | Alt P OU clic dans Unpin | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
+| DOM-20 | Désépingler, séparer | Y OU clic dans Split ; désépingler seulement : Alt P | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
 | DOM-21 | Glisser un point épinglé | comme DOM-08 | PINS UC8 | `UC-DOM-10` |
 | DOM-22 | Les courbes suivent le maillage | (système) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Gérer les Curve Layers | Propriétés | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
@@ -205,37 +205,37 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 ### Clavier et stylet
 
 Chaque action avec son geste au clavier (une touche, ou un clic avec une touche tenue) et au stylet
-seul (un mode de la colonne, puis une touche du stylet ou un glisser ; aucune touche tenue). Dans
-openclare sur main ; **manquant** : pas encore là ; *à faire* : proposé plus haut, pas encore lié.
+seul (un mode de la colonne ou un bouton de l'en-tête, puis un toucher ou un glisser ; aucune touche
+tenue). Dans openclare sur main ; « en-tête » est celui du mode clavier.
 
 | Action | Clavier | Stylet | Cas |
 |---|---|---|---|
-| Choisir un mode | Shift Space (*à faire*) | toucher la colonne | DOM-02 |
+| Choisir un mode | Shift Space | toucher la colonne | DOM-02 |
 | Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
 | Garder un trait sur une crête, un creux, une arête | dans *Draw* : menu S ; R, V, E | en-tête de *Draw* | DOM-04 |
 | Régler le rayon du snap | dans *Draw* : F | en-tête de *Draw* | DOM-04 |
 | Entourer un membre | — | *Ring*, glisser | DOM-05 |
 | Sélectionner un point ; une courbe entière | clic ; clic sur sa ligne | toucher ; toucher sa ligne | DOM-06 |
-| Ajouter à, retirer de la sélection | Shift+clic | **manquant** | DOM-06 |
-| Tout sélectionner ; rien | A ; Alt A, clic dans le vide | **manquant** ; toucher le vide | DOM-06 |
-| Sélection liée, inverser | L, Shift L, Ctrl L, Ctrl I (*à faire*) | **manquant** | DOM-06 |
-| Sélectionner au lasso ; ajouter ; retirer | glisser depuis le vide ; Shift ; Ctrl | glisser depuis le vide ; **manquant** ; **manquant** | DOM-07 |
+| Ajouter à, retirer de la sélection | Shift+clic | en-tête *Extend*, *Subtract*, puis toucher | DOM-06 |
+| Tout sélectionner ; rien | A ; Alt A, clic dans le vide | menu *Select* de l'en-tête : All ; None, toucher le vide | DOM-06 |
+| Sélection liée, inverser | L, Shift L, Ctrl L, Ctrl I | menu *Select* de l'en-tête : Linked, Invert | DOM-06 |
+| Sélectionner au lasso ; ajouter ; retirer | glisser depuis le vide ; Shift ; Ctrl | glisser depuis le vide ; en-tête *Extend* ; *Subtract* | DOM-07 |
 | Déplacer | glisser un point ; G | glisser un point | DOM-08 |
-| Tourner, mettre à l'échelle | R, S | **manquant** | DOM-08 |
+| Tourner, mettre à l'échelle | R, S | en-tête *Rotate*, *Scale* ; un toucher valide | DOM-08 |
 | Courber un segment, une poignée | glisser la ligne, une poignée | *Edit*, glisser | DOM-09 |
 | Edge Snap | dans *Edit* : E | en-tête de *Edit* | DOM-09 |
 | Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
 | Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
 | Insérer un point | Alt+clic | *Add Point*, toucher | DOM-12 |
-| Extruder depuis un point | Ctrl+clic ; E | **manquant** | DOM-13 |
-| Joindre deux courbes ; en fermer une | F, Ctrl P ; Alt C (*à faire*) | *Pin*, glisser un bout sur l'autre | DOM-14 |
+| Extruder depuis un point | Ctrl+clic ; E | *Extrude*, toucher un point, puis toucher plus loin | DOM-13 |
+| Joindre deux courbes ; en fermer une | F, Ctrl P ; Alt C | *Pin*, glisser un bout sur l'autre ; menu *Curve* de l'en-tête : Toggle Cyclic | DOM-14 |
 | Supprimer des points (couper la courbe) | X, Suppr | *Delete Point* réglé sur *Delete*, toucher | DOM-15 |
 | Dissoudre des points (garder la ligne) | Ctrl X | *Delete Point* réglé sur *Dissolve*, toucher | DOM-15 |
 | Supprimer une courbe | — (tous ses points, X) | *Delete Curve*, toucher | DOM-15 |
 | Simplifier une courbe | — | *Simplify*, toucher | DOM-16 |
 | Épingler deux points, un point sur une courbe | P (lasso) ; Alt+clic sur un croisement | *Pin*, glisser sur un point ou une courbe ; lasso | DOM-17 à DOM-19 |
-| Désépingler | Alt P | **manquant** | DOM-20 |
-| Séparer une courbe en deux à un point | **manquant** (Y) | **manquant** | DOM-20 |
+| Désépingler | Alt P ; Y sur un point épinglé | *Split*, toucher un point épinglé ; menu *Curve* : Unpin | DOM-20 |
+| Séparer une courbe en deux à un point | Y | *Split*, toucher un point ; menu *Curve* : Split | DOM-20 |
 | Miroir | en-tête *Mirror* X, Y, Z | en-tête *Mirror* | DOM-24 |
 | Annuler un geste | Échap, bouton droit | bouton latéral du stylet (bouton droit) | R4 |
 
@@ -250,13 +250,15 @@ openclare sur main ; **manquant** : pas encore là ; *à faire* : proposé plus 
 
 ### DOM-02 · Choisir un outil
 
-1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space (**à faire**).
+1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space.
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
 Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify** ; **Pin**, **Unpin**.
+**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**.
 
 - 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
+- 1b. Dans openclare, Shift Space liste les modes de la colonne et *Keys* (le mode clavier) ; un clic
+  en prend un.
 
 ### DOM-03 · Dessiner une courbe
 
@@ -297,19 +299,24 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 1. USER clique un point : SYSTEM le sélectionne seul et montre ses poignées.
 2. USER fait Shift+clic sur un autre : SYSTEM l'ajoute, ou le retire s'il était sélectionné.
 
-- 1a. USER clique la ligne d'une courbe, OU la pointe et presse L (**L à faire**) : SYSTEM sélectionne
+- 1a. USER clique la ligne d'une courbe, OU la pointe et presse L : SYSTEM sélectionne
   tous les points de cette courbe (un clic : seuls ; L : ajoutés à la sélection).
-- 1b. USER fait Shift+clic sur la ligne, OU la pointe et presse Shift+L (**à faire**) : SYSTEM fait entrer ou sortir
+- 1b. USER fait Shift+clic sur la ligne, OU la pointe et presse Shift+L : SYSTEM fait entrer ou sortir
   les points de cette courbe de la sélection.
-- 1c. USER presse Ctrl L (**à faire**) : SYSTEM sélectionne tous les points des courbes qui portent un point
+- 1c. USER presse Ctrl L : SYSTEM sélectionne tous les points des courbes qui portent un point
   sélectionné.
 - 1d. USER clique dans le vide, OU presse Alt A : SYSTEM ne sélectionne rien.
-- 1e. A sélectionne tout, Ctrl I inverse (**Ctrl I à faire**).
+- 1e. A sélectionne tout, Ctrl I inverse.
+- 1f. Au stylet, sans touche tenue : les boutons **Set**, **Extend**, **Subtract** de l'en-tête (ceux
+  des outils de sélection de Blender) disent ce que font un toucher et un lasso : une nouvelle
+  sélection, ajoutée, retirée ; Shift et Ctrl tenus ajoutent et retirent toujours. Le menu **Select**
+  de l'en-tête a All, None, Invert et Linked (Ctrl L).
 
 ### DOM-07 · Sélectionner au lasso
 
 1. USER, dans *Edit Curve*, appuie dans le vide et trace un lasso.
-2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire).
+2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire ; au stylet, Extend et
+   Subtract de l'en-tête, DOM-06 1f).
 
 ### DOM-08 · Déplacer, tourner, mettre à l'échelle la sélection
 
@@ -321,6 +328,8 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 - 1a. USER presse R OU S : SYSTEM tourne OU met à l'échelle la sélection autour de son milieu à
   l'écran ; avec un seul point, ses poignées.
+- 1b. Au stylet : USER touche **Move**, **Rotate** OU **Scale** dans l'en-tête : SYSTEM lance G, R OU
+  S sur la sélection ; le stylet la bouge, un toucher la garde, le bouton latéral (le droit) la remet.
 - 2a. Edge Snap allumé (E dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
   près de la souris.
 
@@ -361,6 +370,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 3. SYSTEM sélectionne les nouveaux points, en un pas « Extrude ».
 
 - 1a. Rien de sélectionné, Ctrl+clic : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
+- 1d. Au stylet, dans *Extrude* (l'outil *Extrude to Cursor* de Blender) : toucher un point non
+  sélectionné le sélectionne seul ; tout autre toucher est un Ctrl+clic (1, 1a), le nouveau point
+  sélectionné, si bien que toucher après toucher la courbe continue. À côté de la souris, SYSTEM écrit
+  « Choose », « Extrude » ou « New Point » (R5).
 - 1b. Le clic est sur la ligne d'une autre courbe ou un croisement : pareil ; le nouveau point ne s'y
   accroche pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
 - 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
@@ -381,7 +394,9 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 - 1f. F marche dans tous les modes de l'outil (R2), sur les points sélectionnés ; dans *Draw* et
   *Edit*, F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
 - 1b. USER sélectionne les deux bouts d'une courbe et presse F, OU sélectionne un point d'une courbe
-  ouverte et presse Alt C (**à faire**) : SYSTEM la ferme. Alt C sur une courbe fermée l'ouvre.
+  ouverte et presse Alt C OU prend *Toggle Cyclic* dans le menu **Curve** de l'en-tête (au stylet) :
+  SYSTEM la ferme (Toggle Cyclic de Blender). Alt C sur une courbe fermée l'ouvre entre son dernier
+  point et son premier. Le menu **Curve** a aussi Split, Unpin, Dissolve et Delete, pour le stylet.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 
@@ -439,10 +454,22 @@ retire le point et garde la ligne.
 - 2a. Aucun point dedans, des courbes qui se croisent dedans : DOM-18.
 - 2b. Deux bouts seuls : SYSTEM les fusionne (P3).
 
-### DOM-20 · Désépingler
+### DOM-20 · Désépingler, séparer
 
-1. USER sélectionne des points épinglés et presse Alt P, OU clique un point épinglé dans *Unpin*.
-2. SYSTEM les sort de leurs pins ; un pin laissé à un seul point part.
+Y détache, comme Split (Y) de Blender : un point des courbes où il est épinglé, ou une courbe d'elle-même.
+
+1. USER sélectionne des points et presse Y, OU, au stylet, clique un point dans *Split*.
+2. SYSTEM sort chaque point épinglé de son pin (un pin laissé à un seul point part ; un pin de miroir
+   part aussi) ; le point reste où il est.
+3. SYSTEM sépare chaque courbe à chacun de ses points sélectionnés qui n'était pas épinglé et n'est
+   pas un bout : deux courbes, chacune finissant à cet endroit, la seconde avec un point à elle. Une
+   courbe fermée s'ouvre là. Rien n'est retiré, la ligne reste où elle était ; les pins des autres
+   points restent.
+
+- 1a. USER presse Alt P : SYSTEM désépingle seulement (2), sans jamais séparer.
+- 1b. Avant un clic dans *Split*, l'outil écrit « Unpin » ou « Split » à côté du point sous la souris
+  (R5) ; sur un bout non épinglé, rien : SYSTEM dit pourquoi (R6).
+- 1c. Y marche dans tous les modes de l'outil (R2).
 
 ### DOM-21 · Glisser un point épinglé
 

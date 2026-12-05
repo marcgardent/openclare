@@ -279,6 +279,13 @@ assert back[0][0] == cut_curve[0][0] and back[0][1] == cut_curve[0][1] and back[
 assert bezier.pieces(4, False, {1}) == [[2, 3]] and bezier.pieces(6, False, {2}) == [[0, 1], [3, 4, 5]]
 assert bezier.pieces(6, True, {2}) == [[3, 4, 5, 0, 1]] and bezier.pieces(6, True, {1, 4}) == [[2, 3], [5, 0]]
 assert bezier.pieces(3, True, {0}) == [[1, 2]] and bezier.pieces(3, False, {1}) == []
+# Split (Y, DOM-20): the point of a split ends one piece and starts the next;
+# an end of an open curve does not split it; a closed one opens there.
+assert bezier.split_runs(5, False, {2}) == [[0, 1, 2], [2, 3, 4]]
+assert bezier.split_runs(5, False, {0, 4}) == [[0, 1, 2, 3, 4]]
+assert bezier.split_runs(5, False, {1, 3}) == [[0, 1], [1, 2, 3], [3, 4]]
+assert bezier.split_runs(4, True, {1}) == [[1, 2, 3, 0, 1]]
+assert bezier.split_runs(6, True, {4, 1}) == [[1, 2, 3, 4], [4, 5, 0, 1]]
 # An end dissolved is cut off, the rest as it was; too few left: None.
 assert bezier.dissolved(cut_curve, False, {0}) == cut_curve[1:]
 assert bezier.dissolved(cut_curve, False, {0, 1, 2}) is None

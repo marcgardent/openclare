@@ -43,6 +43,18 @@ from . import bezier, draw, edit, loops, mirror, pins
 CHOSEN = {}
 # The Pin mode of the column (`OPENCLARE_TL_loop_pin`).
 PIN = "openclare.loop_pin"
+SPLIT = "openclare.loop_split"
+EXTRUDE = "openclare.loop_extrude"
+
+
+def pen_mode(context):
+    """What a plain click or lasso of the keyboard mode does to the choice,
+    as the header says (docs/DOM.md DOM-06): SET, EXTEND or SUBTRACT, the
+    buttons of Blender's select tools, for a pen that holds no key."""
+    tool = draw.active_tool(context)
+    if tool is None or tool.idname != draw.LOOPS:
+        return "SET"
+    return tool.operator_properties(OPENCLARE_OT_loops_select.bl_idname).pen_mode
 
 
 def chosen(owner):
@@ -73,6 +85,25 @@ def in_keyboard_mode(context, event):
     return not draw.other_mode(context, event, {draw.LOOPS})
 
 
+def click_choose(owner, found, mode, now=None):
+    """The choice after a click on `found` (kind, loop, point): the point,
+    or the whole loop for its line, put alone (SET), added (EXTEND), taken
+    away (SUBTRACT), or switched (TOGGLE, Shift)."""
+    kind, k, n = found
+    now = ({} if mode == "SET" else chosen(owner)) if now is None else now
+    project = owner.data.openclare_loops
+    project.active = k
+    taken = {n} if kind == "POINT" else set(range(len(project.items[k].controls)))
+    points = now.setdefault(k, set())
+    if mode == "SUBTRACT" or mode == "TOGGLE" and taken <= points:
+        points -= taken
+    else:
+        points |= taken
+        if kind == "POINT":
+            project.control = n
+    choose(owner, now)
+
+
 class OPENCLARE_OT_loops_select(bpy.types.Operator):
     """Choose the control point clicked, or the whole loop if its line is clicked, or none"""
 
@@ -82,6 +113,13 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
 
     extend: bpy.props.BoolProperty(name="Extend", description="Add to the points chosen, or take away", default=False,
                                    options={"SKIP_SAVE"})
+    pen_mode: bpy.props.EnumProperty(
+        name="Mode",
+        description="What a click or a lasso does to the points chosen; Shift and Ctrl held still add and take away",
+        items=[("SET", "Set", "A new choice", "SELECT_SET", 0),
+               ("EXTEND", "Extend", "Add to the points chosen", "SELECT_EXTEND", 1),
+               ("SUBTRACT", "Subtract", "Take away from the points chosen", "SELECT_SUBTRACT", 2)],
+        default="SET")
 
     def invoke(self, context, event):
         if not in_keyboard_mode(context, event):
@@ -91,27 +129,13 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         if owner is None:
             return draw.nothing_to_draw_on(mouse)
         found = edit.pick(context, owner, mouse, ("POINT", "LINE"))
-        now = chosen(owner) if self.extend else {}
+        # Shift toggles; with no key held, the header's mode (a pen).
+        mode = "TOGGLE" if self.extend else pen_mode(context)
+        now = {} if mode == "SET" else chosen(owner)
         if found is None:
             choose(owner, now)
             return {"FINISHED"}
-        kind, k, n = found
-        project = owner.data.openclare_loops
-        project.active = k
-        if kind == "POINT":
-            points = now.setdefault(k, set())
-            if self.extend and n in points:
-                points.discard(n)
-            else:
-                points.add(n)
-                project.control = n
-        else:
-            whole = set(range(len(project.items[k].controls)))
-            if self.extend and now.get(k) == whole:
-                now.pop(k)
-            else:
-                now[k] = whole
-        choose(owner, now)
+        click_choose(owner, found, mode, now)
         return {"FINISHED"}
 
 
@@ -122,18 +146,111 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
     bl_label = "Select All Loop Points"
     bl_options = {"REGISTER"}
 
-    action: bpy.props.EnumProperty(items=[("SELECT", "Select", ""), ("DESELECT", "Deselect", "")], default="SELECT")
+    action: bpy.props.EnumProperty(items=[("SELECT", "Select", ""), ("DESELECT", "Deselect", ""),
+                                          ("INVERT", "Invert", "")], default="SELECT")
 
     def execute(self, context):
         owner = draw.target(context)
         if owner is None:
             return {"CANCELLED"}
         items = owner.data.openclare_loops.items
+        every = {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)}
         if self.action == "SELECT":
-            choose(owner, {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)})
+            choose(owner, every)
+        elif self.action == "INVERT":
+            now = chosen(owner)
+            choose(owner, {k: points - now.get(k, set()) for k, points in every.items()})
         else:
             choose(owner, {})
         return {"FINISHED"}
+
+
+class OPENCLARE_OT_loops_select_linked(bpy.types.Operator):
+    """Choose every point of the loops that hold a point chosen (Ctrl L); or, L, of the loop under the mouse, Shift L
+taking them away"""
+
+    bl_idname = "object.openclare_loops_select_linked"
+    bl_label = "Select Linked Loop Points"
+    bl_options = {"REGISTER"}
+
+    pick: bpy.props.BoolProperty(name="Under the Mouse", default=False, options={"SKIP_SAVE"})
+    deselect: bpy.props.BoolProperty(name="Deselect", default=False, options={"SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        self.mouse = (event.mouse_region_x, event.mouse_region_y)
+        return self.execute(context)
+
+    def execute(self, context):
+        owner = draw.target(context)
+        if owner is None:
+            return {"CANCELLED"}
+        items = owner.data.openclare_loops.items
+        now = chosen(owner)
+        if not self.pick:
+            choose(owner, {k: set(range(len(items[k].controls))) for k in now})
+            return {"FINISHED"}
+        found = edit.pick(context, owner, getattr(self, "mouse", (0, 0)), ("POINT", "LINE"))
+        if found is None:
+            self.report({"WARNING"}, "Select Linked: point at a loop")
+            return {"CANCELLED"}
+        k = found[1]
+        if self.deselect:
+            now.pop(k, None)
+        else:
+            now[k] = set(range(len(items[k].controls)))
+        choose(owner, now)
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
+    """Close the loops of the points chosen, or open those that are closed, as Blender's Toggle Cyclic (Alt C)"""
+
+    bl_idname = "object.openclare_loops_cyclic"
+    bl_label = "Toggle Cyclic"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        owner = draw.target(context)
+        if owner is None or not chosen(owner):
+            self.report({"WARNING"}, "Toggle Cyclic: choose a point of the loop")
+            return {"CANCELLED"}
+        done_any = False
+        for k in sorted(chosen(owner)):
+            session = edit.Session(context, owner, k)
+            if not session.curve:
+                continue
+            if not session.closed and len(session.curve) < 3:
+                self.report({"WARNING"}, "Toggle Cyclic: a loop of two points cannot close")
+                continue
+            session.closed = not session.closed
+            done_any |= session.take(session.curve)
+        loops.redraw_views()
+        return {"FINISHED"} if done_any else {"CANCELLED"}
+
+
+class OPENCLARE_OT_loops_transform_button(bpy.types.Operator):
+    """Move, turn or scale the points chosen from a button: the pen moves them, a tap keeps, the side button puts
+back"""
+
+    bl_idname = "object.openclare_loops_transform_button"
+    bl_label = "Transform from the Header"
+    bl_options = {"INTERNAL"}
+
+    kind: bpy.props.EnumProperty(items=[("MOVE", "Move", ""), ("ROTATE", "Rotate", ""), ("SCALE", "Scale", "")],
+                                 default="MOVE", options={"SKIP_SAVE"})
+
+    def invoke(self, context, event):
+        owner = draw.target(context)
+        if owner is None or not chosen(owner):
+            self.report({"WARNING"}, "Choose the points first")
+            return {"CANCELLED"}
+        area = context.area
+        region = next((region for region in area.regions if region.type == "WINDOW"), None) if area else None
+        if region is None:
+            return {"CANCELLED"}
+        # Run in the viewport, the mouse read there, not in the header.
+        with context.temp_override(area=area, region=region):
+            return bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind=self.kind)
 
 
 def screen(context, owner, point):
@@ -311,21 +428,20 @@ def dissolve_points(context, owner, k, points, session):
 SETTINGS = ("sharp", "crease", "seam", "locked", "use", "mirror", "hide")
 
 
-def delete_points(context, owner, k, points, session):
-    """Loop `k` without its control points `points` and the segments on
-    either side of them (docs/DOM.md DOM-15): an open loop cut in pieces, a
-    closed one opened; a piece under two points goes. The first piece stays
-    loop `k`, the others are new loops after the last, each point keeping
-    its pins. Whether loop `k` stays."""
+def rebuilt(context, owner, k, session, runs):
+    """Loop `k` made the pieces `runs` of its curve, lists of indices of
+    its control points in order, each an open loop: the first stays loop
+    `k`, the others are new loops after the last, with its settings. A point
+    keeps its id and pins in the first piece it is in; one also in a later
+    piece (where a loop is split) is a new point there. Whether loop `k`
+    stays."""
     curve = session.curve
-    runs = bezier.pieces(len(curve), session.closed, points)
-    if not runs:
-        return False
     project = owner.data.openclare_loops
+    claimed = set(runs[0])
     for run in runs[1:]:
         piece = [curve[n] for n in run]
         # Adding to the collection moves its items: each looked up again.
-        new = loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
+        loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
         index = len(project.items) - 1
         new, old = project.items[index], project.items[k]
         for name in SETTINGS:
@@ -336,13 +452,148 @@ def delete_points(context, owner, k, points, session):
                 continue
         made, old = project.items[index], project.items[k]
         for n, control in zip(run, made.controls):
+            if n in claimed:
+                continue
+            claimed.add(n)
             for name in loops.KEPT:
                 setattr(control, name, getattr(old.controls[n], name))
             # The id and its pin are the new loop's now: not gone from `k`.
             old.controls[n].id = 0
             pins.unpin(old.controls[n])
     session.loop, session.closed = project.items[k], False
-    return session.take([curve[n] for n in runs[0]])
+    first, seen = runs[0], set()
+    kept = []
+    for n in first:
+        kept.append(None if n in seen else n)
+        seen.add(n)
+    return session.take([curve[n] for n in first], kept=kept)
+
+
+def delete_points(context, owner, k, points, session):
+    """Loop `k` without its control points `points` and the segments on
+    either side of them (docs/DOM.md DOM-15): an open loop cut in pieces, a
+    closed one opened; a piece under two points goes, each point left
+    keeping its pins (`rebuilt`). Whether loop `k` stays."""
+    runs = bezier.pieces(len(session.curve), session.closed, points)
+    return bool(runs) and rebuilt(context, owner, k, session, runs)
+
+
+def split_points(context, owner, k, points, session):
+    """Loop `k` split at its control points `points` (docs/DOM.md DOM-20):
+    the pinned ones unpinned, the loop cut at the others that are not ends,
+    the point in both pieces; a closed loop opened there. Nothing moves.
+    (unpinned, cuts made)."""
+    controls = owner.data.openclare_loops.items[k].controls
+    pinned = {n for n in points if controls[n].pin_kind or controls[n].mirror_axis}
+    unpinned = pins.unpin_chosen(owner, {k: pinned}) if pinned else 0
+    count, closed = len(session.curve), session.closed
+    cuts = {n for n in points - pinned if closed or 0 < n < count - 1}
+    if not cuts:
+        return unpinned, 0
+    session = edit.Session(context, owner, k)
+    if not rebuilt(context, owner, k, session, bezier.split_runs(count, closed, cuts)):
+        return unpinned, 0
+    return unpinned, len(cuts)
+
+
+def split_said(unpinned, cuts):
+    """The words of a split, or None for nothing done."""
+    said = []
+    if unpinned:
+        said.append(f"unpinned {unpinned} point{'s' if unpinned != 1 else ''}")
+    if cuts:
+        said.append(f"split at {cuts} point{'s' if cuts != 1 else ''}")
+    return "; ".join(said).capitalize() if said else None
+
+
+def split_chosen(context, owner, found):
+    """`split_points` on each loop of `found` ({loop: points}): the words of
+    what was done, or None."""
+    unpinned = cuts = 0
+    for k, points in sorted(found.items()):
+        session = edit.Session(context, owner, k)
+        if not session.curve:
+            continue
+        one, two = split_points(context, owner, k, set(points), session)
+        unpinned, cuts = unpinned + one, cuts + two
+    owner.data.openclare_loops.control = -1
+    choose(owner, {})
+    loops.redraw_views()
+    return split_said(unpinned, cuts)
+
+
+NOTHING_TO_SPLIT = "Split: no point chosen is pinned or inside a loop (an end cannot split it)"
+
+
+class OPENCLARE_OT_loops_split(bpy.types.Operator):
+    """Detach the points chosen, as Blender's Split: a pinned point unpinned, a loop cut in two at any other point
+    that is not an end"""
+
+    bl_idname = "object.openclare_loops_split"
+    bl_label = "Split Loop Points"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        owner = draw.target(context)
+        if owner is None or not chosen(owner):
+            return {"CANCELLED"}
+        said = split_chosen(context, owner, chosen(owner))
+        if said is None:
+            self.report({"WARNING"}, NOTHING_TO_SPLIT)
+            return {"CANCELLED"}
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
+def split_word(owner, k, n):
+    """What a click of Split does to point n of loop k: "Unpin", "Split", or
+    None for an end that is not pinned."""
+    loop = owner.data.openclare_loops.items[k]
+    control = loop.controls[n]
+    if control.pin_kind or control.mirror_axis:
+        return "Unpin"
+    if loop.closed and len(loop.points) > 2 or 0 < n < len(loop.controls) - 1:
+        return "Split"
+    return None
+
+
+class OPENCLARE_OT_loop_split_click(bpy.types.Operator):
+    """Click a point: unpinned if it is pinned, else the loop split there"""
+
+    bl_idname = "object.openclare_loop_split_click"
+    bl_label = "Split by Clicking"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        if draw.other_mode(context, event, {SPLIT}):
+            return {"PASS_THROUGH"}
+        owner = draw.target(context)
+        if owner is None:
+            return {"PASS_THROUGH"}
+        found = edit.pick(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        if found is None:
+            return {"CANCELLED"}
+        _, k, n = found
+        if split_word(owner, k, n) is None:
+            self.report({"WARNING"}, "Split: an end that is not pinned cannot split its loop")
+            return {"CANCELLED"}
+        said = split_chosen(context, owner, {k: {n}})
+        if said is None:
+            self.report({"WARNING"}, NOTHING_TO_SPLIT)
+            return {"CANCELLED"}
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
+def draw_split_hover(context, owner, mouse, corner):
+    """In the Split mode, the point under the mouse ringed, with what a click
+    would do to it."""
+    found = edit.pick(context, owner, (mouse[0] - corner[0], mouse[1] - corner[1]), ("POINT",))
+    if found is None:
+        return
+    word = split_word(owner, found[1], found[2])
+    if word is not None:
+        draw.draw_brush(context, mouse, edit.PICK, edit.PINNED if word == "Unpin" else (1.0, 1.0, 1.0, 1.0), word)
 
 
 class OPENCLARE_OT_loops_delete(bpy.types.Operator):
@@ -426,7 +677,7 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
     on_line: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
 
     def invoke(self, context, event):
-        if not in_keyboard_mode(context, event):
+        if not in_keyboard_mode(context, event) and draw.loop_tool(context) != EXTRUDE:
             return {"PASS_THROUGH"}
         mouse = (event.mouse_region_x, event.mouse_region_y)
         owner = draw.target(context)
@@ -582,6 +833,9 @@ Pin mode: pin what the lasso takes"""
         if owner is None:
             return {"PASS_THROUGH"}
         self.owner = owner
+        if self.mode == "SET":
+            # No key held: the header's mode (a pen).
+            self.mode = {"EXTEND": "ADD", "SUBTRACT": "SUB"}.get(pen_mode(context), "SET")
         if draw.loop_tool(context) == PIN:
             # The keymap gives a plain press no settings: the mode says it.
             self.mode = "PIN"
@@ -830,7 +1084,107 @@ class OPENCLARE_TL_loop_pin(draw.LoopTool):
     bl_keymap = ((OPENCLARE_OT_loop_pin_drag.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
 
 
-TOOLS = (OPENCLARE_TL_loop_pin,)
+class OPENCLARE_OT_loop_extrude_click(bpy.types.Operator):
+    """Tap a point to extrude from it; tap elsewhere: a new point there, from the point chosen (Ctrl+click)"""
+
+    bl_idname = "object.openclare_loop_extrude_click"
+    bl_label = "Extrude by Clicking"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        if draw.other_mode(context, event, {EXTRUDE}):
+            return {"PASS_THROUGH"}
+        owner = draw.target(context)
+        if owner is None:
+            return {"PASS_THROUGH"}
+        found = edit.pick(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        if found is not None and not is_chosen(owner, found[1], found[2]):
+            # The point to extrude from, chosen alone.
+            OPENCLARE_OT_loops_add.show(owner, found[1:])
+            return {"FINISHED"}
+        return bpy.ops.object.openclare_loops_add("INVOKE_DEFAULT")
+
+
+def extrude_word(owner, mouse_in_region, context):
+    """What a tap of Extrude does there: "Choose", "Extrude" or "New Point"."""
+    found = edit.pick(context, owner, mouse_in_region, ("POINT",))
+    if found is not None and not is_chosen(owner, found[1], found[2]):
+        return "Choose"
+    return "Extrude" if one_chosen(owner) is not None else "New Point"
+
+
+class OPENCLARE_TL_loop_extrude(draw.LoopTool):
+    """Extrude: each tap puts a point after the one chosen, as Blender's Extrude to Cursor."""
+
+    bl_idname = EXTRUDE
+    bl_label = "Extrude"
+    bl_description = (
+        "Tap a point to extrude from it, then tap where the curve goes on: each tap puts a point there, joined to "
+        "the last (Ctrl+click and E in the keyboard mode). With no point chosen, a tap makes a new curve's first point"
+    )
+    bl_keymap = ((OPENCLARE_OT_loop_extrude_click.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
+
+
+class OPENCLARE_TL_loop_split(draw.LoopTool):
+    """Split: a click on a point unpins it, or splits its loop there (Y)."""
+
+    bl_idname = SPLIT
+    bl_label = "Split"
+    bl_description = (
+        "Click a point: pinned, it is unpinned, where it is; otherwise its loop is split there in two, nothing "
+        "moved. Y does the same to the points chosen, Alt+P only unpins"
+    )
+    bl_keymap = ((OPENCLARE_OT_loop_split_click.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
+
+
+TOOLS = (OPENCLARE_TL_loop_pin, OPENCLARE_TL_loop_split)
+# The Extrude mode goes with the points' modes (`column.BLOCKS`).
+POINT_TOOLS = (OPENCLARE_TL_loop_extrude,)
+
+
+class OPENCLARE_MT_loops_select(bpy.types.Menu):
+    """The Select menu of the header of the Loops tool"""
+
+    bl_label = "Select"
+    bl_idname = "OPENCLARE_MT_loops_select"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator(OPENCLARE_OT_loops_select_all.bl_idname, text="All").action = "SELECT"
+        layout.operator(OPENCLARE_OT_loops_select_all.bl_idname, text="None").action = "DESELECT"
+        layout.operator(OPENCLARE_OT_loops_select_all.bl_idname, text="Invert").action = "INVERT"
+        layout.separator()
+        layout.operator(OPENCLARE_OT_loops_select_linked.bl_idname, text="Linked")
+
+
+class OPENCLARE_MT_loops_curve(bpy.types.Menu):
+    """The Curve menu of the header of the Loops tool"""
+
+    bl_label = "Curve"
+    bl_idname = "OPENCLARE_MT_loops_curve"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator(OPENCLARE_OT_loops_cyclic.bl_idname)
+        layout.operator(OPENCLARE_OT_loops_split.bl_idname, text="Split")
+        layout.operator(OPENCLARE_OT_loops_unpin.bl_idname, text="Unpin")
+        layout.separator()
+        layout.operator(OPENCLARE_OT_loops_dissolve.bl_idname, text="Dissolve Points")
+        layout.operator(OPENCLARE_OT_loops_delete.bl_idname, text="Delete Points")
+
+
+def draw_header(context, layout):
+    """The header of the keyboard mode: what a tap or a lasso does, the
+    menus, and the transforms as buttons, for a pen."""
+    tool = draw.active_tool(context)
+    if tool is not None:
+        layout.prop(tool.operator_properties(OPENCLARE_OT_loops_select.bl_idname), "pen_mode", expand=True,
+                    icon_only=True)
+    layout.menu(OPENCLARE_MT_loops_select.bl_idname)
+    layout.menu(OPENCLARE_MT_loops_curve.bl_idname)
+    row = layout.row(align=True)
+    for kind, icon in (("MOVE", "ORIENTATION_VIEW"), ("ROTATE", "DRIVER_ROTATIONAL_DIFFERENCE"), ("SCALE", "FULLSCREEN_ENTER")):
+        row.operator(OPENCLARE_OT_loops_transform_button.bl_idname, text=kind.title(), icon=icon).kind = kind
 
 
 class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
@@ -842,7 +1196,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins two "
+        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; Y unpins or splits a loop at a point; F joins two "
         "points: closes a loop, or completes one to the other and pins"
     )
     bl_keymap = (
@@ -856,6 +1210,12 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_select_all.bl_idname, {"type": "A", "value": "PRESS"}, {"properties": [("action", "SELECT")]}),
         (OPENCLARE_OT_loops_select_all.bl_idname, {"type": "A", "value": "PRESS", "alt": True},
          {"properties": [("action", "DESELECT")]}),
+        (OPENCLARE_OT_loops_select_all.bl_idname, {"type": "I", "value": "PRESS", "ctrl": True},
+         {"properties": [("action", "INVERT")]}),
+        (OPENCLARE_OT_loops_select_linked.bl_idname, {"type": "L", "value": "PRESS"}, {"properties": [("pick", True)]}),
+        (OPENCLARE_OT_loops_select_linked.bl_idname, {"type": "L", "value": "PRESS", "shift": True},
+         {"properties": [("pick", True), ("deselect", True)]}),
+        (OPENCLARE_OT_loops_select_linked.bl_idname, {"type": "L", "value": "PRESS", "ctrl": True}, None),
         (OPENCLARE_OT_loops_transform.bl_idname, {"type": "G", "value": "PRESS"}, {"properties": [("kind", "MOVE")]}),
         (OPENCLARE_OT_loops_transform.bl_idname, {"type": "R", "value": "PRESS"}, {"properties": [("kind", "ROTATE")]}),
         (OPENCLARE_OT_loops_transform.bl_idname, {"type": "S", "value": "PRESS"}, {"properties": [("kind", "SCALE")]}),
@@ -872,18 +1232,26 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "P", "value": "PRESS"},
          {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
+        (OPENCLARE_OT_loops_split.bl_idname, {"type": "Y", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_cyclic.bl_idname, {"type": "C", "value": "PRESS", "alt": True}, None),
+        ("wm.call_menu", {"type": "SPACE", "value": "PRESS", "shift": True},
+         {"properties": [("name", "OPENCLARE_MT_loops_modes")]}),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
     )
 
     def draw_settings(context, layout, tool):
+        draw_header(context, layout)
         layout.menu(edit.OPENCLARE_MT_handle_type.bl_idname)
         layout.prop(tool.operator_properties(edit.OPENCLARE_OT_loop_edit.bl_idname), "edge_snap")
 
 
 CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
            OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_dissolve, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin,
-           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join)
+           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join, OPENCLARE_OT_loops_split,
+           OPENCLARE_OT_loop_split_click, OPENCLARE_OT_loops_select_linked, OPENCLARE_OT_loops_cyclic,
+           OPENCLARE_OT_loops_transform_button, OPENCLARE_OT_loop_extrude_click, OPENCLARE_MT_loops_select,
+           OPENCLARE_MT_loops_curve)
 
 
 def register():
