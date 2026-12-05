@@ -384,6 +384,26 @@ def pin_chosen(context, owner, chosen):
     raise Refused("Pin takes two points, a point and a loop, or two loops")
 
 
+def pin_inside(context, owner, points, lines, keep):
+    """The pin a lasso asks for: `points` the control points inside it
+    ({loop: indices}), `lines` the other loops whose line runs through it,
+    `keep` whether a place is inside it. Two points an X; a point and a
+    line a T; two lines an X at their crossings inside the lasso; else as
+    `pin_chosen`."""
+    count = sum(len(found) for found in points.values())
+    if count == 2 and not lines:
+        a, b = sorted((k, n) for k, found in points.items() for n in found)
+        return pin_points(context, owner, a, b)
+    if count == 1 and len(lines) == 1:
+        (k, found), = points.items()
+        return pin_on(context, owner, (k, next(iter(found))), lines[0])
+    if count == 0 and len(lines) == 2:
+        return pin_crossings(context, owner, *sorted(lines), keep=keep)
+    if not count and not lines:
+        raise Refused("Nothing inside the lasso to pin")
+    return pin_chosen(context, owner, points)
+
+
 def move_points(context, owner, places):
     """Control points moved, {(loop, index): place}, each loop laid again
     once; whether all could be."""
@@ -457,9 +477,10 @@ def pin_on(context, owner, point, other):
     return "Pinned the point on the loop (T): it slides along it"
 
 
-def pin_crossings(context, owner, a, b):
+def pin_crossings(context, owner, a, b, keep=None):
     """A control point put in each of the loops `a` and `b` where they
-    cross, and each pair pinned: an X at each crossing."""
+    cross, and each pair pinned: an X at each crossing, or at those `keep`
+    (a place) says yes to."""
     from . import draw
 
     project = owner.data.openclare_loops
@@ -468,6 +489,8 @@ def pin_crossings(context, owner, a, b):
     lines = [(loops.points_of(project.items[k]), project.items[k].closed and len(project.items[k].points) > 2)
              for k in (a, b)]
     places = crossings(lines[0][0], lines[0][1], lines[1][0], lines[1][1], near)
+    if keep is not None:
+        places = [place for place in places if keep(place)]
     if not places:
         raise Refused("These loops do not cross")
     sessions = Loops(context, owner)

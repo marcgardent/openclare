@@ -399,7 +399,7 @@ assert entries[0][0] == "object.openclare_loops_pick"
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
     "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_pin",
-    "object.openclare_loops_select", "object.openclare_loops_lasso"]
+    "object.openclare_loops_lasso", "object.openclare_loops_select"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
@@ -413,7 +413,8 @@ assert {name: dict(keys_of[name + ":PRESS"][2]["properties"])["kind"] for name i
 assert keys_of["X:PRESS"][0] == keys_of["DEL:PRESS"][0] == "object.openclare_loops_delete"
 assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.openclare_loops_add"
 # P pins what is chosen, Alt+P unpins; a drag from nothing draws a lasso.
-assert keys_of["P:PRESS"][0] == "object.openclare_loops_pin" and keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
+assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of["P:PRESS"][2]["properties"])["mode"] == "PIN"
+assert keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
 assert keys_of["LEFTMOUSE:CLICK_DRAG"][0] == "object.openclare_loops_lasso"
 # The tool set, by its button or a key, is in its keyboard mode: Blender's
 # function for it is wrapped, and given back when the add-on goes.
@@ -434,7 +435,7 @@ assert openclare.draw.draw_tool_properties(bpy.context) is not None and openclar
 presses = {}
 for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS + openclare.keyboard.TOOLS:
     assert not any(entry[1].get("alt") or entry[1].get("ctrl") or entry[1].get("shift") for entry in tool.bl_keymap)
-    left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE"]
+    left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE" and entry[1]["value"] != "CLICK_DRAG"]
     assert len(left) == 1, tool.bl_idname
     presses[tool.bl_idname] = (left[0][0], dict(left[0][2]["properties"]) if left[0][2] else {})
 assert presses["openclare.loop_draw"] == ("object.openclare_draw_loop", {})

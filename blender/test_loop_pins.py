@@ -162,6 +162,21 @@ session = edit.Session(context, ball, k)
 assert session.take(bezier.removed(session.curve, session.closed, n))
 assert found()[partner][2].pin_kind == pins.NONE
 
+# A lasso's pins: a point and a line through it make a T; two lines crossing
+# in it an X at that crossing only.
+free = len(items[2].controls) // 2
+said = pins.pin_inside(context, ball, {2: {free}}, [0], lambda place: True)
+assert items[2].controls[free].pin_kind == pins.T and off(tuple(items[2].controls[free].co), 0) < 2e-3, said
+pins.unpin_chosen(ball, {2: {free}})
+before = len(pins.groups(found()))
+said = pins.pin_inside(context, ball, {}, [0, 1], lambda place: place[1] > 0.0)
+assert len(pins.groups(found())) <= before + 1, said
+try:
+    pins.pin_inside(context, ball, {}, [], lambda place: True)
+    raise AssertionError("an empty lasso pinned something")
+except pins.Refused:
+    pass
+
 # Unpinned: the T end no longer follows.
 pins.unpin_chosen(ball, {2: {end}})
 assert items[2].controls[end].pin_kind == pins.NONE

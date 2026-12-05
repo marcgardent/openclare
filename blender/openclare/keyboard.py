@@ -20,10 +20,11 @@ Object Mode while it is active:
 - V sets the type of the handles, as in Edit Loop.
 - A drag from nothing draws a lasso: the points inside are chosen, Shift
   adds them, Ctrl takes them away.
-- P pins what is chosen (`pins`): two points are made one place (X); a point
-  and a whole loop, the point rests on the loop and slides along it (T); two
-  whole loops, an X at each of their crossings. Alt+P unpins the points
-  chosen.
+- P then a lasso pins what it takes (`pins`): two points are made one place
+  (X); a point and a loop running through it, the point rests on the loop
+  and slides along it (T); two loops crossing in it, an X at the crossings.
+  P then Enter pins what is chosen (a point and a whole loop, two whole
+  loops: at each crossing). Alt+P unpins the points chosen.
 
 The points chosen are kept while Blender runs, not in the file.
 """
@@ -36,6 +37,8 @@ from . import bezier, draw, edit, loops, pins
 
 # The points chosen, for each mesh: {index of the loop: indices of points}.
 CHOSEN = {}
+# The Pin mode of the column (`OPENCLARE_TL_loop_pin`).
+PIN = "openclare.loop_pin"
 
 
 def chosen(owner):
@@ -431,26 +434,40 @@ def inside(point, polygon):
     return count
 
 
+PIN_WAITING = "Pin: drag a lasso round two points, a point and a loop, or a crossing; Enter pins what is chosen, Esc gives up"
+
+
 class OPENCLARE_OT_loops_lasso(bpy.types.Operator):
-    """Choose the control points inside a lasso drawn from nothing: Shift adds them, Ctrl takes them away"""
+    """Choose the control points inside a lasso drawn from nothing: Shift adds them, Ctrl takes them away. P, or a drag
+in the Pin mode: pin what the lasso takes"""
 
     bl_idname = "object.openclare_loops_lasso"
     bl_label = "Lasso Select Loop Points"
-    bl_options = {"REGISTER"}
+    bl_options = {"REGISTER", "UNDO"}
 
     mode: bpy.props.EnumProperty(
-        items=[("SET", "Set", ""), ("ADD", "Add", ""), ("SUB", "Subtract", "")], default="SET", options={"SKIP_SAVE"})
+        items=[("SET", "Set", ""), ("ADD", "Add", ""), ("SUB", "Subtract", ""), ("PIN", "Pin", "")], default="SET",
+        options={"SKIP_SAVE"})
+    # P: the lasso begins at the next press, not at a drag already under way.
+    wait: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
 
     def invoke(self, context, event):
-        if not in_keyboard_mode(context, event):
+        if draw.other_mode(context, event, {draw.LOOPS, PIN}):
             return {"PASS_THROUGH"}
         owner = draw.target(context)
         if owner is None:
             return {"PASS_THROUGH"}
         self.owner = owner
-        # From where the drag began, not where it is noticed.
-        start = (event.mouse_prev_press_x - context.region.x, event.mouse_prev_press_y - context.region.y)
-        self.path = [start, (event.mouse_region_x, event.mouse_region_y)]
+        if draw.loop_tool(context) == PIN:
+            # The keymap gives a plain drag no settings: the mode says it.
+            self.mode = "PIN"
+        if self.wait:
+            self.path = []
+            context.area.header_text_set(PIN_WAITING)
+        else:
+            # From where the drag began, not where it is noticed.
+            start = (event.mouse_prev_press_x - context.region.x, event.mouse_prev_press_y - context.region.y)
+            self.path = [start, (event.mouse_region_x, event.mouse_region_y)]
         self.handler = bpy.types.SpaceView3D.draw_handler_add(self.draw_path, (), "WINDOW", "POST_PIXEL")
         context.window_manager.modal_handler_add(self)
         loops.redraw_views()
@@ -458,17 +475,78 @@ class OPENCLARE_OT_loops_lasso(bpy.types.Operator):
 
     def modal(self, context, event):
         if event.type == "MOUSEMOVE":
-            self.path.append((event.mouse_region_x, event.mouse_region_y))
-            context.area.tag_redraw()
+            if self.path:
+                self.path.append((event.mouse_region_x, event.mouse_region_y))
+                context.area.tag_redraw()
             return {"RUNNING_MODAL"}
+        if self.wait and not self.path:
+            if event.type == "LEFTMOUSE" and event.value == "PRESS":
+                self.path = [(event.mouse_region_x, event.mouse_region_y)]
+                return {"RUNNING_MODAL"}
+            if event.type in {"RET", "NUMPAD_ENTER"} and event.value == "PRESS":
+                self.stop(context)
+                return self.pin(context, chosen(self.owner), [], None)
+            if event.type in {"ESC", "RIGHTMOUSE"} and event.value == "PRESS":
+                self.stop(context)
+                return {"CANCELLED"}
+            # The view is still turned and zoomed while the lasso waits.
+            return {"PASS_THROUGH"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
-            self.stop()
+            self.stop(context)
+            if self.mode == "PIN":
+                points, lines = self.inside_lasso(context)
+                return self.pin(context, points, lines, self.keep(context))
             self.choose_inside(context)
             return {"FINISHED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
-            self.stop()
+            self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
+
+    def pin(self, context, points, lines, keep):
+        try:
+            said = pins.pin_inside(context, self.owner, points, lines, keep)
+        except pins.Refused as why:
+            choose(self.owner, points)
+            self.report({"WARNING"}, str(why))
+            return {"CANCELLED"}
+        choose(self.owner, {})
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+    def keep(self, context):
+        def inside_it(place):
+            at = edit.to_screen(context, self.owner, place)
+            return at is not None and inside((at.x, at.y), self.path)
+
+        return inside_it
+
+    def inside_lasso(self, context):
+        """The control points inside the lasso, and the other loops whose
+        line runs through it."""
+        import numpy
+
+        owner = self.owner
+        tree = draw.surface_tree(context, owner)
+        points, lines = {}, []
+        xs, ys = [x for x, _ in self.path], [y for _, y in self.path]
+        for k, loop in enumerate(owner.data.openclare_loops.items):
+            if not loops.visible(loop):
+                continue
+            for n, control in enumerate(loop.controls):
+                at = edit.to_screen(context, owner, control.co)
+                if at is not None and inside((at.x, at.y), self.path) and edit.seen(context, owner, tree, control.co):
+                    points.setdefault(k, set()).add(n)
+            if k in points or not len(loop.points):
+                continue
+            line = loops.points_of(loop)
+            screen = edit.screen_of(context, owner, line)
+            near = numpy.flatnonzero((screen[:, 0] >= min(xs)) & (screen[:, 0] <= max(xs))
+                                     & (screen[:, 1] >= min(ys)) & (screen[:, 1] <= max(ys)))
+            if any(inside(tuple(screen[i]), self.path) and edit.seen(context, owner, tree, tuple(map(float, line[i])))
+                   for i in near):
+                lines.append(k)
+        return points, lines
 
     def choose_inside(self, context):
         owner = self.owner
@@ -487,8 +565,10 @@ class OPENCLARE_OT_loops_lasso(bpy.types.Operator):
                     found.setdefault(k, set()).add(n)
         choose(owner, found)
 
-    def stop(self):
+    def stop(self, context):
         bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
+        if context.area is not None:
+            context.area.header_text_set(None)
         loops.redraw_views()
 
     def draw_path(self):
@@ -512,7 +592,6 @@ class OPENCLARE_OT_loops_lasso(bpy.types.Operator):
 # The first click of the Pin mode, waiting for the second: (address of the
 # mesh, kind, loop, control point), kind POINT or LINE.
 FIRST = {}
-PIN = "openclare.loop_pin"
 
 
 def pinned_as(owner, kind, k, n):
@@ -543,9 +622,10 @@ rests on the loop, T), a loop then a loop (an X at each crossing); the same pinn
         if first is not None and first[0] != owner.data.as_pointer():
             first = None
         if found is None:
+            # A click on nothing gives up; a drag draws a lasso that pins.
             choose(owner, {})
             context.area.header_text_set(None)
-            return {"CANCELLED"}
+            return {"PASS_THROUGH"}
         if first is None:
             # The first click: kept, and lit, until the second.
             FIRST["pick"] = (owner.data.as_pointer(),) + tuple(found)
@@ -580,10 +660,15 @@ class OPENCLARE_TL_loop_pin(draw.LoopTool):
     bl_idname = PIN
     bl_label = "Pin"
     bl_description = (
-        "Click two things to pin them: two points become one place, a point and a loop make the point rest on the "
-        "loop and slide along it, two loops are pinned at each crossing. Click a pinned point twice to unpin it"
+        "Click two things to pin them, or drag a lasso round them: two points become one place, a point and a loop "
+        "make the point rest on the loop and slide along it, two loops are pinned at each crossing. Click a pinned "
+        "point twice to unpin it"
     )
-    bl_keymap = ((OPENCLARE_OT_loop_pin.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
+    bl_keymap = (
+        (OPENCLARE_OT_loop_pin.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"},
+         {"properties": [("mode", "PIN")]}),
+    )
 
 
 TOOLS = (OPENCLARE_TL_loop_pin,)
@@ -598,7 +683,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click adds a point, E extrudes "
         "from an end; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a loop, two loops at their crossings; Alt+P unpins"
+        "points together, a point on a loop, two loops at their crossings, by a lasso (Enter: what is chosen); Alt+P "
+        "unpins"
     )
     bl_keymap = (
         (edit.OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
@@ -621,7 +707,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
          {"properties": [("mode", "ADD")]}),
         (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG", "ctrl": True},
          {"properties": [("mode", "SUB")]}),
-        (OPENCLARE_OT_loops_pin.bl_idname, {"type": "P", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "P", "value": "PRESS"},
+         {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
     )
 
