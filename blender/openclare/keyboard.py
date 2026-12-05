@@ -509,6 +509,86 @@ class OPENCLARE_OT_loops_lasso(bpy.types.Operator):
         gpu.state.blend_set("NONE")
 
 
+# The first click of the Pin mode, waiting for the second: (address of the
+# mesh, kind, loop, control point), kind POINT or LINE.
+FIRST = {}
+PIN = "openclare.loop_pin"
+
+
+def pinned_as(owner, kind, k, n):
+    """What a click of the Pin mode takes, as the points chosen are kept: a
+    point, or the whole loop for its line."""
+    if kind == "POINT":
+        return {k: {n}}
+    return {k: set(range(len(owner.data.openclare_loops.items[k].controls)))}
+
+
+class OPENCLARE_OT_loop_pin(bpy.types.Operator):
+    """Pin by two clicks: a point then a point (one place, X), a point then a loop or a loop then a point (the point
+rests on the loop, T), a loop then a loop (an X at each crossing); the same pinned point twice unpins it"""
+
+    bl_idname = "object.openclare_loop_pin"
+    bl_label = "Pin Loops"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        if draw.other_mode(context, event, {PIN}):
+            return {"PASS_THROUGH"}
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        owner = draw.target(context)
+        if owner is None:
+            return draw.nothing_to_draw_on(mouse)
+        found = edit.pick(context, owner, mouse, ("POINT", "LINE"))
+        first = FIRST.pop("pick", None)
+        if first is not None and first[0] != owner.data.as_pointer():
+            first = None
+        if found is None:
+            choose(owner, {})
+            context.area.header_text_set(None)
+            return {"CANCELLED"}
+        if first is None:
+            # The first click: kept, and lit, until the second.
+            FIRST["pick"] = (owner.data.as_pointer(),) + tuple(found)
+            choose(owner, pinned_as(owner, *found))
+            what = "point" if found[0] == "POINT" else "loop"
+            context.area.header_text_set(f"Pin: this {what} with which point or loop? A click on nothing gives up")
+            return {"FINISHED"}
+        context.area.header_text_set(None)
+        _, kind, k, n = first
+        if (kind, k, n) == tuple(found) and kind == "POINT":
+            count = pins.unpin_chosen(owner, {k: {n}})
+            choose(owner, {})
+            self.report({"INFO"} if count else {"WARNING"}, "Unpinned the point" if count else "The point is not pinned")
+            return {"FINISHED"} if count else {"CANCELLED"}
+        both = pinned_as(owner, kind, k, n)
+        for j, points in pinned_as(owner, *found).items():
+            both.setdefault(j, set()).update(points)
+        try:
+            said = pins.pin_chosen(context, owner, both)
+        except pins.Refused as why:
+            choose(owner, {})
+            self.report({"WARNING"}, str(why))
+            return {"CANCELLED"}
+        choose(owner, {})
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
+class OPENCLARE_TL_loop_pin(draw.LoopTool):
+    """Pin: two clicks pin two points, a point on a loop, or two loops."""
+
+    bl_idname = PIN
+    bl_label = "Pin"
+    bl_description = (
+        "Click two things to pin them: two points become one place, a point and a loop make the point rest on the "
+        "loop and slide along it, two loops are pinned at each crossing. Click a pinned point twice to unpin it"
+    )
+    bl_keymap = ((OPENCLARE_OT_loop_pin.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
+
+
+TOOLS = (OPENCLARE_TL_loop_pin,)
+
+
 class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
     """The keyboard mode: that of the button of the toolbar."""
 
@@ -552,7 +632,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
 
 CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
            OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_pin, OPENCLARE_OT_loops_unpin,
-           OPENCLARE_OT_loops_lasso)
+           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin)
 
 
 def register():
@@ -564,3 +644,4 @@ def unregister():
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
     CHOSEN.clear()
+    FIRST.clear()

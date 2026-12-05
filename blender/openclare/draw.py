@@ -992,7 +992,7 @@ def draw_cursor(mouse):
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
-    if tool in edit.IDS or tool == LOOPS:
+    if tool in edit.IDS or tool in (LOOPS, "openclare.loop_pin"):
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
     properties = draw_tool_properties(context)
@@ -1058,7 +1058,7 @@ MODE_OPERATOR = "object.openclare_loops_mode"
 MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
     "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
-    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify",
+    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "PIN": "openclare.loop_pin",
 }
 
 

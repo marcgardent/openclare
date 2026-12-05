@@ -220,8 +220,11 @@ TAKES = {
     "REMOVE": ("POINT",),
     "SIMPLIFY": ("POINT", "LINE"),
     "SELECT": ("POINT", "HANDLE", "LINE"),
+    "PIN": ("POINT", "LINE"),
 }
-WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
+# The Pin mode (`keyboard`), its points drawn as the keyboard mode's.
+PIN = "openclare.loop_pin"
+WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify", "PIN": "Pin"}
 
 
 class Drag:
@@ -427,7 +430,7 @@ def draw_controls():
     from . import keyboard
 
     tool = shown_tool(context)
-    if tool not in IDS and tool != draw.LOOPS:
+    if tool not in IDS and tool not in (draw.LOOPS, PIN):
         return
     owner = draw.target(context)
     if owner is None:
@@ -446,7 +449,7 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            lit = keyboard.is_chosen(owner, k, n) if tool == draw.LOOPS else k == active and n == picked
+            lit = keyboard.is_chosen(owner, k, n) if tool in (draw.LOOPS, PIN) else k == active and n == picked
             (chosen if lit else points).append((at.x, at.y, 0.0))
             if control.pin_kind:
                 pinned[control.pin_kind].append((at.x, at.y, 0.0))
@@ -484,7 +487,7 @@ def draw_controls():
 def draw_hover(context, owner, tool, mouse, corner):
     """What a press would take, ringed, with what it would do beside it;
     `mouse` in the window, `corner` that of the region in it."""
-    action = IDS.get(tool, "SELECT")
+    action = "PIN" if tool == PIN else IDS.get(tool, "SELECT")
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
     if pick(context, owner, in_region, TAKES[action]) is None:
         return

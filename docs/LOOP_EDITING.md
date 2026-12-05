@@ -105,6 +105,7 @@ the mouse for *Delete Loop*.
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |
+| **Pin** | two clicks | two points: one place (X); a point and a loop, either first: the point rests on the loop and slides along it (T); two loops: an X at each crossing. The first click is lit until the second; a click on nothing gives up; the same pinned point clicked twice is unpinned. As P in the keyboard mode. |
 | **Delete Loop** | click a loop | the loop goes. |
 | **Cut Loop** | click a loop | an open loop becomes two; a closed one is opened there. A stretch goes by cutting twice and deleting the middle. |
 | **Redraw Loop** | drag from a loop to it | the stretch between the two places is replaced by the stroke. |

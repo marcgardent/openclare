@@ -177,12 +177,72 @@ def check_ends():
     print("PINS keys: two ends chosen by a lasso, pinned together by P")
 
 
+def column_button(mode):
+    """Where the button of `mode` is in the column, in the window."""
+    from openclare import column
+
+    window, area, region = view()
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        _, buttons = column.layout(bpy.context, region)
+    _, left, bottom, side = next(button for button in buttons if button[0] == mode)
+    return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
+
+
+def pick_pin_mode():
+    click(column_button(keyboard.PIN))
+
+
+def first_points():
+    assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
+    items = owner().data.openclare_loops.items
+    click(pixel(tuple(items[2].controls[0].co)))
+
+
+def second_points():
+    items = owner().data.openclare_loops.items
+    assert keyboard.chosen(owner()) == {2: {0}}, keyboard.chosen(owner())
+    click(pixel(tuple(items[3].controls[0].co)))
+
+
+def check_points():
+    items = owner().data.openclare_loops.items
+    a, b = items[2].controls[0], items[3].controls[0]
+    assert a.pin_kind == b.pin_kind == pins.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
+    print("PINS mode: two clicks on two points pinned them together")
+    click(pixel(tuple(a.co)))
+
+
+def same_again():
+    click(pixel(tuple(owner().data.openclare_loops.items[2].controls[0].co)))
+
+
+def check_unpinned_by_clicks():
+    items = owner().data.openclare_loops.items
+    assert items[2].controls[0].pin_kind == items[3].controls[0].pin_kind == pins.NONE
+    print("PINS mode: the same pinned point clicked twice unpinned it")
+    click(pixel(tuple(items[2].controls[0].co)))
+
+
+def on_equator():
+    curve = owner().data.openclare_loops.items[0].points
+    at = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (-0.6, -0.8, 0.0)))
+    click(pixel(at))
+
+
+def check_t():
+    tip = owner().data.openclare_loops.items[2].controls[0]
+    assert tip.pin_kind == pins.T and abs(tip.co[2]) < 0.02, (tip.pin_kind, tuple(tip.co))
+    print("PINS mode: a point then a loop, the point rests on the loop (T)")
+
+
 def wait():
     pass
 
 
 STEPS = [warm_up, wait, choose_equator, wait, choose_meridian, wait, pin, wait, check_crossings, lasso_front, wait, unpin, wait,
-         check_unpinned, lasso_ends, wait, pin_ends, wait, check_ends]
+         check_unpinned, lasso_ends, wait, pin_ends, wait, check_ends, wait, wait, wait, wait, pick_pin_mode, wait,
+         first_points, wait, wait, wait, wait, second_points, wait, check_points, wait, wait, wait, wait, same_again,
+         wait, check_unpinned_by_clicks, wait, wait, wait, wait, on_equator, wait, check_t]
 
 
 def run():

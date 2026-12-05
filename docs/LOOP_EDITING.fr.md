@@ -109,6 +109,7 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |
+| **Pin** | deux clics | deux points : un seul endroit (X) ; un point et une loop, dans un sens ou l'autre : le point se pose sur la loop et glisse le long d'elle (T) ; deux loops : un X à chaque croisement. Le premier clic reste allumé jusqu'au second ; un clic dans le vide abandonne ; le même point épinglé cliqué deux fois est désépinglé. Comme P dans le mode clavier. |
 | **Delete Loop** | clic sur une loop | la loop s'en va. |
 | **Cut Loop** | clic sur une loop | une loop ouverte en devient deux ; une fermée s'ouvre là. Un tronçon s'en va en coupant deux fois et en supprimant le milieu. |
 | **Redraw Loop** | glisser d'une loop jusqu'à elle | le tronçon entre les deux endroits est remplacé par le trait. |
