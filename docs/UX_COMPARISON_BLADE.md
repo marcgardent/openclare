@@ -11,7 +11,8 @@ Sources, each read in full:
 - Blade: `docs/ux/draw-on-mesh-use-cases.md` in the Blade repository (read from the code at `fcfe23d`), cases cited
   as `DOM-05`… and its own gaps as `INC-nn`.
 
-Both are written from the code, as Unified Process use cases. Where a row says "none", the two agree.
+Both are written from the code, as Unified Process use cases. Where a row says "none", the two agree. The proposals
+are gathered as one set of use cases for both programs in [GP3_1.md](GP3_1.md#interaction-one-set-of-use-cases).
 
 ## 1. Words
 
@@ -90,8 +91,8 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 
 | Intent | openclare **(#414)** | Blade | Gap | Proposal |
 |---|---|---|---|---|
-| 6.1 Take the pin tool | Pin button in the column (`PIN-UC1`) | Pin in the toolbar, or Ctrl P (`DOM-27`) | Ctrl P | Ctrl P in both, but as Blade's `INC-17` says: pin the selected points at once, not a tool switch |
-| 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Keep both kinds: an X pin may hold n points (openclare), a T pin lets an end slide (Blade; openclare's surface already has the maths for it, #409) |
+| 6.1 Take the pin tool | Pin button in the column (`PIN-UC1`) | Pin in the toolbar, or Ctrl P (`DOM-27`) | Ctrl P | Ctrl P pins the selected points at once, as F does (Blade's `INC-17`), not a tool switch |
+| 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Marc's rule (PINS.md R2) in both: points only, n of them; Blade's T becomes a point put on the curve and pinned. Whether an end should slide along a curve is left as GP3.1's Q7 |
 | 6.3 Pin by dragging a point | Drag onto a point of another curve (pin) or a curve (point put there, pin); an end onto an end **merges** (R3) (`PIN-UC1`) | Drag onto a point (X) or a line (T); an end onto an end gives an X pin (`DOM-28`) | End on end: merge against pin | openclare's merge (R3): two ends taken alone are one curve the user wanted |
 | 6.4 Pin by lasso | P in the keyboard mode, or a drag from nothing in Pin; takes every point inside and the curves running through; all pinned at their middle; two ends alone merge (`PIN-UC2`) | Drag from nothing in Pin; exactly two points, a point and a line, or crossings; else refused with a message (`DOM-29`) | n points against 2; key P | openclare's n-way lasso and P key in both; Blade's refusal message for what cannot be pinned |
 | 6.5 Pin at a crossing | Lasso round it (`PIN-UC2` 4a; `PIN-UC9`) | Ctrl+click on it, or a lasso (`DOM-16`, `DOM-29`) | Ctrl+click | Both: Ctrl+click on a crossing pins it |
@@ -117,7 +118,7 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 
 1. Same keys for the same act: Alt+click inserts (5.1), Ctrl+click makes a real point and branches (5.3, 5.4), Ctrl P
    pins the selection (6.1), Y freed (6.7).
-2. One pin model: n-way X pins and sliding T pins, merge of two ends (6.2 to 6.4).
+2. One pin model, PINS.md's: points only, two or more, merge of two ends (6.2 to 6.4).
 3. openclare: keys of the curves in every tool (2.5), one *Edit Curve* default (2.2), V and drag on the selection
    (4.7, 4.12).
 4. Blade: openclare's stroke (rope, erase-back, close ring, take up an end, snaps, pins while drawing: 3.1 to 3.6).
