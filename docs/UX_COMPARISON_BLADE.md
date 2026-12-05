@@ -79,7 +79,7 @@ Both are written from the code, as Unified Process use cases. Where a row says "
 | 5.1 Insert a point on a curve | Add Point: click the line (`LOOPS-ADD-POINT`); keyboard mode: Ctrl+click on the line (`KEYS-ADD`); **(#414)** Alt+click (`PIN-UC5`) | Add Point: click; anywhere: **Alt + right button** on the line (`UC-DOM-23`) | Alt+left against Alt+right | **Alt+click** (left) in both, as PINS.md rules; Blade keeps Alt+right as an alias |
 | 5.2 Extend an end to a click | One end selected alone, Ctrl+click off the curves (`KEYS-ADD` 1a; `PIN-UC4` 3a) | One end selected, Ctrl+click anywhere (`UC-DOM-14`) | none | — |
 | 5.3 Start a new curve by clicks | **(#414)** Nothing selected, Ctrl+click: a lone point, a curve to extrude from (`PIN-UC4` 1a) | Nothing selected, Ctrl+click: a yellow *pending* point, not saved; a second Ctrl+click makes a 2-point curve (`UC-DOM-14`) | A real point against a pending one | openclare's (and Blender's): the first click makes the point (`INC-14`) |
-| 5.4 Branch from an inner point | **(#414)** Ctrl+click or E with an inner point selected: a new curve from it, its first point pinned (`PIN-UC4` 3b) | E only: a new 2-point curve, X-pinned (`UC-DOM-17`); Ctrl+click does not branch | Ctrl+click | Both: Ctrl+click and E branch alike |
+| 5.4 Branch from an inner point | **(#414)** Ctrl+click or E with an inner point selected: a new curve from it, its first point pinned (`PIN-UC4` 3b) | E only: a new 2-point curve, X-pinned (`UC-DOM-17`); Ctrl+click does not branch | Ctrl+click; the pin | Marc's rule: Ctrl+click and E as in Blender, a new curve from the point's place, **no pin**; a pin is made by Alt+click, F, P or the Pin tool |
 | 5.5 Extrude | E: one end selected alone; Esc keeps the new point at its first place; two undo steps (`KEYS-EXTRUDE`) | E: every selected point; Esc keeps them stacked; the step is called "Move" (`UC-DOM-17`, `INC-11`) | One point against many; both leave a stray point on Esc | E on every selected point (Blade); Esc removes what E made, and one step named "Extrude" in both |
 | 5.6 Ctrl+drag | Nothing | A box that deselects (`UC-DOM-08` 1b); a shaky Ctrl+click becomes one (`INC-06`) | — | Ctrl+drag stays the subtracting lasso of 4.5 only after a drag threshold, in both |
 | 5.7 Delete a point by click | Delete Point: click; warns if the curve would keep under two points (`LOOPS-DELETE-POINT`) | Delete Point: lights red, deletes on press, silent (`UC-DOM-26`) | Press; message | On release, with openclare's message |
@@ -96,7 +96,7 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 | 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Marc's rule (PINS.md R2) in both: points only, n of them; Blade's T becomes a point put on the curve and pinned. Whether an end should slide along a curve is left open |
 | 6.3 Pin by dragging a point | Drag onto a point of another curve (pin) or a curve (point put there, pin); an end onto an end **merges** (R3) (`PIN-UC1`) | Drag onto a point (X) or a line (T); an end onto an end gives an X pin (`UC-DOM-28`) | End on end: merge against pin | openclare's merge (R3): two ends taken alone are one curve the user wanted |
 | 6.4 Pin by lasso | P in the keyboard mode, or a drag from nothing in Pin; takes every point inside and the curves running through; all pinned at their middle; two ends alone merge (`PIN-UC2`) | Drag from nothing in Pin; exactly two points, a point and a line, or crossings; else refused with a message (`UC-DOM-29`) | n points against 2; key P | openclare's n-way lasso and P key in both; Blade's refusal message for what cannot be pinned |
-| 6.5 Pin at a crossing | Lasso round it (`PIN-UC2` 4a; `PIN-UC9`) | Ctrl+click on it, or a lasso (`UC-DOM-16`, `UC-DOM-29`) | Ctrl+click | Both: Ctrl+click on a crossing pins it |
+| 6.5 Pin at a crossing | Lasso round it (`PIN-UC2` 4a; `PIN-UC9`) | Ctrl+click on it, or a lasso (`UC-DOM-16`, `UC-DOM-29`) | Ctrl+click | **Alt+click** on a crossing pins it, in both; Ctrl+click never pins (Marc's rule: Ctrl+click is Blender's) |
 | 6.6 Join the selected | F: a new point at the other point, pinned to it; more than two points: pinned as a lasso would (`PIN-UC3`) | F joins or closes ends only, no pin (`UC-DOM-18`) | F pins in openclare | openclare's F in both |
 | 6.7 Unpin | Alt P on the selected points (`PIN-UC6`) | Alt P, also Y; Unpin tool, click (`UC-DOM-30`, `UC-DOM-31`) | Y; Unpin tool | Alt P in both; drop Y (Blender's Split, `INC-17`); the Unpin tool in both |
 | 6.8 Crossings no pin holds | Shown as a pale dot, a *soft pin*, made hard by a lasso (`PIN-UC9`) | Not shown | — | openclare's soft pin in both |
@@ -117,8 +117,8 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 
 ## 8. What to do first
 
-1. Same keys for the same act: Alt+click inserts (5.1), Ctrl+click makes a real point and branches (5.3, 5.4), Ctrl P
-   pins the selection (6.1), Y freed (6.7).
+1. Same keys for the same act: Alt+click inserts a point and pins a crossing (5.1, 6.5), Ctrl+click is Blender's and
+   never pins (5.3, 5.4), Ctrl P pins the selection (6.1), Y freed (6.7).
 2. One pin model, PINS.md's: points only, two or more, merge of two ends (6.2 to 6.4).
 3. openclare: keys of the curves in every tool (2.5), one *Edit Curve* default (2.2), V and drag on the selection
    (4.7, 4.12).
