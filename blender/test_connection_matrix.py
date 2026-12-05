@@ -3,9 +3,9 @@ points together: each gesture crossed with each case, a fresh scene for each
 cell, the result checked against the rule and printed as a table.
 
 Gestures, by the functions their operators call: F (`pins.join`), drag and
-drop (`pins.pin_dropped`), lasso (`pins.pin_inside`), Alt+click with a point
-chosen (`pins.alt_click`), Ctrl+click and E landing on a point (`pins.extrude`
-then `pins.land`, the same for both), the end of a Draw stroke
+drop (`pins.pin_dropped`), lasso (`pins.pin_inside`), Ctrl+click and E
+landing on a point (`pins.extrude` then `pins.land`, the same for both), the
+end of a Draw stroke
 (`pins.pin_drawn`). Cases: two ends of two curves (fuse), the two ends of one
 curve (close), an end and an inner point (pin), two inner points (pin), two
 inner points of one curve (refused).
@@ -88,11 +88,6 @@ def gesture_lasso(ball, a, b):
     return pins.pin_inside(context, ball, chosen, [], lambda place: True)
 
 
-def gesture_alt_click(ball, a, b):
-    # Alt+click on B's curve at B, with A chosen.
-    return pins.alt_click(context, ball, a, b[0], co(ball, b))[1]
-
-
 def gesture_extrude(ball, a, b):
     # Ctrl+click at B (E then a click there is the same): the new point lands on B.
     reach = 0.02
@@ -116,7 +111,7 @@ def gesture_draw(ball, a, b):
 
 STATE = {}
 GESTURES = [("F", gesture_f), ("Drag and drop", gesture_drop), ("Lasso", gesture_lasso),
-            ("Alt+click", gesture_alt_click), ("Ctrl+click / E", gesture_extrude), ("Draw", gesture_draw)]
+            ("Ctrl+click / E", gesture_extrude), ("Draw", gesture_draw)]
 
 
 def outcome(ball, before, a_id, b_id, raised):

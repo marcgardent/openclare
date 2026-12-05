@@ -629,19 +629,6 @@ def one_chosen(owner):
     return (k, next(iter(points))) if len(points) == 1 else None
 
 
-# The keys of the keyboard mode that a mode with a key of its own (F: the
-# radius of Draw and Edit) gives up when points are chosen for them.
-JOIN_KEYS = {"F:PRESS", "P:PRESS:ctrl"}
-
-
-def takes_points(context, key):
-    """Whether `key` goes to the curves rather than to the mode lit: F with
-    two points or more chosen."""
-    owner = draw.target(context)
-    return (key in JOIN_KEYS and owner is not None
-            and sum(len(points) for points in chosen(owner).values()) >= 2)
-
-
 def landing(context, owner, point):
     """How near a point must land on another to meet it: the pixels a press
     takes (`edit.PICK`), in the space of the object, where it is."""
@@ -717,9 +704,9 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
         choose(owner, {point[0]: {point[1]}})
 
     def on_loop(self, context, owner, mouse, place):
-        """Alt+click (docs/PINS.md UC5): a point on the loop clicked; on a
-        soft pin, the curves pinned there; with a point of another loop
-        chosen, its loop completed to the point put there, and pinned."""
+        """Alt+click (docs/DOM.md DOM-12, DOM-18): a point on the loop
+        clicked; on a soft pin, the curves pinned there. What is chosen does
+        not count."""
         for soft in pins.soft_pins(owner):
             at = edit.to_screen(context, owner, soft)
             if at is not None and math.dist((at.x, at.y), mouse) <= edit.PICK:
@@ -731,7 +718,7 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
         found = edit.pick(context, owner, mouse, ("LINE",))
         if found is None or place is None:
             raise pins.Refused("Alt+click on a loop, or on a soft pin")
-        point, words = pins.alt_click(context, owner, one_chosen(owner), found[1], place)
+        point, words = pins.alt_click(context, owner, found[1], place)
         self.show(owner, point)
         return words
 

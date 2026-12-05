@@ -86,9 +86,9 @@ it was last on the object when it leaves it. A click or Enter keeps it, Esc or t
 puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
 Ctrl+click, as in Blender: with nothing chosen, a new point alone where clicked; with a point
 chosen, an extrusion from it to the click (from an end, the loop goes on; from inside a loop, a new
-loop pinned to it); it never snaps to another loop. Alt+click puts a point on the loop clicked, pins the curves at a
-soft pin clicked, or with a point of another loop chosen, completes its loop to the point put there
-and pins them. E extrudes from the point chosen, the new point following the mouse (from inside a
+loop pinned to it); landed on a point or on the line of another loop, the connection rule
+applies. Alt+click puts a point on the loop clicked, or pins the curves at a soft pin clicked,
+whatever is chosen. E extrudes from the point chosen, the new point following the mouse (from inside a
 loop, a new loop pinned to it). The pins: [PINS.md](PINS.md).
 V sets the handles.
 A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
@@ -110,9 +110,9 @@ the mouse for *Delete Loop*.
 
 | Mode | Input | What it does |
 |---|---|---|
-| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap, F for the radius; *Edge* (E) keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. The stroke let go is pinned at each crossing with another loop, and an end that starts or stops on a loop is snapped onto it and pinned there. |
+| **Draw Loop** | drag | a new loop along the stroke, with everything *Draw Curve* has: the rope, back along the stroke to undo, *Ridge*/*Valley*/*Edge* snap and its radius, set in the header (the keys stay those of the curves, docs/DOM.md R2); *Edge* keeps the stroke on the hard edges of the mesh, as those of a cube, and turns at their corners. From an end of an open loop, takes it up again. Let go with the mouse on its start (not the point on the rope, which lags): closed; a ring round the start fills while letting go would close it. Marks of the loops to come in the header. The stroke let go is pinned at each crossing with another loop, and an end that starts or stops on a loop is snapped onto it and pinned there. |
 | **Ring Loop** | drag across a limb | a closed loop all round it, as *Cut Volume* makes it. Marks in the header. |
-| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle ends on the model (walked from its point along the surface, `docs/SURFACE_BEZIER.md`) and is dragged there, turning the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. With *Edge Snap* on in the header (E switches it, Ctrl held while dragging turns it the other way), a dragged control point lands on the hard edge near the mouse, on a corner of them first; F for the radius. The control point pressed last is drawn orange; V (or *Handle Type* in the header) sets its handles: *Automatic*, *Vector*, *Aligned*, *Free*, as Blender's. |
+| **Edit Loop** | drag a point, a handle, or the line | the control point follows the mouse on the surface; a handle ends on the model (walked from its point along the surface, `docs/SURFACE_BEZIER.md`) and is dragged there, turning the curve at its point, its other handle in line unless it is a corner; the line between two points bends through the mouse. With *Edge Snap* on in the header (Ctrl held while dragging turns it the other way), a dragged control point lands on the hard edge near the mouse, on a corner of them first, within the radius set in the header. The control point pressed last is drawn orange; V (or *Handle Type* in the header) sets its handles: *Automatic*, *Vector*, *Aligned*, *Free*, as Blender's. |
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |
