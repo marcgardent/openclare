@@ -11,8 +11,9 @@ GROUPS = ("Choose", "Move", "Edit", "Pins")
 
 # What each key of the keyboard mode does, by the signature of its event in
 # `keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap` (column.signature). Keys
-# with the same words share a row. A key missing here shows under "Other"
-# with its operator's name; one here and not in the keymap does not show.
+# with the same words share a row. A key missing here goes to the group of
+# its operator (GROUP_OF) with the operator's name, or under "Other"; one here
+# and not in the keymap does not show.
 WORDS = {
     "LEFTMOUSE:CLICK": ("Choose", "A point; its line, the whole loop"),
     "LEFTMOUSE:CLICK:shift": ("Choose", "Add or take away"),
@@ -32,6 +33,22 @@ WORDS = {
     "V:PRESS": ("Edit", "Handle type"),
     "P:PRESS": ("Pins", "Pin what a lasso takes"),
     "P:PRESS:alt": ("Pins", "Unpin the points chosen"),
+    "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
+    "F:PRESS": ("Edit", "Join two points chosen"),
+}
+
+# The group of a key not in WORDS, by its operator.
+GROUP_OF = {
+    "object.openclare_loops_select": "Choose",
+    "object.openclare_loops_select_all": "Choose",
+    "object.openclare_loops_lasso": "Choose",
+    "object.openclare_loop_edit": "Move",
+    "object.openclare_loops_transform": "Move",
+    "object.openclare_loops_add": "Edit",
+    "object.openclare_loops_delete": "Edit",
+    "object.openclare_loops_join": "Edit",
+    "wm.call_menu": "Edit",
+    "object.openclare_loops_unpin": "Pins",
 }
 
 def tool_keymap(context):
@@ -89,7 +106,7 @@ def rows(keymap):
     found = {}
     for idname, event, _ in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap:
         key = signature(event)
-        group, words = WORDS.get(key, ("Other", operator_name(idname)))
+        group, words = WORDS.get(key, (GROUP_OF.get(idname, "Other"), operator_name(idname)))
         row = found.setdefault((group, words), ([], []))
         row[0].extend(items.get(key, ()))
         row[1].append(key)

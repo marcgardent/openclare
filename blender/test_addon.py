@@ -1846,7 +1846,8 @@ rows = shortcuts.rows(keymap)
 shown = [key for _, _, _, keys in rows for key in keys]
 assert sorted(shown) == sorted(openclare.column.signature(entry[1])
                                for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap)
-assert all(group in shortcuts.GROUPS for group, _, _, _ in rows), [row[:2] for row in rows]
+# A key with no words of its own goes to its operator's group, or "Other".
+assert all(group in shortcuts.GROUPS + ("Other",) for group, _, _, _ in rows), [row[:2] for row in rows]
 assert all(kmis for _, _, kmis, _ in rows), [row[:2] for row in rows if not row[2]]
 deleting = next(row for row in rows if "X:PRESS" in row[3])
 assert deleting[3] == ["X:PRESS", "DEL:PRESS"] and [item.type for item in deleting[2]] == ["X", "DEL"]
