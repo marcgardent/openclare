@@ -1849,6 +1849,31 @@ for name in ("target", "largest_quad", "quads_around", "follow_curvature", "fewe
     settings.property_unset(name)
 print("EXPERIMENTAL hidden and shown again")
 
+# Shortcuts, in the header of the Loops tool's keyboard mode: every key of the
+# mode, read from the tool's keymap as the user has it, in its group; keys
+# with the same words share a row; a key changed there shows as it is.
+shortcuts = openclare.shortcuts
+keymap = shortcuts.tool_keymap(bpy.context)
+assert keymap is not None and keymap.name.endswith("Loops (openclare)"), keymap
+rows = shortcuts.rows(keymap)
+shown = [key for _, _, _, keys in rows for key in keys]
+assert sorted(shown) == sorted(openclare.column.signature(entry[1])
+                               for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap)
+# A key with no words of its own goes to its operator's group, or "Other".
+assert all(group in shortcuts.GROUPS + ("Other",) for group, _, _, _ in rows), [row[:2] for row in rows]
+assert all(kmis for _, _, kmis, _ in rows), [row[:2] for row in rows if not row[2]]
+deleting = next(row for row in rows if "X:PRESS" in row[3])
+assert deleting[3] == ["X:PRESS", "DEL:PRESS"] and [item.type for item in deleting[2]] == ["X", "DEL"]
+adding = next(row for row in rows if row[3] == ["LEFTMOUSE:CLICK:shift"])
+assert shortcuts.icons(adding[2][0]) == [("EVENT_SHIFT", ""), ("MOUSE_LMB", "")]
+grab = next(item for item in keymap.keymap_items if item.idname == "object.openclare_loops_key"
+            and item.properties.key == "G:PRESS")
+grab.type = "J"
+assert [item.type for item in shortcuts.items_by_signature(keymap)["G:PRESS"]] == ["J"]
+grab.type = "G"
+assert "OPENCLARE_PT_loops_shortcuts" in dir(bpy.types)
+print("SHORTCUTS listed:", len(rows), "rows")
+
 openclare.unregister()
 assert not hasattr(bpy.types.Mesh, "openclare_poles")
 from bl_ui import space_toolsystem_common  # noqa: E402
