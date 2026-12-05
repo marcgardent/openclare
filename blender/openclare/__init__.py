@@ -92,7 +92,7 @@ def source_of(owner):
 
 # Settings that are not copied from one object to another: what is shown,
 # and the object files of 0.1 named in the settings of their scene.
-NOT_COPIED = {"rna_type", "name", "source"}
+NOT_COPIED = {"rna_type", "name", "source", "smallest_quad"}
 
 
 def copy_settings(given, taken):
@@ -110,7 +110,8 @@ def adopt_scene_settings(scene):
     named, or failing that each mesh object that has none of its own and is
     not a result, takes them. Done once: the scene then keeps nothing."""
     legacy = scene.openclare
-    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name"}]
+    # Not the Smallest as a length, which is read through its share.
+    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name", "smallest_quad"}]
     if not any(legacy.is_property_set(name) for name in names):
         return
     named = legacy.source if legacy.source is not None and legacy.source.type == "MESH" else None
@@ -128,9 +129,58 @@ def adopt_scene_settings(scene):
         legacy.property_unset(name)
 
 
-# How many times smaller than the largest the smallest quad is when none is
-# set.
+# How many times smaller than the largest the smallest quad is at first.
 SIZE_RANGE = 8.0
+
+
+def smallest_of(settings):
+    """The edge of the smallest quad asked for, in the scene: its share of the
+    largest."""
+    return settings.largest_quad * settings.smallest_share / 100.0
+
+
+def size_of_quads(owner, depsgraph=None):
+    """The edge, in the scene, of as many equal squares as the Quads of
+    `owner` covering its surface: the Largest when Sizes is first asked for."""
+    import numpy
+
+    mesh = owner.evaluated_get(depsgraph).data if depsgraph is not None else owner.data
+    area = numpy.empty(len(mesh.polygons), numpy.float64)
+    mesh.polygons.foreach_get("area", area)
+    return (float(area.sum()) / max(owner.openclare.quads, 1)) ** 0.5 * scale_of(owner)
+
+
+def fill_largest(settings, depsgraph=None):
+    """With Sizes asked for, a Largest of 0 is given the size of the Quads,
+    and shown: no size stands hidden behind a 0."""
+    owner = settings.id_data
+    if settings.target != "SIZE" or settings.largest_quad > 0.0 or getattr(owner, "type", None) != "MESH":
+        return
+    if depsgraph is None:
+        try:
+            depsgraph = bpy.context.evaluated_depsgraph_get()
+        except (AttributeError, RuntimeError):
+            depsgraph = None
+    size = size_of_quads(owner, depsgraph)
+    if size > 0.0:
+        settings.largest_quad = size
+
+
+def set_smallest(settings, length):
+    """A Smallest typed as a length: kept as its share of the Largest."""
+    if settings.largest_quad > 0.0:
+        settings.smallest_share = min(max(100.0 * length / settings.largest_quad, 0.1), 100.0)
+
+
+def adopt_smallest(settings):
+    """Files of 0.40 and before kept the Smallest as a length, 0 for an eighth of the
+    Largest: it becomes its share of the Largest."""
+    length = settings.get("smallest_quad")
+    if not isinstance(length, float):
+        return
+    del settings["smallest_quad"]
+    if length > 0.0:
+        set_smallest(settings, length)
 
 
 def shape_of(settings):
@@ -187,6 +237,8 @@ def after_loading(*_):
         adopt_scene_settings(scene)
     for owner in bpy.data.objects:
         adopt_preset(owner.openclare)
+        adopt_smallest(owner.openclare)
+        fill_largest(owner.openclare)
 
 
 class OpenclareSettings(bpy.types.PropertyGroup):
@@ -278,11 +330,12 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             ),
         ],
         default="COUNT",
+        update=lambda settings, context: fill_largest(settings),
     )
     quads: bpy.props.IntProperty(
         options=set(),
         name="Quads",
-        description="Number of quads asked for; with Sizes, what a Largest of 0 stands for",
+        description="Number of quads asked for; Sizes starts the Largest at the edge of that many equal squares",
         default=3000,
         min=1,
         soft_min=100,
@@ -293,24 +346,41 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         name="Largest",
         description=(
             "Edge of the largest quads, in the units of the scene: what the shape is meshed with wherever "
-            "it asks for nothing smaller. 0 to mesh with the number of Quads"
+            "it asks for nothing smaller. Set to 0, it takes the edge of as many equal squares as Quads"
         ),
         default=0.0,
         min=0.0,
         subtype="DISTANCE",
         precision=4,
+        update=lambda settings, context: fill_largest(settings),
     )
+    smallest_share: bpy.props.FloatProperty(
+        options=set(),
+        name="Smallest",
+        description=(
+            "Edge of the smallest quads, as a share of the Largest: thin parts and tight bends get quads "
+            "down to that size, and what would call for smaller comes out coarser than its shape asks"
+        ),
+        subtype="PERCENTAGE",
+        default=100.0 / SIZE_RANGE,
+        min=0.1,
+        max=100.0,
+        precision=1,
+    )
+    # The same Smallest, as a length of the scene: not kept, read and written
+    # through its share. Changing one changes the other.
     smallest_quad: bpy.props.FloatProperty(
         options=set(),
         name="Smallest",
         description=(
-            "Edge of the smallest quads, in the units of the scene: thin parts and tight bends get quads "
-            "down to that size, and what would call for smaller comes out coarser than its shape asks"
+            "Edge of the smallest quads, in the units of the scene: the share beside it of the Largest, "
+            "which is what is kept"
         ),
-        default=0.0,
         min=0.0,
         subtype="DISTANCE",
         precision=4,
+        get=lambda settings: smallest_of(settings),
+        set=set_smallest,
     )
     adaptive_size: bpy.props.FloatProperty(
         options=set(),
@@ -609,12 +679,11 @@ def engine_settings_of(original, evaluated, source):
     if settings.target == "SIZE" and settings.largest_quad > 0.0:
         # Lengths of the scene, where the engine is given the mesh as the
         # object holds it: before its scale, when the same along all axes.
-        largest, smallest = settings.largest_quad, settings.smallest_quad
+        largest, smallest = settings.largest_quad, smallest_of(settings)
         # A scale that differs along the axes is applied to the mesh itself.
         uniform = stretch_of(original) is None
         scale = sum(abs(factor) for factor in original.matrix_world.to_scale()) / 3.0 if uniform else 1.0
         scale = scale or 1.0
-        smallest = min(smallest, largest) or largest / SIZE_RANGE
         del engine_settings["quads"]
         engine_settings["largest_quad"] = largest / scale
         engine_settings["smallest_quad"] = smallest / scale
@@ -1008,7 +1077,7 @@ class OPENCLARE_OT_density_from_shape(bpy.types.Operator):
         if settings.target == "SIZE" and settings.largest_quad > 0.0:
             scale = scale_of(owner)
             largest = settings.largest_quad / scale
-            smallest = (min(settings.smallest_quad, settings.largest_quad) or settings.largest_quad / SIZE_RANGE) / scale
+            smallest = smallest_of(settings) / scale
             sizes, _ = analysis.at_vertices(largest, smallest)
         else:
             sizes = analysis.at_vertices_for(settings.quads)
@@ -1869,14 +1938,14 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
 
 
 def draw_sizes(layout, settings):
-    """The largest and the smallest quad asked for, each with its
-    eyedropper, and how many quads a turn of the shape gets."""
+    """The largest quad asked for, with its eyedropper; the smallest as a
+    length and as a share of it, the two tied; and how many quads a turn of
+    the shape gets."""
     sizes = layout.column(align=True)
-    picker.draw_button(sizes, settings, "largest_quad")
-    picker.draw_button(sizes, settings, "smallest_quad")
-    if settings.largest_quad <= 0.0:
-        # No largest: the number stands for it.
-        sizes.prop(settings, "quads", text="Largest from Quads")
+    picker.draw_button(sizes, settings)
+    smallest = sizes.row(align=True)
+    smallest.prop(settings, "smallest_quad")
+    smallest.prop(settings, "smallest_share", text="")
     layout.prop(settings, "quads_per_turn")
 
 

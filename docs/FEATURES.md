@@ -34,7 +34,7 @@ The panel *openclare* of the Properties editor, on the tab of the mesh.
 | *Output: Triangles*, for *Shape* (Blender's *Decimate*) | stable | follows no hard edge, curve or material, as the panel says |
 | *Output: N-gons* | experimental | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
 | *Ask For: Number* | stable | |
-| *Ask For: Sizes* (*Largest*, *Smallest*), with *Quads per Turn* | stable | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253), not measured on the bench yet (batch `analyse-sizes`); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*). *Analyse* and *Show Sizes*, which measured and coloured the sizes before a remesh, removed in 0.34.0: their use was not plain |
+| *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253), not measured on the bench yet (batch `analyse-sizes`); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*). *Analyse* and *Show Sizes*, which measured and coloured the sizes before a remesh, removed in 0.34.0: their use was not plain |
 | *Density from Shape* | experimental | reads the shape with those sizes (#253) |
 | *Adaptive Size* | stable | |
 | *Quads Around Thin Parts* | experimental | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
@@ -64,7 +64,7 @@ The tools of the 3D viewport, in Object Mode.
 | The quads along the loops: a row either side, of the quad size of the project (one size: the *Largest* with *Sizes*, the edge of as many squares as *Quads*); the number of edges round a closed loop; red where a bend is tighter than a quad or a loop, a border or the loop itself runs alongside closer than one; a dot at each open end | stable | new on 27 November 2026, milestone 2 of [LOOP_EDITING.md](LOOP_EDITING.md): one size for the whole surface since *Analyse* was removed (0.34.0), hard edges do not make a row red, the engine is not asked for the smaller quads a red row needs (#196). Stable by decision of Marc, 1 December 2026, the issues named still open |
 | The poles of the last result, kept on the object and shown; those touched imposed on the next remesh | experimental | new on 31 October 2026, not yet measured on the bench nor tried by artists (#249) |
 | The *Poles* tool: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | experimental | the same (#249) |
-| *Quad Picker*, the eyedropper beside *Largest* and *Smallest*: a square drawn on the face clicked, sized by dragging, Enter to make its side that size | stable | new on 1 December 2026; stable with *Ask For: Sizes*, by decision of Marc, 2 December 2026 |
+| *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable | new on 1 December 2026; stable with *Ask For: Sizes*, by decision of Marc, 2 December 2026 |
 
 ## The add-on: reflection check
 

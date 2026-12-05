@@ -125,7 +125,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
    - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
      *Simulation* (experimental) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
-     *Triangles*), or *Largest* and *Smallest*, each with an eyedropper, and *Quads per Turn*;
+     *Triangles*), or *Largest* with an eyedropper, *Smallest* as a length and as a share of
+     *Largest*, and *Quads per Turn*;
      *Carry*: *Materials*, *Sharp*, *Creases*; *Shading*: *By Angle*, *Smooth*, *Flat*;
    - the button *Remesh to Quads*, twice as tall as the others.
 
@@ -138,8 +139,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 - 2a. Output is *Triangles* for *Shape*: SYSTEM says "By Blender's Decimate (Collapse): closest
   to the shape", and greys the settings Decimate does not read (hard edges, density factor,
   *Ask For*, *Remesh*, *Carry*, *Shading*).
-- 2b. *Ask For* is *Sizes*: *Adaptive Size* is greyed. With *Largest* at 0, a field *Largest from
-  Quads* stands for it.
+- 2b. *Ask For* is *Sizes*: *Adaptive Size* is greyed.
 - 2c. Output is *N-gons*: *Creases* is replaced by "Creases: always, for N-gons".
 - 2d. The object is in Edit Mode under a Catmull-Clark Subdivision Surface: the panel
   *Reflection Check* is shown below ([section 7](#7-reflection-check)).
@@ -265,16 +265,22 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 2. SYSTEM shows the settings that go with it: *For* under *Triangles*; *Creases* fixed on under
    *N-gons*.
 3. USER picks *Ask For*: *Number* or *Sizes*.
-4. SYSTEM shows *Quads* (or *Triangles*) for *Number*; for *Sizes*, *Largest* and *Smallest*
-   with an eyedropper each ([PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object)), and *Quads
-   per Turn*.
+4. SYSTEM shows *Quads* (or *Triangles*) for *Number*; for *Sizes*, *Largest* with an
+   eyedropper ([PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object)), *Smallest* on one row
+   as a length and as a percentage of *Largest* (12.5 % at first), and *Quads per Turn*.
 5. USER sets them, and *Carry* and *Shading*.
 
 **Extensions**
 
 - 1a. The experimental features are hidden: *N-gons* is not offered, and *For* neither (triangles
   are for *Shape*).
-- 4a. *Largest* is 0: SYSTEM shows *Largest from Quads*, the number of quads standing for it.
+- 4a. *Sizes* is picked with *Largest* at 0, or USER types 0 in it: SYSTEM writes in *Largest* the
+  edge of as many equal squares as *Quads*, and shows it. No size stands hidden behind a 0. A file
+  that kept a *Largest* of 0 with *Sizes* gets it when it is opened; one that kept *Smallest* as a
+  length gets the share of *Largest* it was.
+- 4b. USER changes the length of *Smallest*: SYSTEM changes its percentage to match, and the other
+  way round. The percentage is what is kept: a new *Largest* (typed or picked) carries *Smallest*
+  with it.
 
 ### SET-PRESET · Apply, save or remove a shape preset
 
@@ -364,40 +370,41 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 | | |
 |---|---|
-| Place | panel, *Output*, the eyedropper beside *Largest* or *Smallest* |
+| Place | panel, *Output*, the eyedropper beside *Largest* |
 | Preconditions | Object Mode; the object shown is a mesh and is visible |
-| Result | Kept: *Ask For* is *Sizes* and the size is the side of the square. Dropped: nothing changed |
+| Result | Kept: *Ask For* is *Sizes* and *Largest* is the side of the square. Dropped: nothing changed |
 | Undo | one step when kept |
 | Code | `picker.py`: `OPENCLARE_OT_quad_size` |
 
 **Main scenario**
 
 1. USER clicks the eyedropper beside *Largest*.
-2. SYSTEM depresses the eyedropper, sets the cursor to an eyedropper, and writes "Click a face to
-   draw a quad, drag to size it    Enter: use its size    Esc: cancel" in the status bar.
-3. USER clicks a face of the object.
-4. SYSTEM draws a square flat on that face, of the size asked for now, its edges along the edge
-   of the face if it has four sides, else along the axis of the object the face follows best;
-   orange, filled lightly, fainter where the surface hides it; its length and "Enter: use this
-   size   Esc: drop" beside it.
-5. USER drags the square's edge, or drags from where they clicked: SYSTEM resizes the square, its
-   edge under the mouse, in the plane of the face.
-6. USER presses Enter.
+2. SYSTEM depresses the eyedropper, sets the cursor to an eyedropper, and writes "Press on a face
+   and drag to size a quad    Release: use its size    Esc: cancel" in the status bar.
+3. USER presses the left button on a face of the object.
+4. SYSTEM draws a square flat on that face, of the *Largest* asked for now, its edges along the
+   edge of the face if it has four sides, else along the axis of the object the face follows best;
+   orange, filled lightly, fainter where the surface hides it; its length and "Drag, release: use
+   this size   Esc: drop" beside it.
+5. USER drags: SYSTEM resizes the square, its edge under the mouse, in the plane of the face.
+6. USER releases the button.
 7. SYSTEM sets *Ask For* to *Sizes* and *Largest* to the side, says "openclare: largest quad
-   *length*", and ends.
+   *length*", and ends. *Smallest*, a share of *Largest*, follows it.
 
 **Extensions**
 
 - 3a. USER clicks off the object: nothing is drawn; SYSTEM waits.
-- 3b. USER clicks elsewhere on the object with a square drawn: SYSTEM draws the square there, of
+- 3b. USER presses elsewhere on the object with a square drawn: SYSTEM draws the square there, of
   the same size.
+- 3c. USER presses on the edge of the square drawn: SYSTEM takes it up again, and goes on at 5.
 - 4a. Nothing asked yet (*Largest* at 0): the square has the edge of as many equal squares as
-  *Quads*; for *Smallest* at 0 with a *Largest*, an eighth of it.
+  *Quads*.
 - 5a. USER presses Esc or the right button during a drag: that drag only is undone.
 - 5b. The plane of the square is seen edge on: no size is read.
+- 5c. USER releases without having dragged (a click): SYSTEM leaves the square drawn, the size as
+  it was, and waits (3b, 3c). Enter then keeps the square as it is, as at 7.
 - 6a. USER presses Esc, or the right button over the viewport, or clicks the eyedropper again:
   SYSTEM ends and leaves the size as it was.
-- 6b. USER clicks the other eyedropper: SYSTEM keeps the square and picks the other size.
 - 6c. The object leaves Object Mode or is deleted: SYSTEM ends with nothing changed.
 
 **Variants**
