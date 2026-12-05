@@ -1,57 +1,130 @@
-# Pins : la spécification
+# Pins : cas d'utilisation
 
-Les règles de Marc, 4 et 5 décembre 2026. Le code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) suit ce
+Les règles de Marc, 4 et 5 décembre 2026, écrites en cas d'utilisation Unified Process : un dialogue numéroté entre
+l'USER et le SYSTEM, puis les variantes. Le code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) suit ce
 fichier ; un changement de comportement change d'abord ce fichier. Contexte : [GP3_1.md](GP3_1.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
-## Ce qu'est un pin
+## Termes et règles
 
-- Un pin tient des **points de contrôle** ensemble, un seul endroit : en glisser un glisse les autres.
-- Un pin tient **deux points ou plus**, jamais deux points d'**une même courbe**.
-- **Seuls des points sont épinglés.** Un point et une courbe : un point est posé sur la courbe là où le premier est
-  le plus proche, puis les deux points sont épinglés.
-- **Deux bouts de ligne** pris ensemble **fusionnent**, sans pin : deux courbes n'en font qu'une, ou une courbe se
-  ferme.
+- **Courbe** : une loop de l'outil Loops, ses **points** ses points de contrôle. Un **bout** : le premier ou le
+  dernier point d'une courbe ouverte.
+- **Pin** : deux points ou plus tenus en un seul endroit ; en glisser un glisse les autres.
+- **R1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
+- **R2.** Seuls des points sont épinglés. Un point et une courbe : le SYSTEM pose un point sur la courbe là où le
+  premier est le plus proche, puis épingle les deux points.
+- **R3.** Deux bouts pris ensemble, et rien d'autre, fusionnent, sans pin : deux courbes n'en font qu'une, ou une
+  courbe se ferme.
+- **R4.** Un **hard pin** est déclaré par l'USER (UC1 à UC4, UC7), gardé dans le fichier, et tient à travers les
+  éditions, la sculpture et le réancrage. Un **soft pin** est un croisement de deux courbes qu'aucun hard pin ne tient
+  (UC9).
+- **R5.** Aucun geste n'attend un second clic.
 
-## Hard pins et soft pins
+Acteurs : USER, l'artiste ; SYSTEM, le greffon. Précondition de chaque cas : un maillage avec des courbes est l'objet
+actif et sélectionné, l'outil Loops est l'outil actif.
 
-- **Hard pin** : déclaré par l'artiste (lasso, glisser-déposer, F, E, Draw), gardé dans le fichier, tient quoi qu'il
-  arrive (éditions, sculpture, réancrage).
-- **Soft pin** : un croisement de deux courbes qu'aucun hard pin ne tient, retrouvé quand les courbes bougent, qui
-  disparaît quand elles ne se croisent plus. Montré par un point pâle. Un lasso autour le durcit en hard pin.
+## UC1. Épingler en glissant un point (mode Pin)
 
-## Gestes
+1. USER clique le bouton Pin dans la colonne de l'outil Loops.
+2. SYSTEM allume le mode Pin.
+3. USER appuie sur un point et le tire.
+4. SYSTEM trace une ligne du point à la souris ; au-dessus d'un point ou d'une courbe, il l'entoure avec le mot « Pin ».
+5. USER lâche sur un point d'une autre courbe.
+6. SYSTEM pose le point tiré dessus et épingle les deux (R1).
 
-| Où | Geste | Fait |
-|---|---|---|
-| Mode Pin (colonne) | tirer un point, le lâcher sur un point | les deux épinglés là ; deux bouts : fusionnés |
-| Mode Pin | tirer un point, le lâcher sur une courbe | un point posé sur la courbe là, les deux épinglés |
-| Mode Pin | appuyer hors d'un point, tracer un lasso | épingle ce que le lasso prend (plus bas) |
-| Mode clavier | P, puis un lasso | épingle ce que le lasso prend (plus bas) |
-| Mode clavier | F sur les points choisis | les deux bouts d'une courbe : elle se ferme (un segment entre eux) ; deux bouts de deux courbes : reliés par un segment, une seule courbe ; des points de courbes différentes : épinglés |
-| Mode clavier | Ctrl+clic | rien de choisi : un point nouveau, seul, là où on clique ; un point choisi : extrusion de lui jusqu'au clic (depuis un bout : la courbe continue ; depuis l'intérieur d'une courbe : une nouvelle courbe, épinglée au point) |
-| Mode clavier | Alt+clic sur une courbe | un point posé sur la courbe là |
-| Mode clavier | E sur le point choisi | extrusion, le nouveau point suivant la souris : depuis un bout, la courbe continue ; depuis l'intérieur d'une courbe, une nouvelle courbe épinglée au point |
-| Mode clavier | Alt+P | désépingle les points choisis |
-| Mode Draw | un tracé | des hard pins à chaque croisement avec une autre courbe ; un bout qui commence ou finit sur une courbe s'y accroche et y est épinglé |
+Variantes :
+- 5a. USER lâche sur une courbe : SYSTEM pose un point sur la courbe là où il a lâché, et épingle les deux (R2).
+- 5b. USER lâche un bout sur un bout : SYSTEM les fusionne (R3).
+- 5c. USER lâche dans le vide, ou presse Échap ou le clic droit : SYSTEM ne fait rien.
+- 3a. USER appuie hors de tout point : UC2.
 
-**Ce que prend un lasso, épinglé** : les points dedans, et un point posé sur chaque autre courbe qui le traverse,
-tous au milieu des points (sur la courbe, si une courbe est prise). Sans point dedans, là où deux courbes s'y
-croisent. Deux bouts seuls : fusionnés. Jamais deux points d'une même courbe.
+## UC2. Épingler au lasso
 
-**Pas de système à deux clics** : aucun geste n'attend un second clic.
+1. USER presse P (mode clavier), ou appuie hors de tout point (mode Pin).
+2. SYSTEM dit dans l'en-tête : trace un lasso ; Échap abandonne.
+3. USER trace un lasso.
+4. SYSTEM prend les points dedans, et les autres courbes dont la ligne le traverse.
+5. SYSTEM pose un point sur chaque courbe prise, au milieu des points pris (sur la première courbe, si une courbe est
+   prise), y amène chaque point pris et les épingle tous (R1, R2).
+
+Variantes :
+- 4a. Aucun point dedans, deux courbes qui s'y croisent : SYSTEM pose un point sur chacune au croisement et les
+  épingle.
+- 4b. Exactement deux bouts dedans, rien d'autre : SYSTEM les fusionne (R3).
+- 4c. Deux points d'une même courbe dedans : SYSTEM refuse (R1) et dit pourquoi.
+- 4d. Rien à épingler : SYSTEM le dit, ne fait rien.
+- 3a. USER presse Échap : SYSTEM ne fait rien.
+
+## UC3. Joindre les points choisis (F)
+
+1. USER choisit des points (clic, Shift+clic, lasso) dans le mode clavier.
+2. USER presse F.
+3. SYSTEM épingle les points de courbes différentes (R1).
+
+Variantes :
+- 3a. Les deux bouts d'une même courbe : SYSTEM la ferme par un segment de son dernier point à son premier.
+- 3b. Deux bouts de deux courbes : SYSTEM les relie par un segment en une seule courbe.
+- 3c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (R1).
+
+## UC4. Extruder un point (Ctrl+clic, E)
+
+1. USER choisit un point.
+2. USER Ctrl+clique sur la surface.
+3. SYSTEM y ajoute un point, relié au point choisi, et choisit le nouveau point.
+
+Variantes :
+- 1a. Rien n'est choisi : SYSTEM crée un point seul là où on clique, une nouvelle courbe à extruder.
+- 3a. Le point choisi est un bout : la courbe continue jusqu'au nouveau point.
+- 3b. Le point choisi est à l'intérieur d'une courbe : SYSTEM part une nouvelle courbe de lui jusqu'au nouveau point, et
+  épingle son premier point au point choisi (hard pin).
+- 2a. USER presse E à la place : comme 3a ou 3b, le nouveau point suivant la souris jusqu'à un clic ; Échap ou le
+  clic droit le remet.
+
+## UC5. Poser un point sur une courbe (Alt+clic)
+
+1. USER Alt+clique sur une courbe.
+2. SYSTEM y pose un point et le choisit.
+
+Variante : 1a. Pas sur une courbe : SYSTEM ne fait rien.
+
+## UC6. Désépingler (Alt+P)
+
+1. USER choisit des points épinglés, presse Alt+P.
+2. SYSTEM les retire de leurs pins ; un pin réduit à un point disparaît.
+
+## UC7. Tracer une courbe (mode Draw)
+
+1. USER trace un trait.
+2. SYSTEM en fait une courbe.
+3. SYSTEM l'épingle à chaque croisement avec une autre courbe : un point sur chacune, un hard pin.
+4. Là où le trait commence ou finit sur une courbe, SYSTEM accroche le bout dessus et l'y épingle.
+
+## UC8. Tirer un point épinglé
+
+1. USER tire un point épinglé (tout mode qui tire des points, G).
+2. SYSTEM déplace avec lui les autres points de son pin, chaque courbe reposée sur la surface.
+
+Variante : 1a. Une sculpture ou une édition du maillage déplace les courbes : SYSTEM remet les pins en place ensuite,
+les points retrouvés sur la surface.
+
+## UC9. Voir et durcir un soft pin
+
+1. USER déplace des courbes de sorte que deux se croisent là où aucun pin ne les tient.
+2. SYSTEM montre un point pâle au croisement : un soft pin.
+3. USER trace un lasso autour (UC2).
+4. SYSTEM en fait un hard pin (UC2 4a).
+
+Variante : 1a. Les courbes ne se croisent plus : SYSTEM ne montre plus le soft pin.
 
 ## Comment c'est gardé
 
-- Chaque point de contrôle a un `id` à lui, jamais redonné ; gardé à travers les points ajoutés ou retirés, les
-  courbes fusionnées, le réancrage.
-- Un pin, ce sont deux attributs de chaque point qu'il tient : `pin_kind` (0 aucun, 2 épinglé) et `pin_target`,
-  l'id du point suivant sur un cycle (A → B → A pour deux, A → B → C → A pour trois). Aucune position.
-- Après chaque écriture d'une courbe par un outil, après une sculpture et après le réancrage, les pins sont imposés
-  de nouveau : ce qu'on a tiré mène, les autres le rejoignent.
+- Chaque point a un `id` à lui, jamais redonné, gardé à travers les points ajoutés ou retirés, les courbes
+  fusionnées, le réancrage.
+- Un pin, ce sont deux attributs de chaque point qu'il tient : `pin_kind` (0 aucun, 2 épinglé) et `pin_target`, l'id
+  du point suivant sur un cycle (A → B → A, ou A → B → C → A). Aucune position. Les soft pins ne sont pas gardés.
 
 ## Tests
 
 - `blender/test_loop_pins.py` : les règles, sans fenêtre.
-- `blender/test_loop_pins_keys.py` : les gestes, avec de vrais événements dans un Blender sous `xvfb-run` (aucune
-  fenêtre sur le bureau).
+- `blender/test_loop_pins_keys.py` : les cas d'utilisation, avec de vrais événements dans un Blender sous `xvfb-run`,
+  hors du bureau.

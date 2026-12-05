@@ -1,56 +1,127 @@
-# Pins: the specification
+# Pins: use cases
 
-Marc's rules, 4 and 5 December 2026. The code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) follows
-this file; a change of behaviour changes this file first. Background: [GP3_1.md](GP3_1.md),
+Marc's rules, 4 and 5 December 2026, written as Unified Process use cases: a numbered dialogue between the USER and
+the SYSTEM, then the alternatives. The code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) follows this
+file; a change of behaviour changes this file first. Background: [GP3_1.md](GP3_1.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
-## What a pin is
+## Terms and rules
 
-- A pin holds **control points** together, one place: dragging one drags the others.
-- A pin holds **two points or more**, never two points of **one curve**.
-- **Only points are pinned.** A point and a curve: a point is put on the curve where the first is nearest, then the
-  two points are pinned.
-- **Two ends of lines** taken together are **merged**, not pinned: two curves become one, or one curve closes.
+- **Curve**: a loop of the Loops tool, its **points** its control points. An **end**: the first or last point of an
+  open curve.
+- **Pin**: two or more points held as one place; dragging one drags the others.
+- **R1.** A pin holds two points or more, never two points of one curve.
+- **R2.** Only points are pinned. A point and a curve: the SYSTEM puts a point on the curve where the first is
+  nearest, then pins the two points.
+- **R3.** Two ends taken together, and nothing else, are merged, not pinned: two curves become one, or one curve
+  closes.
+- **R4.** A **hard pin** is declared by the USER (UC1 to UC4, UC7), kept in the file, and holds through edits,
+  sculpt and re-anchoring. A **soft pin** is a crossing of two curves that no hard pin holds (UC9).
+- **R5.** No gesture waits for a second click.
 
-## Hard and soft pins
+Actors: USER, the artist; SYSTEM, the add-on. Precondition of every use case: a mesh with curves is the active,
+selected object, the Loops tool is the active tool.
 
-- **Hard pin**: declared by the artist (lasso, drag and drop, F, E, Draw), kept in the file, holds whatever happens
-  (edits, sculpt, re-anchoring).
-- **Soft pin**: a crossing of two curves that no hard pin holds, found again as the curves move, gone when they no
-  longer cross. Shown as a pale dot. A lasso round it makes it a hard pin.
+## UC1. Pin by dragging a point (Pin mode)
 
-## Gestures
+1. USER clicks the Pin button in the column of the Loops tool.
+2. SYSTEM lights the Pin mode.
+3. USER presses on a point and drags it.
+4. SYSTEM draws a line from the point to the mouse; over a point or a curve it rings it with the word "Pin".
+5. USER lets go over a point of another curve.
+6. SYSTEM moves the dragged point onto it and pins the two (R1).
 
-| Where | Gesture | Does |
-|---|---|---|
-| Pin mode (column) | drag a point, drop it on a point | the two pinned there; two ends: merged |
-| Pin mode | drag a point, drop it on a curve | a point put on the curve there, the two pinned |
-| Pin mode | press away from a point, draw a lasso | pins what the lasso takes (below) |
-| Keyboard mode | P, then a lasso | pins what the lasso takes (below) |
-| Keyboard mode | F on the points chosen | the two ends of one curve: the curve closes (a segment between them); two ends of two curves: joined by a segment, one curve; points of different curves: pinned |
-| Keyboard mode | Ctrl+click | nothing chosen: a new point, alone, where clicked; a point chosen: extrude from it to the click (from an end: the curve goes on; from inside a curve: a new curve, pinned to the point) |
-| Keyboard mode | Alt+click on a curve | a point put on the curve there |
-| Keyboard mode | E on the point chosen | extrude, the new point following the mouse: from an end, the curve goes on; from inside a curve, a new curve pinned to the point |
-| Keyboard mode | Alt+P | unpins the points chosen |
-| Draw mode | a stroke | hard pins at each crossing with another curve; an end that starts or stops on a curve is snapped onto it and pinned |
+Alternatives:
+- 5a. USER lets go over a curve: SYSTEM puts a point on that curve where it was let go, and pins the two (R2).
+- 5b. USER lets go over an end while dragging an end: SYSTEM merges the two (R3).
+- 5c. USER lets go over nothing, or presses Esc or the right button: SYSTEM does nothing.
+- 3a. USER presses away from any point: UC2.
 
-**What a lasso takes, pinned**: the points inside it, and a point put on each other curve running through it, all at
-the middle of the points (on the curve, if a curve is taken). With no point inside, where two curves cross in it.
-Two ends alone: merged. Never two points of one curve.
+## UC2. Pin by a lasso
 
-**No two-click system**: no gesture waits for a second click.
+1. USER presses P (keyboard mode), or presses away from any point (Pin mode).
+2. SYSTEM says in the header: draw a lasso; Esc gives up.
+3. USER draws a lasso.
+4. SYSTEM takes the points inside it, and the other curves whose line runs through it.
+5. SYSTEM puts a point on each curve taken, at the middle of the points taken (on the first curve, if a curve is
+   taken), moves every point taken there and pins them all (R1, R2).
+
+Alternatives:
+- 4a. No point inside, two curves crossing inside: SYSTEM puts a point on each at the crossing and pins them.
+- 4b. Exactly two ends inside, nothing else: SYSTEM merges them (R3).
+- 4c. Two points of one curve inside: SYSTEM refuses (R1) and says why.
+- 4d. Nothing to pin: SYSTEM says so, does nothing.
+- 3a. USER presses Esc: SYSTEM does nothing.
+
+## UC3. Join the points chosen (F)
+
+1. USER chooses points (click, Shift+click, lasso) in the keyboard mode.
+2. USER presses F.
+3. SYSTEM pins the points of different curves (R1).
+
+Alternatives:
+- 3a. The two ends of one curve: SYSTEM closes it with a segment from its last point to its first.
+- 3b. Two ends of two curves: SYSTEM joins them by a segment into one curve.
+- 3c. Two points of one curve, not its ends: SYSTEM refuses (R1).
+
+## UC4. Extrude a point (Ctrl+click, E)
+
+1. USER chooses one point.
+2. USER Ctrl+clicks on the surface.
+3. SYSTEM adds a point there, joined to the chosen point, and chooses the new point.
+
+Alternatives:
+- 1a. Nothing is chosen: SYSTEM makes a point alone where clicked, a new curve to extrude from.
+- 3a. The chosen point is an end: the curve goes on to the new point.
+- 3b. The chosen point is inside a curve: SYSTEM starts a new curve from it to the new point, and pins its first point
+  to the chosen one (hard pin).
+- 2a. USER presses E instead: as 3a or 3b, the new point following the mouse until a click; Esc or the right button
+  puts it back.
+
+## UC5. Put a point on a curve (Alt+click)
+
+1. USER Alt+clicks on a curve.
+2. SYSTEM puts a point on the curve there and chooses it.
+
+Alternative: 1a. Not on a curve: SYSTEM does nothing.
+
+## UC6. Unpin (Alt+P)
+
+1. USER chooses pinned points, presses Alt+P.
+2. SYSTEM takes them out of their pins; a pin left with one point goes.
+
+## UC7. Draw a curve (Draw mode)
+
+1. USER draws a stroke.
+2. SYSTEM makes a curve of it.
+3. SYSTEM pins it at each crossing with another curve: a point on each, a hard pin.
+4. Where the stroke starts or ends on a curve, SYSTEM snaps the end onto it and pins it there.
+
+## UC8. Drag a pinned point
+
+1. USER drags a pinned point (any mode that drags points, G).
+2. SYSTEM moves the other points of its pin with it, each curve laid again on the surface.
+
+Alternative: 1a. A sculpt or an edit of the mesh moves the curves: SYSTEM puts the pins right afterwards, the points
+found again on the surface.
+
+## UC9. See and harden a soft pin
+
+1. USER moves curves so that two of them cross where no pin holds them.
+2. SYSTEM shows a pale dot at the crossing: a soft pin.
+3. USER draws a lasso round it (UC2).
+4. SYSTEM makes it a hard pin (UC2 4a).
+
+Alternative: 1a. The curves no longer cross: SYSTEM no longer shows the soft pin.
 
 ## How it is kept
 
-- Each control point has an `id` of its own, never given again; kept through points put in or taken out, curves
-  merged, re-anchoring.
-- A pin is two attributes of each point it holds: `pin_kind` (0 none, 2 pinned) and `pin_target`, the id of the
-  next point round a cycle (A → B → A for two, A → B → C → A for three). No position.
-- After every write of a curve by a tool, after a sculpt and after re-anchoring, the pins are imposed again: what was
-  dragged leads, the others go to it.
+- Each point has an `id` of its own, never given again, kept through points put in or taken out, curves merged,
+  re-anchoring.
+- A pin is two attributes of each point it holds: `pin_kind` (0 none, 2 pinned) and `pin_target`, the id of the next
+  point round a cycle (A → B → A, or A → B → C → A). No position. Soft pins are not stored.
 
-## Testing
+## Tests
 
 - `blender/test_loop_pins.py`: the rules, without a window.
-- `blender/test_loop_pins_keys.py`: the gestures, with real events in a Blender under `xvfb-run` (no window on the
-  desktop).
+- `blender/test_loop_pins_keys.py`: the use cases, with real events in a Blender under `xvfb-run`, off the desktop.
