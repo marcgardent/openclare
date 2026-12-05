@@ -126,7 +126,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
    - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
      *Simulation* (experimental) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
-     *Triangles*), or *Largest* with an eyedropper, *Smallest* as a length and as a share of
+     *Triangles*) as a number and a percentage, or *Largest* with an eyedropper, *Smallest* as a length and as a share of
      *Largest*, and *Quads per Turn*;
      *Carry*: *Materials*, *Sharp*, *Creases*; *Shading*: *By Angle*, *Smooth*, *Flat*;
    - the button *Remesh to Quads*, twice as tall as the others.
@@ -266,7 +266,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 2. SYSTEM shows the settings that go with it: *For* under *Triangles*; *Creases* fixed on under
    *N-gons*.
 3. USER picks *Ask For*: *Number* or *Sizes*.
-4. SYSTEM shows *Quads* (or *Triangles*) for *Number*; for *Sizes*, *Largest* with an
+4. SYSTEM shows *Quads* (or *Triangles*) for *Number*, on one row as a number and as a
+   percentage of the faces of the object as it is seen; for *Sizes*, *Largest* with an
    eyedropper ([PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object)), *Smallest* on one row
    as a length and as a percentage of *Largest* (12.5 % at first), and *Quads per Turn*.
 5. USER sets them, and *Carry* and *Shading*.
@@ -279,8 +280,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
   edge of as many equal squares as *Quads*, and shows it. No size stands hidden behind a 0. A file
   that kept a *Largest* of 0 with *Sizes* gets it when it is opened; one that kept *Smallest* as a
   length gets the share of *Largest* it was.
-- 4b. USER changes the length of *Smallest*: SYSTEM changes its percentage to match, and the other
-  way round. The percentage is what is kept: a new *Largest* (typed or picked) carries *Smallest*
+- 4b. USER changes the length of *Smallest*, or the number of *Quads*: SYSTEM changes the
+  percentage beside it to match, and the other way round. The percentage is what is kept: a new *Largest* (typed or picked) carries *Smallest*
   with it.
 
 ### SET-PRESET · Apply, save or remove a shape preset

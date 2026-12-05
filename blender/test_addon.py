@@ -511,6 +511,13 @@ assert abs(picker.size_in_force(bpy.context, block) - 0.3) < 1e-6
 # The Smallest is a share of the Largest, an eighth at first.
 assert abs(block.openclare.smallest_share - 100.0 / openclare.SIZE_RANGE) < 1e-6
 assert abs(openclare.smallest_of(block.openclare) - 0.3 / openclare.SIZE_RANGE) < 1e-6
+# Quads shown twice too, as a number and as a share of the faces.
+faces = len(block.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+block.openclare.quads = 3 * faces
+assert abs(block.openclare.quads_ratio - 300.0) < 1e-4, (block.openclare.quads_ratio, faces)
+block.openclare.quads_ratio = 50.0
+assert block.openclare.quads == max(1, round(faces / 2)), block.openclare.quads
+block.openclare.quads = 100
 # Shown twice, as a length and as a share, the two tied.
 block.openclare.smallest_quad = 0.06
 assert abs(block.openclare.smallest_share - 20.0) < 1e-4

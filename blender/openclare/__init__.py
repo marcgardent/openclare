@@ -92,7 +92,9 @@ def source_of(owner):
 
 # Settings that are not copied from one object to another: what is shown,
 # and the object files of 0.1 named in the settings of their scene.
-NOT_COPIED = {"rna_type", "name", "source", "smallest_quad"}
+# Settings shown twice, read and written through another: not kept.
+SHOWN_TWICE = {"smallest_quad", "quads_ratio"}
+NOT_COPIED = {"rna_type", "name", "source"} | SHOWN_TWICE
 
 
 def copy_settings(given, taken):
@@ -110,8 +112,7 @@ def adopt_scene_settings(scene):
     named, or failing that each mesh object that has none of its own and is
     not a result, takes them. Done once: the scene then keeps nothing."""
     legacy = scene.openclare
-    # Not the Smallest as a length, which is read through its share.
-    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name", "smallest_quad"}]
+    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name"} | SHOWN_TWICE]
     if not any(legacy.is_property_set(name) for name in names):
         return
     named = legacy.source if legacy.source is not None and legacy.source.type == "MESH" else None
@@ -170,6 +171,31 @@ def set_smallest(settings, length):
     """A Smallest typed as a length: kept as its share of the Largest."""
     if settings.largest_quad > 0.0:
         settings.smallest_share = min(max(100.0 * length / settings.largest_quad, 0.1), 100.0)
+
+
+def source_faces(settings):
+    """The faces of the object the settings are of, as it is seen (modifiers
+    applied) where that can be read, else of its mesh."""
+    owner = settings.id_data
+    if getattr(owner, "type", None) != "MESH":
+        return 0
+    try:
+        return len(owner.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+    except (AttributeError, RuntimeError, ReferenceError):
+        return len(owner.data.polygons)
+
+
+def quads_ratio_of(settings):
+    """The Quads asked for, as a share of the faces of the object."""
+    faces = source_faces(settings)
+    return 100.0 * settings.quads / faces if faces else 0.0
+
+
+def set_quads_ratio(settings, ratio):
+    """A share of the faces typed: kept as the number of Quads it makes."""
+    faces = source_faces(settings)
+    if faces:
+        settings.quads = max(1, round(ratio * faces / 100.0))
 
 
 def adopt_smallest(settings):
@@ -366,6 +392,19 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=0.1,
         max=100.0,
         precision=1,
+    )
+    # The same Quads, as a share of the faces of the object: not kept, read
+    # and written through the number. Changing one changes the other.
+    quads_ratio: bpy.props.FloatProperty(
+        options=set(),
+        name="Ratio",
+        description="The number of quads asked for, as a share of the faces of the object as it is seen",
+        min=0.0,
+        soft_max=100.0,
+        subtype="PERCENTAGE",
+        precision=2,
+        get=quads_ratio_of,
+        set=set_quads_ratio,
     )
     # The same Smallest, as a length of the scene: not kept, read and written
     # through its share. Changing one changes the other.
@@ -1980,7 +2019,10 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
         if settings.target == "SIZE" and not decimate:
             draw_sizes(layout, settings)
         else:
-            layout.prop(settings, "quads", text="Triangles" if settings.output == "TRIANGLES" else "Quads")
+            # The number and its share of the faces of the object, tied.
+            count = layout.row(align=True)
+            count.prop(settings, "quads", text="Triangles" if settings.output == "TRIANGLES" else "Quads")
+            count.prop(settings, "quads_ratio", text="")
         # What Decimate does not follow.
         followed = layout.column()
         followed.active = not decimate
