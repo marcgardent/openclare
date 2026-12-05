@@ -102,7 +102,7 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   | an inner point | an inner point of another curve | a pin (apart, a new curve first goes from A to B, pinned to A) |
   | two points of one curve, not its two ends | | refused |
 
-  A curve taken by a gesture (a lasso through it, a drop or a click on its line, a crossing) first
+  A curve taken by a gesture (a lasso through it, a drop or an extrusion on its line, a crossing) first
   gets a point there, an inner point; the rule then applies to it.
 - **P4.** A hard pin is kept in the file and holds through edits, sculpts and re-anchoring. A soft
   pin is shown, not kept.
@@ -168,7 +168,8 @@ do the same thing are one case: a step names them joined by **OR**.
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
 - **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no
-  key of the curves falls through to the object.
+  key of the curves falls through to the object. A tool has no key of its own: its settings are in
+  its header.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
 - **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made.
@@ -217,7 +218,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | DOM-01 | Start drawing on a mesh | tool OR mode |
 | DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc |
 | DOM-03 | Draw a curve | Draw, drag |
-| DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F |
+| DOM-04 | Keep a stroke on a crease or a hard edge | header of *Draw* |
 | DOM-05 | Ring a limb | Ring, drag |
 | DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I |
 | DOM-07 | Select by lasso | drag from nothing |
@@ -249,8 +250,8 @@ is that of *Edit Curve* (2.2).
 |---|---|---|---|
 | Choose a tool | Shift Space | tap in the toolbar | DOM-02 |
 | Draw a curve | — (Ctrl+click from a point, E) | *Draw*, drag | DOM-03 |
-| Keep a stroke on a ridge, valley, edge | in *Draw*: S menu; R, V, E | header of *Draw* | DOM-04 |
-| Set the snap radius | in *Draw*: F | header of *Draw* | DOM-04 |
+| Keep a stroke on a ridge, valley, edge | — | header of *Draw* | DOM-04 |
+| Set the snap radius | — | header of *Draw* | DOM-04 |
 | Ring a limb | — | *Ring*, drag | DOM-05 |
 | Select a point; a whole curve | click; click on its line | tap; tap on its line | DOM-06 |
 | Add to, take from the selection | Shift+click | header *Extend*, *Subtract*, then tap | DOM-06 |
@@ -260,7 +261,7 @@ is that of *Edit Curve* (2.2).
 | Move | drag a point; G | drag a point | DOM-08 |
 | Rotate, scale | R, S | header *Rotate*, *Scale*; a tap keeps | DOM-08 |
 | Reshape a segment, a handle | drag the line, a handle | *Edit Curve*, drag | DOM-09 |
-| Edge Snap | in *Edit Curve*: E | header of *Edit Curve* | DOM-09 |
+| Edge Snap | Ctrl held while dragging turns it the other way | header of *Edit Curve* | DOM-08 |
 | Slide a curve | — | *Slide*, drag | DOM-10 |
 | Set the handle type | V | header: *Handle Type* | DOM-11 |
 | Insert a point | Alt+click | *Add Point*, tap | DOM-12 |
@@ -314,10 +315,8 @@ is that of *Edit Curve* (2.2).
 
 ### DOM-04 · Keep a stroke on a crease or a hard edge
 
-1. USER, in *Draw*, picks *Ridge*, *Valley* or *Edge* from the menu S opens, OR presses R, V or E,
-   which switch one on or off, also during a stroke.
+1. USER, in *Draw*, picks *Ridge*, *Valley* or *Edge* in the header, and the snap radius.
 2. SYSTEM keeps the drawing point on that feature within the snap radius, drawn round the mouse.
-3. USER presses F to set the radius with the mouse.
 
 ### DOM-05 · Ring a limb
 
@@ -360,7 +359,7 @@ is that of *Edit Curve* (2.2).
   one point alone, its handles.
 - 1b. With a pen: USER taps **Move**, **Rotate** OR **Scale** in the header: SYSTEM starts G, R OR S
   on the selection; the pen moves it, a tap keeps it, the side button (the right one) puts it back.
-- 2a. Edge Snap on (E in the header, Ctrl held turns it the other way): a dragged point lands on the
+- 2a. Edge Snap on (in the header, Ctrl held turns it the other way): a dragged point lands on the
   hard edge near the mouse.
 
 ### DOM-09 · Reshape a segment
@@ -387,7 +386,8 @@ is that of *Edit Curve* (2.2).
 ### DOM-12 · Insert a point
 
 1. USER Alt+clicks on a line (any tool), OR clicks it in *Add Point*.
-2. SYSTEM puts a point on the curve there, keeping its shape, and selects it.
+2. SYSTEM puts a point on the curve there, keeping its shape, and selects it. What was selected
+   before does not count.
 
 - 1a. The click is on a crossing of two curves: DOM-18.
 
@@ -400,8 +400,8 @@ is that of *Edit Curve* (2.2).
 3. SYSTEM selects the new points, one step "Extrude".
 
 - 1a. Nothing selected, Ctrl+click: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on the line of another curve or a crossing: the same; the new point does not catch
-  on it. Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
+- 1b. The new point lands on the line of another curve (within R7's 12 pixels): a point is put on that
+  curve there and the two are pinned (P2); at a crossing, on the nearest line.
 - 1c. The new point lands on a point (within R7's 12 pixels): the two connect by P3 (two ends fuse, an
   end and an inner point pin).
 - 1d. With a pen, in *Extrude* (Blender's *Extrude to Cursor* tool): a tap on a point not selected
@@ -425,8 +425,7 @@ is that of *Edit Curve* (2.2).
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 - 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin.
-- 1f. F works in every tool (R2), on the points selected; in *Draw* and *Edit Curve*, F with fewer
-  than two points selected still sets the radius (DOM-04).
+- 1f. F works in every tool (R2), on the points selected.
 
 ### DOM-15 · Delete, dissolve
 
@@ -479,6 +478,9 @@ keeps the line.
 
 - 2a. No point inside, curves crossing inside: DOM-18.
 - 2b. Two ends alone: SYSTEM merges them (P3).
+- 2c. Two points or more of one curve inside: SYSTEM keeps the one nearest the middle of the points
+  taken and leaves the others out (P1); with fewer than two points left, it does nothing and says
+  why (R6).
 
 ### DOM-20 · Unpin, split
 

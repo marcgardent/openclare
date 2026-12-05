@@ -108,8 +108,8 @@ mous ne sont pas rangés.
   | un point intérieur | un point intérieur d'une autre courbe | un pin (écartés, une nouvelle courbe va d'abord de A à B, épinglée à A) |
   | deux points d'une même courbe, pas ses deux bouts | | refusé |
 
-  Une courbe prise par un geste (un lasso qui la traverse, un lâcher ou un clic sur sa ligne, un
-  croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
+  Une courbe prise par un geste (un lasso qui la traverse, un lâcher ou une extrusion sur sa ligne,
+  un croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 - **P4.** Un pin dur est gardé dans le fichier et tient à travers les éditions, les sculptures et le
   réancrage. Un pin mou est montré, pas gardé.
 - **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou
@@ -177,7 +177,8 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
 - **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit
-  l'outil allumé ; aucune touche des courbes ne retombe sur l'objet.
+  l'outil allumé ; aucune touche des courbes ne retombe sur l'objet. Un outil n'a pas de touche à lui :
+  ses réglages sont dans son en-tête.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
 - **R4.** Échap OU le bouton droit annule tout geste et remet tout en place, en retirant ce qu'il a
@@ -228,7 +229,7 @@ Curve ; Mirror X, Y, Z).
 | DOM-01 | Commencer à dessiner sur un maillage | outil OU mode |
 | DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap |
 | DOM-03 | Dessiner une courbe | Draw, glisser |
-| DOM-04 | Tenir un trait sur un pli ou une arête vive | menu S OU V, R, E ; F |
+| DOM-04 | Tenir un trait sur un pli ou une arête vive | en-tête de *Draw* |
 | DOM-05 | Ceinturer un membre | Ring, glisser |
 | DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I |
 | DOM-07 | Sélectionner au lasso | glisser depuis le vide |
@@ -260,8 +261,8 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 |---|---|---|---|
 | Choisir un outil | Shift Space | toucher la barre d'outils | DOM-02 |
 | Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
-| Garder un trait sur une crête, un creux, une arête | dans *Draw* : menu S ; R, V, E | en-tête de *Draw* | DOM-04 |
-| Régler le rayon du snap | dans *Draw* : F | en-tête de *Draw* | DOM-04 |
+| Garder un trait sur une crête, un creux, une arête | — | en-tête de *Draw* | DOM-04 |
+| Régler le rayon du snap | — | en-tête de *Draw* | DOM-04 |
 | Entourer un membre | — | *Ring*, glisser | DOM-05 |
 | Sélectionner un point ; une courbe entière | clic ; clic sur sa ligne | toucher ; toucher sa ligne | DOM-06 |
 | Ajouter à, retirer de la sélection | Shift+clic | en-tête *Extend*, *Subtract*, puis toucher | DOM-06 |
@@ -271,7 +272,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 | Déplacer | glisser un point ; G | glisser un point | DOM-08 |
 | Tourner, mettre à l'échelle | R, S | en-tête *Rotate*, *Scale* ; un toucher valide | DOM-08 |
 | Courber un segment, une poignée | glisser la ligne, une poignée | *Edit Curve*, glisser | DOM-09 |
-| Edge Snap | dans *Edit Curve* : E | en-tête d'*Edit Curve* | DOM-09 |
+| Edge Snap | Ctrl tenu pendant le glisser l'inverse | en-tête d'*Edit Curve* | DOM-08 |
 | Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
 | Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
 | Insérer un point | Alt+clic | *Add Point*, toucher | DOM-12 |
@@ -326,10 +327,8 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 ### DOM-04 · Tenir un trait sur un pli ou une arête vive
 
-1. USER, dans *Draw*, choisit *Ridge*, *Valley* ou *Edge* dans le menu qu'ouvre S, OU presse R, V ou
-   E, qui en allument ou éteignent un, aussi pendant un trait.
+1. USER, dans *Draw*, choisit *Ridge*, *Valley* ou *Edge* dans l'en-tête, et le rayon d'accroche.
 2. SYSTEM tient le point qui trace sur ce relief dans le rayon d'accroche, dessiné autour de la souris.
-3. USER presse F pour régler le rayon à la souris.
 
 ### DOM-05 · Ceinturer un membre
 
@@ -374,7 +373,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
   l'écran ; avec un seul point, ses poignées.
 - 1b. Au stylet : USER touche **Move**, **Rotate** OU **Scale** dans l'en-tête : SYSTEM lance G, R OU
   S sur la sélection ; le stylet la bouge, un toucher la garde, le bouton latéral (le droit) la remet.
-- 2a. Edge Snap allumé (E dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
+- 2a. Edge Snap allumé (dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
   près de la souris.
 
 ### DOM-09 · Remodeler un segment
@@ -401,7 +400,8 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 ### DOM-12 · Insérer un point
 
 1. USER fait Alt+clic sur une ligne (dans tout outil), OU la clique dans *Add Point*.
-2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne.
+2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne. Ce qui
+   était sélectionné avant ne compte pas.
 
 - 1a. Le clic est sur un croisement de deux courbes : DOM-18.
 
@@ -414,8 +414,9 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 3. SYSTEM sélectionne les nouveaux points, en un pas « Extrude ».
 
 - 1a. Rien de sélectionné, Ctrl+clic : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
-- 1b. Le clic est sur la ligne d'une autre courbe ou un croisement : pareil ; le nouveau point ne s'y
-  accroche pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
+- 1b. Le nouveau point tombe sur la ligne d'une autre courbe (à moins de 12 pixels, R7) : un point est
+  posé sur cette courbe là et les deux sont épinglés (P2) ; sur un croisement, sur la ligne la plus
+  proche.
 - 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
   (deux bouts fusionnent, un bout et un point intérieur s'épinglent).
 - 1d. Au stylet, dans *Extrude* (l'outil *Extrude to Cursor* de Blender) : toucher un point non
@@ -441,8 +442,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 - 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ;
   aucun pin.
-- 1f. F marche dans tous les outils (R2), sur les points sélectionnés ; dans *Draw* et *Edit Curve*,
-  F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
+- 1f. F marche dans tous les outils (R2), sur les points sélectionnés.
 
 ### DOM-15 · Supprimer, dissoudre
 
@@ -497,6 +497,9 @@ retire le point et garde la ligne.
 
 - 2a. Aucun point dedans, des courbes qui se croisent dedans : DOM-18.
 - 2b. Deux bouts seuls : SYSTEM les fusionne (P3).
+- 2c. Deux points ou plus d'une même courbe dedans : SYSTEM garde celui qui est le plus près du milieu
+  des points pris et laisse les autres (P1) ; s'il reste moins de deux points, il ne fait rien et dit
+  pourquoi (R6).
 
 ### DOM-20 · Désépingler, séparer
 
