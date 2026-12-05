@@ -18,7 +18,7 @@ from . import draw, edit, glyphs, keyboard, mirror, shortcuts
 
 # The modes in the order of the column, in blocks: drawn, reshaped, points,
 # pins. The keyboard mode, that of the button of the toolbar, is in none.
-BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:], keyboard.TOOLS)
+BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:] + keyboard.POINT_TOOLS, keyboard.TOOLS)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
 MODE_CLASSES[draw.LOOPS] = keyboard.OPENCLARE_TL_loops_keyboard
 KEYS = {idname: key for key, idname in draw.MODES.items()}
@@ -376,8 +376,23 @@ def watch_activation(shown):
     toolsystem.activate_by_id = activate_by_id
 
 
+class OPENCLARE_MT_loops_modes(bpy.types.Menu):
+    """The modes of the Loops tool, as Shift Space lists Blender's tools"""
+
+    bl_label = "Loops Modes"
+    bl_idname = "OPENCLARE_MT_loops_modes"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text="Keys").mode = "KEYBOARD"
+        for block in BLOCKS:
+            layout.separator()
+            for mode in block:
+                layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text=mode.bl_label).mode = KEYS[mode.bl_idname]
+
+
 HANDLES = []
-CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key)
+CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key, OPENCLARE_MT_loops_modes)
 
 
 def register():

@@ -189,7 +189,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-10 | Faire glisser une courbe | Slide, glisser | `LOOPS-SLIDE` | — |
 | DOM-11 | Choisir le type des poignées | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-13 | Extruder | Ctrl+clic OU E puis clic | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| DOM-13 | Extruder | Ctrl+clic OU E puis clic OU toucher dans Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
 | DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C (**Alt C à faire**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Supprimer, dissoudre | X OU Suppr ; Ctrl X ; clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplifier une courbe | Simplify, clic | `LOOPS-SIMPLIFY` | — |
@@ -217,9 +217,11 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
 Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify** ; **Pin**, **Split**.
+**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**.
 
 - 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
+- 1b. Dans openclare, Shift Space liste les modes de la colonne et *Keys* (le mode clavier) ; un clic
+  en prend un.
 
 ### DOM-03 · Dessiner une courbe
 
@@ -268,11 +270,16 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
   sélectionné.
 - 1d. USER clique dans le vide, OU presse Alt A : SYSTEM ne sélectionne rien.
 - 1e. A sélectionne tout, Ctrl I inverse.
+- 1f. Au stylet, sans touche tenue : les boutons **Set**, **Extend**, **Subtract** de l'en-tête (ceux
+  des outils de sélection de Blender) disent ce que font un toucher et un lasso : une nouvelle
+  sélection, ajoutée, retirée ; Shift et Ctrl tenus ajoutent et retirent toujours. Le menu **Select**
+  de l'en-tête a All, None, Invert et Linked (Ctrl L).
 
 ### DOM-07 · Sélectionner au lasso
 
 1. USER, dans *Edit Curve*, appuie dans le vide et trace un lasso.
-2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire).
+2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire ; au stylet, Extend et
+   Subtract de l'en-tête, DOM-06 1f).
 
 ### DOM-08 · Déplacer, tourner, mettre à l'échelle la sélection
 
@@ -284,6 +291,8 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 - 1a. USER presse R OU S : SYSTEM tourne OU met à l'échelle la sélection autour de son milieu à
   l'écran ; avec un seul point, ses poignées.
+- 1b. Au stylet : USER touche **Move**, **Rotate** OU **Scale** dans l'en-tête : SYSTEM lance G, R OU
+  S sur la sélection ; le stylet la bouge, un toucher la garde, le bouton latéral (le droit) la remet.
 - 2a. Edge Snap allumé (E dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
   près de la souris.
 
@@ -324,6 +333,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 3. SYSTEM sélectionne les nouveaux points, en un pas « Extrude ».
 
 - 1a. Rien de sélectionné, Ctrl+clic : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
+- 1d. Au stylet, dans *Extrude* (l'outil *Extrude to Cursor* de Blender) : toucher un point non
+  sélectionné le sélectionne seul ; tout autre toucher est un Ctrl+clic (1, 1a), le nouveau point
+  sélectionné, si bien que toucher après toucher la courbe continue. À côté de la souris, SYSTEM écrit
+  « Choose », « Extrude » ou « New Point » (R5).
 - 1b. Le clic est sur la ligne d'une autre courbe ou un croisement : pareil ; le nouveau point ne s'y
   accroche pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
 - 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
@@ -344,7 +357,9 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 - 1f. F marche dans tous les modes de l'outil (R2), sur les points sélectionnés ; dans *Draw* et
   *Edit*, F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
 - 1b. USER sélectionne les deux bouts d'une courbe et presse F, OU sélectionne un point d'une courbe
-  ouverte et presse Alt C : SYSTEM la ferme. Alt C sur une courbe fermée l'ouvre.
+  ouverte et presse Alt C OU prend *Toggle Cyclic* dans le menu **Curve** de l'en-tête (au stylet) :
+  SYSTEM la ferme (Toggle Cyclic de Blender). Alt C sur une courbe fermée l'ouvre entre son dernier
+  point et son premier. Le menu **Curve** a aussi Split, Unpin, Dissolve et Delete, pour le stylet.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 

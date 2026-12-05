@@ -178,7 +178,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-10 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
 | DOM-11 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-13 | Extrude | Ctrl+click OR E then click | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| DOM-13 | Extrude | Ctrl+click OR E then click OR Extrude tap | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
 | DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C (**Alt C to do**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Delete, dissolve | X OR Delete; Ctrl X; Delete Point click; Delete Curve click | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
@@ -206,9 +206,11 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 2. SYSTEM lights it and shows its settings in the header.
 
 Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default), **Slide**;
-**Add Point**, **Delete Point**, **Simplify**; **Pin**, **Split**.
+**Add Point**, **Delete Point**, **Simplify**, **Extrude**; **Pin**, **Split**.
 
 - 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
+- 1b. In openclare, Shift Space lists the modes of the column and *Keys* (the keyboard mode); a click
+  takes one.
 
 ### DOM-03 · Draw a curve
 
@@ -254,11 +256,16 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1c. USER presses Ctrl L: SYSTEM selects every point of the curves that hold a selected point.
 - 1d. USER clicks on nothing, OR presses Alt A: SYSTEM selects none.
 - 1e. A selects all, Ctrl I inverts.
+- 1f. With a pen, no key held: the header's buttons **Set**, **Extend**, **Subtract** (those of
+  Blender's select tools) say what a tap and a lasso do: a new selection, added to it, taken from it;
+  Shift and Ctrl held still add and take away. The header's menu **Select** has All, None, Invert and
+  Linked (Ctrl L).
 
 ### DOM-07 · Select by lasso
 
 1. USER, in *Edit Curve*, presses on nothing and drags a lasso.
-2. SYSTEM selects the points inside it (Shift: adds; Ctrl: takes away).
+2. SYSTEM selects the points inside it (Shift: adds; Ctrl: takes away; with a pen, the header's
+   Extend and Subtract, DOM-06 1f).
 
 ### DOM-08 · Move, rotate, scale the selection
 
@@ -270,6 +277,8 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 - 1a. USER presses R OR S: SYSTEM turns OR scales the selection round its middle on the screen; with
   one point alone, its handles.
+- 1b. With a pen: USER taps **Move**, **Rotate** OR **Scale** in the header: SYSTEM starts G, R OR S
+  on the selection; the pen moves it, a tap keeps it, the side button (the right one) puts it back.
 - 2a. Edge Snap on (E in the header, Ctrl held turns it the other way): a dragged point lands on the
   hard edge near the mouse.
 
@@ -310,6 +319,9 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 3. SYSTEM selects the new points, one step "Extrude".
 
 - 1a. Nothing selected, Ctrl+click: SYSTEM makes a lone point, a new curve to go on from.
+- 1d. With a pen, in *Extrude* (Blender's *Extrude to Cursor* tool): a tap on a point not selected
+  selects it alone; any other tap is a Ctrl+click (1, 1a), the new point selected, so that tap after
+  tap the curve goes on. Beside the mouse, SYSTEM writes "Choose", "Extrude" or "New Point" (R5).
 - 1b. The click is on the line of another curve or a crossing: the same; the new point does not catch
   on it. Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
 - 1c. The new point lands on a point (within R7's 12 pixels): the two connect by P3 (two ends fuse, an
@@ -329,7 +341,9 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1f. F works in every mode of the tool (R2), on the points selected; in *Draw* and *Edit*, F with
   fewer than two points selected still sets the radius (DOM-04).
 - 1b. USER selects the two ends of one curve and presses F, OR selects a point of an open curve and
-  presses Alt C: SYSTEM closes it. Alt C on a closed curve opens it.
+  presses Alt C OR picks *Toggle Cyclic* in the header's menu **Curve** (a pen): SYSTEM closes it
+  (Blender's Toggle Cyclic). Alt C on a closed curve opens it between its last point and its first.
+  The menu **Curve** also holds Split, Unpin, Dissolve and Delete, for a pen.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 

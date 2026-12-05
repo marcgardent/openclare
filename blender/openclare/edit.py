@@ -357,8 +357,16 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         from . import keyboard
 
         if mode == draw.LOOPS and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
-            # In the keyboard mode, the point dragged is the one chosen.
-            keyboard.choose(owner, {index: {control}})
+            # In the keyboard mode, the point dragged is the one chosen; with
+            # Extend in the header (a pen), it joins the others, and with
+            # Subtract the click takes it away (`keyboard`).
+            pen = keyboard.pen_mode(context)
+            if pen == "SET":
+                keyboard.choose(owner, {index: {control}})
+            elif pen == "EXTEND":
+                found = keyboard.chosen(owner)
+                found.setdefault(index, set()).add(control)
+                keyboard.choose(owner, found)
         fresh = not session.before[1]
         if fresh and kind == "POINT":
             return {"CANCELLED"}
@@ -415,11 +423,13 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
-            if self.keyboard and not self.moved and self.drag.kind == "LINE":
+            if self.keyboard and not self.moved and self.drag.kind in ("POINT", "LINE"):
                 from . import keyboard
 
-                index = self.drag.session.index
-                keyboard.choose(self.owner, {index: set(range(len(self.owner.data.openclare_loops.items[index].controls)))})
+                # A click: the point, or the whole loop for its line, as the
+                # header's mode says (Set, Extend, Subtract: a pen).
+                found = (self.drag.kind, self.drag.session.index, self.drag.control)
+                keyboard.click_choose(self.owner, found, keyboard.pen_mode(context))
             self.stop(context)
             return {"FINISHED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:

@@ -1092,6 +1092,9 @@ def draw_cursor(mouse):
     if tool == keyboard.SPLIT:
         keyboard.draw_split_hover(context, owner, mouse, corner)
         return
+    if tool == keyboard.EXTRUDE:
+        draw_brush(context, mouse, edit.PICK, (1.0, 1.0, 1.0, 1.0), keyboard.extrude_word(owner, in_region, context))
+        return
     properties = draw_tool_properties(context)
     if properties is None:
         return
@@ -1155,8 +1158,8 @@ MODE_OPERATOR = "object.openclare_loops_mode"
 MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
     "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
-    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "PIN": "openclare.loop_pin",
-    "SPLIT": "openclare.loop_split",
+    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "EXTRUDE": "openclare.loop_extrude",
+    "PIN": "openclare.loop_pin", "SPLIT": "openclare.loop_split",
 }
 
 

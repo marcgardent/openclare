@@ -136,6 +136,13 @@ def pin_icon():
             dot((9.5, 8.5), 1.4, BRIGHT), dot((24, 12), 1.4, BRIGHT)]
 
 
+def extrude_icon():
+    """A loop going on from its end to a new point, dashed."""
+    return [line(bezier((3, 26), (6, 16), (12, 14), (16, 16)), 2.2, WHITE),
+            dot((16, 16), 3.0, BRIGHT)] + dashed((16, 16), (27, 7), 2.0, ORANGE, 3.0, 2.0) + [
+            dot((27, 7), 3.0, ORANGE)]
+
+
 def split_icon():
     """A loop cut in two where a point was, the two ends drawn apart."""
     return [line(bezier((3, 22), (7, 12), (12, 11), (14, 14)), 2.2, WHITE),
@@ -156,6 +163,7 @@ ICONS = {
     "openclare.loop_simplify": simplify_icon,
     "openclare.loop_pin": pin_icon,
     "openclare.loop_split": split_icon,
+    "openclare.loop_extrude": extrude_icon,
 }
 
 
