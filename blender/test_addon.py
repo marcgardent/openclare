@@ -504,13 +504,50 @@ block.openclare.quads = 100
 block.scale = (2.0, 2.0, 2.0)
 bpy.context.view_layer.update()
 assert not square.held(block), "the square stayed on an object that changed"
-assert abs(picker.size_in_force(bpy.context, block, "largest_quad") - (6.0 * 16.0 / 100.0) ** 0.5) < 1e-5
-picker.apply(block.openclare, "largest_quad", 0.3)
+assert abs(picker.size_in_force(bpy.context, block) - (6.0 * 16.0 / 100.0) ** 0.5) < 1e-5
+picker.apply(block.openclare, 0.3)
 assert block.openclare.target == "SIZE" and abs(block.openclare.largest_quad - 0.3) < 1e-6
-assert abs(picker.size_in_force(bpy.context, block, "largest_quad") - 0.3) < 1e-6
-assert abs(picker.size_in_force(bpy.context, block, "smallest_quad") - 0.3 / openclare.SIZE_RANGE) < 1e-6
-picker.apply(block.openclare, "smallest_quad", 0.1)
-assert abs(block.openclare.largest_quad - 0.3) < 1e-6 and abs(block.openclare.smallest_quad - 0.1) < 1e-6
+assert abs(picker.size_in_force(bpy.context, block) - 0.3) < 1e-6
+# The Smallest is a share of the Largest, an eighth at first.
+assert abs(block.openclare.smallest_share - 100.0 / openclare.SIZE_RANGE) < 1e-6
+assert abs(openclare.smallest_of(block.openclare) - 0.3 / openclare.SIZE_RANGE) < 1e-6
+# Quads shown twice too, as a number and as a share of the faces.
+faces = len(block.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+block.openclare.quads = 3 * faces
+assert abs(block.openclare.quads_ratio - 300.0) < 1e-4, (block.openclare.quads_ratio, faces)
+block.openclare.quads_ratio = 50.0
+assert block.openclare.quads == max(1, round(faces / 2)), block.openclare.quads
+block.openclare.quads = 100
+# Shown twice, as a length and as a share, the two tied.
+block.openclare.smallest_quad = 0.06
+assert abs(block.openclare.smallest_share - 20.0) < 1e-4
+block.openclare.smallest_share = 50.0
+assert abs(block.openclare.smallest_quad - 0.15) < 1e-6
+block.openclare.smallest_share = 100.0 / openclare.SIZE_RANGE
+# Released after a drag, the square is kept as the Largest: no Enter.
+from types import SimpleNamespace
+picker.STATE.update(owner=block.name, on=True, square=picker.Square(block, Vector((10.5, 0.25, 0.5)),
+                                                                   Vector((0.0, 0.0, 1.0)), Vector((1.0, 0.0, 0.0)), 0.7))
+reported = []
+fake = SimpleNamespace(region=object(), moved=True, report=lambda kind, text: reported.append(text),
+                       stop=lambda context: picker.STATE.update(owner="", on=False, square=None))
+fake.finish = lambda context, owner, square: picker.OPENCLARE_OT_quad_size.finish(fake, context, owner, square)
+release = SimpleNamespace(type="LEFTMOUSE", value="RELEASE")
+assert picker.OPENCLARE_OT_quad_size.drag(fake, bpy.context, release) == {"FINISHED"}
+assert abs(block.openclare.largest_quad - 0.7) < 1e-6 and not picker.STATE["on"], reported
+# A click that did not drag leaves the square drawn, the size as it was.
+picker.STATE.update(owner=block.name, on=True, square=picker.Square(block, Vector((10.5, 0.25, 0.5)),
+                                                                   Vector((0.0, 0.0, 1.0)), Vector((1.0, 0.0, 0.0)), 0.2))
+fake.region, fake.moved = object(), False
+assert picker.OPENCLARE_OT_quad_size.drag(fake, bpy.context, release) == {"RUNNING_MODAL"}
+assert abs(block.openclare.largest_quad - 0.7) < 1e-6 and picker.STATE["on"] and fake.region is None
+picker.STATE.update(owner="", on=False, square=None)
+picker.apply(block.openclare, 0.3)
+# Files of 0.40 kept the Smallest as a length: it becomes its share.
+block.openclare["smallest_quad"] = 0.06
+openclare.adopt_smallest(block.openclare)
+assert abs(block.openclare.smallest_share - 20.0) < 1e-4 and block.openclare.get("smallest_quad") is None
+block.openclare.smallest_share = 100.0 / openclare.SIZE_RANGE
 assert bpy.types.OBJECT_OT_openclare_quad_size.poll(bpy.context)
 given = openclare.engine_settings_of(block, block.evaluated_get(bpy.context.evaluated_depsgraph_get()), block.data)
 given = given[0] if isinstance(given, tuple) else given
@@ -816,7 +853,7 @@ assert abs(rows[0]["edges"] - round_it) <= 1.5 and not rows[0]["red_left"].any()
 assert openclare.loops.row_text(rows[0]) == f"{rows[0]['edges']} round"
 # With Sizes: the Largest, 0.1, everywhere.
 shape(settings, "organic")
-settings.target, settings.largest_quad, settings.smallest_quad, settings.adaptive_size = "SIZE", 0.1, 0.05, 0.0
+settings.target, settings.largest_quad, settings.smallest_share, settings.adaptive_size = "SIZE", 0.1, 50.0, 0.0
 rows, field = quads_now()
 assert abs(field.uniform - 0.1) < 1e-6 and "0.1 everywhere" in field.said(), field.said()
 print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2πr/h = %.1f" % (2 * math.pi / 0.1))
@@ -835,7 +872,7 @@ openclare.loops.add(ball.data, latitude(0.0)[:90], False, (False, 0.0, False))
 rows, _ = quads_now()
 assert len(rows[0]["ends"]) == 2 and openclare.loops.row_text(rows[0]).endswith("2 ends")
 project.items.clear()
-settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0.0
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.SIZE_RANGE
 
 # A stroke of Draw Loop let go (milestone 3, Draw): a loop of the mesh
 # with the marks of the header, no curve object; a stroke from its end takes
@@ -919,20 +956,22 @@ assert 250 <= int(openclare.last_report["quads_for_thin_pieces"]) <= 330, opencl
 on_the_wire = sum(1 for polygon in bpy.context.active_object.data.polygons if polygon.center.x > 2.0)
 assert on_the_wire > 250, on_the_wire
 
-# Sizes asked for instead of a number. None set: none is made up, the
-# number of quads stands for them.
+# Sizes asked for instead of a number. None set: the Largest is given the
+# edge of as many squares as Quads, and shown; a 0 typed is too. The
+# Smallest is an eighth of it.
 alone(body)
 assert settings.target == "COUNT" and settings.largest_quad == 0.0
 settings.target = "SIZE"
-assert settings.largest_quad == 0.0 and settings.smallest_quad == 0.0
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-report = dict(openclare.last_report)
-assert report.get("quads_asked") == "600" and "largest_asked" not in report, report
+filled = openclare.size_of_quads(body, bpy.context.evaluated_depsgraph_get())
+assert filled > 0.0 and abs(settings.largest_quad - filled) < 1e-6, (settings.largest_quad, filled)
+assert abs(settings.smallest_share - 100.0 / openclare.SIZE_RANGE) < 1e-6
+settings.largest_quad = 0.0
+assert abs(settings.largest_quad - filled) < 1e-6, settings.largest_quad
 # Sizes set: given to the engine as lengths of the mesh, and the number of
 # quads is what the shape calls for.
 alone(body)
 largest, smallest = 0.13, 0.13 / 8.0
-settings.largest_quad, settings.smallest_quad = largest, smallest
+settings.largest_quad, settings.smallest_share = largest, 100.0 * smallest / largest
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 sized = bpy.context.active_object
 report = dict(openclare.last_report)
@@ -943,7 +982,7 @@ assert wanted > 1000 and abs(made / wanted - 1.0) < 0.15, (made, wanted)
 # Twice the size, the object scaled by two: the same mesh is asked for.
 body.scale = (2.0, 2.0, 2.0)
 bpy.context.view_layer.update()
-settings.largest_quad, settings.smallest_quad = 2.0 * largest, 2.0 * smallest
+settings.largest_quad = 2.0 * largest
 alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert abs(float(openclare.last_report["largest_asked"]) - largest) < 1e-6, openclare.last_report
@@ -951,11 +990,11 @@ assert len(bpy.context.active_object.data.polygons) == made
 body.scale = (1.0, 1.0, 1.0)
 bpy.context.view_layer.update()
 # Larger quads make fewer of them.
-settings.largest_quad, settings.smallest_quad = 2.0 * largest, 2.0 * smallest
+settings.largest_quad = 2.0 * largest
 alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert len(bpy.context.active_object.data.polygons) < 0.5 * made
-settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0.0
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.SIZE_RANGE
 settings.quads, settings.adaptive_size = 800, 50.0
 
 # Density from Shape: the density the shape calls for, written as a vertex
@@ -1051,7 +1090,7 @@ assert numpy.abs(again - weights).max() < 0.01 and len(ellipsoid.vertex_groups) 
 settings.target, settings.density_factor = "SIZE", 2.0
 corners = [ellipsoid.matrix_world @ mathutils.Vector(corner) for corner in ellipsoid.bound_box]
 diagonal = max((a - b).length for a in corners for b in corners)
-settings.largest_quad, settings.smallest_quad = diagonal / 40.0, diagonal / 320.0
+settings.largest_quad, settings.smallest_share = diagonal / 40.0, 100.0 / 8.0
 alone(ellipsoid)
 assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
 sized = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for v in range(len(weights))])
@@ -1075,7 +1114,7 @@ under = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for 
 assert numpy.abs(under - weights).mean() < 0.05, numpy.abs(under - weights).mean()
 ellipsoid.modifiers.remove(subdivided)
 settings.density_group, settings.adaptive_size = "", 50.0
-settings.target, settings.largest_quad, settings.smallest_quad = "COUNT", 0.0, 0.0
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.SIZE_RANGE
 settings.quads, settings.density_factor = 800, 4.0
 
 # Nothing to remesh: said, not crashed.

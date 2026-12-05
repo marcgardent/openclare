@@ -1,10 +1,11 @@
-"""Quad Picker, the eyedropper beside Largest and Smallest: the size of the
-quads chosen by eye, on the object, as a colour picker chooses a colour. A
-click draws a square on the face under the mouse, of the size asked for now;
-dragging sizes it, its edge under the mouse; a press on its edge takes it up
-again, a press elsewhere draws it there, of the same size. Enter makes its
-side the size beside which the eyedropper is; Esc, the right button or the
-eyedropper again leaves that size as it was.
+"""Quad Picker, the eyedropper beside Largest: the size of the quads chosen
+by eye, on the object, as a colour picker chooses a colour. A press draws a
+square on the face under the mouse, of the size asked for now; dragging sizes
+it, its edge under the mouse, and releasing makes its side the Largest. A
+click that does not drag leaves the square drawn: a press on its edge takes it
+up again, a press elsewhere draws it there, of the same size; Enter keeps it
+as it is. Esc, the right button or the eyedropper again leaves the size as it
+was.
 
 The view turns meanwhile, and no key is held: Emulate 3 Button Mouse keeps
 Alt + drag to orbit.
@@ -55,9 +56,9 @@ class Square:
         return [self.centre + half * (a * self.u + b * self.v) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
-# What the eyedropper under way is about: the name of the object, the setting
-# (None when there is none under way) and the square drawn, or None.
-STATE = {"owner": "", "setting": None, "square": None}
+# What the eyedropper under way is about: the name of the object, whether one
+# is under way, and the square drawn, or None.
+STATE = {"owner": "", "on": False, "square": None}
 HANDLES = []
 # What turns the view, which the eyedropper lets through.
 VIEW_KEYS = {"HOME", "NDOF_MOTION", "MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE", "WHEELINMOUSE", "WHEELOUTMOUSE",
@@ -71,24 +72,13 @@ def placed_key(owner):
     return tuple(round(x, 6) for row in owner.matrix_world for x in row), len(owner.data.vertices)
 
 
-def size_in_force(context, owner, setting):
-    """The side a square has before it is sized: the size asked for now, or
-    the one meant when it is 0, in the scene."""
-    import numpy
+def size_in_force(context, owner):
+    """The side a square has before it is sized: the Largest asked for now,
+    or, before there is one, the edge of as many equal squares as Quads."""
+    from . import size_of_quads
 
-    from . import SIZE_RANGE, scale_of
-
-    settings = owner.openclare
-    given = getattr(settings, setting)
-    if given > 0.0:
-        return given
-    if settings.largest_quad > 0.0:
-        return settings.largest_quad / SIZE_RANGE
-    # No size yet: the edge of as many equal squares as Quads.
-    mesh = owner.evaluated_get(context.evaluated_depsgraph_get()).data
-    area = numpy.empty(len(mesh.polygons), numpy.float64)
-    mesh.polygons.foreach_get("area", area)
-    return (float(area.sum()) / max(settings.quads, 1)) ** 0.5 * scale_of(owner)
+    given = owner.openclare.largest_quad
+    return given if given > 0.0 else size_of_quads(owner, context.evaluated_depsgraph_get())
 
 
 def along_face(owner, mesh, polygon, normal):
@@ -173,10 +163,10 @@ def ray(region, x, y):
             view3d_utils.region_2d_to_vector_3d(region, region.data, mouse))
 
 
-def apply(settings, setting, size):
-    """The side picked, made the size asked for."""
+def apply(settings, size):
+    """The side picked, made the Largest asked for."""
+    settings.largest_quad = size
     settings.target = "SIZE"
-    setattr(settings, setting, size)
 
 
 def redraw():
@@ -187,16 +177,12 @@ def redraw():
 
 
 class OPENCLARE_OT_quad_size(bpy.types.Operator):
-    """Pick this size on the object: click a face to draw a quad on it, drag to size it, then Enter to keep its size,
-    Esc to leave the size as it was"""
+    """Pick the largest quad on the object: press on a face and drag to size a quad there, release to keep its size;
+    Esc leaves the size as it was"""
 
     bl_idname = "object.openclare_quad_size"
     bl_label = "Pick Quad Size"
     bl_options = {"UNDO", "INTERNAL"}
-
-    setting: bpy.props.EnumProperty(
-        items=[("largest_quad", "Largest", ""), ("smallest_quad", "Smallest", "")], options={"SKIP_SAVE", "HIDDEN"}
-    )
 
     @classmethod
     def poll(cls, context):
@@ -209,37 +195,33 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         from . import object_to_remesh
 
         owner = object_to_remesh(context)
-        if STATE["setting"] is not None:
-            # One is under way: pressed again it stops, the other takes over.
-            STATE["setting"] = None if STATE["setting"] == self.setting else self.setting
+        if STATE["on"]:
+            # One is under way: pressed again, it stops.
+            STATE["on"] = False
             redraw()
             return {"CANCELLED"}
         if not owner.visible_get():
             self.report({"WARNING"}, f"openclare: '{owner.name}' is hidden: show it to pick a size on it")
             return {"CANCELLED"}
-        STATE.update(owner=owner.name, setting=self.setting, square=None)
+        STATE.update(owner=owner.name, on=True, square=None)
         # The view of the drag under way, or None.
         self.region = None
         context.window.cursor_modal_set("EYEDROPPER")
-        context.workspace.status_text_set("Click a face to draw a quad, drag to size it    Enter: use its size    Esc: cancel")
+        context.workspace.status_text_set("Press on a face and drag to size a quad    Release: use its size    Esc: cancel")
         context.window_manager.modal_handler_add(self)
         redraw()
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
         owner, square = current()
-        if STATE["setting"] is None or owner is None or owner.mode != "OBJECT":
+        if not STATE["on"] or owner is None or owner.mode != "OBJECT":
             self.stop(context)
             return {"CANCELLED"}
         if self.region is not None:
-            return self.drag(event)
+            return self.drag(context, event)
         region = view_under(context.window, event.mouse_x, event.mouse_y)
         if event.type in {"RET", "NUMPAD_ENTER"} and event.value == "PRESS" and square is not None:
-            setting = STATE["setting"]
-            apply(owner.openclare, setting, square.size)
-            self.report({"INFO"}, f"openclare: {setting.split('_')[0]} quad {length_text(context, square.size)}")
-            self.stop(context)
-            return {"FINISHED"}
+            return self.finish(context, owner, square)
         if event.value == "PRESS" and (event.type == "ESC" or event.type == "RIGHTMOUSE" and region is not None):
             self.stop(context)
             return {"CANCELLED"}
@@ -262,7 +244,7 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         if self.grabbed:
             self.old_size = square.size
         else:
-            size = square.size if square is not None else size_in_force(context, owner, STATE["setting"])
+            size = square.size if square is not None else size_in_force(context, owner)
             square = square_at(context, owner, *ray(region, event.mouse_x, event.mouse_y), size)
             if square is None:
                 return
@@ -270,7 +252,7 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         self.region, self.start, self.moved = region, (event.mouse_x, event.mouse_y), False
         redraw()
 
-    def drag(self, event):
+    def drag(self, context, event):
         square = STATE["square"]
         if event.type == "MOUSEMOVE":
             mouse = (event.mouse_x, event.mouse_y)
@@ -282,6 +264,9 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
                 redraw()
         elif event.type == "LEFTMOUSE" and event.value == "RELEASE":
             self.region = None
+            if self.moved:
+                # A square sized: its side is the size.
+                return self.finish(context, bpy.data.objects.get(STATE["owner"]), square)
         elif event.type in {"ESC", "RIGHTMOUSE"} and event.value == "PRESS":
             # This drag only is dropped.
             if self.grabbed:
@@ -290,11 +275,17 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
             redraw()
         return {"RUNNING_MODAL"}
 
+    def finish(self, context, owner, square):
+        apply(owner.openclare, square.size)
+        self.report({"INFO"}, f"openclare: largest quad {length_text(context, square.size)}")
+        self.stop(context)
+        return {"FINISHED"}
+
     def cancel(self, context):
         self.stop(context)
 
     def stop(self, context):
-        STATE.update(owner="", setting=None, square=None)
+        STATE.update(owner="", on=False, square=None)
         self.region = None
         if context.window is not None:
             context.window.cursor_modal_restore()
@@ -303,13 +294,11 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         redraw()
 
 
-def draw_button(layout, settings, setting):
-    """The size and the eyedropper beside it."""
+def draw_button(layout, settings):
+    """The Largest and the eyedropper beside it."""
     row = layout.row(align=True)
-    row.prop(settings, setting)
-    row.operator(
-        OPENCLARE_OT_quad_size.bl_idname, text="", icon="EYEDROPPER", depress=STATE["setting"] == setting
-    ).setting = setting
+    row.prop(settings, "largest_quad")
+    row.operator(OPENCLARE_OT_quad_size.bl_idname, text="", icon="EYEDROPPER", depress=STATE["on"])
 
 
 def length_text(context, length):
@@ -372,7 +361,7 @@ def draw_size():
     blf.draw(font, length_text(context, square.size))
     blf.size(font, 11.0 * scale)
     blf.position(font, x, y - 16.0 * scale, 0.0)
-    blf.draw(font, "Enter: use this size   Esc: drop")
+    blf.draw(font, "Drag, release: use this size   Esc: drop")
     blf.disable(font, blf.SHADOW)
 
 
@@ -388,4 +377,4 @@ def unregister():
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
     bpy.utils.unregister_class(OPENCLARE_OT_quad_size)
-    STATE.update(owner="", setting=None, square=None)
+    STATE.update(owner="", on=False, square=None)

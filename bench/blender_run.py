@@ -47,7 +47,7 @@ import bpy
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
 # The settings a run depends on, written with its report.
-SETTINGS = ["target", "quads", "largest_quad", "smallest_quad", "adaptive_size", "quads_around", "use_hard_edges",
+SETTINGS = ["target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_around", "use_hard_edges",
             "hard_edge_angle", "follow_curvature", "fewer_irregular", "volume_fit", "density_group", "density_factor"]
 EXPORTS = ["grid_uv", "atlas_uv", "sharp_edges", "materials", "creases"]
 # Lines written at a time: a sculpt has millions.
