@@ -42,6 +42,7 @@ WORDS = {
     "C:PRESS:alt": ("Edit", "Close the loop, or open it"),
     "SPACE:PRESS:shift": ("Other", "The modes, in a menu"),
     "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
+    "MIDDLEMOUSE:PRESS": ("Edit", "Alt+click, when Emulate 3 Button Mouse makes it a middle click"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
 }
@@ -59,6 +60,7 @@ GROUP_OF = {
     "object.openclare_loops_join": "Edit",
     "wm.call_menu": "Edit",
     "object.openclare_loops_unpin": "Pins",
+    "object.openclare_loops_middle_click": "Edit",
     "object.openclare_loops_split": "Pins",
     "object.openclare_loops_select_linked": "Choose",
     "object.openclare_loops_cyclic": "Edit",
