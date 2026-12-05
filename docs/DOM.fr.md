@@ -1,6 +1,6 @@
-# GP3.1 : des courbes ancrées sur un maillage et épinglées entre elles
+# DOM, Draw On Mesh : des courbes ancrées sur un maillage et épinglées entre elles
 
-*[English version](GP3_1.md)*
+*[English version](DOM.md)*
 
 **État : brouillon, 4 décembre 2026, à discuter avec les développeurs de Blender (modules Modeling et
 Grease Pencil).** Auteur : Marc Gardent. Preuve de concept : openclare, un greffon de retopologie sous
@@ -17,7 +17,7 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
 2. **Des pins entre courbes** : un bout d'une courbe posé sur une autre (**T**), ou deux courbes qui
    partagent un point de croisement (**X**), tenus quand l'une ou l'autre bouge.
 
-Nous appelons le résultat **GP3.1** : les courbes de Grease Pencil v3, ancrées sur une surface,
+Nous appelons le résultat **DOM**, pour Draw On Mesh (d'abord nommé GP3.1) : les courbes de Grease Pencil v3, ancrées sur une surface,
 épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe dont les régions
 sont des patchs, une base commune pour la retopologie, les masques, les Geometry Nodes et la peinture
 sans UV.
@@ -105,11 +105,11 @@ un pin ; trois courbes par un même point s'épinglent en cycle de pins X (A →
   ancrés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
   plus proche par point, à la demande.
 
-## Draw On Mesh (DOM) : un seul jeu de cas d'utilisation
+## Interaction : un seul jeu de cas d'utilisation
 
-L'interaction s'appelle **Draw On Mesh**, **DOM** en abrégé, dans tous les programmes. Les gestes ci-dessous sont une seule proposition pour tout programme qui dessine des courbes GP3.1 sur
+L'interaction garde le nom **Draw On Mesh**, **DOM**, dans tous les programmes. Les gestes ci-dessous sont une seule proposition pour tout programme qui dessine des courbes DOM sur
 un maillage : openclare (un outil dans l'Object Mode de Blender) et Blade (un mode à lui) aujourd'hui,
-Grease Pencil et les Curves des cheveux de Blender s'ils adoptent GP3.1. Chaque cas est un dialogue
+Grease Pencil et les Curves des cheveux de Blender s'ils adoptent DOM. Chaque cas est un dialogue
 entre l'USER et le SYSTEM, au format Unified Process de [UX_USE_CASES.md](UX_USE_CASES.md) et du
 `docs/ux/draw-on-mesh-use-cases.md` de Blade. Ce que fait chaque programme aujourd'hui, et pourquoi
 chaque choix ci-dessous a été fait, est dans [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md) ; les pins
@@ -165,8 +165,8 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-10 | Déplacer, tourner, mettre à l'échelle | G, R, S | `KEYS-TRANSFORM` | `UC-DOM-11`, `UC-DOM-12` |
 | DOM-11 | Faire glisser une courbe | Slide, glisser | `LOOPS-SLIDE` | — |
 | DOM-12 | Choisir le type des poignées | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-13 | Insérer un point | Alt+clic, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-14 | Ajouter un point par Ctrl+clic | Ctrl+clic | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` à `UC-DOM-16` |
+| DOM-13 | Insérer un point, épingler un croisement | Alt+clic, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
+| DOM-14 | Ctrl+clic, comme dans Blender | Ctrl+clic | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` à `UC-DOM-16` |
 | DOM-15 | Extruder | E | `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-17` |
 | DOM-16 | Joindre deux points | F, Ctrl P, Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-17 | Supprimer | X, Suppr, Delete Point, Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
@@ -289,28 +289,33 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 2. SYSTEM propose *Automatic*, *Vector*, *Aligned*, *Free*.
 3. USER en choisit un : SYSTEM règle les deux poignées de chaque point sélectionné.
 
-### DOM-13 · Insérer un point
+### DOM-13 · Insérer un point, épingler un croisement (Alt+clic)
 
 1. USER fait Alt+clic sur une ligne (dans tout outil), ou la clique dans *Add Point*.
 2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne.
 
-### DOM-14 · Ajouter un point par Ctrl+clic
+- 1a. Le clic est sur un croisement de deux courbes : SYSTEM pose un point sur chacune là, les épingle
+  et les sélectionne.
+
+Alt+clic est le clic qui crée des points sur une courbe et des pins ; Ctrl+clic n'épingle jamais
+(DOM-14).
+
+### DOM-14 · Ctrl+clic, comme dans Blender
 
 1. USER sélectionne un point et fait Ctrl+clic sur le modèle.
-2. SYSTEM ajoute un point là, relié à lui, et sélectionne le nouveau point : un bout prolonge sa
-   courbe ; un point intérieur lance une nouvelle courbe dont le premier point lui est épinglé.
+2. SYSTEM extrude jusqu'au clic, comme *Extrude to Cursor or Add* de Blender, et sélectionne le seul
+   nouveau point : un bout prolonge sa courbe ; depuis un point intérieur, une nouvelle courbe part de
+   sa place, sans pin.
 
 - 1a. Rien de sélectionné : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
-- 1b. Le clic est sur la ligne d'une autre courbe : le nouveau point est aussi posé sur cette courbe et
-  épinglé (P2).
-- 1c. Le clic est sur un croisement de deux courbes : SYSTEM pose un point sur chacune là et les
-  épingle.
+- 1b. Le clic est sur une autre courbe ou un croisement : pareil, et aucun pin. Les pins se font par
+  Alt+clic (DOM-13), F (DOM-16), P et l'outil *Pin*.
 
 ### DOM-15 · Extruder
 
 1. USER sélectionne des points et presse E.
 2. SYSTEM prolonge chaque bout sélectionné d'un point, et lance une nouvelle courbe depuis chaque point
-   intérieur (épinglée à lui), puis déplace les nouveaux points avec la souris comme en DOM-10.
+   intérieur, sans pin (comme Blender), puis déplace les nouveaux points avec la souris comme en DOM-10.
 3. USER clique : SYSTEM les garde, en un pas « Extrude ».
 
 - 3a. Échap ou le bouton droit : SYSTEM retire ce que E a créé.
@@ -407,7 +412,7 @@ le remaillage) lui appartiennent et sortent de cette proposition.
 ## Preuve de concept : openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare))
-implémente GP3.1 comme un greffon sur ses propres données de loops, la géométrie en Rust
+implémente DOM comme un greffon sur ses propres données de loops, la géométrie en Rust
 (`openclare::surface`) :
 
 - l'ancrage par point, les poignées dans le repère du triangle, une clé de topologie, le suivi du

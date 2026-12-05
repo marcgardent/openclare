@@ -1,6 +1,6 @@
-# GP3.1: curves anchored on a mesh and pinned on each other
+# DOM, Draw On Mesh: curves anchored on a mesh and pinned on each other
 
-*[Version française](GP3_1.fr.md)*
+*[Version française](DOM.fr.md)*
 
 **State: draft, 4 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
 modules).** Author: Marc Gardent. Proof of concept: openclare, a GPL-3 retopology add-on and its Rust
@@ -17,7 +17,7 @@ things, both stored as ordinary point attributes:
 2. **Pins between curves**: an end of one curve resting on another (**T**), or two curves sharing a
    crossing point (**X**), kept when either curve moves.
 
-We call the result **GP3.1**: the curves of Grease Pencil v3, anchored on a surface, pinned on each
+We call the result **DOM**, for Draw On Mesh (first named GP3.1): the curves of Grease Pencil v3, anchored on a surface, pinned on each
 other. It turns a set of strokes drawn on a model into a graph whose regions are patches, a common
 base for retopology, masks, Geometry Nodes and painting without UVs.
 
@@ -100,11 +100,11 @@ a separate pin domain is the alternative (Q3).
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
   topology change, a pass over the faces (key, BVH) plus one nearest query per point, lazily.
 
-## Draw On Mesh (DOM): one set of use cases
+## Interaction: one set of use cases
 
-The interaction is named **Draw On Mesh**, **DOM** for short, in every program. The gestures below are one proposal for every program that draws GP3.1 curves on a mesh: openclare
+The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are one proposal for every program that draws DOM curves on a mesh: openclare
 (a tool in Blender's Object Mode) and Blade (a mode of its own) today, Blender's Grease Pencil and hair
-Curves if they take GP3.1. Each case is a dialogue between the USER and the SYSTEM, in the Unified
+Curves if they take DOM. Each case is a dialogue between the USER and the SYSTEM, in the Unified
 Process format of [UX_USE_CASES.md](UX_USE_CASES.md) and of Blade's
 `docs/ux/draw-on-mesh-use-cases.md`. What each program does today, and why each choice below was
 made, is in [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md); the pins follow [PINS.md](PINS.md).
@@ -157,8 +157,8 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-10 | Move, rotate, scale | G, R, S | `KEYS-TRANSFORM` | `UC-DOM-11`, `UC-DOM-12` |
 | DOM-11 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
 | DOM-12 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-13 | Insert a point | Alt+click, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-14 | Add a point by Ctrl+click | Ctrl+click | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` to `UC-DOM-16` |
+| DOM-13 | Insert a point, pin a crossing | Alt+click, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
+| DOM-14 | Ctrl+click, as in Blender | Ctrl+click | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` to `UC-DOM-16` |
 | DOM-15 | Extrude | E | `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-17` |
 | DOM-16 | Join two points | F, Ctrl P, Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-17 | Delete | X, Delete, Delete Point, Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
@@ -278,26 +278,32 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 2. SYSTEM offers *Automatic*, *Vector*, *Aligned*, *Free*.
 3. USER picks one: SYSTEM sets both handles of every selected point.
 
-### DOM-13 · Insert a point
+### DOM-13 · Insert a point, pin a crossing (Alt+click)
 
 1. USER Alt+clicks on a line (any tool), or clicks it in *Add Point*.
 2. SYSTEM puts a point on the curve there, keeping its shape, and selects it.
 
-### DOM-14 · Add a point by Ctrl+click
+- 1a. The click is on a crossing of two curves: SYSTEM puts a point on each there, pins them and
+  selects them.
+
+Alt+click is the click that makes points on a curve and pins; Ctrl+click never pins (DOM-14).
+
+### DOM-14 · Ctrl+click, as in Blender
 
 1. USER selects one point and Ctrl+clicks on the model.
-2. SYSTEM adds a point there joined to it, and selects the new point: an end grows its curve; an inner
-   point starts a new curve whose first point is pinned to it.
+2. SYSTEM extrudes to the click, as Blender's *Extrude to Cursor or Add* does, and selects the new
+   point alone: an end grows its curve; from an inner point, a new curve starts at its place, not
+   pinned.
 
 - 1a. Nothing selected: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on another curve's line: the new point is also put on that curve and pinned (P2).
-- 1c. The click is on a crossing of two curves: SYSTEM puts a point on each there and pins them.
+- 1b. The click is on another curve or a crossing: the same, and no pin. Pins are made by Alt+click
+  (DOM-13), F (DOM-16), P and the *Pin* tool.
 
 ### DOM-15 · Extrude
 
 1. USER selects points and presses E.
-2. SYSTEM grows each selected end by a point, and branches a new curve from each inner point (pinned to
-   it), then moves the new points with the mouse as DOM-10.
+2. SYSTEM grows each selected end by a point, and starts a new curve at each inner point, not pinned
+   (as Blender does), then moves the new points with the mouse as DOM-10.
 3. USER clicks: SYSTEM keeps them, one step "Extrude".
 
 - 3a. Esc or the right button: SYSTEM removes what E made.
@@ -394,7 +400,7 @@ outside this proposal.
 ## Proof of concept: openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
-GP3.1 as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
+DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
 
 - anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
   Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on
