@@ -1,0 +1,206 @@
+"""The mirror of the Loops tool (docs/DOM.md DOM-24, rules M1 to M4) driven by
+real events: the mirror turned on by its operator (the X of the header); in the
+Draw mode, a stroke held across the cut lights "Mirror" there before the
+release, and let go it is kept on the side it started on, its end pinned on
+the cut; in the keyboard mode, a point chosen and moved by G beyond the cut
+stops on it and is pinned there; the mirror turned off by the same button.
+
+Run with (no screen needed):
+scripts/blender-hidden.sh --factory-startup \\
+    --enable-event-simulate --python-exit-code 1 --python blender/test_mirror_keys.py"""
+
+import os
+import pathlib
+import sys
+import traceback
+
+import bpy
+from bpy_extras import view3d_utils
+from mathutils import Vector
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import openclare  # noqa: E402
+from openclare import column, draw, keyboard, mirror  # noqa: E402
+
+openclare.register()
+STATE = {}
+
+
+def view():
+    window = bpy.context.window_manager.windows[0]
+    area = next(area for area in window.screen.areas if area.type == "VIEW_3D")
+    region = next(region for region in area.regions if region.type == "WINDOW")
+    return window, area, region
+
+
+def pixel(point):
+    _, area, region = view()
+    at = view3d_utils.location_3d_to_region_2d(region, area.spaces.active.region_3d, Vector(point))
+    return region.x + int(round(at.x)), region.y + int(round(at.y))
+
+
+def on_sphere(x, y, z):
+    return tuple(Vector((x, y, z)).normalized())
+
+
+def owner():
+    return bpy.context.active_object
+
+
+def items():
+    return owner().data.openclare_loops.items
+
+
+def setup():
+    for one in list(bpy.data.objects):
+        bpy.data.objects.remove(one)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
+    window, area, region = view()
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        bpy.ops.view3d.view_axis(type="FRONT")
+        bpy.ops.view3d.view_selected()
+        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+
+
+def event(kind, value, at, **keys):
+    view()[0].event_simulate(type=kind, value=value, x=at[0], y=at[1], **keys)
+
+
+def click(at, **keys):
+    event("MOUSEMOVE", "NOTHING", at)
+    event("LEFTMOUSE", "PRESS", at, **keys)
+    event("LEFTMOUSE", "RELEASE", at, **keys)
+
+
+def key(kind, at):
+    event("MOUSEMOVE", "NOTHING", at)
+    event(kind, "PRESS", at)
+    event(kind, "RELEASE", at)
+
+
+def column_button(mode):
+    window, area, region = view()
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        _, buttons = column.layout(bpy.context, region)
+    _, left, bottom, side = next(button for button in buttons if button[0] == mode)
+    return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
+
+
+def warm_up():
+    at = pixel((0.0, -1.0, 0.95))
+    event("MOUSEMOVE", "NOTHING", at)
+    event("ESC", "PRESS", at)
+    event("ESC", "RELEASE", at)
+
+
+def mirror_on():
+    window, area, region = view()
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        bpy.ops.object.openclare_loops_mirror(axis="X")
+    assert mirror.axis_of(owner()) == 0, owner().openclare.symmetry
+    print("MIRROR: X turned on")
+
+
+def draw_mode():
+    click(column_button("openclare.loop_draw"))
+
+
+def stroke_across():
+    assert draw.loop_tool(bpy.context) == "openclare.loop_draw", draw.loop_tool(bpy.context)
+    start, end = pixel(on_sphere(-0.6, -0.8, 0.3)), pixel(on_sphere(0.5, -0.8, 0.3))
+    STATE["end"] = end
+    event("MOUSEMOVE", "NOTHING", start)
+    event("LEFTMOUSE", "PRESS", start)
+    for k in range(1, 51):
+        event("MOUSEMOVE", "NOTHING", (start[0] + (end[0] - start[0]) * k // 50, start[1] + (end[1] - start[1]) * k // 50))
+
+
+def check_lit():
+    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    lit = [place for place, word in getattr(stroke, "ahead", []) if word == mirror.WORD]
+    assert lit and abs(lit[0][0]) < 0.02, stroke.ahead
+    shown = getattr(stroke, "shown", None)
+    assert shown and all(point[0] <= 0.01 for points, _ in shown for point in points), "the ribbon goes beyond the cut"
+    if os.environ.get("OPENCLARE_SHOT"):
+        bpy.ops.screen.screenshot(filepath=os.environ["OPENCLARE_SHOT"])
+    print("MIRROR: the cut is lit with 'Mirror' before the release, the ribbon stops there")
+    event("LEFTMOUSE", "RELEASE", STATE["end"])
+
+
+def check_drawn():
+    assert len(items()) == 1, len(items())
+    loop = items()[0]
+    assert all(point[0] <= 2e-3 for point in (tuple(p.co) for p in loop.points)), "the loop crosses the cut"
+    last = loop.controls[len(loop.controls) - 1]
+    assert mirror.is_held(last, 0) and abs(last.co[0]) < 1e-5, tuple(last.co)
+    print("MIRROR: the stroke let go is kept on its side, its end pinned on the cut")
+
+
+def keys_mode():
+    click(column_button("openclare.loop_draw"))
+
+
+def choose_first():
+    assert draw.loop_tool(bpy.context) == draw.LOOPS, draw.loop_tool(bpy.context)
+    STATE["first"] = at = pixel(tuple(items()[0].controls[0].co))
+    click(at)
+
+
+def press_g():
+    assert keyboard.chosen(owner()) == {0: {0}}, keyboard.chosen(owner())
+    key("G", STATE["first"])
+
+
+def move_beyond():
+    to = pixel(on_sphere(0.6, -0.8, 0.1))
+    STATE["to"] = to
+    for k in range(1, 21):
+        at = STATE["first"]
+        event("MOUSEMOVE", "NOTHING", (at[0] + (to[0] - at[0]) * k // 20, at[1] + (to[1] - at[1]) * k // 20))
+
+
+def confirm():
+    click(STATE["to"])
+
+
+def check_moved():
+    first = items()[0].controls[0]
+    assert mirror.is_held(first, 0) and abs(first.co[0]) < 1e-5, tuple(first.co)
+    print("MIRROR: G beyond the cut stops the point on it, pinned")
+
+
+def mirror_off():
+    window, area, region = view()
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        bpy.ops.object.openclare_loops_mirror(axis="X")
+    assert mirror.axis_of(owner()) is None, owner().openclare.symmetry
+    assert items()[0].controls[0].mirror_axis == 1, "the mirror pin was not kept"
+    print("MIRROR: the same button turned it off, its pins kept")
+
+
+def wait():
+    pass
+
+
+PAUSE = [wait] * 6
+STEPS = ([warm_up, wait, mirror_on] + PAUSE + [draw_mode] + PAUSE + [stroke_across, wait, check_lit] + PAUSE
+         + [check_drawn, keys_mode] + PAUSE + [choose_first] + PAUSE + [press_g] + PAUSE + [move_beyond] + PAUSE
+         + [confirm] + PAUSE + [check_moved, mirror_off])
+
+
+def run():
+    try:
+        STEPS.pop(0)()
+    except BaseException:
+        traceback.print_exc()
+        sys.stdout.flush()
+        os._exit(1)
+    if not STEPS:
+        print("MIRROR KEYS OK")
+        sys.stdout.flush()
+        os._exit(0)
+    return 0.1
+
+
+bpy.app.timers.register(setup, first_interval=1.0)
+bpy.app.timers.register(run, first_interval=3.0)

@@ -59,6 +59,7 @@ Index of the cases:
 | [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
 | [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
 | [LOOPS-FOLLOW](#loops-follow--loops-follow-a-change-of-the-mesh) | Loops follow a change of the mesh | system |
+| [LOOPS-MIRROR](#loops-mirror--draw-with-a-mirror) | Draw with a mirror | header of the Loops tool |
 | [LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-loop) | Choose, rename, leave out or hide a loop | Loops panel |
 | [LOOP-SET](#loop-set--set-a-loop) | Set a loop: locked, marks, mirror | Loop panel |
 | [LIST-DELETE](#list-delete--delete-the-loop-chosen) | Delete the loop chosen | Loops panel |
@@ -961,6 +962,43 @@ Blender's Object Mode):
   each point on the nearest place of the surface; a point whose faces were deleted, with no
   surface within two hundredths of the object's size, goes with them, and a loop left with fewer
   than two points goes; SYSTEM says so in the console only.
+
+### LOOPS-MIRROR · Draw with a mirror
+
+| | |
+|---|---|
+| Place | 3D viewport, the Loops tool, any mode; the panel *Remesh* |
+| Preconditions | A mesh with or without loops is the active object |
+| Result | The loops kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each loop and its image |
+| Undo | each gesture, as without the mirror |
+| Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit.Session.take`, `draw`, `pins` |
+| Proposal | [DOM.md](DOM.md), DOM-24, rules M1 to M4 |
+
+**Main scenario**
+
+1. USER clicks X, Y or Z beside *Mirror* in the header of the Loops tool (the same setting as
+   *Symmetry* in the panel *Remesh*).
+2. SYSTEM draws the cut, where the plane through the origin of the object across that axis cuts the
+   mesh, in the colour of the axis, and each loop's image across the plane.
+3. USER draws a stroke across the cut.
+4. SYSTEM, before the release, rings the place where the stroke meets the cut with "Mirror"; at the
+   release, keeps the part of the stroke on the side it started on, its end on the cut and pinned there
+   (a ring round the point).
+5. USER drags that end, or any point, beyond the cut (Edit, G, R, S, Slide), or Ctrl+clicks or presses
+   E beyond it.
+6. SYSTEM stops the point on the cut, at its nearest place, and pins it there; a point pinned on the
+   cut slides along it.
+
+**Extensions**
+
+- 3a. The stroke ends within 12 pixels of the cut: its end is snapped onto it and pinned there.
+- 3b. Ring Loop round a body the plane cuts: the side holding most of the ring is kept, an open loop
+  with both ends pinned on the cut.
+- 5a. In Pin, a point dropped on the cut, or a lasso round a point and a stretch of the cut: the point
+  goes onto the cut and is pinned there.
+- 5b. Alt+P, or Unpin: the mirror pin goes; the point stays where it is.
+- 5c. The mesh changes (LOOPS-FOLLOW): the points pinned on the cut are put back on it.
+- 1a. The same button again: the mirror is off, its pins kept but not imposed.
 
 ## 5. The Loops panel
 

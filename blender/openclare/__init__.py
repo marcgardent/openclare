@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import anchor, draw, edit, engine, experimental, extend, loops, picker, poles, preview, reflection
+from . import anchor, draw, edit, engine, experimental, extend, loops, mirror, picker, poles, preview, reflection
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -1141,8 +1141,10 @@ class Remeshing:
             engine_settings, density = engine_settings_of(original, evaluated, source)
             # The loops, the index of each kept for its marks, and what a
             # locked one that could not be held is called.
-            self.curves, marks = loops.loops_of(original.data)
-            self.curve_names = loops.names_of(original.data)
+            from . import mirror
+
+            self.curves, marks = loops.loops_of(original.data, mirror.axis_of(original))
+            self.curve_names = loops.names_of(original.data, mirror.axis_of(original))
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
@@ -2102,6 +2104,7 @@ def register():
     preview.register()
     draw.register()
     edit.register()
+    mirror.register()
     poles.register()
     loops.register()
     anchor.register()
@@ -2138,6 +2141,7 @@ def unregister():
     draw.tools(False)
     preview.unregister()
     edit.unregister()
+    mirror.unregister()
     draw.unregister()
     poles.unregister()
     anchor.unregister()
