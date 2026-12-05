@@ -239,13 +239,18 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
     def modal(self, context, event):
         if event.type == "MOUSEMOVE":
             mouse = (event.mouse_region_x, event.mouse_region_y)
-            done = self.apply(context, mouse)
+            laid = self.apply(context, mouse)
             words = {"MOVE": "Move", "ROTATE": "Rotate", "SCALE": "Scale"}[self.kind]
-            context.area.header_text_set(edit.TORN if not done else f"{words}: click or Enter to keep, Esc to put back")
+            context.area.header_text_set(edit.TORN if not laid else f"{words}: click or Enter to keep, Esc to put back")
             loops.redraw_views()
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type in {"LEFTMOUSE", "RET", "NUMPAD_ENTER", "SPACE"}:
             self.stop(context)
+            if self.follow:
+                # E: the new point landed on a point, the connection rule.
+                k, ats = self.moving[0][0].index, self.moving[0][1]
+                point = (k, next(iter(ats)))
+                return done(self, pins.land, context, self.owner, point, landing(context, self.owner, point))
             return {"FINISHED"}
         if event.value == "PRESS" and event.type in {"ESC", "RIGHTMOUSE"}:
             for session, _ in self.moving:
@@ -310,6 +315,26 @@ def one_chosen(owner):
     return (k, next(iter(points))) if len(points) == 1 else None
 
 
+# The keys of the keyboard mode that a mode with a key of its own (F: the
+# radius of Draw and Edit) gives up when points are chosen for them.
+JOIN_KEYS = {"F:PRESS", "P:PRESS:ctrl"}
+
+
+def takes_points(context, key):
+    """Whether `key` goes to the curves rather than to the mode lit: F with
+    two points or more chosen."""
+    owner = draw.target(context)
+    return (key in JOIN_KEYS and owner is not None
+            and sum(len(points) for points in chosen(owner).values()) >= 2)
+
+
+def landing(context, owner, point):
+    """How near a point must land on another to meet it: the pixels a press
+    takes (`edit.PICK`), in the space of the object, where it is."""
+    co = tuple(owner.data.openclare_loops.items[point[0]].controls[point[1]].co)
+    return edit.PICK * draw.pixel_at(context, owner, co)
+
+
 def done(operator, action, *arguments):
     """`action` run, its words or why it was refused reported: the one way
     the pins' gestures end. {"FINISHED"} or {"CANCELLED"}."""
@@ -358,7 +383,13 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
             self.report({"WARNING"}, "Choose a point first")
             return {"CANCELLED"}
         # The one extrusion, for Ctrl+click and E (docs/PINS.md UC4).
-        made = done(self, lambda: self.show(owner, pins.extrude(context, owner, *one, None if self.extrude else place)))
+        def extruded():
+            point = pins.extrude(context, owner, *one, None if self.extrude else place)
+            self.show(owner, point)
+            # Landed on a point: the connection rule (docs/PINS.md).
+            return None if self.extrude else pins.land(context, owner, point, landing(context, owner, point))
+
+        made = done(self, extruded)
         if made == {"FINISHED"} and self.extrude:
             bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
         return made
@@ -384,13 +415,9 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
         found = edit.pick(context, owner, mouse, ("LINE",))
         if found is None or place is None:
             raise pins.Refused("Alt+click on a loop, or on a soft pin")
-        k, one = found[1], one_chosen(owner)
-        index = pins.put_on(context, owner, k, place)
-        self.show(owner, (k, index))
-        if one is not None and one[0] != k:
-            # A point of another loop chosen: its loop completed to this one.
-            return pins.join(context, owner, one, (k, index))
-        return "Put a point on the loop"
+        point, words = pins.alt_click(context, owner, one_chosen(owner), found[1], place)
+        self.show(owner, point)
+        return words
 
 
 def is_open_end(owner, k, n):
@@ -769,6 +796,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
          {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
     )
 
     def draw_settings(context, layout, tool):

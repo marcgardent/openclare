@@ -13,12 +13,26 @@ fichier ; un changement de comportement change d'abord ce fichier. Contexte : [D
 - **R1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
 - **R2.** Seuls des points sont épinglés. Un point et une courbe : le SYSTEM pose un point sur la courbe là où le
   premier est le plus proche, puis épingle les deux points.
-- **R3.** Deux bouts pris ensemble, et rien d'autre, fusionnent, sans pin : deux courbes n'en font qu'une, ou une
-  courbe se ferme.
+- **R3.** Deux points mis en contact suivent la règle de connexion ci-dessous : deux bouts fusionnent, un bout et un
+  point intérieur s'épinglent.
 - **R4.** Un **hard pin** est déclaré par l'USER (UC1 à UC5, UC7), gardé dans le fichier, et tient à travers les
   éditions, la sculpture et le réancrage. Un **soft pin** est un croisement de deux courbes qu'aucun hard pin ne tient
   (UC9).
 - **R5.** Aucun geste n'attend un second clic.
+
+**La règle de connexion** décide de ce que deviennent deux points mis en contact, quel que soit le geste (F, la
+fin d'un tracé Draw, le glisser-déposer, un lasso, Alt+clic, Ctrl+clic ou E qui atterrit sur un point) :
+
+| A | B | Résultat |
+|---|---|---|
+| un bout | un bout d'une autre courbe | les deux courbes fusionnent en une (au même endroit, un seul point ; à distance, un segment) |
+| un bout | l'autre bout de sa propre courbe | la courbe se ferme (au même endroit, un seul point ; à distance, un segment) |
+| un bout | un point intérieur d'une autre courbe | un pin (à distance, la courbe du bout va d'abord jusqu'à B) |
+| un point intérieur | un point intérieur d'une autre courbe | un pin (à distance, une nouvelle courbe va d'abord de A à B, épinglée à A) |
+| deux points d'une même courbe, pas ses deux bouts | | refusé |
+
+Une courbe prise par un geste (un lasso qui la traverse, un dépôt ou un Alt+clic sur sa ligne, un croisement) reçoit
+d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 
 Acteurs : USER, l'artiste ; SYSTEM, le greffon. Précondition de chaque cas : un maillage avec des courbes est l'objet
 actif et sélectionné, l'outil Loops est l'outil actif.
@@ -57,8 +71,8 @@ Variantes :
 
 ## UC3. Joindre les points choisis (F)
 
-1. USER choisit deux points de deux courbes, A et B (clic, Shift+clic, lasso) dans le mode clavier.
-2. USER presse F.
+1. USER choisit deux points de deux courbes, A et B (clic, Shift+clic, lasso).
+2. USER presse F, ou Ctrl+P.
 3. SYSTEM complète la courbe de A d'un nouveau point à l'endroit de B : depuis un bout, la courbe continue jusqu'à lui ;
    depuis l'intérieur de la courbe, une nouvelle courbe de A jusqu'à lui, épinglée à A. Les points existants ne sont
    jamais fusionnés ni déplacés.
@@ -66,6 +80,9 @@ Variantes :
 
 Variantes :
 - 1a. Seul B est un bout : SYSTEM complète plutôt la courbe de B vers A, et épingle le nouveau point avec A.
+- 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ; aucun pin (R3).
+- 1f. F (ou Ctrl+P) marche dans tous les modes de l'outil Loops, sur les points choisis ; dans Draw et Edit, F avec
+  moins de deux points choisis règle toujours le rayon.
 - 1b. Les deux bouts d'une même courbe : SYSTEM la ferme par un segment de son dernier point à son premier.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (R1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (UC2 5).
@@ -117,9 +134,14 @@ Variantes :
 ## UC7. Tracer une courbe (mode Draw)
 
 1. USER trace un trait.
-2. SYSTEM en fait une courbe.
-3. SYSTEM l'épingle à chaque croisement avec une autre courbe : un point sur chacune, un hard pin.
-4. Là où le trait commence ou finit sur une courbe, SYSTEM accroche le bout dessus et l'y épingle.
+2. Pendant le tracé, avant de relâcher, SYSTEM entoure chaque endroit où le trait va se connecter (un croisement avec
+   une autre courbe, un bout sur une courbe) dans la couleur d'un pin, avec le mot que donne la règle de connexion :
+   « Pin » ou « Fuse ». Il en juge sous la souris, pas au point qui traîne au bout de la corde : le trait comme s'il
+   allait jusqu'à la souris ; relâcher là mène le trait jusqu'à elle.
+3. USER relâche.
+4. SYSTEM en fait une courbe.
+5. SYSTEM l'épingle à chaque croisement avec une autre courbe : un point sur chacune, un hard pin.
+6. Là où le trait commence ou finit sur une courbe, SYSTEM accroche le bout dessus et l'y épingle.
 
 ## UC8. Tirer un point épinglé
 

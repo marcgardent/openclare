@@ -13,11 +13,25 @@ file; a change of behaviour changes this file first. Background: [DOM.md](DOM.md
 - **R1.** A pin holds two points or more, never two points of one curve.
 - **R2.** Only points are pinned. A point and a curve: the SYSTEM puts a point on the curve where the first is
   nearest, then pins the two points.
-- **R3.** Two ends taken together, and nothing else, are merged, not pinned: two curves become one, or one curve
-  closes.
+- **R3.** Two points brought together follow the connection rule below: two ends fuse, an end and an inner point
+  pin.
 - **R4.** A **hard pin** is declared by the USER (UC1 to UC5, UC7), kept in the file, and holds through edits,
   sculpt and re-anchoring. A **soft pin** is a crossing of two curves that no hard pin holds (UC9).
 - **R5.** No gesture waits for a second click.
+
+**The connection rule** decides what two points brought together become, whatever the gesture (F, the end of a Draw
+stroke, drag and drop, a lasso, Alt+click, Ctrl+click or E landing on a point):
+
+| A | B | Result |
+|---|---|---|
+| an end | an end of another curve | the two curves fuse into one (at the same place, one point; apart, a segment) |
+| an end | the other end of its own curve | the curve closes (at the same place, one point; apart, a segment) |
+| an end | an inner point of another curve | a pin (apart, the curve of the end first goes on to B) |
+| an inner point | an inner point of another curve | a pin (apart, a new curve first goes from A to B, pinned to A) |
+| two points of one curve, not its two ends | | refused |
+
+A curve taken by a gesture (a lasso through it, a drop or Alt+click on its line, a crossing) first gets a point
+there, an inner point; the rule then applies to it.
 
 Actors: USER, the artist; SYSTEM, the add-on. Precondition of every use case: a mesh with curves is the active,
 selected object, the Loops tool is the active tool.
@@ -55,14 +69,17 @@ Alternatives:
 
 ## UC3. Join the points chosen (F)
 
-1. USER chooses two points of two curves, A and B (click, Shift+click, lasso) in the keyboard mode.
-2. USER presses F.
+1. USER chooses two points of two curves, A and B (click, Shift+click, lasso).
+2. USER presses F, or Ctrl+P.
 3. SYSTEM completes the curve of A with a new point at the place of B: from an end, the curve goes on to it; from
    inside the curve, a new curve from A to it, pinned to A. The existing points are never merged nor moved.
 4. SYSTEM pins the new point with B (R1).
 
 Alternatives:
 - 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point with A.
+- 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin (R3).
+- 1f. F (or Ctrl+P) works in every mode of the Loops tool, on the points chosen; in Draw and Edit, F with fewer
+  than two points chosen still sets the radius.
 - 1b. The two ends of one curve: SYSTEM closes it with a segment from its last point to its first.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (R1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (UC2 5).
@@ -113,9 +130,14 @@ Alternatives:
 ## UC7. Draw a curve (Draw mode)
 
 1. USER draws a stroke.
-2. SYSTEM makes a curve of it.
-3. SYSTEM pins it at each crossing with another curve: a point on each, a hard pin.
-4. Where the stroke starts or ends on a curve, SYSTEM snaps the end onto it and pins it there.
+2. While USER draws, before the release, SYSTEM rings each place where the stroke will connect (a crossing with
+   another curve, an end on a curve) in the colour of a pin, with the word the connection rule gives: "Pin" or
+   "Fuse". It judges under the mouse, not at the point that lags on the rope: the stroke as if it went on to the
+   mouse; a release there takes the stroke on to the mouse.
+3. USER lets go.
+4. SYSTEM makes a curve of it.
+5. SYSTEM pins it at each crossing with another curve: a point on each, a hard pin.
+6. Where the stroke starts or ends on a curve, SYSTEM snaps the end onto it and pins it there.
 
 ## UC8. Drag a pinned point
 

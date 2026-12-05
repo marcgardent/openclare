@@ -9,7 +9,7 @@ it.
 
 Run with (no screen needed; OPENCLARE_SHOT=<file.png> keeps a picture of the
 window after the pins are made):
-env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" blender --factory-startup \
+scripts/blender-hidden.sh --factory-startup \
     --enable-event-simulate --python-exit-code 1 --python blender/test_loop_pins_keys.py"""
 
 import math
