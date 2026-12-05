@@ -304,6 +304,7 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_anchor.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_pins.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_connection_matrix.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_mirror_matrix.py
 
 # The loops following a real stroke of Sculpt Mode, and pinned by the keys of
 # the Loops tool: a Blender with its window, in a screen of its own
@@ -313,6 +314,7 @@ addon-test-sculpt: addon
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_anchor_sculpt.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_pins_keys.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_join_keys.py
+	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_mirror_keys.py
 
 # The C interface called from C: crates/openclare-capi/tests/c/smoke.c, built
 # with the header crates/openclare-capi/include/openclare.h and linked to the

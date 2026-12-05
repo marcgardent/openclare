@@ -212,10 +212,12 @@ def impose(context, owner, moved, hurried=False, settle=False):
     written: the points pinned with theirs follow; a point
     slides on the loop it rests on. `settle`: every pin put right, as after
     the shape changed. Returns the loops it moved."""
+    from . import mirror
+
     if IMPOSING[0]:
         return set()
     project = owner.data.openclare_loops
-    if not any_pin(project):
+    if not any_pin(project) and not mirror.any_held(owner):
         return set()
     with quiet():
         return _impose(context, owner, project, set(moved), hurried, settle)
@@ -228,7 +230,7 @@ def remember(owner, found=None):
 
 
 def _impose(context, owner, project, changed, hurried, settle):
-    from . import draw
+    from . import draw, mirror
 
     sessions = Loops(context, owner, hurried)
     step = draw.step_of(owner)
@@ -253,10 +255,14 @@ def _impose(context, owner, project, changed, hurried, settle):
                 source = next((m[1] for m in members if m[1][0] in changed), members[0][1])
             else:
                 continue
-            place = tuple(source[2].co)
+            # On the cut of the mirror if a point of it is held there.
+            place = mirror.held_place(context, owner, [m[1][2] for m in members], tuple(source[2].co))
             for _, (k, n, control) in members:
-                if (k, n) != source[:2] and math.dist(control.co, place) > still:
+                if math.dist(control.co, place) > still:
                     places.setdefault(k, {})[n] = place
+        # The points held on the cut that left it, put back on it.
+        for (k, n), place in mirror.strays(context, owner).items():
+            places.setdefault(k, {}).setdefault(n, place)
         remember(owner, found)
         last = LAST[owner.data.as_pointer()]
         if not places:
@@ -408,6 +414,12 @@ def pin_dropped(context, owner, point, target, place):
     connection rule."""
     k, n = point
     project = owner.data.openclare_loops
+    if target[0] == "MIRROR":
+        # On the cut of the mirror: put there, held there (M4).
+        from . import mirror
+
+        mirror.hold_points(context, owner, {k: {n}})
+        return "Pinned the point on the mirror"
     if target[0] == "POINT":
         j, m = target[1:]
         return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
@@ -462,6 +474,10 @@ def pin_together(context, owner, taken, lines, place):
         mine = [n for j, n in taken if j == k]
         if len(mine) + (k in lines) > 1 and not (len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine)):
             raise Refused("Two points of one loop are never pinned together")
+    from . import mirror
+
+    # A pin with a point held on the cut of the mirror is held there (M3).
+    place = mirror.held_place(context, owner, [project.items[k].controls[n] for k, n in taken], place)
     sessions = Loops(context, owner)
     remember(owner)
     with quiet():
@@ -754,7 +770,10 @@ def land(context, owner, point, reach):
             if gap <= reach and (best is None or gap < best[0]):
                 best = (gap, (j, m))
     if best is None:
-        return None
+        # Near the cut of the mirror: put on it, held there (M4).
+        from . import mirror
+
+        return mirror.land(context, owner, point, reach)
     j, m = best[1]
     return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
 
@@ -778,6 +797,8 @@ def merge_ends(context, owner, a, b, segment=False):
     surface = draw.surface_of(draw.surface_tree(context, owner))
     first, second = project.items[k].controls[n], project.items[j].controls[m]
     place = surface(bezier.scale(bezier.add(tuple(first.co), tuple(second.co)), 0.5))[0]
+    # Held on the cut of the mirror if either was: the point merged stays there.
+    held = max(first.mirror_axis, second.mirror_axis)
     sessions = Loops(context, owner)
     if k == j and segment:
         # Both ends of one loop: a segment from the last to the first.
@@ -812,6 +833,7 @@ def merge_ends(context, owner, a, b, segment=False):
             raise Refused("The loop cannot be closed there")
         # Each point left keeps its id and pin, the first too though it moved.
         loops.set_curve(loop, curve, line, True, list(range(len(curve))))
+        loop.controls[0].mirror_axis = held
         mend(project, list(gone), gone)
         return "Closed the loop: its two ends merged"
     # Two loops: the first's end last, the second's end first, as one.
@@ -823,6 +845,7 @@ def merge_ends(context, owner, a, b, segment=False):
     keep_head = list(range(len(one.curve))) if n == len(one.curve) - 1 else list(reversed(range(len(one.curve))))
     tail_controls = [project.items[j].controls[i] for i in (range(len(tail)) if m == 0 else reversed(range(len(tail))))]
     carried = [(control.id, control.pin_kind, control.pin_target) for control in tail_controls]
+    tail_axes = [control.mirror_axis for control in tail_controls]
     if segment:
         curve = head + tail
         for index in (len(head) - 1, len(head)):
@@ -834,9 +857,12 @@ def merge_ends(context, owner, a, b, segment=False):
     if torn or len(line) < 2:
         raise Refused("The loops cannot be laid joined there")
     loops.set_curve(project.items[k], curve, line, False, keep_head + [None] * (len(curve) - len(head)))
+    if not segment:
+        project.items[k].controls[len(head) - 1].mirror_axis = held
     moved = carried if segment else carried[1:]
-    for control, (one_id, kind, target) in zip(list(project.items[k].controls)[len(head):], moved):
-        control.id, control.pin_kind, control.pin_target = one_id, kind, target
+    axes = tail_axes if segment else tail_axes[1:]
+    for control, (one_id, kind, target), axis in zip(list(project.items[k].controls)[len(head):], moved, axes):
+        control.id, control.pin_kind, control.pin_target, control.mirror_axis = one_id, kind, target, axis
     gone = {} if segment else {carried[0][0]: carried[0][1:]}
     # The second loop goes; its points are the first's now.
     for control in project.items[j].controls:
@@ -877,14 +903,17 @@ def move_points(context, owner, places):
 
 
 def unpin_chosen(owner, chosen):
-    """The pins of the points `chosen` taken away: how many."""
+    """The pins of the points `chosen` taken away, their pins on the cut of
+    the mirror too: how many points were pinned."""
     project = owner.data.openclare_loops
     found = by_id(project)
     count = 0
     for k, points in chosen.items():
         for n in points:
             control = project.items[k].controls[n]
+            was = control.pin_kind == X or control.mirror_axis
             if control.pin_kind == X:
                 untie(found, control.id)
-                count += 1
+            control.mirror_axis = 0
+            count += bool(was)
     return count

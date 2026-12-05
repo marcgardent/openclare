@@ -24,7 +24,7 @@ import bpy
 import mathutils
 from bpy_extras import view3d_utils
 
-from . import bezier, draw, loops, pins
+from . import bezier, draw, loops, mirror, pins
 
 # How near a press must be to take something, in pixels; how far the mouse
 # goes before a press is a drag, not a click.
@@ -86,11 +86,15 @@ class Session:
         if not curve:
             return False
         self.spent, self.hurried = 0.0, hurried
+        # Clipped at the cut of the mirror, the points beyond it held there.
+        curve, held, axis = mirror.clipped(self, curve)
         line, torn = self.lay(curve, self.closed)
         if torn or len(line) < 2:
             return False
         self.curve = curve
         loops.set_curve(self.loop, curve, line, self.closed)
+        if held:
+            mirror.hold(self.loop, held, axis)
         # The points pinned on this loop follow it (`pins`).
         pins.impose(bpy.context, self.owner, {self.index}, hurried)
         return True
@@ -438,7 +442,8 @@ def draw_controls():
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
     points, ends, lines, chosen = [], [], [], []
-    pinned = []
+    pinned, held = [], []
+    axis = mirror.axis_of(owner)
     picked = owner.data.openclare_loops.control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
@@ -453,6 +458,8 @@ def draw_controls():
             (chosen if lit else points).append((at.x, at.y, 0.0))
             if control.pin_kind:
                 pinned.append((at.x, at.y, 0.0))
+            if mirror.is_held(control, axis):
+                held.append((at.x, at.y, 0.0))
             for side, kind in enumerate(("left", "right")) if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -477,8 +484,10 @@ def draw_controls():
         shader.uniform_float("color", (1.0, 1.0, 1.0, 0.6))
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
-    # A pinned point ringed in the colour of its pin, under its dot.
-    for places, size, colour in ((soft, POINT_SIZE, SOFT), (pinned, PIN_SIZE, PINNED),
+    # A pinned point ringed in the colour of its pin, under its dot; a point
+    # held on the cut of the mirror, in the colour of its axis, round that.
+    held_colour = mirror.COLOURS[axis] if axis is not None else PINNED
+    for places, size, colour in ((held, PIN_SIZE + 6.0, held_colour), (soft, POINT_SIZE, SOFT), (pinned, PIN_SIZE, PINNED),
                                  (points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
                                  (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:

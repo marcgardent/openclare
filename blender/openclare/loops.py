@@ -83,6 +83,9 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     # a cycle.
     pin_kind: bpy.props.IntProperty(options={"HIDDEN"})
     pin_target: bpy.props.IntProperty(options={"HIDDEN"})
+    # Held on the cut of the mirror (`mirror`, docs/DOM.md M3): 0 none; 1, 2,
+    # 3 the plane across X, Y, Z.
+    mirror_axis: bpy.props.IntProperty(options={"HIDDEN"})
 
 
 class OpenclareLoop(bpy.types.PropertyGroup):
@@ -228,7 +231,7 @@ def set_points(loop, points, closed):
 
 
 # What a control point keeps from one curve of its loop to the next.
-KEPT = ("id", "pin_kind", "pin_target")
+KEPT = ("id", "pin_kind", "pin_target", "mirror_axis")
 
 
 def same_place(a, b):
@@ -269,7 +272,7 @@ def set_curve(loop, curve, line, closed, kept=None):
     project = loop.id_data.openclare_loops
     give_ids(project, (loop,))
     left = {before[was][1][0] for was in kept if was is not None and was < len(before)}
-    gone = {one: (kind, target) for _, (one, kind, target) in before if one > 0 and one not in left}
+    gone = {one: (kind, target) for _, (one, kind, target, *_) in before if one > 0 and one not in left}
     if gone:
         # The pins on the points taken away mended (`pins`).
         from . import pins
@@ -341,13 +344,14 @@ def crossed(points):
     return tuple(bool(points[:, k].min() < -hair and points[:, k].max() > hair) for k in range(3))
 
 
-def mirrors(loop):
+def mirrors(loop, axis=None):
     """The mirrors of `loop` asked for and made: for each, the axes it flips
-    (one, two or three of 0, 1, 2), every combination of the axes of Mirror
-    that the loop does not cross, as the Mirror modifier makes them."""
+    (one, two or three of 0, 1, 2), every combination of the axes of Mirror,
+    and of the mirror of the object `axis` (`mirror.axis_of`), that the loop
+    does not cross, as the Mirror modifier makes them."""
     import itertools
 
-    axes = [k for k in range(3) if loop.mirror[k]]
+    axes = [k for k in range(3) if loop.mirror[k] or k == axis]
     if not axes:
         return []
     across = crossed(points_of(loop))
@@ -363,27 +367,44 @@ def flipped(points, flip):
     return out
 
 
-def lines_of(loop):
+def lines_of(loop, axis=None):
     """The lines of `loop` the remesh follows: its own, then its mirrors,
-    each (points, the axes flipped)."""
+    each (points, the axes flipped, closed, joined); `axis` the mirror of the
+    object. A loop with an end on the plane of that mirror, mirrored across
+    it alone, is one line with its image, joined there (`joined`): closed
+    when both ends are on the plane (docs/DOM.md M3)."""
+    import numpy
+
     points = points_of(loop)
-    return [(points, ())] + [(flipped(points, flip), flip) for flip in mirrors(loop)]
+    closed = loop.closed and len(points) > 2
+    flips = mirrors(loop, axis)
+    if axis is not None and flips == [(axis,)] and not closed and len(points) >= 2:
+        hair = 1e-4 * float(((points.max(axis=0) - points.min(axis=0)) ** 2).sum()) ** 0.5
+        first, last = abs(points[0, axis]) <= hair, abs(points[-1, axis]) <= hair
+        image = flipped(points, (axis,))[::-1]
+        if first and last and len(points) > 2:
+            return [(numpy.concatenate([points, image[1:-1]]), (axis,), True, True)]
+        if last:
+            return [(numpy.concatenate([points, image[1:]]), (axis,), False, True)]
+        if first:
+            return [(numpy.concatenate([image, points[1:]]), (axis,), False, True)]
+    return [(points, (), closed, False)] + [(flipped(points, flip), flip, closed, False) for flip in flips]
 
 
-def loops_of(mesh):
+def loops_of(mesh, axis=None):
     """The loops of `mesh` as the engine takes the curves, and their marks:
     for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
     marks (sharp, crease, seam). Each mirror of a loop follows it, as one
-    more. Loops of fewer than two points, and those taken out of the remesh,
-    are left out."""
+    more, and across the mirror of the object `axis`. Loops of fewer than
+    two points, and those taken out of the remesh, are left out."""
     curves, marks = [], []
     for loop in mesh.openclare_loops.items:
         if not sent(loop):
             continue
-        for points, _ in lines_of(loop):
-            curves.append((points, loop.closed and len(loop.points) > 2, loop.sharp, not loop.locked))
+        for points, _, closed, _ in lines_of(loop, axis):
+            curves.append((points, closed, loop.sharp, not loop.locked))
             marks.append(marks_of(loop))
     return curves, marks
 
@@ -450,7 +471,9 @@ def field_key(owner):
 
 
 def quads_key(owner):
-    loops_seen = tuple(
+    from . import mirror
+
+    loops_seen = (mirror.axis_of(owner),) + tuple(
         (len(loop.points), loop.closed, loop.use, tuple(loop.mirror), round(float(points_of(loop).sum()), 6) if len(loop.points) else 0.0)
         for loop in owner.data.openclare_loops.items
     )
@@ -476,8 +499,9 @@ def quads_along(context, owner):
     import numpy
     from mathutils import Vector
 
-    from . import draw
+    from . import draw, mirror
 
+    axis = mirror.axis_of(owner)
     field = size_field(context, owner)
     tree = draw.surface_tree(context, owner)
     # Kept for this field and this surface only.
@@ -499,8 +523,7 @@ def quads_along(context, owner):
     for index, loop in enumerate(owner.data.openclare_loops.items):
         if not sent(loop):
             continue
-        closed = loop.closed and len(loop.points) > 2
-        for points, _ in lines_of(loop):
+        for points, _, closed, _ in lines_of(loop, axis):
             points = points.astype(numpy.float64)
             key = (points.tobytes(), closed)
             here = QUADS["placed_kept"].get(key)
@@ -621,12 +644,17 @@ def draw_loops():
     from gpu_extras.batch import batch_for_shader
     from mathutils import Vector
 
-    from . import curve_colour
+    from . import curve_colour, mirror
 
     context = bpy.context
     owner = owner_shown(context)
-    if owner is None or not owner.data.openclare_loops.show:
+    if owner is None:
+        # No loop yet: the cut of the mirror alone, while the Loops tool is.
+        mirror.draw_cut_alone(context)
         return
+    if not owner.data.openclare_loops.show:
+        return
+    axis = mirror.axis_of(owner)
     view = context.region_data
     if view is None:
         return
@@ -649,11 +677,13 @@ def draw_loops():
         if len(loop.points) < 2 or not visible(loop):
             continue
         shader.uniform_float("color", curve_colour(*marks_of(loop)) if loop.use else UNUSED)
-        for (line, _), matrix in itertools.product(lines_of(loop), places):
-            if loop.closed:
+        for (line, _, closed, _), matrix in itertools.product(lines_of(loop, axis), places):
+            if closed:
                 line = numpy.concatenate([line, line[:1]])
             lifted = lifted_towards(line, matrix, eye, backwards, view.is_perspective, lift)
             batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
+    if owner.visible_get():
+        mirror.draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, lift, shader)
     rows = quads_shown(owner)
     if rows:
         draw_rows(rows, owner, places, eye, backwards, view.is_perspective, lift, shader)
@@ -872,14 +902,15 @@ class OPENCLARE_OT_loops_clear(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def names_of(mesh):
+def names_of(mesh, axis=None):
     """The names of the loops of `mesh` that `loops_of` gives, in order:
     a mirror is named after its loop and the axes it flips."""
     return [
-        loop.name + (f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
+        loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
+                     else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
         for loop in mesh.openclare_loops.items
         if sent(loop)
-        for _, flip in lines_of(loop)
+        for _, flip, _, joined in lines_of(loop, axis)
     ]
 
 
