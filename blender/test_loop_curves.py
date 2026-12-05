@@ -247,17 +247,17 @@ assert edit.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
 # The keyboard mode of the Loops tool (keyboard.py): the screen moves of G,
 # R and S; a point put after an end; the points chosen, kept while they are,
 # deleted, a loop left with fewer than two going.
-from openclare import keyboard  # noqa: E402
+from openclare import keyboard, pins  # noqa: E402
 
 assert keyboard.placed("MOVE", (10.0, 10.0), (0.0, 0.0), (5.0, 3.0), (2.0, 1.0)) == (13.0, 12.0)
 turned = keyboard.placed("ROTATE", (10.0, 0.0), (0.0, 0.0), (0.0, 5.0), (5.0, 0.0))
 assert abs(turned[0]) < 1e-9 and abs(turned[1] - 10.0) < 1e-9
 assert keyboard.placed("SCALE", (10.0, 0.0), (0.0, 0.0), (8.0, 0.0), (4.0, 0.0)) == (20.0, 0.0)
 curve = [((0.0, 0.0, 1.0),) * 3 + (False,), ((0.3, 0.0, 0.95),) * 3 + (False,)]
-longer, new = keyboard.extended(curve, 1, (0.6, 0.0, 0.8))
+longer, new = pins.extended(curve, 1, (0.6, 0.0, 0.8))
 assert new == 2 and len(longer) == 3 and longer[2][0] == (0.6, 0.0, 0.8)
 assert bezier.norm(bezier.sub(longer[2][1], longer[2][0])) > 1e-6, "the new end has no handle"
-before, new = keyboard.extended(curve, 0, (-0.3, 0.0, 0.95))
+before, new = pins.extended(curve, 0, (-0.3, 0.0, 0.95))
 assert new == 0 and before[0][0] == (-0.3, 0.0, 0.95) and before[1][0] == (0.0, 0.0, 1.0)
 keyboard.register()
 bpy.ops.object.select_all(action="DESELECT")

@@ -16,9 +16,9 @@ import bpy
 
 from . import draw, edit, glyphs, keyboard
 
-# The modes in the order of the column, in blocks: drawn, reshaped, points.
-# The keyboard mode, that of the button of the toolbar, is in none.
-BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:])
+# The modes in the order of the column, in blocks: drawn, reshaped, points,
+# pins. The keyboard mode, that of the button of the toolbar, is in none.
+BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:], keyboard.TOOLS)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
 MODE_CLASSES[draw.LOOPS] = keyboard.OPENCLARE_TL_loops_keyboard
 KEYS = {idname: key for key, idname in draw.MODES.items()}

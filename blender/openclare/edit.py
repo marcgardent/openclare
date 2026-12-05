@@ -17,22 +17,30 @@ it was the last time it could, and the header says so. Esc or the right button
 puts the loop back. A loop with no curve yet is fitted when it is pressed.
 """
 
+import math
 import time
 
 import bpy
 import mathutils
 from bpy_extras import view3d_utils
 
-from . import bezier, draw, loops
+from . import bezier, draw, loops, pins
 
-# How near a press must be to take something, in pixels.
+# How near a press must be to take something, in pixels; how far the mouse
+# goes before a press is a drag, not a click.
 PICK = 12.0
+CLICK = 3.0
 # How long the cuts of the mesh may take at one move of the mouse, seconds.
 PATIENCE = 0.03
 # The size of the marks drawn, in pixels.
 POINT_SIZE, HANDLE_SIZE = 9.0, 6.0
 # The control point whose handles V sets: in the orange of what Blender selects.
 CHOSEN = (1.0, 0.55, 0.0, 1.0)
+# The ring of a hard pin (`pins`), in blue, and of a soft pin, a crossing
+# that holds nothing yet, in pale blue.
+PIN_SIZE = POINT_SIZE + 7.0
+PINNED = (0.25, 0.6, 1.0, 1.0)
+SOFT = (0.55, 0.75, 1.0, 0.7)
 TORN = "The loop cannot be laid there: it stays where it was"
 SNAPPED = "Edge Snap: the point is on the edge"
 
@@ -83,12 +91,15 @@ class Session:
             return False
         self.curve = curve
         loops.set_curve(self.loop, curve, line, self.closed)
+        # The points pinned on this loop follow it (`pins`).
+        pins.impose(bpy.context, self.owner, {self.index}, hurried)
         return True
 
     def put_back(self):
         points, curve = self.before
         loops.set_curve(self.loop, curve, points, self.closed)
         self.curve = self.start
+        pins.impose(bpy.context, self.owner, {self.index})
 
 
 def to_screen(context, owner, point):
@@ -211,6 +222,8 @@ TAKES = {
     "SIMPLIFY": ("POINT", "LINE"),
     "SELECT": ("POINT", "HANDLE", "LINE"),
 }
+# The Pin mode (`keyboard`), its points drawn as the keyboard mode's.
+PIN = "openclare.loop_pin"
 WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
 
 
@@ -317,7 +330,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             return draw.nothing_to_draw_on(mouse)
         found = pick(context, owner, mouse, TAKES[self.action])
         if found is None:
-            return {"CANCELLED"}
+            # In the keyboard mode, a press on nothing goes on: a click
+            # chooses none, a drag draws a lasso (`keyboard`).
+            return {"PASS_THROUGH"} if mode == draw.LOOPS else {"CANCELLED"}
         kind, index, control = found
         self.tree = draw.surface_tree(context, owner)
         session = Session(context, owner, index)
@@ -353,6 +368,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if fresh and not session.take(session.curve):
             return {"CANCELLED"}
         self.drag = Drag(session, kind, control, start, self.action)
+        # In the keyboard mode, a press let go where it was is a click: on
+        # the line, it chooses the whole loop.
+        self.press, self.moved, self.keyboard = mouse, False, mode == draw.LOOPS
         draw.DRAWING.add(self)
         context.window_manager.modal_handler_add(self)
         loops.redraw_views()
@@ -366,6 +384,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
     def modal(self, context, event):
         if event.type in {"MOUSEMOVE", "LEFT_CTRL", "RIGHT_CTRL"}:
             self.mouse = (event.mouse_region_x, event.mouse_region_y)
+            if not self.moved and math.dist(self.mouse, self.press) < CLICK:
+                return {"RUNNING_MODAL"}
+            self.moved = True
             place, exact = self.under(context), False
             if self.drag.kind == "POINT" and self.action == "EDIT" and self.edge_snap != event.ctrl:
                 snapped, edge = draw.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius)
@@ -376,6 +397,11 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
+            if self.keyboard and not self.moved and self.drag.kind == "LINE":
+                from . import keyboard
+
+                index = self.drag.session.index
+                keyboard.choose(self.owner, {index: set(range(len(self.owner.data.openclare_loops.items[index].controls)))})
             self.stop(context)
             return {"FINISHED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
@@ -404,7 +430,7 @@ def draw_controls():
     from . import keyboard
 
     tool = shown_tool(context)
-    if tool not in IDS and tool != draw.LOOPS:
+    if tool not in IDS and tool not in (draw.LOOPS, PIN):
         return
     owner = draw.target(context)
     if owner is None:
@@ -412,6 +438,7 @@ def draw_controls():
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
     points, ends, lines, chosen = [], [], [], []
+    pinned = []
     picked = owner.data.openclare_loops.control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
@@ -422,8 +449,10 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            lit = keyboard.is_chosen(owner, k, n) if tool == draw.LOOPS else k == active and n == picked
+            lit = keyboard.is_chosen(owner, k, n) if tool in (draw.LOOPS, PIN) else k == active and n == picked
             (chosen if lit else points).append((at.x, at.y, 0.0))
+            if control.pin_kind:
+                pinned.append((at.x, at.y, 0.0))
             for side, kind in enumerate(("left", "right")) if k == active else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
@@ -433,6 +462,12 @@ def draw_controls():
                 if end is not None:
                     ends.append((end.x, end.y, 0.0))
                     lines += [(at.x, at.y, 0.0), (end.x, end.y, 0.0)]
+    # The soft pins: where loops cross with no hard pin, a pale dot.
+    soft = []
+    for place in pins.soft_pins(owner):
+        at = to_screen(context, owner, place) if seen(context, owner, tree, place) else None
+        if at is not None:
+            soft.append((at.x, at.y, 0.0))
     gpu.state.blend_set("ALPHA")
     if lines:
         shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
@@ -442,7 +477,9 @@ def draw_controls():
         shader.uniform_float("color", (1.0, 1.0, 1.0, 0.6))
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
     dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
-    for places, size, colour in ((points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
+    # A pinned point ringed in the colour of its pin, under its dot.
+    for places, size, colour in ((soft, POINT_SIZE, SOFT), (pinned, PIN_SIZE, PINNED),
+                                 (points, POINT_SIZE, (1.0, 1.0, 1.0, 1.0)), (chosen, POINT_SIZE + 2.0, CHOSEN),
                                  (ends, HANDLE_SIZE, (1.0, 0.8, 0.2, 1.0))):
         if places:
             gpu.state.point_size_set(size)

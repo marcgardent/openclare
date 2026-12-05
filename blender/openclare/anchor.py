@@ -43,7 +43,7 @@ import zlib
 
 import bpy
 
-from . import draw, loops, preview
+from . import draw, loops, pins, preview
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
@@ -57,7 +57,7 @@ ORPHAN = 2.0
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
 # times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}}
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set()}
 
 
 def topology_key(mesh):
@@ -291,19 +291,21 @@ def reanchor(context, owner, loop):
 
     closed = loop.closed
     if len(loop.controls):
-        curve = []
-        for co, left, right, corner in loops.curve_of(loop):
+        curve, kept = [], []
+        for index, (co, left, right, corner) in enumerate(loops.curve_of(loop)):
             place = placed(co)
             if place is not None:
                 shift = bezier.sub(place, co)
                 curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
+                kept.append(index)
         gone = len(loop.controls) - len(curve)
         closed = closed and len(curve) > 2
         if len(curve) >= 2:
             step = draw.step_of(owner)
             line, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
             if len(line) >= 2:
-                loops.set_curve(loop, curve, line, closed)
+                # Each point left keeps its id, and its pin (`pins`).
+                loops.set_curve(loop, curve, line, closed, kept)
                 return gone, False
     else:
         points = [place for place in map(placed, loops.points_of(loop).astype(numpy.float64)) if place is not None]
@@ -350,6 +352,7 @@ def follow(context, owner):
 def remove(owner, index):
     """Loop `index` of `owner` taken away, the list keeping its place."""
     project = owner.data.openclare_loops
+    pins.forget_loop(project, index)
     project.items.remove(index)
     if project.active > index or project.active >= len(project.items):
         project.active -= 1
@@ -381,7 +384,8 @@ def step(context):
         if last != generation:
             continue  # still changing, or just seen: wait for the next look
         if STATE["followed"].get(name) != generation:
-            follow(context, owner)
+            if follow(context, owner):
+                STATE["settle"].add(name)
             STATE["followed"][name] = generation
         writes = loops.WRITES.get(owner.data.as_pointer(), 0)
         if STATE["writes"].get(name) != writes:
@@ -403,10 +407,16 @@ def step(context):
                 anchor(context, owner, loop)
             elif loop.anchored != key:
                 gone, whole = reanchor(context, owner, loop)
+                STATE["settle"].add(name)
                 lost[0] += gone
                 if whole:
                     remove(owner, index)
                     lost[1] += 1
+        if name in STATE["settle"]:
+            # The pins put right on the loops moved by the shape: after the
+            # points are found again, the pins are imposed again (docs/GP3_1.md).
+            STATE["settle"].discard(name)
+            pins.impose(context, owner, set(), settle=True)
         if any(lost):
             print(f"openclare: {owner.name}: faces gone under the loops: {lost[0]} of their points and "
                   f"{lost[1]} loops went with them")
@@ -424,7 +434,7 @@ def tick():
 
 @bpy.app.handlers.persistent
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())
 
 
 def register():
@@ -441,4 +451,4 @@ def unregister():
         bpy.app.handlers.load_post.remove(file_loaded)
     if sculpted in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sculpted)
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())

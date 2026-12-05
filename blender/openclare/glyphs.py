@@ -127,6 +127,15 @@ def simplify_icon():
             dot((3.5, 26.5), 2.0, ORANGE), dot((28.5, 26.5), 2.0, ORANGE)]
 
 
+def pin_icon():
+    """Two loops held where they meet: an X and a T, the pins in orange."""
+    return [line(bezier((3, 10), (12, 6), (20, 14), (29, 10)), 2.2, WHITE),
+            line(bezier((9, 3), (13, 12), (5, 20), (10, 29)), 2.2, WHITE),
+            line([(24, 12), (24, 27)], 2.2, WHITE),
+            dot((9.5, 8.5), 3.6, ORANGE), dot((24, 12), 3.6, ORANGE),
+            dot((9.5, 8.5), 1.4, BRIGHT), dot((24, 12), 1.4, BRIGHT)]
+
+
 ICONS = {
     "loops": loops_icon,
     "openclare.loop_draw": draw_icon,
@@ -137,6 +146,7 @@ ICONS = {
     "openclare.loop_add": add_icon,
     "openclare.loop_remove": remove_icon,
     "openclare.loop_simplify": simplify_icon,
+    "openclare.loop_pin": pin_icon,
 }
 
 

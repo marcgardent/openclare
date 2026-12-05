@@ -75,6 +75,14 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     anchor_weights: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=2)
     left_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     right_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
+    # A number of its own in the mesh, never given again, that a pin names it
+    # by (`pins`, docs/GP3_1.md); 0 for none yet.
+    id: bpy.props.IntProperty(options={"HIDDEN"})
+    # Its pin (`pins`): none (0), or pinned (2): one place with the control
+    # point `pin_target`, the points pinned together naming each other round
+    # a cycle.
+    pin_kind: bpy.props.IntProperty(options={"HIDDEN"})
+    pin_target: bpy.props.IntProperty(options={"HIDDEN"})
 
 
 class OpenclareLoop(bpy.types.PropertyGroup):
@@ -165,6 +173,8 @@ class OpenclareLoops(bpy.types.PropertyGroup):
         default=-1,
         update=redraw_views,
     )
+    # The id the next control point is given (`OpenclareLoopControl.id`).
+    next_id: bpy.props.IntProperty(options={"HIDDEN"}, default=1)
     show: bpy.props.BoolProperty(
         options=set(),
         name="Show Loops",
@@ -217,13 +227,64 @@ def set_points(loop, points, closed):
     redraw_views()
 
 
-def set_curve(loop, curve, line, closed):
+# What a control point keeps from one curve of its loop to the next.
+KEPT = ("id", "pin_kind", "pin_target")
+
+
+def same_place(a, b):
+    return math.dist(a, b) <= 1e-6 * (1.0 + max(map(abs, a)))
+
+
+def kept_controls(before, curve):
+    """For each control point of `curve`, the index of the one of `before`
+    (their positions) it is, or None for a new one: the same count, one for
+    one; otherwise those at the same place, in order (a point put in or taken
+    out leaves the others where they were)."""
+    if len(before) == len(curve):
+        return list(range(len(curve)))
+    found, start = [], 0
+    for control in curve:
+        index = next((k for k in range(start, len(before)) if same_place(before[k], control[0])), None)
+        found.append(index)
+        if index is not None:
+            start = index + 1
+    return found
+
+
+def set_curve(loop, curve, line, closed, kept=None):
     """`loop` made the Bezier curve `curve` (control points of `bezier`), and
-    `line`, the points of it laid on the surface."""
+    `line`, the points of it laid on the surface. Each control point keeps
+    its id and its pin from the curve before (`kept_controls`), or `kept`
+    says which it was (an index, or None for a new one)."""
+    before = [(tuple(control.co), tuple(getattr(control, name) for name in KEPT)) for control in loop.controls]
+    if kept is None:
+        kept = kept_controls([co for co, _ in before], curve)
     set_points(loop, line, closed)
-    for point, left, right, corner in curve:
+    for (point, left, right, corner), was in zip(curve, kept):
         control = loop.controls.add()
         control.co, control.left, control.right, control.corner = point, left, right, corner
+        if was is not None and was < len(before):
+            for name, value in zip(KEPT, before[was][1]):
+                setattr(control, name, value)
+    project = loop.id_data.openclare_loops
+    give_ids(project, (loop,))
+    left = {before[was][1][0] for was in kept if was is not None and was < len(before)}
+    gone = {one: (kind, target) for _, (one, kind, target) in before if one > 0 and one not in left}
+    if gone:
+        # The pins on the points taken away mended (`pins`).
+        from . import pins
+
+        pins.mend(project, [one for _, (one, *_) in before], gone)
+
+
+def give_ids(project, items=None):
+    """An id to each control point of `items` (all the loops) that has none
+    yet."""
+    for loop in project.items if items is None else items:
+        for control in loop.controls:
+            if control.id <= 0:
+                control.id = project.next_id
+                project.next_id += 1
 
 
 def curve_of(loop):

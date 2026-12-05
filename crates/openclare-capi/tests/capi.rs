@@ -1412,6 +1412,59 @@ fn a_surface_lays_a_curve_over_the_edge_of_a_cube() {
         }
         assert_eq!(&line[..3], &points[..3]);
         assert_eq!(&line[3 * count - 3..], &points[3..]);
+        // A T pin's end: a place of the line found back by along, and put
+        // there again by at; the ends of the segment at 0 and 1.
+        let middle = &line[3 * (count / 2)..3 * (count / 2) + 3];
+        let (mut segment, mut s) = (9_usize, -1.0);
+        let along = openclare_surface_along(
+            surface,
+            points.as_ptr(),
+            lefts.as_ptr(),
+            rights.as_ptr(),
+            std::ptr::null(),
+            2,
+            0,
+            middle.as_ptr(),
+            0.05,
+            &mut segment,
+            &mut s,
+        );
+        assert_eq!((along, segment), (1, 0));
+        assert!(0.2 < s && s < 0.8, "{s}");
+        let mut place = [0.0; 3];
+        for (at, expected) in [(s, middle), (0.0, &points[..3]), (1.0, &points[3..])] {
+            let done = openclare_surface_at(
+                surface,
+                points.as_ptr(),
+                lefts.as_ptr(),
+                rights.as_ptr(),
+                std::ptr::null(),
+                2,
+                0,
+                0,
+                at,
+                0.05,
+                place.as_mut_ptr(),
+            );
+            assert_eq!(done, 1);
+            let gap = place.iter().zip(expected).map(|(a, b)| (a - b).powi(2)).sum::<f64>().sqrt();
+            assert!(gap < 1e-6, "{at}: {place:?} for {expected:?}");
+        }
+        // No segment past the last of an open curve.
+        let none = openclare_surface_at(
+            surface,
+            points.as_ptr(),
+            lefts.as_ptr(),
+            rights.as_ptr(),
+            std::ptr::null(),
+            2,
+            0,
+            1,
+            0.5,
+            0.05,
+            place.as_mut_ptr(),
+        );
+        assert_eq!(none, 0);
         openclare_laid_free(laid);
         openclare_laid_free(std::ptr::null_mut());
 
