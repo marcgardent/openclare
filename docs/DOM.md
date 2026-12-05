@@ -124,7 +124,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
-- **R2.** The keys of the curves (G, R, S, E, F, V, X, A, P…) work whatever tool is lit; no key of
+- **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, A, P…) work whatever tool is lit; no key of
   the curves falls through to the object.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
@@ -180,7 +180,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
 | DOM-13 | Extrude | Ctrl+click OR E then click | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
 | DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C (**Alt C to do**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
-| DOM-15 | Delete | X OR Delete OR Delete Point click; Delete Curve click | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
+| DOM-15 | Delete, dissolve | X OR Delete; Ctrl X; Delete Point click; Delete Curve click | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
 | DOM-18 | Pin a crossing | Alt+click OR lasso round it | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
@@ -333,14 +333,27 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 
-### DOM-15 · Delete
+### DOM-15 · Delete, dissolve
 
-1. USER presses X OR Delete, OR clicks a point in *Delete Point*.
-2. SYSTEM removes the selected points (or the point clicked) at once; a curve left under two points
-   goes, a closed one left with two opens; their pins go with them.
+As Blender's curves and meshes: Delete takes a point with its segments, Dissolve takes the point and
+keeps the line.
+
+1. USER presses X OR Delete.
+2. SYSTEM removes the selected points and the segments on either side of each: an open curve is cut
+   there in pieces, a closed one opens there; a piece left under two points goes. Each piece is a
+   curve of its own, the first keeping the curve's place in its layer; the pins of the points left
+   stay on them, those of the points removed go with them.
 
 - 1a. USER clicks a curve in *Delete Curve*: SYSTEM removes that curve.
 - 1b. More than one curve at once (a layer, *Clear*): SYSTEM asks first.
+- 1c. USER presses Ctrl X: SYSTEM dissolves the selected points: each goes, and the curve closes
+  between the points left on either side, whose handles keep their way and take the lengths that
+  keep the line where it was (Blender's Dissolve Vertices). An end dissolved is cut off. A curve left
+  under two points goes; the pins of the points dissolved go with them.
+- 1d. With a pen, no keyboard: USER, in *Delete Point*, clicks a point. SYSTEM dissolves it (1c), OR
+  deletes it (2) when the header of the tool says *Delete* instead of *Dissolve*, the default. Before
+  the click the tool writes "Dissolve" or "Delete" beside the mouse (R5).
+- 1e. X, Delete and Ctrl X work in every mode of the tool (R2).
 
 ### DOM-16 · Simplify a curve
 

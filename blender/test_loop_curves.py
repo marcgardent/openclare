@@ -18,7 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
     importlib.import_module("openclare." + module)
-from openclare import bezier, draw, edit, loops  # noqa: E402
+from openclare import bezier, draw, edit, keyboard, loops  # noqa: E402
 
 loops.register()
 
@@ -172,7 +172,7 @@ assert edit.clicked(session, "ADD", -1, middle) and len(loop.controls) == count 
 session = edit.Session(bpy.context, ball, 0)
 # On a control point there is one already.
 assert not edit.clicked(session, "ADD", -1, session.curve[0][0]) and len(loop.controls) == count + 1
-assert edit.clicked(session, "REMOVE", 0, None) and len(loop.controls) == count
+assert keyboard.dissolve_points(bpy.context, ball, 0, {0}, session) and len(loop.controls) == count
 for _ in range(4):
     session = edit.Session(bpy.context, ball, 0)
     assert edit.clicked(session, "ADD", -1, loops.points_of(loop)[5 + 9 * _])

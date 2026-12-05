@@ -49,12 +49,13 @@ Index of the cases:
 | [LOOPS-HANDLE-TYPE](#loops-handle-type--set-the-handles-of-a-point) | Set the handles of a point | Edit Loop, keys |
 | [LOOPS-SLIDE](#loops-slide--slide-a-loop) | Slide a loop | Slide Loop |
 | [LOOPS-ADD-POINT](#loops-add-point--add-a-control-point) | Add a control point | Add Point |
-| [LOOPS-DELETE-POINT](#loops-delete-point--delete-a-control-point) | Delete a control point | Delete Point |
+| [LOOPS-DELETE-POINT](#loops-delete-point--delete-a-control-point) | Delete or dissolve a control point | Delete Point |
 | [LOOPS-SIMPLIFY](#loops-simplify--simplify-a-loop) | Simplify a loop | Simplify Loop |
 | [KEYS-SELECT](#keys-select--choose-points) | Choose points | keyboard mode |
 | [KEYS-DRAG](#keys-drag--drag-what-is-pressed) | Drag what is pressed | keyboard mode |
 | [KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points) | Move, turn or scale the chosen points | keyboard mode |
 | [KEYS-DELETE](#keys-delete--delete-the-chosen-points) | Delete the chosen points | keyboard mode |
+| [KEYS-DISSOLVE](#keys-dissolve--dissolve-the-chosen-points) | Dissolve the chosen points | keyboard mode |
 | [KEYS-ADD](#keys-add--add-a-point-or-extend-an-end) | Add a point, or extend an end | keyboard mode |
 | [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
 | [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
@@ -743,22 +744,25 @@ Blender's Object Mode):
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Delete Point* |
+| Place | Loops tool, mode *Delete Point*; its header: *Dissolve* (the default) or *Delete* |
 | Preconditions | The target has loops |
-| Result | The control point removed; the curve passes through the others |
+| Result | The control point dissolved (KEYS-DISSOLVE) or deleted (KEYS-DELETE); a gesture for a pen, with no key |
 | Undo | one step |
-| Code | `edit.py`: `clicked` (REMOVE) |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, its `remove` setting), `keyboard.py`: `dissolve_points`, `delete_points` |
+| Proposal | [DOM.md](DOM.md), DOM-15 1d |
 
 **Main scenario**
 
 1. USER picks *Delete Point* and moves over a control point.
-2. SYSTEM rings it, with "Delete Point".
-3. USER clicks: SYSTEM removes the point.
+2. SYSTEM rings it, with "Dissolve".
+3. USER clicks: SYSTEM dissolves the point: the loop closes between its neighbours and keeps its
+   line.
 
 **Extensions**
 
-- 3a. The loop would keep fewer than two points, or cannot be laid without it: SYSTEM warns
-  "Delete Point: nothing to do there, or the loop could not be laid".
+- 1a. USER sets *Delete* in the header. 2. SYSTEM rings the point with "Delete". 3. USER clicks:
+  SYSTEM deletes the point with its two segments: the loop is cut there, a closed one opened.
+- 3a. A loop left with fewer than two points goes, or a piece of it.
 
 ### LOOPS-SIMPLIFY · Simplify a loop
 
@@ -863,21 +867,49 @@ Blender's Object Mode):
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode, X or Delete |
+| Place | Loops tool, any mode, X or Delete |
 | Preconditions | Points chosen |
-| Result | The points removed; a loop left with fewer than two points, or that cannot be laid, removed |
+| Result | The points and their segments removed: the loops cut there; a piece left with fewer than two points, or that cannot be laid, removed |
 | Undo | one step |
-| Code | `keyboard.py`: `OPENCLARE_OT_loops_delete` |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_delete`, `delete_points`; `bezier.py`: `pieces` |
+| Proposal | [DOM.md](DOM.md), DOM-15 |
 
 **Main scenario**
 
 1. USER presses X.
-2. SYSTEM removes the chosen points, removes the loops left with fewer than two, and chooses
-   none.
+2. SYSTEM removes the chosen points and the segments on either side of each: a loop is cut there
+   in pieces, each a loop of its own with the settings of the first (marks, mirror, locked), a
+   closed loop opened there; a piece left with fewer than two points goes. The pins of the points
+   left stay on them. SYSTEM chooses none.
 
 **Extensions**
 
 - 1a. Nothing chosen: nothing happens.
+- 1b. Any mode of the tool: the same (DOM.md R2).
+
+### KEYS-DISSOLVE · Dissolve the chosen points
+
+| | |
+|---|---|
+| Place | Loops tool, any mode, Ctrl+X |
+| Preconditions | Points chosen |
+| Result | The points removed, the loops closed between the points left, their line kept |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_dissolve`; `bezier.py`: `dissolved` |
+| Proposal | [DOM.md](DOM.md), DOM-15 1c |
+
+**Main scenario**
+
+1. USER presses Ctrl+X.
+2. SYSTEM removes the chosen points; each run of points removed between two points left becomes one
+   segment, whose two handles keep their way and take the lengths that fit the old line best, as
+   Blender's Dissolve Vertices. SYSTEM chooses none.
+
+**Extensions**
+
+- 1a. Nothing chosen: nothing happens.
+- 2a. An end of an open loop: cut off, the rest as it was.
+- 2b. A loop left with fewer than two points goes; the pins of the points dissolved go with them.
 
 ### KEYS-ADD · Add a point, or extend an end
 

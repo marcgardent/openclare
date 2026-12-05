@@ -276,14 +276,12 @@ class Drag:
 
 
 def clicked(session, action, control, place):
-    """A click of Add Point, Delete Point or Simplify Loop on the loop: whether it
+    """A click of Add Point or Simplify Loop on the loop: whether it
     changed it."""
     curve, closed, surface = session.curve, session.closed, session.surface
     if action == "ADD":
         index, t, _ = bezier.nearest_on(curve, closed, place, surface)
         return 0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))
-    if action == "REMOVE":
-        return session.take(bezier.removed(curve, closed, control))
     fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut,
                               laid=session.lay)
     return session.take(fewer)
@@ -306,6 +304,15 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             "(E switches it; Ctrl held while dragging turns it the other way)"
         ),
         default=False,
+    )
+    remove: bpy.props.EnumProperty(
+        name="Point",
+        description="What a click of Delete Point does to the point clicked",
+        items=[
+            ("DISSOLVE", "Dissolve", "The point goes, the loop keeps its line between its neighbours (Ctrl X)"),
+            ("DELETE", "Delete", "The point goes with its two segments: the loop is cut there, a closed one opened (X)"),
+        ],
+        default="DISSOLVE",
     )
     snap_radius: bpy.props.FloatProperty(
         name="Radius",
@@ -356,15 +363,22 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if fresh and kind == "POINT":
             return {"CANCELLED"}
         self.owner, self.mouse = owner, mouse
-        if self.action in ("ADD", "REMOVE", "SIMPLIFY"):
+        if self.action == "REMOVE":
+            # Delete Point: the point clicked, dissolved or deleted as the
+            # header says, as Ctrl X and X would (`keyboard`).
+            remove = keyboard.delete_points if self.remove == "DELETE" else keyboard.dissolve_points
+            if not remove(context, owner, index, {control}, session):
+                keyboard.delete_loops(owner, [index])
+            owner.data.openclare_loops.control = -1
+            keyboard.choose(owner, {})
+            return {"FINISHED"}
+        if self.action in ("ADD", "SIMPLIFY"):
             place = draw.hit(context, owner, self.tree, mouse)
             if place is None and self.action == "ADD":
                 return {"CANCELLED"}
             if not clicked(session, self.action, control, place):
                 self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the loop could not be laid")
                 return {"CANCELLED"}
-            if self.action == "REMOVE":
-                owner.data.openclare_loops.control = -1
             return {"FINISHED"}
         start = draw.hit(context, owner, self.tree, mouse)
         if start is None:
@@ -506,7 +520,11 @@ def draw_hover(context, owner, tool, mouse, corner):
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
     if pick(context, owner, in_region, TAKES[action]) is None:
         return
-    draw.draw_brush(context, mouse, PICK, (1.0, 1.0, 1.0, 1.0), WORDS[action])
+    word = WORDS[action]
+    if action == "REMOVE":
+        # The word of the header's choice: "Dissolve" or "Delete".
+        word = "Delete" if draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname).remove == "DELETE" else "Dissolve"
+    draw.draw_brush(context, mouse, PICK, (1.0, 1.0, 1.0, 1.0), word)
 
 
 def edit_key(action):
@@ -645,8 +663,14 @@ class OPENCLARE_TL_loop_remove(draw.LoopTool):
 
     bl_idname = "openclare.loop_remove"
     bl_label = "Delete Point"
-    bl_description = "Click on a control point of a loop to delete it; a loop keeps at least two"
+    bl_description = (
+        "Click on a control point of a loop: Dissolve takes it away and the loop keeps its line; Delete takes its "
+        "two segments too, cutting the loop there. A loop left under two points goes"
+    )
     bl_keymap = (edit_key("REMOVE"),)
+
+    def draw_settings(context, layout, tool):
+        layout.prop(tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname), "remove", expand=True)
 
 
 class OPENCLARE_TL_loop_simplify(draw.LoopTool):
