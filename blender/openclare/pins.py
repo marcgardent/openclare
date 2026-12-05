@@ -482,6 +482,70 @@ def branch(context, owner, k, n):
     return new
 
 
+def pin_drawn(context, owner, k, reach):
+    """Loop `k`, just drawn, pinned to the others: each end that stops
+    within `reach` of another loop snapped onto it and pinned there (to its
+    control point if one is that near), and a pin at each crossing with
+    another loop. Returns what was done, in words, or None."""
+    from . import draw
+
+    project = owner.data.openclare_loops
+    items = project.items
+    if not 0 <= k < len(items) or len(items[k].controls) < 2:
+        return None
+    pinned = crossed = 0
+    ends = [] if items[k].closed else [0, len(items[k].controls) - 1]
+    places = []
+    for which in ends:
+        n = 0 if which == 0 else len(items[k].controls) - 1
+        end = tuple(items[k].controls[n].co)
+        best = None
+        for j, loop in enumerate(items):
+            if j == k or not loops.visible(loop) or len(loop.controls) < 2:
+                continue
+            controls = [tuple(control.co) for control in loop.controls]
+            m = min(range(len(controls)), key=lambda m: math.dist(controls[m], end))
+            if math.dist(controls[m], end) <= reach and (best is None or math.dist(controls[m], end) < best[0]):
+                best = (math.dist(controls[m], end), ("POINT", j, m))
+            try:
+                on = on_loop(context, owner, j, end)
+            except Refused:
+                continue
+            if math.dist(on, end) <= reach and (best is None or math.dist(on, end) < best[0] - 1e-9):
+                best = (math.dist(on, end), ("LINE", j))
+        if best is None:
+            continue
+        try:
+            target = best[1]
+            if target[0] == "POINT":
+                place = tuple(items[target[1]].controls[target[2]].co)
+                pin_together(context, owner, [(k, n), target[1:]], [], place)
+            else:
+                place = on_loop(context, owner, target[1], end)
+                pin_together(context, owner, [(k, n)], [target[1]], place)
+            places.append(place)
+            pinned += 1
+        except Refused:
+            continue
+    near = 0.5 * draw.step_of(owner)
+    for j in range(len(items)):
+        if j == k or not loops.visible(items[j]) or len(items[j].controls) < 2:
+            continue
+        lines = [(loops.points_of(items[i]), items[i].closed and len(items[i].points) > 2) for i in (k, j)]
+        for place in crossings(lines[0][0], lines[0][1], lines[1][0], lines[1][1], near):
+            if any(math.dist(place, other) <= reach for other in places):
+                continue  # an end pinned there already
+            try:
+                pin_together(context, owner, [], [k, j], place)
+                places.append(place)
+                crossed += 1
+            except Refused:
+                continue
+    if not pinned and not crossed:
+        return None
+    return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
+
+
 def merge_ends(context, owner, a, b):
     """Two ends of open loops made one point, at their middle, without a pin:
     the two loops joined into one, or one loop closed."""

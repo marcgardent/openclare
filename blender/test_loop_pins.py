@@ -202,4 +202,25 @@ project.items.remove(1)
 left = pins.groups(pins.by_id(project))
 assert any(sorted(pins.by_id(project)[one][0] for one in group) == [2, 3] for group in left), left
 
+# Draw Loop: a stroke that starts on a ring and crosses the equator is
+# pinned at both: its start snapped on the ring, a pin at the crossing.
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+globe = context.active_object
+draw.kept(context, globe, equator, True, marks, None, 0.02)
+high = ring(lambda a: (0.8 * math.cos(a), 0.8 * math.sin(a), 0.6))
+draw.kept(context, globe, high, True, marks, None, 0.02)
+# On the plane x = 0.4, from just above the ring (z = 0.62) down to z = -0.5.
+stroke = [(0.4, -math.sqrt(1.0 - 0.16 - z * z), z) for z in (0.62 - 1.12 * k / 50 for k in range(51))]
+index = draw.kept(context, globe, stroke, False, marks, None, 0.02)
+said = pins.pin_drawn(context, globe, index, 0.05)
+gl = globe.data.openclare_loops
+found_here = pins.by_id(gl)
+groups = pins.groups(found_here)
+assert len(groups) == 2 and all(len(group) == 2 for group in groups), (said, groups)
+start = gl.items[index].controls[0]
+assert start.pin_kind == pins.X and abs(start.co[2] - 0.6) < 0.02, tuple(start.co)
+crossing = [found_here[one][2].co for group in groups for one in group if found_here[one][0] == 0]
+assert len(crossing) == 1 and abs(crossing[0][2]) < 0.02, [tuple(co) for co in crossing]
+print("drawn:", said)
+
 print("pins: all good")

@@ -295,6 +295,28 @@ def check_extrude():
     print("PINS keys: E on a point inside a loop started a new loop pinned to it")
 
 
+def draw_across():
+    # Draw Loop: a stroke down across the equator, at x = 0.6.
+    click(column_button("openclare.loop_draw"))
+    STATE["loops"] = len(owner().data.openclare_loops.items)
+
+
+def stroke():
+    assert draw.loop_tool(bpy.context) == "openclare.loop_draw", draw.loop_tool(bpy.context)
+    top = (0.6, -math.sqrt(1.0 - 0.36 - 0.09), 0.3)
+    bottom = (0.6, -math.sqrt(1.0 - 0.36 - 0.09), -0.3)
+    drag(pixel(top), pixel(bottom), steps=40)
+
+
+def check_stroke():
+    items = owner().data.openclare_loops.items
+    assert len(items) == STATE["loops"] + 1, (len(items), STATE["loops"])
+    found = pins.by_id(owner().data.openclare_loops)
+    partners = {found[one][0] for c in items[-1].controls if c.pin_kind for one in pins.group_of(found, c.id)}
+    assert 0 in partners, partners
+    print("PINS draw: a stroke across the equator is pinned at the crossing")
+
+
 def wait():
     pass
 
@@ -305,7 +327,8 @@ STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, 
          + [drop_on_point, wait, check_drop_on_point] + PAUSE + [lasso_in_pin_mode, wait, check_lasso_pin_mode]
          + PAUSE + [drop_on_loop, wait, check_drop_on_loop] + PAUSE + [back_to_keys] + PAUSE
          + [alt_click, wait, check_alt_click] + PAUSE + [extrude_inside] + PAUSE + [press_e, wait, follow_and_click,
-                                                                                    wait, check_extrude])
+                                                                                    wait, check_extrude]
+         + PAUSE + [draw_across] + PAUSE + [stroke] + PAUSE + [check_stroke])
 
 
 def run():

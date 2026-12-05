@@ -491,6 +491,7 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
     else:
         loop = loops.add(owner.data, points, closed, marks)
     loops.made_curve(context, owner, loop, points, closed, tolerance)
+    return taken if taken is not None else len(owner.data.openclare_loops.items) - 1
 
 
 def drawn_loops(owner):
@@ -749,7 +750,15 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken, self.fit * self.pixel)
+        index = kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken,
+                     self.fit * self.pixel)
+        # Pinned where it crosses the other loops, and where it starts or
+        # ends on one, its end snapped there (`pins.pin_drawn`).
+        from . import pins
+
+        said = pins.pin_drawn(context, self.owner, index, self.close * self.pixel)
+        if said:
+            self.report({"INFO"}, said)
         return {"FINISHED"}
 
     def stop(self, context):
