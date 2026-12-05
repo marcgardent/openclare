@@ -136,6 +136,14 @@ def pin_icon():
             dot((9.5, 8.5), 1.4, BRIGHT), dot((24, 12), 1.4, BRIGHT)]
 
 
+def split_icon():
+    """A loop cut in two where a point was, the two ends drawn apart."""
+    return [line(bezier((3, 22), (7, 12), (12, 11), (14, 14)), 2.2, WHITE),
+            line(bezier((18, 18), (20, 21), (25, 20), (29, 10)), 2.2, WHITE),
+            dot((14, 14), 3.0, ORANGE), dot((18, 18), 3.0, ORANGE),
+            line([(10, 27), (22, 5)], 1.6, RED)]
+
+
 ICONS = {
     "loops": loops_icon,
     "openclare.loop_draw": draw_icon,
@@ -147,6 +155,7 @@ ICONS = {
     "openclare.loop_remove": remove_icon,
     "openclare.loop_simplify": simplify_icon,
     "openclare.loop_pin": pin_icon,
+    "openclare.loop_split": split_icon,
 }
 
 

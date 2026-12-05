@@ -133,7 +133,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
-- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, A, P…) marchent quel que soit l'outil allumé ;
+- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit l'outil allumé ;
   aucune touche des courbes ne retombe sur l'objet.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
@@ -196,7 +196,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-17 | Épingler en glissant un point | Pin, glisser | PINS UC1 | `UC-DOM-28` |
 | DOM-18 | Épingler un croisement | Alt+clic OU lasso autour | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
 | DOM-19 | Épingler au lasso | P OU glisser depuis le vide dans Pin | PINS UC2 | `UC-DOM-29` |
-| DOM-20 | Désépingler | Alt P OU clic dans Unpin | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
+| DOM-20 | Désépingler, séparer | Y OU clic dans Split ; désépingler seulement : Alt P | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
 | DOM-21 | Glisser un point épinglé | comme DOM-08 | PINS UC8 | `UC-DOM-10` |
 | DOM-22 | Les courbes suivent le maillage | (système) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Gérer les Curve Layers | Propriétés | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
@@ -217,7 +217,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
 Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify** ; **Pin**, **Unpin**.
+**Slide** ; **Add Point**, **Delete Point**, **Simplify** ; **Pin**, **Split**.
 
 - 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
 
@@ -402,10 +402,22 @@ retire le point et garde la ligne.
 - 2a. Aucun point dedans, des courbes qui se croisent dedans : DOM-18.
 - 2b. Deux bouts seuls : SYSTEM les fusionne (P3).
 
-### DOM-20 · Désépingler
+### DOM-20 · Désépingler, séparer
 
-1. USER sélectionne des points épinglés et presse Alt P, OU clique un point épinglé dans *Unpin*.
-2. SYSTEM les sort de leurs pins ; un pin laissé à un seul point part.
+Y détache, comme Split (Y) de Blender : un point des courbes où il est épinglé, ou une courbe d'elle-même.
+
+1. USER sélectionne des points et presse Y, OU, au stylet, clique un point dans *Split*.
+2. SYSTEM sort chaque point épinglé de son pin (un pin laissé à un seul point part ; un pin de miroir
+   part aussi) ; le point reste où il est.
+3. SYSTEM sépare chaque courbe à chacun de ses points sélectionnés qui n'était pas épinglé et n'est
+   pas un bout : deux courbes, chacune finissant à cet endroit, la seconde avec un point à elle. Une
+   courbe fermée s'ouvre là. Rien n'est retiré, la ligne reste où elle était ; les pins des autres
+   points restent.
+
+- 1a. USER presse Alt P : SYSTEM désépingle seulement (2), sans jamais séparer.
+- 1b. Avant un clic dans *Split*, l'outil écrit « Unpin » ou « Split » à côté du point sous la souris
+  (R5) ; sur un bout non épinglé, rien : SYSTEM dit pourquoi (R6).
+- 1c. Y marche dans tous les modes de l'outil (R2).
 
 ### DOM-21 · Glisser un point épinglé
 

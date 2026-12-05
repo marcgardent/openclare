@@ -289,4 +289,44 @@ ids = [control.id for loop in gl.items for control in loop.controls]
 assert len(set(ids)) == len(ids), "no id twice"
 print("Delete: the loop cut, the pin kept on the piece")
 
+# Y (docs/DOM.md DOM-20): on the pinned point, unpins it, where it is; on an
+# inner point not pinned, splits the loop there, the point in both pieces,
+# nothing moved; an end not pinned, nothing.
+piece_index = len(gl.items) - 1
+at = tuple(gl.items[piece_index].controls[0].co)
+session = edit.Session(context, globe, piece_index)
+assert keyboard.split_points(context, globe, piece_index, {0}, session) == (1, 0)
+assert not gl.items[piece_index].controls[0].pin_kind and tuple(gl.items[piece_index].controls[0].co) == at
+assert gl.items[piece_index].controls[0].id not in pins.group_of(pins.by_id(gl), partner)
+count = len(gl.items[piece_index].controls)
+assert count >= 3, count
+line_before = [tuple(p.co) for p in gl.items[piece_index].points]
+loops_count = len(gl.items)
+session = edit.Session(context, globe, piece_index)
+assert keyboard.split_points(context, globe, piece_index, {1}, session) == (0, 1)
+assert len(gl.items) == loops_count + 1
+first, second = gl.items[piece_index], gl.items[-1]
+assert len(first.controls) == 2 and len(second.controls) == count - 1
+assert math.dist(first.controls[-1].co, second.controls[0].co) < 1e-6 and first.controls[-1].id != second.controls[0].id
+after = [tuple(p.co) for p in first.points] + [tuple(p.co) for p in second.points]
+assert max(min(math.dist(a, b) for b in line_before) for a in after) < 0.01, "the line stays"
+session = edit.Session(context, globe, piece_index)
+assert keyboard.split_points(context, globe, piece_index, {0}, session) == (0, 0), "an end does not split"
+print("Y: unpinned a point, then split a loop at another")
+
+# A closed loop with pins, cut by Delete or split by Y: the pins of the
+# points left stay, even those before the cut in the loop's order.
+ring_k = 0
+pinned_ids = {c.id for c in gl.items[ring_k].controls if c.pin_kind}
+assert pinned_ids, "the equator holds pins"
+groups_before = {one: set(pins.group_of(pins.by_id(gl), one)) for one in pinned_ids}
+free = next(n for n, c in enumerate(gl.items[ring_k].controls) if not c.pin_kind and n > 0)
+assert gl.items[ring_k].closed
+session = edit.Session(context, globe, ring_k)
+assert keyboard.split_points(context, globe, ring_k, {free}, session) == (0, 1)
+assert not gl.items[ring_k].closed
+for one, group in groups_before.items():
+    assert set(pins.group_of(pins.by_id(gl), one)) == group, (one, group)
+print("Y: a closed loop opened, its pins kept")
+
 print("pins: all good")

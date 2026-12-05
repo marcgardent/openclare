@@ -1087,6 +1087,11 @@ def draw_cursor(mouse):
     if tool in edit.IDS or tool == LOOPS:
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
+    from . import keyboard
+
+    if tool == keyboard.SPLIT:
+        keyboard.draw_split_hover(context, owner, mouse, corner)
+        return
     properties = draw_tool_properties(context)
     if properties is None:
         return
@@ -1151,6 +1156,7 @@ MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
     "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
     "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "PIN": "openclare.loop_pin",
+    "SPLIT": "openclare.loop_split",
 }
 
 

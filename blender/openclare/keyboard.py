@@ -43,6 +43,7 @@ from . import bezier, draw, edit, loops, mirror, pins
 CHOSEN = {}
 # The Pin mode of the column (`OPENCLARE_TL_loop_pin`).
 PIN = "openclare.loop_pin"
+SPLIT = "openclare.loop_split"
 
 
 def chosen(owner):
@@ -311,21 +312,20 @@ def dissolve_points(context, owner, k, points, session):
 SETTINGS = ("sharp", "crease", "seam", "locked", "use", "mirror", "hide")
 
 
-def delete_points(context, owner, k, points, session):
-    """Loop `k` without its control points `points` and the segments on
-    either side of them (docs/DOM.md DOM-15): an open loop cut in pieces, a
-    closed one opened; a piece under two points goes. The first piece stays
-    loop `k`, the others are new loops after the last, each point keeping
-    its pins. Whether loop `k` stays."""
+def rebuilt(context, owner, k, session, runs):
+    """Loop `k` made the pieces `runs` of its curve, lists of indices of
+    its control points in order, each an open loop: the first stays loop
+    `k`, the others are new loops after the last, with its settings. A point
+    keeps its id and pins in the first piece it is in; one also in a later
+    piece (where a loop is split) is a new point there. Whether loop `k`
+    stays."""
     curve = session.curve
-    runs = bezier.pieces(len(curve), session.closed, points)
-    if not runs:
-        return False
     project = owner.data.openclare_loops
+    claimed = set(runs[0])
     for run in runs[1:]:
         piece = [curve[n] for n in run]
         # Adding to the collection moves its items: each looked up again.
-        new = loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
+        loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
         index = len(project.items) - 1
         new, old = project.items[index], project.items[k]
         for name in SETTINGS:
@@ -336,13 +336,148 @@ def delete_points(context, owner, k, points, session):
                 continue
         made, old = project.items[index], project.items[k]
         for n, control in zip(run, made.controls):
+            if n in claimed:
+                continue
+            claimed.add(n)
             for name in loops.KEPT:
                 setattr(control, name, getattr(old.controls[n], name))
             # The id and its pin are the new loop's now: not gone from `k`.
             old.controls[n].id = 0
             pins.unpin(old.controls[n])
     session.loop, session.closed = project.items[k], False
-    return session.take([curve[n] for n in runs[0]])
+    first, seen = runs[0], set()
+    kept = []
+    for n in first:
+        kept.append(None if n in seen else n)
+        seen.add(n)
+    return session.take([curve[n] for n in first], kept=kept)
+
+
+def delete_points(context, owner, k, points, session):
+    """Loop `k` without its control points `points` and the segments on
+    either side of them (docs/DOM.md DOM-15): an open loop cut in pieces, a
+    closed one opened; a piece under two points goes, each point left
+    keeping its pins (`rebuilt`). Whether loop `k` stays."""
+    runs = bezier.pieces(len(session.curve), session.closed, points)
+    return bool(runs) and rebuilt(context, owner, k, session, runs)
+
+
+def split_points(context, owner, k, points, session):
+    """Loop `k` split at its control points `points` (docs/DOM.md DOM-20):
+    the pinned ones unpinned, the loop cut at the others that are not ends,
+    the point in both pieces; a closed loop opened there. Nothing moves.
+    (unpinned, cuts made)."""
+    controls = owner.data.openclare_loops.items[k].controls
+    pinned = {n for n in points if controls[n].pin_kind or controls[n].mirror_axis}
+    unpinned = pins.unpin_chosen(owner, {k: pinned}) if pinned else 0
+    count, closed = len(session.curve), session.closed
+    cuts = {n for n in points - pinned if closed or 0 < n < count - 1}
+    if not cuts:
+        return unpinned, 0
+    session = edit.Session(context, owner, k)
+    if not rebuilt(context, owner, k, session, bezier.split_runs(count, closed, cuts)):
+        return unpinned, 0
+    return unpinned, len(cuts)
+
+
+def split_said(unpinned, cuts):
+    """The words of a split, or None for nothing done."""
+    said = []
+    if unpinned:
+        said.append(f"unpinned {unpinned} point{'s' if unpinned != 1 else ''}")
+    if cuts:
+        said.append(f"split at {cuts} point{'s' if cuts != 1 else ''}")
+    return "; ".join(said).capitalize() if said else None
+
+
+def split_chosen(context, owner, found):
+    """`split_points` on each loop of `found` ({loop: points}): the words of
+    what was done, or None."""
+    unpinned = cuts = 0
+    for k, points in sorted(found.items()):
+        session = edit.Session(context, owner, k)
+        if not session.curve:
+            continue
+        one, two = split_points(context, owner, k, set(points), session)
+        unpinned, cuts = unpinned + one, cuts + two
+    owner.data.openclare_loops.control = -1
+    choose(owner, {})
+    loops.redraw_views()
+    return split_said(unpinned, cuts)
+
+
+NOTHING_TO_SPLIT = "Split: no point chosen is pinned or inside a loop (an end cannot split it)"
+
+
+class OPENCLARE_OT_loops_split(bpy.types.Operator):
+    """Detach the points chosen, as Blender's Split: a pinned point unpinned, a loop cut in two at any other point
+    that is not an end"""
+
+    bl_idname = "object.openclare_loops_split"
+    bl_label = "Split Loop Points"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        owner = draw.target(context)
+        if owner is None or not chosen(owner):
+            return {"CANCELLED"}
+        said = split_chosen(context, owner, chosen(owner))
+        if said is None:
+            self.report({"WARNING"}, NOTHING_TO_SPLIT)
+            return {"CANCELLED"}
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
+def split_word(owner, k, n):
+    """What a click of Split does to point n of loop k: "Unpin", "Split", or
+    None for an end that is not pinned."""
+    loop = owner.data.openclare_loops.items[k]
+    control = loop.controls[n]
+    if control.pin_kind or control.mirror_axis:
+        return "Unpin"
+    if loop.closed and len(loop.points) > 2 or 0 < n < len(loop.controls) - 1:
+        return "Split"
+    return None
+
+
+class OPENCLARE_OT_loop_split_click(bpy.types.Operator):
+    """Click a point: unpinned if it is pinned, else the loop split there"""
+
+    bl_idname = "object.openclare_loop_split_click"
+    bl_label = "Split by Clicking"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        if draw.other_mode(context, event, {SPLIT}):
+            return {"PASS_THROUGH"}
+        owner = draw.target(context)
+        if owner is None:
+            return {"PASS_THROUGH"}
+        found = edit.pick(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        if found is None:
+            return {"CANCELLED"}
+        _, k, n = found
+        if split_word(owner, k, n) is None:
+            self.report({"WARNING"}, "Split: an end that is not pinned cannot split its loop")
+            return {"CANCELLED"}
+        said = split_chosen(context, owner, {k: {n}})
+        if said is None:
+            self.report({"WARNING"}, NOTHING_TO_SPLIT)
+            return {"CANCELLED"}
+        self.report({"INFO"}, said)
+        return {"FINISHED"}
+
+
+def draw_split_hover(context, owner, mouse, corner):
+    """In the Split mode, the point under the mouse ringed, with what a click
+    would do to it."""
+    found = edit.pick(context, owner, (mouse[0] - corner[0], mouse[1] - corner[1]), ("POINT",))
+    if found is None:
+        return
+    word = split_word(owner, found[1], found[2])
+    if word is not None:
+        draw.draw_brush(context, mouse, edit.PICK, edit.PINNED if word == "Unpin" else (1.0, 1.0, 1.0, 1.0), word)
 
 
 class OPENCLARE_OT_loops_delete(bpy.types.Operator):
@@ -830,7 +965,19 @@ class OPENCLARE_TL_loop_pin(draw.LoopTool):
     bl_keymap = ((OPENCLARE_OT_loop_pin_drag.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
 
 
-TOOLS = (OPENCLARE_TL_loop_pin,)
+class OPENCLARE_TL_loop_split(draw.LoopTool):
+    """Split: a click on a point unpins it, or splits its loop there (Y)."""
+
+    bl_idname = SPLIT
+    bl_label = "Split"
+    bl_description = (
+        "Click a point: pinned, it is unpinned, where it is; otherwise its loop is split there in two, nothing "
+        "moved. Y does the same to the points chosen, Alt+P only unpins"
+    )
+    bl_keymap = ((OPENCLARE_OT_loop_split_click.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
+
+
+TOOLS = (OPENCLARE_TL_loop_pin, OPENCLARE_TL_loop_split)
 
 
 class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
@@ -842,7 +989,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins two "
+        "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; Y unpins or splits a loop at a point; F joins two "
         "points: closes a loop, or completes one to the other and pins"
     )
     bl_keymap = (
@@ -872,6 +1019,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_lasso.bl_idname, {"type": "P", "value": "PRESS"},
          {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
+        (OPENCLARE_OT_loops_split.bl_idname, {"type": "Y", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
     )
@@ -883,7 +1031,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
 
 CLASSES = (OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,
            OPENCLARE_OT_loops_delete, OPENCLARE_OT_loops_dissolve, OPENCLARE_OT_loops_add, OPENCLARE_OT_loops_unpin,
-           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join)
+           OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join, OPENCLARE_OT_loops_split,
+           OPENCLARE_OT_loop_split_click)
 
 
 def register():

@@ -34,6 +34,7 @@ WORDS = {
     "V:PRESS": ("Edit", "Handle type"),
     "P:PRESS": ("Pins", "Pin what a lasso takes"),
     "P:PRESS:alt": ("Pins", "Unpin the points chosen"),
+    "Y:PRESS": ("Pins", "Split: unpin, or cut the loop at the points chosen"),
     "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
@@ -52,6 +53,7 @@ GROUP_OF = {
     "object.openclare_loops_join": "Edit",
     "wm.call_menu": "Edit",
     "object.openclare_loops_unpin": "Pins",
+    "object.openclare_loops_split": "Pins",
 }
 
 def tool_keymap(context):

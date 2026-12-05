@@ -80,9 +80,9 @@ class Session:
         self.spent += time.perf_counter() - began
         return way
 
-    def take(self, curve, hurried=False):
+    def take(self, curve, hurried=False, kept=None):
         """`curve` made that of the loop, if it can be laid whole: whether it
-        was. `hurried` while the mouse moves."""
+        was. `hurried` while the mouse moves; `kept` as for `loops.set_curve`."""
         if not curve:
             return False
         self.spent, self.hurried = 0.0, hurried
@@ -92,7 +92,7 @@ class Session:
         if torn or len(line) < 2:
             return False
         self.curve = curve
-        loops.set_curve(self.loop, curve, line, self.closed)
+        loops.set_curve(self.loop, curve, line, self.closed, kept if kept is not None and len(kept) == len(curve) else None)
         if held:
             mirror.hold(self.loop, held, axis)
         # The points pinned on this loop follow it (`pins`).

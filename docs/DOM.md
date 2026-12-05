@@ -124,7 +124,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
-- **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, A, P…) work whatever tool is lit; no key of
+- **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no key of
   the curves falls through to the object.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
@@ -185,7 +185,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
 | DOM-18 | Pin a crossing | Alt+click OR lasso round it | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
 | DOM-19 | Pin by lasso | P OR drag from nothing in Pin | PINS UC2 | `UC-DOM-29` |
-| DOM-20 | Unpin | Alt P OR Unpin click | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
+| DOM-20 | Unpin, split | Y OR Split click; unpin only: Alt P | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
 | DOM-21 | Drag a pinned point | as DOM-08 | PINS UC8 | `UC-DOM-10` |
 | DOM-22 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
@@ -206,7 +206,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 2. SYSTEM lights it and shows its settings in the header.
 
 Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default), **Slide**;
-**Add Point**, **Delete Point**, **Simplify**; **Pin**, **Unpin**.
+**Add Point**, **Delete Point**, **Simplify**; **Pin**, **Split**.
 
 - 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
 
@@ -385,10 +385,21 @@ keeps the line.
 - 2a. No point inside, curves crossing inside: DOM-18.
 - 2b. Two ends alone: SYSTEM merges them (P3).
 
-### DOM-20 · Unpin
+### DOM-20 · Unpin, split
 
-1. USER selects pinned points and presses Alt P, OR clicks a pinned point in *Unpin*.
-2. SYSTEM takes them out of their pins; a pin left with one point goes.
+Y detaches, as Blender's Split (Y): a point from the curves it is pinned to, or a curve from itself.
+
+1. USER selects points and presses Y, OR, with a pen, clicks a point in *Split*.
+2. SYSTEM takes each pinned point out of its pin (a pin left with one point goes; a mirror pin goes
+   too); the point stays where it is.
+3. SYSTEM splits each curve at each of its points selected that was not pinned and is not an end:
+   two curves, each ending at that place, the second with a point of its own there. A closed curve
+   opens there. Nothing is removed, the line stays where it was; the pins of the other points stay.
+
+- 1a. USER presses Alt P: SYSTEM only unpins (2), never splits.
+- 1b. Before a click in *Split*, the tool writes "Unpin" or "Split" beside the point under the mouse
+  (R5); on an end that is not pinned, nothing: SYSTEM says why (R6).
+- 1c. Y works in every mode of the tool (R2).
 
 ### DOM-21 · Drag a pinned point
 

@@ -56,6 +56,7 @@ Index of the cases:
 | [KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points) | Move, turn or scale the chosen points | keyboard mode |
 | [KEYS-DELETE](#keys-delete--delete-the-chosen-points) | Delete the chosen points | keyboard mode |
 | [KEYS-DISSOLVE](#keys-dissolve--dissolve-the-chosen-points) | Dissolve the chosen points | keyboard mode |
+| [KEYS-SPLIT](#keys-split--unpin-or-split-at-the-chosen-points) | Unpin, or split at the chosen points | keyboard mode, Split |
 | [KEYS-ADD](#keys-add--add-a-point-or-extend-an-end) | Add a point, or extend an end | keyboard mode |
 | [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
 | [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
@@ -910,6 +911,32 @@ Blender's Object Mode):
 - 1a. Nothing chosen: nothing happens.
 - 2a. An end of an open loop: cut off, the rest as it was.
 - 2b. A loop left with fewer than two points goes; the pins of the points dissolved go with them.
+
+### KEYS-SPLIT · Unpin, or split at the chosen points
+
+| | |
+|---|---|
+| Place | Loops tool, any mode, Y; with a pen, the mode *Split* (a click) |
+| Preconditions | Points chosen, or a point under the mouse in *Split* |
+| Result | Each pinned point unpinned; each loop split at its other points chosen that are not ends |
+| Undo | one step |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `split_points`, `OPENCLARE_TL_loop_split`; `bezier.py`: `split_runs` |
+| Proposal | [DOM.md](DOM.md), DOM-20 |
+
+**Main scenario**
+
+1. USER presses Y.
+2. SYSTEM takes the pinned points chosen out of their pins (a mirror pin too), where they are.
+3. SYSTEM cuts each loop at its other points chosen, but its ends: two loops meeting there, the
+   second with a point of its own and the settings of the first; a closed loop opens there. The
+   line does not move. SYSTEM chooses none.
+
+**Extensions**
+
+- 1a. Alt+P: only 2.
+- 1b. USER, in *Split*, moves over a point: SYSTEM rings it with "Unpin" or "Split"; a click does
+  2 or 3 to that point alone.
+- 3a. Nothing to do (no pin, only ends): SYSTEM says so in the status bar.
 
 ### KEYS-ADD · Add a point, or extend an end
 

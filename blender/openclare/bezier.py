@@ -427,6 +427,24 @@ def pieces(count, closed, indices):
     return [run for run in runs if len(run) >= 2]
 
 
+def split_runs(count, closed, indices):
+    """The pieces of a curve of `count` control points split at the points
+    `indices` (not the ends of an open curve): each a list of indices in
+    order, the point of a split ending one piece and starting the next. A
+    closed curve opens at the first; split at one point only, it is one
+    piece from that point round to itself."""
+    cuts = sorted({index % count for index in indices if closed or 0 < index % count < count - 1})
+    if not cuts:
+        return [list(range(count))]
+    if not closed:
+        bounds = [0] + cuts + [count - 1]
+        return [list(range(a, b + 1)) for a, b in zip(bounds, bounds[1:])]
+    runs = []
+    for a, b in zip(cuts, cuts[1:] + [cuts[0] + count]):
+        runs.append([n % count for n in range(a, b + 1)])
+    return runs
+
+
 def dissolved(curve, closed, indices, samples=16, rounds=40):
     """The curve without the control points `indices`, its line kept as it
     was, as Blender's Dissolve Vertices (Ctrl X on curves): each run of points
