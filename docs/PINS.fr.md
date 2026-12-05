@@ -15,7 +15,7 @@ fichier ; un changement de comportement change d'abord ce fichier. Contexte : [G
   premier est le plus proche, puis épingle les deux points.
 - **R3.** Deux bouts pris ensemble, et rien d'autre, fusionnent, sans pin : deux courbes n'en font qu'une, ou une
   courbe se ferme.
-- **R4.** Un **hard pin** est déclaré par l'USER (UC1 à UC4, UC7), gardé dans le fichier, et tient à travers les
+- **R4.** Un **hard pin** est déclaré par l'USER (UC1 à UC5, UC7), gardé dans le fichier, et tient à travers les
   éditions, la sculpture et le réancrage. Un **soft pin** est un croisement de deux courbes qu'aucun hard pin ne tient
   (UC9).
 - **R5.** Aucun geste n'attend un second clic.
@@ -70,7 +70,10 @@ Variantes :
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (R1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (UC2 5).
 
-## UC4. Extruder un point (Ctrl+clic, E)
+## UC4. Extruder un point (Ctrl+clic), comme dans Blender
+
+Ctrl+clic suit les courbes de Blender : il extrude, et ne s'accroche jamais à une autre courbe ni à un croisement
+(c'est Alt+clic, UC5). Le seul pin qu'il fait est celui d'une extrusion depuis l'intérieur d'une courbe (3b), comme E.
 
 1. USER choisit un point.
 2. USER Ctrl+clique sur la surface.
@@ -79,17 +82,32 @@ Variantes :
 Variantes :
 - 1a. Rien n'est choisi : SYSTEM crée un point seul là où on clique, une nouvelle courbe à extruder.
 - 3a. Le point choisi est un bout : la courbe continue jusqu'au nouveau point.
-- 3b. Le point choisi est à l'intérieur d'une courbe : SYSTEM part une nouvelle courbe de lui jusqu'au nouveau point, et
-  épingle son premier point au point choisi (hard pin).
-- 2a. USER presse E à la place : comme 3a ou 3b, le nouveau point suivant la souris jusqu'à un clic ; Échap ou le
-  clic droit le remet.
+- 3b. Le point choisi est à l'intérieur d'une courbe : SYSTEM part une nouvelle courbe de lui jusqu'au nouveau point,
+  et épingle son premier point au point choisi (hard pin).
 
-## UC5. Poser un point sur une courbe (Alt+clic)
+## UC4 bis. Extruder un point (E)
+
+1. USER choisit un point, presse E.
+2. SYSTEM ajoute un point relié à lui, qui suit la souris jusqu'à un clic ; Échap ou le clic droit le remet.
+
+Variantes :
+- 2a. Le point choisi est un bout : la courbe continue jusqu'au nouveau point.
+- 2b. Le point choisi est à l'intérieur d'une courbe : SYSTEM part une nouvelle courbe de lui, et épingle son premier
+  point au point choisi (hard pin).
+
+## UC5. Points et pins sur les courbes (Alt+clic)
+
+Alt+clic est le clic qui pose des points sur les courbes et les épingle.
 
 1. USER Alt+clique sur une courbe.
 2. SYSTEM y pose un point et le choisit.
 
-Variante : 1a. Pas sur une courbe : SYSTEM ne fait rien.
+Variantes :
+- 1a. USER Alt+clique sur un soft pin (un croisement) : SYSTEM pose un point sur chaque courbe là et les épingle (hard
+  pin).
+- 1b. Un point d'une autre courbe est choisi : SYSTEM pose un point sur la courbe cliquée, complète la courbe du point
+  choisi d'un nouveau point là (comme UC3) et épingle les deux.
+- 1c. Ni sur une courbe ni sur un soft pin : SYSTEM ne fait rien.
 
 ## UC6. Désépingler (Alt+P)
 

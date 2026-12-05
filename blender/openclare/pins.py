@@ -44,6 +44,17 @@ IMPOSING = [False]
 LAST = {}
 
 
+class quiet:
+    """Loops written with no pin imposed meanwhile: the pins are imposed
+    once, after (`pin_together`)."""
+
+    def __enter__(self):
+        self.was, IMPOSING[0] = IMPOSING[0], True
+
+    def __exit__(self, *_):
+        IMPOSING[0] = self.was
+
+
 def by_id(project):
     """Each control point of `project` by its id: (loop, index, control)."""
     found = {}
@@ -206,11 +217,8 @@ def impose(context, owner, moved, hurried=False, settle=False):
     project = owner.data.openclare_loops
     if not any_pin(project):
         return set()
-    IMPOSING[0] = True
-    try:
+    with quiet():
         return _impose(context, owner, project, set(moved), hurried, settle)
-    finally:
-        IMPOSING[0] = False
 
 
 def remember(owner, found=None):
@@ -400,8 +408,6 @@ def pin_dropped(context, owner, point, target, place):
     index), the two pinned there, or merged if both are ends of lines; on
     a loop ("LINE", loop), a point put on it where it was dropped, and the
     two pinned there."""
-    from . import draw
-
     k, n = point
     if target[0] == "POINT":
         j, m = target[1:]
@@ -447,40 +453,26 @@ def crossing_of(context, owner, a, b, keep=None):
 
 
 def pin_together(context, owner, taken, lines, place):
-    """The control points `taken` ((loop, index)) and a control point put on
-    each loop of `lines` at `place`, all moved to `place` and pinned
-    together, with the points they were pinned to already."""
-    from . import draw
-
+    """The one pin (docs/PINS.md R1, R2): the control points `taken` ((loop,
+    index)) and a control point put on each loop of `lines` at `place`, all
+    moved to `place` and pinned together, with the points they were pinned
+    to already. Every gesture that pins comes here."""
     project = owner.data.openclare_loops
     kinds = [k for k, _ in taken] + list(lines)
     if len(set(kinds)) != len(kinds):
         raise Refused("Two points of one loop are never pinned together")
     if len(kinds) < 2:
         raise Refused("A pin takes two points or more, of different loops")
-    step = draw.step_of(owner)
-    paper = draw.paper_of(context, owner)
     sessions = Loops(context, owner)
     remember(owner)
-    IMPOSING[0] = True
-    try:
-        for k in lines:
-            # A point put on the loop where it passes nearest the place.
-            session = sessions[k]
-            if session is None:
-                raise Refused("A loop without a curve cannot be pinned: edit it once")
-            along = paper.along(session.curve, session.closed, tuple(place), step)
-            on = paper.at(session.curve, session.closed, *along, step) if along is not None else None
-            if on is None:
-                raise Refused("No point can be put on that loop")
-            curve = point_at(session, on, 0.5 * step)
-            if not session.take(curve):
-                raise Refused("The loop cannot be laid with a point there")
-        ends = [(k, n) for k, n in taken] + [(k, nearest_control(sessions[k].curve, place)) for k in lines]
-        if not move_points(context, owner, {end: tuple(place) for end in ends}):
+    with quiet():
+        ends = list(taken) + [(k, put_on(context, owner, k, place, sessions)) for k in lines]
+        # Only the points not there yet are moved: a point pinned where it
+        # is stays exactly as it was.
+        away = {(k, n): tuple(place) for k, n in ends
+                if math.dist(project.items[k].controls[n].co, place) > 1e-7 * (1.0 + max(map(abs, place)))}
+        if away and not move_points(context, owner, away):
             raise Refused("The loops cannot be laid with these points together")
-    finally:
-        IMPOSING[0] = False
     found = by_id(project)
     ids = [project.items[k].controls[n].id for k, n in ends]
     for other in ids[1:]:
@@ -491,37 +483,82 @@ def pin_together(context, owner, taken, lines, place):
     return f"Pinned {len(group_of(by_id(project), ids[0]))} points together{added}"
 
 
-def branch(context, owner, k, n, to=None):
-    """A new open loop from control point `n` of loop `k` to `to`, or a
-    little out of it, its first point pinned to that one: the index of the
-    new loop."""
-    project = owner.data.openclare_loops
-    session = Loops(context, owner)[k]
+def extended(curve, end, place):
+    """The curve with a control point at `place` after its end `end` (0 or
+    the last), the handles of both ends made smooth again."""
+    point = (tuple(place), tuple(place), tuple(place), False)
+    curve = [point] + list(curve) if end == 0 else list(curve) + [point]
+    new, old = (0, 1) if end == 0 else (len(curve) - 1, len(curve) - 2)
+    for index in (old, new):
+        curve = bezier.typed(curve, False, index, "AUTOMATIC")
+    return curve, new
+
+
+def session_of(context, owner, k, sessions=None):
+    session = (sessions or Loops(context, owner))[k]
     if session is None:
-        raise Refused("A loop without a curve cannot be extruded: edit it once")
+        raise Refused("A loop without a curve cannot be edited so: edit it once")
+    return session
+
+
+def put_on(context, owner, k, place, sessions=None):
+    """A control point put on loop `k` where its line passes nearest
+    `place` (one already that near is taken): its index. Alt+click, and each
+    loop a pin takes."""
+    from . import draw
+
+    session = session_of(context, owner, k, sessions)
+    on = on_loop(context, owner, k, place)
+    with quiet():
+        if not session.take(point_at(session, on, 0.5 * draw.step_of(owner))):
+            raise Refused("The loop cannot be laid with a point there")
+    return nearest_control(session.curve, on)
+
+
+def extrude(context, owner, k, n, place=None):
+    """The one extrusion (docs/PINS.md UC3, UC4): a new point joined to
+    control point `n` of loop `k`, at `place` or a little out: from an end
+    the loop goes on; from inside a loop, a new loop from the point, pinned
+    to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
+    session = session_of(context, owner, k)
+    if is_end(owner, k, n):
+        if place is None:
+            point, left, right, _ = session.curve[n]
+            away = bezier.sub(left, point) if n == 0 else bezier.sub(right, point)
+            out = bezier.scale(away, 0.5) if bezier.norm(away) > 1e-12 else (session.step, 0.0, 0.0)
+            place = session.surface(bezier.add(point, out))[0]
+        curve, new = extended(session.curve, n, place)
+        with quiet():
+            if not session.take(curve):
+                raise Refused("The loop cannot be laid there: it stays where it was")
+        return k, new
+    return branch(context, owner, k, n, session, place), 1
+
+
+def branch(context, owner, k, n, session, to=None):
+    """A new open loop from control point `n` of loop `k` to `to`, or a
+    little out across it, its first point pinned to that one: the index of
+    the new loop."""
+    project = owner.data.openclare_loops
     point, left, right, _ = session.curve[n]
-    # Out of the loop, across it on the surface.
-    along = bezier.sub(right, left)
-    normal = session.surface(point)[1]
-    across = bezier.cross(normal, along) if bezier.norm(along) > 1e-12 else (1.0, 0.0, 0.0)
-    out = bezier.scale(bezier.unit(across), 2.0 * session.step) if bezier.norm(across) > 1e-12 else (session.step, 0, 0)
-    place = session.surface(bezier.add(point, out))[0] if to is None else session.surface(tuple(to))[0]
-    loop = loops.add(owner.data, [point, place], False, loops.marks_of(project.items[k]))
+    if to is None:
+        along = bezier.sub(right, left)
+        normal = session.surface(point)[1]
+        across = bezier.cross(normal, along) if bezier.norm(along) > 1e-12 else (1.0, 0.0, 0.0)
+        out = bezier.scale(bezier.unit(across), 2.0 * session.step) if bezier.norm(across) > 1e-12 else (session.step, 0, 0)
+        to = bezier.add(point, out)
+    place = session.surface(tuple(to))[0]
+    loops.add(owner.data, [point, place], False, loops.marks_of(project.items[k]))
     new = len(project.items) - 1
-    curve = [(tuple(point), tuple(point), tuple(point), False), (tuple(place), tuple(place), tuple(place), False)]
+    curve = [(tuple(point),) * 3 + (False,), (tuple(place),) * 3 + (False,)]
     for index in (0, 1):
         curve = bezier.typed(curve, False, index, "AUTOMATIC")
-    remember(owner)
-    IMPOSING[0] = True
-    try:
+    with quiet():
         fresh = Loops(context, owner)[new]
         if fresh is None or not fresh.take(curve):
             project.items.remove(new)
             raise Refused("A loop cannot be laid from there")
-    finally:
-        IMPOSING[0] = False
-    found = by_id(project)
-    tie(found, project.items[k].controls[n].id, loop.controls[0].id)
+    pin_together(context, owner, [(k, n), (new, 0)], [], tuple(point))
     return new
 
 
@@ -560,12 +597,9 @@ def pin_drawn(context, owner, k, reach):
             continue
         try:
             target = best[1]
-            if target[0] == "POINT":
-                place = tuple(items[target[1]].controls[target[2]].co)
-                pin_together(context, owner, [(k, n), target[1:]], [], place)
-            else:
-                place = on_loop(context, owner, target[1], end)
-                pin_together(context, owner, [(k, n)], [target[1]], place)
+            place = (tuple(items[target[1]].controls[target[2]].co) if target[0] == "POINT"
+                     else on_loop(context, owner, target[1], end))
+            pin_dropped(context, owner, (k, n), target, place)
             places.append(place)
             pinned += 1
         except Refused:
@@ -601,27 +635,9 @@ def join(context, owner, a, b):
         raise Refused("Two points of one loop are never pinned together")
     if not is_end(owner, k, n) and is_end(owner, j, m):
         (k, n), (j, m) = (j, m), (k, n)
-    project = owner.data.openclare_loops
-    place = tuple(project.items[j].controls[m].co)
-    if is_end(owner, k, n):
-        from . import keyboard
-
-        session = Loops(context, owner)[k]
-        if session is None:
-            raise Refused("A loop without a curve cannot be extended: edit it once")
-        curve, new = keyboard.extended(session.curve, n, place)
-        IMPOSING[0] = True
-        try:
-            if not session.take(curve):
-                raise Refused("The loop cannot be laid to that point")
-        finally:
-            IMPOSING[0] = False
-        loop, index = k, new
-    else:
-        loop, index = branch(context, owner, k, n, to=place), 1
-    found = by_id(project)
-    tie(found, project.items[loop].controls[index].id, project.items[j].controls[m].id)
-    remember(owner)
+    place = tuple(owner.data.openclare_loops.items[j].controls[m].co)
+    loop, index = extrude(context, owner, k, n, place)
+    pin_together(context, owner, [(loop, index), (j, m)], [], place)
     return "Completed the loop with a point, pinned to the other"
 
 

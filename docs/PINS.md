@@ -15,7 +15,7 @@ file; a change of behaviour changes this file first. Background: [GP3_1.md](GP3_
   nearest, then pins the two points.
 - **R3.** Two ends taken together, and nothing else, are merged, not pinned: two curves become one, or one curve
   closes.
-- **R4.** A **hard pin** is declared by the USER (UC1 to UC4, UC7), kept in the file, and holds through edits,
+- **R4.** A **hard pin** is declared by the USER (UC1 to UC5, UC7), kept in the file, and holds through edits,
   sculpt and re-anchoring. A **soft pin** is a crossing of two curves that no hard pin holds (UC9).
 - **R5.** No gesture waits for a second click.
 
@@ -67,7 +67,10 @@ Alternatives:
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (R1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (UC2 5).
 
-## UC4. Extrude a point (Ctrl+click, E)
+## UC4. Extrude a point (Ctrl+click), as in Blender
+
+Ctrl+click follows Blender's curves: it extrudes, and never snaps to another curve nor a crossing (that is
+Alt+click, UC5). The one pin it makes is that of an extrusion from inside a curve (3b), as E.
 
 1. USER chooses one point.
 2. USER Ctrl+clicks on the surface.
@@ -78,15 +81,29 @@ Alternatives:
 - 3a. The chosen point is an end: the curve goes on to the new point.
 - 3b. The chosen point is inside a curve: SYSTEM starts a new curve from it to the new point, and pins its first point
   to the chosen one (hard pin).
-- 2a. USER presses E instead: as 3a or 3b, the new point following the mouse until a click; Esc or the right button
-  puts it back.
 
-## UC5. Put a point on a curve (Alt+click)
+## UC4 bis. Extrude a point (E)
+
+1. USER chooses one point, presses E.
+2. SYSTEM adds a point joined to it, following the mouse until a click; Esc or the right button puts it back.
+
+Alternatives:
+- 2a. The chosen point is an end: the curve goes on to the new point.
+- 2b. The chosen point is inside a curve: SYSTEM starts a new curve from it, and pins its first point to the chosen
+  one (hard pin).
+
+## UC5. Points and pins on curves (Alt+click)
+
+Alt+click is the click that puts points on curves and pins them.
 
 1. USER Alt+clicks on a curve.
 2. SYSTEM puts a point on the curve there and chooses it.
 
-Alternative: 1a. Not on a curve: SYSTEM does nothing.
+Alternatives:
+- 1a. USER Alt+clicks on a soft pin (a crossing): SYSTEM puts a point on each curve there and pins them (hard pin).
+- 1b. A point of another curve is chosen: SYSTEM puts a point on the curve clicked, completes the curve of the chosen
+  point with a new point there (as UC3) and pins the two.
+- 1c. Not on a curve nor a soft pin: SYSTEM does nothing.
 
 ## UC6. Unpin (Alt+P)
 

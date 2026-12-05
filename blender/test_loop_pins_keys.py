@@ -251,7 +251,8 @@ def alt_click():
     STATE["count"] = len(items[1].controls)
     curve = items[1].points
     STATE["added"] = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (0.0, -0.75, 0.66)))
-    click(pixel(STATE["added"]), alt=True)
+    STATE["mouse"] = pixel(STATE["added"])
+    click(STATE["mouse"], alt=True)
     key("LEFT_ALT")
 
 
@@ -351,21 +352,48 @@ def ctrl_click_nothing():
     key("A", alt=True)
     key("LEFT_ALT")
     STATE["loops"] = len(owner().data.openclare_loops.items)
-    click(pixel(bezier_point((-0.3, -0.8, 0.55))), ctrl=True)
+    # The Ctrl let go where the click was: a key sent elsewhere would move
+    # the mouse the click is read at.
+    STATE["mouse"] = pixel(bezier_point((-0.3, -0.8, 0.55)))
+    click(STATE["mouse"], ctrl=True)
     key("LEFT_CTRL")
 
 
 def ctrl_click_again():
     items = owner().data.openclare_loops.items
     assert len(items) == STATE["loops"] + 1 and len(items[-1].controls) == 1, len(items)
-    click(pixel(bezier_point((-0.6, -0.7, 0.4))), ctrl=True)
+    STATE["mouse"] = pixel(bezier_point((-0.6, -0.7, 0.4)))
+    click(STATE["mouse"], ctrl=True)
     key("LEFT_CTRL")
 
 
 def check_ctrl_click():
     loop = owner().data.openclare_loops.items[-1]
     assert len(loop.controls) == 2 and len(loop.points) >= 2, (len(loop.controls), len(loop.points))
+    assert math.dist(loop.controls[0].co, loop.controls[1].co) > 0.1, "the points where clicked"
     print("PINS keys: Ctrl+click made a point from nothing, then extruded from it")
+
+
+def alt_click_with_point():
+    # The end of the loop Ctrl+click made is chosen; Alt+click on the
+    # equator: a point there, the loop completed to it, the two pinned.
+    loop = owner().data.openclare_loops.items[-1]
+    assert not any(c.pin_kind for c in loop.controls), "Ctrl+click from an end pins nothing"
+    STATE["count"] = len(loop.controls)
+    curve = owner().data.openclare_loops.items[0].points
+    STATE["at"] = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (-0.75, -0.66, 0.0)))
+    STATE["mouse"] = pixel(STATE["at"])
+    click(STATE["mouse"], alt=True)
+    key("LEFT_ALT")
+
+
+def check_alt_click_with_point():
+    loop = owner().data.openclare_loops.items[-1]
+    pinned = [c for c in loop.controls if c.pin_kind == pins.X]
+    assert len(loop.controls) == STATE["count"] + 1 and len(pinned) == 1, (len(loop.controls), len(pinned))
+    found = pins.by_id(owner().data.openclare_loops)
+    assert any(found[one][0] == 0 for one in pins.group_of(found, pinned[0].id))
+    print("PINS keys: Alt+click on a loop with a point chosen completed its loop there and pinned them")
 
 
 def wait():
@@ -381,7 +409,8 @@ STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, 
                                                                                     wait, check_extrude]
          + PAUSE + [draw_across] + PAUSE + [stroke] + PAUSE + [check_stroke] + PAUSE + [back_from_draw] + PAUSE
          + [choose_two_ends] + PAUSE + [shift_second] + PAUSE + [press_f, wait, check_f] + PAUSE
-         + [ctrl_click_nothing] + PAUSE + [ctrl_click_again] + PAUSE + [check_ctrl_click])
+         + [ctrl_click_nothing] + PAUSE + [ctrl_click_again] + PAUSE + [check_ctrl_click] + PAUSE
+         + [alt_click_with_point] + PAUSE + [check_alt_click_with_point])
 
 
 def run():

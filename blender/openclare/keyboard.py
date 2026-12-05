@@ -310,15 +310,18 @@ def one_chosen(owner):
     return (k, next(iter(points))) if len(points) == 1 else None
 
 
-def extended(curve, end, place):
-    """The curve with a control point at `place` after its end `end` (0 or
-    the last), the handles of both ends made smooth again."""
-    point = (tuple(place), tuple(place), tuple(place), False)
-    curve = [point] + list(curve) if end == 0 else list(curve) + [point]
-    new, old = (0, 1) if end == 0 else (len(curve) - 1, len(curve) - 2)
-    for index in (old, new):
-        curve = bezier.typed(curve, False, index, "AUTOMATIC")
-    return curve, new
+def done(operator, action, *arguments):
+    """`action` run, its words or why it was refused reported: the one way
+    the pins' gestures end. {"FINISHED"} or {"CANCELLED"}."""
+    try:
+        said = action(*arguments)
+    except pins.Refused as why:
+        operator.report({"WARNING"}, str(why))
+        return {"CANCELLED"}
+    if isinstance(said, str):
+        operator.report({"INFO"}, said)
+    loops.redraw_views()
+    return {"FINISHED"}
 
 
 class OPENCLARE_OT_loops_add(bpy.types.Operator):
@@ -341,66 +344,53 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
         owner = draw.target(context)
         if owner is None:
             return {"CANCELLED"}
-        project = owner.data.openclare_loops
         place = draw.hit(context, owner, draw.surface_tree(context, owner), mouse)
         if self.on_line:
-            return self.on_loop(context, owner, mouse, place)
+            return done(self, self.on_loop, context, owner, mouse, place)
         one = one_chosen(owner)
-        if one is None:
-            if self.extrude:
-                self.report({"WARNING"}, "Choose a point first")
-                return {"CANCELLED"}
+        if one is None and not self.extrude:
+            # Nothing chosen: a point alone, a new loop to extrude from.
             if place is None:
                 return {"CANCELLED"}
-            # Nothing chosen: a point alone, a new loop to extrude from.
-            k = lone_point(owner, place)
-            project.active, project.control = k, 0
-            choose(owner, {k: {0}})
+            self.show(owner, (lone_point(owner, place), 0))
             return {"FINISHED"}
-        k, n = one
-        session = edit.Session(context, owner, k)
-        if not session.curve:
+        if one is None:
+            self.report({"WARNING"}, "Choose a point first")
             return {"CANCELLED"}
-        if self.extrude or place is None:
-            # A little out of the point: the mouse takes it from there.
-            point, left, right, _ = session.curve[n]
-            away = bezier.sub(left, point) if n == 0 else bezier.sub(right, point)
-            out = bezier.scale(away, 0.5) if bezier.norm(away) > 1e-12 else (session.step, 0.0, 0.0)
-            place = None if not is_open_end(owner, k, n) else session.surface(bezier.add(point, out))[0]
-        if not is_open_end(owner, k, n):
-            # From inside a loop: a new loop from the point, pinned to it.
-            try:
-                new = pins.branch(context, owner, k, n, to=None if self.extrude else place)
-            except pins.Refused as why:
-                self.report({"WARNING"}, str(why))
-                return {"CANCELLED"}
-            k, new_point = new, 1
-        else:
-            curve, new_point = extended(session.curve, n, place)
-            if not session.take(curve):
-                self.report({"WARNING"}, edit.TORN)
-                return {"CANCELLED"}
-        project.active, project.control = k, new_point
-        choose(owner, {k: {new_point}})
-        if self.extrude:
+        # The one extrusion, for Ctrl+click and E (docs/PINS.md UC4).
+        made = done(self, lambda: self.show(owner, pins.extrude(context, owner, *one, None if self.extrude else place)))
+        if made == {"FINISHED"} and self.extrude:
             bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
-        return {"FINISHED"}
+        return made
+
+    @staticmethod
+    def show(owner, point):
+        project = owner.data.openclare_loops
+        project.active, project.control = point
+        choose(owner, {point[0]: {point[1]}})
 
     def on_loop(self, context, owner, mouse, place):
+        """Alt+click (docs/PINS.md UC5): a point on the loop clicked; on a
+        soft pin, the curves pinned there; with a point of another loop
+        chosen, its loop completed to the point put there, and pinned."""
+        for soft in pins.soft_pins(owner):
+            at = edit.to_screen(context, owner, soft)
+            if at is not None and math.dist((at.x, at.y), mouse) <= edit.PICK:
+                lines = [k for k, loop in enumerate(owner.data.openclare_loops.items)
+                         if loops.visible(loop) and len(loop.points) >= 2
+                         and min(math.dist(soft, tuple(point)) for point in loops.points_of(loop)) < 2.0 * draw.step_of(owner)]
+                choose(owner, {})
+                return pins.pin_inside(context, owner, {}, lines[:2], lambda at: math.dist(at, soft) < draw.step_of(owner))
         found = edit.pick(context, owner, mouse, ("LINE",))
         if found is None or place is None:
-            return {"CANCELLED"}
-        k = found[1]
-        session = edit.Session(context, owner, k)
-        if not session.curve:
-            return {"CANCELLED"}
-        index, _, _ = bezier.nearest_on(session.curve, session.closed, tuple(place), session.surface)
-        if not edit.clicked(session, "ADD", -1, place):
-            return {"CANCELLED"}
-        project = owner.data.openclare_loops
-        project.active, project.control = k, index + 1
-        choose(owner, {k: {index + 1}})
-        return {"FINISHED"}
+            raise pins.Refused("Alt+click on a loop, or on a soft pin")
+        k, one = found[1], one_chosen(owner)
+        index = pins.put_on(context, owner, k, place)
+        self.show(owner, (k, index))
+        if one is not None and one[0] != k:
+            # A point of another loop chosen: its loop completed to this one.
+            return pins.join(context, owner, one, (k, index))
+        return "Put a point on the loop"
 
 
 def is_open_end(owner, k, n):
@@ -434,17 +424,13 @@ completed by a new point at the other, pinned with it"""
         project = owner.data.openclare_loops
         # The point of the loop edited last first: its loop is completed.
         taken.sort(key=lambda point: point[0] != project.active)
-        try:
-            if len(taken) == 2:
-                said = pins.join(context, owner, *taken)
-            else:
-                said = pins.pin_inside(context, owner, chosen(owner), [], None)
-        except pins.Refused as why:
-            self.report({"WARNING"}, str(why))
-            return {"CANCELLED"}
-        choose(owner, {})
-        self.report({"INFO"}, said)
-        return {"FINISHED"}
+        if len(taken) == 2:
+            made = done(self, pins.join, context, owner, *taken)
+        else:
+            made = done(self, pins.pin_inside, context, owner, chosen(owner), [], None)
+        if made == {"FINISHED"}:
+            choose(owner, {})
+        return made
 
 
 class OPENCLARE_OT_loops_unpin(bpy.types.Operator):
@@ -551,15 +537,12 @@ Pin mode: pin what the lasso takes"""
         return {"RUNNING_MODAL"}
 
     def pin(self, context, points, lines, keep):
-        try:
-            said = pins.pin_inside(context, self.owner, points, lines, keep)
-        except pins.Refused as why:
-            choose(self.owner, points)
-            self.report({"WARNING"}, str(why))
-            return {"CANCELLED"}
-        choose(self.owner, {})
-        self.report({"INFO"}, said)
-        return {"FINISHED"}
+        # Refused, what the lasso took stays chosen, to be seen.
+        choose(self.owner, points)
+        made = done(self, pins.pin_inside, context, self.owner, points, lines, keep)
+        if made == {"FINISHED"}:
+            choose(self.owner, {})
+        return made
 
     def keep(self, context):
         def inside_it(place):
@@ -693,13 +676,7 @@ one place"""
             if target is None:
                 return {"CANCELLED"}
             place = draw.hit(context, self.owner, draw.surface_tree(context, self.owner), self.mouse)
-            try:
-                said = pins.pin_dropped(context, self.owner, tuple(self.point), tuple(target), place)
-            except pins.Refused as why:
-                self.report({"WARNING"}, str(why))
-                return {"CANCELLED"}
-            self.report({"INFO"}, said)
-            return {"FINISHED"}
+            return done(self, pins.pin_dropped, context, self.owner, tuple(self.point), tuple(target), place)
         if event.type in {"ESC", "RIGHTMOUSE"}:
             self.stop(context)
             return {"CANCELLED"}

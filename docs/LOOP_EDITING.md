@@ -84,8 +84,10 @@ it was last on the object when it leaves it. A click or Enter keeps it, Esc or t
 puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
 Ctrl+click, as in Blender: with nothing chosen, a new point alone where clicked; with a point
 chosen, an extrusion from it to the click (from an end, the loop goes on; from inside a loop, a new
-loop pinned to it). Alt+click puts a point on the loop clicked. E extrudes from the point chosen,
-the new point following the mouse. The pins: [PINS.md](PINS.md).
+loop pinned to it); it never snaps to another loop. Alt+click puts a point on the loop clicked, pins the curves at a
+soft pin clicked, or with a point of another loop chosen, completes its loop to the point put there
+and pins them. E extrudes from the point chosen, the new point following the mouse (from inside a
+loop, a new loop pinned to it). The pins: [PINS.md](PINS.md).
 V sets the handles.
 A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
 away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`). Only points

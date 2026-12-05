@@ -158,7 +158,7 @@ assert found()[partner][2].pin_kind == pins.NONE
 # E on a point inside a loop: a new loop from it, pinned to it.
 inside = 1 if len(items[0].controls) > 2 else 0
 count = len(items)
-new = pins.branch(context, ball, 0, inside)
+new, _ = pins.extrude(context, ball, 0, inside)
 assert len(items) == count + 1 and new == count and len(items[new].controls) == 2
 first = items[new].controls[0]
 assert first.pin_kind == pins.X and math.dist(first.co, items[0].controls[inside].co) < 1e-5
