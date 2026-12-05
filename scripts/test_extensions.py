@@ -8,6 +8,7 @@ own, adding the repository, installing the archive of its system, and
 updating it to the next release. Run with python3 scripts/test_extensions.py
 (make extensions-test)."""
 
+import http.client
 import http.server
 import importlib.util
 import json
@@ -132,6 +133,15 @@ def test_fetch_retries(_root):
                 self.send_response(618, "expired redirect")
             elif self.path == "/new-asset":
                 self.send_response(200)
+            elif self.path in ("/truncated", "/always-truncated"):
+                self.send_response(200)
+                self.send_header("Content-Length", "7")
+                self.end_headers()
+                if self.path == "/truncated" and paths.count(self.path) > 1:
+                    self.wfile.write(b"archive")
+                else:
+                    self.wfile.write(b"arc")
+                return
             elif self.path == "/unavailable":
                 self.send_response(503)
             elif self.path == "/forbidden":
@@ -155,6 +165,22 @@ def test_fetch_retries(_root):
                 assert paths == ["/release", "/old-asset", "/release", "/new-asset"]
                 assert pause.call_count == 1
 
+                paths.clear()
+                pause.reset_mock()
+                assert extensions.fetch(origin + "/truncated") == b"archive"
+                assert paths == ["/truncated"] * 2
+                pause.assert_called_once_with(1)
+
+                paths.clear()
+                pause.reset_mock()
+                try:
+                    extensions.fetch(origin + "/always-truncated")
+                except http.client.IncompleteRead:
+                    assert paths == ["/always-truncated"] * 3
+                    assert pause.call_args_list == [mock.call(1), mock.call(2)]
+                else:
+                    raise AssertionError("a partial archive must not succeed")
+
                 for route, code, attempts in (("/unavailable", 503, 3), ("/missing", 404, 1), ("/forbidden", 403, 1)):
                     paths.clear()
                     pause.reset_mock()
@@ -170,7 +196,7 @@ def test_fetch_retries(_root):
         finally:
             server.shutdown()
             thread.join()
-    print("download: fresh redirect, bounded retry, and immediate 403/404")
+    print("download: fresh redirect, bounded retry, truncated bodies, and immediate 403/404")
 
 
 def test_fetch_transport_failure(_root):
@@ -183,7 +209,13 @@ def test_fetch_transport_failure(_root):
             assert extensions.fetch(url) == b"archive"
             assert [call.args[0].full_url for call in request.call_args_list] == [url, url]
             pause.assert_called_once_with(1)
-    print("download: URL error and timeout recover")
+    interrupted = mock.MagicMock()
+    interrupted.__enter__.return_value.read.side_effect = ConnectionResetError()
+    with mock.patch("urllib.request.urlopen", side_effect=[interrupted, response]) as request, mock.patch("time.sleep") as pause:
+        assert extensions.fetch(url) == b"archive"
+        assert [call.args[0].full_url for call in request.call_args_list] == [url, url]
+        pause.assert_called_once_with(1)
+    print("download: URL error, timeout, and reset during read recover")
 
 
 

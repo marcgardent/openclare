@@ -27,6 +27,7 @@ with no Blender there.
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import os
 import shutil
@@ -177,7 +178,8 @@ def fetch(url, token=None, accept=None):
             if attempt == 2 or not (error.code in (408, 618) or 500 <= error.code < 600):
                 raise
             error.close()
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ConnectionResetError,
+                http.client.IncompleteRead):
             if attempt == 2:
                 raise
         time.sleep(2 ** attempt)
