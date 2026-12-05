@@ -297,25 +297,25 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 - 1a. Le clic est sur un croisement de deux courbes : SYSTEM pose un point sur chacune là, les épingle
   et les sélectionne.
 
-Alt+clic est le clic qui crée des points sur une courbe et des pins ; Ctrl+clic n'épingle jamais
-(DOM-14).
+Alt+clic est le clic qui crée des points sur une courbe et des pins ; Ctrl+clic ne s'accroche jamais
+à une autre courbe (DOM-14).
 
 ### DOM-14 · Ctrl+clic, comme dans Blender
 
 1. USER sélectionne un point et fait Ctrl+clic sur le modèle.
 2. SYSTEM extrude jusqu'au clic, comme *Extrude to Cursor or Add* de Blender, et sélectionne le seul
    nouveau point : un bout prolonge sa courbe ; depuis un point intérieur, une nouvelle courbe part de
-   sa place, sans pin.
+   sa place, son premier point épinglé à ce point (la courbe fait une branche là).
 
 - 1a. Rien de sélectionné : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
-- 1b. Le clic est sur une autre courbe ou un croisement : pareil, et aucun pin. Les pins se font par
-  Alt+clic (DOM-13), F (DOM-16), P et l'outil *Pin*.
+- 1b. Le clic est sur une autre courbe ou un croisement : pareil ; le nouveau point ne s'y accroche
+  pas. Les pins vers d'autres courbes se font par Alt+clic (DOM-13), F (DOM-16), P et l'outil *Pin*.
 
 ### DOM-15 · Extruder
 
 1. USER sélectionne des points et presse E.
 2. SYSTEM prolonge chaque bout sélectionné d'un point, et lance une nouvelle courbe depuis chaque point
-   intérieur, sans pin (comme Blender), puis déplace les nouveaux points avec la souris comme en DOM-10.
+   intérieur, son premier point épinglé à lui, puis déplace les nouveaux points avec la souris comme en DOM-10.
 3. USER clique : SYSTEM les garde, en un pas « Extrude ».
 
 - 3a. Échap ou le bouton droit : SYSTEM retire ce que E a créé.

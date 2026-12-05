@@ -286,24 +286,25 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1a. The click is on a crossing of two curves: SYSTEM puts a point on each there, pins them and
   selects them.
 
-Alt+click is the click that makes points on a curve and pins; Ctrl+click never pins (DOM-14).
+Alt+click is the click that makes points on a curve and pins; Ctrl+click never catches on another
+curve (DOM-14).
 
 ### DOM-14 · Ctrl+click, as in Blender
 
 1. USER selects one point and Ctrl+clicks on the model.
 2. SYSTEM extrudes to the click, as Blender's *Extrude to Cursor or Add* does, and selects the new
-   point alone: an end grows its curve; from an inner point, a new curve starts at its place, not
-   pinned.
+   point alone: an end grows its curve; from an inner point, a new curve starts at its place, its
+   first point pinned to that point (the curve branches there).
 
 - 1a. Nothing selected: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on another curve or a crossing: the same, and no pin. Pins are made by Alt+click
-  (DOM-13), F (DOM-16), P and the *Pin* tool.
+- 1b. The click is on another curve or a crossing: the same; the new point does not catch on it.
+  Pins to other curves are made by Alt+click (DOM-13), F (DOM-16), P and the *Pin* tool.
 
 ### DOM-15 · Extrude
 
 1. USER selects points and presses E.
-2. SYSTEM grows each selected end by a point, and starts a new curve at each inner point, not pinned
-   (as Blender does), then moves the new points with the mouse as DOM-10.
+2. SYSTEM grows each selected end by a point, and branches a new curve from each inner point, its
+   first point pinned to it, then moves the new points with the mouse as DOM-10.
 3. USER clicks: SYSTEM keeps them, one step "Extrude".
 
 - 3a. Esc or the right button: SYSTEM removes what E made.
