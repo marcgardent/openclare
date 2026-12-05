@@ -202,6 +202,43 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-23 | Gérer les Curve Layers | Propriétés | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé | `LOOPS-MIRROR` | — |
 
+### Clavier et stylet
+
+Chaque action avec son geste au clavier (une touche, ou un clic avec une touche tenue) et au stylet
+seul (un mode de la colonne, puis une touche du stylet ou un glisser ; aucune touche tenue). Dans
+openclare sur main ; **manquant** : pas encore là ; *à faire* : proposé plus haut, pas encore lié.
+
+| Action | Clavier | Stylet | Cas |
+|---|---|---|---|
+| Choisir un mode | Shift Space (*à faire*) | toucher la colonne | DOM-02 |
+| Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
+| Garder un trait sur une crête, un creux, une arête | dans *Draw* : menu S ; R, V, E | en-tête de *Draw* | DOM-04 |
+| Régler le rayon du snap | dans *Draw* : F | en-tête de *Draw* | DOM-04 |
+| Entourer un membre | — | *Ring*, glisser | DOM-05 |
+| Sélectionner un point ; une courbe entière | clic ; clic sur sa ligne | toucher ; toucher sa ligne | DOM-06 |
+| Ajouter à, retirer de la sélection | Shift+clic | **manquant** | DOM-06 |
+| Tout sélectionner ; rien | A ; Alt A, clic dans le vide | **manquant** ; toucher le vide | DOM-06 |
+| Sélection liée, inverser | L, Shift L, Ctrl L, Ctrl I (*à faire*) | **manquant** | DOM-06 |
+| Sélectionner au lasso ; ajouter ; retirer | glisser depuis le vide ; Shift ; Ctrl | glisser depuis le vide ; **manquant** ; **manquant** | DOM-07 |
+| Déplacer | glisser un point ; G | glisser un point | DOM-08 |
+| Tourner, mettre à l'échelle | R, S | **manquant** | DOM-08 |
+| Courber un segment, une poignée | glisser la ligne, une poignée | *Edit*, glisser | DOM-09 |
+| Edge Snap | dans *Edit* : E | en-tête de *Edit* | DOM-09 |
+| Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
+| Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
+| Insérer un point | Alt+clic | *Add Point*, toucher | DOM-12 |
+| Extruder depuis un point | Ctrl+clic ; E | **manquant** | DOM-13 |
+| Joindre deux courbes ; en fermer une | F, Ctrl P ; Alt C (*à faire*) | *Pin*, glisser un bout sur l'autre | DOM-14 |
+| Supprimer des points (couper la courbe) | X, Suppr | *Delete Point* réglé sur *Delete*, toucher | DOM-15 |
+| Dissoudre des points (garder la ligne) | Ctrl X | *Delete Point* réglé sur *Dissolve*, toucher | DOM-15 |
+| Supprimer une courbe | — (tous ses points, X) | *Delete Curve*, toucher | DOM-15 |
+| Simplifier une courbe | — | *Simplify*, toucher | DOM-16 |
+| Épingler deux points, un point sur une courbe | P (lasso) ; Alt+clic sur un croisement | *Pin*, glisser sur un point ou une courbe ; lasso | DOM-17 à DOM-19 |
+| Désépingler | Alt P | **manquant** | DOM-20 |
+| Séparer une courbe en deux à un point | **manquant** (Y) | **manquant** | DOM-20 |
+| Miroir | en-tête *Mirror* X, Y, Z | en-tête *Mirror* | DOM-24 |
+| Annuler un geste | Échap, bouton droit | bouton latéral du stylet (bouton droit) | R4 |
+
 ### DOM-01 · Commencer à dessiner sur un maillage
 
 1. USER rend un maillage actif et prend l'outil des courbes (openclare : *Draw On Mesh* dans la barre
