@@ -1,0 +1,124 @@
+# Drawing curves on a mesh: openclare and Blade compared
+
+One row per thing the user wants to do, what each project does for it, where they differ, and a proposal to make
+them the same. The aim is one UX for both, so that an artist who learns one knows the other.
+
+Sources, each read in full:
+
+- openclare: [UX_USE_CASES.md](UX_USE_CASES.md) (PR #417, add-on 0.40.0 on `main`), cases cited as `LOOPS-DRAW`,
+  `KEYS-ADD`…; and [PINS.md](PINS.md) (PR #414, not merged yet), cases cited as `PIN-UC1`… Rows marked **(#414)**
+  describe that PR, not `main`.
+- Blade: `docs/ux/draw-on-mesh-use-cases.md` in the Blade repository (read from the code at `fcfe23d`), cases cited
+  as `DOM-05`… and its own gaps as `INC-nn`.
+
+Both are written from the code, as Unified Process use cases. Where a row says "none", the two agree.
+
+## 1. Words
+
+| openclare | Blade | Proposal |
+|---|---|---|
+| loop | curve | **curve** for the thing drawn (it is a Bezier curve in both); *loop* only for a closed curve, as in Blender's edge loops |
+| the object's list of loops (one per object) | Curve Layers (several per mesh, one active) | keep both ideas, one word: **Curve Layer**; openclare's list becomes the curves of its one layer until it needs more |
+| control point, handle, line | control point, handle (end), line | none |
+| chosen (points) | selected | **selected**, Blender's word |
+| loop edited, point pressed (orange) | no such idea: every selected point shows its handles | see row 4.6 |
+| hard pin, soft pin | T pin, X pin | see section 6 |
+
+## 2. Getting to the tools
+
+| Intent | openclare | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 2.1 Start drawing on a mesh | Toolbar of Object Mode: the tool *Loops*; works on the active selected mesh (`LOOPS-TOOL`) | A mode of its own, *Draw on Mesh*, by Ctrl Tab or the Mode combo (`DOM-01`) | A tool in Object Mode against a mode | Keep each: Blender gives an add-on no new mode. Name the openclare tool *Draw on Mesh* so both read the same |
+| 2.2 The default state | No mode lit, the *keyboard mode*: click selects, drag edits, Blender's curve keys (`LOOPS-TOOL`, `KEYS-*`) | Tool *Edit Curve*, lit (`DOM-04`) | Same behaviour, but openclare also has a separate *Edit Loop* mode that drags without selecting | Make openclare's default a lit **Edit Curve** button, and drop the *Edit Loop* mode it duplicates (its Edge Snap and F radius move to Edit Curve) |
+| 2.3 The tools offered | Column of 8 modes: Draw, Ring, Delete Loop; Edit, Slide; Add Point, Delete Point, Simplify; + Pin (#414) | Toolbar of 7: Draw Curve, Delete Curve; Edit Curve; Add Point, Delete Point; Pin, Unpin (`DOM-04`) | openclare has Ring, Slide, Simplify; Blade has Unpin | One list, same order and names: Draw, Ring, Delete Curve; Edit, Slide; Add Point, Delete Point, Simplify; Pin, Unpin. Blade adds Ring, Slide, Simplify when it can; openclare adds Unpin (Alt P already does it) |
+| 2.4 Go back to the default | Click the lit mode again, or the tool's button (`LOOPS-TOOL` 5a) | No way but the toolbar; Ctrl P does not toggle (`INC-10`) | openclare toggles, Blade does not | Both: clicking the lit tool, or Esc outside a gesture, returns to Edit Curve |
+| 2.5 Keys while another tool is lit | Handed to Blender's Object Mode: X deletes the object (UX_USE_CASES §8, item 2) | Every key of the mode works whatever the tool (`R2`) | openclare's is a trap | Blade's rule in both: G, X, A… act on the curves in every tool |
+| 2.6 Choose a tool by key | None | Ctrl P for Pin only (`DOM-27`) | — | Shift Space opens the tool list in both (Blender's toolbar popup); Ctrl P see 6.1 |
+| 2.7 Help on a tool | Hover the button: name and help; the header shows the tool's settings (`LOOPS-TOOL` 4, 6) | Hover: name and description (`DOM-04`) | none | — |
+
+## 3. Drawing and deleting curves
+
+| Intent | openclare | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 3.1 Draw a curve | Draw: drag on the object; the point follows on a 30 px rope; drag back to erase; release fits a Bezier within *Fit* px (`LOOPS-DRAW`) | Draw Curve: drag; samples every 3 px, simplified at 6 px, Automatic handles (`DOM-24`) | No rope and no erase-back in Blade | openclare's stroke in both (rope, erase-back) |
+| 3.2 Close a curve while drawing | A dashed ring round the start once the stroke is long; filled with "Close" when over it; release closes (`LOOPS-DRAW` 4a, 7a) | Closes by itself if it ends within 12 px of its start, > 48 px long (`DOM-24`) | Shown and chosen against silent | openclare's: the user sees it will close before letting go |
+| 3.3 Go on from the end of a curve | Press within 15 px of an open end: the curve is taken up from there (`LOOPS-DRAW` 3b) | Not done (`DOM-24` 2a) | — | openclare's in both |
+| 3.4 Press off the mesh | Nothing drawn, no word; and a bug stops every cue (UX_USE_CASES §8, item 1) | Says "Draw on the model" (`DOM-24` 1a) | — | Blade's message in both; fix openclare's bug |
+| 3.5 Keep a stroke on a crease or a hard edge | S menu, or V / R / E: Valley, Ridge, Edge; F sets the radius (`LOOPS-DRAW-SNAP`, `LOOPS-RADIUS`) | None (`INC-25`) | — | Blade takes openclare's snaps and keys |
+| 3.6 Cross or end on another curve while drawing | **(#414)** Pinned at each crossing; an end that stops on a curve snaps and pins there (`PIN-UC7`) | Nothing (`DOM-24` 2a) | — | openclare's in both |
+| 3.7 Ring a limb | Ring: a line across the limb makes a closed curve all round it (`LOOPS-RING`) | None | — | Blade adds it later |
+| 3.8 Delete a curve | Delete Loop: hover lights it red with "Delete"; click (on release) deletes; 15 px (`LOOPS-DELETE`) | Delete Curve: hover red; deletes **on press**; 12 px (`DOM-25`) | Press against release; label; reach | On release in both (a press dragged away gives up, `INC-09`); the word beside the mouse in both |
+| 3.9 Delete every curve | *Clear* in the panel, no confirmation (`LIST-CLEAR`) | − removes a whole layer (`DOM-34`) | — | Both ask before deleting more than one curve |
+| 3.10 Rename, hide, leave out a curve | Loops panel: rename, eye, checkbox (`LIST-CHOOSE`) | Per layer only: rename; no hide (`DOM-34`, `INC-32`) | Per curve against per layer | Hide and rename per layer in both; openclare's per-curve settings (marks, mirror, locked) stay openclare's, they serve the remesh |
+
+## 4. Selecting and editing
+
+| Intent | openclare | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 4.1 Select a point | Click; Shift+click adds or takes away (`KEYS-SELECT`) | Same, within 12 px, a click moving under 6 px (`DOM-05`) | none | — |
+| 4.2 Select a whole curve | Click its line; Shift+click on a curve all selected takes it away (`KEYS-SELECT` 1a) | Click its line; Shift adds; inactive layers ignored (`DOM-06`) | Shift on a selected curve | Shift+click toggles, as for a point; add L / Ctrl L (Select Linked, `INC-18`) in both |
+| 4.3 Select none | Click on nothing; Alt A (`KEYS-SELECT`) | Click on nothing; Alt A (`DOM-07`, `DOM-09`) | none | — |
+| 4.4 Select all, invert | A; no invert | A; Ctrl I (`DOM-09`) | Ctrl I | openclare adds Ctrl I |
+| 4.5 Select an area | **(#414)** Drag from nothing: a lasso; Shift adds, Ctrl takes away | Drag from nothing: a box; Shift adds, Ctrl takes away (`DOM-08`) | Lasso against box | Lasso in both (a curve on a curved mesh fits a lasso better); B for a box later |
+| 4.6 Whose handles are shown | The handles of the curve edited last; V sets the one point pressed last (`LOOPS-EDIT` 2) | The handles of every selected point (`DOM-05`) | Two ideas of "current" | Blade's (Blender's): handles of the selected points |
+| 4.7 Drag a point | Drag it; it follows on the surface; Ctrl inverts Edge Snap (`LOOPS-EDIT`, `KEYS-DRAG`) | Drag it; drags the whole selection (`DOM-10`) | One point against the selection | Blade's: a drag moves the selection, as G would. Edge Snap goes to Blade |
+| 4.8 Drag a handle | Drag its end on the surface; the other handle stays in line unless a corner (`LOOPS-EDIT` 6) | Same; Automatic becomes Aligned, Vector becomes Free (`DOM-13`) | Type change written only in Blade | The same rule in both, written; Alt breaks the alignment while held (`INC-26`) |
+| 4.9 Bend the line between two points | Drag the line: it bends through the mouse (`LOOPS-EDIT` 6) | Not possible: a press on a line selects | — | openclare's drag of the line in both |
+| 4.10 Slide a whole curve | Slide: drag it along the surface (`LOOPS-SLIDE`) | None | — | Blade adds it later |
+| 4.11 Move, rotate, scale | G, R, S on the screen, each point laid on the surface; R/S on one point turns its handles; Enter, Space or click keep, Esc or right button put back (`KEYS-TRANSFORM`) | Same, and a header gizmo; Space not a confirm (`DOM-11`, `DOM-12`) | Space; gizmo | Space confirms in Blade too; gizmo stays Blade's (Blender's gizmos do not edit an add-on's curves) |
+| 4.12 Set the handle type | V: Automatic, Vector, Aligned, Free; on the one point pressed last (`LOOPS-HANDLE-TYPE`) | V: on every selected point; also in the N sidebar (`DOM-21`, `DOM-22`) | One point against the selection | Blade's: every selected point |
+| 4.13 Where a curve cannot be laid | Kept as it was last laid; the header says "it stays where it was" (`LOOPS-EDIT` 6a) | A point off the model stays; nothing said (`DOM-11` 4a) | — | openclare's message in both |
+| 4.14 Fewer control points | Simplify: each click removes some (`LOOPS-SIMPLIFY`) | None | — | Blade adds it later |
+
+## 5. Points
+
+| Intent | openclare | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 5.1 Insert a point on a curve | Add Point: click the line (`LOOPS-ADD-POINT`); keyboard mode: Ctrl+click on the line (`KEYS-ADD`); **(#414)** Alt+click (`PIN-UC5`) | Add Point: click; anywhere: **Alt + right button** on the line (`DOM-23`) | Alt+left against Alt+right | **Alt+click** (left) in both, as PINS.md rules; Blade keeps Alt+right as an alias |
+| 5.2 Extend an end to a click | One end selected alone, Ctrl+click off the curves (`KEYS-ADD` 1a; `PIN-UC4` 3a) | One end selected, Ctrl+click anywhere (`DOM-14`) | none | — |
+| 5.3 Start a new curve by clicks | **(#414)** Nothing selected, Ctrl+click: a lone point, a curve to extrude from (`PIN-UC4` 1a) | Nothing selected, Ctrl+click: a yellow *pending* point, not saved; a second Ctrl+click makes a 2-point curve (`DOM-14`) | A real point against a pending one | openclare's (and Blender's): the first click makes the point (`INC-14`) |
+| 5.4 Branch from an inner point | **(#414)** Ctrl+click or E with an inner point selected: a new curve from it, its first point pinned (`PIN-UC4` 3b) | E only: a new 2-point curve, X-pinned (`DOM-17`); Ctrl+click does not branch | Ctrl+click | Both: Ctrl+click and E branch alike |
+| 5.5 Extrude | E: one end selected alone; Esc keeps the new point at its first place; two undo steps (`KEYS-EXTRUDE`) | E: every selected point; Esc keeps them stacked; the step is called "Move" (`DOM-17`, `INC-11`) | One point against many; both leave a stray point on Esc | E on every selected point (Blade); Esc removes what E made, and one step named "Extrude" in both |
+| 5.6 Ctrl+drag | Nothing | A box that deselects (`DOM-08` 1b); a shaky Ctrl+click becomes one (`INC-06`) | — | Ctrl+drag stays the subtracting lasso of 4.5 only after a drag threshold, in both |
+| 5.7 Delete a point by click | Delete Point: click; warns if the curve would keep under two points (`LOOPS-DELETE-POINT`) | Delete Point: lights red, deletes on press, silent (`DOM-26`) | Press; message | On release, with openclare's message |
+| 5.8 Delete the selected points | X or Delete, at once; a curve under two points goes (`KEYS-DELETE`) | Same; a closed curve left with two opens (`DOM-20`) | none | Keep X without a menu in both (Blender's menu would only offer *Vertices* here) |
+| 5.9 Close a curve, join two | **(#414)** F: the two ends of one curve close it; a point of each of two curves: one curve goes on with a new point at the other, pinned to it; nothing merged or moved (`PIN-UC3`) | F, Make Segment: two ends of two curves become one curve; Alt C toggles cyclic (`DOM-18`, `DOM-19`) | Two curves: extend and pin against merge; Alt C | openclare's F in both (the curves stay two, held by a pin); openclare adds Alt C |
+
+## 6. Pins
+
+The two projects differ most here: openclare pins **points to points**, Blade also pins **an end to a line**.
+
+| Intent | openclare **(#414)** | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 6.1 Take the pin tool | Pin button in the column (`PIN-UC1`) | Pin in the toolbar, or Ctrl P (`DOM-27`) | Ctrl P | Ctrl P pins the selected points at once, as F does (Blade's `INC-17`), not a tool switch |
+| 6.2 What a pin is | Two or more points held as one place, never two of one curve (R1); a point and a curve: a point is put on the curve, then the two points pinned (R2) | X pin: two points held together. T pin: an end rests on a segment at a parameter and slides along it (`pin.rs`) | No T pin in openclare; no n-way pin in Blade | Marc's rule (PINS.md R2) in both: points only, n of them; Blade's T becomes a point put on the curve and pinned. Whether an end should slide along a curve is left open |
+| 6.3 Pin by dragging a point | Drag onto a point of another curve (pin) or a curve (point put there, pin); an end onto an end **merges** (R3) (`PIN-UC1`) | Drag onto a point (X) or a line (T); an end onto an end gives an X pin (`DOM-28`) | End on end: merge against pin | openclare's merge (R3): two ends taken alone are one curve the user wanted |
+| 6.4 Pin by lasso | P in the keyboard mode, or a drag from nothing in Pin; takes every point inside and the curves running through; all pinned at their middle; two ends alone merge (`PIN-UC2`) | Drag from nothing in Pin; exactly two points, a point and a line, or crossings; else refused with a message (`DOM-29`) | n points against 2; key P | openclare's n-way lasso and P key in both; Blade's refusal message for what cannot be pinned |
+| 6.5 Pin at a crossing | Lasso round it (`PIN-UC2` 4a; `PIN-UC9`) | Ctrl+click on it, or a lasso (`DOM-16`, `DOM-29`) | Ctrl+click | Both: Ctrl+click on a crossing pins it |
+| 6.6 Join the selected | F: a new point at the other point, pinned to it; more than two points: pinned as a lasso would (`PIN-UC3`) | F joins or closes ends only, no pin (`DOM-18`) | F pins in openclare | openclare's F in both |
+| 6.7 Unpin | Alt P on the selected points (`PIN-UC6`) | Alt P, also Y; Unpin tool, click (`DOM-30`, `DOM-31`) | Y; Unpin tool | Alt P in both; drop Y (Blender's Split, `INC-17`); the Unpin tool in both |
+| 6.8 Crossings no pin holds | Shown as a pale dot, a *soft pin*, made hard by a lasso (`PIN-UC9`) | Not shown | — | openclare's soft pin in both |
+| 6.9 Drag a pinned point | The others of its pin follow (`PIN-UC8`) | Same; a T end slides with its curve (`DOM-10`, `R5`) | none | — |
+| 6.10 How a pin is drawn | Not said in PINS.md | Pink dot, hidden when selected (`INC-28`) | — | One glyph set in both: a ring for an X pin, a bar across the curve for a T end, kept when selected |
+
+## 7. The mesh changes, undo, feedback
+
+| Intent | openclare | Blade | Gap | Proposal |
+|---|---|---|---|---|
+| 7.1 Curves follow a sculpt or an edit | Same faces: move with their triangle; else nearest place, lost beyond 2 % of the size (`LOOPS-FOLLOW`) | Same rule (`DOM-33`) | openclare says the losses in the console only | Blade's: say how many points were lost, in the status bar |
+| 7.2 Undo | Blender's undo, one step per gesture; selection is not a step | Named steps, selection included ("Select") (`DOM-32`) | Selection in undo | Follow Blender: selection is an undo step in Edit Mode, so openclare too where Blender allows |
+| 7.3 Cancel a gesture | Esc or right button in every drag (key table of §4) | Esc and right button in most; the box on Esc only (`INC-01`) | Blade uneven | Esc and right button everywhere |
+| 7.4 Hints while a gesture runs | Header text in each gesture (Draw, Ring, G, radius…) | Status bar for G/R/S and handle drag only (`INC-02`) | — | Every gesture shows its keys, in the status bar |
+| 7.5 What a click would do | Every mode rings the target and writes its word ("Edit", "Slide", "Delete") beside the mouse | Lit in some tools only (`INC-08`) | — | openclare's ring and word in both |
+| 7.6 A gesture that does nothing | Most warn with a reason | Some silent (`INC-04`) | — | Always say why |
+| 7.7 Reach of a pick | 12 px for points and lines, 15 px for delete and ends | 12 px everywhere (`PICK`) | 15 against 12 | One reach, 12 px |
+
+## 8. What to do first
+
+1. Same keys for the same act: Alt+click inserts (5.1), Ctrl+click makes a real point and branches (5.3, 5.4), Ctrl P
+   pins the selection (6.1), Y freed (6.7).
+2. One pin model, PINS.md's: points only, two or more, merge of two ends (6.2 to 6.4).
+3. openclare: keys of the curves in every tool (2.5), one *Edit Curve* default (2.2), V and drag on the selection
+   (4.7, 4.12).
+4. Blade: openclare's stroke (rope, erase-back, close ring, take up an end, snaps, pins while drawing: 3.1 to 3.6).
+5. Both: Esc and right button cancel everything, every gesture says its keys and why it did nothing (7.3 to 7.6).
