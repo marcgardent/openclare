@@ -2,9 +2,8 @@
 
 *[Version française](DOM.fr.md)*
 
-**State: draft, 5 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
-modules).** Author: Marc Gardent. Proof of concept: openclare, a GPL-3 retopology add-on and its Rust
-engine ([DRAW_ON_MESH.md](DRAW_ON_MESH.md) is its design study).
+**State: draft proposal, 5 December 2026, for discussion with Blender developers (Modeling and Grease
+Pencil modules).** Author: Marc Gardent.
 
 ## Summary
 
@@ -17,14 +16,18 @@ things, both stored as ordinary point attributes:
 2. **Pins between curves**: two or more points of different curves held as one place, kept when any
    of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).
 
-We call the result **DOM**, for Draw On Mesh (first named GP3.1): the curves of Grease Pencil v3, anchored on a surface, pinned on each
-other. It turns a set of strokes drawn on a model into a graph whose regions are patches, a common
-base for retopology, masks, Geometry Nodes and painting without UVs.
+We call the result **DOM**, for Draw On Mesh: the curves of Grease Pencil v3, anchored on a surface,
+pinned on each other. It turns a set of strokes drawn on a model into a graph whose regions are
+patches, a common base for retopology, masks, Geometry Nodes and painting without UVs.
+
+The proposal has two parts: the **structure** (part 1: the data, its invariants, how it is
+evaluated) and the **interaction** (part 2: the gestures that draw and edit it, at the keyboard and
+with a pen, and what the artist sees).
 
 ## Motivation
 
-Drawing on a model is common (Grease Pencil on surface, hair, retopology tools, add-ons such as
-openclare), but what is drawn is not *held* by the model:
+Drawing on a model is common (Grease Pencil on surface, hair, retopology tools), but what is drawn
+is not *held* by the model:
 
 - **It does not follow the model.** A stroke projected on a surface is stored as 3D positions; sculpt
   the model and the stroke is left in the air or inside. Re-projecting by nearest point loses
@@ -38,9 +41,29 @@ openclare), but what is drawn is not *held* by the model:
   by index and is lost when the faces change. Face Sets partition a sculpt, but along mesh edges, a
   staircase at the mesh resolution.
 
-## Proposal
+## Applications
 
-### Data model
+- **Retopology**: strokes as patch borders, regions filled with quads (by patterns, or by a global
+  quad remesher constrained by the strokes).
+- **Masks and regions**: closed regions as smooth borders independent of the mesh resolution, turned
+  into Face Sets or masks on demand.
+- **Painting and decals without UVs**, guides for rigging and animation that follow the model.
+- **Hair** roots without a UV map.
+
+# Part 1 · Structure
+
+## 1.1 Terms
+
+A **curve** is a Bezier curve laid on the surface; its **points** are its control points, each with
+two **handles**; its **line** is the curve on the surface. An **end** is the first or last point of an
+open curve, an **inner point** any other. Curves live in **Curve Layers**, one of them active.
+
+A **pin** holds two points or more of different curves at one place. A **hard pin** is made by the
+user and kept in the file; a **soft pin** is a crossing of two curves that no hard pin holds (P4).
+
+A **mirror**, its **cut** and a **mirror pin** are defined by M1 and M3.
+
+## 1.2 Data model
 
 All on the point domain of `CurvesGeometry`, so layers, drawings, Geometry Nodes and the attribute
 API keep working unchanged:
@@ -61,24 +84,55 @@ they turn with it.
 
 **Pins as point attributes** keep the change to one domain. A point holds at most one pin; three
 curves through one point are pinned as one cycle (A → B → C → A). A point on a curve is never pinned
-to the curve itself: a control point is put on the curve there, and the two points are pinned. If that proves too narrow,
-a separate pin domain is the alternative (Q3).
+to the curve itself: a control point is put on the curve there, and the two points are pinned. If
+that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins are not stored.
 
-### Evaluation
+## 1.3 Invariants
+
+- **P1.** A pin holds two points or more, never two points of one curve.
+- **P2.** Only points are pinned. A point and a curve: a point is put on the curve where the first is
+  nearest, then the two points are pinned.
+- **P3.** Two points brought together follow one connection rule, whatever the gesture:
+
+  | A | B | Result |
+  |---|---|---|
+  | an end | an end of another curve | the two curves fuse into one (at the same place, one point; apart, a segment) |
+  | an end | the other end of its own curve | the curve closes (at the same place, one point; apart, a segment) |
+  | an end | an inner point of another curve | a pin (apart, the curve of the end first goes on to B) |
+  | an inner point | an inner point of another curve | a pin (apart, a new curve first goes from A to B, pinned to A) |
+  | two points of one curve, not its two ends | | refused |
+
+  A curve taken by a gesture (a lasso through it, a drop or a click on its line, a crossing) first
+  gets a point there, an inner point; the rule then applies to it.
+- **P4.** A hard pin is kept in the file and holds through edits, sculpts and re-anchoring. A soft
+  pin is shown, not kept.
+- **M1.** A **mirror** is the plane through the origin of the object across its X, Y or Z axis. Its
+  **cut** is the line where the plane cuts the mesh. With a mirror on, the cut is drawn in the colour
+  of the axis, and the image of each curve across the plane (2.3).
+- **M2.** No curve crosses the cut: every gesture is clipped there. A curve stays on its side, the
+  side it lies on, or for a curve being made, the side it starts on. A point a gesture takes beyond the
+  cut lands on it, at its nearest place, and is pinned there (M3); a stroke that crosses the cut is cut
+  there, and its parts beyond are dropped.
+- **M3.** A **mirror pin** holds a point on the cut: moved, the point slides along the cut; an end held
+  there leaves the plane square to it, so that the curve and its image meet without a kink. A pin (P1)
+  holding a point on the cut is held there as a whole. Unpin (DOM-20) takes a mirror pin away. With
+  the mirror off, mirror pins are kept, not imposed, and hold again when it is turned on.
+
+## 1.4 Evaluation
 
 - **The surface deforms, faces unchanged** (sculpt without Dyntopo, shape keys, armature): each
   anchored point is evaluated from its triangle; Bezier segments are laid on the surface between
-  anchored controls (in openclare: the planar cubic rolled on the mesh across its triangles).
+  anchored controls (the planar cubic rolled on the mesh across its triangles).
 - **The faces change** (Edit Mode, Dyntopo, remesh), detected by a key of the topology (counts and a
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
 - **A point whose face was deleted** (nearest place further than a tolerance) is removed; a curve left
   under two points is removed; the rest of the curve stays editable through the points left.
-- **Pins are imposed after anchoring**: the points of a pin are moved together. A pin goes with any
-  point it ties.
+- **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
+  pinned on the cut is put back on it. A pin goes with any point it ties.
 
-### Operations
+## 1.5 Operations
 
 - Drawing tools: place on surface *and* anchor (today Grease Pencil projects and forgets); a stroke
   connects where it crosses another curve and where an end stops on one, by the connection rule (P3),
@@ -89,7 +143,7 @@ a separate pin domain is the alternative (Q3).
 - Geometry Nodes: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
   crossings, edges between them, closed regions as face sets or masks).
 
-### Edge cases
+## 1.6 Edge cases
 
 - **Undo**: anchors and pins are attributes of the curves, restored with them; the surface mesh is
   another data-block, so undoing a sculpt stroke without the curves leaves them re-evaluated, which is
@@ -102,34 +156,23 @@ a separate pin domain is the alternative (Q3).
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
   topology change, a pass over the faces (key, BVH) plus one nearest query per point, lazily.
 
-## Interaction: one set of use cases
+# Part 2 · Interaction
 
-The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are one proposal for every program that draws DOM curves on a mesh: openclare
-(a tool in Blender's Object Mode) and Blade (a mode of its own) today, Blender's Grease Pencil and hair
-Curves if they take DOM. Each case is a dialogue between the USER and the SYSTEM, in the Unified
-Process format of [UX_USE_CASES.md](UX_USE_CASES.md) and of Blade's
-`docs/ux/draw-on-mesh-use-cases.md`. What each program does today, and why each choice below was
-made, is in [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md); the pins follow [PINS.md](PINS.md).
+The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are
+one proposal for every program that draws DOM curves on a mesh, as a tool or as a mode of its own.
+Each case is a dialogue between the USER and the SYSTEM, in the Unified Process format. Gestures that
+do the same thing are one case: a step names them joined by **OR**.
 
-Gestures that do the same thing are one case: a step names them joined by **OR**.
-
-### Words
-
-A **curve** is a Bezier curve laid on the surface; its **points** are its control points, each with
-two **handles**; its **line** is the curve on the surface. An **end** is the first or last point of an
-open curve, an **inner point** any other. Curves live in **Curve Layers**, one of them active. A
-**pin** holds two points or more of different curves at one place (rules P1 to P4 below).
-
-### Rules for every case
+## 2.1 Rules for every case
 
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
-- **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no key of
-  the curves falls through to the object.
+- **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no
+  key of the curves falls through to the object.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
-- **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made. During a gesture
-  the status bar shows its keys.
+- **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made.
+  During a gesture the status bar shows its keys.
 - **R5.** Before a click, the tool lights what it would take and writes its word beside the mouse
   ("Delete", "Add Point", "Pin"…). A click acts on release, so a press dragged away gives up.
 - **R6.** A gesture that does nothing says why, in the status bar.
@@ -139,67 +182,72 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 - **R10.** One gesture is one undo step, named after it; a change of selection is a step.
 - **R11.** A curve that cannot be laid where a gesture puts it stays where it last could, and the
   SYSTEM says so (R6).
-- **P1.** A pin holds two points or more, never two points of one curve.
-- **P2.** Only points are pinned. A point and a curve: the SYSTEM puts a point on the curve where the
-  first is nearest, then pins the two points.
-- **P3.** Two points brought together follow one connection rule, whatever the gesture: two ends of
-  two curves fuse them into one; the two ends of one curve close it; an end and an inner point, or
-  two inner points, are pinned; two points of one curve, not its ends, are refused. The table is in
-  PINS.md, "The connection rule".
-- **P4.** A **hard pin** is made by the USER and kept in the file. A **soft pin** is a crossing of
-  two curves that no hard pin holds; it is shown, not kept.
-- **M1.** A **mirror** is the plane through the origin of the object across its X, Y or Z axis (in
-  openclare, the plane of the remesh's *Symmetry*: one setting for both). With a mirror on, SYSTEM
-  draws its **cut**, the line where the plane cuts the mesh, in the colour of the axis, and the image
-  of each curve across the plane.
-- **M2.** No curve crosses the cut: every gesture is clipped there. A curve stays on its side, the
-  side it lies on, or for a curve being made, the side it starts on. A point a gesture takes beyond the
-  cut lands on it, at its nearest place, and is pinned there (M3); a stroke that crosses the cut is cut
-  there, and its parts beyond are dropped.
-- **M3.** A **mirror pin** holds a point on the cut: moved, the point slides along the cut; an end held
-  there leaves the plane square to it, so that the curve and its image meet without a kink. A pin (P1)
-  holding a point on the cut is held there as a whole. Unpin (DOM-20) takes a mirror pin away.
 - **M4.** An end brought within R7's 12 pixels of the cut snaps onto it and is pinned there (M3); a
   lasso round a point and a stretch of the cut pins the point on the cut.
 
-### Index
+## 2.2 Tools
 
-| Id | Case | Gestures | openclare now | Blade now |
-|---|---|---|---|---|
-| DOM-01 | Start drawing on a mesh | tool OR mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc | `LOOPS-TOOL` | `UC-DOM-04` |
-| DOM-03 | Draw a curve | Draw, drag | `LOOPS-DRAW` | `UC-DOM-24` |
-| DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
-| DOM-05 | Ring a limb | Ring, drag | `LOOPS-RING` | — |
-| DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
-| DOM-07 | Select by lasso | drag from nothing | PINS.md (#414) | `UC-DOM-08` (box) |
-| DOM-08 | Move, rotate, scale the selection | drag a point OR G; R; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` to `UC-DOM-12` |
-| DOM-09 | Reshape a segment | drag a handle OR the line | `LOOPS-EDIT` | `UC-DOM-13` |
-| DOM-10 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
-| DOM-11 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-13 | Extrude | Ctrl+click OR E then click OR Extrude tap | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
-| DOM-15 | Delete, dissolve | X OR Delete; Ctrl X; Delete Point click; Delete Curve click | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
-| DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
-| DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
-| DOM-18 | Pin a crossing | Alt+click OR lasso round it | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
-| DOM-19 | Pin by lasso | P OR drag from nothing in Pin | PINS UC2 | `UC-DOM-29` |
-| DOM-20 | Unpin, split | Y OR Split click; unpin only: Alt P | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
-| DOM-21 | Drag a pinned point | as DOM-08 | PINS UC8 | `UC-DOM-10` |
-| DOM-22 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
-| DOM-23 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
-| DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped | `LOOPS-MIRROR` | — |
+The tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default),
+**Slide**; **Add Point**, **Delete Point**, **Simplify**, **Extrude**; **Pin**, **Split**. Each shows
+its settings in the header; the header of *Edit Curve* also holds the buttons a pen needs in place of
+keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mirror X, Y, Z).
 
-### Keyboard and pen
+## 2.3 Visual feedback
+
+| What the SYSTEM shows | When | Case, rule |
+|---|---|---|
+| The curves over the mesh, the active layer in colour, the others faded; hidden layers not drawn | always | DOM-01, DOM-23 |
+| The handles of a selected point | a point selected | DOM-06 |
+| A ring on each pinned point, also on a selected one | always | DOM-21 |
+| A pale dot at a soft pin | two curves cross where no hard pin holds them | DOM-18, P4 |
+| What a click would take, lit, and its word beside the mouse | before a click | R5 |
+| A ring at each place a stroke will connect, with "Pin", "Fuse" or "Mirror"; at its start, "Close" | during a stroke | DOM-03, DOM-24 |
+| The snap radius round the mouse | a stroke kept on a crease or an edge | DOM-04 |
+| The closed curve a ring would make, or why there is none | during *Ring* | DOM-05 |
+| The cut in the colour of the axis, and the image of each curve across the plane | the mirror on | DOM-24 |
+| The keys of the gesture under way | during a gesture | R4 |
+| Why a gesture did nothing, or a curve could not be laid | after the gesture | R6, R11 |
+| How many points were lost with their faces | after the mesh changed | DOM-22 |
+| A tool greyed, with the reason | the active object is not a mesh | DOM-01 |
+
+## 2.4 Index
+
+| Id | Case | Gestures |
+|---|---|---|
+| DOM-01 | Start drawing on a mesh | tool OR mode |
+| DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc |
+| DOM-03 | Draw a curve | Draw, drag |
+| DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F |
+| DOM-05 | Ring a limb | Ring, drag |
+| DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I |
+| DOM-07 | Select by lasso | drag from nothing |
+| DOM-08 | Move, rotate, scale the selection | drag a point OR G; R; S |
+| DOM-09 | Reshape a segment | drag a handle OR the line |
+| DOM-10 | Slide a curve | Slide, drag |
+| DOM-11 | Set the handle type | V |
+| DOM-12 | Insert a point | Alt+click OR Add Point click |
+| DOM-13 | Extrude | Ctrl+click OR E then click OR Extrude tap |
+| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C |
+| DOM-15 | Delete, dissolve | X OR Delete; Ctrl X; Delete Point click; Delete Curve click |
+| DOM-16 | Simplify a curve | Simplify, click |
+| DOM-17 | Pin by dragging a point | Pin, drag |
+| DOM-18 | Pin a crossing | Alt+click OR lasso round it |
+| DOM-19 | Pin by lasso | P OR drag from nothing in Pin |
+| DOM-20 | Unpin, split | Y OR Split click; unpin only: Alt P |
+| DOM-21 | Drag a pinned point | as DOM-08 |
+| DOM-22 | Curves follow the mesh | (system) |
+| DOM-23 | Manage Curve Layers | Properties |
+| DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped |
+
+## 2.5 Keyboard and pen
 
 Each action with its gesture at the keyboard (a key, or a click with a modifier held) and with a pen
-alone (a mode of the column or a button of the header, then a tap or a drag; no key held). In
-openclare on main; "header" is that of the keyboard mode.
+alone (a tool of the toolbar or a button of the header, then a tap or a drag; no key held). "Header"
+is that of *Edit Curve* (2.2).
 
 | Action | Keyboard | Pen | Case |
 |---|---|---|---|
-| Choose a mode | Shift Space | tap in the column | DOM-02 |
+| Choose a tool | Shift Space | tap in the toolbar | DOM-02 |
 | Draw a curve | — (Ctrl+click from a point, E) | *Draw*, drag | DOM-03 |
 | Keep a stroke on a ridge, valley, edge | in *Draw*: S menu; R, V, E | header of *Draw* | DOM-04 |
 | Set the snap radius | in *Draw*: F | header of *Draw* | DOM-04 |
@@ -211,8 +259,8 @@ openclare on main; "header" is that of the keyboard mode.
 | Select by lasso; add; take away | drag from nothing; Shift; Ctrl | drag from nothing; header *Extend*; *Subtract* | DOM-07 |
 | Move | drag a point; G | drag a point | DOM-08 |
 | Rotate, scale | R, S | header *Rotate*, *Scale*; a tap keeps | DOM-08 |
-| Reshape a segment, a handle | drag the line, a handle | *Edit*, drag | DOM-09 |
-| Edge Snap | in *Edit*: E | header of *Edit* | DOM-09 |
+| Reshape a segment, a handle | drag the line, a handle | *Edit Curve*, drag | DOM-09 |
+| Edge Snap | in *Edit Curve*: E | header of *Edit Curve* | DOM-09 |
 | Slide a curve | — | *Slide*, drag | DOM-10 |
 | Set the handle type | V | header: *Handle Type* | DOM-11 |
 | Insert a point | Alt+click | *Add Point*, tap | DOM-12 |
@@ -228,10 +276,11 @@ openclare on main; "header" is that of the keyboard mode.
 | Mirror | header *Mirror* X, Y, Z | header *Mirror* | DOM-24 |
 | Cancel a gesture | Esc, right button | the pen's side button (right button) | R4 |
 
+## 2.6 Use cases
+
 ### DOM-01 · Start drawing on a mesh
 
-1. USER makes a mesh active and takes the curve tool (openclare: *Draw On Mesh* in the toolbar of
-   Object Mode) OR the mode (Blade: *Draw On Mesh*, Ctrl Tab).
+1. USER makes a mesh active and takes the *Draw On Mesh* tool OR mode.
 2. SYSTEM draws the curves of the mesh over it, the active layer in colour, and lights the tool
    *Edit Curve*.
 
@@ -242,12 +291,7 @@ openclare on main; "header" is that of the keyboard mode.
 1. USER clicks a tool, OR picks it from the list Shift Space opens.
 2. SYSTEM lights it and shows its settings in the header.
 
-Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default), **Slide**;
-**Add Point**, **Delete Point**, **Simplify**, **Extrude**; **Pin**, **Split**.
-
 - 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
-- 1b. In openclare, Shift Space lists the modes of the column and *Keys* (the keyboard mode); a click
-  takes one.
 
 ### DOM-03 · Draw a curve
 
@@ -286,8 +330,8 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 1. USER clicks a point: SYSTEM selects it alone and shows its handles.
 2. USER Shift+clicks another: SYSTEM adds it, or takes it away if it was selected.
 
-- 1a. USER clicks the line of a curve, OR points at it and presses L: SYSTEM selects
-  every point of that curve (a click: alone; L: added to the selection).
+- 1a. USER clicks the line of a curve, OR points at it and presses L: SYSTEM selects every point of
+  that curve (a click: alone; L: added to the selection).
 - 1b. USER Shift+clicks the line, OR points at it and presses Shift+L: SYSTEM switches the points of
   that curve in or out of the selection.
 - 1c. USER presses Ctrl L: SYSTEM selects every point of the curves that hold a selected point.
@@ -356,13 +400,13 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 3. SYSTEM selects the new points, one step "Extrude".
 
 - 1a. Nothing selected, Ctrl+click: SYSTEM makes a lone point, a new curve to go on from.
-- 1d. With a pen, in *Extrude* (Blender's *Extrude to Cursor* tool): a tap on a point not selected
-  selects it alone; any other tap is a Ctrl+click (1, 1a), the new point selected, so that tap after
-  tap the curve goes on. Beside the mouse, SYSTEM writes "Choose", "Extrude" or "New Point" (R5).
 - 1b. The click is on the line of another curve or a crossing: the same; the new point does not catch
   on it. Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
 - 1c. The new point lands on a point (within R7's 12 pixels): the two connect by P3 (two ends fuse, an
   end and an inner point pin).
+- 1d. With a pen, in *Extrude* (Blender's *Extrude to Cursor* tool): a tap on a point not selected
+  selects it alone; any other tap is a Ctrl+click (1, 1a), the new point selected, so that tap after
+  tap the curve goes on. Beside the mouse, SYSTEM writes "Choose", "Extrude" or "New Point" (R5).
 
 ### DOM-14 · Join, close
 
@@ -374,15 +418,15 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 - 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point
   with A.
-- 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin.
-- 1f. F works in every mode of the tool (R2), on the points selected; in *Draw* and *Edit*, F with
-  fewer than two points selected still sets the radius (DOM-04).
 - 1b. USER selects the two ends of one curve and presses F, OR selects a point of an open curve and
   presses Alt C OR picks *Toggle Cyclic* in the header's menu **Curve** (a pen): SYSTEM closes it
   (Blender's Toggle Cyclic). Alt C on a closed curve opens it between its last point and its first.
   The menu **Curve** also holds Split, Unpin, Dissolve and Delete, for a pen.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
+- 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin.
+- 1f. F works in every tool (R2), on the points selected; in *Draw* and *Edit Curve*, F with fewer
+  than two points selected still sets the radius (DOM-04).
 
 ### DOM-15 · Delete, dissolve
 
@@ -404,7 +448,7 @@ keeps the line.
 - 1d. With a pen, no keyboard: USER, in *Delete Point*, clicks a point. SYSTEM dissolves it (1c), OR
   deletes it (2) when the header of the tool says *Delete* instead of *Dissolve*, the default. Before
   the click the tool writes "Dissolve" or "Delete" beside the mouse (R5).
-- 1e. X, Delete and Ctrl X work in every mode of the tool (R2).
+- 1e. X, Delete and Ctrl X work in every tool (R2).
 
 ### DOM-16 · Simplify a curve
 
@@ -450,7 +494,7 @@ Y detaches, as Blender's Split (Y): a point from the curves it is pinned to, or 
 - 1a. USER presses Alt P: SYSTEM only unpins (2), never splits.
 - 1b. Before a click in *Split*, the tool writes "Unpin" or "Split" beside the point under the mouse
   (R5); on an end that is not pinned, nothing: SYSTEM says why (R6).
-- 1c. Y works in every mode of the tool (R2).
+- 1c. Y works in every tool (R2).
 
 ### DOM-21 · Drag a pinned point
 
@@ -463,7 +507,7 @@ Pins are drawn as a ring, also on a selected point.
 
 1. USER sculpts OR edits the mesh.
 2. SYSTEM, once the change ends, carries each point with its triangle (faces unchanged) or re-anchors it
-   at the nearest place (faces changed), then imposes the pins.
+   at the nearest place (faces changed), then imposes the pins (1.4).
 
 - 2a. Points lost with their faces: SYSTEM says how many, in the status bar.
 
@@ -474,13 +518,11 @@ Pins are drawn as a ring, also on a selected point.
 2. SYSTEM draws the active layer in colour, the others faded; hidden layers are not drawn and no tool
    takes them.
 
-Settings a program needs per curve (openclare's marks, mirror, *Locked* for the remesh) are its own and
-outside this proposal.
+Settings a program needs per curve are its own and outside this proposal.
 
 ### DOM-24 · Draw with a mirror
 
-1. USER turns the mirror on: X, Y or Z in the header of the tool (openclare: the same as *Symmetry*
-   in the panel *Remesh*); the same button again turns it off.
+1. USER turns the mirror on: X, Y or Z in the header of the tool; the same button again turns it off.
 2. SYSTEM draws the cut on the mesh in the colour of the axis, and the image of each curve across the
    plane (M1).
 3. USER draws, edits and pins as in DOM-03 to DOM-21.
@@ -499,53 +541,19 @@ outside this proposal.
 | Curves follow the mesh (DOM-22) | each point pinned on the cut is put back on it |
 
 - 1a. The mirror is turned off: the mirror pins are kept, not imposed, and hold again when it is
-  turned on.
+  turned on (M3).
 - 4a. A curve made before the mirror crosses the cut: SYSTEM leaves it until a gesture takes it; it
   is then clipped on the side that holds most of it.
 
-## Use cases
-
-- **Retopology**: strokes as patch borders, regions filled with quads (by patterns, or by a global
-  quad remesher constrained by the strokes).
-- **Masks and regions**: closed regions as smooth borders independent of the mesh resolution, turned
-  into Face Sets or masks on demand.
-- **Painting and decals without UVs**, guides for rigging and animation that follow the model.
-- **Hair** roots without a UV map.
-
-## Proof of concept: openclare
-
-openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
-DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
-
-- anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
-  Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on
-  0.39.0, PRs #402 and #406), with tests: a twisted sphere carries the curves round within 2.5e-4, on
-  the surface within 1e-7;
-- Bezier segments rolled on the mesh, handles ended on the model by the exponential map
-  ([SURFACE_BEZIER.md](SURFACE_BEZIER.md));
-- `at` and `along` on a segment (PR #409), and the pins themselves (milestone G1 bis of
-  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PRs #414 and #421): stable point ids, pins of two or more
-  points as a cycle of point attributes, never two of one curve; a point pinned on a curve by a
-  control point put on the curve there; one connection rule (P3) behind every gesture that brings
-  two points together (F, Ctrl P, the end of a Draw stroke, drag and drop, lasso, Alt+click, Ctrl+click
-  or E landing on a point), checked by a test that crosses each gesture with each case; F and the
-  other keys of the curves in every mode of the tool (R2); in Draw, where the stroke will connect
-  lit under the mouse with "Pin" or "Fuse"; soft pins shown at the crossings no pin holds; pins
-  imposed again after every edit, sculpt and re-anchoring;
-- the mirror (DOM-24): the cut drawn on the mesh, every gesture clipped there by the one function
-  that writes a curve, mirror pins imposed with the other pins, checked by a test that crosses each
-  gesture with the cut.
-
-## Open questions
+# Open questions
 
 - **Q1.** Anchor on a face (polygon index, barycentric over which triangle?) or on a triangle of the
-  tessellation (which can change with positions for non-planar quads)? openclare stores the three
-  vertex indices of the triangle, independent of the tessellation.
+  tessellation (which can change with positions for non-planar quads)? Storing the three vertex
+  indices of the triangle keeps the anchor independent of the tessellation.
 - **Q2.** Original or evaluated surface mesh?
 - **Q3.** Pins as point attributes (one pin per point) or a pin domain?
 - **Q4.** Multires: base cage or displayed level?
 - **Q5.** One implementation shared by hair Curves and Grease Pencil, or Grease Pencil first?
 - **Q6.** Where the graph and patches live: a core feature, Geometry Nodes, or add-ons only?
-- **Q7.** In the interaction above, a pin holds points only (P2), so an end pinned on a curve moves a
-  control point of that curve. Blade's T pin lets the end slide along the curve instead. Is sliding
-  wanted, as a mode of a pin?
+- **Q7.** A pin holds points only (P2), so an end pinned on a curve moves a control point of that
+  curve. Should an end be allowed to slide along the curve instead (a T pin), as a mode of a pin?
