@@ -387,8 +387,6 @@ def pin_inside(context, owner, points, lines, keep):
     from . import draw
 
     taken = sorted((k, n) for k, found in points.items() for n in found)
-    if len(taken) == 2 and not lines and all(is_end(owner, k, n) for k, n in taken):
-        return merge_ends(context, owner, *taken)
     if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different loops: points, or loops crossing")
     if taken:
@@ -404,18 +402,17 @@ def pin_inside(context, owner, points, lines, keep):
 
 
 def pin_dropped(context, owner, point, target, place):
-    """A control point dragged and dropped: on another point ("POINT", loop,
-    index), the two pinned there, or merged if both are ends of lines; on
-    a loop ("LINE", loop), a point put on it where it was dropped, and the
-    two pinned there."""
+    """A control point dropped (drag and drop, the end of a Draw stroke): on
+    another point ("POINT", loop, index), brought to it; on a loop ("LINE",
+    loop), brought to a point put on it where it was dropped; then the
+    connection rule."""
     k, n = point
+    project = owner.data.openclare_loops
     if target[0] == "POINT":
         j, m = target[1:]
-        if is_end(owner, k, n) and is_end(owner, j, m):
-            return merge_ends(context, owner, point, (j, m))
-        return pin_together(context, owner, [point, (j, m)], [], tuple(owner.data.openclare_loops.items[j].controls[m].co))
+        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
     if place is None:
-        place = tuple(owner.data.openclare_loops.items[k].controls[n].co)
+        place = tuple(project.items[k].controls[n].co)
     return pin_together(context, owner, [point], [target[1]], on_loop(context, owner, target[1], place))
 
 
@@ -453,34 +450,80 @@ def crossing_of(context, owner, a, b, keep=None):
 
 
 def pin_together(context, owner, taken, lines, place):
-    """The one pin (docs/PINS.md R1, R2): the control points `taken` ((loop,
-    index)) and a control point put on each loop of `lines` at `place`, all
-    moved to `place` and pinned together, with the points they were pinned
-    to already. Every gesture that pins comes here."""
+    """The one meeting of points (docs/PINS.md, the connection rule): the
+    control points `taken` ((loop, index)) and a control point put on each
+    loop of `lines` at `place`, all brought to `place`, then connected two by
+    two by `connect`. Every gesture that brings points together comes here.
+    Returns what was done, in words."""
     project = owner.data.openclare_loops
-    kinds = [k for k, _ in taken] + list(lines)
-    if len(set(kinds)) != len(kinds):
-        raise Refused("Two points of one loop are never pinned together")
-    if len(kinds) < 2:
+    if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different loops")
+    for k in {k for k, _ in taken} | set(lines):
+        mine = [n for j, n in taken if j == k]
+        if len(mine) + (k in lines) > 1 and not (len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine)):
+            raise Refused("Two points of one loop are never pinned together")
     sessions = Loops(context, owner)
     remember(owner)
     with quiet():
         ends = list(taken) + [(k, put_on(context, owner, k, place, sessions)) for k in lines]
-        # Only the points not there yet are moved: a point pinned where it
-        # is stays exactly as it was.
-        away = {(k, n): tuple(place) for k, n in ends
-                if math.dist(project.items[k].controls[n].co, place) > 1e-7 * (1.0 + max(map(abs, place)))}
+        # Only the points not there yet are moved: a point already there
+        # stays exactly as it was.
+        away = {(k, n): tuple(place) for k, n in ends if not same_place(project.items[k].controls[n].co, place)}
         if away and not move_points(context, owner, away):
             raise Refused("The loops cannot be laid with these points together")
-    found = by_id(project)
     ids = [project.items[k].controls[n].id for k, n in ends]
+    said, joined = [], ids[0]
     for other in ids[1:]:
-        tie(found, ids[0], other)
-    # The others of their pins, if any, go with them.
-    impose(context, owner, set(kinds))
+        joined, words = connect(context, owner, joined, other)
+        said.append(words)
     added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the loops" if lines else ""
-    return f"Pinned {len(group_of(by_id(project), ids[0]))} points together{added}"
+    return "; ".join(dict.fromkeys(said)) + added
+
+
+def same_place(a, b):
+    return math.dist(a, b) <= 1e-6 * (1.0 + max(map(abs, b)))
+
+
+def connection(owner, a, b):
+    """The connection rule (docs/PINS.md): what the control points `a` and
+    `b` ((loop, index)) become brought together: "close" (the two ends of
+    one loop), "fuse" (ends of two loops), "pin", or "refuse" (two points of
+    one loop, not its two ends)."""
+    (k, n), (j, m) = a, b
+    if k == j:
+        return "close" if n != m and is_end(owner, k, n) and is_end(owner, j, m) else "refuse"
+    if is_end(owner, k, n) and is_end(owner, j, m):
+        return "fuse"
+    return "pin"
+
+
+def connect(context, owner, a, b):
+    """The control points of ids `a` and `b` connected by the connection
+    rule: at the same place, merged (ends) or pinned; apart, a segment
+    between two ends, or the loop of A (an end first) completed by a new
+    point at B, pinned with it. Returns (the id that stands for the place
+    joined, what was done in words)."""
+    project = owner.data.openclare_loops
+    found = by_id(project)
+    (k, n, first), (j, m, second) = found[a], found[b]
+    together = same_place(first.co, second.co)
+    kind = connection(owner, (k, n), (j, m))
+    if kind == "refuse":
+        raise Refused("Two points of one loop are never pinned together")
+    if kind in ("close", "fuse"):
+        said = merge_ends(context, owner, (k, n), (j, m), segment=not together)
+        kept = by_id(project)
+        return (a if a in kept else b), said
+    if not together:
+        if not is_end(owner, k, n) and is_end(owner, j, m):
+            a, b, (k, n), (j, m), second = b, a, (j, m), (k, n), first
+        loop, index = extrude(context, owner, k, n, tuple(second.co))
+        a = project.items[loop].controls[index].id
+    found = by_id(project)
+    tie(found, a, b)
+    remember(owner)
+    impose(context, owner, {found[a][0], found[b][0]})
+    return a, "Pinned the points together"
 
 
 def extended(curve, end, place):
@@ -558,8 +601,45 @@ def branch(context, owner, k, n, session, to=None):
         if fresh is None or not fresh.take(curve):
             project.items.remove(new)
             raise Refused("A loop cannot be laid from there")
-    pin_together(context, owner, [(k, n), (new, 0)], [], tuple(point))
+    connect(context, owner, project.items[k].controls[n].id, project.items[new].controls[0].id)
     return new
+
+
+def drawn_pins(owner, points, closed, reach, skip=None):
+    """Where a stroke under way, `points` (n by 3, in the space of the
+    object), would connect once let go (`pin_drawn`): its crossings with
+    the other visible loops, and each end within `reach` of one, each with
+    the word of the connection rule ("Pin", or "Fuse" for an end on an end).
+    [(place, word)], for the Draw mode to light before the release
+    (docs/PINS.md UC7)."""
+    import numpy
+
+    from . import draw
+
+    points = numpy.asarray(points, numpy.float64).reshape(-1, 3)
+    if len(points) < 2:
+        return []
+    near = 0.5 * draw.step_of(owner)
+    found = []
+    ends = [] if closed else [points[0], points[-1]]
+    for j, loop in enumerate(owner.data.openclare_loops.items):
+        if j == skip or not loops.visible(loop) or len(loop.points) < 2:
+            continue
+        line = loops.points_of(loop).astype(numpy.float64)
+        found += [(place, "Pin") for place in crossings(points, closed, line, loop.closed and len(line) > 2, near)]
+        controls = numpy.array([tuple(control.co) for control in loop.controls], numpy.float64).reshape(-1, 3)
+        for end in ends:
+            if len(controls):
+                gaps = numpy.linalg.norm(controls - end, axis=1)
+                m = int(gaps.argmin())
+                if gaps[m] <= reach:
+                    # A stroke's end is an end: on an end, the loops fuse.
+                    found.append((tuple(controls[m]), "Fuse" if is_end(owner, j, m) else "Pin"))
+                    continue
+            gaps = numpy.linalg.norm(line - end, axis=1)
+            if gaps.min() <= reach:
+                found.append((tuple(line[int(gaps.argmin())]), "Pin"))
+    return found
 
 
 def pin_drawn(context, owner, k, reach):
@@ -574,10 +654,20 @@ def pin_drawn(context, owner, k, reach):
     if not 0 <= k < len(items) or len(items[k].controls) < 2:
         return None
     pinned = crossed = 0
-    ends = [] if items[k].closed else [0, len(items[k].controls) - 1]
+    # The stroke's points by their ids: a fuse moves its loop in the list.
+    mine = [control.id for control in items[k].controls]
+    ends = [] if items[k].closed else [mine[0], mine[-1]]
     places = []
-    for which in ends:
-        n = 0 if which == 0 else len(items[k].controls) - 1
+
+    def located(ids):
+        found = by_id(project)
+        return next((found[one][:2] for one in ids if one in found), None)
+
+    for end_id in ends:
+        where = located([end_id])
+        if where is None:
+            continue
+        k, n = where
         end = tuple(items[k].controls[n].co)
         best = None
         for j, loop in enumerate(items):
@@ -605,6 +695,10 @@ def pin_drawn(context, owner, k, reach):
         except Refused:
             continue
     near = 0.5 * draw.step_of(owner)
+    where = located(mine)
+    if where is None:
+        return None
+    k = where[0]
     for j in range(len(items)):
         if j == k or not loops.visible(items[j]) or len(items[j].controls) < 2:
             continue
@@ -623,25 +717,54 @@ def pin_drawn(context, owner, k, reach):
     return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
+def alt_click(context, owner, one, k, place):
+    """Alt+click on the line of loop `k` at `place` (docs/PINS.md UC5): a
+    point put there; with a point `one` ((loop, index)) chosen, of another
+    loop or an existing point of its own clicked, the two connected by the
+    rule, where they are. Returns (the point put, the words)."""
+    count = len(owner.data.openclare_loops.items[k].controls)
+    index = put_on(context, owner, k, place)
+    fresh = len(owner.data.openclare_loops.items[k].controls) > count
+    if one is None or (one[0] == k and fresh) or tuple(one) == (k, index):
+        # A point added to the chosen point's own loop is only that.
+        return (k, index), "Put a point on the loop"
+    project = owner.data.openclare_loops
+    point_id = project.items[k].controls[index].id
+    words = join(context, owner, one, (k, index))
+    found = by_id(project)
+    return (found[point_id][:2] if point_id in found else (k, index)), words
+
+
+def land(context, owner, point, reach):
+    """A point just extruded (Ctrl+click, E) that lands within `reach` of a
+    control point of another loop, or of the other end of its own: the two
+    brought together and connected by the rule. Returns the words, or None
+    if it landed on nothing."""
+    project = owner.data.openclare_loops
+    k, n = point
+    here = tuple(project.items[k].controls[n].co)
+    best = None
+    for j, loop in enumerate(project.items):
+        if not loops.visible(loop):
+            continue
+        for m, control in enumerate(loop.controls):
+            if j == k and (m == n or not (is_end(owner, k, n) and is_end(owner, j, m))):
+                continue
+            gap = math.dist(control.co, here)
+            if gap <= reach and (best is None or gap < best[0]):
+                best = (gap, (j, m))
+    if best is None:
+        return None
+    j, m = best[1]
+    return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
+
+
 def join(context, owner, a, b):
-    """F on two points (docs/PINS.md UC3): the two ends of one loop close
-    it; points of two loops, the loop of one (an end first) completed by a
-    new point at the other's place, pinned with it. No point is merged nor
-    moved. Returns what was done, in words; raises Refused."""
-    (k, n), (j, m) = a, b
-    if k == j:
-        if is_end(owner, k, n) and is_end(owner, j, m):
-            return merge_ends(context, owner, a, b, segment=True)
-        raise Refused("Two points of one loop are never pinned together")
-    if is_end(owner, k, n) and is_end(owner, j, m):
-        # Two ends: the two loops fused into one, a segment between them.
-        return merge_ends(context, owner, a, b, segment=True)
-    if not is_end(owner, k, n) and is_end(owner, j, m):
-        (k, n), (j, m) = (j, m), (k, n)
-    place = tuple(owner.data.openclare_loops.items[j].controls[m].co)
-    loop, index = extrude(context, owner, k, n, place)
-    pin_together(context, owner, [(loop, index), (j, m)], [], place)
-    return "Completed the loop with a point, pinned to the other"
+    """F on two points ((loop, index)): the connection rule, the points
+    where they are. Returns what was done, in words; raises Refused."""
+    project = owner.data.openclare_loops
+    ids = [project.items[k].controls[n].id for k, n in (a, b)]
+    return connect(context, owner, *ids)[1]
 
 
 def merge_ends(context, owner, a, b, segment=False):

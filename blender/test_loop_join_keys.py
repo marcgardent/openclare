@@ -3,10 +3,11 @@ docs/DOM.md DOM-14 and R2), driven by real events: two ends of two curves
 chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves into
 one; an end and an inner point of another curve, F pressed in the Draw mode,
 complete the curve of the end with a new point there, pinned with the inner
-point; in the Draw mode with nothing chosen, F is still the radius.
+point; in the Draw mode, a stroke held across a curve lights the pin it
+would make before the release.
 
 Run with (no screen needed):
-env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" blender --factory-startup \\
+scripts/blender-hidden.sh --factory-startup \\
     --enable-event-simulate --python-exit-code 1 --python blender/test_loop_join_keys.py"""
 
 import math
@@ -166,6 +167,27 @@ def press_f_in_draw_mode():
     key("F", pixel((0.0, -1.0, 0.6)))
 
 
+def stroke_ahead():
+    # Draw mode: a stroke down across the ring, held before the release.
+    STATE["loops"] = len(items())
+    top, bottom = pixel(on_sphere(0.5, -0.8, -0.1)), pixel(on_sphere(0.5, -0.8, -0.5))
+    STATE["bottom"] = bottom
+    event("MOUSEMOVE", "NOTHING", top)
+    event("LEFTMOUSE", "PRESS", top)
+    for k in range(1, 41):
+        event("MOUSEMOVE", "NOTHING", (top[0] + (bottom[0] - top[0]) * k // 40, top[1] + (bottom[1] - top[1]) * k // 40))
+
+
+def check_ahead():
+    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    ahead = getattr(stroke, "ahead", [])
+    assert any(abs(place[2] - on_sphere(0.0, -1.0, -0.3)[2]) < 0.05 and word == "Pin" for place, word in ahead), ahead
+    if os.environ.get("OPENCLARE_SHOT"):
+        bpy.ops.screen.screenshot(filepath=os.environ["OPENCLARE_SHOT"])
+    print("JOIN: the pin at the ring's crossing is lit before the release")
+    event("LEFTMOUSE", "RELEASE", STATE["bottom"])
+
+
 def check_pinned():
     arc, ring = items()[2], items()[1]
     assert len(arc.controls) == STATE["arc"] + 1, (len(arc.controls), STATE["arc"])
@@ -182,7 +204,8 @@ def wait():
 PAUSE = [wait] * 6
 STEPS = ([warm_up, wait, choose_ends] + PAUSE + [add_second_end] + PAUSE + [pin_mode] + PAUSE
          + [press_f_in_pin_mode, wait, check_fused] + PAUSE + [back_to_keys] + PAUSE + [choose_end_and_inner] + PAUSE
-         + [add_inner] + PAUSE + [draw_mode] + PAUSE + [press_f_in_draw_mode, wait, check_pinned])
+         + [add_inner] + PAUSE + [draw_mode] + PAUSE + [press_f_in_draw_mode, wait, check_pinned] + PAUSE
+         + [stroke_ahead, wait, check_ahead])
 
 
 def run():

@@ -705,6 +705,12 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             # Only the region of the viewport is drawn again, and only when
             # the ribbon, the rope, the circle of the snap or the cue of
             # closing changed.
+            if changed:
+                # The pins the stroke would make, lit before the release.
+                from . import pins
+
+                self.ahead = pins.drawn_pins(self.owner, self.stroke.points, self.stroke.closed,
+                                             self.close * self.pixel, self.taken)
             if changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
@@ -780,6 +786,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
         draw_snap(context, self.head, self.snap_radius, self.snap, self.colour)
         draw_close(context, self.owner.matrix_world, self.stroke, self.close, self.colour)
+        draw_ahead(context, self.owner, getattr(self, "ahead", ()))
         if self.rope <= 0.0:
             return
         colour = self.colour[:3] + (0.6,)
@@ -807,6 +814,33 @@ SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley", "EDGE": "Edge"}
 DRAWING = set()
 # The handle of the cursor drawn while a tool of the loops is the active one.
 CURSOR = []
+
+
+def draw_ahead(context, owner, places):
+    """Where a stroke would connect if let go now (`pins.drawn_pins`): a dot
+    and a ring in the colour of a pin at each, with the word of the
+    connection rule, "Pin" or "Fuse"."""
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    from . import edit
+
+    spots = []
+    for place, word in places:
+        at = edit.to_screen(context, owner, place)
+        if at is not None:
+            spots.append((at.x, at.y, 0.0))
+            draw_brush(context, (at.x, at.y), edit.PICK, edit.PINNED, word)
+    if spots:
+        # A dot of the pin to come, as a pinned point is ringed.
+        dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
+        gpu.state.blend_set("ALPHA")
+        gpu.state.point_size_set(edit.PIN_SIZE)
+        dot.bind()
+        dot.uniform_float("color", edit.PINNED)
+        batch_for_shader(dot, "POINTS", {"pos": spots}).draw(dot)
+        gpu.state.point_size_set(1.0)
+        gpu.state.blend_set("NONE")
 
 
 def toggled(snap, asked):

@@ -8,7 +8,7 @@ opens a window and drags the Grab brush across a ring drawn on a sphere.
 
 Run with `make addon-test-sculpt`, or (no screen needed, nothing shown on the
 desktop; OPENCLARE_SHOT=<file.png> keeps a picture of the window at the end):
-env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" blender --factory-startup \
+scripts/blender-hidden.sh --factory-startup \
     --enable-event-simulate --python-exit-code 1 --python blender/test_loop_anchor_sculpt.py"""
 
 import math

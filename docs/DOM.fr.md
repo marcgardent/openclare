@@ -148,8 +148,10 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 - **P1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
 - **P2.** Seuls des points sont épinglés. Un point et une courbe : le SYSTEM pose un point sur la courbe
   là où le premier est le plus proche, puis épingle les deux points.
-- **P3.** Deux bouts pris ensemble, et rien d'autre, sont fusionnés, pas épinglés : deux courbes n'en
-  font qu'une, ou une courbe se ferme.
+- **P3.** Deux points mis en contact suivent une seule règle de connexion, quel que soit le geste :
+  deux bouts de deux courbes les fusionnent en une ; les deux bouts d'une courbe la ferment ; un bout
+  et un point intérieur, ou deux points intérieurs, s'épinglent ; deux points d'une même courbe, pas
+  ses bouts, sont refusés. Le tableau est dans PINS.fr.md, « La règle de connexion ».
 - **P4.** Un **pin dur** est fait par l'USER et gardé dans le fichier. Un **pin mou** est un croisement
   de deux courbes qu'aucun pin dur ne tient ; il est montré, pas gardé.
 
@@ -204,7 +206,9 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 1. USER, dans *Draw*, appuie sur le modèle et glisse.
 2. SYSTEM dessine le trait sur la surface ; le point qui trace suit la souris au bout d'une corde, qui
-   ôte le tremblement de la main.
+   ôte le tremblement de la main. Avant le relâcher, SYSTEM entoure chaque endroit où le trait sera
+   épinglé (un croisement avec une autre courbe, un bout sur une courbe) dans la couleur d'un pin,
+   avec « Pin » (R5).
 3. USER revient en arrière le long du trait : SYSTEM l'efface jusque-là.
 4. USER relâche.
 5. SYSTEM ajuste une courbe de Bézier au trait, la pose sur la surface, l'ajoute au calque actif (créé
