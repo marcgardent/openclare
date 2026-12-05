@@ -2,7 +2,7 @@
 
 *[Version française](DOM.fr.md)*
 
-**State: draft, 4 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
+**State: draft, 5 December 2026, for discussion with Blender developers (Modeling and Grease Pencil
 modules).** Author: Marc Gardent. Proof of concept: openclare, a GPL-3 retopology add-on and its Rust
 engine ([DRAW_ON_MESH.md](DRAW_ON_MESH.md) is its design study).
 
@@ -14,8 +14,8 @@ things, both stored as ordinary point attributes:
 1. **A surface anchor per point**: the face of a surface mesh the point lies on and its barycentric
    coordinates there. Positions follow the surface when it deforms, without UVs, and are found
    again when its faces change.
-2. **Pins between curves**: an end of one curve resting on another (**T**), or two curves sharing a
-   crossing point (**X**), kept when either curve moves.
+2. **Pins between curves**: two or more points of different curves held as one place, kept when any
+   of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).
 
 We call the result **DOM**, for Draw On Mesh (first named GP3.1): the curves of Grease Pencil v3, anchored on a surface, pinned on each
 other. It turns a set of strokes drawn on a model into a graph whose regions are patches, a common
@@ -51,16 +51,16 @@ API keep working unchanged:
 | `surface_face` | int | the face (or triangle, see Q1) of the surface the point lies on; −1: not anchored |
 | `surface_bary` | float2 | barycentric coordinates in that triangle (the third is 1 − u − v) |
 | `id` | int | a stable point id, unique in the drawing, never reused (the existing `id` attribute convention of Geometry Nodes) |
-| `pin_kind` | int8 | 0 none, 1 T, 2 X |
-| `pin_target` | int | T: the `id` of the control point that starts the segment of the other curve; X: the `id` of the other curve's point at the crossing |
-| `pin_along` | float | T only: where along that segment, 0 to 1 by arc length |
+| `pin_kind` | int8 | 0 none, 2 pinned (1 is kept free) |
+| `pin_target` | int | the `id` of the next point of its pin, round a cycle (A → B → A for two, A → B → C → A for three) |
 
 The surface is the `surface` object already stored on hair Curves (an object per drawing or layer for
 Grease Pencil). Handles of Bezier points, when anchored, are read in the frame of their triangle so
 they turn with it.
 
 **Pins as point attributes** keep the change to one domain. A point holds at most one pin; three
-curves through one point are pinned as a cycle of X pins (A → B → C → A). If that proves too narrow,
+curves through one point are pinned as one cycle (A → B → C → A). A point on a curve is never pinned
+to the curve itself: a control point is put on the curve there, and the two points are pinned. If that proves too narrow,
 a separate pin domain is the alternative (Q3).
 
 ### Evaluation
@@ -74,15 +74,16 @@ a separate pin domain is the alternative (Q3).
   second "projected" mode.
 - **A point whose face was deleted** (nearest place further than a tolerance) is removed; a curve left
   under two points is removed; the rest of the curve stays editable through the points left.
-- **Pins are imposed after anchoring**: a T end is put back at `pin_along` on its target segment; X
-  points are moved together. A pin goes with any point it ties.
+- **Pins are imposed after anchoring**: the points of a pin are moved together. A pin goes with any
+  point it ties.
 
 ### Operations
 
-- Drawing tools: place on surface *and* anchor (today Grease Pencil projects and forgets); an end
-  stopped near a curve makes a T pin; a click on a crossing makes an X pin.
-- Edit: moving a T end slides `pin_along`; moving an X point moves both curves; delete and dissolve
-  keep pins consistent through `id`.
+- Drawing tools: place on surface *and* anchor (today Grease Pencil projects and forgets); a stroke
+  connects where it crosses another curve and where an end stops on one, by the connection rule (P3),
+  shown under the mouse before the release.
+- Edit: moving a pinned point moves the other points of its pin; delete and dissolve keep pins
+  consistent through `id`.
 - Operators: Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
 - Geometry Nodes: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
   crossings, edges between them, closed regions as face sets or masks).
@@ -164,7 +165,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-11 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insert a point | Alt+click OR Add Point click | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
 | DOM-13 | Extrude | Ctrl+click OR E then click | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-14 | Join, close | F OR Ctrl P; close: F OR Alt C (**Alt C to do**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Delete | X OR Delete OR Delete Point click; Delete Curve click | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplify a curve | Simplify, click | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Pin by dragging a point | Pin, drag | PINS UC1 | `UC-DOM-28` |
@@ -294,8 +295,10 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 3. SYSTEM selects the new points, one step "Extrude".
 
 - 1a. Nothing selected, Ctrl+click: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on another curve or a crossing: the same; the new point does not catch on it.
-  Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
+- 1b. The click is on the line of another curve or a crossing: the same; the new point does not catch
+  on it. Pins to other curves are DOM-12, DOM-14, DOM-17 to DOM-19.
+- 1c. The new point lands on a point (within R7's 12 pixels): the two connect by P3 (two ends fuse, an
+  end and an inner point pin).
 
 ### DOM-14 · Join, close
 
@@ -405,11 +408,14 @@ DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::
 - Bezier segments rolled on the mesh, handles ended on the model by the exponential map
   ([SURFACE_BEZIER.md](SURFACE_BEZIER.md));
 - `at` and `along` on a segment (PR #409), and the pins themselves (milestone G1 bis of
-  [DRAW_ON_MESH.md](DRAW_ON_MESH.md)), with X pins only: stable point ids, pins of two or more points (never two of one curve; two ends merge instead)
-  as a cycle of point attributes, a point pinned on a curve by a control point put on the curve
-  there (so a T is an X whose one point is new), a lasso or a drag and drop that reads what it takes
-  (two points, a point and a curve, two curves), pins imposed again after every edit, sculpt and
-  re-anchoring.
+  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PRs #414 and #421): stable point ids, pins of two or more
+  points as a cycle of point attributes, never two of one curve; a point pinned on a curve by a
+  control point put on the curve there; one connection rule (P3) behind every gesture that brings
+  two points together (F, Ctrl P, the end of a Draw stroke, drag and drop, lasso, Alt+click, Ctrl+click
+  or E landing on a point), checked by a test that crosses each gesture with each case; F and the
+  other keys of the curves in every mode of the tool (R2); in Draw, where the stroke will connect
+  lit under the mouse with "Pin" or "Fuse"; soft pins shown at the crossings no pin holds; pins
+  imposed again after every edit, sculpt and re-anchoring.
 
 ## Open questions
 
