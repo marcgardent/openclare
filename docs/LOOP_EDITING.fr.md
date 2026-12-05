@@ -77,7 +77,9 @@ GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mod
 barre ; le mode est gardé sur l'outil, un par espace de travail.
 
 Le bouton de l'outil est son mode clavier (`keyboard.py`), aucun mode de la colonne allumé : un clic
-sur le bouton, ou sur le mode allumé de la colonne, y ramène. Les loops s'éditent alors avec les
+sur le bouton, ou sur le mode allumé de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
+l'outil, liste ses touches par groupes, lues dans le keymap de l'outil : une touche changée dans
+les Préférences s'y voit telle quelle (`shortcuts.py`). Les loops s'éditent alors avec les
 touches des courbes de Blender en Edit Mode, le keymap de l'outil passant avant celui de l'Object
 Mode : un clic choisit un point de contrôle (Shift+clic ajoute ou retire), la ligne toute la loop,
 le vide aucun ; A tout, Alt+A rien ; un glisser déplace ce qu'il presse, comme *Edit Loop*. G

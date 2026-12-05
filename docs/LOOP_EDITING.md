@@ -74,7 +74,9 @@ a mode gives its name and help. The column and its icons are drawn on the GPU (`
 the tool, one for each workspace.
 
 The button of the tool itself is its keyboard mode (`keyboard.py`), no mode of the column lit: a
-click on the button, or on the mode lit in the column, comes back to it. The loops are then edited
+click on the button, or on the mode lit in the column, comes back to it. *Shortcuts*, in the header
+of the tool, lists its keys in groups, read from the tool's keymap: a key changed in the
+Preferences shows as it is (`shortcuts.py`). The loops are then edited
 with the keys of Blender's curves in Edit Mode, the keymap of the tool coming before that of Object
 Mode: a click chooses a control point (Shift+click adds or takes away), the line the whole loop,
 nothing none; A all, Alt+A none; a drag moves what it presses, as *Edit Loop*. G moves the points
