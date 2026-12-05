@@ -53,6 +53,7 @@ API keep working unchanged:
 | `id` | int | a stable point id, unique in the drawing, never reused (the existing `id` attribute convention of Geometry Nodes) |
 | `pin_kind` | int8 | 0 none, 2 pinned (1 is kept free) |
 | `pin_target` | int | the `id` of the next point of its pin, round a cycle (A → B → A for two, A → B → C → A for three) |
+| `mirror_axis` | int8 | 0 none; 1, 2, 3: the point is held on the mirror plane across X, Y, Z (a mirror pin, M3) |
 
 The surface is the `surface` object already stored on hair Curves (an object per drawing or layer for
 Grease Pencil). Handles of Bezier points, when anchored, are read in the frame of their triangle so
@@ -147,6 +148,19 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
   PINS.md, "The connection rule".
 - **P4.** A **hard pin** is made by the USER and kept in the file. A **soft pin** is a crossing of
   two curves that no hard pin holds; it is shown, not kept.
+- **M1.** A **mirror** is the plane through the origin of the object across its X, Y or Z axis (in
+  openclare, the plane of the remesh's *Symmetry*: one setting for both). With a mirror on, SYSTEM
+  draws its **cut**, the line where the plane cuts the mesh, in the colour of the axis, and the image
+  of each curve across the plane.
+- **M2.** No curve crosses the cut: every gesture is clipped there. A curve stays on its side, the
+  side it lies on, or for a curve being made, the side it starts on. A point a gesture takes beyond the
+  cut lands on it, at its nearest place, and is pinned there (M3); a stroke that crosses the cut is cut
+  there, and its parts beyond are dropped.
+- **M3.** A **mirror pin** holds a point on the cut: moved, the point slides along the cut; an end held
+  there leaves the plane square to it, so that the curve and its image meet without a kink. A pin (P1)
+  holding a point on the cut is held there as a whole. Unpin (DOM-20) takes a mirror pin away.
+- **M4.** An end brought within R7's 12 pixels of the cut snaps onto it and is pinned there (M3); a
+  lasso round a point and a stretch of the cut pins the point on the cut.
 
 ### Index
 
@@ -175,6 +189,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-21 | Drag a pinned point | as DOM-08 | PINS UC8 | `UC-DOM-10` |
 | DOM-22 | Curves follow the mesh | (system) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Manage Curve Layers | Properties | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped | `LOOPS-MIRROR` | — |
 
 ### DOM-01 · Start drawing on a mesh
 
@@ -387,6 +402,32 @@ Pins are drawn as a ring, also on a selected point.
 Settings a program needs per curve (openclare's marks, mirror, *Locked* for the remesh) are its own and
 outside this proposal.
 
+### DOM-24 · Draw with a mirror
+
+1. USER turns the mirror on: X, Y or Z in the header of the tool (openclare: the same as *Symmetry*
+   in the panel *Remesh*); the same button again turns it off.
+2. SYSTEM draws the cut on the mesh in the colour of the axis, and the image of each curve across the
+   plane (M1).
+3. USER draws, edits and pins as in DOM-03 to DOM-21.
+4. SYSTEM clips each gesture at the cut (M2) and pins on the cut what reaches it (M3, M4):
+
+| Gesture | At the cut |
+|---|---|
+| Draw (DOM-03) | the stroke stops at the cut: its parts beyond are dropped, each part left on the side it started on is a curve; an end on the cut, or let go within 12 pixels of it, is pinned there. Before the release, SYSTEM rings the place with the word "Mirror". |
+| Ring (DOM-05) | a ring the plane cuts keeps the side that holds most of it: an open curve, both ends pinned on the cut |
+| Move, rotate, scale (DOM-08), reshape (DOM-09), slide (DOM-10) | a point taken beyond the cut stops on it and is pinned there; a point pinned there slides along the cut |
+| Extrude (DOM-13) | a new point beyond the cut, or within 12 pixels of it, lands on it and is pinned there; a new curve from a point on the cut may go either side |
+| Join (DOM-14), pins (DOM-17 to DOM-19) | a pin with a point on the cut is held on it; two ends on the cut fused stay on it |
+| Drag and drop in *Pin* (DOM-17) | a point dropped on the cut goes onto it and is pinned there |
+| Lasso (DOM-19) | a point inside with a stretch of the cut goes onto the cut and is pinned there |
+| Unpin (DOM-20) | the mirror pin goes too; the point stays where it is |
+| Curves follow the mesh (DOM-22) | each point pinned on the cut is put back on it |
+
+- 1a. The mirror is turned off: the mirror pins are kept, not imposed, and hold again when it is
+  turned on.
+- 4a. A curve made before the mirror crosses the cut: SYSTEM leaves it until a gesture takes it; it
+  is then clipped on the side that holds most of it.
+
 ## Use cases
 
 - **Retopology**: strokes as patch borders, regions filled with quads (by patterns, or by a global
@@ -415,7 +456,10 @@ DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::
   or E landing on a point), checked by a test that crosses each gesture with each case; F and the
   other keys of the curves in every mode of the tool (R2); in Draw, where the stroke will connect
   lit under the mouse with "Pin" or "Fuse"; soft pins shown at the crossings no pin holds; pins
-  imposed again after every edit, sculpt and re-anchoring.
+  imposed again after every edit, sculpt and re-anchoring;
+- the mirror (DOM-24): the cut drawn on the mesh, every gesture clipped there by the one function
+  that writes a curve, mirror pins imposed with the other pins, checked by a test that crosses each
+  gesture with the cut.
 
 ## Open questions
 

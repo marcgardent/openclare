@@ -56,6 +56,7 @@ Nodes et l'API des attributs marchent sans changement :
 | `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (la convention existante de l'attribut `id` des Geometry Nodes) |
 | `pin_kind` | int8 | 0 aucun, 2 épinglé (1 reste libre) |
 | `pin_target` | int | l'`id` du point suivant de son pin, sur un cycle (A → B → A pour deux, A → B → C → A pour trois) |
+| `mirror_axis` | int8 | 0 aucun ; 1, 2, 3 : le point est tenu sur le plan du miroir en travers de X, Y, Z (un pin de miroir, M3) |
 
 La surface est l'objet `surface` déjà rangé sur les Curves des cheveux (un objet par dessin ou par
 calque pour Grease Pencil). Les poignées des points de Bézier, quand ils sont ancrés, sont lues dans le
@@ -157,6 +158,20 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
   ses bouts, sont refusés. Le tableau est dans PINS.fr.md, « La règle de connexion ».
 - **P4.** Un **pin dur** est fait par l'USER et gardé dans le fichier. Un **pin mou** est un croisement
   de deux courbes qu'aucun pin dur ne tient ; il est montré, pas gardé.
+- **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou Z
+  (dans openclare, le plan de la *Symmetry* du remaillage : un seul réglage pour les deux). Miroir
+  allumé, le SYSTEM dessine sa **coupe**, la ligne où le plan coupe le maillage, dans la couleur de
+  l'axe, et l'image de chaque courbe de l'autre côté du plan.
+- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé. Une courbe reste de son côté,
+  celui où elle est, ou pour une courbe en train d'être faite, celui où elle commence. Un point qu'un
+  geste emmène au-delà de la coupe se pose dessus, à son endroit le plus proche, et y est épinglé (M3) ;
+  un trait qui traverse la coupe y est coupé, et ses parties au-delà sont jetées.
+- **M3.** Un **pin de miroir** tient un point sur la coupe : déplacé, le point glisse le long de la
+  coupe ; un bout tenu là quitte le plan à angle droit, pour que la courbe et son image se rejoignent
+  sans cassure. Un pin (P1) qui tient un point sur la coupe y est tenu tout entier. Unpin (DOM-20)
+  retire un pin de miroir.
+- **M4.** Un bout amené à moins des 12 pixels de R7 de la coupe s'y pose et y est épinglé (M3) ; un
+  lasso autour d'un point et d'un bout de la coupe épingle le point sur la coupe.
 
 ### Index
 
@@ -185,6 +200,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-21 | Glisser un point épinglé | comme DOM-08 | PINS UC8 | `UC-DOM-10` |
 | DOM-22 | Les courbes suivent le maillage | (système) | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Gérer les Curve Layers | Propriétés | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé | `LOOPS-MIRROR` | — |
 
 ### DOM-01 · Commencer à dessiner sur un maillage
 
@@ -401,6 +417,32 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 Les réglages dont un programme a besoin par courbe (les marques, le miroir, *Locked* d'openclare pour
 le remaillage) lui appartiennent et sortent de cette proposition.
 
+### DOM-24 · Dessiner avec un miroir
+
+1. USER allume le miroir : X, Y ou Z dans l'en-tête de l'outil (openclare : le même que *Symmetry*
+   dans le panneau *Remesh*) ; le même bouton une seconde fois l'éteint.
+2. SYSTEM dessine la coupe sur le maillage dans la couleur de l'axe, et l'image de chaque courbe de
+   l'autre côté du plan (M1).
+3. USER dessine, édite et épingle comme dans DOM-03 à DOM-21.
+4. SYSTEM coupe chaque geste à la coupe (M2) et épingle sur la coupe ce qui l'atteint (M3, M4) :
+
+| Geste | À la coupe |
+|---|---|
+| Draw (DOM-03) | le trait s'arrête à la coupe : ses parties au-delà sont jetées, chaque partie restée du côté où il a commencé est une courbe ; un bout sur la coupe, ou lâché à moins de 12 pixels d'elle, y est épinglé. Avant le relâchement, le SYSTEM entoure l'endroit avec le mot « Mirror ». |
+| Ceinture (DOM-05) | une ceinture que le plan coupe garde le côté qui en porte le plus : une courbe ouverte, ses deux bouts épinglés sur la coupe |
+| Déplacer, tourner, mettre à l'échelle (DOM-08), remodeler (DOM-09), faire glisser (DOM-10) | un point emmené au-delà de la coupe s'arrête dessus et y est épinglé ; un point épinglé là glisse le long de la coupe |
+| Extruder (DOM-13) | un nouveau point au-delà de la coupe, ou à moins de 12 pixels d'elle, se pose dessus et y est épinglé ; une nouvelle courbe partie d'un point de la coupe peut aller d'un côté ou de l'autre |
+| Joindre (DOM-14), pins (DOM-17 à DOM-19) | un pin qui tient un point sur la coupe y est tenu ; deux bouts sur la coupe fusionnés y restent |
+| Glisser-déposer en *Pin* (DOM-17) | un point déposé sur la coupe s'y pose et y est épinglé |
+| Lasso (DOM-19) | un point dedans avec un bout de la coupe va sur la coupe et y est épinglé |
+| Désépingler (DOM-20) | le pin de miroir part aussi ; le point reste où il est |
+| Les courbes suivent le maillage (DOM-22) | chaque point épinglé sur la coupe y est remis |
+
+- 1a. Le miroir est éteint : les pins de miroir sont gardés, pas imposés, et tiennent de nouveau quand
+  il est rallumé.
+- 4a. Une courbe faite avant le miroir traverse la coupe : le SYSTEM la laisse jusqu'à ce qu'un geste
+  la prenne ; elle est alors coupée du côté qui en porte le plus.
+
 ## Cas d'usage
 
 - **Retopologie** : des traits comme bords de patchs, des régions remplies de quads (par motifs, ou par
@@ -431,7 +473,10 @@ implémente DOM comme un greffon sur ses propres données de loops, la géométr
   qui croise chaque geste avec chaque cas ; F et les autres touches des courbes dans tous les modes
   de l'outil (R2) ; en Draw, là où le trait se connectera, allumé sous la souris avec « Pin » ou
   « Fuse » ; les soft pins montrés aux croisements qu'aucun pin ne tient ; les pins imposés de
-  nouveau après chaque édition, sculpture et réancrage.
+  nouveau après chaque édition, sculpture et réancrage ;
+- le miroir (DOM-24) : la coupe dessinée sur le maillage, chaque geste coupé là par la seule fonction
+  qui écrit une courbe, les pins de miroir imposés avec les autres pins, vérifiés par un test qui
+  croise chaque geste avec la coupe.
 
 ## Questions ouvertes
 

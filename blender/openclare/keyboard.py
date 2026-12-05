@@ -37,7 +37,7 @@ import math
 
 import bpy
 
-from . import bezier, draw, edit, loops, pins
+from . import bezier, draw, edit, loops, mirror, pins
 
 # The points chosen, for each mesh: {index of the loop: indices of points}.
 CHOSEN = {}
@@ -377,8 +377,10 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
             # Nothing chosen: a point alone, a new loop to extrude from.
             if place is None:
                 return {"CANCELLED"}
-            self.show(owner, (lone_point(owner, place), 0))
-            return {"FINISHED"}
+            point = (lone_point(owner, place), 0)
+            self.show(owner, point)
+            # Near the cut of the mirror: on it (docs/DOM.md M4).
+            return done(self, mirror.land, context, owner, point, landing(context, owner, point))
         if one is None:
             self.report({"WARNING"}, "Choose a point first")
             return {"CANCELLED"}
@@ -566,7 +568,15 @@ Pin mode: pin what the lasso takes"""
     def pin(self, context, points, lines, keep):
         # Refused, what the lasso took stays chosen, to be seen.
         choose(self.owner, points)
-        made = done(self, pins.pin_inside, context, self.owner, points, lines, keep)
+        tree = draw.surface_tree(context, self.owner)
+
+        def pinned():
+            # Round a stretch of the cut of the mirror: on it (docs/DOM.md M4).
+            said = mirror.lasso(context, self.owner, points, lines, keep,
+                                lambda place: edit.seen(context, self.owner, tree, place))
+            return said if said is not None else pins.pin_inside(context, self.owner, points, lines, keep)
+
+        made = done(self, pinned)
         if made == {"FINISHED"}:
             choose(self.owner, {})
         return made
@@ -683,6 +693,8 @@ one place"""
         found = edit.pick(context, owner, mouse, ("LINE",))
         if found is not None and found[1] != self.point[0]:
             return found
+        if mirror.near_cut(context, owner, mouse, edit.PICK):
+            return ("MIRROR",)
         return None
 
     def modal(self, context, event):
@@ -691,6 +703,7 @@ one place"""
             self.target = self.under(context)
             context.area.header_text_set(
                 "Pin: drop on a point or on another loop" if self.target is None
+                else "Drop: pinned on the mirror" if self.target[0] == "MIRROR"
                 else "Drop: merged with this end" if self.target[0] == "POINT" and pins.is_end(self.owner, *self.point)
                 and pins.is_end(self.owner, *self.target[1:])
                 else "Drop: pinned with this point" if self.target[0] == "POINT"

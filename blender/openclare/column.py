@@ -14,7 +14,7 @@ tool; the operator of a mode that is not the one picked lets the press pass
 
 import bpy
 
-from . import draw, edit, glyphs, keyboard, shortcuts
+from . import draw, edit, glyphs, keyboard, mirror, shortcuts
 
 # The modes in the order of the column, in blocks: drawn, reshaped, points,
 # pins. The keyboard mode, that of the button of the toolbar, is in none.
@@ -345,6 +345,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
         layout.label(text="Keys" if mode is keyboard.OPENCLARE_TL_loops_keyboard else mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
+        mirror.draw_header(context, layout)
         if mode is keyboard.OPENCLARE_TL_loops_keyboard:
             shortcuts.draw_button(layout)
 

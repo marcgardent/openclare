@@ -495,6 +495,43 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
     return taken if taken is not None else len(owner.data.openclare_loops.items) - 1
 
 
+def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
+    """What a stroke let go makes (Draw, docs/DOM.md DOM-03): clipped at the
+    cut of the mirror, each part on the side it starts on a loop, the first
+    the loop `taken` up (M2); their ends on the cut, or within `reach` of it,
+    held there (M4); pinned where they cross the other loops and where an end
+    stops on one (`pins.pin_drawn`). Returns what was done, in words, or None
+    if nothing was made."""
+    from . import loops, mirror, pins
+
+    pieces = mirror.clipped_stroke(context, owner, points, closed)
+    if not pieces:
+        return None
+    project = owner.data.openclare_loops
+    made_ids = []
+    for number, (points, closed) in enumerate(pieces):
+        index = kept(context, owner, points, closed, marks, taken if number == 0 else None, tolerance)
+        loops.give_ids(project, (project.items[index],))
+        made_ids.append([control.id for control in project.items[index].controls])
+    said = []
+    for ids in made_ids:
+        found = pins.by_id(project)
+        where = next((found[one][0] for one in ids if one in found), None)
+        if where is None:
+            continue
+        held = mirror.snap_ends(context, owner, where, reach)
+        if held:
+            said.append(f"{held} end{'s' if held != 1 else ''} pinned on the mirror")
+        found = pins.by_id(project)
+        where = next((found[one][0] for one in ids if one in found), None)
+        if where is None:
+            continue
+        words = pins.pin_drawn(context, owner, where, reach)
+        if words:
+            said.append(words)
+    return "; ".join(said)
+
+
 def drawn_loops(owner):
     """The loops of `owner` that can be taken up again: (index, points,
     closed)."""
@@ -714,6 +751,11 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.under = hit(context, self.owner, self.tree, self.mouse)
             reaching = list(self.stroke.points) + ([tuple(self.under)] if self.under is not None else [])
             self.ahead = pins.drawn_pins(self.owner, reaching, self.stroke.closed, self.close * self.pixel, self.taken)
+            # Where it meets the cut of the mirror, and what of it is kept.
+            from . import mirror
+
+            self.ahead += mirror.drawn(context, self.owner, reaching, self.stroke.closed, self.close * self.pixel)
+            self.shown = mirror.clipped_stroke(context, self.owner, self.stroke.points, self.stroke.closed, project=False)
             if self.ahead or changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
@@ -764,13 +806,10 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        index = kept(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken,
-                     self.fit * self.pixel)
-        # Pinned where it crosses the other loops, and where it starts or
-        # ends on one, its end snapped there (`pins.pin_drawn`).
-        from . import pins
-
-        said = pins.pin_drawn(context, self.owner, index, self.close * self.pixel)
+        said = stroke_made(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken,
+                           self.fit * self.pixel, self.close * self.pixel)
+        if said is None:
+            return {"CANCELLED"}
         if said:
             self.report({"INFO"}, said)
         return {"FINISHED"}
@@ -784,7 +823,9 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
     def draw(self, context):
         self.timings.frame()
-        draw_stroke(context, self.owner.matrix_world, self.stroke.points, self.stroke.closed, self.colour, self.width)
+        # Only what the mirror keeps of it (`mirror.clipped_stroke`).
+        for points, closed in getattr(self, "shown", None) or [(self.stroke.points, self.stroke.closed)]:
+            draw_stroke(context, self.owner.matrix_world, points, closed, self.colour, self.width)
 
     def draw_pull(self, context):
         """The rope, from the point that draws to the mouse, and the point;
@@ -1395,6 +1436,22 @@ class Cutter:
                 self.done = (serial, made)
 
 
+def ring_made(context, owner, points, marks, tolerance, step):
+    """The loop a ring makes (Ring, DOM-05): closed; cut by the mirror, the
+    side holding most of it, an open loop, its ends held on the cut
+    (docs/DOM.md DOM-24). Returns its index."""
+    from . import loops, mirror
+
+    pieces = mirror.clipped_stroke(context, owner, points, True, mirror.ring_side(owner, points))
+    points, closed = max(pieces, key=lambda piece: len(piece[0]))
+    loop = loops.add(owner.data, points, closed, marks)
+    loops.made_curve(context, owner, loop, points, closed, tolerance)
+    index = len(owner.data.openclare_loops.items) - 1
+    if not closed:
+        mirror.snap_ends(context, owner, index, step)
+    return index
+
+
 class OPENCLARE_OT_ring_loop(bpy.types.Operator):
     """Draw a line across a limb, from one side to the other: the loop goes all round it, where the line cut
     it, the hidden side too"""
@@ -1506,13 +1563,12 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         context.region.tag_redraw()
 
     def make(self, context):
-        from . import FIT_STEPS, loops
+        from . import FIT_STEPS
 
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = STEP_PIXELS * pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        loop = loops.add(self.owner.data, points, True, (self.sharp, self.crease, self.seam))
-        loops.made_curve(context, self.owner, loop, points, True, FIT_STEPS * step)
+        ring_made(context, self.owner, points, (self.sharp, self.crease, self.seam), FIT_STEPS * step, step)
         return {"FINISHED"}
 
     def stop(self, context):
