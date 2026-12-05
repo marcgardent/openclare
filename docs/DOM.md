@@ -157,8 +157,8 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | DOM-10 | Move, rotate, scale | G, R, S | `KEYS-TRANSFORM` | `UC-DOM-11`, `UC-DOM-12` |
 | DOM-11 | Slide a curve | Slide, drag | `LOOPS-SLIDE` | — |
 | DOM-12 | Set the handle type | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-13 | Insert a point | Alt+click, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-14 | Add a point by Ctrl+click | Ctrl+click | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` to `UC-DOM-16` |
+| DOM-13 | Insert a point, pin a crossing | Alt+click, Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
+| DOM-14 | Ctrl+click, as in Blender | Ctrl+click | `KEYS-ADD`, PINS UC4 | `UC-DOM-14` to `UC-DOM-16` |
 | DOM-15 | Extrude | E | `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-17` |
 | DOM-16 | Join two points | F, Ctrl P, Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-17 | Delete | X, Delete, Delete Point, Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
@@ -278,26 +278,32 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 2. SYSTEM offers *Automatic*, *Vector*, *Aligned*, *Free*.
 3. USER picks one: SYSTEM sets both handles of every selected point.
 
-### DOM-13 · Insert a point
+### DOM-13 · Insert a point, pin a crossing (Alt+click)
 
 1. USER Alt+clicks on a line (any tool), or clicks it in *Add Point*.
 2. SYSTEM puts a point on the curve there, keeping its shape, and selects it.
 
-### DOM-14 · Add a point by Ctrl+click
+- 1a. The click is on a crossing of two curves: SYSTEM puts a point on each there, pins them and
+  selects them.
+
+Alt+click is the click that makes points on a curve and pins; Ctrl+click never pins (DOM-14).
+
+### DOM-14 · Ctrl+click, as in Blender
 
 1. USER selects one point and Ctrl+clicks on the model.
-2. SYSTEM adds a point there joined to it, and selects the new point: an end grows its curve; an inner
-   point starts a new curve whose first point is pinned to it.
+2. SYSTEM extrudes to the click, as Blender's *Extrude to Cursor or Add* does, and selects the new
+   point alone: an end grows its curve; from an inner point, a new curve starts at its place, not
+   pinned.
 
 - 1a. Nothing selected: SYSTEM makes a lone point, a new curve to go on from.
-- 1b. The click is on another curve's line: the new point is also put on that curve and pinned (P2).
-- 1c. The click is on a crossing of two curves: SYSTEM puts a point on each there and pins them.
+- 1b. The click is on another curve or a crossing: the same, and no pin. Pins are made by Alt+click
+  (DOM-13), F (DOM-16), P and the *Pin* tool.
 
 ### DOM-15 · Extrude
 
 1. USER selects points and presses E.
-2. SYSTEM grows each selected end by a point, and branches a new curve from each inner point (pinned to
-   it), then moves the new points with the mouse as DOM-10.
+2. SYSTEM grows each selected end by a point, and starts a new curve at each inner point, not pinned
+   (as Blender does), then moves the new points with the mouse as DOM-10.
 3. USER clicks: SYSTEM keeps them, one step "Extrude".
 
 - 3a. Esc or the right button: SYSTEM removes what E made.
