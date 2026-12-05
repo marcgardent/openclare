@@ -2,7 +2,7 @@
 
 *[English version](DOM.md)*
 
-**État : brouillon, 4 décembre 2026, à discuter avec les développeurs de Blender (modules Modeling et
+**État : brouillon, 5 décembre 2026, à discuter avec les développeurs de Blender (modules Modeling et
 Grease Pencil).** Auteur : Marc Gardent. Preuve de concept : openclare, un greffon de retopologie sous
 GPL-3 et son moteur en Rust ([DRAW_ON_MESH.md](DRAW_ON_MESH.md) en est l'étude de conception).
 
@@ -14,8 +14,9 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
 1. **Une ancre sur la surface par point** : la face d'un maillage de surface où le point se trouve et
    ses coordonnées barycentriques dans cette face. Les positions suivent la surface quand elle se
    déforme, sans UV, et se retrouvent quand ses faces changent.
-2. **Des pins entre courbes** : un bout d'une courbe posé sur une autre (**T**), ou deux courbes qui
-   partagent un point de croisement (**X**), tenus quand l'une ou l'autre bouge.
+2. **Des pins entre courbes** : deux points ou plus de courbes différentes tenus en un seul endroit,
+   tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
+   règle de connexion, P3).
 
 Nous appelons le résultat **DOM**, pour Draw On Mesh (d'abord nommé GP3.1) : les courbes de Grease Pencil v3, ancrées sur une surface,
 épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe dont les régions
@@ -53,16 +54,17 @@ Nodes et l'API des attributs marchent sans changement :
 | `surface_face` | int | la face (ou le triangle, voir Q1) de la surface où se trouve le point ; −1 : pas ancré |
 | `surface_bary` | float2 | coordonnées barycentriques dans ce triangle (la troisième vaut 1 − u − v) |
 | `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (la convention existante de l'attribut `id` des Geometry Nodes) |
-| `pin_kind` | int8 | 0 aucun, 1 T, 2 X |
-| `pin_target` | int | T : l'`id` du point de contrôle qui commence le segment de l'autre courbe ; X : l'`id` du point de l'autre courbe au croisement |
-| `pin_along` | float | T seulement : où le long de ce segment, de 0 à 1 en longueur d'arc |
+| `pin_kind` | int8 | 0 aucun, 2 épinglé (1 reste libre) |
+| `pin_target` | int | l'`id` du point suivant de son pin, sur un cycle (A → B → A pour deux, A → B → C → A pour trois) |
 
 La surface est l'objet `surface` déjà rangé sur les Curves des cheveux (un objet par dessin ou par
 calque pour Grease Pencil). Les poignées des points de Bézier, quand ils sont ancrés, sont lues dans le
 repère de leur triangle pour tourner avec lui.
 
 **Les pins en attributs de point** gardent le changement sur un seul domaine. Un point tient au plus
-un pin ; trois courbes par un même point s'épinglent en cycle de pins X (A → B → C → A). Si c'est trop
+un pin ; trois courbes par un même point s'épinglent en un seul cycle (A → B → C → A). Un point n'est
+jamais épinglé à une courbe elle-même : un point de contrôle est posé sur la courbe là, et les deux
+points sont épinglés. Si c'est trop
 étroit, un domaine de pins à part est l'autre voie (Q3).
 
 ### Évaluation
@@ -78,15 +80,16 @@ un pin ; trois courbes par un même point s'épinglent en cycle de pins X (A →
 - **Un point dont la face a été supprimée** (l'endroit le plus proche plus loin qu'une tolérance) est
   retiré ; une courbe laissée sous deux points est retirée ; le reste de la courbe reste éditable par
   les points restants.
-- **Les pins sont imposés après l'ancrage** : un bout en T est remis à `pin_along` sur son segment
-  cible ; les points X sont déplacés ensemble. Un pin part avec tout point qu'il lie.
+- **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble. Un pin part
+  avec tout point qu'il lie.
 
 ### Opérations
 
 - Outils de dessin : poser sur la surface *et* ancrer (aujourd'hui Grease Pencil projette puis
-  oublie) ; un bout arrêté près d'une courbe fait un pin T ; un clic sur un croisement fait un pin X.
-- Édition : déplacer un bout en T fait glisser `pin_along` ; déplacer un point X déplace les deux
-  courbes ; supprimer et dissoudre gardent les pins cohérents par `id`.
+  oublie) ; un trait se connecte là où il croise une autre courbe et là où un bout s'arrête sur une
+  courbe, par la règle de connexion (P3), montrée sous la souris avant de relâcher.
+- Édition : déplacer un point épinglé déplace les autres points de son pin ; supprimer et dissoudre
+  gardent les pins cohérents par `id`.
 - Opérateurs : Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
 - Geometry Nodes : lire les champs de l'ancre ; un nœud qui donne le graphe d'un dessin (nœuds aux
   pins et aux croisements, arêtes entre eux, régions fermées en face sets ou en masques).
@@ -172,7 +175,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | DOM-11 | Choisir le type des poignées | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
 | DOM-13 | Extruder | Ctrl+clic OU E puis clic | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C (**Alt C à faire**) | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | DOM-15 | Supprimer | X OU Suppr OU clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | DOM-16 | Simplifier une courbe | Simplify, clic | `LOOPS-SIMPLIFY` | — |
 | DOM-17 | Épingler en glissant un point | Pin, glisser | PINS UC1 | `UC-DOM-28` |
@@ -305,8 +308,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 3. SYSTEM sélectionne les nouveaux points, en un pas « Extrude ».
 
 - 1a. Rien de sélectionné, Ctrl+clic : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
-- 1b. Le clic est sur une autre courbe ou un croisement : pareil ; le nouveau point ne s'y accroche
-  pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
+- 1b. Le clic est sur la ligne d'une autre courbe ou un croisement : pareil ; le nouveau point ne s'y
+  accroche pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
+- 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
+  (deux bouts fusionnent, un bout et un point intérieur s'épinglent).
 
 ### DOM-14 · Joindre, fermer
 
@@ -417,8 +422,16 @@ implémente DOM comme un greffon sur ses propres données de loops, la géométr
   emporte les courbes à 2,5e-4 près, sur la surface à 1e-7 près ;
 - des segments de Bézier roulés sur le maillage, les poignées terminées sur le modèle par
   l'application exponentielle ([SURFACE_BEZIER.md](SURFACE_BEZIER.md)) ;
-- la géométrie des pins T, `at` et `along` sur un segment (PR #409) ; les pins eux-mêmes sont le jalon
-  G1 bis de [DRAW_ON_MESH.md](DRAW_ON_MESH.md).
+- `at` et `along` sur un segment (PR #409), et les pins eux-mêmes (jalon G1 bis de
+  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PR #414 et #421) : des ids de point stables, des pins de deux
+  points ou plus en cycle d'attributs de point, jamais deux d'une même courbe ; un point épinglé sur
+  une courbe par un point de contrôle posé sur la courbe là ; une seule règle de connexion (P3)
+  derrière chaque geste qui met deux points en contact (F, Ctrl P, la fin d'un trait Draw, le
+  glisser-déposer, le lasso, Alt+clic, Ctrl+clic ou E qui tombe sur un point), vérifiée par un test
+  qui croise chaque geste avec chaque cas ; F et les autres touches des courbes dans tous les modes
+  de l'outil (R2) ; en Draw, là où le trait se connectera, allumé sous la souris avec « Pin » ou
+  « Fuse » ; les soft pins montrés aux croisements qu'aucun pin ne tient ; les pins imposés de
+  nouveau après chaque édition, sculpture et réancrage.
 
 ## Questions ouvertes
 
