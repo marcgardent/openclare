@@ -1,8 +1,8 @@
-"""Pin in the keyboard mode of the Loops tool, driven by real events
-(blender/openclare/pins.py, keyboard.py): a click on the equator of a sphere,
-Shift+click on a meridian, P pins their crossings; a lasso drawn from nothing
-round the front crossing chooses its two points; Alt+P unpins them; a lasso
-round two ends, P, pins them together.
+"""Pins made by a lasso, driven by real events (blender/openclare/pins.py,
+keyboard.py): P then a lasso round where the equator and a meridian of a
+sphere cross pins the crossing; a lasso alone chooses its two points; Alt+P
+unpins them; P then a lasso round two ends pins them together; the Pin mode,
+picked by its button in the column, pins the crossing again by a lasso.
 
 Run with (no screen needed; OPENCLARE_SHOT=<file.png> keeps a picture of the
 window after the pins are made):
@@ -96,39 +96,6 @@ def owner():
     return bpy.context.active_object
 
 
-def choose_equator():
-    # The line of the equator, then of the meridian, between their points.
-    curve = owner().data.openclare_loops.items[0].points
-    at = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (0.6, -0.8, 0.0)))
-    click(pixel(at))
-
-
-def choose_meridian():
-    found = keyboard.chosen(owner())
-    assert set(found) == {0}, found
-    curve = owner().data.openclare_loops.items[1].points
-    at = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (0.0, -0.8, 0.6)))
-    click(pixel(at), shift=True)
-
-
-def pin():
-    found = keyboard.chosen(owner())
-    items = owner().data.openclare_loops.items
-    assert set(found) == {0, 1} and all(len(found[k]) == len(items[k].controls) for k in found), found
-    STATE["mouse"] = pixel((0.0, -1.0, 0.6))
-    # P waits for a lasso; Enter pins what is chosen instead.
-    key("P")
-    key("RET")
-
-
-def check_crossings():
-    groups = pins.groups(pins.by_id(owner().data.openclare_loops))
-    assert len(groups) == 2, groups
-    if os.environ.get("OPENCLARE_SHOT"):
-        bpy.ops.screen.screenshot(filepath=os.environ["OPENCLARE_SHOT"])
-    print("PINS keys: two crossings pinned by P and Enter")
-
-
 def lasso(around, radius=40, **keys):
     cx, cy = pixel(around)
     path = [(cx + int(radius * math.cos(a)), cy + int(radius * math.sin(a)))
@@ -140,36 +107,53 @@ def lasso(around, radius=40, **keys):
     event("LEFTMOUSE", "RELEASE", path[-1], **keys)
 
 
-def lasso_front():
-    # From nothing: a little off the front crossing, round it.
+def pinned_front():
+    """The kinds of the pins at the front crossing: an X, or a T if only one
+    loop had a point there."""
+    return {control.pin_kind for loop in owner().data.openclare_loops.items for control in loop.controls
+            if control.pin_kind and math.dist(control.co, (0.0, -1.0, 0.0)) < 0.02}
+
+
+def pin_front():
+    # P, then a lasso round the front crossing of the equator and the
+    # meridian: no point inside, two lines crossing.
+    assert not pinned_front()
+    STATE["mouse"] = pixel((0.0, -1.0, 0.6))
+    key("P")
+    lasso((0.0, -1.0, 0.0))
+
+
+def check_front():
+    assert pinned_front(), pinned_front()
+    if os.environ.get("OPENCLARE_SHOT"):
+        bpy.ops.screen.screenshot(filepath=os.environ["OPENCLARE_SHOT"])
+    print("PINS keys: P then a lasso round a crossing pinned it")
+
+
+def choose_front():
+    # Without P, the lasso only chooses.
     lasso((0.0, -1.0, 0.0))
 
 
 def unpin():
     found = keyboard.chosen(owner())
-    assert sum(len(points) for points in found.values()) == 2 and set(found) == {0, 1}, found
+    assert found and set(found) <= {0, 1}, found
     key("P", alt=True)
     # The Alt of the simulated event is let go, as a hand would.
     key("LEFT_ALT")
 
 
 def check_unpinned():
-    groups = pins.groups(pins.by_id(owner().data.openclare_loops))
-    assert len(groups) == 1, groups
-    print("PINS keys: the lasso chose the front crossing, Alt+P unpinned it")
-
-
-def lasso_ends():
-    items = owner().data.openclare_loops.items
-    a, b = (tuple(items[k].controls[-1].co) for k in (2, 3))
-    gap = math.dist(pixel(a), pixel(b))
-    # P, then the lasso: what it takes is pinned.
-    key("P")
-    lasso(tuple(0.5 * (x + y) for x, y in zip(a, b)), radius=int(0.5 * gap) + 15)
+    assert not pinned_front(), pinned_front()
+    print("PINS keys: a lasso chose the crossing, Alt+P unpinned it")
 
 
 def pin_ends():
-    pass
+    items = owner().data.openclare_loops.items
+    a, b = (tuple(items[k].controls[-1].co) for k in (2, 3))
+    gap = math.dist(pixel(a), pixel(b))
+    key("P")
+    lasso(tuple(0.5 * (x + y) for x, y in zip(a, b)), radius=int(0.5 * gap) + 15)
 
 
 def check_ends():
@@ -194,60 +178,16 @@ def pick_pin_mode():
     click(column_button(keyboard.PIN))
 
 
-def first_points():
-    assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
-    items = owner().data.openclare_loops.items
-    click(pixel(tuple(items[2].controls[0].co)))
-
-
-def second_points():
-    items = owner().data.openclare_loops.items
-    assert keyboard.chosen(owner()) == {2: {0}}, keyboard.chosen(owner())
-    click(pixel(tuple(items[3].controls[0].co)))
-
-
-def check_points():
-    items = owner().data.openclare_loops.items
-    a, b = items[2].controls[0], items[3].controls[0]
-    assert a.pin_kind == b.pin_kind == pins.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
-    print("PINS mode: two clicks on two points pinned them together")
-    click(pixel(tuple(a.co)))
-
-
-def same_again():
-    click(pixel(tuple(owner().data.openclare_loops.items[2].controls[0].co)))
-
-
-def check_unpinned_by_clicks():
-    items = owner().data.openclare_loops.items
-    assert items[2].controls[0].pin_kind == items[3].controls[0].pin_kind == pins.NONE
-    print("PINS mode: the same pinned point clicked twice unpinned it")
-    click(pixel(tuple(items[2].controls[0].co)))
-
-
-def on_equator():
-    curve = owner().data.openclare_loops.items[0].points
-    at = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (-0.6, -0.8, 0.0)))
-    click(pixel(at))
-
-
-def check_t():
-    tip = owner().data.openclare_loops.items[2].controls[0]
-    assert tip.pin_kind == pins.T and abs(tip.co[2]) < 0.02, (tip.pin_kind, tuple(tip.co))
-    print("PINS mode: a point then a loop, the point rests on the loop (T)")
-
-
 def lasso_in_pin_mode():
-    # The points of the front crossing, unpinned by Alt+P, pinned again by a
-    # drag of the Pin mode.
-    lasso((0.0, -1.0, 0.0))
+    # The points of the front crossing, unpinned, pinned again by a lasso of
+    # the Pin mode, which may start on a loop.
+    assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
+    lasso((0.0, -1.0, 0.0), radius=8)
 
 
 def check_lasso_pin_mode():
-    groups = pins.groups(pins.by_id(owner().data.openclare_loops))
-    places = [pins.by_id(owner().data.openclare_loops)[group[0]][2].co for group in groups]
-    assert any(abs(co[1] + 1.0) < 0.02 and abs(co[2]) < 0.02 for co in places), [tuple(co) for co in places]
-    print("PINS mode: a lasso round the front crossing pinned it again")
+    assert pinned_front(), pinned_front()
+    print("PINS mode: a lasso round the crossing pinned it again")
 
 
 def wait():
@@ -255,11 +195,9 @@ def wait():
 
 
 PAUSE = [wait] * 4  # two clicks apart are not a double click
-STEPS = ([warm_up, wait, choose_equator, wait, choose_meridian, wait, pin, wait, check_crossings, lasso_front, wait,
-          unpin, wait, check_unpinned, lasso_ends, wait, pin_ends, wait, check_ends] + PAUSE
-         + [pick_pin_mode, wait, lasso_in_pin_mode, wait, check_lasso_pin_mode] + PAUSE + [first_points] + PAUSE
-         + [second_points, wait, check_points] + PAUSE + [same_again, wait, check_unpinned_by_clicks] + PAUSE
-         + [on_equator, wait, check_t])
+STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, wait, unpin, wait, check_unpinned]
+         + PAUSE + [pin_ends, wait, check_ends] + PAUSE + [pick_pin_mode, wait, lasso_in_pin_mode, wait,
+                                                           check_lasso_pin_mode])
 
 
 def run():

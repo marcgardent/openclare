@@ -992,7 +992,7 @@ def draw_cursor(mouse):
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
-    if tool in edit.IDS or tool in (LOOPS, "openclare.loop_pin"):
+    if tool in edit.IDS or tool == LOOPS:
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
     properties = draw_tool_properties(context)

@@ -398,8 +398,8 @@ entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.
 assert entries[0][0] == "object.openclare_loops_pick"
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
-    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_pin",
-    "object.openclare_loops_lasso", "object.openclare_loops_select"]
+    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loops_lasso",
+    "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
@@ -435,7 +435,7 @@ assert openclare.draw.draw_tool_properties(bpy.context) is not None and openclar
 presses = {}
 for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS + openclare.keyboard.TOOLS:
     assert not any(entry[1].get("alt") or entry[1].get("ctrl") or entry[1].get("shift") for entry in tool.bl_keymap)
-    left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE" and entry[1]["value"] != "CLICK_DRAG"]
+    left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE"]
     assert len(left) == 1, tool.bl_idname
     presses[tool.bl_idname] = (left[0][0], dict(left[0][2]["properties"]) if left[0][2] else {})
 assert presses["openclare.loop_draw"] == ("object.openclare_draw_loop", {})
@@ -444,7 +444,7 @@ assert {tool: press[1]["action"] for tool, press in presses.items() if press[0] 
     "openclare.loop_edit": "EDIT", "openclare.loop_slide": "SLIDE", "openclare.loop_add": "ADD",
     "openclare.loop_remove": "REMOVE", "openclare.loop_simplify": "SIMPLIFY"}
 assert presses["openclare.loop_delete"] == ("object.openclare_loop_delete", {})
-assert presses["openclare.loop_pin"] == ("object.openclare_loop_pin", {})
+assert presses["openclare.loop_pin"] == ("object.openclare_loops_lasso", {"mode": "PIN"})
 assert not hasattr(bpy.types, "OBJECT_OT_openclare_draw_curve") and not hasattr(bpy.types, "OBJECT_OT_openclare_cut_volume")
 # The tools draw on the active object if it is a selected mesh; otherwise
 # they cannot, and show it by their cursor, which the timer sets through the

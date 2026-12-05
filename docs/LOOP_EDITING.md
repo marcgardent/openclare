@@ -89,8 +89,7 @@ away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`)
 become one place (an X, ringed blue: dragging one drags the other); a point and a loop running
 through the lasso, the point rests on the loop (a T, ringed green: it follows the loop, and slides
 along it when dragged); two loops crossing in it, a control point is put in each at the crossing
-and the pair made an X. P then Enter pins what is chosen instead (a point and a whole loop, two
-whole loops: at each crossing). Alt+P unpins the points chosen. A pin names its points by ids of their own, never by a position: it outlives the points put
+and the pair made an X. Pins are made by a lasso only. Alt+P unpins the points chosen. A pin names its points by ids of their own, never by a position: it outlives the points put
 in or taken out, a sculpt and the anchoring again after a change of faces, the pins imposed again
 after it.
 The modes of the column stay for a pen and the gestures used less. In them, no modifier key, no shortcut to learn beyond those Blender's own tools have (F for
@@ -106,7 +105,7 @@ the mouse for *Delete Loop*.
 | **Slide Loop** | drag a loop | the whole loop moves along the surface with the mouse; a loop round a limb goes along it only. |
 | **Add Point**, **Delete Point** | click | a control point on the line where it is clicked; the one clicked goes, a loop keeping two. |
 | **Simplify Loop** | click a loop | fewer control points, the shape smoothed a little. |
-| **Pin** | two clicks | two points: one place (X); a point and a loop, either first: the point rests on the loop and slides along it (T); two loops: an X at each crossing. The first click is lit until the second; a click on nothing gives up; the same pinned point clicked twice is unpinned. A drag from nothing draws a lasso that pins what it takes, as P does in the keyboard mode. |
+| **Pin** | a lasso | pins what it takes, as P then a lasso in the keyboard mode: two points, one place (X); a point and a loop running through it, the point rests on the loop and slides along it (T); two loops crossing in it, an X at the crossing. |
 | **Delete Loop** | click a loop | the loop goes. |
 | **Cut Loop** | click a loop | an open loop becomes two; a closed one is opened there. A stretch goes by cutting twice and deleting the middle. |
 | **Redraw Loop** | drag from a loop to it | the stretch between the two places is replaced by the stroke. |

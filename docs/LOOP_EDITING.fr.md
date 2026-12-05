@@ -93,8 +93,7 @@ Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso pren
 en glisser un glisse l'autre) ; un point et une loop qui traverse le lasso, le point se pose sur la
 loop (un T, cerclé de vert : il suit la loop, et glisse le long d'elle quand on le tire) ; deux
 loops qui se croisent dedans, un point de contrôle est posé dans chacune au croisement et la paire
-devient un X. P puis Entrée épingle plutôt ce qui est choisi (un point et une loop entière, deux
-loops entières : à chaque croisement). Alt+P désépingle les points choisis. Un
+devient un X. Les pins ne se font qu'au lasso. Alt+P désépingle les points choisis. Un
 pin nomme ses points par des numéros à eux, jamais par une position : il survit aux points ajoutés
 ou retirés, à une sculpture et au réancrage après un changement de faces, les pins étant imposés
 de nouveau ensuite. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
@@ -111,7 +110,7 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |
-| **Pin** | deux clics | deux points : un seul endroit (X) ; un point et une loop, dans un sens ou l'autre : le point se pose sur la loop et glisse le long d'elle (T) ; deux loops : un X à chaque croisement. Le premier clic reste allumé jusqu'au second ; un clic dans le vide abandonne ; le même point épinglé cliqué deux fois est désépinglé. Un glisser depuis le vide trace un lasso qui épingle ce qu'il prend, comme P dans le mode clavier. |
+| **Pin** | un lasso | épingle ce qu'il prend, comme P puis un lasso dans le mode clavier : deux points, un seul endroit (X) ; un point et une loop qui le traverse, le point se pose sur la loop et glisse le long d'elle (T) ; deux loops qui s'y croisent, un X au croisement. |
 | **Delete Loop** | clic sur une loop | la loop s'en va. |
 | **Cut Loop** | clic sur une loop | une loop ouverte en devient deux ; une fermée s'ouvre là. Un tronçon s'en va en coupant deux fois et en supprimant le milieu. |
 | **Redraw Loop** | glisser d'une loop jusqu'à elle | le tronçon entre les deux endroits est remplacé par le trait. |
