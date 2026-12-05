@@ -82,9 +82,10 @@ chosen on the surface, R turns them round their middle, S scales them from it (o
 its handles); each point is laid back on the surface under its place on the screen, and stays where
 it was last on the object when it leaves it. A click or Enter keeps it, Esc or the right button
 puts it back. X or Delete deletes the points chosen, a loop left with fewer than two going.
-Ctrl+click puts a point on the loop clicked, or takes the chosen end of an open loop on to the
-mouse; Alt+click only puts a point on the loop clicked. E does the same from the chosen end, the new
-point following the mouse; on a point inside a loop, E starts a new loop from it, pinned to it.
+Ctrl+click, as in Blender: with nothing chosen, a new point alone where clicked; with a point
+chosen, an extrusion from it to the click (from an end, the loop goes on; from inside a loop, a new
+loop pinned to it). Alt+click puts a point on the loop clicked. E extrudes from the point chosen,
+the new point following the mouse. The pins: [PINS.md](PINS.md).
 V sets the handles.
 A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
 away. P then a lasso pins what the lasso takes ([GP3_1.md](GP3_1.md), `pins.py`). Only points

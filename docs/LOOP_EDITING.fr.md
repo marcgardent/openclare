@@ -85,10 +85,11 @@ déplace les points choisis sur la surface, R les tourne autour de leur milieu, 
 depuis lui (un point seul : ses poignées) ; chaque point est reposé sur la surface sous sa place à
 l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un clic ou Entrée garde,
 Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
-deux s'en va. Ctrl+clic pose un point sur la loop cliquée, ou prolonge jusqu'à la souris le bout
-choisi d'une loop ouverte ; Alt+clic pose seulement un point sur la loop cliquée. E fait de même
-depuis le bout choisi, le nouveau point suivant la souris ; sur un point à l'intérieur d'une loop, E
-part une nouvelle loop de ce point, épinglée à lui.
+deux s'en va. Ctrl+clic, comme dans Blender : rien de choisi, un point
+nouveau seul là où on clique ; un point choisi, une extrusion de lui jusqu'au clic (depuis un bout, la
+loop continue ; depuis l'intérieur d'une loop, une nouvelle loop épinglée à lui). Alt+clic pose un
+point sur la loop cliquée. E extrude depuis le point choisi, le nouveau point suivant la souris. Les
+pins : [PINS.fr.md](PINS.fr.md).
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
 Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
 ([GP3_1.md](GP3_1.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux

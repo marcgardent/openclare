@@ -14,11 +14,11 @@ Object Mode while it is active:
   it back.
 - X or Delete deletes the points chosen; a loop left with fewer than two, or
   all chosen, goes.
-- Ctrl+click puts a point on the loop where it is clicked; off the loops, it
-  takes the chosen end of an open loop on to the mouse. Alt+click only puts
-  a point on the loop clicked. E does the same from the chosen end, and the
-  new point follows the mouse until a click; on a point inside a loop, E
-  starts a new loop from it, pinned to it.
+- Ctrl+click, as in Blender: with nothing chosen, a new point alone where
+  clicked; with a point chosen, an extrusion from it to the click (from an
+  end, the loop goes on; from inside a loop, a new loop pinned to it).
+  Alt+click puts a point on the loop clicked. E extrudes from the point
+  chosen, the new point following the mouse until a click (docs/PINS.md).
 - V sets the type of the handles, as in Edit Loop.
 - A drag from nothing draws a lasso: the points inside are chosen, Shift
   adds them, Ctrl takes them away.
@@ -301,19 +301,6 @@ class OPENCLARE_OT_loops_delete(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def end_chosen(owner):
-    """The open loop and its end (0 or the last) chosen alone, or None."""
-    found = chosen(owner)
-    if len(found) != 1:
-        return None
-    (k, points), = found.items()
-    loop = owner.data.openclare_loops.items[k]
-    last = len(loop.controls) - 1
-    if loop.closed or len(points) != 1 or next(iter(points)) not in (0, last):
-        return None
-    return k, next(iter(points))
-
-
 def one_chosen(owner):
     """The one control point chosen, (loop, index), or None."""
     found = chosen(owner)
@@ -335,13 +322,14 @@ def extended(curve, end, place):
 
 
 class OPENCLARE_OT_loops_add(bpy.types.Operator):
-    """Put a control point on the loop clicked; off the loops, take the chosen end of an open loop on to the mouse"""
+    """Ctrl+click: a new point where clicked if none is chosen, or an extrusion from the point chosen to the click;
+Alt+click: a point on the loop clicked (docs/PINS.md)"""
 
     bl_idname = "object.openclare_loops_add"
     bl_label = "Add Loop Point"
     bl_options = {"REGISTER", "UNDO"}
 
-    # E: from the chosen end, the new point then following the mouse.
+    # E: from the point chosen, the new point then following the mouse.
     extrude: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
     # Alt+click: a point on the loop clicked, nothing else.
     on_line: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
@@ -353,59 +341,81 @@ class OPENCLARE_OT_loops_add(bpy.types.Operator):
         owner = draw.target(context)
         if owner is None:
             return {"CANCELLED"}
-        tree = draw.surface_tree(context, owner)
-        place = draw.hit(context, owner, tree, mouse)
-        if not self.extrude:
-            found = edit.pick(context, owner, mouse, ("LINE",))
-            if found is not None and place is not None:
-                k = found[1]
-                session = edit.Session(context, owner, k)
-                if session.curve:
-                    index, _, _ = bezier.nearest_on(session.curve, session.closed, tuple(place), session.surface)
-                    if edit.clicked(session, "ADD", -1, place):
-                        project = owner.data.openclare_loops
-                        project.active, project.control = k, index + 1
-                        choose(owner, {k: {index + 1}})
-                        return {"FINISHED"}
+        project = owner.data.openclare_loops
+        place = draw.hit(context, owner, draw.surface_tree(context, owner), mouse)
         if self.on_line:
-            return {"CANCELLED"}
-        end = end_chosen(owner)
-        if end is None and self.extrude and one_chosen(owner) is not None:
-            # E on a point inside a loop: a new loop from it, pinned to it.
-            k, n = one_chosen(owner)
-            try:
-                new = pins.branch(context, owner, k, n)
-            except pins.Refused as why:
-                self.report({"WARNING"}, str(why))
+            return self.on_loop(context, owner, mouse, place)
+        one = one_chosen(owner)
+        if one is None:
+            if self.extrude:
+                self.report({"WARNING"}, "Choose a point first")
                 return {"CANCELLED"}
-            project = owner.data.openclare_loops
-            project.active, project.control = new, 1
-            choose(owner, {new: {1}})
-            bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
+            if place is None:
+                return {"CANCELLED"}
+            # Nothing chosen: a point alone, a new loop to extrude from.
+            k = lone_point(owner, place)
+            project.active, project.control = k, 0
+            choose(owner, {k: {0}})
             return {"FINISHED"}
-        if end is None:
-            self.report({"WARNING"}, "Choose the end of an open loop first, or click on a loop")
-            return {"CANCELLED"}
-        k, n = end
+        k, n = one
         session = edit.Session(context, owner, k)
         if not session.curve:
             return {"CANCELLED"}
         if self.extrude or place is None:
-            # From the end itself, a little out: the mouse takes it from there.
+            # A little out of the point: the mouse takes it from there.
             point, left, right, _ = session.curve[n]
             away = bezier.sub(left, point) if n == 0 else bezier.sub(right, point)
             out = bezier.scale(away, 0.5) if bezier.norm(away) > 1e-12 else (session.step, 0.0, 0.0)
-            place = session.surface(bezier.add(point, out))[0]
-        curve, new = extended(session.curve, n, place)
-        if not session.take(curve):
-            self.report({"WARNING"}, edit.TORN)
-            return {"CANCELLED"}
-        project = owner.data.openclare_loops
-        project.active, project.control = k, new
-        choose(owner, {k: {new}})
+            place = None if not is_open_end(owner, k, n) else session.surface(bezier.add(point, out))[0]
+        if not is_open_end(owner, k, n):
+            # From inside a loop: a new loop from the point, pinned to it.
+            try:
+                new = pins.branch(context, owner, k, n, to=None if self.extrude else place)
+            except pins.Refused as why:
+                self.report({"WARNING"}, str(why))
+                return {"CANCELLED"}
+            k, new_point = new, 1
+        else:
+            curve, new_point = extended(session.curve, n, place)
+            if not session.take(curve):
+                self.report({"WARNING"}, edit.TORN)
+                return {"CANCELLED"}
+        project.active, project.control = k, new_point
+        choose(owner, {k: {new_point}})
         if self.extrude:
             bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
         return {"FINISHED"}
+
+    def on_loop(self, context, owner, mouse, place):
+        found = edit.pick(context, owner, mouse, ("LINE",))
+        if found is None or place is None:
+            return {"CANCELLED"}
+        k = found[1]
+        session = edit.Session(context, owner, k)
+        if not session.curve:
+            return {"CANCELLED"}
+        index, _, _ = bezier.nearest_on(session.curve, session.closed, tuple(place), session.surface)
+        if not edit.clicked(session, "ADD", -1, place):
+            return {"CANCELLED"}
+        project = owner.data.openclare_loops
+        project.active, project.control = k, index + 1
+        choose(owner, {k: {index + 1}})
+        return {"FINISHED"}
+
+
+def is_open_end(owner, k, n):
+    loop = owner.data.openclare_loops.items[k]
+    return not loop.closed and n in (0, len(loop.controls) - 1)
+
+
+def lone_point(owner, place):
+    """A new loop of one point at `place`: its index."""
+    place = tuple(place)
+    loop = loops.add(owner.data, [place], False, (False, 0.0, False))
+    control = loop.controls.add()
+    control.co = control.left = control.right = place
+    loops.give_ids(owner.data.openclare_loops, (loop,))
+    return len(owner.data.openclare_loops.items) - 1
 
 
 class OPENCLARE_OT_loops_join(bpy.types.Operator):
@@ -748,8 +758,8 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
     bl_label = "Loops"
     bl_description = (
         "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
-        "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click or Alt+click adds a point, E "
-        "extrudes from an end, or a new loop pinned to a point inside; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
+        "for all; G moves, R turns, S scales on the surface; X deletes; Ctrl+click makes a point, or extrudes "
+        "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
         "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; F joins the "
         "points chosen: closes a loop, joins two ends, or pins"
     )

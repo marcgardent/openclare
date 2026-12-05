@@ -491,9 +491,10 @@ def pin_together(context, owner, taken, lines, place):
     return f"Pinned {len(group_of(by_id(project), ids[0]))} points together{added}"
 
 
-def branch(context, owner, k, n):
-    """A new open loop from control point `n` of loop `k`, a little out of
-    it, its first point pinned to that one: the index of the new loop."""
+def branch(context, owner, k, n, to=None):
+    """A new open loop from control point `n` of loop `k` to `to`, or a
+    little out of it, its first point pinned to that one: the index of the
+    new loop."""
     project = owner.data.openclare_loops
     session = Loops(context, owner)[k]
     if session is None:
@@ -504,7 +505,7 @@ def branch(context, owner, k, n):
     normal = session.surface(point)[1]
     across = bezier.cross(normal, along) if bezier.norm(along) > 1e-12 else (1.0, 0.0, 0.0)
     out = bezier.scale(bezier.unit(across), 2.0 * session.step) if bezier.norm(across) > 1e-12 else (session.step, 0, 0)
-    place = session.surface(bezier.add(point, out))[0]
+    place = session.surface(bezier.add(point, out))[0] if to is None else session.surface(tuple(to))[0]
     loop = loops.add(owner.data, [point, place], False, loops.marks_of(project.items[k]))
     new = len(project.items) - 1
     curve = [(tuple(point), tuple(point), tuple(point), False), (tuple(place), tuple(place), tuple(place), False)]

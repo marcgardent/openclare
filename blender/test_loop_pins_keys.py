@@ -346,6 +346,28 @@ def check_f():
     print("PINS keys: F on the two ends of a loop closed it")
 
 
+def ctrl_click_nothing():
+    # Ctrl+click with nothing chosen: a point alone, a new loop.
+    key("A", alt=True)
+    key("LEFT_ALT")
+    STATE["loops"] = len(owner().data.openclare_loops.items)
+    click(pixel(bezier_point((-0.3, -0.8, 0.55))), ctrl=True)
+    key("LEFT_CTRL")
+
+
+def ctrl_click_again():
+    items = owner().data.openclare_loops.items
+    assert len(items) == STATE["loops"] + 1 and len(items[-1].controls) == 1, len(items)
+    click(pixel(bezier_point((-0.6, -0.7, 0.4))), ctrl=True)
+    key("LEFT_CTRL")
+
+
+def check_ctrl_click():
+    loop = owner().data.openclare_loops.items[-1]
+    assert len(loop.controls) == 2 and len(loop.points) >= 2, (len(loop.controls), len(loop.points))
+    print("PINS keys: Ctrl+click made a point from nothing, then extruded from it")
+
+
 def wait():
     pass
 
@@ -358,7 +380,8 @@ STEPS = ([warm_up, wait, pin_front, wait, check_front] + PAUSE + [choose_front, 
          + [alt_click, wait, check_alt_click] + PAUSE + [extrude_inside] + PAUSE + [press_e, wait, follow_and_click,
                                                                                     wait, check_extrude]
          + PAUSE + [draw_across] + PAUSE + [stroke] + PAUSE + [check_stroke] + PAUSE + [back_from_draw] + PAUSE
-         + [choose_two_ends] + PAUSE + [shift_second] + PAUSE + [press_f, wait, check_f])
+         + [choose_two_ends] + PAUSE + [shift_second] + PAUSE + [press_f, wait, check_f] + PAUSE
+         + [ctrl_click_nothing] + PAUSE + [ctrl_click_again] + PAUSE + [check_ctrl_click])
 
 
 def run():
