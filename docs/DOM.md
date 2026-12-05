@@ -167,11 +167,11 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 | Id | Case | Gestures | openclare now | Blade now |
 |---|---|---|---|---|
 | DOM-01 | Start drawing on a mesh | tool OR mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc | `LOOPS-TOOL` | `UC-DOM-04` |
+| DOM-02 | Choose a tool | toolbar OR Shift Space (**Shift Space to do**); back: lit tool OR Esc | `LOOPS-TOOL` | `UC-DOM-04` |
 | DOM-03 | Draw a curve | Draw, drag | `LOOPS-DRAW` | `UC-DOM-24` |
 | DOM-04 | Keep a stroke on a crease or a hard edge | S menu OR V, R, E; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ring a limb | Ring, drag | `LOOPS-RING` | — |
-| DOM-06 | Select | click; Shift+click; line click OR L (**L to do**); Ctrl L; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
+| DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I (**L, Shift L, Ctrl L, Ctrl I to do**) | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
 | DOM-07 | Select by lasso | drag from nothing | PINS.md (#414) | `UC-DOM-08` (box) |
 | DOM-08 | Move, rotate, scale the selection | drag a point OR G; R; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` to `UC-DOM-12` |
 | DOM-09 | Reshape a segment | drag a handle OR the line | `LOOPS-EDIT` | `UC-DOM-13` |
@@ -202,7 +202,7 @@ open curve, an **inner point** any other. Curves live in **Curve Layers**, one o
 
 ### DOM-02 · Choose a tool
 
-1. USER clicks a tool, OR picks it from the list Shift Space opens.
+1. USER clicks a tool, OR picks it from the list Shift Space opens (**to do**).
 2. SYSTEM lights it and shows its settings in the header.
 
 Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default), **Slide**;
@@ -249,11 +249,11 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 - 1a. USER clicks the line of a curve, OR points at it and presses L (**L to do**): SYSTEM selects
   every point of that curve (a click: alone; L: added to the selection).
-- 1b. USER Shift+clicks the line, OR points at it and presses Shift+L: SYSTEM switches the points of
+- 1b. USER Shift+clicks the line, OR points at it and presses Shift+L (**to do**): SYSTEM switches the points of
   that curve in or out of the selection.
-- 1c. USER presses Ctrl L: SYSTEM selects every point of the curves that hold a selected point.
+- 1c. USER presses Ctrl L (**to do**): SYSTEM selects every point of the curves that hold a selected point.
 - 1d. USER clicks on nothing, OR presses Alt A: SYSTEM selects none.
-- 1e. A selects all, Ctrl I inverts.
+- 1e. A selects all, Ctrl I inverts (**Ctrl I to do**).
 
 ### DOM-07 · Select by lasso
 
@@ -329,7 +329,7 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 - 1f. F works in every mode of the tool (R2), on the points selected; in *Draw* and *Edit*, F with
   fewer than two points selected still sets the radius (DOM-04).
 - 1b. USER selects the two ends of one curve and presses F, OR selects a point of an open curve and
-  presses Alt C: SYSTEM closes it. Alt C on a closed curve opens it.
+  presses Alt C (**to do**): SYSTEM closes it. Alt C on a closed curve opens it.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 

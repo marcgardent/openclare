@@ -178,11 +178,11 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 | Id | Cas | Gestes | openclare aujourd'hui | Blade aujourd'hui |
 |---|---|---|---|---|
 | DOM-01 | Commencer à dessiner sur un maillage | outil OU mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap | `LOOPS-TOOL` | `UC-DOM-04` |
+| DOM-02 | Choisir un outil | barre d'outils OU Shift Space (**Shift Space à faire**) ; retour : outil allumé OU Échap | `LOOPS-TOOL` | `UC-DOM-04` |
 | DOM-03 | Dessiner une courbe | Draw, glisser | `LOOPS-DRAW` | `UC-DOM-24` |
 | DOM-04 | Tenir un trait sur un pli ou une arête vive | menu S OU V, R, E ; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ceinturer un membre | Ring, glisser | `LOOPS-RING` | — |
-| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L (**L à faire**) ; Ctrl L ; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` à `UC-DOM-09` |
+| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I (**L, Shift L, Ctrl L, Ctrl I à faire**) | `KEYS-SELECT` | `UC-DOM-05` à `UC-DOM-09` |
 | DOM-07 | Sélectionner au lasso | glisser depuis le vide | PINS.md (#414) | `UC-DOM-08` (rectangle) |
 | DOM-08 | Déplacer, tourner, mettre à l'échelle la sélection | glisser un point OU G ; R ; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` à `UC-DOM-12` |
 | DOM-09 | Remodeler un segment | glisser une poignée OU la ligne | `LOOPS-EDIT` | `UC-DOM-13` |
@@ -213,7 +213,7 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 
 ### DOM-02 · Choisir un outil
 
-1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space.
+1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space (**à faire**).
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
 Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
@@ -262,12 +262,12 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 - 1a. USER clique la ligne d'une courbe, OU la pointe et presse L (**L à faire**) : SYSTEM sélectionne
   tous les points de cette courbe (un clic : seuls ; L : ajoutés à la sélection).
-- 1b. USER fait Shift+clic sur la ligne, OU la pointe et presse Shift+L : SYSTEM fait entrer ou sortir
+- 1b. USER fait Shift+clic sur la ligne, OU la pointe et presse Shift+L (**à faire**) : SYSTEM fait entrer ou sortir
   les points de cette courbe de la sélection.
-- 1c. USER presse Ctrl L : SYSTEM sélectionne tous les points des courbes qui portent un point
+- 1c. USER presse Ctrl L (**à faire**) : SYSTEM sélectionne tous les points des courbes qui portent un point
   sélectionné.
 - 1d. USER clique dans le vide, OU presse Alt A : SYSTEM ne sélectionne rien.
-- 1e. A sélectionne tout, Ctrl I inverse.
+- 1e. A sélectionne tout, Ctrl I inverse (**Ctrl I à faire**).
 
 ### DOM-07 · Sélectionner au lasso
 
@@ -344,7 +344,7 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 - 1f. F marche dans tous les modes de l'outil (R2), sur les points sélectionnés ; dans *Draw* et
   *Edit*, F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
 - 1b. USER sélectionne les deux bouts d'une courbe et presse F, OU sélectionne un point d'une courbe
-  ouverte et presse Alt C : SYSTEM la ferme. Alt C sur une courbe fermée l'ouvre.
+  ouverte et presse Alt C (**à faire**) : SYSTEM la ferme. Alt C sur une courbe fermée l'ouvre.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 
