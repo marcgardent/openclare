@@ -1,0 +1,89 @@
+# DOM in openclare and Blade: implementation notes
+
+[DOM.md](DOM.md) ([French](DOM.fr.md)) is the proposal itself: the structure and the interaction of
+Draw On Mesh, with no program in it. This file keeps what is specific to the programs that implement
+it: where each case lives in their code and their own use cases, what they add or name otherwise, and
+the proof of concept behind the proposal.
+
+Related documents: [UX_USE_CASES.md](UX_USE_CASES.md) (what the add-on does, case by case, in the
+same Unified Process format), Blade's `docs/ux/draw-on-mesh-use-cases.md` (the same for Blade),
+[UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md) (what each program does today, and why each choice of
+the proposal was made), [PINS.md](PINS.md) (the pins of openclare, the spec its code follows),
+[DRAW_ON_MESH.md](DRAW_ON_MESH.md) (the design study), [SURFACE_BEZIER.md](SURFACE_BEZIER.md) (curves
+on the surface).
+
+## Names
+
+- DOM was first named **GP3.1** (the curves of Grease Pencil v3, plus anchors and pins).
+- In openclare the curves are the **loops** of the Loops tool, *Draw On Mesh* in the toolbar of
+  Blender's Object Mode. In Blade, *Draw On Mesh* is a mode of its own, entered by Ctrl Tab.
+
+## Cases in each program
+
+| Id | Case | openclare now | Blade now |
+|---|---|---|---|
+| DOM-01 | Start drawing on a mesh | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
+| DOM-02 | Choose a tool | `LOOPS-TOOL` | `UC-DOM-04` |
+| DOM-03 | Draw a curve | `LOOPS-DRAW` | `UC-DOM-24` |
+| DOM-04 | Keep a stroke on a crease or a hard edge | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
+| DOM-05 | Ring a limb | `LOOPS-RING` | — |
+| DOM-06 | Select | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
+| DOM-07 | Select by lasso | PINS.md (#414) | `UC-DOM-08` (box) |
+| DOM-08 | Move, rotate, scale the selection | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` to `UC-DOM-12` |
+| DOM-09 | Reshape a segment | `LOOPS-EDIT` | `UC-DOM-13` |
+| DOM-10 | Slide a curve | `LOOPS-SLIDE` | — |
+| DOM-11 | Set the handle type | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
+| DOM-12 | Insert a point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
+| DOM-13 | Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| DOM-14 | Join, close | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| DOM-15 | Delete, dissolve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
+| DOM-16 | Simplify a curve | `LOOPS-SIMPLIFY` | — |
+| DOM-17 | Pin by dragging a point | PINS UC1 | `UC-DOM-28` |
+| DOM-18 | Pin a crossing | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
+| DOM-19 | Pin by lasso | PINS UC2 | `UC-DOM-29` |
+| DOM-20 | Unpin, split | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
+| DOM-21 | Drag a pinned point | PINS UC8 | `UC-DOM-10` |
+| DOM-22 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
+| DOM-23 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| DOM-24 | Draw with a mirror | `LOOPS-MIRROR` | — |
+
+## What openclare does its own way
+
+- **The keyboard mode.** The tools of the proposal are the modes of the column of the Loops tool.
+  With no mode lit, the tool is in its keyboard mode, *Keys*: Shift Space lists the modes of the
+  column and *Keys*, and a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
+  and pen* is the header of that keyboard mode.
+- **The mirror** (M1, DOM-24) is the plane of the remesh's *Symmetry*: one setting for both, the same
+  button in the header of the tool and in the panel *Remesh*.
+- **Settings per curve** outside the proposal (DOM-23): openclare's marks, mirror and *Locked* for the
+  remesh.
+- **The anchor** (Q1) stores the three vertex indices of the triangle, independent of the
+  tessellation.
+- **Bezier segments** are the planar cubic rolled on the mesh across its triangles, handles ended on
+  the model by the exponential map ([SURFACE_BEZIER.md](SURFACE_BEZIER.md)).
+- **Blade's T pin** lets an end pinned on a curve slide along it, where a pin of the proposal holds
+  points only (Q7).
+
+## Proof of concept: openclare
+
+openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
+DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
+
+- anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
+  Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on
+  0.39.0, PRs #402 and #406), with tests: a twisted sphere carries the curves round within 2.5e-4, on
+  the surface within 1e-7;
+- Bezier segments rolled on the mesh, handles ended on the model by the exponential map
+  ([SURFACE_BEZIER.md](SURFACE_BEZIER.md));
+- `at` and `along` on a segment (PR #409), and the pins themselves (milestone G1 bis of
+  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PRs #414 and #421): stable point ids, pins of two or more
+  points as a cycle of point attributes, never two of one curve; a point pinned on a curve by a
+  control point put on the curve there; one connection rule (P3) behind every gesture that brings
+  two points together (F, Ctrl P, the end of a Draw stroke, drag and drop, lasso, Alt+click, Ctrl+click
+  or E landing on a point), checked by a test that crosses each gesture with each case; F and the
+  other keys of the curves in every mode of the tool (R2); in Draw, where the stroke will connect
+  lit under the mouse with "Pin" or "Fuse"; soft pins shown at the crossings no pin holds; pins
+  imposed again after every edit, sculpt and re-anchoring;
+- the mirror (DOM-24): the cut drawn on the mesh, every gesture clipped there by the one function
+  that writes a curve, mirror pins imposed with the other pins, checked by a test that crosses each
+  gesture with the cut.
