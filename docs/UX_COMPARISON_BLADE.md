@@ -1,5 +1,7 @@
 # Drawing curves on a mesh: openclare and Blade compared
 
+*[Version française](UX_COMPARISON_BLADE.fr.md)*
+
 One row per thing the user wants to do, what each project does for it, where they differ, and a proposal to make
 them the same. The aim is one UX for both, so that an artist who learns one knows the other.
 
@@ -99,7 +101,7 @@ The two projects differ most here: openclare pins **points to points**, Blade al
 | 6.7 Unpin | Alt P on the selected points (`PIN-UC6`) | Alt P, also Y; Unpin tool, click (`DOM-30`, `DOM-31`) | Y; Unpin tool | Alt P in both; drop Y (Blender's Split, `INC-17`); the Unpin tool in both |
 | 6.8 Crossings no pin holds | Shown as a pale dot, a *soft pin*, made hard by a lasso (`PIN-UC9`) | Not shown | — | openclare's soft pin in both |
 | 6.9 Drag a pinned point | The others of its pin follow (`PIN-UC8`) | Same; a T end slides with its curve (`DOM-10`, `R5`) | none | — |
-| 6.10 How a pin is drawn | Not said in PINS.md | Pink dot, hidden when selected (`INC-28`) | — | One glyph set in both: a ring for an X pin, a bar across the curve for a T end, kept when selected |
+| 6.10 How a pin is drawn | Not said in PINS.md | Pink dot, hidden when selected (`INC-28`) | — | A ring in both, kept on a selected point |
 
 ## 7. The mesh changes, undo, feedback
 
