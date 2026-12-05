@@ -277,6 +277,11 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
     def invoke(self, context, event):
         mode = MODE_CLASSES.get(draw.loop_tool(context))
         found = [entry for entry in mode.bl_keymap if signature(entry[1]) == self.key] if mode is not None else []
+        curves = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap if signature(entry[1]) == self.key]
+        if curves and (not found or keyboard.takes_points(context, self.key)):
+            # The keys of the curves work whatever mode is lit (docs/DOM.md
+            # R2): a key the mode has not, or F with points to join.
+            found = curves
         if not found:
             return {"PASS_THROUGH"}
         idname, _, extra = found[0]

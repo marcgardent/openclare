@@ -35,6 +35,7 @@ WORDS = {
     "P:PRESS:alt": ("Pins", "Unpin the points chosen"),
     "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
     "F:PRESS": ("Edit", "Join two points chosen"),
+    "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
 }
 
 # The group of a key not in WORDS, by its operator.

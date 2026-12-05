@@ -310,6 +310,19 @@ def one_chosen(owner):
     return (k, next(iter(points))) if len(points) == 1 else None
 
 
+# The keys of the keyboard mode that a mode with a key of its own (F: the
+# radius of Draw and Edit) gives up when points are chosen for them.
+JOIN_KEYS = {"F:PRESS", "P:PRESS:ctrl"}
+
+
+def takes_points(context, key):
+    """Whether `key` goes to the curves rather than to the mode lit: F with
+    two points or more chosen."""
+    owner = draw.target(context)
+    return (key in JOIN_KEYS and owner is not None
+            and sum(len(points) for points in chosen(owner).values()) >= 2)
+
+
 def done(operator, action, *arguments):
     """`action` run, its words or why it was refused reported: the one way
     the pins' gestures end. {"FINISHED"} or {"CANCELLED"}."""
@@ -769,6 +782,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
          {"properties": [("mode", "PIN"), ("wait", True)]}),
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
+        (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
     )
 
     def draw_settings(context, layout, tool):

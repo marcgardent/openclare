@@ -312,6 +312,8 @@ addon-test-sculpt: addon
 		blender --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_anchor_sculpt.py
 	ulimit -v $(BLENDER_MEMORY_CAP); env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" \
 		blender --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_pins_keys.py
+	ulimit -v $(BLENDER_MEMORY_CAP); env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1600x900x24" \
+		blender --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_join_keys.py
 
 # The C interface called from C: crates/openclare-capi/tests/c/smoke.c, built
 # with the header crates/openclare-capi/include/openclare.h and linked to the

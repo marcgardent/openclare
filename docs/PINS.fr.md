@@ -57,8 +57,8 @@ Variantes :
 
 ## UC3. Joindre les points choisis (F)
 
-1. USER choisit deux points de deux courbes, A et B (clic, Shift+clic, lasso) dans le mode clavier.
-2. USER presse F.
+1. USER choisit deux points de deux courbes, A et B (clic, Shift+clic, lasso).
+2. USER presse F, ou Ctrl+P.
 3. SYSTEM complète la courbe de A d'un nouveau point à l'endroit de B : depuis un bout, la courbe continue jusqu'à lui ;
    depuis l'intérieur de la courbe, une nouvelle courbe de A jusqu'à lui, épinglée à A. Les points existants ne sont
    jamais fusionnés ni déplacés.
@@ -66,6 +66,9 @@ Variantes :
 
 Variantes :
 - 1a. Seul B est un bout : SYSTEM complète plutôt la courbe de B vers A, et épingle le nouveau point avec A.
+- 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ; aucun pin (R3).
+- 1f. F (ou Ctrl+P) marche dans tous les modes de l'outil Loops, sur les points choisis ; dans Draw et Edit, F avec
+  moins de deux points choisis règle toujours le rayon.
 - 1b. Les deux bouts d'une même courbe : SYSTEM la ferme par un segment de son dernier point à son premier.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (R1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (UC2 5).

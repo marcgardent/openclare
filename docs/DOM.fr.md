@@ -312,6 +312,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 - 1a. Seul B est un bout : SYSTEM complète plutôt la courbe de B vers A, et épingle le nouveau point
   avec A.
+- 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ;
+  aucun pin.
+- 1f. F marche dans tous les modes de l'outil (R2), sur les points sélectionnés ; dans *Draw* et
+  *Edit*, F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
 - 1b. USER sélectionne les deux bouts d'une courbe et presse F, OU sélectionne un point d'une courbe
   ouverte et presse Alt C : SYSTEM la ferme. Alt C sur une courbe fermée l'ouvre.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).

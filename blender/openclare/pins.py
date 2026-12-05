@@ -633,6 +633,9 @@ def join(context, owner, a, b):
         if is_end(owner, k, n) and is_end(owner, j, m):
             return merge_ends(context, owner, a, b, segment=True)
         raise Refused("Two points of one loop are never pinned together")
+    if is_end(owner, k, n) and is_end(owner, j, m):
+        # Two ends: the two loops fused into one, a segment between them.
+        return merge_ends(context, owner, a, b, segment=True)
     if not is_end(owner, k, n) and is_end(owner, j, m):
         (k, n), (j, m) = (j, m), (k, n)
     place = tuple(owner.data.openclare_loops.items[j].controls[m].co)

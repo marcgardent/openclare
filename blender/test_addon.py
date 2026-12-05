@@ -404,7 +404,7 @@ handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entr
 assert handed == ["A:PRESS", "A:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "LEFTMOUSE:CLICK:alt",
                   "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
-                  "P:PRESS:alt", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
+                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "V:PRESS", "X:PRESS"], handed
 # Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
 # the mouse, a click and not a drag, so Alt + drag still orbits the view.
 assert [dict(entry[2]["properties"])["key"] for entry in entries

@@ -302,6 +302,9 @@ Tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the 
 
 - 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point
   with A.
+- 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin.
+- 1f. F works in every mode of the tool (R2), on the points selected; in *Draw* and *Edit*, F with
+  fewer than two points selected still sets the radius (DOM-04).
 - 1b. USER selects the two ends of one curve and presses F, OR selects a point of an open curve and
   presses Alt C: SYSTEM closes it. Alt C on a closed curve opens it.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
