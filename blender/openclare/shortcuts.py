@@ -45,6 +45,7 @@ WORDS = {
     "MIDDLEMOUSE:PRESS": ("Edit", "Alt+click, when Emulate 3 Button Mouse makes it a middle click"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
+    "E:PRESS:ctrl": ("Edit", "Mark the loops chosen: Sharp, Seam"),
 }
 
 # The group of a key not in WORDS, by its operator.

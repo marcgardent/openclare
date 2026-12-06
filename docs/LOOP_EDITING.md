@@ -132,7 +132,10 @@ takes it). The loop chosen in the list shows its handles, and the *Loop* panel b
 name, *Locked* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the loop across
 those planes of the object, through its origin, as the Mirror modifier makes them, drawn and followed by the remesh
 with the marks of the loop; not across a plane the loop crosses, where it is its own mirror. The cross beside the list
-deletes the loop chosen, *Clear* deletes them all. Curve objects of an older openclare,
+deletes the loop chosen, *Clear* deletes them all. The marks *Sharp* and *Seam* are also set on every
+loop that holds a point chosen, at once: the menu *Curve* > *Mark* of the header of *Select*, or
+Ctrl E, as Blender's Edge menu marks the edges chosen (*Mark Sharp*, *Clear Sharp*, *Mark Seam*,
+*Clear Seam*). Curve objects of an older openclare,
 which a remesh no longer reads, are told below the list with *Convert Curves to Loops*.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
