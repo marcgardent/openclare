@@ -137,8 +137,11 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **A point whose face was deleted** (nearest place further than a tolerance) is removed; a curve left
-  under two points is removed; the rest of the curve stays editable through the points left.
+- **Faces deleted cut the curves.** A point whose face was deleted (nearest place further than a
+  tolerance) is removed with its two segments, and a segment whose line ran over faces deleted is cut,
+  as Delete cuts a curve at its points (DOM-15): a closed curve opens there, an open one falls in
+  pieces, each piece a curve of its own; a piece under two points is removed. The points left keep
+  their pins.
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 
@@ -525,7 +528,8 @@ Pins are drawn as a ring, also on a selected point.
 2. SYSTEM, once the change ends, carries each point with its triangle (faces unchanged) or re-anchors it
    at the nearest place (faces changed), then imposes the pins (1.4).
 
-- 2a. Points lost with their faces: SYSTEM says how many, in the status bar.
+- 2a. Faces deleted under curves: SYSTEM cuts the curves there (1.4) and says how many points went, in
+  the status bar.
 
 ### DOM-23 · Manage Curve Layers
 

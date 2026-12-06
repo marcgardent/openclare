@@ -147,9 +147,11 @@ mous ne sont pas rangés.
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
-- **Un point dont la face a été supprimée** (l'endroit le plus proche plus loin qu'une tolérance) est
-  retiré ; une courbe laissée sous deux points est retirée ; le reste de la courbe reste éditable par
-  les points restants.
+- **Les faces supprimées coupent les courbes.** Un point dont la face a été supprimée (l'endroit le
+  plus proche plus loin qu'une tolérance) est retiré avec ses deux segments, et un segment dont la
+  ligne passait sur des faces supprimées est coupé, comme Delete coupe une courbe à ses points
+  (DOM-15) : une courbe fermée s'ouvre là, une ouverte tombe en morceaux, chaque morceau une courbe à
+  part ; un morceau sous deux points est retiré. Les points restants gardent leurs pins.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
@@ -550,7 +552,8 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 2. SYSTEM, une fois le changement fini, emporte chaque point avec son triangle (faces inchangées) ou le
    réancre à l'endroit le plus proche (faces changées), puis impose les pins (1.4).
 
-- 2a. Des points perdus avec leurs faces : SYSTEM dit combien, dans la barre d'état.
+- 2a. Des faces supprimées sous des courbes : SYSTEM coupe les courbes là (1.4) et dit combien de
+  points sont partis, dans la barre d'état.
 
 ### DOM-23 · Gérer les Curve Layers
 

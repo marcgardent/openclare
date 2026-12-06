@@ -16,8 +16,9 @@ deleted) is anchored again from where its points are, once back in Object
 Mode (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
 nearest place of the surface. Only faces deleted take points away (Marc, 4
 December 2026): a point hanging over a hole, whose nearest place is on an
-open edge of the mesh and far from it, goes with its faces, and the curve
-runs through the points left; a new topology (Subdivide, Knife, a remesh)
+open edge of the mesh and far from it, goes with its faces, and the curve is
+cut there (Marc, 6 December 2026), as Delete cuts it at its points, a
+segment that ran over the hole cut too; a new topology (Subdivide, Knife, a remesh)
 moves points without taking any away, for it opens no edge on a closed
 surface. A loop left with fewer than two points goes.
 
@@ -269,16 +270,20 @@ def rim(context, owner):
     return on_rim
 
 
-def reanchor(context, owner, loop):
-    """`loop`, anchored on faces that are no longer the mesh's, laid again
-    from where its points are: each on the nearest place of the surface, the
-    points with no surface near where they were (their faces deleted) gone.
+def reanchor(context, owner, index):
+    """Loop `index`, anchored on faces that are no longer the mesh's, laid
+    again from where its points are: each on the nearest place of the
+    surface. Where faces were deleted under it, the loop is cut (docs/DOM.md
+    1.4): its points with no surface near where they were go, and so do the
+    segments whose line ran over the faces deleted; each piece left of two
+    points or more is a loop, the first keeping `index` (`keyboard.rebuilt`).
     Returns how many control points or points went, and whether the loop
-    went (fewer than two left). Anchored by the timer a moment later."""
+    went (no piece left). Anchored by the timer a moment later."""
     import numpy
 
-    from . import bezier
+    from . import bezier, edit, keyboard
 
+    loop = owner.data.openclare_loops.items[index]
     tree = draw.surface_tree(context, owner)
     far = ORPHAN * draw.step_of(owner)
     on_rim = rim(context, owner)
@@ -289,31 +294,60 @@ def reanchor(context, owner, loop):
             return None
         return tuple(place)
 
-    closed = loop.closed
-    if len(loop.controls):
-        curve, kept = [], []
-        for index, (co, left, right, corner) in enumerate(loops.curve_of(loop)):
-            place = placed(co)
-            if place is not None:
-                shift = bezier.sub(place, co)
-                curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
-                kept.append(index)
-        gone = len(loop.controls) - len(curve)
-        closed = closed and len(curve) > 2
-        if len(curve) >= 2:
-            step = draw.step_of(owner)
-            line, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
-            if len(line) >= 2:
-                # Each point left keeps its id, and its pin (`pins`).
-                loops.set_curve(loop, curve, line, closed, kept)
-                return gone, False
-    else:
-        points = [place for place in map(placed, loops.points_of(loop).astype(numpy.float64)) if place is not None]
-        gone = len(loop.points) - len(points)
-        if len(points) >= 2:
-            loops.set_points(loop, points, closed and len(points) > 2)
-            return gone, False
-    return gone, True
+    closed = loop.closed and len(loop.points) > 2
+    line = loops.points_of(loop).astype(numpy.float64)
+    orphans = [n for n, point in enumerate(line) if placed(point) is None]
+    if not len(loop.controls):
+        runs = bezier.cut_runs(len(line), closed, orphans, ())
+        if not runs:
+            return len(line), True
+        first = [placed(line[n]) for n in runs[0]]
+        for run in runs[1:]:
+            loops.add(owner.data, [placed(line[n]) for n in run], False, loops.marks_of(loop))
+            made, loop = owner.data.openclare_loops.items[-1], owner.data.openclare_loops.items[index]
+            for name in keyboard.SETTINGS:
+                setattr(made, name, getattr(loop, name))
+        loops.set_points(loop, first, closed and len(runs[0]) == len(line))
+        return len(orphans), False
+    old = loops.curve_of(loop)
+    count = len(old)
+    curve, gone = [], set()
+    for n, (co, left, right, corner) in enumerate(old):
+        place = placed(co)
+        if place is None:
+            gone.add(n)
+            curve.append((co, left, right, corner))
+            continue
+        shift = bezier.sub(place, co)
+        curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
+    # The segments whose line ran over the faces deleted: each point of the
+    # line lost falls between the control points nearest before and after it.
+    cuts = set()
+    if orphans:
+        at = [int(numpy.argmin(numpy.linalg.norm(line - numpy.array(co), axis=1))) for co, *_ in old]
+        order = sorted(range(count), key=lambda n: at[n])
+        for point in orphans:
+            before = [n for n in order if at[n] <= point]
+            n = before[-1] if before else (order[-1] if closed else None)
+            if n is not None:
+                cuts.add(n)
+    runs = bezier.cut_runs(count, closed, gone, cuts)
+    if not runs:
+        return count, True
+    if runs == [list(range(count))]:
+        # Nothing cut: the curve laid again where its points are, each
+        # keeping its id and its pin (`pins`).
+        step = draw.step_of(owner)
+        laid, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
+        if len(laid) < 2:
+            return count, True
+        loops.set_curve(loop, curve, laid, closed, list(range(count)))
+        return 0, False
+    session = edit.Session(context, owner, index)
+    session.curve = curve
+    if not keyboard.rebuilt(context, owner, index, session, runs):
+        return count, True
+    return len(gone), False
 
 
 def follow(context, owner):
@@ -406,7 +440,7 @@ def step(context):
             if not loop.anchored:
                 anchor(context, owner, loop)
             elif loop.anchored != key:
-                gone, whole = reanchor(context, owner, loop)
+                gone, whole = reanchor(context, owner, index)
                 STATE["settle"].add(name)
                 lost[0] += gone
                 if whole:

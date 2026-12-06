@@ -427,6 +427,35 @@ def pieces(count, closed, indices):
     return [run for run in runs if len(run) >= 2]
 
 
+def cut_runs(count, closed, gone, cuts):
+    """What is left of a curve of `count` control points once the points
+    `gone` are taken away and the segments `cuts` cut (segment n runs from
+    point n to the next): the runs of points left, each a list of indices in
+    order, an open curve each. A closed curve opens at the first point gone,
+    or else after the first segment cut; a run under two points goes."""
+    gone = {index % count for index in gone}
+    cuts = {index % count for index in cuts} if closed else {index for index in cuts if 0 <= index < count - 1}
+    if not gone and not cuts:
+        return [list(range(count))]
+    if closed:
+        start = min(gone) if gone else min(cuts)
+        order = [(start + 1 + step) % count for step in range(count)]
+    else:
+        order = range(count)
+    runs, run = [], []
+    for index in order:
+        if index in gone:
+            runs.append(run)
+            run = []
+            continue
+        run.append(index)
+        if index in cuts:
+            runs.append(run)
+            run = []
+    runs.append(run)
+    return [run for run in runs if len(run) >= 2]
+
+
 def split_runs(count, closed, indices):
     """The pieces of a curve of `count` control points split at the points
     `indices` (not the ends of an open curve): each a list of indices in
