@@ -45,8 +45,9 @@ The loop lives on the source because the result is made again at each remesh and
 what the engine reads. It is **seen and picked on both**:
 
 - on the source, drawn as a strip of quads (section 5);
-- on the result, drawn over it the same way, and taken from it: an edge loop of the quad mesh
-  can be made a loop of the source in one click (gesture *Pick*, section 3).
+- on the result, drawn over it as a line only, and taken from it: an edge loop of the quad mesh
+  can be made a loop of the source in one click (gesture *Pick*, section 3). The strip of quads is
+  not drawn there: it is the size of the source's quads, which those of the result may not have.
 
 The tool lays every point on the source, even while the artist looks at the result: rays are
 cast against the source's tree whether it is shown or not. The two surfaces are close, so the
