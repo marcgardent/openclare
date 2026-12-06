@@ -55,4 +55,7 @@ assert hasattr(bpy.types, "OPENCLARE_MT_loops_mark")
 entries = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
            if entry[1] == {"type": "E", "value": "PRESS", "ctrl": True}]
 assert entries and entries[0][0] == "wm.call_menu" and dict(entries[0][2]["properties"])["name"] == "OPENCLARE_MT_loops_mark"
+# Blender's own icons of the marks, as in its Edge menu: names Blender knows.
+known = bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items.keys()
+assert set(keyboard.MARK_ICONS.values()) | {"EDGE_CREASE"} <= set(known), keyboard.MARK_ICONS
 print("LOOP MARKS OK")
