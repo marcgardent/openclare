@@ -266,7 +266,7 @@ class OPENCLARE_OT_loops_pick(bpy.types.Operator):
 
 
 class OPENCLARE_OT_loops_key(bpy.types.Operator):
-    """A key of the Loops tool, handed to its mode: what it did in that tool"""
+    """A key of the Loops tool: a key of the curves, whatever mode is lit"""
 
     bl_idname = "object.openclare_loops_key"
     bl_label = "Loops Key"
@@ -275,13 +275,9 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
     key: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     def invoke(self, context, event):
-        mode = MODE_CLASSES.get(draw.loop_tool(context))
-        found = [entry for entry in mode.bl_keymap if signature(entry[1]) == self.key] if mode is not None else []
-        curves = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap if signature(entry[1]) == self.key]
-        if curves and (not found or keyboard.takes_points(context, self.key)):
-            # The keys of the curves work whatever mode is lit (docs/DOM.md
-            # R2): a key the mode has not, or F with points to join.
-            found = curves
+        # The keys of the curves work whatever mode is lit (docs/DOM.md R2):
+        # a mode has no key of its own, only its plain press or click.
+        found = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap if signature(entry[1]) == self.key]
         if not found:
             return {"PASS_THROUGH"}
         idname, _, extra = found[0]
@@ -302,8 +298,8 @@ def signature(event):
 def keymap():
     """The press of the column first, then the plain presses and clicks of
     each mode (each lets the others' pass, the settings of the tool given to
-    its operator), then the keys of the modes and the clicks with a modifier,
-    handed to the mode picked."""
+    its operator), then the keys and the clicks with a modifier, all of the
+    curves (docs/DOM.md R2)."""
     entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)]
     handed = []
     for mode in MODE_CLASSES.values():

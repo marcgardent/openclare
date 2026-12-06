@@ -185,12 +185,12 @@ loops.set_points(loop, latitude(0.0), True)
 session = edit.Session(bpy.context, ball, 0)
 assert 2 <= len(session.curve) <= 8 and not loop.controls
 assert session.take(session.curve) and len(loop.controls) == len(session.curve)
-# Each tool has one press of the mouse, and no key with a modifier (Emulate
-# 3 Button Mouse); Edit Loop has keys of its own besides (E, F, V).
+# Each tool has one press of the mouse and no key of its own (docs/DOM.md
+# R2): the keys are those of the curves.
 for tool in edit.TOOLS:
     assert all(set(entry[1]) == {"type", "value"} for entry in tool.bl_keymap), tool
     assert [entry[1]["type"] for entry in tool.bl_keymap].count("LEFTMOUSE") == 1, tool
-assert sorted(entry[1]["type"] for entry in edit.OPENCLARE_TL_loop_edit.bl_keymap) == ["E", "F", "LEFTMOUSE", "V"]
+assert [entry[1]["type"] for entry in edit.OPENCLARE_TL_loop_edit.bl_keymap] == ["LEFTMOUSE"]
 
 # A loop written by the tools is no change of shape, though Blender takes it
 # for one of the geometry: what was read of the surface is kept. A change of

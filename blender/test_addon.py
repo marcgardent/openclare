@@ -619,23 +619,15 @@ assert abs(ridge[0] - 0.123) < 1e-3 and abs(ridge[2] - 1.0) < 1e-3, ridge
 assert abs(valley[0] - 0.123) < 1e-3 and abs(valley[2]) < 1e-3, valley
 assert abs(under[0] - 0.05) < 1e-6, under
 print("SNAP onto the ridge at x = %.4f, into the valley at %.4f, for 0.123; Valley on the ridge leaves the mouse" % (ridge[0], valley[0]))
-# F sets the radius of the snap, in the tool of Draw Loop.
-assert hasattr(bpy.ops.object, "openclare_snap_radius")
-assert any(entry[0] == "object.openclare_snap_radius" and entry[1]["type"] == "F"
-           for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap)
-# S opens the menu of the snaps; V and R switch Valley and Ridge on, and off
-# again when on.
-keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap}
-assert keys["S"][0] == "wm.call_menu" and dict(keys["S"][2]["properties"])["name"] == "OPENCLARE_MT_snap"
-assert dict(keys["V"][2]["properties"])["snap"] == "VALLEY" and dict(keys["R"][2]["properties"])["snap"] == "RIDGE"
-assert dict(keys["E"][2]["properties"])["snap"] == "EDGE"
-loop_keys = {entry[1]["type"]: entry for entry in openclare.draw.OPENCLARE_TL_loop_draw.bl_keymap}
-# Edit Loop: E switches its Edge Snap, V opens the types of the handles.
-edit_keys = {entry[1]["type"]: entry for entry in openclare.edit.OPENCLARE_TL_loop_edit.bl_keymap}
-assert edit_keys["E"][0] == "object.openclare_edge_snap"
-assert dict(edit_keys["V"][2]["properties"])["name"] == "OPENCLARE_MT_handle_type"
+# Draw Loop and Edit Loop have no key of their own (docs/DOM.md R2): the
+# snaps, their radius and the Edge Snap are set in the header; the keys are
+# those of the curves, V the types of the handles among them.
+for mode in (openclare.draw.OPENCLARE_TL_loop_draw, openclare.edit.OPENCLARE_TL_loop_edit):
+    assert [entry[1]["type"] for entry in mode.bl_keymap] == ["LEFTMOUSE"], mode
+curve_keys = {entry[1]["type"]: entry for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
+              if not any(entry[1].get(key) for key in ("shift", "ctrl", "alt"))}
+assert dict(curve_keys["V"][2]["properties"])["name"] == "OPENCLARE_MT_handle_type"
 assert hasattr(bpy.ops.object, "openclare_handle_type") and hasattr(bpy.types, "OPENCLARE_MT_handle_type")
-assert dict(loop_keys["E"][2]["properties"])["snap"] == "EDGE"
 # The hard edges the Edge snap keeps to: the twelve of a cube, and those of
 # the box only once its faces are cut in four (a sharp mark or a border
 # counts too: test_edge_snap.py).
@@ -659,9 +651,6 @@ for a, b in hard.edges:
         assert sum(abs(abs(c) - 1.0) < 1e-6 for c in vertex) >= 2, vertex
 print("EDGE SNAP the", len(hard.edges), "edges of a box cut in four, none inside its faces")
 bpy.data.objects.remove(box)
-assert hasattr(bpy.ops.object, "openclare_snap") and hasattr(bpy.types, "OPENCLARE_MT_snap")
-toggled = openclare.draw.toggled
-assert toggled("NONE", "RIDGE") == "RIDGE" and toggled("RIDGE", "RIDGE") == "NONE" and toggled("RIDGE", "VALLEY") == "VALLEY"
 
 
 def snap_pixels(snap):

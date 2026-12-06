@@ -552,9 +552,6 @@ class OPENCLARE_TL_loop_edit(draw.LoopTool):
     )
     bl_keymap = (
         edit_key("EDIT"),
-        ("object.openclare_edge_snap", {"type": "E", "value": "PRESS"}, None),
-        draw.RADIUS_KEY,
-        ("wm.call_menu", {"type": "V", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_handle_type")]}),
     )
 
     def draw_settings(context, layout, tool):
@@ -631,25 +628,6 @@ def edit_tool_properties(context):
     return draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
 
 
-class OPENCLARE_OT_edge_snap(bpy.types.Operator):
-    """Switch the Edge Snap of Edit Loop on, or off if it is on"""
-
-    bl_idname = "object.openclare_edge_snap"
-    bl_label = "Edge Snap"
-    bl_options = {"INTERNAL"}
-
-    @classmethod
-    def poll(cls, context):
-        return edit_tool_properties(context) is not None
-
-    def execute(self, context):
-        properties = edit_tool_properties(context)
-        properties.edge_snap = not properties.edge_snap
-        if context.area is not None:
-            context.area.tag_redraw()
-        return {"FINISHED"}
-
-
 class OPENCLARE_TL_loop_slide(draw.LoopTool):
     """Slide Loop: the whole loop dragged along the surface."""
 
@@ -700,7 +678,6 @@ HANDLES = []
 
 def register():
     bpy.utils.register_class(OPENCLARE_OT_loop_edit)
-    bpy.utils.register_class(OPENCLARE_OT_edge_snap)
     bpy.utils.register_class(OPENCLARE_OT_handle_type)
     bpy.utils.register_class(OPENCLARE_MT_handle_type)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_controls, (), "WINDOW", "POST_PIXEL"))
@@ -711,5 +688,4 @@ def unregister():
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
     bpy.utils.unregister_class(OPENCLARE_MT_handle_type)
     bpy.utils.unregister_class(OPENCLARE_OT_handle_type)
-    bpy.utils.unregister_class(OPENCLARE_OT_edge_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_edit)

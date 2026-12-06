@@ -89,10 +89,10 @@ l'écran, et reste où il était en dernier sur l'objet quand il en sort. Un cli
 Échap ou le clic droit remet. X ou Suppr supprime les points choisis, une loop réduite à moins de
 deux s'en va. Ctrl+clic, comme dans Blender : rien de choisi, un point
 nouveau seul là où on clique ; un point choisi, une extrusion de lui jusqu'au clic (depuis un bout, la
-loop continue ; depuis l'intérieur d'une loop, une nouvelle loop épinglée à lui) ; il ne s'accroche
-jamais à une autre loop.
-Alt+clic pose un point sur la loop cliquée, épingle les courbes sur un soft pin cliqué, ou, un point
-d'une autre loop étant choisi, complète sa loop jusqu'au point posé là et les épingle. E extrude
+loop continue ; depuis l'intérieur d'une loop, une nouvelle loop épinglée à lui) ; tombé sur un point
+ou sur la ligne d'une autre loop, la règle de connexion s'applique.
+Alt+clic pose un point sur la loop cliquée, ou épingle les courbes sur un soft pin cliqué, quoi qu'il
+y ait de choisi. E extrude
 depuis le point choisi, le nouveau point suivant la souris (depuis l'intérieur d'une loop, une
 nouvelle loop épinglée à lui). Les pins : [PINS.fr.md](PINS.fr.md).
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
@@ -117,9 +117,9 @@ entouré, la loop en rouge sous la souris pour *Delete Loop*.
 
 | Outil | Entrée | Ce qu'il fait |
 |---|---|---|
-| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*/*Edge*, F pour le rayon ; *Edge* (E) garde le trait sur les arêtes vives du maillage, comme celles d'un cube, et tourne à leurs coins. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. Le tracé fini est épinglé à chaque croisement avec une autre loop, et un bout qui commence ou finit sur une loop s'y accroche et y est épinglé. |
+| **Draw Loop** | glisser | une nouvelle loop le long du trait, avec tout ce qu'a *Draw Curve* : la corde, le retour le long du trait pour défaire, l'accroche *Ridge*/*Valley*/*Edge* et son rayon, réglés dans l'en-tête (les touches restent celles des courbes, docs/DOM.md R2) ; *Edge* garde le trait sur les arêtes vives du maillage, comme celles d'un cube, et tourne à leurs coins. Depuis un bout d'une loop ouverte, la reprend. Lâché avec la souris sur son départ (pas le point au bout de la corde, qui traîne) : fermée ; un anneau autour du départ se remplit tant que lâcher la fermerait. Marques des loops à venir dans l'en-tête. Le tracé fini est épinglé à chaque croisement avec une autre loop, et un bout qui commence ou finit sur une loop s'y accroche et y est épinglé. |
 | **Ring Loop** | glisser à travers un membre | une loop fermée tout autour, comme la fait *Cut Volume*. Marques dans l'en-tête. |
-| **Edit Loop** | glisser un point, une poignée, ou la ligne | le point de contrôle suit la souris sur la surface ; une poignée finit sur le modèle (parcourue depuis son point le long de la surface, `docs/SURFACE_BEZIER.md`) et s'y glisse, tournant la courbe à son point, l'autre poignée reste alignée sauf à un coin ; la ligne entre deux points se plie par la souris. Avec *Edge Snap* coché dans l'en-tête (E le bascule, Ctrl tenu pendant le glisser l'inverse), un point de contrôle glissé se pose sur l'arête vive près de la souris, sur un coin d'abord ; F pour le rayon. Le dernier point de contrôle pressé est en orange ; V (ou *Handle Type* dans l'en-tête) règle ses poignées : *Automatic*, *Vector*, *Aligned*, *Free*, comme dans Blender. |
+| **Edit Loop** | glisser un point, une poignée, ou la ligne | le point de contrôle suit la souris sur la surface ; une poignée finit sur le modèle (parcourue depuis son point le long de la surface, `docs/SURFACE_BEZIER.md`) et s'y glisse, tournant la courbe à son point, l'autre poignée reste alignée sauf à un coin ; la ligne entre deux points se plie par la souris. Avec *Edge Snap* coché dans l'en-tête (Ctrl tenu pendant le glisser l'inverse), un point de contrôle glissé se pose sur l'arête vive près de la souris, sur un coin d'abord, dans le rayon réglé dans l'en-tête. Le dernier point de contrôle pressé est en orange ; V (ou *Handle Type* dans l'en-tête) règle ses poignées : *Automatic*, *Vector*, *Aligned*, *Free*, comme dans Blender. |
 | **Slide Loop** | glisser une loop | toute la loop glisse sur la surface avec la souris ; une loop autour d'un membre ne va que le long du membre. |
 | **Add Point**, **Delete Point** | clic | un point de contrôle là où l'on clique ; celui qu'on clique s'en va, une loop en garde deux. |
 | **Simplify Loop** | cliquer une loop | moins de points de contrôle, la forme un peu lissée. |

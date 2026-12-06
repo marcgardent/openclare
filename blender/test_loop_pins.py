@@ -330,3 +330,36 @@ for one, group in groups_before.items():
 print("Y: a closed loop opened, its pins kept")
 
 print("pins: all good")
+
+# The connection rule whatever the gesture (docs/DOM.md P2, DOM-13, DOM-19,
+# DOM-12): an extrusion let go on the line of another loop is pinned to a
+# point put on it there; a lasso round two points of one loop and one of
+# another pins one of the first with the other, the pair left out; Alt+click
+# puts a point on a loop whatever is chosen.
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+plain = context.active_object
+draw.kept(context, plain, equator, True, marks, None, 0.02)
+draw.kept(context, plain, [bezier.unit((-0.3 + 0.01 * k, -0.9, 0.35)) for k in range(41)], False, marks, None, 0.02)
+pl = plain.data.openclare_loops
+count = len(pl.items[0].controls)
+on_equator = (math.cos(-1.25), math.sin(-1.25), 0.0)
+new = pins.extrude(context, plain, 1, len(pl.items[1].controls) - 1, on_equator)
+said = pins.land(context, plain, new, 0.02)
+tip = pl.items[1].controls[new[1]]
+assert tip.pin_kind == pins.X and len(pl.items[0].controls) == count + 1, (said, len(pl.items[0].controls), count)
+assert {pins.by_id(pl)[one][0] for one in pins.group_of(pins.by_id(pl), tip.id)} == {0, 1}, said
+print("extrusion on a line:", said)
+free = [n for n, c in enumerate(pl.items[0].controls) if not c.pin_kind][:2]
+inner = 1
+assert not pl.items[1].controls[inner].pin_kind
+said = pins.pin_inside(context, plain, {0: set(free), 1: {inner}}, [], lambda place: True)
+group = pins.group_of(pins.by_id(pl), pl.items[1].controls[inner].id)
+assert len(group) == 2 and {pins.by_id(pl)[one][0] for one in group} == {0, 1}, (said, group)
+print("lasso, two points of one loop and one of another:", said)
+
+count = len(pl.items[0].controls)
+pinned_before = sum(1 for loop in pl.items for c in loop.controls if c.pin_kind)
+point, said = pins.alt_click(context, plain, 0, (math.cos(-2.2), math.sin(-2.2), 0.0))
+assert len(pl.items[0].controls) == count + 1 and not pl.items[0].controls[point[1]].pin_kind, said
+assert sum(1 for loop in pl.items for c in loop.controls if c.pin_kind) == pinned_before
+print("Alt+click:", said)

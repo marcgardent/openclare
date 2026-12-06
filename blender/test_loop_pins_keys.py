@@ -376,10 +376,12 @@ def check_ctrl_click():
 
 def alt_click_with_point():
     # The end of the loop Ctrl+click made is chosen; Alt+click on the
-    # equator: a point there, the loop completed to it, the two pinned.
+    # equator only puts a point there: what is chosen does not count
+    # (docs/DOM.md DOM-12).
     loop = owner().data.openclare_loops.items[-1]
     assert not any(c.pin_kind for c in loop.controls), "Ctrl+click from an end pins nothing"
     STATE["count"] = len(loop.controls)
+    STATE["equator"] = len(owner().data.openclare_loops.items[0].controls)
     curve = owner().data.openclare_loops.items[0].points
     STATE["at"] = min((tuple(p.co) for p in curve), key=lambda p: math.dist(p, (-0.75, -0.66, 0.0)))
     STATE["mouse"] = pixel(STATE["at"])
@@ -389,11 +391,10 @@ def alt_click_with_point():
 
 def check_alt_click_with_point():
     loop = owner().data.openclare_loops.items[-1]
-    pinned = [c for c in loop.controls if c.pin_kind == pins.X]
-    assert len(loop.controls) == STATE["count"] + 1 and len(pinned) == 1, (len(loop.controls), len(pinned))
-    found = pins.by_id(owner().data.openclare_loops)
-    assert any(found[one][0] == 0 for one in pins.group_of(found, pinned[0].id))
-    print("PINS keys: Alt+click on a loop with a point chosen completed its loop there and pinned them")
+    assert len(loop.controls) == STATE["count"] and not any(c.pin_kind for c in loop.controls), len(loop.controls)
+    equator = owner().data.openclare_loops.items[0]
+    assert len(equator.controls) == STATE["equator"] + 1, (len(equator.controls), STATE["equator"])
+    print("PINS keys: Alt+click on a loop with a point chosen only put a point on it")
 
 
 def wait():

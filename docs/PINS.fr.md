@@ -21,7 +21,7 @@ fichier ; un changement de comportement change d'abord ce fichier. Contexte : [D
 - **R5.** Aucun geste n'attend un second clic.
 
 **La règle de connexion** décide de ce que deviennent deux points mis en contact, quel que soit le geste (F, la
-fin d'un tracé Draw, le glisser-déposer, un lasso, Alt+clic, Ctrl+clic ou E qui atterrit sur un point) :
+fin d'un tracé Draw, le glisser-déposer, un lasso, Ctrl+clic ou E qui atterrit sur un point ou une courbe) :
 
 | A | B | Résultat |
 |---|---|---|
@@ -65,7 +65,8 @@ Variantes :
 - 4a. Aucun point dedans, deux courbes qui s'y croisent : SYSTEM pose un point sur chacune au croisement et les
   épingle.
 - 4b. Exactement deux bouts dedans, rien d'autre : SYSTEM les fusionne (R3).
-- 4c. Deux points d'une même courbe dedans : SYSTEM refuse (R1) et dit pourquoi.
+- 4c. Deux points ou plus d'une même courbe dedans : SYSTEM garde celui qui est le plus près du milieu des points pris
+  et laisse les autres (R1) ; s'il reste moins de deux points, il refuse et dit pourquoi.
 - 4d. Rien à épingler : SYSTEM le dit, ne fait rien.
 - 3a. USER presse Échap : SYSTEM ne fait rien.
 
@@ -89,8 +90,8 @@ Variantes :
 
 ## UC4. Extruder un point (Ctrl+clic), comme dans Blender
 
-Ctrl+clic suit les courbes de Blender : il extrude, et ne s'accroche jamais à une autre courbe ni à un croisement
-(c'est Alt+clic, UC5). Le seul pin qu'il fait est celui d'une extrusion depuis l'intérieur d'une courbe (3b), comme E.
+Ctrl+clic suit les courbes de Blender : il extrude. Là où le nouveau point tombe sur un point ou sur la ligne d'une
+autre courbe, la règle de connexion s'applique (R2, R3) : sur une ligne, un point y est posé et les deux sont épinglés.
 
 1. USER choisit un point.
 2. USER Ctrl+clique sur la surface.
@@ -122,8 +123,6 @@ Alt+clic est le clic qui pose des points sur les courbes et les épingle.
 Variantes :
 - 1a. USER Alt+clique sur un soft pin (un croisement) : SYSTEM pose un point sur chaque courbe là et les épingle (hard
   pin).
-- 1b. Un point d'une autre courbe est choisi : SYSTEM pose un point sur la courbe cliquée, complète la courbe du point
-  choisi d'un nouveau point là (comme UC3) et épingle les deux.
 - 1c. Ni sur une courbe ni sur un soft pin : SYSTEM ne fait rien.
 
 ## UC6. Désépingler (Alt+P)

@@ -20,11 +20,10 @@ the stabilizer of the annotation: the shake of the hand is left out and the
 turns are rounded; the rope is drawn. With a snap chosen in the header, the
 point keeps to the ridge or the valley that a few rays
 across the stroke find near it (`trace.crease`), as far as a radius drawn
-as a circle; F sets the radius with the mouse, as it does that of a brush.
-With the Edge snap, the point keeps to the
-hard edges of the mesh, as those of a cube, and turns at their corners
-(`edge_snap`). S opens the menu of the snaps, V, R and E switch Valley, Ridge
-and Edge on and off, in the middle of a stroke too. While the tool is active the circle of the
+as a circle, its radius set in the header. With the Edge snap, the point
+keeps to the hard edges of the mesh, as those of a cube, and turns at their
+corners (`edge_snap`). The snap is chosen in the header only: the keys stay
+those of the curves (docs/DOM.md R2). While the tool is active the circle of the
 snap is drawn round the mouse, in the colour of the marks, with the name of
 the snap beside it, dashed when there is none: what the next stroke does
 is seen before it is drawn.
@@ -764,13 +763,6 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if event.type in {"ESC", "RIGHTMOUSE"}:
             self.stop(context)
             return {"CANCELLED"}
-        if event.type in SNAP_KEYS and event.value == "PRESS":
-            # Switched in the middle of a stroke, and kept for the next.
-            self.snap = toggled(self.snap, SNAP_KEYS[event.type])
-            properties = draw_tool_properties(context)
-            if properties is not None:
-                properties.snap = self.snap
-            context.region.tag_redraw()
         return {"RUNNING_MODAL"}
 
     def edge_step(self, context, point, edge):
@@ -856,8 +848,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         gpu.state.blend_set("NONE")
 
 
-# The keys that switch a snap on and off, and the names of the snaps.
-SNAP_KEYS = {"V": "VALLEY", "R": "RIDGE", "E": "EDGE"}
+# The names of the snaps.
 SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley", "EDGE": "Edge"}
 # A stroke under way draws its own circle: the cursor waits.
 DRAWING = set()
@@ -890,11 +881,6 @@ def draw_ahead(context, owner, places):
         batch_for_shader(dot, "POINTS", {"pos": spots}).draw(dot)
         gpu.state.point_size_set(1.0)
         gpu.state.blend_set("NONE")
-
-
-def toggled(snap, asked):
-    """The snap after the key of `asked` is pressed: on, or off if it was on."""
-    return "NONE" if snap == asked else asked
 
 
 def draw_snap(context, centre, radius, snap, colour, size=None):
@@ -1197,135 +1183,6 @@ def draw_tool_properties(context):
     if loop_tool(context) not in STROKE_TOOLS:
         return None
     return active_tool(context).operator_properties(OPENCLARE_OT_draw_loop.bl_idname)
-
-
-class OPENCLARE_OT_snap(bpy.types.Operator):
-    """Switch the snap of Draw Loop: on, or off if it is on already"""
-
-    bl_idname = "object.openclare_snap"
-    bl_label = "Snap"
-    bl_options = {"INTERNAL"}
-
-    snap: bpy.props.EnumProperty(
-        items=[
-            ("NONE", "None", "No snap"),
-            ("RIDGE", "Ridge", "Keep the stroke to a ridge"),
-            ("VALLEY", "Valley", "Keep the stroke to a valley"),
-            ("EDGE", "Edge", "Keep the stroke to the hard edges of the mesh"),
-        ],
-        default="NONE",
-    )
-    toggle: bpy.props.BoolProperty(default=True, options={"HIDDEN"})
-
-    @classmethod
-    def poll(cls, context):
-        return draw_tool_properties(context) is not None
-
-    def execute(self, context):
-        properties = draw_tool_properties(context)
-        properties.snap = toggled(properties.snap, self.snap) if self.toggle else self.snap
-        if context.area is not None:
-            context.area.tag_redraw()
-        return {"FINISHED"}
-
-
-class OPENCLARE_MT_snap(bpy.types.Menu):
-    """The snaps of Draw Loop, on S"""
-
-    bl_label = "Snap"
-    bl_idname = "OPENCLARE_MT_snap"
-
-    def draw(self, context):
-        properties = draw_tool_properties(context)
-        for value, label in (("NONE", "None"), ("RIDGE", "Ridge  (R)"), ("VALLEY", "Valley  (V)"),
-                             ("EDGE", "Edge  (E)")):
-            on = properties is not None and properties.snap == value
-            item = self.layout.operator(OPENCLARE_OT_snap.bl_idname, text=label, icon="RADIOBUT_ON" if on else "RADIOBUT_OFF")
-            item.snap, item.toggle = value, False
-
-
-def snap_settings(context):
-    """The settings that hold the radius of a snap: those of Draw Curve or
-    Draw Loop, or of Edit Loop, whichever is the active tool; else None."""
-    from . import edit
-
-    return draw_tool_properties(context) or edit.edit_tool_properties(context)
-
-
-class OPENCLARE_OT_snap_radius(bpy.types.Operator):
-    """Set the radius of the snap with the mouse, as F does the radius of a brush"""
-
-    bl_idname = "object.openclare_snap_radius"
-    bl_label = "Snap Radius"
-    # A setting of the tool, not of the scene: no step of undo.
-    bl_options = {"REGISTER"}
-
-    @classmethod
-    def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and snap_settings(context) is not None
-
-    def invoke(self, context, event):
-        self.properties_of_tool = snap_settings(context)
-        mouse = (event.mouse_region_x, event.mouse_region_y)
-        self.setting, self.label = "snap_radius", "Snap Radius"
-        self.before = getattr(self.properties_of_tool, self.setting)
-        # The circle is drawn with its edge under the mouse, as Blender's.
-        self.centre = (mouse[0] - self.before, mouse[1])
-        self.mouse = mouse
-        self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (context,), "WINDOW", "POST_PIXEL")
-        context.window_manager.modal_handler_add(self)
-        self.say(context)
-        return {"RUNNING_MODAL"}
-
-    def radius(self):
-        gap = ((self.mouse[0] - self.centre[0]) ** 2 + (self.mouse[1] - self.centre[1]) ** 2) ** 0.5
-        properties = type(self.properties_of_tool).bl_rna.properties[self.setting]
-        return min(max(gap, properties.hard_min), properties.hard_max)
-
-    def say(self, context):
-        context.area.header_text_set(f"{self.label}: {self.radius():.0f} px")
-        context.region.tag_redraw()
-
-    def modal(self, context, event):
-        if event.type == "MOUSEMOVE":
-            self.mouse = (event.mouse_region_x, event.mouse_region_y)
-            setattr(self.properties_of_tool, self.setting, self.radius())
-            self.say(context)
-            return {"RUNNING_MODAL"}
-        if event.type in {"LEFTMOUSE", "RET", "NUMPAD_ENTER", "SPACE"} and event.value == "PRESS":
-            setattr(self.properties_of_tool, self.setting, self.radius())
-            self.stop(context)
-            return {"FINISHED"}
-        if event.type in {"ESC", "RIGHTMOUSE"} and event.value == "PRESS":
-            setattr(self.properties_of_tool, self.setting, self.before)
-            self.stop(context)
-            return {"CANCELLED"}
-        return {"RUNNING_MODAL"}
-
-    def stop(self, context):
-        bpy.types.SpaceView3D.draw_handler_remove(self.handle, "WINDOW")
-        context.area.header_text_set(None)
-        context.region.tag_redraw()
-
-    def draw(self, context):
-        import math
-
-        import gpu
-        from gpu_extras.batch import batch_for_shader
-
-        radius = self.radius()
-        circle = [
-            (self.centre[0] + radius * math.cos(a), self.centre[1] + radius * math.sin(a), 0.0)
-            for a in (2.0 * math.pi * k / 64 for k in range(64))
-        ]
-        line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
-        gpu.state.blend_set("ALPHA")
-        line.bind()
-        line.uniform_float("viewportSize", (context.region.width, context.region.height))
-        line.uniform_float("lineWidth", 1.5)
-        line.uniform_float("color", (1.0, 1.0, 1.0, 0.8))
-        batch_for_shader(line, "LINE_LOOP", {"pos": circle}).draw(line)
-        gpu.state.blend_set("NONE")
 
 
 def draw_marks(layout, properties):
@@ -1673,9 +1530,6 @@ def loop_key():
     return (OPENCLARE_OT_draw_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)
 
 
-RADIUS_KEY = (OPENCLARE_OT_snap_radius.bl_idname, {"type": "F", "value": "PRESS"}, None)
-
-
 class OPENCLARE_TL_loop_draw(LoopTool):
     """Draw Loop (docs/LOOP_EDITING.md): the left button draws with
     `OPENCLARE_OT_draw_loop`, the marks of the loops to come set in the
@@ -1690,11 +1544,6 @@ class OPENCLARE_TL_loop_draw(LoopTool):
     )
     bl_keymap = (
         loop_key(),
-        RADIUS_KEY,
-        ("wm.call_menu", {"type": "S", "value": "PRESS"}, {"properties": [("name", "OPENCLARE_MT_snap")]}),
-        ("object.openclare_snap", {"type": "V", "value": "PRESS"}, {"properties": [("snap", "VALLEY")]}),
-        ("object.openclare_snap", {"type": "R", "value": "PRESS"}, {"properties": [("snap", "RIDGE")]}),
-        ("object.openclare_snap", {"type": "E", "value": "PRESS"}, {"properties": [("snap", "EDGE")]}),
     )
 
     def draw_settings(context, layout, tool, *, extra=False):
@@ -1758,10 +1607,7 @@ def tools(shown):
 def register():
     bpy.utils.register_class(OPENCLARE_OT_draw_loop)
     bpy.utils.register_class(OPENCLARE_OT_ring_loop)
-    bpy.utils.register_class(OPENCLARE_OT_snap_radius)
     bpy.utils.register_class(OPENCLARE_OT_loop_delete)
-    bpy.utils.register_class(OPENCLARE_OT_snap)
-    bpy.utils.register_class(OPENCLARE_MT_snap)
     from . import column
 
     column.register()
@@ -1779,10 +1625,7 @@ def unregister():
     from . import column
 
     column.unregister()
-    bpy.utils.unregister_class(OPENCLARE_MT_snap)
-    bpy.utils.unregister_class(OPENCLARE_OT_snap)
     bpy.utils.unregister_class(OPENCLARE_OT_loop_delete)
-    bpy.utils.unregister_class(OPENCLARE_OT_snap_radius)
     bpy.utils.unregister_class(OPENCLARE_OT_ring_loop)
     bpy.utils.unregister_class(OPENCLARE_OT_draw_loop)
     SURFACE.update(key=None, tree=None, cut=None)

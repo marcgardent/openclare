@@ -392,7 +392,8 @@ def pin_inside(context, owner, points, lines, keep):
     raises Refused."""
     from . import draw
 
-    taken = sorted((k, n) for k, found in points.items() for n in found)
+    taken = one_per_loop(owner, sorted((k, n) for k, found in points.items() for n in found), lines)
+    lines = [k for k in lines if k not in {j for j, _ in taken}]
     if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different loops: points, or loops crossing")
     if taken:
@@ -405,6 +406,25 @@ def pin_inside(context, owner, points, lines, keep):
     else:
         place = crossing_of(context, owner, lines[0], lines[1], keep)
     return pin_together(context, owner, taken, lines, place)
+
+
+def one_per_loop(owner, taken, lines):
+    """The points of a lasso that can be pinned together (docs/DOM.md P1,
+    DOM-19): of several points of one loop, the one nearest the middle of
+    all, the others left out; the two ends of one loop, alone of it, kept
+    (they close it)."""
+    if not taken:
+        return taken
+    project = owner.data.openclare_loops
+    middle = tuple(sum(project.items[k].controls[n].co[i] for k, n in taken) / len(taken) for i in range(3))
+    kept = []
+    for k in sorted({k for k, _ in taken}):
+        mine = [n for j, n in taken if j == k]
+        if len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine):
+            kept += [(k, n) for n in mine]
+        else:
+            kept.append((k, min(mine, key=lambda n: math.dist(project.items[k].controls[n].co, middle))))
+    return kept
 
 
 def pin_dropped(context, owner, point, target, place):
@@ -733,29 +753,18 @@ def pin_drawn(context, owner, k, reach):
     return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
-def alt_click(context, owner, one, k, place):
-    """Alt+click on the line of loop `k` at `place` (docs/PINS.md UC5): a
-    point put there; with a point `one` ((loop, index)) chosen, of another
-    loop or an existing point of its own clicked, the two connected by the
-    rule, where they are. Returns (the point put, the words)."""
-    count = len(owner.data.openclare_loops.items[k].controls)
-    index = put_on(context, owner, k, place)
-    fresh = len(owner.data.openclare_loops.items[k].controls) > count
-    if one is None or (one[0] == k and fresh) or tuple(one) == (k, index):
-        # A point added to the chosen point's own loop is only that.
-        return (k, index), "Put a point on the loop"
-    project = owner.data.openclare_loops
-    point_id = project.items[k].controls[index].id
-    words = join(context, owner, one, (k, index))
-    found = by_id(project)
-    return (found[point_id][:2] if point_id in found else (k, index)), words
+def alt_click(context, owner, k, place):
+    """Alt+click on the line of loop `k` at `place` (docs/DOM.md DOM-12): a
+    point put there, whatever is chosen. Returns (the point put, the words)."""
+    return (k, put_on(context, owner, k, place)), "Put a point on the loop"
 
 
 def land(context, owner, point, reach):
     """A point just extruded (Ctrl+click, E) that lands within `reach` of a
     control point of another loop, or of the other end of its own: the two
-    brought together and connected by the rule. Returns the words, or None
-    if it landed on nothing."""
+    brought together and connected by the rule; else within `reach` of the
+    line of another loop: pinned to a point put on it there (docs/DOM.md P2).
+    Returns the words, or None if it landed on nothing."""
     project = owner.data.openclare_loops
     k, n = point
     here = tuple(project.items[k].controls[n].co)
@@ -769,13 +778,38 @@ def land(context, owner, point, reach):
             gap = math.dist(control.co, here)
             if gap <= reach and (best is None or gap < best[0]):
                 best = (gap, (j, m))
-    if best is None:
-        # Near the cut of the mirror: put on it, held there (M4).
-        from . import mirror
+    if best is not None:
+        j, m = best[1]
+        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
+    line = line_near(context, owner, k, here, reach)
+    if line is not None:
+        return pin_together(context, owner, [point], [line[0]], line[1])
+    # Near the cut of the mirror: put on it, held there (M4).
+    from . import mirror
 
-        return mirror.land(context, owner, point, reach)
-    j, m = best[1]
-    return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
+    return mirror.land(context, owner, point, reach)
+
+
+def line_near(context, owner, k, here, reach):
+    """The loop other than `k` whose line passes nearest `here`, within
+    `reach`, and the place on it: (loop, place), or None."""
+    from . import draw
+
+    best = None
+    for j, loop in enumerate(owner.data.openclare_loops.items):
+        if j == k or not loops.visible(loop) or len(loop.points) < 2:
+            continue
+        # The sampled line first, a step apart, to look closer only near it.
+        if min(math.dist(here, tuple(at)) for at in loops.points_of(loop)) > reach + draw.step_of(owner):
+            continue
+        try:
+            on = on_loop(context, owner, j, here)
+        except Refused:
+            continue
+        gap = math.dist(here, tuple(on))
+        if gap <= reach and (best is None or gap < best[0]):
+            best = (gap, j, tuple(on))
+    return None if best is None else best[1:]
 
 
 def join(context, owner, a, b):

@@ -20,7 +20,7 @@ file; a change of behaviour changes this file first. Background: [DOM.md](DOM.md
 - **R5.** No gesture waits for a second click.
 
 **The connection rule** decides what two points brought together become, whatever the gesture (F, the end of a Draw
-stroke, drag and drop, a lasso, Alt+click, Ctrl+click or E landing on a point):
+stroke, drag and drop, a lasso, Ctrl+click or E landing on a point or a curve):
 
 | A | B | Result |
 |---|---|---|
@@ -63,7 +63,8 @@ Alternatives:
 Alternatives:
 - 4a. No point inside, two curves crossing inside: SYSTEM puts a point on each at the crossing and pins them.
 - 4b. Exactly two ends inside, nothing else: SYSTEM merges them (R3).
-- 4c. Two points of one curve inside: SYSTEM refuses (R1) and says why.
+- 4c. Two points or more of one curve inside: SYSTEM keeps the one nearest the middle of the points taken and leaves
+  the others out (R1); if that leaves fewer than two points, it refuses and says why.
 - 4d. Nothing to pin: SYSTEM says so, does nothing.
 - 3a. USER presses Esc: SYSTEM does nothing.
 
@@ -86,8 +87,8 @@ Alternatives:
 
 ## UC4. Extrude a point (Ctrl+click), as in Blender
 
-Ctrl+click follows Blender's curves: it extrudes, and never snaps to another curve nor a crossing (that is
-Alt+click, UC5). The one pin it makes is that of an extrusion from inside a curve (3b), as E.
+Ctrl+click follows Blender's curves: it extrudes. Where the new point lands on a point or on the line of another
+curve, the connection rule applies (R2, R3): on a line, a point is put there and the two are pinned.
 
 1. USER chooses one point.
 2. USER Ctrl+clicks on the surface.
@@ -118,8 +119,6 @@ Alt+click is the click that puts points on curves and pins them.
 
 Alternatives:
 - 1a. USER Alt+clicks on a soft pin (a crossing): SYSTEM puts a point on each curve there and pins them (hard pin).
-- 1b. A point of another curve is chosen: SYSTEM puts a point on the curve clicked, completes the curve of the chosen
-  point with a new point there (as UC3) and pins the two.
 - 1c. Not on a curve nor a soft pin: SYSTEM does nothing.
 
 ## UC6. Unpin (Alt+P), split (Y)
