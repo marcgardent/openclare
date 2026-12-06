@@ -76,6 +76,10 @@ typedef int32_t (*OpenclareOnStage)(const char *stage, void *user);
 /* In the flags of a guide curve: the edges along it are hard edges of the
  * result, marked sharp and creased, and not only a line of edges. */
 #define OPENCLARE_CURVE_SHARP 2
+/* In the flags of a guide curve: the quads may let go of it where they
+ * cannot follow it. Without it a curve is locked: hard edges give way to
+ * it, and if it still cannot be followed the remesh fails, naming it. */
+#define OPENCLARE_CURVE_FREE 4
 
 /*
  * Remeshes a triangle mesh into quads.
