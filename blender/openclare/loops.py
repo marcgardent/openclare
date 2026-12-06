@@ -40,6 +40,11 @@ RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
 # Grey, for a loop the remesh does without.
 UNUSED = (0.5, 0.5, 0.5, 0.6)
+# A loop chosen whole (docs/DOM.md R12), drawn under its line, wider, in
+# the colours Blender gives edges selected and the active one.
+SELECTED = (1.0, 0.55, 0.1, 1.0)
+ACTIVE = (1.0, 0.85, 0.5, 1.0)
+SELECTED_WIDTH = 4.0 * LINE_WIDTH
 # How many times the loops of each mesh were written (`set_points`), by the
 # address of the mesh: a tool still writing them is not interrupted.
 WRITES = {}
@@ -673,9 +678,24 @@ def draw_loops():
     shader.uniform_float("lineWidth", LINE_WIDTH)
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
-    for loop in owner.data.openclare_loops.items:
+    from . import keyboard
+
+    project = owner.data.openclare_loops
+    whole = {k for k, points in keyboard.chosen(owner).items() if len(points) == len(project.items[k].controls)}
+    for k, loop in enumerate(project.items):
         if len(loop.points) < 2 or not visible(loop):
             continue
+        if k in whole:
+            # Chosen whole: a wide band of the colour of the selection under
+            # the line, lighter for the active loop.
+            shader.uniform_float("lineWidth", SELECTED_WIDTH)
+            shader.uniform_float("color", ACTIVE if k == project.active else SELECTED)
+            for (line, _, closed, _), matrix in itertools.product(lines_of(loop, axis), places):
+                if closed:
+                    line = numpy.concatenate([line, line[:1]])
+                lifted = lifted_towards(line, matrix, eye, backwards, view.is_perspective, lift)
+                batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
+            shader.uniform_float("lineWidth", LINE_WIDTH)
         shader.uniform_float("color", curve_colour(*marks_of(loop)) if loop.use else UNUSED)
         for (line, _, closed, _), matrix in itertools.product(lines_of(loop, axis), places):
             if closed:
@@ -746,34 +766,6 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
                 batch_for_shader(dots, "POINTS", {"pos": seen(row["ends"])}).draw(dots)
                 gpu.state.point_size_set(1.0)
     shader.uniform_float("lineWidth", LINE_WIDTH)
-
-
-def draw_counts():
-    """The number of edges round each closed loop, written beside it."""
-    import blf
-    from bpy_extras import view3d_utils
-    from mathutils import Vector
-
-    context = bpy.context
-    owner = owner_shown(context)
-    if owner is None or not owner.data.openclare_loops.show or not owner.visible_get():
-        return
-    rows = quads_shown(owner)
-    if not rows or context.region_data is None:
-        return
-    font = 0
-    blf.size(font, 14.0 * context.preferences.system.ui_scale)
-    for loop, row in each_row(owner, rows):
-        if not row["closed"]:
-            continue
-        at = view3d_utils.location_3d_to_region_2d(
-            context.region, context.region_data, owner.matrix_world @ Vector(tuple(row["right"][0]))
-        )
-        if at is None:
-            continue
-        blf.color(font, 1.0, 1.0, 1.0, 1.0)
-        blf.position(font, at.x + 6.0, at.y + 6.0, 0.0)
-        blf.draw(font, f"{row['edges']}")
 
 
 def chosen(mesh):
@@ -944,7 +936,6 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.Mesh.openclare_loops = bpy.props.PointerProperty(type=OpenclareLoops)
     handles.append(bpy.types.SpaceView3D.draw_handler_add(draw_loops, (), "WINDOW", "POST_VIEW"))
-    handles.append(bpy.types.SpaceView3D.draw_handler_add(draw_counts, (), "WINDOW", "POST_PIXEL"))
 
 
 def unregister():

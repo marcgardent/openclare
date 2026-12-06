@@ -46,6 +46,7 @@ on the surface).
 | DOM-22 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | DOM-24 | Draw with a mirror | `LOOPS-MIRROR` | — |
+| DOM-25 | Choose what to select | `KEYS-FILTER` (header *Points*, *Curves*, *Pins*; 1, 2, 3) | — |
 
 ## What openclare does its own way
 
