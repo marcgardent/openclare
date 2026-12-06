@@ -2049,29 +2049,31 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
 
 
 class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
-    """The poles of the retopo project: those of the last result, and those
-    touched by hand, which the next remesh keeps"""
+    """The poles of the retopo project, on a result: those of the last
+    result, drawn on it, and those touched by hand with the Poles tool,
+    which the next remesh keeps"""
 
     bl_label = "Poles"
     bl_idname = "OPENCLARE_PT_poles"
-    bl_parent_id = "OPENCLARE_PT_input"
+    bl_parent_id = "OPENCLARE_PT_panel"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
     def poll(cls, context):
-        return is_source(context) and experimental.shown()
+        return source_of(object_to_remesh(context)) is not None and experimental.shown()
 
     def draw_header(self, context):
         self.layout.label(text="", icon=experimental.ICON)
 
     def draw(self, context):
         layout = self.layout
-        project = object_to_remesh(context).data.openclare_poles
+        project = source_of(object_to_remesh(context)).data.openclare_poles
         if not project.items:
-            layout.label(text="Remesh once: the poles of the result are kept here", icon="INFO")
+            layout.label(text="A result of triangles has no poles", icon="INFO")
             return
         layout.label(text=poles.summary(project))
         layout.prop(project, "show")
+        layout.label(text="The Poles tool moves, adds, pins and removes them", icon="INFO")
         row = layout.row(align=True)
         row.operator(poles.OPENCLARE_OT_poles_free.bl_idname)
         row.operator(poles.OPENCLARE_OT_poles_clear.bl_idname)

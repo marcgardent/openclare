@@ -124,7 +124,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 2. SYSTEM shows the panel *openclare*, with the preset menu in its header and four blocks:
    - *Input*: *Hard Edges* (checkbox, *Angle*, an eye that previews them), *Marked Sharp*,
      *Density* (a vertex group) and its *Factor*, the button *Density from Shape* (experimental);
-     under it the sub-panels *Loops* and *Poles* (experimental), both closed at first;
+     under it the sub-panel *Loops*, closed at first;
    - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the experimental features shown,
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
    - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
@@ -1199,11 +1199,17 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 ## 6. The Poles tool and panel
 
 Experimental: shown only with the experimental features. The poles are the irregular vertices of
-the last result, kept on the object; those *touched* (moved, added or pinned) are kept by the
-next remesh, which places the others round them. A pole of valence 3 is drawn orange, of 5 blue;
-a touched one has a white ring.
+the last result, kept on the object it was made from; those *touched* (moved, added or pinned)
+are kept by the next remesh, which places the others round them.
 
-The tool *Poles (openclare)* works on the active object, or the original of the active result.
+They are drawn and edited on the result, never on the object: the loops drawn on the object
+change the next remesh, and with it its poles. A pole that is a vertex of the result is drawn as
+its own edges, coloured from the vertex to half their length, with a small circle round it; one
+moved or added by hand, where the result has no vertex of its valence, as a circle with as many
+spokes as its valence. Valence 3 is orange, 5 blue; a touched pole has a white ring. None is a
+dot, which would be taken for a point of a loop. While the Loops tool is active, no pole is drawn.
+
+The tool *Poles (openclare)* works on the active result.
 
 | Gesture | Does |
 |---|---|
@@ -1217,7 +1223,7 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 | | |
 |---|---|
 | Place | Poles tool |
-| Preconditions | The object has poles (remeshed once) |
+| Preconditions | The active object is a result whose object has poles |
 | Result | The pole where it was let go, touched |
 | Undo | one step |
 | Code | `poles.py`: `OPENCLARE_OT_pole_move`, `under_mouse` |
@@ -1233,8 +1239,8 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 
 **Extensions**
 
-- 2a. The object has no poles: the header says "Remesh the object once to have its poles", and the
-  tool does nothing.
+- 2a. The active object is not such a result: the header says "Select a result of the remesh to
+  edit its poles", and the tool does nothing.
 - 3a. No pole under the mouse: the press goes to Blender.
 - 4a. USER presses Esc or the right button: SYSTEM puts it back, touched as it was.
 
@@ -1243,7 +1249,7 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 | | |
 |---|---|
 | Place | Poles tool, 3 or 5 |
-| Preconditions | The object has poles |
+| Preconditions | The active object is a result whose object has poles |
 | Result | A new touched pole of that valence on the surface under the mouse |
 | Undo | one step |
 | Code | `poles.py`: `OPENCLARE_OT_pole_add` |
@@ -1261,7 +1267,7 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 | | |
 |---|---|
 | Place | Poles tool, P |
-| Preconditions | The object has poles |
+| Preconditions | The active object is a result whose object has poles |
 | Result | The pole touched if it was free, free if it was touched |
 | Undo | one step |
 | Code | `poles.py`: `OPENCLARE_OT_pole_pin` |
@@ -1275,7 +1281,7 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 | | |
 |---|---|
 | Place | Poles tool, X or Delete |
-| Preconditions | The object has poles |
+| Preconditions | The active object is a result whose object has poles |
 | Result | The pole removed |
 | Undo | one step |
 | Code | `poles.py`: `OPENCLARE_OT_pole_remove` |
@@ -1288,8 +1294,8 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 
 | | |
 |---|---|
-| Place | panel, *Input*, *Poles* (closed at first); *Free All* also in the header of the tool |
-| Preconditions | Experimental features shown |
+| Place | panel of a result, *Poles* (closed at first); *Free All* also in the header of the tool |
+| Preconditions | Experimental features shown; a result is shown |
 | Result | As the button says |
 | Undo | one step |
 | Code | `__init__.py`: `OPENCLARE_PT_poles`; `poles.py` |
@@ -1297,14 +1303,15 @@ The tool *Poles (openclare)* works on the active object, or the original of the 
 **Main scenario**
 
 1. USER opens *Poles*.
-2. SYSTEM shows the count of the poles, *Show Poles*, *Free All* and *Clear*.
+2. SYSTEM shows the count of the poles, *Show Poles*, "The Poles tool moves, adds, pins and removes
+   them", *Free All* and *Clear*.
 3. USER clicks *Free All*: SYSTEM frees every pole; the next remesh places them all.
 
 **Variants**
 
 - *Clear*: SYSTEM forgets every pole; the next remesh starts the project again.
 - *Show Poles* off: the poles are not drawn.
-- No poles yet: the panel says "Remesh once: the poles of the result are kept here".
+- A result of triangles, which has no poles: the panel says "A result of triangles has no poles".
 
 ## 7. Reflection Check
 
