@@ -636,7 +636,9 @@ for (const [name, width, height] of [["a phone", 390, 844], ["a phone on its sid
 test("the page says it is LITE", async () => {
   for (const page of ["/try.html", "/fr/try.html"]) {
     await open(page);
-    assert.match(await text(".brand"), /^openclare_ LITE$/);
+    assert.match(await evaluate(`document.querySelector(".brand").getAttribute("aria-label")`), /^openclare LITE$/);
+    assert.match(await text(".brand"), /^LITE$/);
+    assert.ok(await evaluate(`!!document.querySelector(".brand svg.logo use[href='#logo']") && !!document.querySelector("symbol#logo path")`));
     assert.match(await evaluate("document.title"), /openclare LITE$/);
     assert.match(await evaluate(`document.getElementById("try-about-title").textContent`), /^openclare LITE \d/);
   }
