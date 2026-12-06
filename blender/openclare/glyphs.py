@@ -5,7 +5,8 @@ Blender.
 
 An icon is made of shapes on a square of 32 by 32, y down as in SVG: lines
 of some width, polygons, dots and ellipses. White is the loop, orange what
-the tool does to it, red what it takes away.
+the tool does to it, red what it takes away. The buttons of the toolbar are
+drawn on the logo of openclare, a tilted ring cut into quads (`orbit`).
 """
 
 import math
@@ -68,13 +69,38 @@ def square(centre, side, colour):
     return polygon([(x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h)], colour)
 
 
+def orbit(colour, quads=10, gap=0.16, steps=6):
+    """The ring of the logo of openclare on the square of 32: two ellipses
+    tilted the same, the inner one shifted so that the band swells on the
+    left, cut into quads; each quad is drawn as convex pieces."""
+    def at(cx, cy, rx, ry, t):
+        c, s = math.cos(math.radians(-10)), math.sin(math.radians(-10))
+        x, y = rx * math.cos(t), ry * math.sin(t)
+        return cx + x * c - y * s, cy + x * s + y * c
+    shapes = []
+    for i in range(quads):
+        a = 2 * math.pi * i / quads + gap / 2
+        b = 2 * math.pi * (i + 1) / quads - gap / 2
+        ts = [a + (b - a) * k / steps for k in range(steps + 1)]
+        for t0, t1 in zip(ts, ts[1:]):
+            shapes.append(polygon([at(16, 16, 15, 13.5, t0), at(16, 16, 15, 13.5, t1),
+                                   at(17.6, 17, 11.4, 9.8, t1), at(17.6, 17, 11.4, 9.8, t0)], colour))
+    return shapes
+
+
 def loops_icon():
-    """The button of the toolbar: a band of quads round a loop."""
-    ticks = [((16, 8), (16, 12)), ((16, 20), (16, 24)), ((5, 12), (9, 14)), ((5, 20), (9, 18)),
-             ((27, 12), (23, 14)), ((27, 20), (23, 18))]
-    return ([line(ellipse((16, 16), 13, 8), 2.2, BRIGHT, closed=True),
-             line(ellipse((16, 16), 8, 4), 1.6, BRIGHT, closed=True)]
-            + [line(tick, 2.2, LIGHT_ORANGE) for tick in ticks])
+    """The button of the toolbar: the ring of quads of the logo round a loop
+    drawn across it."""
+    return orbit(BRIGHT) + [line(bezier((8, 20), (12, 9), (19, 24), (25, 13)), 2.4, LIGHT_ORANGE)]
+
+
+def poles_icon():
+    """The button of the Poles tool: the ring of the logo round a pole, five
+    edges meeting at one vertex."""
+    centre = (17.4, 17)
+    spokes = [line([centre, (centre[0] + 6.5 * math.cos(math.radians(90 + 72 * k)),
+                             centre[1] - 6.5 * math.sin(math.radians(90 + 72 * k)))], 1.8, WHITE) for k in range(5)]
+    return orbit(BRIGHT) + spokes + [dot(centre, 2.6, ORANGE)]
 
 
 def draw_icon():
@@ -153,6 +179,7 @@ def split_icon():
 
 ICONS = {
     "loops": loops_icon,
+    "poles": poles_icon,
     "openclare.loop_draw": draw_icon,
     "openclare.loop_ring": ring_icon,
     "openclare.loop_delete": delete_icon,
@@ -230,7 +257,8 @@ def write():
     """The files of the icons of the toolbar written again, from the shapes
     above: python3 blender/openclare/glyphs.py."""
     FOLDER.mkdir(exist_ok=True)
-    (FOLDER / "loops.dat").write_bytes(dat("loops"))
+    for name in ("loops", "poles"):
+        (FOLDER / f"{name}.dat").write_bytes(dat(name))
 
 
 if __name__ == "__main__":
