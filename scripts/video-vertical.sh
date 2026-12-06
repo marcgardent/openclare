@@ -14,6 +14,7 @@
 #        VIDEO_UI            Blender Resolution Scale, on top of the desktop
 #                            scale (1.5)
 #        VIDEO_LOCK=0        let the window be moved and resized
+#        VIDEO_EXPERIMENTAL=0  hide the experimental features (shown)
 #        BLENDER             Blender binary (blender)
 #
 # Placing the window needs KDE Plasma 6 (KWin, Wayland): a Wayland client

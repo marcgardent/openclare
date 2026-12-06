@@ -16,3 +16,5 @@ prefs.view.show_splash = False
 name = "bl_ext.user_default.openclare"
 if not addon_utils.check(name)[1]:
     bpy.ops.preferences.addon_enable(module=name)
+# The experimental features shown (VIDEO_EXPERIMENTAL=0 hides them).
+prefs.addons[name].preferences.experimental = os.environ.get("VIDEO_EXPERIMENTAL", "1") != "0"
