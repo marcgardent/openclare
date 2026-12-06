@@ -112,6 +112,19 @@ mous ne sont pas rangés.
   un croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 - **P4.** Un pin dur est gardé dans le fichier et tient à travers les éditions, les sculptures et le
   réancrage. Un pin mou est montré, pas gardé.
+- **P5.** Un ensemble de points mis en contact d'un coup (un lasso, P, F sur plus de deux points) se
+  résout dans un seul ordre, quel que soit l'ordre de ses points et de ses courbes :
+  1. un point par courbe est gardé, le plus proche du milieu des points pris (P1), sauf les deux
+     bouts d'une même courbe ;
+  2. un point est posé sur chaque courbe prise sans point (P2), et tous les points vont en un seul
+     endroit ;
+  3. les deux bouts d'une même courbe la ferment ;
+  4. les bouts restants, de courbes différentes, fusionnent deux à deux, dans l'ordre de leurs
+     courbes ;
+  5. ce qui reste (les points fusionnés ou fermés, les points intérieurs, un bout seul) est épinglé
+     en un seul pin.
+
+  Deux bouts et une courbe : les bouts fusionnent, puis le point fusionné est épinglé sur la courbe.
 - **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou
   Z. Sa **coupe** est la ligne où le plan coupe le maillage. Miroir allumé, la coupe est dessinée dans
   la couleur de l'axe, et l'image de chaque courbe de l'autre côté du plan (2.3).
@@ -494,7 +507,7 @@ retire le point et garde la ligne.
 
 1. USER presse P, OU appuie dans le vide dans *Pin*, et trace un lasso.
 2. SYSTEM prend les points dedans et les courbes dont la ligne le traverse, pose un point sur chaque
-   courbe prise, les déplace tous à leur milieu et les épingle (P1, P2).
+   courbe prise, les déplace tous à leur milieu et les connecte (P5).
 
 - 2a. Aucun point dedans, des courbes qui se croisent dedans : DOM-18.
 - 2b. Deux bouts seuls : SYSTEM les fusionne (P3).

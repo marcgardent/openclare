@@ -507,13 +507,49 @@ def pin_together(context, owner, taken, lines, place):
         away = {(k, n): tuple(place) for k, n in ends if not same_place(project.items[k].controls[n].co, place)}
         if away and not move_points(context, owner, away):
             raise Refused("The loops cannot be laid with these points together")
-    ids = [project.items[k].controls[n].id for k, n in ends]
-    said, joined = [], ids[0]
-    for other in ids[1:]:
+    said = resolve(context, owner, [project.items[k].controls[n].id for k, n in ends])
+    added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the loops" if lines else ""
+    return said + added
+
+
+def resolve(context, owner, ids):
+    """Points of the ids `ids`, at one place, connected in the one order of
+    docs/DOM.md P5, whatever their order: the two ends of one loop close it;
+    the ends left, of different loops, fuse two by two; what is left (the
+    points fused, inner points, an end alone) is pinned as one pin. Returns
+    the words of each step."""
+    project = owner.data.openclare_loops
+
+    def place_of(one):
+        k, n, _ = by_id(project)[one]
+        return k, n
+
+    def ends_of(remaining):
+        return [one for one in remaining if is_end(owner, *place_of(one))]
+
+    said, remaining = [], list(dict.fromkeys(ids))
+    # The two ends of one loop: it closes.
+    for one in list(remaining):
+        if one not in remaining or one not in ends_of(remaining):
+            continue
+        other = next((two for two in ends_of(remaining) if two != one and place_of(two)[0] == place_of(one)[0]), None)
+        if other is not None:
+            kept, words = connect(context, owner, one, other)
+            remaining = [kept if two in (one, other) else two for two in remaining]
+            remaining = list(dict.fromkeys(remaining))
+            said.append(words)
+    # The ends left, of different loops: fused two by two.
+    while len(ends_of(remaining)) >= 2:
+        one, other = ends_of(remaining)[:2]
+        kept, words = connect(context, owner, one, other)
+        remaining = list(dict.fromkeys(kept if two in (one, other) else two for two in remaining))
+        said.append(words)
+    # What is left: one pin.
+    joined = remaining[0]
+    for other in remaining[1:]:
         joined, words = connect(context, owner, joined, other)
         said.append(words)
-    added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the loops" if lines else ""
-    return "; ".join(dict.fromkeys(said)) + added
+    return "; ".join(dict.fromkeys(said))
 
 
 def same_place(a, b):
