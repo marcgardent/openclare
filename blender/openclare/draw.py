@@ -1207,9 +1207,9 @@ def draw_tool_properties(context):
 
 def draw_marks(layout, properties):
     """The marks of the loops to come, in the header of a tool."""
-    layout.prop(properties, "sharp")
-    layout.prop(properties, "seam")
-    layout.prop(properties, "crease", slider=True)
+    layout.prop(properties, "sharp", icon="EDGE_SHARP")
+    layout.prop(properties, "seam", icon="EDGE_SEAM")
+    layout.prop(properties, "crease", slider=True, icon="EDGE_CREASE")
 
 
 # How many points along the line drawn are looked under for the surface the
