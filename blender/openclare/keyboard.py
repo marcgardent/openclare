@@ -278,6 +278,55 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
         return {"FINISHED"} if done_any else {"CANCELLED"}
 
 
+# The marks a loop gives the edges of the result along it, set on the loops
+# of the points chosen: what each sets, on and off.
+MARKS = {"SHARP": ("sharp", True, False), "SEAM": ("seam", True, False)}
+
+
+class OPENCLARE_OT_loops_mark(bpy.types.Operator):
+    """Mark the loops of the points chosen, or clear the mark, as Blender's Mark Sharp and Mark Seam"""
+
+    bl_idname = "object.openclare_loops_mark"
+    bl_label = "Mark Loops"
+    bl_options = {"REGISTER", "UNDO"}
+
+    mark: bpy.props.EnumProperty(
+        name="Mark", items=[("SHARP", "Sharp", "The edges along the loop sharp"),
+                            ("SEAM", "Seam", "The edges along the loop seams")])
+    clear: bpy.props.BoolProperty(name="Clear", description="Take the mark away")
+
+    def execute(self, context):
+        owner = draw.target(context)
+        found = chosen(owner) if owner is not None else {}
+        if not found:
+            self.report({"WARNING"}, "Mark: choose a point of each loop to mark")
+            return {"CANCELLED"}
+        name, on, off = MARKS[self.mark]
+        items = owner.data.openclare_loops.items
+        for k in found:
+            setattr(items[k], name, off if self.clear else on)
+        count = len(found)
+        word = self.mark.title()
+        self.report({"INFO"}, f"{'Cleared' if self.clear else 'Marked'} {word} on {count} loop{'s' if count != 1 else ''}")
+        loops.redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_MT_loops_mark(bpy.types.Menu):
+    """The marks of the loops of the points chosen, as Blender's Edge menu (Ctrl E)"""
+
+    bl_label = "Mark"
+    bl_idname = "OPENCLARE_MT_loops_mark"
+
+    def draw(self, context):
+        layout = self.layout
+        for mark in ("SHARP", "SEAM"):
+            for clear in (False, True):
+                one = layout.operator(OPENCLARE_OT_loops_mark.bl_idname,
+                                      text=f"{'Clear' if clear else 'Mark'} {mark.title()}")
+                one.mark, one.clear = mark, clear
+
+
 class OPENCLARE_OT_loops_transform_button(bpy.types.Operator):
     """Move, turn or scale the points chosen from a button: the pen moves them, a tap keeps, the side button puts
 back"""
@@ -1208,6 +1257,8 @@ class OPENCLARE_MT_loops_curve(bpy.types.Menu):
         layout.separator()
         layout.operator(OPENCLARE_OT_loops_dissolve.bl_idname, text="Dissolve Points")
         layout.operator(OPENCLARE_OT_loops_delete.bl_idname, text="Delete Points")
+        layout.separator()
+        layout.menu(OPENCLARE_MT_loops_mark.bl_idname)
 
 
 def draw_header(context, layout):
@@ -1277,6 +1328,7 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
          {"properties": [("name", "OPENCLARE_MT_loops_modes")]}),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
+        ("wm.call_menu", {"type": "E", "value": "PRESS", "ctrl": True}, {"properties": [("name", "OPENCLARE_MT_loops_mark")]}),
     )
 
     def draw_settings(context, layout, tool):
@@ -1290,7 +1342,7 @@ CLASSES = (OPENCLARE_OT_loops_middle_click, OPENCLARE_OT_loops_select, OPENCLARE
            OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join, OPENCLARE_OT_loops_split,
            OPENCLARE_OT_loop_split_click, OPENCLARE_OT_loops_select_linked, OPENCLARE_OT_loops_cyclic,
            OPENCLARE_OT_loops_transform_button, OPENCLARE_OT_loop_extrude_click, OPENCLARE_MT_loops_select,
-           OPENCLARE_MT_loops_curve)
+           OPENCLARE_OT_loops_mark, OPENCLARE_MT_loops_mark, OPENCLARE_MT_loops_curve)
 
 
 def register():
