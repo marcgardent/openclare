@@ -403,7 +403,7 @@ assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
                   "L:PRESS:ctrl", "L:PRESS:shift", "LEFTMOUSE:CLICK:alt", "LEFTMOUSE:CLICK:ctrl",
-                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "P:PRESS",
+                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "P:PRESS",
                   "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "V:PRESS", "X:PRESS",
                   "X:PRESS:ctrl", "Y:PRESS"], handed
 # Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
@@ -424,6 +424,10 @@ assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of[
 assert keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
 # Y unpins or splits, as Blender's Split (docs/DOM.md DOM-20).
 assert keys_of["Y:PRESS"][0] == "object.openclare_loops_split"
+# Emulate 3 Button Mouse on Alt makes Alt+click a middle click before the
+# tool sees it: the middle press goes to the keys, which take it as Alt+click
+# on a loop (blender/test_alt_click_x11.py clicks it for real).
+assert keys_of["MIDDLEMOUSE:PRESS"][0] == "object.openclare_loops_middle_click"
 # The keys proposed in docs/DOM.md, as Blender's: Ctrl I inverts, L and
 # Shift L take the loop under the mouse, Ctrl L the linked; Alt C toggles
 # cyclic; Shift Space lists the modes.
