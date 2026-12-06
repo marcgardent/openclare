@@ -638,7 +638,8 @@ def lifted_towards(points, matrix, eye, backwards, perspective, lift):
 def draw_loops():
     """Draws the loops of the object shown, in the 3D view, on it and on the
     active result made from it when that is elsewhere, a little towards the
-    viewer so that the surface does not hide them."""
+    viewer so that the surface does not hide them; the quads along them
+    while the source is the active object only."""
     import gpu
     import numpy
     from gpu_extras.batch import batch_for_shader
@@ -685,7 +686,10 @@ def draw_loops():
     if owner.visible_get():
         mirror.draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, lift, shader)
     rows = quads_shown(owner)
-    if rows:
+    if rows and active is owner:
+        # The quads along the loops while the source is worked on only: a
+        # result lies over it, its quads may be of another size, and on it
+        # the loops are lines alone.
         draw_rows(rows, owner, places, eye, backwards, view.is_perspective, lift, shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
