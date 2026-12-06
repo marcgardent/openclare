@@ -140,7 +140,9 @@ le panneau *Loop* sous la liste règle le reste : son nom, *Locked* (voir la sec
 *Crease*), et *Mirror* X, Y, Z : des copies de la loop de l'autre côté de ces plans de l'objet, par son origine, comme
 les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la loop ; pas à travers un plan
 que la loop traverse, où elle est son propre miroir. La croix à côté de la liste supprime la loop choisie, *Clear* les
-supprime toutes. Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
+supprime toutes. Les marques *Sharp* et *Seam* se posent aussi d'un coup sur chaque loop qui porte un
+point choisi : le menu *Curve* > *Mark* de l'en-tête de *Select*, ou Ctrl E, comme le menu Edge de
+Blender marque les arêtes choisies (*Mark Sharp*, *Clear Sharp*, *Mark Seam*, *Clear Seam*). Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
 signalés sous la liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où

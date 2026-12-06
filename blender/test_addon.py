@@ -413,7 +413,7 @@ assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key
     "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_extrude_click",
     "object.openclare_loop_pin_drag", "object.openclare_loop_split_click", "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
-assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
+assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "E:PRESS:ctrl", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
                   "L:PRESS:ctrl", "L:PRESS:shift", "LEFTMOUSE:CLICK:alt", "LEFTMOUSE:CLICK:ctrl",
                   "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "P:PRESS",
                   "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "V:PRESS", "X:PRESS",
