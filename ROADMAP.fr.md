@@ -18,7 +18,7 @@ contre elle. Dans cet ordre :
 | Ordre | Fonctions | Fait quand | Issues |
 |---|---|---|---|
 | 1 | *Density from Shape* ; `--largest`, `--smallest`, `analyse` | les tailles proposées viennent de l'utilisateur ou d'une règle mesurée, pas d'une constante ; les doigts d'un corps gardent autour d'eux les quads que demande *Quads Around Thin Parts* | #253 |
-| 2 | Les marques des loops, *Select*, les pins, les loops qui suivent le maillage ; `--curves` | une loop tracée là où des quads peuvent la suivre est gardée, à chaque fois, sur un cube comme sur une sculpture ; les tailles et le budget comptent les loops ; les nouveaux gestes essayés par des artistes | #195, #196, #44 |
+| 2 | Les marques des loops ; `--curves` | une loop tracée là où des quads peuvent la suivre est gardée, à chaque fois, sur un cube comme sur une sculpture ; les tailles et le budget comptent les loops | #195, #196, #44 |
 | 3 | *Quads Around Thin Parts* ; `--quads-around` | les parties fines du banc gardent leur volume aux trois budgets sans que la borne sur la taille dérape | #38, #18 |
 | 4 | Les pôles du projet et l'outil *Poles* ; `--poles`, `--poles-out` | mesurés sur le banc, essayés par des artistes, leurs remarques réglées | #249 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit* ; les préréglages livrés | valeurs par défaut réglées sur le corpus ; aucune portée ne plie de quad ; le volume gardé après subdivision | #13, #21, #33, #72, #39 |

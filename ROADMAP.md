@@ -18,7 +18,7 @@ order:
 | Order | Features | Done when | Issues |
 |---|---|---|---|
 | 1 | *Density from Shape*; `--largest`, `--smallest`, `analyse` | the sizes proposed come from the user or from a measured rule, not a constant; the fingers of a body keep the quads round them that *Quads Around Thin Parts* asks | #253 |
-| 2 | The marks of the loops, *Select*, the pins, the loops that follow the mesh; `--curves` | a loop drawn where quads can follow it is kept, every time, on a cube as on a sculpt; the sizes and the budget count the loops; the new gestures tried by artists | #195, #196, #44 |
+| 2 | The marks of the loops; `--curves` | a loop drawn where quads can follow it is kept, every time, on a cube as on a sculpt; the sizes and the budget count the loops | #195, #196, #44 |
 | 3 | *Quads Around Thin Parts*; `--quads-around` | the thin parts of the bench keep their volume at the three budgets without the bound on size going wrong | #38, #18 |
 | 4 | The poles of the project and the *Poles* tool; `--poles`, `--poles-out` | measured on the bench, tried by artists, their remarks settled | #249 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*; the presets shipped | defaults tuned on the corpus; no reach folds a quad; the volume kept after subdivision | #13, #21, #33, #72, #39 |
