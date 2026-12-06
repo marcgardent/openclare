@@ -472,7 +472,8 @@ def draw_controls():
     if not shows_points(tool):
         return
     owner = draw.target(context)
-    if owner is None:
+    # Show Loops off hides the points and the pins with the loops.
+    if owner is None or not owner.data.openclare_loops.show:
         return
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
