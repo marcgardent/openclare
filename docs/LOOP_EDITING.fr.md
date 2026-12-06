@@ -46,8 +46,10 @@ La loop vit sur la source, parce que le résultat est refait à chaque remesh et
 ce que lit le moteur. Elle est **vue et prise sur les deux** :
 
 - sur la source, dessinée en bande de quads (section 5) ;
-- sur le résultat, dessinée de même, et prise sur lui : une loop d'arêtes du maillage de quads
-  devient une loop de la source en un clic (geste *Pick*, section 3).
+- sur le résultat, dessinée en simple ligne, et prise sur lui : une loop d'arêtes du maillage de
+  quads devient une loop de la source en un clic (geste *Pick*, section 3). La bande de quads n'y
+  est pas dessinée : elle a la taille des quads de la source, que ceux du résultat peuvent ne pas
+  avoir.
 
 L'outil pose tout point sur la source, même quand l'artiste regarde le résultat : les rayons
 partent vers l'arbre de la source, affichée ou non. Les deux surfaces sont proches, le point
