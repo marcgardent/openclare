@@ -1076,12 +1076,12 @@ def draw_cursor(mouse):
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
-    if tool in edit.IDS or tool == LOOPS:
+    if (tool in edit.IDS or tool == LOOPS) and owner.data.openclare_loops.show:
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
     from . import keyboard
 
-    if tool == keyboard.SPLIT:
+    if tool == keyboard.SPLIT and owner.data.openclare_loops.show:
         keyboard.draw_split_hover(context, owner, mouse, corner)
         return
     if tool == keyboard.EXTRUDE:
