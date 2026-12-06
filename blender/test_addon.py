@@ -415,8 +415,8 @@ assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
                   "L:PRESS:ctrl", "L:PRESS:shift", "LEFTMOUSE:CLICK:alt", "LEFTMOUSE:CLICK:ctrl",
-                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "P:PRESS",
-                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "V:PRESS", "X:PRESS",
+                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "ONE:PRESS", "P:PRESS",
+                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "THREE:PRESS", "TWO:PRESS", "V:PRESS", "X:PRESS",
                   "X:PRESS:ctrl", "Y:PRESS"], handed
 # Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
 # the mouse, a click and not a drag, so Alt + drag still orbits the view.

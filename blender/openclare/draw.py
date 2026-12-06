@@ -1155,6 +1155,20 @@ MODES = {
 }
 
 
+# What the Loops tool works on, as Vertex, Edge, Face in Blender's Edit Mode
+# (docs/DOM.md R12): its points, whole curves, or its pins; kept on the tool
+# with its mode.
+FILTERS = ("POINTS", "CURVES", "PINS")
+
+
+def select_filter(context):
+    """What the Loops tool works on: "POINTS", "CURVES" or "PINS"."""
+    tool = active_tool(context)
+    if tool is None or tool.idname != LOOPS:
+        return "POINTS"
+    return tool.operator_properties(MODE_OPERATOR).filter
+
+
 def loop_tool(context):
     """The mode of the Loops tool, if it is the active tool (as
     "openclare.loop_draw"; LOOPS for its keyboard mode); None otherwise."""

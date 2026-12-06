@@ -27,6 +27,27 @@ BLOCKS = (
     (keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split),
 )
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
+# The column for each filter (draw.FILTERS, docs/DOM.md R12): Select and
+# Draw always, then the modes of what the filter works on.
+SHOWN = {
+    "POINTS": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[2]),
+    "CURVES": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[1][1:]),
+    "PINS": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[3]),
+}
+FILTER_ICONS = {"POINTS": "VERTEXSEL", "CURVES": "EDGESEL", "PINS": "PINNED"}
+
+
+def blocks(context):
+    """The blocks of the column as the filter of the tool shows them."""
+    return SHOWN[draw.select_filter(context)]
+
+
+def filter_for(idname):
+    """The first filter whose column shows the mode `idname`."""
+    return next(key for key in draw.FILTERS
+                if any(mode.bl_idname == idname for block in SHOWN[key] for mode in block))
+
+
 KEYS = {idname: key for key, idname in draw.MODES.items()}
 
 # The sizes of the column, in widget units of Blender's interface (20 pixels
@@ -73,7 +94,7 @@ def layout(context, region=None):
     x = left + MARGIN * size
     y = top - MARGIN * size - PADDING * size
     buttons = []
-    for number, block in enumerate(BLOCKS):
+    for number, block in enumerate(blocks(context)):
         if number:
             y -= SPACE * size
         for mode in block:
@@ -243,6 +264,15 @@ class OPENCLARE_OT_loops_mode(bpy.types.Operator):
                for key, idname in draw.MODES.items()],
         default="KEYBOARD",
     )
+    filter: bpy.props.EnumProperty(
+        name="Select",
+        description="What the tool works on, as Vertex, Edge, Face in Edit Mode (1, 2, 3)",
+        items=[("POINTS", "Points", "Points: a click or a lasso takes control points (1)", FILTER_ICONS["POINTS"], 0),
+               ("CURVES", "Curves", "Curves: a click or a lasso takes whole curves (2)", FILTER_ICONS["CURVES"], 1),
+               ("PINS", "Pins", "Pins: a click or a lasso takes pinned points only (3)", FILTER_ICONS["PINS"], 2)],
+        default="POINTS",
+        update=lambda self, context: filter_changed(context),
+    )
 
     @classmethod
     def poll(cls, context):
@@ -251,6 +281,36 @@ class OPENCLARE_OT_loops_mode(bpy.types.Operator):
 
     def execute(self, context):
         set_mode(context, draw.MODES[self.mode])
+        return {"FINISHED"}
+
+
+def filter_changed(context):
+    """A mode the new filter does not show gives way to Select. What is
+    chosen stays as it was: the keys act on it in every filter (R12)."""
+    tool = draw.active_tool(context)
+    if tool is None or tool.idname != draw.LOOPS:
+        return
+    shown = {mode.bl_idname for block in blocks(context) for mode in block}
+    if draw.loop_tool(context) not in shown:
+        set_mode(context, draw.LOOPS)
+    for area in context.screen.areas if context.screen is not None else ():
+        area.tag_redraw()
+
+
+class OPENCLARE_OT_loops_filter(bpy.types.Operator):
+    """What the Loops tool works on: points, whole curves or pins, as Vertex, Edge, Face (1, 2, 3)"""
+
+    bl_idname = "object.openclare_loops_filter"
+    bl_label = "Loops Filter"
+    bl_options = {"INTERNAL"}
+
+    filter: bpy.props.EnumProperty(items=[(key, key.title(), "") for key in draw.FILTERS])
+
+    def execute(self, context):
+        tool = draw.active_tool(context)
+        if tool is None or tool.idname != draw.LOOPS:
+            return {"CANCELLED"}
+        tool.operator_properties(draw.MODE_OPERATOR).filter = self.filter
         return {"FINISHED"}
 
 
@@ -376,6 +436,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
             if mode is draw.OPENCLARE_TL_loop_draw:
                 settings(context, layout, tool, extra=True)
             return
+        layout.prop(tool.operator_properties(draw.MODE_OPERATOR), "filter", expand=True, icon_only=True)
         layout.label(text=mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
@@ -418,7 +479,7 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
-        for number, block in enumerate(BLOCKS):
+        for number, block in enumerate(blocks(context)):
             if number:
                 layout.separator()
             for mode in block:
@@ -426,7 +487,7 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
 
 
 HANDLES = []
-CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key,
+CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key, OPENCLARE_OT_loops_filter,
            OPENCLARE_OT_loops_drag_nothing, OPENCLARE_MT_loops_modes)
 
 
