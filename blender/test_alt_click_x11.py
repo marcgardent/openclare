@@ -1,4 +1,5 @@
-"""Alt+click on a loop, in every mode of the Loops tool, clicked for real:
+"""Alt+click on a loop, in every mode of the Loops tool, clicked for real, and
+Alt+drag (middle drag with no emulation) turning the view from anywhere:
 through the X server (XTest), as a person's mouse would, so that Blender's
 own handling of the events runs, Emulate 3 Button Mouse included, which a
 simulated event skips. Three Blenders: the emulation on Alt, on the OS key,
@@ -39,8 +40,8 @@ def move(x, y):
     flush()
 
 
-def button(down):
-    xtst.XTestFakeButtonEvent(display, 1, 1 if down else 0, 0)
+def button(down, which=1):
+    xtst.XTestFakeButtonEvent(display, which, 1 if down else 0, 0)
     flush()
 
 
@@ -68,6 +69,11 @@ def act(kind, x, y):
             move(x + 10 * step, y + 4 * step)
         button(False)
         key(ALT, False)
+    elif kind == "middle_drag":
+        button(True, 2)
+        for step in range(1, 13):
+            move(x + 10 * step, y + 4 * step)
+        button(False, 2)
     time.sleep(0.6)
 
 

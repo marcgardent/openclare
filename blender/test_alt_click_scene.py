@@ -2,7 +2,9 @@
 tool in each of its modes in turn; for each, the place of the loop on the
 screen is written for the driver, which clicks there with Alt held through
 the X server, as a person would; the loop must then have one point more.
-Last, with the emulation on Alt, an Alt+drag must still turn the view.
+Last, a drag that turns the view (Alt+drag with the emulation on Alt, a
+middle drag otherwise) must still turn it, in several modes, from the loop,
+from the mesh and from off the mesh.
 
 Talks to the driver through files in the folder $OPENCLARE_ALT_DIR:
 ask.json (written here), done-<step> (written by the driver), result.json."""
@@ -116,25 +118,46 @@ def tick():
         ask("alt_click", x=x, y=y)
         return 0.5
     if phase == "orbit":
+        name = STATE["orbit"]
         turned = (Vector(view()[1].spaces.active.region_3d.view_rotation) - Vector(STATE["rotation"])).length > 1e-3
-        STATE["results"]["ALT_DRAG_TURNS_VIEW"] = turned
-        return finish()
+        same = len(bpy.context.active_object.data.openclare_loops.items[0].controls) == STATE["count"]
+        STATE["results"][name] = turned and same
+        return orbit_check()
     return 0.2
 
 
+def orbit_cases():
+    """A drag that turns the view, in a few modes, from the loop, from the
+    mesh off the loop, and from off the mesh: with the emulation on Alt, an
+    Alt+drag; otherwise a drag of the middle button."""
+    for mode in ("KEYBOARD", "DRAW", "EDIT", "PIN", "SPLIT"):
+        for where in ("LOOP", "MESH", "AIR"):
+            yield mode, where
+
+
+ORBITS = list(orbit_cases())
+
+
 def orbit_check():
-    if not (inputs.use_mouse_emulate_3_button and inputs.mouse_emulate_3_button_modifier == "ALT"):
+    if not ORBITS:
         return finish()
+    mode, where = ORBITS.pop(0)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        bpy.ops.object.openclare_loops_mode(mode="KEYBOARD")
+        bpy.ops.object.openclare_loops_mode(mode=mode)
+        bpy.ops.view3d.view_axis(type="FRONT")
+        bpy.ops.view3d.view_selected()
     loop = fresh_loop()
+    STATE["count"] = len(loop.controls)
     STATE["rotation"] = tuple(area.spaces.active.region_3d.view_rotation)
     STATE["step"] += 1
     STATE["phase"] = "orbit"
-    # From the loop itself: a drag there still turns the view.
-    x, y = screen_of(tuple(loop.points[len(loop.points) // 2 + 7].co))
-    ask("alt_drag", x=x, y=y)
+    emulated = inputs.use_mouse_emulate_3_button and inputs.mouse_emulate_3_button_modifier == "ALT"
+    STATE["orbit"] = f"{'ALT' if emulated else 'MIDDLE'}_DRAG_TURNS_VIEW_{mode}_{where}"
+    place = {"LOOP": tuple(loop.points[len(loop.points) // 2 + 7].co),
+             "MESH": tuple(Vector((0.3, -0.9, -0.4)).normalized()), "AIR": (1.6, -1.0, -0.8)}[where]
+    x, y = screen_of(place)
+    ask("alt_drag" if emulated else "middle_drag", x=x, y=y)
     return 0.5
 
 
