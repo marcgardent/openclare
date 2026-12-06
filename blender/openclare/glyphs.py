@@ -151,7 +151,15 @@ def split_icon():
             line([(10, 27), (22, 5)], 1.6, RED)]
 
 
+def select_icon():
+    """Select: the arrow of the mouse on a loop, the point it chose lit."""
+    return [line(bezier((3, 24), (8, 14), (16, 14), (21, 22)), 2.2, WHITE),
+            dot((11, 17.5), 3.4, ORANGE), dot((11, 17.5), 1.4, BRIGHT),
+            polygon([(17, 4), (17, 22), (21, 18)], BRIGHT), polygon([(17, 4), (21, 18), (28, 17)], BRIGHT)]
+
+
 ICONS = {
+    "openclare.loops": select_icon,
     "loops": loops_icon,
     "openclare.loop_draw": draw_icon,
     "openclare.loop_ring": ring_icon,

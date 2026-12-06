@@ -76,8 +76,9 @@ appui ; la souris sur un mode donne son nom et son aide. La colonne et ses icôn
 GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mode à côté de sa
 barre ; le mode est gardé sur l'outil, un par espace de travail.
 
-Le bouton de l'outil est son mode clavier (`keyboard.py`), aucun mode de la colonne allumé : un clic
-sur le bouton, ou sur le mode allumé de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
+Le bouton de l'outil est son mode clavier, *Select* (`keyboard.py`), premier bouton de la colonne,
+allumé quand on prend l'outil : un clic sur le bouton de l'outil, sur *Select*, ou sur le mode allumé
+de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
 l'outil, liste ses touches par groupes, lues dans le keymap de l'outil : une touche changée dans
 les Préférences s'y voit telle quelle (`shortcuts.py`). Les loops s'éditent alors avec les
 touches des courbes de Blender en Edit Mode, le keymap de l'outil passant avant celui de l'Object

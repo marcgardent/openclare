@@ -16,11 +16,17 @@ import bpy
 
 from . import draw, edit, glyphs, keyboard, mirror, shortcuts
 
-# The modes in the order of the column, in blocks: drawn, reshaped, points,
-# pins. The keyboard mode, that of the button of the toolbar, is in none.
-BLOCKS = (draw.LOOP_TOOLS, edit.TOOLS[:2], edit.TOOLS[2:] + keyboard.POINT_TOOLS, keyboard.TOOLS)
+# The modes in the order of the column, in blocks by what they act on:
+# Select (the keyboard mode, that of the button of the toolbar, lit when the
+# tool is taken); the loops; the points; the pins.
+BLOCKS = (
+    (keyboard.OPENCLARE_TL_loops_keyboard,),
+    (draw.OPENCLARE_TL_loop_draw, edit.OPENCLARE_TL_loop_edit, draw.OPENCLARE_TL_loop_ring,
+     edit.OPENCLARE_TL_loop_slide, edit.OPENCLARE_TL_loop_simplify, draw.OPENCLARE_TL_loop_delete),
+    (edit.OPENCLARE_TL_loop_add, keyboard.OPENCLARE_TL_loop_extrude, edit.OPENCLARE_TL_loop_remove),
+    (keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split),
+)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
-MODE_CLASSES[draw.LOOPS] = keyboard.OPENCLARE_TL_loops_keyboard
 KEYS = {idname: key for key, idname in draw.MODES.items()}
 
 # The sizes of the column, in widget units of Blender's interface (20 pixels
@@ -332,7 +338,9 @@ def keymap():
     entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
                (OPENCLARE_OT_loops_drag_nothing.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None)]
     handed = []
-    for mode in MODE_CLASSES.values():
+    # The keyboard mode's last, its press taking what the others let pass.
+    modes = [MODE_CLASSES[idname] for idname in draw.MODES.values() if idname != draw.LOOPS] + [MODE_CLASSES[draw.LOOPS]]
+    for mode in modes:
         for idname, event, _ in mode.bl_keymap:
             if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS):
                 press = (idname, dict(event), None)
@@ -368,7 +376,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
             if mode is draw.OPENCLARE_TL_loop_draw:
                 settings(context, layout, tool, extra=True)
             return
-        layout.label(text="Keys" if mode is keyboard.OPENCLARE_TL_loops_keyboard else mode.bl_label)
+        layout.label(text=mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
         mirror.draw_header(context, layout)
@@ -410,9 +418,9 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
-        layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text="Keys").mode = "KEYBOARD"
-        for block in BLOCKS:
-            layout.separator()
+        for number, block in enumerate(BLOCKS):
+            if number:
+                layout.separator()
             for mode in block:
                 layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text=mode.bl_label).mode = KEYS[mode.bl_idname]
 
