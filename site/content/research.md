@@ -29,7 +29,7 @@ The author of these papers comes from software engineering, and did not change h
 <p class="actions"><a class="button primary" href="../../docs/research/closing-loops/paper.pdf">PDF · English · 18 p.</a> <a class="button" href="../../docs/research/closing-loops/paper.fr.pdf" hreflang="fr" lang="fr">PDF · français · 20 p.</a> <a class="button plain" href="../../docs/research/closing-loops/paper.tex">LaTeX source</a></p>
 <p class="note">The French version is a best-effort translation; the English one is authoritative.</p>
 </div>
-<figure><img src="../../docs/research/closing-loops/figures/male-overview.png" alt="Figure 3 of paper A: the male body at 10,590 quads asked for, by openclare without closing, by openclare with closing, by hand and by QuadriFlow, spiral loops in vermillion" loading="lazy"><figcaption>Figure 3 · spiral loops in vermillion, closed loops in dark blue</figcaption></figure>
+<figure><img src="../../docs/research/closing-loops/figures/male-overview.png" alt="Figure 3 of paper A: the male body at 10,590 quads asked for, by openclare without closing, by openclare with closing, by hand and by QuadriFlow, spiral loops in vermilion" loading="lazy"><figcaption>Figure 3 · spiral loops in vermilion, closed loops in dark blue</figcaption></figure>
 </div>
 </article>
 

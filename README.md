@@ -118,9 +118,16 @@ weight (1 keeps them sharp under a *Subdivision Surface* modifier), a *Seam*. Wi
 line of edges and nothing more. The loops are kept on the mesh, as Bezier curves laid on its
 surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
 
-- **Loops**, one tool in the toolbar of the 3D viewport (T) in Object Mode. Its button gives the
-  keys of Blender's curves: click to choose points, G, R, S on the surface, X, Ctrl+click, E. While
-  it is active, a column beside the toolbar picks a mode instead, among those below, for a pen.
+- **Loops**, one tool in the toolbar of the 3D viewport (T) in Object Mode. Its first mode,
+  *Select*, lit when the tool is taken, edits the loops with the keys of Blender's curves: click
+  and Shift+click to choose points, a lasso, A; G, R, S on the surface; E and Ctrl+click extrude;
+  X cuts a loop at the points chosen, Ctrl+X dissolves them; V sets the handles. A drag selects
+  what it moves, as Blender's tweak. 1, 2 and 3 choose what a click or a lasso takes: points,
+  whole loops or pins, as Vertex, Edge and Face in Edit Mode. *Curve* > *Mark* in the header, or
+  Ctrl E, marks the loops chosen *Sharp* or *Seam*. *Shortcuts* lists every key.
+- The other modes, in a column beside the toolbar, are for a pen, grouped by what they act on:
+  the loops (*Draw Loop*, *Edit Loop*, *Ring Loop*, *Slide Loop*, *Simplify Loop*, *Delete Loop*),
+  the points (*Add Point*, *Extrude Point*, *Delete Point*), the pins (*Pin*, *Split*).
 - **Draw Loop** draws on the active mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
   go at its start closes it; pressing near an end of a loop takes it up again. Esc or the right
   button drops the stroke under way. The header of the tool sets the marks of the loops to come,
@@ -129,8 +136,11 @@ surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
   on and off, in the middle of a stroke too.
 - **Ring Loop** draws a straight line across a limb: the loop goes round it, the hidden side
   too, shown while the line is drawn.
-- **Edit Loop**, **Slide Loop**, **Add Point**, **Delete Point**, **Simplify Loop** and
-  **Delete Loop** change the loops drawn.
+- **Pins** hold loops together where they meet: P then a lasso, the *Pin* mode, or a stroke that
+  ends on a loop; F joins two ends ([docs/PINS.md](docs/PINS.md)).
+- The loops are anchored on the faces of the mesh: they follow a sculpt and an edit, and faces
+  deleted cut the loops that ran over them. *Show Loops* off hides the loops, their points and
+  their pins.
 - The *Loops* block of the mesh's panel lists the loops as the outliner lists collections: a
   checkbox takes one out of the remesh, an eye hides it. The *Loop* panel below sets the loop
   chosen: its marks, *Locked*, and *Mirror* X, Y, Z. Curves drawn by an older openclare are
