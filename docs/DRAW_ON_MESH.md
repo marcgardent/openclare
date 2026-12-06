@@ -303,8 +303,9 @@ move, faces stay, except with Dyntopo); Edit Mode is the hard one.
    treated as having lost it.
 
 **Orphans are deleted (Marc, 3 December 2026).** A control point whose face was deleted, with no
-descendant carrying its id near where it was, is deleted with it: the curve then runs through the
-points left, laid again between them. Its counts and, for a label, its filler go with it. The edge
+descendant carrying its id near where it was, is deleted with it. Since 6 December 2026 (Marc), the curve
+is cut there, as Delete cuts it, rather than run through the points left; a segment whose line ran
+over faces deleted is cut too (docs/DOM.md 1.4). Its counts and, for a label, its filler go with it. The edge
 cases:
 
 - a curve left with **one point** is deleted, as a curve under two points
