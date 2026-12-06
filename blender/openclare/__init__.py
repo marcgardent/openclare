@@ -1732,7 +1732,11 @@ class OPENCLARE_PT_panel(DataPanel, bpy.types.Panel):
         return object_to_remesh(context) is not None
 
     def draw_header(self, context):
-        self.layout.label(text="", icon="MOD_REMESH")
+        logo = ICONS.get("openclare")
+        if logo is None:
+            self.layout.label(text="", icon="MOD_REMESH")
+        else:
+            self.layout.label(text="", icon_value=logo.icon_id)
 
     def draw_header_preset(self, context):
         # The presets set settings of each block below: they are the panel's.
@@ -2205,12 +2209,33 @@ HANDLERS = (
 )
 
 
+# The logo of openclare, shown in the header of its panel; loaded by register().
+ICONS = {}
+
+
+def load_icons():
+    import bpy.utils.previews
+
+    collection = bpy.utils.previews.new()
+    collection.load("openclare", os.path.join(os.path.dirname(__file__), "icons", "openclare.png"), "IMAGE")
+    ICONS["collection"] = collection
+    ICONS["openclare"] = collection["openclare"]
+
+
+def free_icons():
+    collection = ICONS.pop("collection", None)
+    ICONS.clear()
+    if collection is not None:
+        bpy.utils.previews.remove(collection)
+
+
 def register():
     # Another openclare is enabled (the PRO edition, or this add-on from a
     # second repository): registering over it would leave both half made.
     there = getattr(bpy.types, "OPENCLARE_PT_panel", None)
     if there is not None:
         raise RuntimeError(f"openclare is already enabled ({there.__module__}): disable it first")
+    load_icons()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     picker.register()
@@ -2270,3 +2295,4 @@ def unregister():
     del bpy.types.Scene.openclare
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    free_icons()

@@ -389,6 +389,11 @@ loops_item = next(item for item in tools if item.idname == "openclare.loops")
 assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loops"), "python3 blender/openclare/glyphs.py"
 assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
 assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
+# The Poles tool has its button written the same way, and the panel shows the
+# logo of openclare in its header, loaded from icons/openclare.png.
+assert Path(openclare.glyphs.icon_path("poles") + ".dat").read_bytes() == openclare.glyphs.dat("poles"), "python3 blender/openclare/glyphs.py"
+assert openclare.poles.OPENCLARE_TL_poles.bl_icon == openclare.glyphs.icon_path("poles")
+assert "openclare" in openclare.ICONS and (Path(openclare.__file__).parent / "icons/openclare.png").is_file()
 # Its keymap: the press of the column first, which lets a press elsewhere
 # pass, and the drag that does nothing in a mode acting on a click only
 # (Split, Extrude, Delete: not Blender's drag of the object); then the plain press or click of each mode, each letting the others'
