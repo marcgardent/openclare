@@ -50,8 +50,9 @@ on the surface).
 ## What openclare does its own way
 
 - **The keyboard mode.** The tools of the proposal are the modes of the column of the Loops tool.
-  With no mode lit, the tool is in its keyboard mode, *Keys*: Shift Space lists the modes of the
-  column and *Keys*, and a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
+  The proposal's *Select* is the tool's keyboard mode (`keyboard.py`): the first button of the
+  column, lit when the tool is taken. Shift Space lists the modes of the column, *Select* first, and
+  a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
   and pen* is the header of that keyboard mode.
 - **The mirror** (M1, DOM-24) is the plane of the remesh's *Symmetry*: one setting for both, the same
   button in the header of the tool and in the panel *Remesh*.

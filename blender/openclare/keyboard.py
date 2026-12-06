@@ -1154,7 +1154,7 @@ class OPENCLARE_TL_loop_extrude(draw.LoopTool):
     """Extrude: each tap puts a point after the one chosen, as Blender's Extrude to Cursor."""
 
     bl_idname = EXTRUDE
-    bl_label = "Extrude"
+    bl_label = "Extrude Point"
     bl_description = (
         "Tap a point to extrude from it, then tap where the curve goes on: each tap puts a point there, joined to "
         "the last (Ctrl+click and E in the keyboard mode). With no point chosen, a tap makes a new curve's first point"
@@ -1175,7 +1175,7 @@ class OPENCLARE_TL_loop_split(draw.LoopTool):
 
 
 TOOLS = (OPENCLARE_TL_loop_pin, OPENCLARE_TL_loop_split)
-# The Extrude mode goes with the points' modes (`column.BLOCKS`).
+# The Extrude Point mode goes with the points' modes (`column.BLOCKS`).
 POINT_TOOLS = (OPENCLARE_TL_loop_extrude,)
 
 
@@ -1225,12 +1225,13 @@ def draw_header(context, layout):
 
 
 class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
-    """The keyboard mode: that of the button of the toolbar."""
+    """The keyboard mode, Select: that of the button of the toolbar, the
+    first of the column, lit when the tool is taken."""
 
     bl_idname = draw.LOOPS
-    bl_label = "Loops"
+    bl_label = "Select"
     bl_description = (
-        "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
+        "Select, with the keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
         "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; Y unpins or splits a loop at a point; F joins two "

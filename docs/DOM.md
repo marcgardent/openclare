@@ -199,9 +199,12 @@ do the same thing are one case: a step names them joined by **OR**.
 
 ## 2.2 Tools
 
-The tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default),
-**Slide**; **Add Point**, **Delete Point**, **Simplify**, **Extrude**; **Pin**, **Split**. Each shows
-its settings in the header; the header of *Edit Curve* also holds the buttons a pen needs in place of
+The tools, in this order, grouped by what they act on: **Select** (the default, lit whenever the
+tools are taken); the curves: **Draw**, **Edit Curve**, **Ring**, **Slide**, **Simplify**, **Delete
+Curve**; the points: **Add Point**, **Extrude**, **Delete Point**; the pins: **Pin**, **Split**. *Select* is the gestures of the curves without a tool of their own:
+a click selects, a drag moves what it presses, a drag from nothing draws a lasso, and every key of
+the curves works (R2). Each tool shows its settings in the header; the header of *Select* also holds
+the buttons a pen needs in place of
 keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mirror X, Y, Z).
 
 ## 2.3 Visual feedback
@@ -255,7 +258,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 
 Each action with its gesture at the keyboard (a key, or a click with a modifier held) and with a pen
 alone (a tool of the toolbar or a button of the header, then a tap or a drag; no key held). "Header"
-is that of *Edit Curve* (2.2).
+is that of *Select* (2.2).
 
 | Action | Keyboard | Pen | Case |
 |---|---|---|---|
@@ -294,7 +297,7 @@ is that of *Edit Curve* (2.2).
 
 1. USER makes a mesh active and takes the *Draw On Mesh* tool OR mode.
 2. SYSTEM draws the curves of the mesh over it, the active layer in colour, and lights the tool
-   *Edit Curve*.
+   *Select*.
 
 - 1a. The active object is not a mesh: the tool or mode is greyed, with the reason.
 
@@ -303,7 +306,7 @@ is that of *Edit Curve* (2.2).
 1. USER clicks a tool, OR picks it from the list Shift Space opens.
 2. SYSTEM lights it and shows its settings in the header.
 
-- 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
+- 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Select*.
 
 ### DOM-03 · Draw a curve
 
@@ -354,13 +357,13 @@ is that of *Edit Curve* (2.2).
 
 ### DOM-07 · Select by lasso
 
-1. USER, in *Edit Curve*, presses on nothing and drags a lasso.
+1. USER, in *Select*, presses on nothing and drags a lasso.
 2. SYSTEM selects the points inside it (Shift: adds; Ctrl: takes away; with a pen, the header's
    Extend and Subtract, DOM-06 1f).
 
 ### DOM-08 · Move, rotate, scale the selection
 
-1. USER, in *Edit Curve*, drags a point, OR presses G.
+1. USER, in *Select* OR *Edit Curve*, drags a point, OR presses G.
 2. SYSTEM moves the selected points with the mouse (a point dragged is selected first if it was
    not), each laid on the surface under its new place on the screen, each curve laid again; pins are
    imposed (DOM-21).

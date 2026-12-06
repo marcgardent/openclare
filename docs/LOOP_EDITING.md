@@ -73,8 +73,9 @@ a mode gives its name and help. The column and its icons are drawn on the GPU (`
 `glyphs.py`), as Blender draws the brushes of Sculpt Mode beside its toolbar; the mode is kept on
 the tool, one for each workspace.
 
-The button of the tool itself is its keyboard mode (`keyboard.py`), no mode of the column lit: a
-click on the button, or on the mode lit in the column, comes back to it. *Shortcuts*, in the header
+The button of the tool itself is its keyboard mode, *Select* (`keyboard.py`), the first button of
+the column, lit when the tool is taken: a click on the tool's button, on *Select*, or on the mode lit
+in the column, comes back to it. *Shortcuts*, in the header
 of the tool, lists its keys in groups, read from the tool's keymap: a key changed in the
 Preferences shows as it is (`shortcuts.py`). The loops are then edited
 with the keys of Blender's curves in Edit Mode, the keymap of the tool coming before that of Object

@@ -212,9 +212,13 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
 
 ## 2.2 Outils
 
-Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**. Chacun
-montre ses réglages dans l'en-tête ; l'en-tête d'*Edit Curve* porte aussi les boutons dont un stylet a
+Les outils, dans cet ordre, groupés par ce sur quoi ils agissent : **Select** (par défaut, allumé
+chaque fois qu'on prend les outils) ; les courbes : **Draw**, **Edit Curve**, **Ring**, **Slide**,
+**Simplify**, **Delete Curve** ; les points : **Add Point**, **Extrude**, **Delete Point** ; les
+pins : **Pin**, **Split**. *Select* porte les gestes des courbes qui n'ont pas
+d'outil à eux : un clic sélectionne, un glisser déplace ce qu'il presse, un glisser depuis le vide
+trace un lasso, et toutes les touches des courbes marchent (R2). Chaque outil montre ses réglages dans
+l'en-tête ; l'en-tête de *Select* porte aussi les boutons dont un stylet a
 besoin à la place des touches (Set, Extend, Subtract ; Move, Rotate, Scale ; les menus Select et
 Curve ; Mirror X, Y, Z).
 
@@ -269,7 +273,7 @@ Curve ; Mirror X, Y, Z).
 
 Chaque action avec son geste au clavier (une touche, ou un clic avec une touche tenue) et au stylet
 seul (un outil de la barre d'outils ou un bouton de l'en-tête, puis un toucher ou un glisser ; aucune
-touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
+touche tenue). « En-tête » est celui de *Select* (2.2).
 
 | Action | Clavier | Stylet | Cas |
 |---|---|---|---|
@@ -308,7 +312,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 1. USER rend un maillage actif et prend l'outil OU le mode *Draw On Mesh*.
 2. SYSTEM dessine les courbes du maillage par-dessus, le calque actif en couleur, et allume l'outil
-   *Edit Curve*.
+   *Select*.
 
 - 1a. L'objet actif n'est pas un maillage : l'outil ou le mode est grisé, avec la raison.
 
@@ -317,7 +321,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space.
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
-- 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
+- 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Select*.
 
 ### DOM-03 · Dessiner une courbe
 
@@ -371,13 +375,13 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 ### DOM-07 · Sélectionner au lasso
 
-1. USER, dans *Edit Curve*, appuie dans le vide et trace un lasso.
+1. USER, dans *Select*, appuie dans le vide et trace un lasso.
 2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire ; au stylet, Extend et
    Subtract de l'en-tête, DOM-06 1f).
 
 ### DOM-08 · Déplacer, tourner, mettre à l'échelle la sélection
 
-1. USER, dans *Edit Curve*, glisse un point, OU presse G.
+1. USER, dans *Select* OU *Edit Curve*, glisse un point, OU presse G.
 2. SYSTEM déplace les points sélectionnés avec la souris (un point glissé est d'abord sélectionné s'il
    ne l'était pas), chacun posé sur la surface sous sa nouvelle place à l'écran, chaque courbe
    reposée ; les pins sont imposés (DOM-21).
