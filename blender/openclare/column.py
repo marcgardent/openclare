@@ -284,6 +284,10 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
         given = dict(extra["properties"]) if extra else {}
         group, name = idname.split(".")
         done = getattr(getattr(bpy.ops, group), name)("INVOKE_DEFAULT", **given)
+        if "PASS_THROUGH" in done:
+            # Not for the curves (a middle drag, an Alt+drag with the
+            # emulation): on to Blender, which turns the view.
+            return {"PASS_THROUGH"}
         return {"FINISHED"} if done & {"FINISHED", "RUNNING_MODAL"} else {"CANCELLED"}
 
 

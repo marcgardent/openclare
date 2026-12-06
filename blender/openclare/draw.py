@@ -431,11 +431,17 @@ def seen(context, owner, tree, point):
     return found is not None and trace.distance(found, point) <= 3.0 * pixel_at(context, owner, point)
 
 
+def drawable(owner):
+    """Whether `owner` is a mesh the tools can draw on: a mesh with faces (a
+    mesh of points or edges only has no surface to lay a loop on)."""
+    return owner is not None and owner.type == "MESH" and len(owner.data.polygons) > 0
+
+
 def target(context):
-    """The mesh the tools draw on: the active object, if it is a mesh and
-    selected; None otherwise."""
+    """The mesh the tools draw on: the active object, if it is a mesh with
+    faces and selected; None otherwise."""
     owner = context.active_object
-    return owner if owner is not None and owner.type == "MESH" and owner.select_get() else None
+    return owner if drawable(owner) and owner.select_get() else None
 
 
 # The cursor of the tools when there is nothing to draw on, and the cursor
@@ -448,7 +454,7 @@ LOOK_FOR_CURSOR = 0.2
 def disabled_in(view_layer):
     """Whether the tools have nothing to draw on in `view_layer`."""
     owner = view_layer.objects.active
-    return owner is None or owner.type != "MESH" or not owner.select_get(view_layer=view_layer)
+    return not drawable(owner) or not owner.select_get(view_layer=view_layer)
 
 
 def follow_cursor():
