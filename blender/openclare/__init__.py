@@ -2171,9 +2171,9 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
         layout.active = loop.use
         layout.prop(loop, "locked")
         column = layout.column(heading="Mark")
-        column.prop(loop, "sharp")
-        column.prop(loop, "seam")
-        layout.prop(loop, "crease", slider=True)
+        column.prop(loop, "sharp", icon="EDGE_SHARP")
+        column.prop(loop, "seam", icon="EDGE_SEAM")
+        layout.prop(loop, "crease", slider=True, icon="EDGE_CREASE")
         row = layout.row(heading="Mirror", align=True)
         for k, axis in enumerate("XYZ"):
             row.prop(loop, "mirror", index=k, text=axis, toggle=True)

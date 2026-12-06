@@ -304,6 +304,8 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
 # The marks a loop gives the edges of the result along it, set on the loops
 # of the points chosen: what each sets, on and off.
 MARKS = {"SHARP": ("sharp", True, False), "SEAM": ("seam", True, False)}
+# Blender's own icons of the marks, as in its Edge menu (Ctrl E).
+MARK_ICONS = {"SHARP": "EDGE_SHARP", "SEAM": "EDGE_SEAM"}
 
 
 class OPENCLARE_OT_loops_mark(bpy.types.Operator):
@@ -343,10 +345,14 @@ class OPENCLARE_MT_loops_mark(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
-        for mark in ("SHARP", "SEAM"):
+        # In the order and with the icons of Blender's Edge menu: Seam, then Sharp, the icon on Mark alone.
+        for k, mark in enumerate(("SEAM", "SHARP")):
+            if k:
+                layout.separator()
             for clear in (False, True):
                 one = layout.operator(OPENCLARE_OT_loops_mark.bl_idname,
-                                      text=f"{'Clear' if clear else 'Mark'} {mark.title()}")
+                                      text=f"{'Clear' if clear else 'Mark'} {mark.title()}",
+                                      icon="NONE" if clear else MARK_ICONS[mark])
                 one.mark, one.clear = mark, clear
 
 
