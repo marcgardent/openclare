@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""The keys of the Loops tool on one vertical card, for a 9:16 video.
+"""The keys of the Loops tool on one vertical card, for a 9:16 video, and
+the title insert: the logo and its tagline.
 
     python3 scripts/keymap_video.py
+
+Writes too assets/insert-logo-vertical.svg: 1080x1920, transparent, the logo
+in mint across the frame and "to clare: rebuild your topology" under it.
 
 Writes assets/keymap-loops-vertical.svg: 1080x1920, transparent outside its
 panels, which are dark and opaque enough to read over any footage. The groups
@@ -24,6 +28,7 @@ from logo_orbit import ring, name_path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets/keymap-loops-vertical.svg"
+INSERT = ROOT / "assets/insert-logo-vertical.svg"
 W, H, MARGIN = 1080, 1920, 48
 
 # The dark colours of the site's style guide.
@@ -166,5 +171,25 @@ def main():
     print(f"{OUT.relative_to(ROOT)}: content down to y = {y + 36 + CAP_H / 2:.0f} of {H}")
 
 
+
+def insert():
+    """The logo across the frame, centred, its tagline under it."""
+    scale = (W - 2 * 90) / 588
+    logo = ring((300, 118, 288, 108, -6), (318, 126, 262, 86, -6), 22, 0.05) + name_path(322, 150, 90, "openclare")
+    top = H / 2 - 236 * scale / 2 - 60
+    body = [f'<g transform="translate({W / 2 - 300 * scale:.1f} {top - 6 * scale:.1f}) scale({scale:.4f})">'
+            f'<path fill="{MINT}" d="{logo}"/></g>']
+    size, y = 58, top + 236 * scale + 70
+    lead, rest = "to clare: ", "rebuild your topology"
+    x = (W - TITLE.width(lead + rest, size)) / 2
+    body.append(TITLE.path(lead, x, y, size, MINT))
+    body.append(TITLE.path(rest, x + TITLE.width(lead, size), y, size, INK))
+    assert TITLE.width(lead + rest, size) <= W - 2 * MARGIN
+    INSERT.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
+                      + "".join(body) + "</svg>\n", encoding="utf-8")
+    print(f"{INSERT.relative_to(ROOT)}")
+
+
 if __name__ == "__main__":
     main()
+    insert()
