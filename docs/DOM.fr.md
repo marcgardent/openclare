@@ -147,9 +147,11 @@ mous ne sont pas rangés.
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
-- **Un point dont la face a été supprimée** (l'endroit le plus proche plus loin qu'une tolérance) est
-  retiré ; une courbe laissée sous deux points est retirée ; le reste de la courbe reste éditable par
-  les points restants.
+- **Les faces supprimées coupent les courbes.** Un point dont la face a été supprimée (l'endroit le
+  plus proche plus loin qu'une tolérance) est retiré avec ses deux segments, et un segment dont la
+  ligne passait sur des faces supprimées est coupé, comme Delete coupe une courbe à ses points
+  (DOM-15) : une courbe fermée s'ouvre là, une ouverte tombe en morceaux, chaque morceau une courbe à
+  part ; un morceau sous deux points est retiré. Les points restants gardent leurs pins.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
@@ -207,14 +209,29 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
 - **R10.** Un geste est un pas d'annulation, nommé d'après lui ; un changement de sélection est un pas.
 - **R11.** Une courbe qui ne peut pas être posée là où un geste la met reste là où elle a pu l'être en
   dernier, et le SYSTEM le dit (R6).
+- **R12.** Les outils agissent sur une sorte de chose à la fois, comme Vertex, Edge et Face du mode
+  Édition : **Points**, **Curves** ou **Pins**, choisis dans l'en-tête OU avec 1, 2, 3, *Points* par
+  défaut. Un clic, un lasso et Select All prennent des points de contrôle (*Points*), des courbes
+  entières (*Curves* : un point ou la ligne cliqués, une courbe que le lasso touche) ou seulement des
+  points épinglés (*Pins*). La colonne montre toujours *Select* et *Draw*, puis les outils de la
+  sorte choisie (2.2) ; un outil que la nouvelle sorte ne montre pas laisse place à *Select*. Changer
+  de sorte garde la sélection ; les touches des courbes marchent dans chaque sorte, sur ce qui est
+  sélectionné (R2). Les clics des autres outils restent sur ce qu'ils pressent. Un glisser
+  sélectionne ce qu'il déforme, sauf s'il l'est déjà, comme le tweak de Blender : la courbe entière
+  pour sa ligne, pour *Slide* et en *Curves*, sinon le point pressé.
 - **M4.** Un bout amené à moins des 12 pixels de R7 de la coupe s'y pose et y est épinglé (M3) ; un
   lasso autour d'un point et d'un bout de la coupe épingle le point sur la coupe.
 
 ## 2.2 Outils
 
-Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**. Chacun
-montre ses réglages dans l'en-tête ; l'en-tête d'*Edit Curve* porte aussi les boutons dont un stylet a
+Les outils, dans cet ordre, groupés par ce sur quoi ils agissent : **Select** (par défaut, allumé
+chaque fois qu'on prend les outils) ; les courbes : **Draw**, **Edit Curve**, **Ring**, **Slide**,
+**Simplify**, **Delete Curve** ; les points : **Add Point**, **Extrude**, **Delete Point** ; les
+pins : **Pin**, **Split**. La colonne montre *Select* et *Draw*, puis les outils des courbes, des
+points ou des pins, selon la sorte choisie dans l'en-tête (R12). *Select* porte les gestes des courbes qui n'ont pas
+d'outil à eux : un clic sélectionne, un glisser déplace ce qu'il presse, un glisser depuis le vide
+trace un lasso, et toutes les touches des courbes marchent (R2). Chaque outil montre ses réglages dans
+l'en-tête ; l'en-tête de *Select* porte aussi les boutons dont un stylet a
 besoin à la place des touches (Set, Extend, Subtract ; Move, Rotate, Scale ; les menus Select et
 Curve ; Mirror X, Y, Z).
 
@@ -224,6 +241,8 @@ Curve ; Mirror X, Y, Z).
 |---|---|---|
 | Les courbes sur le maillage, le calque actif en couleur, les autres estompés ; les calques cachés pas dessinés | toujours | DOM-01, DOM-23 |
 | Les poignées d'un point sélectionné | un point sélectionné | DOM-06 |
+| Une courbe sélectionnée entière : une large bande de la couleur de sélection sous sa ligne, plus claire pour l'active | une courbe entière sélectionnée | DOM-25, R12 |
+| Aucun nombre sur les courbes (les arêtes autour d'une courbe sont comptées dans la liste des courbes) | toujours | — |
 | Un anneau sur chaque point épinglé, aussi sur un point sélectionné | toujours | DOM-21 |
 | Un point pâle sur un pin mou | deux courbes se croisent là où aucun pin dur ne les tient | DOM-18, P4 |
 | Ce qu'un clic prendrait, allumé, et son mot à côté de la souris | avant un clic | R5 |
@@ -264,16 +283,18 @@ Curve ; Mirror X, Y, Z).
 | DOM-22 | Les courbes suivent le maillage | (système) |
 | DOM-23 | Gérer les Curve Layers | Propriétés |
 | DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé |
+| DOM-25 | Choisir ce qu'on sélectionne | en-tête *Points*, *Curves*, *Pins* OU 1, 2, 3 |
 
 ## 2.5 Clavier et stylet
 
 Chaque action avec son geste au clavier (une touche, ou un clic avec une touche tenue) et au stylet
 seul (un outil de la barre d'outils ou un bouton de l'en-tête, puis un toucher ou un glisser ; aucune
-touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
+touche tenue). « En-tête » est celui de *Select* (2.2).
 
 | Action | Clavier | Stylet | Cas |
 |---|---|---|---|
 | Choisir un outil | Shift Space | toucher la barre d'outils | DOM-02 |
+| Agir sur des points, des courbes, des pins | 1, 2, 3 | en-tête *Points*, *Curves*, *Pins* | DOM-25 |
 | Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
 | Garder un trait sur une crête, un creux, une arête | — | en-tête de *Draw* | DOM-04 |
 | Régler le rayon du snap | — | en-tête de *Draw* | DOM-04 |
@@ -308,7 +329,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 1. USER rend un maillage actif et prend l'outil OU le mode *Draw On Mesh*.
 2. SYSTEM dessine les courbes du maillage par-dessus, le calque actif en couleur, et allume l'outil
-   *Edit Curve*.
+   *Select*.
 
 - 1a. L'objet actif n'est pas un maillage : l'outil ou le mode est grisé, avec la raison.
 
@@ -317,7 +338,7 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space.
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
-- 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
+- 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Select*.
 
 ### DOM-03 · Dessiner une courbe
 
@@ -371,13 +392,13 @@ touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 ### DOM-07 · Sélectionner au lasso
 
-1. USER, dans *Edit Curve*, appuie dans le vide et trace un lasso.
+1. USER, dans *Select*, appuie dans le vide et trace un lasso.
 2. SYSTEM sélectionne les points dedans (Shift : ajoute ; Ctrl : retire ; au stylet, Extend et
    Subtract de l'en-tête, DOM-06 1f).
 
 ### DOM-08 · Déplacer, tourner, mettre à l'échelle la sélection
 
-1. USER, dans *Edit Curve*, glisse un point, OU presse G.
+1. USER, dans *Select* OU *Edit Curve*, glisse un point, OU presse G.
 2. SYSTEM déplace les points sélectionnés avec la souris (un point glissé est d'abord sélectionné s'il
    ne l'était pas), chacun posé sur la surface sous sa nouvelle place à l'écran, chaque courbe
    reposée ; les pins sont imposés (DOM-21).
@@ -546,7 +567,8 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 2. SYSTEM, une fois le changement fini, emporte chaque point avec son triangle (faces inchangées) ou le
    réancre à l'endroit le plus proche (faces changées), puis impose les pins (1.4).
 
-- 2a. Des points perdus avec leurs faces : SYSTEM dit combien, dans la barre d'état.
+- 2a. Des faces supprimées sous des courbes : SYSTEM coupe les courbes là (1.4) et dit combien de
+  points sont partis, dans la barre d'état.
 
 ### DOM-23 · Gérer les Curve Layers
 
@@ -582,6 +604,20 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
   il est rallumé (M3).
 - 4a. Une courbe faite avant le miroir traverse la coupe : le SYSTEM la laisse jusqu'à ce qu'un geste
   la prenne ; elle est alors coupée du côté qui en porte le plus.
+
+### DOM-25 · Choisir ce qu'on sélectionne
+
+1. USER clique *Curves* dans l'en-tête, OU presse 2.
+2. SYSTEM l'allume, montre *Select*, *Draw* et les outils des courbes dans la colonne, et garde de la
+   sélection les courbes qui portent un point sélectionné, entières, chacune dessinée sur une bande
+   de la couleur de sélection.
+3. USER clique un point ou la ligne d'une courbe, OU trace un lasso : SYSTEM sélectionne les courbes
+   touchées, entières.
+
+- 1a. *Points*, OU 1 : un clic et un lasso sélectionnent des points de contrôle (DOM-06, DOM-07).
+- 1b. *Pins*, OU 3 : un clic et un lasso ne sélectionnent que des points épinglés ; les autres sont
+  laissés ; la colonne montre *Select*, *Draw*, *Pin* et *Split*.
+- 2a. L'outil allumé n'est pas dans la colonne de la nouvelle sorte : SYSTEM allume *Select*.
 
 # Questions ouvertes
 

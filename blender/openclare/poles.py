@@ -15,7 +15,7 @@ is drawn on the object itself.
 
 import bpy
 
-from . import experimental
+from . import experimental, glyphs
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
 # one has a light ring round it. A pole of the result is drawn as its own
@@ -476,7 +476,7 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
         "under the mouse, P to pin or free one, X to remove one. Those touched are kept by the next remesh, "
         "which places the others round them"
     )
-    bl_icon = "ops.generic.select_circle"
+    bl_icon = glyphs.icon_path("poles")
     bl_widget = None
     bl_keymap = (
         (OPENCLARE_OT_pole_move.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),

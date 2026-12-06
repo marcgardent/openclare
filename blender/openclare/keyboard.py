@@ -135,6 +135,22 @@ Alt+click does; a drag, or a press elsewhere, turns the view as before"""
         return {"RUNNING_MODAL"}
 
 
+def is_pinned(control):
+    return bool(control.pin_kind or control.mirror_axis)
+
+
+def filtered(owner, found, kind):
+    """The points `found` ({loop: points}) as the filter `kind` takes them
+    (docs/DOM.md R12): as they are (POINTS), each loop touched whole
+    (CURVES), or the pinned ones only (PINS)."""
+    items = owner.data.openclare_loops.items
+    if kind == "CURVES":
+        return {k: set(range(len(items[k].controls))) for k, points in found.items() if points}
+    if kind == "PINS":
+        return {k: {n for n in points if is_pinned(items[k].controls[n])} for k, points in found.items()}
+    return found
+
+
 def click_choose(owner, found, mode, now=None):
     """The choice after a click on `found` (kind, loop, point): the point,
     or the whole loop for its line, put alone (SET), added (EXTEND), taken
@@ -178,7 +194,13 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         mouse = (event.mouse_region_x, event.mouse_region_y)
         if owner is None:
             return draw.nothing_to_draw_on(mouse)
-        found = edit.pick(context, owner, mouse, ("POINT", "LINE"))
+        kind = draw.select_filter(context)
+        found = edit.pick(context, owner, mouse, ("POINT",) if kind == "PINS" else ("POINT", "LINE"))
+        if found is not None and kind == "CURVES":
+            # A click on a point of a curve takes the curve whole.
+            found = ("LINE",) + tuple(found[1:])
+        elif found is not None and kind == "PINS" and not is_pinned(owner.data.openclare_loops.items[found[1]].controls[found[2]]):
+            found = None
         # Shift toggles; with no key held, the header's mode (a pen).
         mode = "TOGGLE" if self.extend else pen_mode(context)
         now = {} if mode == "SET" else chosen(owner)
@@ -204,7 +226,8 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
         if owner is None:
             return {"CANCELLED"}
         items = owner.data.openclare_loops.items
-        every = {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)}
+        every = filtered(owner, {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)},
+                         draw.select_filter(context))
         if self.action == "SELECT":
             choose(owner, every)
         elif self.action == "INVERT":
@@ -276,6 +299,55 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
             done_any |= session.take(session.curve)
         loops.redraw_views()
         return {"FINISHED"} if done_any else {"CANCELLED"}
+
+
+# The marks a loop gives the edges of the result along it, set on the loops
+# of the points chosen: what each sets, on and off.
+MARKS = {"SHARP": ("sharp", True, False), "SEAM": ("seam", True, False)}
+
+
+class OPENCLARE_OT_loops_mark(bpy.types.Operator):
+    """Mark the loops of the points chosen, or clear the mark, as Blender's Mark Sharp and Mark Seam"""
+
+    bl_idname = "object.openclare_loops_mark"
+    bl_label = "Mark Loops"
+    bl_options = {"REGISTER", "UNDO"}
+
+    mark: bpy.props.EnumProperty(
+        name="Mark", items=[("SHARP", "Sharp", "The edges along the loop sharp"),
+                            ("SEAM", "Seam", "The edges along the loop seams")])
+    clear: bpy.props.BoolProperty(name="Clear", description="Take the mark away")
+
+    def execute(self, context):
+        owner = draw.target(context)
+        found = chosen(owner) if owner is not None else {}
+        if not found:
+            self.report({"WARNING"}, "Mark: choose a point of each loop to mark")
+            return {"CANCELLED"}
+        name, on, off = MARKS[self.mark]
+        items = owner.data.openclare_loops.items
+        for k in found:
+            setattr(items[k], name, off if self.clear else on)
+        count = len(found)
+        word = self.mark.title()
+        self.report({"INFO"}, f"{'Cleared' if self.clear else 'Marked'} {word} on {count} loop{'s' if count != 1 else ''}")
+        loops.redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_MT_loops_mark(bpy.types.Menu):
+    """The marks of the loops of the points chosen, as Blender's Edge menu (Ctrl E)"""
+
+    bl_label = "Mark"
+    bl_idname = "OPENCLARE_MT_loops_mark"
+
+    def draw(self, context):
+        layout = self.layout
+        for mark in ("SHARP", "SEAM"):
+            for clear in (False, True):
+                one = layout.operator(OPENCLARE_OT_loops_mark.bl_idname,
+                                      text=f"{'Clear' if clear else 'Mark'} {mark.title()}")
+                one.mark, one.clear = mark, clear
 
 
 class OPENCLARE_OT_loops_transform_button(bpy.types.Operator):
@@ -972,6 +1044,7 @@ Pin mode: pin what the lasso takes"""
     def choose_inside(self, context):
         owner = self.owner
         found = {} if self.mode == "SET" else {k: set(points) for k, points in chosen(owner).items()}
+        taken = {}
         tree = draw.surface_tree(context, owner)
         for k, loop in enumerate(owner.data.openclare_loops.items):
             if not loops.visible(loop):
@@ -980,10 +1053,13 @@ Pin mode: pin what the lasso takes"""
                 at = edit.to_screen(context, owner, control.co)
                 if at is None or not inside((at.x, at.y), self.path) or not edit.seen(context, owner, tree, control.co):
                     continue
-                if self.mode == "SUB":
-                    found.get(k, set()).discard(n)
-                else:
-                    found.setdefault(k, set()).add(n)
+                taken.setdefault(k, set()).add(n)
+        # What the filter takes of what the lasso went round (docs/DOM.md R12).
+        for k, points in filtered(owner, taken, draw.select_filter(context)).items():
+            if self.mode == "SUB":
+                found.get(k, set()).difference_update(points)
+            else:
+                found.setdefault(k, set()).update(points)
         choose(owner, found)
 
     def stop(self, context):
@@ -1154,7 +1230,7 @@ class OPENCLARE_TL_loop_extrude(draw.LoopTool):
     """Extrude: each tap puts a point after the one chosen, as Blender's Extrude to Cursor."""
 
     bl_idname = EXTRUDE
-    bl_label = "Extrude"
+    bl_label = "Extrude Point"
     bl_description = (
         "Tap a point to extrude from it, then tap where the curve goes on: each tap puts a point there, joined to "
         "the last (Ctrl+click and E in the keyboard mode). With no point chosen, a tap makes a new curve's first point"
@@ -1175,7 +1251,7 @@ class OPENCLARE_TL_loop_split(draw.LoopTool):
 
 
 TOOLS = (OPENCLARE_TL_loop_pin, OPENCLARE_TL_loop_split)
-# The Extrude mode goes with the points' modes (`column.BLOCKS`).
+# The Extrude Point mode goes with the points' modes (`column.BLOCKS`).
 POINT_TOOLS = (OPENCLARE_TL_loop_extrude,)
 
 
@@ -1208,6 +1284,8 @@ class OPENCLARE_MT_loops_curve(bpy.types.Menu):
         layout.separator()
         layout.operator(OPENCLARE_OT_loops_dissolve.bl_idname, text="Dissolve Points")
         layout.operator(OPENCLARE_OT_loops_delete.bl_idname, text="Delete Points")
+        layout.separator()
+        layout.menu(OPENCLARE_MT_loops_mark.bl_idname)
 
 
 def draw_header(context, layout):
@@ -1225,12 +1303,13 @@ def draw_header(context, layout):
 
 
 class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
-    """The keyboard mode: that of the button of the toolbar."""
+    """The keyboard mode, Select: that of the button of the toolbar, the
+    first of the column, lit when the tool is taken."""
 
     bl_idname = draw.LOOPS
-    bl_label = "Loops"
+    bl_label = "Select"
     bl_description = (
-        "The keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
+        "Select, with the keys of Blender's curves: click to choose a point (Shift to add), the line for the whole loop, A "
         "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
         "from the point chosen; Alt+click puts a point on a loop; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
         "points together, a point on a loop, two loops at their crossing, by a lasso; Alt+P unpins; Y unpins or splits a loop at a point; F joins two "
@@ -1272,10 +1351,14 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
         (OPENCLARE_OT_loops_split.bl_idname, {"type": "Y", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_cyclic.bl_idname, {"type": "C", "value": "PRESS", "alt": True}, None),
+        ("object.openclare_loops_filter", {"type": "ONE", "value": "PRESS"}, {"properties": [("filter", "POINTS")]}),
+        ("object.openclare_loops_filter", {"type": "TWO", "value": "PRESS"}, {"properties": [("filter", "CURVES")]}),
+        ("object.openclare_loops_filter", {"type": "THREE", "value": "PRESS"}, {"properties": [("filter", "PINS")]}),
         ("wm.call_menu", {"type": "SPACE", "value": "PRESS", "shift": True},
          {"properties": [("name", "OPENCLARE_MT_loops_modes")]}),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "P", "value": "PRESS", "ctrl": True}, None),
+        ("wm.call_menu", {"type": "E", "value": "PRESS", "ctrl": True}, {"properties": [("name", "OPENCLARE_MT_loops_mark")]}),
     )
 
     def draw_settings(context, layout, tool):
@@ -1289,7 +1372,7 @@ CLASSES = (OPENCLARE_OT_loops_middle_click, OPENCLARE_OT_loops_select, OPENCLARE
            OPENCLARE_OT_loops_lasso, OPENCLARE_OT_loop_pin_drag, OPENCLARE_OT_loops_join, OPENCLARE_OT_loops_split,
            OPENCLARE_OT_loop_split_click, OPENCLARE_OT_loops_select_linked, OPENCLARE_OT_loops_cyclic,
            OPENCLARE_OT_loops_transform_button, OPENCLARE_OT_loop_extrude_click, OPENCLARE_MT_loops_select,
-           OPENCLARE_MT_loops_curve)
+           OPENCLARE_OT_loops_mark, OPENCLARE_MT_loops_mark, OPENCLARE_MT_loops_curve)
 
 
 def register():

@@ -137,8 +137,11 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **A point whose face was deleted** (nearest place further than a tolerance) is removed; a curve left
-  under two points is removed; the rest of the curve stays editable through the points left.
+- **Faces deleted cut the curves.** A point whose face was deleted (nearest place further than a
+  tolerance) is removed with its two segments, and a segment whose line ran over faces deleted is cut,
+  as Delete cuts a curve at its points (DOM-15): a closed curve opens there, an open one falls in
+  pieces, each piece a curve of its own; a piece under two points is removed. The points left keep
+  their pins.
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 
@@ -194,14 +197,28 @@ do the same thing are one case: a step names them joined by **OR**.
 - **R10.** One gesture is one undo step, named after it; a change of selection is a step.
 - **R11.** A curve that cannot be laid where a gesture puts it stays where it last could, and the
   SYSTEM says so (R6).
+- **R12.** The tools work on one kind of thing at a time, as Vertex, Edge and Face in Edit Mode:
+  **Points**, **Curves** or **Pins**, picked in the header OR with 1, 2, 3, *Points* by default. A
+  click, a lasso and Select All take control points (*Points*), whole curves (*Curves*: a point or the
+  line clicked, a curve the lasso touches) or pinned points only (*Pins*). The column shows *Select*
+  and *Draw* always, then the tools of the kind picked (2.2); a tool the new kind does not show gives
+  way to *Select*. Changing the kind keeps what is selected; the keys of the curves work in every
+  kind, on what is selected (R2). The other tools' clicks stay on what they press. A drag selects
+  what it deforms, unless it is selected already, as Blender's tweak: the curve whole for its line,
+  for *Slide* and in *Curves*, else the point pressed.
 - **M4.** An end brought within R7's 12 pixels of the cut snaps onto it and is pinned there (M3); a
   lasso round a point and a stretch of the cut pins the point on the cut.
 
 ## 2.2 Tools
 
-The tools, in this order: **Draw**, **Ring**, **Delete Curve**; **Edit Curve** (the default),
-**Slide**; **Add Point**, **Delete Point**, **Simplify**, **Extrude**; **Pin**, **Split**. Each shows
-its settings in the header; the header of *Edit Curve* also holds the buttons a pen needs in place of
+The tools, in this order, grouped by what they act on: **Select** (the default, lit whenever the
+tools are taken); the curves: **Draw**, **Edit Curve**, **Ring**, **Slide**, **Simplify**, **Delete
+Curve**; the points: **Add Point**, **Extrude**, **Delete Point**; the pins: **Pin**, **Split**. The
+column shows *Select* and *Draw*, then the curves' tools, the points' or the pins', as the kind
+picked in the header says (R12). *Select* is the gestures of the curves without a tool of their own:
+a click selects, a drag moves what it presses, a drag from nothing draws a lasso, and every key of
+the curves works (R2). Each tool shows its settings in the header; the header of *Select* also holds
+the buttons a pen needs in place of
 keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mirror X, Y, Z).
 
 ## 2.3 Visual feedback
@@ -210,6 +227,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 |---|---|---|
 | The curves over the mesh, the active layer in colour, the others faded; hidden layers not drawn | always | DOM-01, DOM-23 |
 | The handles of a selected point | a point selected | DOM-06 |
+| A curve selected whole: a wide band of the selection colour under its line, lighter for the active one | a whole curve selected | DOM-25, R12 |
 | A ring on each pinned point, also on a selected one | always | DOM-21 |
 | A pale dot at a soft pin | two curves cross where no hard pin holds them | DOM-18, P4 |
 | What a click would take, lit, and its word beside the mouse | before a click | R5 |
@@ -220,6 +238,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | The keys of the gesture under way | during a gesture | R4 |
 | Why a gesture did nothing, or a curve could not be laid | after the gesture | R6, R11 |
 | How many points were lost with their faces | after the mesh changed | DOM-22 |
+| No number on the curves (the edges round a curve are counted in the list of the curves) | always | — |
 | A tool greyed, with the reason | the active object is not a mesh | DOM-01 |
 
 ## 2.4 Index
@@ -250,16 +269,18 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | DOM-22 | Curves follow the mesh | (system) |
 | DOM-23 | Manage Curve Layers | Properties |
 | DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped |
+| DOM-25 | Choose what to select | header *Points*, *Curves*, *Pins* OR 1, 2, 3 |
 
 ## 2.5 Keyboard and pen
 
 Each action with its gesture at the keyboard (a key, or a click with a modifier held) and with a pen
 alone (a tool of the toolbar or a button of the header, then a tap or a drag; no key held). "Header"
-is that of *Edit Curve* (2.2).
+is that of *Select* (2.2).
 
 | Action | Keyboard | Pen | Case |
 |---|---|---|---|
 | Choose a tool | Shift Space | tap in the toolbar | DOM-02 |
+| Work on points, curves, pins | 1, 2, 3 | header *Points*, *Curves*, *Pins* | DOM-25 |
 | Draw a curve | — (Ctrl+click from a point, E) | *Draw*, drag | DOM-03 |
 | Keep a stroke on a ridge, valley, edge | — | header of *Draw* | DOM-04 |
 | Set the snap radius | — | header of *Draw* | DOM-04 |
@@ -294,7 +315,7 @@ is that of *Edit Curve* (2.2).
 
 1. USER makes a mesh active and takes the *Draw On Mesh* tool OR mode.
 2. SYSTEM draws the curves of the mesh over it, the active layer in colour, and lights the tool
-   *Edit Curve*.
+   *Select*.
 
 - 1a. The active object is not a mesh: the tool or mode is greyed, with the reason.
 
@@ -303,7 +324,7 @@ is that of *Edit Curve* (2.2).
 1. USER clicks a tool, OR picks it from the list Shift Space opens.
 2. SYSTEM lights it and shows its settings in the header.
 
-- 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Edit Curve*.
+- 1a. USER clicks the lit tool, OR presses Esc out of a gesture: SYSTEM goes back to *Select*.
 
 ### DOM-03 · Draw a curve
 
@@ -354,13 +375,13 @@ is that of *Edit Curve* (2.2).
 
 ### DOM-07 · Select by lasso
 
-1. USER, in *Edit Curve*, presses on nothing and drags a lasso.
+1. USER, in *Select*, presses on nothing and drags a lasso.
 2. SYSTEM selects the points inside it (Shift: adds; Ctrl: takes away; with a pen, the header's
    Extend and Subtract, DOM-06 1f).
 
 ### DOM-08 · Move, rotate, scale the selection
 
-1. USER, in *Edit Curve*, drags a point, OR presses G.
+1. USER, in *Select* OR *Edit Curve*, drags a point, OR presses G.
 2. SYSTEM moves the selected points with the mouse (a point dragged is selected first if it was
    not), each laid on the surface under its new place on the screen, each curve laid again; pins are
    imposed (DOM-21).
@@ -522,7 +543,8 @@ Pins are drawn as a ring, also on a selected point.
 2. SYSTEM, once the change ends, carries each point with its triangle (faces unchanged) or re-anchors it
    at the nearest place (faces changed), then imposes the pins (1.4).
 
-- 2a. Points lost with their faces: SYSTEM says how many, in the status bar.
+- 2a. Faces deleted under curves: SYSTEM cuts the curves there (1.4) and says how many points went, in
+  the status bar.
 
 ### DOM-23 · Manage Curve Layers
 
@@ -557,6 +579,20 @@ Settings a program needs per curve are its own and outside this proposal.
   turned on (M3).
 - 4a. A curve made before the mirror crosses the cut: SYSTEM leaves it until a gesture takes it; it
   is then clipped on the side that holds most of it.
+
+### DOM-25 · Choose what to select
+
+1. USER clicks *Curves* in the header, OR presses 2.
+2. SYSTEM lights it, shows *Select*, *Draw* and the curves' tools in the column, and keeps of the
+   selection the curves that hold a selected point, whole, each drawn on a band of the selection
+   colour.
+3. USER clicks a point or the line of a curve, OR draws a lasso: SYSTEM selects the curves touched,
+   whole.
+
+- 1a. *Points*, OR 1: a click and a lasso select control points (DOM-06, DOM-07).
+- 1b. *Pins*, OR 3: a click and a lasso select pinned points only; the others are left; the column
+  shows *Select*, *Draw*, *Pin* and *Split*.
+- 2a. The tool lit is not in the column of the new kind: SYSTEM lights *Select*.
 
 # Open questions
 

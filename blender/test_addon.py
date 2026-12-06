@@ -379,9 +379,14 @@ loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_dele
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
 assert shown == ["openclare.loops"], shown
 column = openclare.column
-assert list(column.MODE_CLASSES) == loop_tools + ["openclare.loops"]
+# The column by what each mode acts on: Select; the loops; the points; the pins.
+assert list(column.MODE_CLASSES) == [
+    "openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring", "openclare.loop_slide",
+    "openclare.loop_simplify", "openclare.loop_delete", "openclare.loop_add", "openclare.loop_extrude",
+    "openclare.loop_remove", "openclare.loop_pin", "openclare.loop_split"]
 assert list(openclare.draw.MODES.values()) == ["openclare.loops"] + loop_tools
-assert [len(block) for block in column.BLOCKS] == [3, 2, 4, 2]
+assert [len(block) for block in column.BLOCKS] == [1, 6, 3, 2]
+assert column.BLOCKS[0][0].bl_label == "Select" and column.BLOCKS[0][0].bl_idname == openclare.draw.LOOPS
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # Its icon is a file of triangles as Blender's own, written from glyphs.py;
 # each mode has its icon in the column.
@@ -389,6 +394,11 @@ loops_item = next(item for item in tools if item.idname == "openclare.loops")
 assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loops"), "python3 blender/openclare/glyphs.py"
 assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
 assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
+# The Poles tool has its button written the same way, and the panel shows the
+# logo of openclare in its header, loaded from icons/openclare.png.
+assert Path(openclare.glyphs.icon_path("poles") + ".dat").read_bytes() == openclare.glyphs.dat("poles"), "python3 blender/openclare/glyphs.py"
+assert openclare.poles.OPENCLARE_TL_poles.bl_icon == openclare.glyphs.icon_path("poles")
+assert "openclare" in openclare.ICONS and (Path(openclare.__file__).parent / "icons/openclare.png").is_file()
 # Its keymap: the press of the column first, which lets a press elsewhere
 # pass, and the drag that does nothing in a mode acting on a click only
 # (Split, Extrude, Delete: not Blender's drag of the object); then the plain press or click of each mode, each letting the others'
@@ -403,10 +413,10 @@ assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key
     "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_extrude_click",
     "object.openclare_loop_pin_drag", "object.openclare_loop_split_click", "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
-assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
+assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "E:PRESS:ctrl", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
                   "L:PRESS:ctrl", "L:PRESS:shift", "LEFTMOUSE:CLICK:alt", "LEFTMOUSE:CLICK:ctrl",
-                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "P:PRESS",
-                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "V:PRESS", "X:PRESS",
+                  "LEFTMOUSE:CLICK:shift", "LEFTMOUSE:CLICK_DRAG:ctrl", "LEFTMOUSE:CLICK_DRAG:shift", "MIDDLEMOUSE:PRESS", "ONE:PRESS", "P:PRESS",
+                  "P:PRESS:alt", "P:PRESS:ctrl", "R:PRESS", "S:PRESS", "SPACE:PRESS:shift", "THREE:PRESS", "TWO:PRESS", "V:PRESS", "X:PRESS",
                   "X:PRESS:ctrl", "Y:PRESS"], handed
 # Alt+click puts a point on a loop (Marc, 5 December 2026): the one Alt with
 # the mouse, a click and not a drag, so Alt + drag still orbits the view.

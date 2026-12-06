@@ -298,6 +298,26 @@ def clicked(session, action, control, place):
     return session.take(fewer)
 
 
+def take_pressed(context, owner, kind, index, control, whole):
+    """Select what a drag presses, unless it is selected already (then the
+    choice stays, as a tweak in Blender): its point, or its curve whole for
+    the line or if `whole`; set alone or added as the header's pen says
+    (Set, Extend), left alone with Subtract (`keyboard`)."""
+    from . import keyboard
+
+    pen = keyboard.pen_mode(context)
+    if pen == "SUBTRACT":
+        return
+    controls = owner.data.openclare_loops.items[index].controls
+    taken = set(range(len(controls))) if kind == "LINE" or whole else {control}
+    now = keyboard.chosen(owner)
+    if taken <= now.get(index, set()):
+        return
+    found = {} if pen == "SET" else now
+    found.setdefault(index, set()).update(taken)
+    keyboard.choose(owner, found)
+
+
 class OPENCLARE_OT_loop_edit(bpy.types.Operator):
     """Edit the loop pressed (the tools of the loops)"""
 
@@ -367,17 +387,23 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             owner.data.openclare_loops.control = control
         from . import keyboard
 
-        if mode == draw.LOOPS and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
-            # In the keyboard mode, the point dragged is the one chosen; with
-            # Extend in the header (a pen), it joins the others, and with
-            # Subtract the click takes it away (`keyboard`).
-            pen = keyboard.pen_mode(context)
-            if pen == "SET":
-                keyboard.choose(owner, {index: {control}})
-            elif pen == "EXTEND":
-                found = keyboard.chosen(owner)
-                found.setdefault(index, set()).add(control)
-                keyboard.choose(owner, found)
+        kind_of = draw.select_filter(context)
+        if mode == draw.LOOPS and kind_of == "PINS" and kind == "POINT" and \
+                not keyboard.is_pinned(owner.data.openclare_loops.items[index].controls[control]):
+            # Pins (docs/DOM.md R12): a free point is not taken; a click
+            # chooses none, a drag draws a lasso.
+            return {"PASS_THROUGH"}
+        if mode == draw.LOOPS and kind_of == "PINS" and kind == "LINE":
+            # Pins: a line holds no pin; a click chooses none, a drag draws a
+            # lasso, as the click of Select does (`keyboard`).
+            return {"PASS_THROUGH"}
+        if self.action in ("EDIT", "SLIDE"):
+            # What is dragged is what is selected, as Blender's tweak: the
+            # point, or the whole curve for a line, for Slide (it moves the
+            # curve whole) or in Curves with Select; Edit Loop stays on the
+            # point it presses (R12).
+            whole = self.action == "SLIDE" or kind_of == "CURVES" and mode == draw.LOOPS
+            take_pressed(context, owner, kind, index, control, whole)
         fresh = not session.before[1]
         if fresh and kind == "POINT":
             return {"CANCELLED"}
@@ -440,6 +466,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 # A click: the point, or the whole loop for its line, as the
                 # header's mode says (Set, Extend, Subtract: a pen).
                 found = (self.drag.kind, self.drag.session.index, self.drag.control)
+                if draw.select_filter(context) == "CURVES" and draw.loop_tool(context) == draw.LOOPS:
+                    # Curves (docs/DOM.md R12): Select takes the curve whole;
+                    # the other tools' clicks stay on the point they press.
+                    found = ("LINE",) + found[1:]
                 keyboard.click_choose(self.owner, found, keyboard.pen_mode(context))
             self.stop(context)
             return {"FINISHED"}
@@ -472,7 +502,8 @@ def draw_controls():
     if not shows_points(tool):
         return
     owner = draw.target(context)
-    if owner is None:
+    # Show Loops off hides the points and the pins with the loops.
+    if owner is None or not owner.data.openclare_loops.show:
         return
     tree = draw.surface_tree(context, owner)
     items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active

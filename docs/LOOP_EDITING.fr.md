@@ -46,8 +46,10 @@ La loop vit sur la source, parce que le résultat est refait à chaque remesh et
 ce que lit le moteur. Elle est **vue et prise sur les deux** :
 
 - sur la source, dessinée en bande de quads (section 5) ;
-- sur le résultat, dessinée de même, et prise sur lui : une loop d'arêtes du maillage de quads
-  devient une loop de la source en un clic (geste *Pick*, section 3).
+- sur le résultat, dessinée en simple ligne, et prise sur lui : une loop d'arêtes du maillage de
+  quads devient une loop de la source en un clic (geste *Pick*, section 3). La bande de quads n'y
+  est pas dessinée : elle a la taille des quads de la source, que ceux du résultat peuvent ne pas
+  avoir.
 
 L'outil pose tout point sur la source, même quand l'artiste regarde le résultat : les rayons
 partent vers l'arbre de la source, affichée ou non. Les deux surfaces sont proches, le point
@@ -76,8 +78,9 @@ appui ; la souris sur un mode donne son nom et son aide. La colonne et ses icôn
 GPU (`column.py`, `glyphs.py`), comme Blender dessine les pinceaux de Sculpt Mode à côté de sa
 barre ; le mode est gardé sur l'outil, un par espace de travail.
 
-Le bouton de l'outil est son mode clavier (`keyboard.py`), aucun mode de la colonne allumé : un clic
-sur le bouton, ou sur le mode allumé de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
+Le bouton de l'outil est son mode clavier, *Select* (`keyboard.py`), premier bouton de la colonne,
+allumé quand on prend l'outil : un clic sur le bouton de l'outil, sur *Select*, ou sur le mode allumé
+de la colonne, y ramène. *Shortcuts*, dans l'en-tête de
 l'outil, liste ses touches par groupes, lues dans le keymap de l'outil : une touche changée dans
 les Préférences s'y voit telle quelle (`shortcuts.py`). Les loops s'éditent alors avec les
 touches des courbes de Blender en Edit Mode, le keymap de l'outil passant avant celui de l'Object
@@ -139,7 +142,9 @@ le panneau *Loop* sous la liste règle le reste : son nom, *Locked* (voir la sec
 *Crease*), et *Mirror* X, Y, Z : des copies de la loop de l'autre côté de ces plans de l'objet, par son origine, comme
 les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la loop ; pas à travers un plan
 que la loop traverse, où elle est son propre miroir. La croix à côté de la liste supprime la loop choisie, *Clear* les
-supprime toutes. Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
+supprime toutes. Les marques *Sharp* et *Seam* se posent aussi d'un coup sur chaque loop qui porte un
+point choisi : le menu *Curve* > *Mark* de l'en-tête de *Select*, ou Ctrl E, comme le menu Edge de
+Blender marque les arêtes choisies (*Mark Sharp*, *Clear Sharp*, *Mark Seam*, *Clear Seam*). Les objets courbes d'un openclare plus ancien, qu'un remesh ne lit plus, sont
 signalés sous la liste avec *Convert Curves to Loops*.
 
 Les règles de ces gestes (où un trait se joint, ce que Redraw remplace, ce que Cut laisse, où
@@ -190,9 +195,9 @@ partait le temps.
 **Les quads le long d'une loop.** Chaque loop est dessinée comme une rangée de quads de chaque
 côté, posée sur la surface : des arêtes le long de la loop, sur elle et à `h` de part et d'autre,
 des arêtes en travers tous les `h`, `h` lu là où elles tombent. L'artiste voit, pendant le
-tracé, combien de quads la loop prend et à quelle distance passe la ligne d'arêtes voisine. Pour
-une loop fermée, le nombre d'arêtes autour, la longueur divisée par `h` le long d'elle, est écrit
-à côté.
+tracé, combien de quads la loop prend et à quelle distance passe la ligne d'arêtes voisine. Le
+nombre d'arêtes autour d'une loop fermée n'est plus que dans la liste *Loops*, plus écrit dans la
+vue (Marc, 6 décembre 2026).
 
 Là où les quads ne peuvent pas se poser, ils sont dessinés en rouge :
 

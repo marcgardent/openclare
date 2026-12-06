@@ -133,31 +133,71 @@ for loop in (ring, side):
     assert off < 0.05, f"{loop.name} moved when anchored again ({off})"
 
 # Faces deleted under a control point of the ring and across the meridian:
-# the points on them go with them, the loops stay, on the surface, editable.
+# the curves are cut there (docs/DOM.md 1.4), as Delete cuts them at points:
+# the ring opened where its point went, the meridian in two pieces, each
+# piece on the surface, editable.
+
+
+def delete_faces(near, radius):
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    doomed = [face for face in bm.faces
+              if min(numpy.linalg.norm(numpy.array(face.calc_center_median()) - at) for at in near) < radius]
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    looks()
+    looks()
+
+
+def on_surface(loop):
+    tree = draw.surface_tree(bpy.context, ball)
+    return max(tree.find_nearest(tuple(point))[3] for point in loops.points_of(loop)) < 1e-5
+
+
 control = numpy.array(ring.controls[0].co)
 middle = loops.points_of(side)[len(side.points) // 2].astype(numpy.float64)
 counts = len(ring.controls), len(side.points)
-bm = bmesh.new()
-bm.from_mesh(mesh)
-doomed = [face for face in bm.faces if min(numpy.linalg.norm(numpy.array(face.calc_center_median()) - at) for at in (control, middle)) < 0.2]
-bmesh.ops.delete(bm, geom=doomed, context="FACES")
-bm.to_mesh(mesh)
-bm.free()
-mesh.update()
-looks()
-looks()
+delete_faces((control, middle), 0.2)
 holed = anchor.key_of(bpy.context, ball)
-assert ring.anchored == holed and side.anchored == holed, "a loop over a hole was not anchored again"
-assert 2 <= len(ring.controls) < counts[0], f"the control point over the hole stayed ({counts[0]} -> {len(ring.controls)})"
-assert 2 <= len(side.points) < counts[1], "the points over the hole stayed"
-tree = draw.surface_tree(bpy.context, ball)
-assert max(tree.find_nearest(tuple(c.co))[3] for c in ring.controls) < 1e-5, "a control point left off the surface"
-print(f"ANCHOR hole: the ring kept {len(ring.controls)} of {counts[0]} control points, the meridian {len(side.points)} of {counts[1]} points")
+ring, side = project.items[0], project.items[1]
+assert len(project.items) == 3, f"the meridian was not cut in two ({len(project.items)} loops)"
+assert all(loop.anchored == holed for loop in project.items), "a loop over a hole was not anchored again"
+assert not ring.closed, "the ring was not opened where its point went"
+assert len(ring.controls) == counts[0] - 1, f"the control point over the hole stayed ({counts[0]} -> {len(ring.controls)})"
+assert max(numpy.linalg.norm(numpy.array(c.co) - control) for c in ring.controls) > 0.2
+pieces = [project.items[1], project.items[2]]
+assert all(not len(piece.controls) and len(piece.points) >= 2 for piece in pieces)
+left = sum(len(piece.points) for piece in pieces)
+assert left < counts[1], "the points over the hole stayed"
+# The two pieces on either side of the hole, none across it.
+heights = sorted((loops.points_of(piece)[:, 2].min(), loops.points_of(piece)[:, 2].max()) for piece in pieces)
+assert heights[0][1] < middle[2] < heights[1][0], f"a piece of the meridian crosses the hole ({heights})"
+assert all(on_surface(loop) for loop in project.items), "a loop left off the surface"
+print(f"ANCHOR hole: the ring opened, {len(ring.controls)} of {counts[0]} control points; the meridian cut in two, "
+      f"{left} of {counts[1]} points")
+
+# Faces deleted under a segment of the ring, between two of its control
+# points: the ring is cut there too, though no control point went.
+line = loops.points_of(ring).astype(numpy.float64)
+at = [int(numpy.argmin(numpy.linalg.norm(line - numpy.array(c.co), axis=1))) for c in ring.controls]
+under = line[(at[1] + at[2]) // 2]
+before = len(project.items), len(ring.controls)
+delete_faces((under,), 0.2)
+assert all(numpy.linalg.norm(numpy.array(c.co) - under) > 0.2 for loop in project.items for c in loop.controls)
+assert len(project.items) == before[0] + 1, f"the ring was not cut under its segment ({len(project.items)} loops)"
+ring, cut_off = project.items[0], project.items[-1]
+assert len(ring.controls) + len(cut_off.controls) == before[1], "a control point went with no face under it"
+assert all(numpy.linalg.norm(loops.points_of(loop) - under, axis=1).min() > 0.1 for loop in (ring, cut_off)), \
+    "a piece of the ring still runs over the hole"
+print(f"ANCHOR segment: the ring cut under its segment, {len(ring.controls)} and {len(cut_off.controls)} control points")
 
 # A loop left with fewer than two points goes.
 loops.add(ball.data, [(0.2 * math.cos(a), 0.2 * math.sin(a), -0.98) for a in (0.0, 2.0, 4.0)], True, (False, 0.0, False))
 looks()
-assert len(project.items) == 3 and project.items[2].anchored
+assert project.items[-1].anchored
+before = len(project.items)
 bm = bmesh.new()
 bm.from_mesh(mesh)
 bmesh.ops.delete(bm, geom=[face for face in bm.faces if face.calc_center_median().z < -0.6], context="FACES")
@@ -166,8 +206,9 @@ bm.free()
 mesh.update()
 looks()
 looks()
-assert len(project.items) == 2, f"a loop with its faces all gone stayed ({len(project.items)} loops)"
-assert ring.anchored == side.anchored == anchor.key_of(bpy.context, ball)
+assert len(project.items) == before - 1, f"a loop with its faces all gone stayed ({len(project.items)} loops)"
+assert all(loop.anchored == anchor.key_of(bpy.context, ball) for loop in project.items)
+side = project.items[1]
 
 # A new topology takes no point away, however far it moves the surface:
 # a cube made round by a Subdivision applied, its corners drawn in.

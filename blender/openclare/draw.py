@@ -1076,12 +1076,12 @@ def draw_cursor(mouse):
         if index is not None:
             draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
         return
-    if tool in edit.IDS or tool == LOOPS:
+    if (tool in edit.IDS or tool == LOOPS) and owner.data.openclare_loops.show:
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
     from . import keyboard
 
-    if tool == keyboard.SPLIT:
+    if tool == keyboard.SPLIT and owner.data.openclare_loops.show:
         keyboard.draw_split_hover(context, owner, mouse, corner)
         return
     if tool == keyboard.EXTRUDE:
@@ -1153,6 +1153,20 @@ MODES = {
     "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "EXTRUDE": "openclare.loop_extrude",
     "PIN": "openclare.loop_pin", "SPLIT": "openclare.loop_split",
 }
+
+
+# What the Loops tool works on, as Vertex, Edge, Face in Blender's Edit Mode
+# (docs/DOM.md R12): its points, whole curves, or its pins; kept on the tool
+# with its mode.
+FILTERS = ("POINTS", "CURVES", "PINS")
+
+
+def select_filter(context):
+    """What the Loops tool works on: "POINTS", "CURVES" or "PINS"."""
+    tool = active_tool(context)
+    if tool is None or tool.idname != LOOPS:
+        return "POINTS"
+    return tool.operator_properties(MODE_OPERATOR).filter
 
 
 def loop_tool(context):

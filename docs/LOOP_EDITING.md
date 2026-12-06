@@ -45,8 +45,9 @@ The loop lives on the source because the result is made again at each remesh and
 what the engine reads. It is **seen and picked on both**:
 
 - on the source, drawn as a strip of quads (section 5);
-- on the result, drawn over it the same way, and taken from it: an edge loop of the quad mesh
-  can be made a loop of the source in one click (gesture *Pick*, section 3).
+- on the result, drawn over it as a line only, and taken from it: an edge loop of the quad mesh
+  can be made a loop of the source in one click (gesture *Pick*, section 3). The strip of quads is
+  not drawn there: it is the size of the source's quads, which those of the result may not have.
 
 The tool lays every point on the source, even while the artist looks at the result: rays are
 cast against the source's tree whether it is shown or not. The two surfaces are close, so the
@@ -73,8 +74,9 @@ a mode gives its name and help. The column and its icons are drawn on the GPU (`
 `glyphs.py`), as Blender draws the brushes of Sculpt Mode beside its toolbar; the mode is kept on
 the tool, one for each workspace.
 
-The button of the tool itself is its keyboard mode (`keyboard.py`), no mode of the column lit: a
-click on the button, or on the mode lit in the column, comes back to it. *Shortcuts*, in the header
+The button of the tool itself is its keyboard mode, *Select* (`keyboard.py`), the first button of
+the column, lit when the tool is taken: a click on the tool's button, on *Select*, or on the mode lit
+in the column, comes back to it. *Shortcuts*, in the header
 of the tool, lists its keys in groups, read from the tool's keymap: a key changed in the
 Preferences shows as it is (`shortcuts.py`). The loops are then edited
 with the keys of Blender's curves in Edit Mode, the keymap of the tool coming before that of Object
@@ -131,7 +133,10 @@ takes it). The loop chosen in the list shows its handles, and the *Loop* panel b
 name, *Locked* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the loop across
 those planes of the object, through its origin, as the Mirror modifier makes them, drawn and followed by the remesh
 with the marks of the loop; not across a plane the loop crosses, where it is its own mirror. The cross beside the list
-deletes the loop chosen, *Clear* deletes them all. Curve objects of an older openclare,
+deletes the loop chosen, *Clear* deletes them all. The marks *Sharp* and *Seam* are also set on every
+loop that holds a point chosen, at once: the menu *Curve* > *Mark* of the header of *Select*, or
+Ctrl E, as Blender's Edge menu marks the edges chosen (*Mark Sharp*, *Clear Sharp*, *Mark Seam*,
+*Clear Seam*). Curve objects of an older openclare,
 which a remesh no longer reads, are told below the list with *Convert Curves to Loops*.
 
 The rules of these gestures (where a stroke joins, what Redraw replaces, what Cut leaves, where
@@ -178,8 +183,8 @@ lets go of a locked loop stops before the quantization, where the time went.
 **The quads along a loop.** Each loop is drawn as one row of quads on either side of it, laid on
 the surface: edges along the loop on it and at `h` either side, edges across it every `h` along
 it, `h` read where they fall. The artist sees, while drawing, how many quads the loop takes and
-how close to it the next line of edges runs. For a closed loop, the number of edges round it,
-the length divided by `h` along it, is written beside it.
+how close to it the next line of edges runs. The number of edges round a closed loop is in the
+*Loops* list only, not written in the viewport (Marc, 6 December 2026).
 
 Where the quads cannot be laid, they are drawn in red:
 

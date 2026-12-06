@@ -46,17 +46,21 @@ on the surface).
 | DOM-22 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
 | DOM-23 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | DOM-24 | Draw with a mirror | `LOOPS-MIRROR` | — |
+| DOM-25 | Choose what to select | `KEYS-FILTER` (header *Points*, *Curves*, *Pins*; 1, 2, 3) | — |
 
 ## What openclare does its own way
 
 - **The keyboard mode.** The tools of the proposal are the modes of the column of the Loops tool.
-  With no mode lit, the tool is in its keyboard mode, *Keys*: Shift Space lists the modes of the
-  column and *Keys*, and a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
+  The proposal's *Select* is the tool's keyboard mode (`keyboard.py`): the first button of the
+  column, lit when the tool is taken. Shift Space lists the modes of the column, *Select* first, and
+  a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
   and pen* is the header of that keyboard mode.
 - **The mirror** (M1, DOM-24) is the plane of the remesh's *Symmetry*: one setting for both, the same
   button in the header of the tool and in the panel *Remesh*.
 - **Settings per curve** outside the proposal (DOM-23): openclare's marks, mirror and *Locked* for the
-  remesh.
+  remesh. The marks *Sharp* and *Seam* are set on the curves of the selection by the header menu
+  *Curve* > *Mark* of *Select*, or Ctrl E, as Blender's Edge menu; one curve at a time in the panel
+  *Loop*.
 - **Alt+click and Emulate 3 Button Mouse** (DOM-12, DOM-18). In Blender, *Emulate 3 Button Mouse*
   on Alt makes Alt+click a middle click before any tool sees it. openclare takes that middle click,
   on a line or a soft pin, as the Alt+click; an Alt+drag, or a press elsewhere, still turns the view.

@@ -41,10 +41,14 @@ WORDS = {
     "Y:PRESS": ("Pins", "Split: unpin, or cut the loop at the points chosen"),
     "C:PRESS:alt": ("Edit", "Close the loop, or open it"),
     "SPACE:PRESS:shift": ("Other", "The modes, in a menu"),
+    "ONE:PRESS": ("Choose", "Work on points"),
+    "TWO:PRESS": ("Choose", "Work on whole curves"),
+    "THREE:PRESS": ("Choose", "Work on pins"),
     "LEFTMOUSE:CLICK:alt": ("Edit", "Put a point on the line clicked"),
     "MIDDLEMOUSE:PRESS": ("Edit", "Alt+click, when Emulate 3 Button Mouse makes it a middle click"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
+    "E:PRESS:ctrl": ("Edit", "Mark the loops chosen: Sharp, Seam"),
 }
 
 # The group of a key not in WORDS, by its operator.

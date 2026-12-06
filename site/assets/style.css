@@ -37,9 +37,7 @@
   --night-teal: #2DD4C4;
   --night-hot: #FF7A45;
 
-  --logo-ink: var(--ink);
   --logo-accent: var(--teal);
-  --logo-hot: var(--hot);
 
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
   --serif: "Source Serif 4", "Source Serif Pro", Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
@@ -88,9 +86,7 @@
   --button-bg: var(--night-teal);
   --button-ink: var(--night);
   --code-bg: var(--night-surface);
-  --logo-ink: var(--frost);
   --logo-accent: var(--night-teal);
-  --logo-hot: var(--night-hot);
   background: var(--night);
   color: var(--frost);
 }
@@ -179,11 +175,7 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
   text-decoration: none;
 }
 .brand:hover { color: var(--ink); }
-.logo { flex: none; display: block; }
-.wordmark .cursor { color: var(--hot); font-weight: 500; }
-a.brand:hover .cursor { animation: blink 1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { a.brand:hover .cursor { animation: none; } }
+.logo { flex: none; display: block; color: var(--logo-accent); }
 
 .site-nav { margin-left: auto; }
 .site-nav ul { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 0; padding: 0; list-style: none; }
@@ -1095,7 +1087,7 @@ div.card:hover { border-color: var(--rule); }
   padding-top: 32px;
   padding-bottom: 32px;
 }
-.site-footer .brand { font-size: 16px; letter-spacing: -0.05em; color: var(--frost); }
+.site-footer .logo { color: var(--night-teal); }
 .footer-text { flex: 1 1 28rem; min-width: 0; }
 .footer-text p { margin: 0 0 4px; line-height: 1.6; }
 .footer-text strong { color: var(--frost); }

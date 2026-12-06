@@ -95,6 +95,8 @@ def items():
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
+        if column.filter_for(mode) != draw.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
         _, buttons = column.layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
@@ -143,6 +145,8 @@ def back_to_keys():
 def choose_end_and_inner():
     # The arc's end (now loop 2) and an inner point of the ring (now loop 1).
     assert draw.loop_tool(bpy.context) == draw.LOOPS
+    # Free points: the Points filter takes them, Pins would not (R12).
+    bpy.ops.object.openclare_loops_filter(filter="POINTS")
     arc = items()[2]
     STATE["arc"] = len(arc.controls)
     click(pixel(tuple(arc.controls[-1].co)))

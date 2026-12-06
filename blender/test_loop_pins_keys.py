@@ -178,6 +178,8 @@ def column_button(mode):
 
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
+        if column.filter_for(mode) != draw.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
         _, buttons = column.layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
@@ -266,6 +268,8 @@ def extrude_inside():
     items = owner().data.openclare_loops.items
     n = min(range(len(items[1].controls)), key=lambda n: math.dist(items[1].controls[n].co, STATE["added"]))
     STATE["inside"], STATE["loops"] = n, len(items)
+    # A free point: the Points filter takes it, Pins would not (R12).
+    bpy.ops.object.openclare_loops_filter(filter="POINTS")
     click(pixel(tuple(items[1].controls[n].co)))
 
 
