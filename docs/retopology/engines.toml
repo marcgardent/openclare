@@ -236,7 +236,7 @@ notes = "Three applications (mmg2d, mmgs, mmg3d) and their libraries. Copyright 
 checked = 2026-10-29
 
 [[engine.sources]]
-url = "https://www.mmgtools.org/"
+url = "https://github.com/MmgTools/mmg"
 what = "the three applications and four libraries, mmgs adapts and optimises a surface triangulation, LGPL, copyright Bx INP/Inria/UBordeaux/UPMC 2004-"
 
 [[engine.sources]]

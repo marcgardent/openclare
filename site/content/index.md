@@ -29,7 +29,11 @@ Select an edge loop with Alt-click: it should go round the arm once and close. A
 
 ![The male body at 10,590 quads, by openclare without closing loops, by openclare with closing, by hand and by QuadriFlow](../../docs/research/closing-loops/figures/male-overview.png)
 
-*A human body at 10,590 quads: by openclare without closing loops, with closing, by hand and by QuadriFlow. Spiral loops in vermillion, closed loops in dark blue.*
+*A human body at 10,590 quads: by openclare without closing loops, with closing, by hand and by QuadriFlow. Spiral loops in vermilion, closed loops in dark blue.*
+
+## Your own loops
+
+Draw a loop round an eye or along a muscle with the *Loops* tool: the next remesh gives it a line of edges, marked sharp, seam or crease if you ask. The loops are edited with the keys of Blender's curves, stay on the model while you sculpt it, and every remesh finds them again.
 
 ## Fingers that stay fingers
 

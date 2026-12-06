@@ -1,14 +1,14 @@
 name = "openclare"
 slug = "openclare"
 author = "Marc Gardent"
-tags = ["mode:automatic", "mode:semi-automatic", "scope:global", "guide:parameters", "guide:density", "guide:marked-edges", "guide:strokes", "output:quads", "engine:own", "os:linux", "os:windows", "os:macos", "density:uniform", "density:adaptive", "edge-flow:feature-lines", "edge-flow:curvature", "edge-flow:pole-control", "edge-flow:symmetry", "licence:open-source", "source:public", "blender:unstated", "install:zip", "price:free"]
+tags = ["mode:automatic", "mode:semi-automatic", "scope:global", "guide:parameters", "guide:density", "guide:marked-edges", "guide:strokes", "output:quads", "engine:own", "os:linux", "os:windows", "os:macos", "density:uniform", "density:adaptive", "edge-flow:feature-lines", "edge-flow:curvature", "edge-flow:pole-control", "edge-flow:symmetry", "licence:open-source", "source:public", "blender:unstated", "install:get-extensions", "price:free"]
 kind = "add-on"
 method = "T-mesh of closed edge loops, quantized and closed; see the papers of docs/research"
 purpose = "automatic quad retopology, Community edition"
 status = "active"
-checked = 2026-10-29
+checked = 2026-12-06
 bench = "openclare"
-notes = "The Windows and macOS archives pass the tests of the C interface but have not yet been run in a Blender. Since 0.9.0 the add-on takes curves drawn on the model (Draw Curve, Cut Volume) as guides or hard edges; since 0.10.0 it has Analyse, Show Sizes and Density from Shape, all moved from the PRO edition."
+notes = "The Windows archive has been run in a Blender for Windows; the macOS archives pass the tests of the C interface but have not yet been run in a Blender. Loops drawn on the model with the Loops tool give the result lines of edges, marked sharp, seam or crease; poles moved or added on a result are kept by the next remesh. Blender offers each release from the extension repository of the site."
 
 [distribution]
 url = "https://github.com/marcgardent/openclare/releases"
@@ -17,9 +17,14 @@ source = "https://github.com/marcgardent/openclare"
 licence = "GPL-3.0-or-later"
 price = "free"
 
+[[distribution.also]]
+channel = "remote-repository"
+url = "https://marcgardent.github.io/openclare/extensions/index.json"
+price = "free"
+
 [blender]
 min = "4.2"
-release = "0.7.0 (2026-10-28)"
+release = "0.26.0 (2026-11-26)"
 
 [[sources]]
 url = "https://github.com/marcgardent/openclare/releases"
@@ -31,12 +36,12 @@ what = "licence and oldest Blender version"
 
 [[sources]]
 url = "https://github.com/marcgardent/openclare/blob/main/README.md"
-what = "archives for linux-x64, windows-x64, macos-arm64 and macos-x64, Windows and macOS not yet run in a Blender; nothing else to install or downloaded; Adaptive Size (0 % one size), Hard Edges, Follow Curvature, Fewer Irregular Vertices"
+what = "archives for linux-x64, windows-x64, macos-arm64 and macos-x64, macOS not yet run in a Blender; the extension repository; nothing else to install or downloaded; Adaptive Size (0 % one size), Hard Edges, Follow Curvature, Fewer Irregular Vertices; the Loops and Poles tools"
 
 [[sources]]
 url = "https://github.com/marcgardent/openclare/blob/main/USAGE.md"
-what = "--adaptivity from quads of one size to sizes following the curvature; guide curves from the command line only"
+what = "--adaptivity from quads of one size to sizes following the curvature; --curves for the loops on the command line"
 
 [[sources]]
 url = "https://github.com/marcgardent/openclare/tree/main/blender/openclare"
-what = "the add-on bakes nothing; curves, Analyse, Show Sizes and Density from Shape from 0.9.0 and 0.10.0 (pull requests #203 and #205)"
+what = "the add-on bakes nothing; the loops kept on the mesh and the Loops tool (pull requests #354, #404, #437)"

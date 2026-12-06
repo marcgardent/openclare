@@ -31,6 +31,10 @@ Sélectionnez une boucle d'arêtes avec Alt-clic : elle devrait faire une fois l
 
 *Un corps humain à 10 590 quads : par openclare sans fermeture des boucles, avec fermeture, fait à la main et par QuadriFlow. Les boucles en spirale en vermillon, les boucles fermées en bleu foncé.*
 
+## Vos propres loops
+
+Tracez une loop autour d'un œil ou le long d'un muscle avec l'outil *Loops* : le remaillage suivant lui donne une ligne d'arêtes, marquée sharp, seam ou crease si vous le demandez. Les loops s'éditent avec les touches des courbes de Blender, restent sur le modèle pendant que vous le sculptez, et chaque remaillage les retrouve.
+
 ## Des doigts qui restent des doigts
 
 Un corps entier à 3 000 quads laisse peu de quads à chaque main, et beaucoup de remailleurs abandonnent les doigts : ils fondent en moufle. openclare garde au moins six quads autour de chaque partie fine, un doigt ou le bout d'une oreille, avec des quads plus petits là et plus grands ailleurs : la partie garde son volume au lieu de sortir aplatie (*Quads Around Thin Parts*).

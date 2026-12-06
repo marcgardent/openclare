@@ -25,7 +25,7 @@ Marks on the bench exist only for the tools that `bench` names: see [the models]
 | [DynRemesh/AutoFlow - Remeshing Toolset](tools/dynremesh.toml) | automatic, semi-automatic | quads | quadriflow | paid | Superhive (formerly Blender Market), Gumroad | 2.80–2.91 | stale |
 | [Easy Patch 2 - The Smart Retopology Patching Tool](tools/easy-patch.toml) | semi-manual | quads | own | paid | Superhive (formerly Blender Market) | 3.3–5.2 | active |
 | [F2](tools/f2.toml) | manual | — | — | free | Blender Extensions | 4.2+ | stale |
-| [Fast Remesher](tools/fast-remesher.toml) | automatic | quad-dominant | instant-meshes, quadriflow, voxel | paid | Superhive (formerly Blender Market), Publisher's own site | 4.2–5.2 | active |
+| [Fast Remesher](tools/fast-remesher.toml) | automatic | quad-dominant | instant-meshes, quadriflow, voxel | paid | Superhive (formerly Blender Market) | 4.2–5.2 | active |
 | [Geometry Nodes: Mesh to Volume, Volume to Mesh](tools/geometry-nodes-remesh.toml) | automatic | quads, triangles, n-gons | voxel | free | Blender | 3.3+ | active |
 | [HeadWrap: Automatic Head Retopology With Eyes and Teeth](tools/headwrap.toml) | automatic, semi-automatic | template | own, ml | paid | Superhive (formerly Blender Market) | 4.2–5.2 | active |
 | [Instant Meshes](tools/instant-meshes.toml) | automatic | quads, quad-dominant, triangles | own | free | GitHub | — | stale |
@@ -38,7 +38,7 @@ Marks on the bench exist only for the tools that `bench` names: see [the models]
 | [Mutamesh \| 4 Remeshers in One \| Instant Meshes, Quadwild, CWF, AdapTropic](tools/mutamesh.toml) | automatic | quads, quad-dominant, triangles | instant-meshes, quadwild, cwf | paid | Superhive (formerly Blender Market) | 5.1 | active |
 | [Nitro Retopo](tools/nitro-retopo.toml) | semi-manual | quad-dominant | own | paid | Superhive (formerly Blender Market) | 5.2+ | active |
 | [OkTopo Remesher for Blender](tools/oktopo.toml) | semi-automatic | template | own | paid | Superhive (formerly Blender Market), Gumroad | — | active |
-| [openclare](tools/openclare.toml) | automatic, semi-automatic | quads | own | free | GitHub | 4.2+ | active |
+| [openclare](tools/openclare.toml) | automatic, semi-automatic | quads | own | free | GitHub, Third-party extension repository | 4.2+ | active |
 | [Petik - Retopology Patch Maker](tools/petik.toml) | semi-manual | quads | own | paid | Superhive (formerly Blender Market), Gumroad | 3.6–5.0 | active |
 | [Poly Build](tools/poly-build.toml) | manual | — | — | free | Blender | 2.80+ | active |
 | [PolyQuilt Retopology Tool](tools/polyquilt.toml) | manual | — | — | free | Blender Extensions, GitHub | 4.5+ | active |
@@ -99,8 +99,8 @@ Where the tools are distributed: [platforms.toml](platforms.toml).
 | [Superhive (formerly Blender Market)](https://superhivemarket.com) | marketplace | yes | 32 |
 | [Gumroad](https://gumroad.com) | creator-store | yes | 10 |
 | [GitHub](https://github.com) | code-host | no | 13 |
-| Publisher's own site | vendor | yes | 3 |
-| [Third-party extension repository](https://docs.blender.org/manual/en/latest/advanced/extensions/creating_repository/index.html) | vendor | yes | 0 |
+| Publisher's own site | vendor | yes | 2 |
+| [Third-party extension repository](https://docs.blender.org/manual/en/latest/advanced/extensions/creating_repository/index.html) | vendor | yes | 1 |
 | [Blendkit (formerly BlenderKit)](https://www.blendkit.com/get-blender-add-ons/) | marketplace | yes | 0 |
 | [itch.io](https://itch.io/tools/tag-blender) | marketplace | yes | 0 |
 | [Ko-fi (shop)](https://ko-fi.com) | creator-store | yes | 0 |
@@ -191,8 +191,8 @@ Where the tools are distributed: [platforms.toml](platforms.toml).
 | blender | `blender:legacy` | newest stated is before 4.2 | 4 |
 | blender | `blender:unstated` | no newest version stated | 15 |
 | install | `install:built-in` | ships with Blender | 6 |
-| install | `install:get-extensions` | from Get Extensions in Blender, with updates | 6 |
-| install | `install:zip` | a ZIP installed from disk | 40 |
+| install | `install:get-extensions` | from Get Extensions in Blender, with updates | 7 |
+| install | `install:zip` | a ZIP installed from disk | 39 |
 | install | `install:external` | a program of its own | 2 |
 | bake | `bake:color` | colour: albedo, diffuse or the source's image texture | 5 |
 | bake | `bake:normal` | normal map | 5 |

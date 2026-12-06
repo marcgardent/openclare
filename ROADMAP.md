@@ -6,7 +6,7 @@ What is left to do, feature by feature. What each feature does and how far it ca
 is in [Features](docs/FEATURES.md); the tickets are the
 [issues](https://github.com/marcgardent/openclare/issues), cited by their number.
 
-Rewritten on 31 October 2026 from the features as they are. The rule since 8 October 2026
+Rewritten on 31 October 2026 from the features as they are, brought up to date on 6 December 2026. The rule since 8 October 2026
 stands: what improves the mesh comes before side features.
 
 ## 1. Experimental to stable
@@ -17,8 +17,8 @@ order:
 
 | Order | Features | Done when | Issues |
 |---|---|---|---|
-| 1 | *Ask For: Sizes*, *Analyse*, *Show Sizes*, *Density from Shape*; `--largest`, `--smallest`, `analyse` | the sizes proposed come from the user or from a measured rule, not a constant; the fingers of a body keep the quads round them that *Quads Around Thin Parts* asks | #253 |
-| 2 | *Draw Curve*, *Cut Volume*, the marks of a curve; `--curves` | a curve drawn where quads can follow it is kept, every time, on a cube as on a sculpt; the sizes and the budget count the curves | #195, #196, #44 |
+| 1 | *Density from Shape*; `--largest`, `--smallest`, `analyse` | the sizes proposed come from the user or from a measured rule, not a constant; the fingers of a body keep the quads round them that *Quads Around Thin Parts* asks | #253 |
+| 2 | The marks of the loops; `--curves` | a loop drawn where quads can follow it is kept, every time, on a cube as on a sculpt; the sizes and the budget count the loops | #195, #196, #44 |
 | 3 | *Quads Around Thin Parts*; `--quads-around` | the thin parts of the bench keep their volume at the three budgets without the bound on size going wrong | #38, #18 |
 | 4 | The poles of the project and the *Poles* tool; `--poles`, `--poles-out` | measured on the bench, tried by artists, their remarks settled | #249 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*; the presets shipped | defaults tuned on the corpus; no reach folds a quad; the volume kept after subdivision | #13, #21, #33, #72, #39 |
