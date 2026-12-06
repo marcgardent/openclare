@@ -7,6 +7,10 @@ A pole is a point in the space of the mesh, a valence (3 or 5), and whether
 it was touched: moved, added or pinned by hand. The first remesh of an
 object fills its poles; each remesh after keeps the touched ones as they
 are and takes the free ones from its result.
+
+The poles are drawn and edited on the result, where they are: the curves
+drawn on the object change the next remesh, and with it its poles, so none
+is drawn on the object itself.
 """
 
 import bpy
@@ -14,10 +18,21 @@ import bpy
 from . import experimental
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
-# one has a light ring round it.
+# one has a light ring round it. A pole of the result is drawn as its own
+# edges, coloured from its vertex to `SPOKE_SHARE` of their length, and a
+# small circle round it; one moved or added by hand, where the result has
+# no vertex yet, as a circle with as many spokes as its valence. Neither is
+# a dot, which would be taken for a point of a curve. The radius of the
+# circles and of the ring in pixels, the width of the lines, and that of the
+# dark outline under them.
 COLOURS = {3: (0.95, 0.55, 0.12, 1.0), 5: (0.25, 0.6, 1.0, 1.0)}
 RING = (1.0, 1.0, 1.0, 1.0)
-SIZE, RING_SIZE = 9.0, 14.0
+OUTLINE = (0.0, 0.0, 0.0, 0.7)
+RADIUS, RING_RADIUS = 7.0, 10.0
+LINE_WIDTH, OUTLINE_WIDTH = 2.0, 4.0
+CIRCLE_SIDES = 20
+SPOKE_SHARE = 0.5
+CENTRE_RADIUS = 3.5
 
 
 def redraw_views(_settings=None, _context=None):
@@ -47,7 +62,10 @@ class OpenclarePoles(bpy.types.PropertyGroup):
     show: bpy.props.BoolProperty(
         options=set(),
         name="Show Poles",
-        description="Draw the poles of the last result on the object: valence 3 orange, 5 blue, touched ringed",
+        description=(
+            "Draw the poles on the result, each as its own edges, or a circle with as many spokes as its valence "
+            "where it was moved or added by hand: 3 orange, 5 blue, touched ringed"
+        ),
         default=True,
         update=redraw_views,
     )
@@ -90,8 +108,8 @@ def refresh(mesh, made, stretch=None):
 
 
 def owner_shown(context):
-    """The object whose poles are drawn: the active one, or the object the
-    active result was made from."""
+    """The object whose poles they are: the active one, or the object the
+    active result was made from; None if it has none."""
     active = context.active_object
     if active is None:
         return None
@@ -102,47 +120,156 @@ def owner_shown(context):
     return owner
 
 
+def result_shown(context):
+    """The active object if it is a result whose object has poles: the one
+    they are drawn and edited on; None otherwise."""
+    active = context.active_object
+    source = getattr(active, "openclare_source", None) if active is not None else None
+    if active is None or active.type != "MESH" or source is None or source.type != "MESH":
+        return None
+    return active if source.data.openclare_poles.items else None
+
+
+# The poles of a result found among its vertices, kept while neither changes:
+# the key they were found for, and what `spokes` gives for it. A pole is the
+# vertex of its valence nearest to it within `MATCH_SHARE` of the mean edge:
+# the engine says where its poles are before the last fitting, which moves
+# them a little.
+SPOKES = {"key": None, "found": None}
+MATCH_SHARE = 0.25
+
+
+def spokes(result, project):
+    """For each pole of `project`, the vertex of `result` it is, as its
+    position and the far ends of its spokes, in the space of the mesh:
+    `SPOKE_SHARE` of the way along each of its edges; None where the result
+    has no vertex of its valence there (a pole moved or added by hand)."""
+    import numpy
+
+    mesh = result.data
+    key = (mesh.as_pointer(), len(mesh.vertices), len(mesh.edges),
+           tuple((tuple(pole.position), pole.valence) for pole in project.items))
+    if SPOKES["key"] == key:
+        return SPOKES["found"]
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
+    mesh.vertices.foreach_get("co", positions)
+    positions = positions.reshape(-1, 3)
+    edges = numpy.empty(2 * len(mesh.edges), numpy.int64)
+    mesh.edges.foreach_get("vertices", edges)
+    edges = edges.reshape(-1, 2)
+    found = [None] * len(project.items)
+    if len(edges):
+        valences = numpy.bincount(edges.ravel(), minlength=len(positions))
+        reach = MATCH_SHARE * float(numpy.linalg.norm(positions[edges[:, 0]] - positions[edges[:, 1]], axis=1).mean())
+        for index, pole in enumerate(project.items):
+            candidates = numpy.flatnonzero(valences == pole.valence)
+            if not len(candidates):
+                continue
+            distances = numpy.linalg.norm(positions[candidates] - numpy.array(pole.position), axis=1)
+            if distances.min() > reach:
+                continue
+            vertex = int(candidates[distances.argmin()])
+            others = numpy.concatenate((edges[edges[:, 0] == vertex, 1], edges[edges[:, 1] == vertex, 0]))
+            centre = positions[vertex]
+            found[index] = (tuple(centre), [tuple(centre + SPOKE_SHARE * (positions[other] - centre)) for other in others])
+    SPOKES.update(key=key, found=found)
+    return found
+
+
+def star(valence, radius, spokes=True):
+    """A pole's mark, in pixels round its centre: the segments of a circle of
+    `radius` and, with `spokes`, `valence` spokes from the centre, the first
+    upwards. Pairs of (x, y) points, as LINES take them."""
+    import math
+
+    turns = [2.0 * math.pi * k / CIRCLE_SIDES for k in range(CIRCLE_SIDES)]
+    corners = [(radius * math.sin(turn), radius * math.cos(turn)) for turn in turns]
+    lines = [point for k in range(CIRCLE_SIDES) for point in (corners[k], corners[(k + 1) % CIRCLE_SIDES])]
+    if spokes:
+        for k in range(valence):
+            angle = 2.0 * math.pi * k / valence
+            lines += [(0.0, 0.0), (radius * math.sin(angle), radius * math.cos(angle))]
+    return lines
+
+
+def hidden_by_tool(context):
+    """Whether a tool of the curves (Draw on Mesh, docs/DOM.md) is active:
+    the poles are not drawn then, so that they are not taken for its points."""
+    from . import draw
+
+    return draw.loop_tool(context) is not None
+
+
 def draw_poles():
-    """Draws the poles of the object shown, in the 3D view, a little towards
-    the viewer so that the surface does not hide them."""
+    """Draws the poles on the active result, in the 3D view, a little towards
+    the viewer so that its surface does not hide them: each pole of the
+    result as its own edges, each moved or added by hand as a circle with as
+    many spokes as its valence; none while a tool of the curves is active."""
     import gpu
     from gpu_extras.batch import batch_for_shader
 
     context = bpy.context
-    owner = owner_shown(context)
-    if owner is None or not owner.data.openclare_poles.show or not owner.visible_get() or not experimental.shown():
+    result = result_shown(context)
+    if result is None or not result.visible_get() or not experimental.shown():
         return
-    view = context.region_data
-    if view is None:
+    project = result.openclare_source.data.openclare_poles
+    view, region = context.region_data, context.region
+    if not project.show or view is None or region is None or hidden_by_tool(context):
         return
     from mathutils import Vector
 
-    eye = view.view_matrix.inverted().translation
+    inverse = view.view_matrix.inverted()
+    eye = inverse.translation
+    right = inverse.to_3x3() @ Vector((1.0, 0.0, 0.0))
+    up = inverse.to_3x3() @ Vector((0.0, 1.0, 0.0))
     # In an orthographic view, every point looks the same way.
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
-    matrix = owner.matrix_world
-    lift = 0.004 * max(owner.dimensions)
-    groups = {(3, False): [], (5, False): [], (3, True): [], (5, True): []}
-    for pole in owner.data.openclare_poles.items:
-        point = matrix @ Vector(pole.position)
+    projection = view.window_matrix
+    matrix = result.matrix_world
+    lift = 0.004 * max(result.dimensions)
+    stars = {valence: star(valence, RADIUS) for valence in (3, 5)}
+    centre = star(0, CENTRE_RADIUS, spokes=False)
+    ring = star(0, RING_RADIUS, spokes=False)
+    outlines, lines, rings = [], {}, []
+    for pole, found in zip(project.items, spokes(result, project)):
+        ends = found[1] if found is not None else None
+        point = matrix @ Vector(found[0] if found is not None else pole.position)
         towards = (eye - point).normalized() if view.is_perspective else backwards
-        point = point + towards * lift
-        groups[(pole.valence if pole.valence in (3, 5) else 3, pole.touched)].append(point)
+        # The size of a pixel at the depth of the pole, in the space of the
+        # scene; the mark is lifted by the ring's radius more, so that a
+        # surface curving towards the viewer does not cut it.
+        if view.is_perspective:
+            depth = max(-(view.view_matrix @ point).z, 1e-6)
+            pixel = 2.0 * depth / (projection[0][0] * region.width)
+        else:
+            pixel = 2.0 / (projection[0][0] * region.width)
+        shift = towards * (lift + RING_RADIUS * pixel)
+        lifted = point + shift
+        flat = centre if ends is not None else stars.get(pole.valence) or star(pole.valence, RADIUS)
+        mark = [lifted + right * (x * pixel) + up * (y * pixel) for x, y in flat]
+        if ends is not None:
+            for end in ends:
+                mark += [lifted, matrix @ Vector(end) + shift]
+        outlines += mark
+        lines.setdefault(pole.valence, []).extend(mark)
+        if pole.touched:
+            circle = [lifted + right * (x * pixel) + up * (y * pixel) for x, y in ring]
+            outlines += circle
+            rings += circle
 
-    shader = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
+    shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
-    ringed = groups[(3, True)] + groups[(5, True)]
-    if ringed:
-        gpu.state.point_size_set(RING_SIZE)
-        shader.uniform_float("color", RING)
-        batch_for_shader(shader, "POINTS", {"pos": ringed}).draw(shader)
-    gpu.state.point_size_set(SIZE)
-    for (valence, _), points in groups.items():
+    shader.bind()
+    shader.uniform_float("viewportSize", (region.width, region.height))
+    for width, colour, points in [(OUTLINE_WIDTH, OUTLINE, outlines), (LINE_WIDTH, RING, rings)] + [
+        (LINE_WIDTH, COLOURS.get(valence, COLOURS[5] if valence > 4 else COLOURS[3]), points)
+        for valence, points in lines.items()
+    ]:
         if points:
-            shader.uniform_float("color", COLOURS[valence])
-            batch_for_shader(shader, "POINTS", {"pos": points}).draw(shader)
-    gpu.state.point_size_set(1.0)
+            shader.uniform_float("lineWidth", width)
+            shader.uniform_float("color", colour)
+            batch_for_shader(shader, "LINES", {"pos": points}).draw(shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
 
@@ -188,21 +315,26 @@ class OPENCLARE_OT_poles_clear(bpy.types.Operator):
 PICK_PIXELS = 15.0
 
 
-def under_mouse(context, owner, mouse):
-    """The index of the pole of `owner` the mouse (region pixels) is on, or
-    None: among those drawn within `PICK_PIXELS` of it, the nearest to the
-    point of the surface under it, so that one on the far side is not taken
-    through the object."""
+def project_of(result):
+    """The poles of the object `result` was made from."""
+    return result.openclare_source.data.openclare_poles
+
+
+def under_mouse(context, result, mouse):
+    """The index of the pole drawn on `result` the mouse (region pixels) is
+    on, or None: among those drawn within `PICK_PIXELS` of it, the nearest
+    to the point of the surface under it, so that one on the far side is not
+    taken through the object."""
     from bpy_extras import view3d_utils
     from mathutils import Vector
 
     from . import draw
 
     region, view = context.region, context.region_data
-    hit = draw.hit(context, owner, draw.surface_tree(context, owner), mouse)
+    hit = draw.hit(context, result, draw.surface_tree(context, result), mouse)
     near = []
-    for index, pole in enumerate(owner.data.openclare_poles.items):
-        at = view3d_utils.location_3d_to_region_2d(region, view, owner.matrix_world @ Vector(pole.position))
+    for index, pole in enumerate(project_of(result).items):
+        at = view3d_utils.location_3d_to_region_2d(region, view, result.matrix_world @ Vector(pole.position))
         if at is not None and (at - Vector(mouse)).length <= PICK_PIXELS:
             depth = (Vector(pole.position) - Vector(hit)).length if hit is not None else 0.0
             near.append((depth, (at - Vector(mouse)).length, index))
@@ -223,27 +355,27 @@ class OPENCLARE_OT_pole_move(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and owner_shown(context) is not None
+        return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
         from . import draw
 
-        self.owner = owner_shown(context)
-        self.index = under_mouse(context, self.owner, mouse_of(event))
+        self.result = result_shown(context)
+        self.index = under_mouse(context, self.result, mouse_of(event))
         if self.index is None:
             return {"CANCELLED", "PASS_THROUGH"}
-        pole = self.owner.data.openclare_poles.items[self.index]
+        pole = project_of(self.result).items[self.index]
         self.before = (tuple(pole.position), pole.touched)
-        self.tree = draw.surface_tree(context, self.owner)
+        self.tree = draw.surface_tree(context, self.result)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
         from . import draw
 
-        pole = self.owner.data.openclare_poles.items[self.index]
+        pole = project_of(self.result).items[self.index]
         if event.type == "MOUSEMOVE":
-            point = draw.hit(context, self.owner, self.tree, mouse_of(event))
+            point = draw.hit(context, self.result, self.tree, mouse_of(event))
             if point is not None:
                 pole.position, pole.touched = point, True
                 context.region.tag_redraw()
@@ -269,7 +401,7 @@ class OPENCLARE_OT_pole_add(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and owner_shown(context) is not None
+        return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
         from . import draw
@@ -277,11 +409,11 @@ class OPENCLARE_OT_pole_add(bpy.types.Operator):
         if self.valence not in (3, 5):
             self.report({"ERROR"}, "openclare: a pole has a valence of 3 or 5")
             return {"CANCELLED"}
-        owner = owner_shown(context)
-        point = draw.hit(context, owner, draw.surface_tree(context, owner), mouse_of(event))
+        result = result_shown(context)
+        point = draw.hit(context, result, draw.surface_tree(context, result), mouse_of(event))
         if point is None:
             return {"CANCELLED"}
-        pole = owner.data.openclare_poles.items.add()
+        pole = project_of(result).items.add()
         pole.position, pole.valence, pole.touched = point, self.valence, True
         redraw_views()
         return {"FINISHED"}
@@ -297,14 +429,14 @@ class OPENCLARE_OT_pole_remove(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and owner_shown(context) is not None
+        return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
-        owner = owner_shown(context)
-        index = under_mouse(context, owner, mouse_of(event))
+        result = result_shown(context)
+        index = under_mouse(context, result, mouse_of(event))
         if index is None:
             return {"CANCELLED"}
-        owner.data.openclare_poles.items.remove(index)
+        project_of(result).items.remove(index)
         redraw_views()
         return {"FINISHED"}
 
@@ -319,28 +451,28 @@ class OPENCLARE_OT_pole_pin(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return context.area is not None and context.area.type == "VIEW_3D" and owner_shown(context) is not None
+        return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
-        owner = owner_shown(context)
-        index = under_mouse(context, owner, mouse_of(event))
+        result = result_shown(context)
+        index = under_mouse(context, result, mouse_of(event))
         if index is None:
             return {"CANCELLED"}
-        pole = owner.data.openclare_poles.items[index]
+        pole = project_of(result).items[index]
         pole.touched = not pole.touched
         return {"FINISHED"}
 
 
 class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
-    """The tool in the toolbar: the poles of the last result, edited on the
-    object before the next remesh."""
+    """The tool in the toolbar: the poles of the last result, edited on it
+    before the next remesh."""
 
     bl_space_type = "VIEW_3D"
     bl_context_mode = "OBJECT"
     bl_idname = "openclare.poles"
     bl_label = "Poles (openclare)"
     bl_description = (
-        "Experimental. Edit the poles of the last result on the object: drag one along the surface, 3 or 5 to add one "
+        "Experimental. Edit the poles on the result: drag one along the surface, 3 or 5 to add one "
         "under the mouse, P to pin or free one, X to remove one. Those touched are kept by the next remesh, "
         "which places the others round them"
     )
@@ -356,12 +488,12 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
     )
 
     def draw_settings(context, layout, tool):
-        owner = owner_shown(context)
-        if owner is None:
-            layout.label(text="Remesh the object once to have its poles")
+        result = result_shown(context)
+        if result is None:
+            layout.label(text="Select a result of the remesh to edit its poles")
             return
-        layout.label(text=summary(owner.data.openclare_poles))
-        layout.prop(owner.data.openclare_poles, "show")
+        layout.label(text=summary(project_of(result)))
+        layout.prop(project_of(result), "show")
         layout.operator(OPENCLARE_OT_poles_free.bl_idname)
 
 

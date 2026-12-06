@@ -1151,7 +1151,9 @@ second.openclare.quads = 500
 assert openclare.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
-assert openclare.OPENCLARE_PT_loops.bl_parent_id == openclare.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
+# The poles are on the result: their panel is under the result's.
+assert openclare.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_panel"
 assert not bpy.ops.object.openclare_remesh_again.poll()
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
@@ -1835,6 +1837,19 @@ assert said["poles_placed"] == "1" and said["poles_answered"] == "1", dict(said)
 touched = [pole for pole in project.items if pole.touched]
 assert len(touched) == 1 and tuple(touched[0].position) == (-y, x, z)
 assert sum(not pole.touched for pole in project.items) >= 7
+# Drawn and edited on the result, not on the ball: each free pole is a
+# vertex of the result of its valence, drawn as its own edges; the touched
+# one, where the result has no vertex of its own exactly, as a star.
+result = bpy.context.active_object
+assert openclare.poles.result_shown(bpy.context) == result and openclare.OPENCLARE_PT_poles.poll(bpy.context)
+ends = openclare.poles.spokes(result, project)
+free = [(pole, end) for pole, end in zip(project.items, ends) if not pole.touched]
+assert all(end is not None and len(end[1]) == pole.valence for pole, end in free), [
+    (pole.valence, end) for pole, end in free if end is None or len(end[1]) != pole.valence
+]
+assert len(openclare.poles.star(5, 7.0)) == 2 * (openclare.poles.CIRCLE_SIDES + 5)
+bpy.context.view_layer.objects.active = ball
+assert openclare.poles.result_shown(bpy.context) is None and not openclare.OPENCLARE_PT_poles.poll(bpy.context)
 # Shown when the ball or its result is active; freed and cleared.
 assert openclare.poles.owner_shown(bpy.context) == ball
 bpy.context.view_layer.objects.active = ball
