@@ -203,7 +203,9 @@ do the same thing are one case: a step names them joined by **OR**.
   line clicked, a curve the lasso touches) or pinned points only (*Pins*). The column shows *Select*
   and *Draw* always, then the tools of the kind picked (2.2); a tool the new kind does not show gives
   way to *Select*. Changing the kind keeps what is selected; the keys of the curves work in every
-  kind, on what is selected (R2). The other tools' clicks stay on what they press.
+  kind, on what is selected (R2). The other tools' clicks stay on what they press. A drag selects
+  what it deforms, unless it is selected already, as Blender's tweak: the curve whole for its line,
+  for *Slide* and in *Curves*, else the point pressed.
 - **M4.** An end brought within R7's 12 pixels of the cut snaps onto it and is pinned there (M3); a
   lasso round a point and a stretch of the cut pins the point on the cut.
 
