@@ -568,14 +568,6 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     sharp: bpy.props.BoolProperty(
         name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
     )
-    crease: bpy.props.FloatProperty(
-        name="Crease",
-        description="Crease weight of the edges of the result along the loop: 1 keeps them sharp under subdivision",
-        subtype="FACTOR",
-        default=0.0,
-        min=0.0,
-        max=1.0,
-    )
     seam: bpy.props.BoolProperty(
         name="Seam", description="The edges of the result along the loop are marked as seams", default=False
     )
@@ -696,10 +688,10 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.stroke = trace.taken_up(points, closed, at_start, step, near, back=back)
         else:
             self.stroke = trace.Trace(start, step, near, back=back)
-        self.colour = curve_colour(self.sharp, self.crease, self.seam)
+        self.colour = curve_colour(self.sharp, self.seam)
         if self.taken is not None:
             told = self.owner.data.openclare_loops.items[self.taken]
-            self.colour = curve_colour(told.sharp, told.crease, told.seam)
+            self.colour = curve_colour(told.sharp, told.seam)
         # The point that draws, on the screen, and the mouse that pulls it.
         self.head = self.mouse = mouse
         self.handles = (
@@ -804,7 +796,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        said = stroke_made(context, self.owner, points, closed, (self.sharp, self.crease, self.seam), self.taken,
+        said = stroke_made(context, self.owner, points, closed, (self.sharp, self.seam), self.taken,
                            self.fit * self.pixel, self.close * self.pixel)
         if said is None:
             return {"CANCELLED"}
@@ -1090,7 +1082,7 @@ def draw_cursor(mouse):
     properties = draw_tool_properties(context)
     if properties is None:
         return
-    colour = curve_colour(properties.sharp, properties.crease, properties.seam)
+    colour = curve_colour(properties.sharp, properties.seam)
     draw_snap(context, mouse, properties.snap_radius, properties.snap, colour)
 
 
@@ -1209,7 +1201,6 @@ def draw_marks(layout, properties):
     """The marks of the loops to come, in the header of a tool."""
     layout.prop(properties, "sharp", icon="EDGE_SHARP")
     layout.prop(properties, "seam", icon="EDGE_SEAM")
-    layout.prop(properties, "crease", slider=True, icon="EDGE_CREASE")
 
 
 # How many points along the line drawn are looked under for the surface the
@@ -1349,14 +1340,6 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
     sharp: bpy.props.BoolProperty(
         name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
     )
-    crease: bpy.props.FloatProperty(
-        name="Crease",
-        description="Crease weight of the edges of the result along the loop: 1 keeps them sharp under subdivision",
-        subtype="FACTOR",
-        default=0.0,
-        min=0.0,
-        max=1.0,
-    )
     seam: bpy.props.BoolProperty(
         name="Seam", description="The edges of the result along the loop are marked as seams", default=False
     )
@@ -1383,7 +1366,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         # line `shown`, the latest asked for is `serial`.
         self.serial = self.shown = 0
         self.ring, self.why, self.header = None, None, None
-        self.colour = curve_colour(self.sharp, self.crease, self.seam)
+        self.colour = curve_colour(self.sharp, self.seam)
         self.handles = (
             bpy.types.SpaceView3D.draw_handler_add(self.draw_loop, (context,), "WINDOW", "POST_VIEW"),
             bpy.types.SpaceView3D.draw_handler_add(self.draw_line, (context,), "WINDOW", "POST_PIXEL"),
@@ -1454,7 +1437,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = STEP_PIXELS * pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        ring_made(context, self.owner, points, (self.sharp, self.crease, self.seam), FIT_STEPS * step, step)
+        ring_made(context, self.owner, points, (self.sharp, self.seam), FIT_STEPS * step, step)
         return {"FINISHED"}
 
     def stop(self, context):

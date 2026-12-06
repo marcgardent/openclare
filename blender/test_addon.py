@@ -241,7 +241,9 @@ import itertools  # noqa: E402
 import math  # noqa: E402
 import time  # noqa: E402
 
-# Marks: on a shape with hard edges, those edges marked sharp and creased.
+# Marks: on a shape whose hard edges are found by their angle, none marked,
+# the result carries no mark: neither sharp nor crease (the marks the user
+# made are carried, blender/test_sharp_marks.py).
 bpy.ops.mesh.primitive_cube_add()
 cube = bpy.context.active_object
 cube.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
@@ -252,31 +254,14 @@ settings.quads = 600
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
 sharp = sum(edge.use_edge_sharp for edge in mesh.edges)
-creases = [item.value for item in mesh.attributes["crease_edge"].data]
-creased = sum(1 for value in creases if value > 0)
-print("MARK cube:", len(mesh.polygons), "quads,", sharp, "sharp edges,", creased, "creased")
-assert sharp >= 12 and sharp % 12 == 0, f"{sharp} sharp edges on a cube"
-# The same edges are creased, all the way, and they are the sharp ones.
-assert creased == sharp and all(value in (0.0, 1.0) for value in creases)
-assert all((edge.use_edge_sharp) == (creases[edge.index] == 1.0) for edge in mesh.edges)
-
-# With the boxes unticked, the result is a bare mesh.
-alone(cube)
-settings.export_sharp_edges = settings.export_creases = False
-# Shaded smooth: the shading by angle marks the edges of the cube itself.
-settings.shading = "SMOOTH"
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-mesh = bpy.context.active_object.data
-assert not any(edge.use_edge_sharp for edge in mesh.edges)
-assert "crease_edge" not in mesh.attributes
-settings.export_sharp_edges = settings.export_creases = True
-settings.shading = "BY_ANGLE"
+print("MARK cube:", len(mesh.polygons), "quads,", sharp, "sharp edges")
+assert sharp == 0 and "crease_edge" not in mesh.attributes, sharp
 shape(settings, "organic")
 settings.quads = 800
 
 # Loops: two circles of latitude round a ball, at heights 0.3 and -0.3. The
 # first is a line of edges and nothing more; the second, the ridge, marks its
-# edges sharp, creased in full and as seams.
+# edges sharp and as seams.
 import mathutils  # noqa: E402
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1.0, location=(4.0, 0.0, 0.0))
@@ -291,38 +276,35 @@ def circle_at(height, count=96):
 
 
 height = 0.3
-openclare.loops.add(ball.data, circle_at(height), True, (False, 0.0, False), "Upper")
-marked = openclare.loops.add(ball.data, circle_at(-height), True, (True, 1.0, True), "Ridge")
+openclare.loops.add(ball.data, circle_at(height), True, (False, False), "Upper")
+marked = openclare.loops.add(ball.data, circle_at(-height), True, (True, True), "Ridge")
 alone(ball)
 settings.quads, settings.adaptive_size = 600, 0.0
 curves, marks = openclare.loops.loops_of(ball.data)
 assert len(curves) == 2 and all(closed for _, closed, _, _ in curves), "two closed loops expected"
-assert sorted(marks) == [(False, 0.0, False), (True, 1.0, True)], marks
+assert sorted(marks) == [(False, False), (True, True)], marks
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
 on_the_loop = {vertex.index for vertex in mesh.vertices if abs(vertex.co.z - height) < 0.01}
 on_the_ridge = {vertex.index for vertex in mesh.vertices if abs(vertex.co.z + height) < 0.01}
 print("LOOPS a loop of", len(on_the_loop), "vertices at height %.3f," % height, len(on_the_ridge), "on the ridge")
 assert len(on_the_loop) >= 12 and len(on_the_ridge) >= 12, "the loops have no line of edges"
-# Sharp, creased in full and seams along the ridge, and nowhere else.
-weights = mesh.attributes["crease_edge"].data
+# Sharp and seams along the ridge, and nowhere else; no crease.
+assert "crease_edge" not in mesh.attributes
 along_ridge = [edge for edge in mesh.edges if set(edge.vertices) <= on_the_ridge]
-for name, edges in (("sharp", [e for e in mesh.edges if e.use_edge_sharp]), ("seam", [e for e in mesh.edges if e.use_seam]),
-                    ("creased", [e for e in mesh.edges if weights[e.index].value > 0])):
+for name, edges in (("sharp", [e for e in mesh.edges if e.use_edge_sharp]), ("seam", [e for e in mesh.edges if e.use_seam])):
     assert len(edges) >= 12 and all(set(edge.vertices) <= on_the_ridge for edge in edges), f"{len(edges)} {name} edges"
-assert all(edge.use_edge_sharp and edge.use_seam and weights[edge.index].value == 1.0 for edge in along_ridge)
+assert all(edge.use_edge_sharp and edge.use_seam for edge in along_ridge)
 
-# Half a crease, and no other mark: the ridge is creased by half, and is a
-# line of edges otherwise.
-marked.sharp, marked.crease, marked.seam = False, 0.5, False
+# No mark: the ridge is a line of edges and nothing more.
+marked.sharp, marked.seam = False, False
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
-weights = mesh.attributes["crease_edge"].data
 along_ridge = [edge for edge in mesh.edges if set(edge.vertices) <= {v.index for v in mesh.vertices if abs(v.co.z + height) < 0.01}]
-assert len(along_ridge) >= 12 and all(abs(weights[edge.index].value - 0.5) < 1e-6 for edge in along_ridge)
+assert len(along_ridge) >= 12
 assert not any(edge.use_seam for edge in mesh.edges) and not any(edge.use_edge_sharp for edge in along_ridge)
-print("MARKS sharp, crease 1 and seam along the ridge, then a crease of 0.5 alone:", len(along_ridge), "edges")
+print("MARKS sharp and seam along the ridge, then none:", len(along_ridge), "edges")
 
 # Under a scale that is not the same on every axis the engine is given the
 # ball stretched, and the loops stretched with it: the edges stay on them.
@@ -351,7 +333,7 @@ for degrees in range(3, 360, 3):
     stroke.move((ring * math.cos(math.radians(degrees)), ring * math.sin(math.radians(degrees)), height))
 points, closed = stroke.curve()
 assert closed, "the stroke round the ball did not close"
-openclare.draw.kept(bpy.context, ball, points, closed, (False, 0.0, False), None, 0.02 * 2 * 3 ** 0.5)
+openclare.draw.kept(bpy.context, ball, points, closed, (False, False), None, 0.02 * 2 * 3 ** 0.5)
 drawn = project.items[0]
 # Few control points: a ring of the stroke is a few Bezier segments, its
 # line laid on the ball.
@@ -739,7 +721,7 @@ cutter.close()
 assert done is not None and done[0] == 1 and done[1][1] is None and len(done[1][0]) == len(loop[0]), done
 step = openclare.draw.step_of(ball)
 ring = openclare.trace.resampled([tuple(point) for point in loop[0]], step, closed=True)
-belt = openclare.loops.add(ball.data, ring, True, (True, 1.0, False))
+belt = openclare.loops.add(ball.data, ring, True, (True, False))
 openclare.loops.made_curve(bpy.context, ball, belt, ring, True, step)
 # Fitted in space but laid rolled on the surface, a ring takes a few more
 # control points than a fit made on the surface would (S3 of SURFACE_BEZIER).
@@ -773,13 +755,13 @@ def old_circle(height, marks):
     circle.parent = ball
     circle.matrix_parent_inverse = ball.matrix_world.inverted()
     if marks is not None:
-        circle["openclare_curve"] = {"sharp": marks[0], "crease": marks[1], "seam": marks[2]}
+        circle["openclare_curve"] = {"sharp": marks[0], "seam": marks[1]}
     return circle
 
 
 settings.quads, settings.adaptive_size = 600, 0.0
 without, _ = remeshed_ball()
-old = [old_circle(0.3, (False, 0.0, False)), old_circle(-0.3, (True, 1.0, True))]
+old = [old_circle(0.3, (False, False)), old_circle(-0.3, (True, True))]
 other = old_circle(0.6, None)
 assert openclare.loops.old_curves(ball) == old
 assert remeshed_ball()[0] == without, "a remesh still reads the curve objects"
@@ -821,7 +803,7 @@ import numpy  # noqa: E402
 # more lines, each with the marks of the loop; the belt crosses both planes
 # and is its own mirror.
 arc = openclare.loops.add(ball.data, [(math.cos(t), 0.2 + 0.5 * math.sin(t), 0.0) for t in (0.3, 0.5, 0.7, 0.9)],
-                          False, (False, 0.5, True), "Arc")
+                          False, (False, True), "Arc")
 arc.mirror = (True, True, False)
 project.items[belt].mirror = (True, True, True)
 assert openclare.loops.crossed(openclare.loops.points_of(arc)) == (False, False, False)
@@ -830,7 +812,7 @@ assert openclare.loops.mirrors(project.items[belt]) == [(2,)], openclare.loops.m
 project.items[belt].mirror = (True, True, False)
 assert openclare.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
 lines, marked = openclare.loops.loops_of(ball.data)
-assert len(lines) == 2 + 4 and marked[-1] == (False, 0.5, True), (len(lines), marked)
+assert len(lines) == 2 + 4 and marked[-1] == (False, True), (len(lines), marked)
 assert (lines[-1][0] == openclare.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
 names = openclare.loops.names_of(ball.data)
 assert names[-3:] == ["Arc (mirror X)", "Arc (mirror Y)", "Arc (mirror XY)"], names
@@ -864,7 +846,7 @@ def quads_now():
     return rows, openclare.loops.size_field(bpy.context, ball)
 
 
-equator = openclare.loops.add(ball.data, latitude(0.0), True, (False, 0.0, False))
+equator = openclare.loops.add(ball.data, latitude(0.0), True, (False, False))
 settings.target, settings.quads = "COUNT", 600
 rows, field = quads_now()
 round_it = 2 * math.pi / field.uniform
@@ -880,7 +862,7 @@ print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2Ï
 assert abs(rows[0]["edges"] - 2 * math.pi / 0.1) <= 3, rows[0]["edges"]
 # A second loop 0.05 above: red between the two; 0.4 above, not.
 for height, red in ((0.05, True), (0.4, False)):
-    beside = openclare.loops.add(ball.data, latitude(height), True, (False, 0.0, False))
+    beside = openclare.loops.add(ball.data, latitude(height), True, (False, False))
     rows, _ = quads_now()
     reds = [bool(row["red_left"].any() or row["red_right"].any()) for row in rows]
     print("LOOP QUADS a second loop at height", height, "red:", reds)
@@ -888,7 +870,7 @@ for height, red in ((0.05, True), (0.4, False)):
     project.items.remove(len(project.items) - 1)
 # An open loop: two ends, each needing a pole.
 project.items.remove(0)
-openclare.loops.add(ball.data, latitude(0.0)[:90], False, (False, 0.0, False))
+openclare.loops.add(ball.data, latitude(0.0)[:90], False, (False, False))
 rows, _ = quads_now()
 assert len(rows[0]["ends"]) == 2 and openclare.loops.row_text(rows[0]).endswith("2 ends")
 project.items.clear()
@@ -898,18 +880,18 @@ settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 
 # with the marks of the header, no curve object; a stroke from its end takes
 # it up again, and closing it closes the loop.
 stroke_points = latitude(0.2)[:120]
-openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, 0.5, False), None, 0.01)
+openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, False), None, 0.01)
 assert len(project.items) == 1
-assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False) and not project.items[0].closed
+assert openclare.loops.marks_of(project.items[0]) == (True, False) and not project.items[0].closed
 found = openclare.draw.drawn_loops(ball)
 assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) >= 12
-openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, 0.0, False), 0, 0.01)
+openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, False), 0, 0.01)
 assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) >= 12
 # The stroke is a Bezier curve of few control points, its points the line of it.
 assert 2 <= len(project.items[0].controls) <= 8, len(project.items[0].controls)
-assert openclare.loops.marks_of(project.items[0]) == (True, 0.5, False), "taken up, the loop lost its marks"
+assert openclare.loops.marks_of(project.items[0]) == (True, False), "taken up, the loop lost its marks"
 # Ring: a cut across the ball made a closed loop.
-openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, 0.0, True), None, 0.01)
+openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, True), None, 0.01)
 assert len(project.items) == 2 and project.items[1].closed and project.items[1].seam
 # Delete Loop, or the cross of its row in the panel: that loop goes, the
 # other stays.
@@ -1169,8 +1151,11 @@ assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert openclare.source_of(result) == second and not openclare.is_source(bpy.context)
 # Shaded By Angle by default: smooth, but sharp across the edges of the cube,
-# and only there; Flat and Smooth as they say.
-mesh = result.data
+# and only there, by a Smooth by Angle modifier: no edge of the mesh is
+# marked for it. Flat and Smooth as they say.
+assert not any(edge.use_edge_sharp for edge in result.data.edges)
+assert [modifier.name for modifier in result.modifiers] == [openclare.SMOOTH_BY_ANGLE], list(result.modifiers)
+mesh = result.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
 sharp = [edge for edge in mesh.edges if edge.use_edge_sharp]
 assert all(face.use_smooth for face in mesh.polygons) and len(sharp) >= 12, len(sharp)
 faces_of = {}
@@ -1183,12 +1168,13 @@ for edge in mesh.edges:
     bent = len(normals) == 2 and normals[0].angle(normals[1]) > angle + 1e-3
     straight = len(normals) == 2 and normals[0].angle(normals[1]) < angle - 1e-3
     assert not (bent and not edge.use_edge_sharp) and not (straight and edge.use_edge_sharp), edge.key
-openclare.shade(mesh, "FLAT", second.openclare.hard_edge_angle)
-assert not any(face.use_smooth for face in mesh.polygons)
-openclare.shade(mesh, "SMOOTH", second.openclare.hard_edge_angle)
-assert all(face.use_smooth for face in mesh.polygons)
 print("SHADING By Angle: %d sharp edges on the cube of %d quads" % (len(sharp), len(mesh.polygons)))
-openclare.shade(mesh, "BY_ANGLE", second.openclare.hard_edge_angle)
+result.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+mesh = result.data
+openclare.shade(mesh, "FLAT")
+assert not any(face.use_smooth for face in mesh.polygons)
+openclare.shade(mesh, "SMOOTH")
+assert all(face.use_smooth for face in mesh.polygons)
 assert not any(block.poll(bpy.context) for block in blocks)
 # How it went is kept on the result, and said by its panel.
 told = result[openclare.REPORT]
@@ -1708,7 +1694,7 @@ except RuntimeError as error:
 openclare.extend.EXTENSIONS.clear()
 
 
-# One needs the crease weights, which the panel leaves off, and warns of
+# One needs the crease weights, which a run does not give otherwise, and warns of
 # what Remesh Again would lose.
 class Levels(openclare.extend.Extension):
     warned = []
@@ -1727,7 +1713,7 @@ cube = bpy.context.active_object
 cube.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
 cube.modifiers["subdivide"].levels = 4
 alone(cube)
-settings.export_creases, settings.use_hard_edges, settings.quads = False, True, 300
+settings.use_hard_edges, settings.quads = True, 300
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert "crease_edge" in result.data.attributes, list(result.data.attributes.keys())
@@ -1771,13 +1757,13 @@ assert all(len(polygon.vertices) == 3 for polygon in result.data.polygons)
 print("TRIANGLES", made, "triangles for 2000, none crossing; again in place")
 
 # N-gons: a cube comes out as its six faces on its eight corners, every edge
-# creased whatever Carry says, and said as such; hidden with the experimental
+# creased, and said as such; hidden with the experimental
 # features, the same settings give quads.
-before = settings.output, settings.quads, settings.export_creases
+before = settings.output, settings.quads
 bpy.ops.mesh.primitive_cube_add()
 box = bpy.context.active_object
 alone(box)
-settings.output, settings.quads, settings.export_creases = "NGONS", 300, False
+settings.output, settings.quads = "NGONS", 300
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".ngons"), result.name
@@ -1795,7 +1781,7 @@ assert result.name.endswith(".quads") and all(len(polygon.vertices) == 4 for pol
 assert len(result.data.polygons) > 100
 openclare.experimental.assumed = True
 alone(ball)
-settings.output, settings.quads, settings.export_creases = before
+settings.output, settings.quads = before
 bpy.data.objects.remove(box)
 print("NGONS a cube as its six faces, creased; quads while hidden")
 # For the shape: Blender's Decimate (Collapse) makes them, as many as asked,

@@ -52,7 +52,7 @@ def setup():
         bpy.data.objects.remove(owner)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
-    marks = (False, 0.0, False)
+    marks = (False, False)
     draw.kept(bpy.context, ball, ring(lambda a: (math.cos(a), math.sin(a), 0.0)), True, marks, None, 0.02)
     draw.kept(bpy.context, ball, ring(lambda a: (0.0, math.cos(a), math.sin(a))), True, marks, None, 0.02)
     # Two arcs on the front, ending near each other below the equator.

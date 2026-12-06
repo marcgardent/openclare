@@ -4,7 +4,7 @@ data of its mesh, as the poles are (`poles`), and not as curve objects.
 
 A loop is a list of points in the space of the object, laid on its surface,
 whether it closes on itself, and the marks of the edges of the result along
-it: sharp, crease, seam, as a curve drawn on the mesh has them. The engine
+it: sharp, seam, as a curve drawn on the mesh has them. The engine
 takes it as it takes a curve (`engine.remesh`, `curves`) and lays each point
 on the nearest point of the surface, so that a loop the artist sculpted
 away from is laid on the surface again at the next remesh. Each point also
@@ -107,15 +107,6 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         options=set(), name="Sharp", description="Mark the edges of the result along this loop sharp",
         update=redraw_views,
     )
-    crease: bpy.props.FloatProperty(
-        options=set(),
-        name="Crease",
-        description="Crease weight of the edges of the result along this loop: 1 keeps them sharp under subdivision",
-        default=0.0,
-        min=0.0,
-        max=1.0,
-        update=redraw_views,
-    )
     seam: bpy.props.BoolProperty(
         options=set(), name="Seam", description="Mark the edges of the result along this loop as seams",
         update=redraw_views,
@@ -193,7 +184,7 @@ class OpenclareLoops(bpy.types.PropertyGroup):
 
 
 def marks_of(loop):
-    return (loop.sharp, loop.crease, loop.seam)
+    return (loop.sharp, loop.seam)
 
 
 def points_of(loop):
@@ -207,10 +198,10 @@ def points_of(loop):
 
 def add(mesh, points, closed, marks, name=None):
     """A new loop of `mesh` through `points` (in the space of the object),
-    with the marks (sharp, crease, seam). Returns it."""
+    with the marks (sharp, seam). Returns it."""
     loop = mesh.openclare_loops.items.add()
     loop.name = name or f"Loop {len(mesh.openclare_loops.items)}"
-    loop.sharp, loop.crease, loop.seam = bool(marks[0]), float(marks[1]), bool(marks[2])
+    loop.sharp, loop.seam = bool(marks[0]), bool(marks[1])
     set_points(loop, points, closed)
     return loop
 
@@ -401,7 +392,7 @@ def loops_of(mesh, axis=None):
     for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
-    marks (sharp, crease, seam). Each mirror of a loop follows it, as one
+    marks (sharp, seam). Each mirror of a loop follows it, as one
     more, and across the mirror of the object `axis`. Loops of fewer than
     two points, and those taken out of the remesh, are left out."""
     curves, marks = [], []
@@ -808,7 +799,7 @@ def old_curves(owner):
 def old_curves_of(owner):
     """The lines of the curves of `old_curves`, in the space of `owner`, and
     the marks of each: for each stretch of each curve, its points and
-    whether it closes on itself; alongside, its marks (sharp, crease, seam).
+    whether it closes on itself; alongside, its marks (sharp, seam).
     Curves are taken as they are seen, modifiers applied: a Shrinkwrap is
     what kept a curve on a model."""
     import numpy
@@ -818,7 +809,7 @@ def old_curves_of(owner):
     curves, marks = [], []
     for drawn in old_curves(owner):
         told = drawn["openclare_curve"]
-        marked = (bool(told.get("sharp", False)), float(told.get("crease", 0.0)), bool(told.get("seam", False)))
+        marked = (bool(told.get("sharp", False)), bool(told.get("seam", False)))
         evaluated = drawn.evaluated_get(depsgraph)
         mesh = evaluated.to_mesh()
         if mesh is None:

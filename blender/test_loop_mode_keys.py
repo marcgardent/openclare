@@ -50,7 +50,7 @@ def setup():
     ball = bpy.context.active_object
     # An arc on the front, its end at x = 0.
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.015 * k, -0.8, 0.3) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")

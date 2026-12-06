@@ -27,7 +27,7 @@ openclare.register()
 from openclare import bezier, draw, edit, keyboard, loops, mirror, pins  # noqa: E402
 
 context = bpy.context
-MARKS = (False, 0.0, False)
+MARKS = (False, False)
 # The mirror is across X: x = 0.
 X = 0
 

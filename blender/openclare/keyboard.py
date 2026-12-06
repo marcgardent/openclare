@@ -553,7 +553,7 @@ def dissolve_points(context, owner, k, points, session):
 
 
 # What a loop split by Delete hands on to its pieces.
-SETTINGS = ("sharp", "crease", "seam", "locked", "use", "mirror", "hide")
+SETTINGS = ("sharp", "seam", "locked", "use", "mirror", "hide")
 
 
 def rebuilt(context, owner, k, session, runs):

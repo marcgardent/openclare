@@ -60,9 +60,9 @@ project = ball.data.openclare_loops
 
 # A ring drawn as a curve (control points and handles), and a meridian kept
 # as drawn (points only).
-draw.kept(bpy.context, ball, latitude(0.3), True, (False, 0.0, False), None, 0.02)
+draw.kept(bpy.context, ball, latitude(0.3), True, (False, False), None, 0.02)
 ring = project.items[0]
-side = loops.add(ball.data, meridian(), False, (False, 0.0, False))
+side = loops.add(ball.data, meridian(), False, (False, False))
 assert len(ring.controls) >= 3 and not len(side.controls)
 assert not ring.anchored and not side.anchored, "a loop written is anchored only by the timer"
 
@@ -194,7 +194,7 @@ assert all(numpy.linalg.norm(loops.points_of(loop) - under, axis=1).min() > 0.1 
 print(f"ANCHOR segment: the ring cut under its segment, {len(ring.controls)} and {len(cut_off.controls)} control points")
 
 # A loop left with fewer than two points goes.
-loops.add(ball.data, [(0.2 * math.cos(a), 0.2 * math.sin(a), -0.98) for a in (0.0, 2.0, 4.0)], True, (False, 0.0, False))
+loops.add(ball.data, [(0.2 * math.cos(a), 0.2 * math.sin(a), -0.98) for a in (0.0, 2.0, 4.0)], True, (False, False))
 looks()
 assert project.items[-1].anchored
 before = len(project.items)
@@ -217,7 +217,7 @@ cube = bpy.context.active_object
 belt = loops.add(cube.data, [(x, y, 0.0) for x, y in
                              [(-1 + k / 10, -1) for k in range(20)] + [(1, -1 + k / 10) for k in range(20)] +
                              [(1 - k / 10, 1) for k in range(20)] + [(-1, 1 - k / 10) for k in range(20)]],
-                 True, (False, 0.0, False))
+                 True, (False, False))
 looks()
 assert belt.anchored
 cube.modifiers.new("round", "SUBSURF").levels = 2

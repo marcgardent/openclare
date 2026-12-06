@@ -53,13 +53,13 @@ BASE_PRESET = "organic"
 
 
 # The colour a loop takes in the viewport, by the marks it gives the edges
-# along it: a seam, else sharp or creased, else none (a line of edges and
-# nothing more).
+# along it: a seam, else sharp, else none (a line of edges and nothing
+# more).
 CURVE_COLOURS = {"seam": (1.0, 0.35, 0.2, 1.0), "hard": (0.6, 0.25, 1.0, 1.0), "line": (0.0, 0.85, 1.0, 1.0)}
 
 
-def curve_colour(sharp, crease, seam):
-    return CURVE_COLOURS["seam" if seam else "hard" if sharp or crease > 0.0 else "line"]
+def curve_colour(sharp, seam):
+    return CURVE_COLOURS["seam" if seam else "hard" if sharp else "line"]
 
 # What the engine said of the last run of the operator, name by name: for a
 # script that drives the add-on. Empty until a run ends well.
@@ -612,19 +612,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Sharp Edges",
         description=(
-            "Mark as sharp the edges of the result that follow a hard edge of the original "
-            "(see Hard Edges and Marked Sharp). The edges along a curve drawn on it take the marks of the curve"
-        ),
-        default=True,
-    )
-    export_creases: bpy.props.BoolProperty(
-        options=set(),
-        name="Creases",
-        description=(
-            "Give a crease weight to the edges that should stay sharp when the result is subdivided: "
-            "those along a hard edge of the original, and those where "
-            "the original folds sharply. "
-            "A Subdivision Surface modifier reads them"
+            "Mark as sharp the edges of the result along an edge marked sharp on the original, and along a "
+            "loop marked Sharp: the marks you made, and no other. A hard edge found by its angle is followed, "
+            "not marked"
         ),
         default=True,
     )
@@ -784,15 +774,14 @@ def crease_edges(mesh, pairs, weights):
 def mark_curve_edges(mesh, curve_edges, marks, report):
     """Gives the edges of `mesh` along each curve the marks of that curve:
     `curve_edges` as the engine gives them (the edges, and the index of the
-    curve of each), `marks` the (sharp, crease, seam) of each curve. Sharp
-    and seam add to the marks there; the crease of a curve is the weight of
-    its edges, whatever was there."""
+    curve of each), `marks` the (sharp, seam) of each curve. They add to
+    the marks there."""
     import numpy
 
     pairs, which = curve_edges
     if not len(which):
         return
-    sharp, crease, seam = (numpy.array([m[k] for m in marks], numpy.float32)[which] for k in range(3))
+    sharp, seam = (numpy.array([m[k] for m in marks], numpy.float32)[which] for k in range(2))
     of_mesh, wanted = edge_keys(mesh, pairs)
     order = numpy.argsort(of_mesh)
     found = order[numpy.searchsorted(of_mesh[order], wanted)]
@@ -803,14 +792,66 @@ def mark_curve_edges(mesh, curve_edges, marks, report):
             flags[found[on]] = True
             mesh.edges.foreach_set(attribute, flags)
             report[key] = int(on.sum())
-    attribute = mesh.attributes.get("crease_edge")
-    if attribute is None and (crease > 0).any():
-        attribute = mesh.attributes.new("crease_edge", "FLOAT", "EDGE")
-    if attribute is not None:
-        values = numpy.zeros(len(mesh.edges), numpy.float32)
-        attribute.data.foreach_get("value", values)
-        values[found] = crease
-        attribute.data.foreach_set("value", values)
+
+
+def segments_of(mesh, pairs):
+    """The edges of `mesh` given as `pairs` of vertices, as their two ends:
+    an array of 64-bit floats, two points of three each per edge."""
+    import numpy
+
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
+    mesh.vertices.foreach_get("co", positions)
+    return positions.reshape(-1, 3).astype(numpy.float64)[pairs.astype(numpy.int64).reshape(-1, 2)]
+
+
+def along_lines(edges, lines):
+    """Which of `edges` lie along `lines`, both as `segments_of` gives them:
+    an edge does when its ends and its middle are within a tenth of its
+    length of the lines. The edges of a quad mesh along a line of the
+    original have their ends on it; one that only meets it at a corner has
+    its middle half its length off."""
+    import numpy
+
+    found = numpy.zeros(len(edges), bool)
+    if not len(edges) or lines is None or not len(lines):
+        return found
+    lengths = numpy.linalg.norm(edges[:, 1] - edges[:, 0], axis=1)
+    cell = float(numpy.median(lengths)) or 1.0
+    # The lines, by the cells of a grid they pass through: sampled every
+    # half cell, and looked up round each cell of an edge.
+    cells = {}
+    for k, (a, b) in enumerate(lines):
+        steps = max(1, int(numpy.ceil(2.0 * numpy.linalg.norm(b - a) / cell)))
+        for t in numpy.linspace(0.0, 1.0, steps + 1):
+            cells.setdefault(tuple(numpy.floor((a + t * (b - a)) / cell).astype(int)), set()).add(k)
+    around = [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]
+
+    def distance(points, near):
+        a, b = lines[near, 0], lines[near, 1]
+        along = b - a
+        t = numpy.einsum("pnk,nk->pn", points[:, None, :] - a[None], along) / numpy.maximum(
+            numpy.einsum("nk,nk->n", along, along), 1e-30
+        )
+        closest = a[None] + numpy.clip(t, 0.0, 1.0)[..., None] * along[None]
+        return numpy.linalg.norm(points[:, None, :] - closest, axis=2).min(axis=1)
+
+    for e, (a, b) in enumerate(edges):
+        middle = 0.5 * (a + b)
+        at = numpy.floor(middle / cell).astype(int)
+        near = set()
+        for offset in around:
+            near |= cells.get((at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]), set())
+        if near:
+            gaps = distance(numpy.array([a, middle, b]), numpy.fromiter(near, numpy.int64))
+            found[e] = bool((gaps <= 0.1 * lengths[e]).all())
+    return found
+
+
+def marked_lines(source):
+    """The edges of `source` marked sharp, as `segments_of` gives them, in
+    the space of the object (before `stretch`); None if there are none."""
+    pairs = marked_sharp(source)
+    return None if pairs is None else segments_of(source, pairs)
 
 
 def quads_of(
@@ -825,8 +866,9 @@ def quads_of(
     the surface it lies on, with the borders between them kept as lines of
     edges. `curves` are guide curves, as `loops.loops_of` gives them, in the
     space of `source`. `sharp_edges` marks as sharp the edges that follow a hard
-    edge of `source` or a sharp curve; `creases` gives a crease weight to
-    the edges that should stay sharp when the mesh is subdivided. The three
+    edge marked sharp on `source` or a sharp curve; `creases` gives a crease
+    weight to the edges that should stay sharp when the mesh is subdivided,
+    what the faces of many sides and the extensions need. The three
     steps, for a run that does not wait: `engine_input`, `engine_run`,
     `mesh_of`."""
     given = engine_input(
@@ -893,6 +935,10 @@ def engine_input(
     given.curve_marks, given.poles = list(curve_marks), list(poles)
     given.sharp_edges, given.creases, given.asked = sharp_edges, creases, dict(asked or {})
     given.edges = marked_sharp(source) if sharp else None
+    # The edges the user marked sharp, the only ones whose sharp mark the
+    # result carries (with the sharp curves): those found by their angle are
+    # followed, not marked.
+    given.marked_lines = marked_lines(source) if sharp_edges else None
     given.stretch = stretch
     if stretch is not None:
         given.curves = [(curve[0] * numpy.float32(stretch), *curve[1:]) for curve in curves]
@@ -941,7 +987,9 @@ def mesh_of(made, given):
         mesh.polygons.foreach_set("material_index", made.face_groups.astype(numpy.int32))
         report["materials"] = len(numpy.unique(made.face_groups))
     if given.sharp_edges:
-        report["sharp_edges"] = flag_edges(mesh, "use_edge_sharp", made.hard_edges)
+        hard = made.hard_edges.reshape(-1, 2)
+        marked = hard[along_lines(segments_of(mesh, hard), given.marked_lines)]
+        report["sharp_edges"] = flag_edges(mesh, "use_edge_sharp", marked)
     if given.creases:
         report["creases"] = crease_edges(mesh, *made.creases)
     if made.curve_edges is not None:
@@ -949,25 +997,33 @@ def mesh_of(made, given):
     return mesh, report
 
 
-def shade(mesh, shading, angle):
-    """The faces of `mesh` shaded as the setting `shading` says: flat,
-    smooth, or smooth but sharp across the edges sharper than `angle` and
-    those marked sharp already (along a curve drawn as sharp, say)."""
-    import numpy
-
+def shade(mesh, shading):
+    """The faces of `mesh` flat or smooth, as the setting `shading` says;
+    By Angle is smooth, and sharp across the edges by `smooth_by_angle`,
+    on the object."""
     if shading == "FLAT":
         mesh.shade_flat()
+    else:
+        mesh.shade_smooth()
+
+
+SMOOTH_BY_ANGLE = "Smooth by Angle"
+
+
+def smooth_by_angle(obj, shading, angle):
+    """The modifier of Blender that shades `obj` sharp across the edges
+    sharper than `angle` and those marked sharp, when `shading` is By
+    Angle; none otherwise. No edge of the mesh is marked for it: the only
+    sharp marks are those the user made."""
+    for modifier in list(obj.modifiers):
+        if modifier.type == "NODES" and modifier.node_group and modifier.node_group.name.startswith(SMOOTH_BY_ANGLE):
+            obj.modifiers.remove(modifier)
+    if shading != "BY_ANGLE":
         return
-    marked = numpy.zeros(len(mesh.edges), bool)
-    mesh.edges.foreach_get("use_edge_sharp", marked)
-    mesh.shade_smooth()
-    if shading == "BY_ANGLE":
-        # Blender sets the marks of the angle afresh: those there before
-        # are added back.
-        mesh.set_sharp_from_angle(angle=angle)
-        by_angle = numpy.zeros(len(mesh.edges), bool)
-        mesh.edges.foreach_get("use_edge_sharp", by_angle)
-        mesh.edges.foreach_set("use_edge_sharp", by_angle | marked)
+    with bpy.context.temp_override(
+        object=obj, active_object=obj, selected_objects=[obj], selected_editable_objects=[obj]
+    ):
+        bpy.ops.object.shade_auto_smooth(angle=angle)
 
 
 def said_of(error, names):
@@ -1256,9 +1312,11 @@ class Remeshing:
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
-                # Faces of many sides are rounded off without their creases.
                 sharp_edges=settings.export_sharp_edges,
-                creases=settings.export_creases or of_ngons(settings) or "creases" in extend.needed(original),
+                # Retopology makes the low poly, which is not subdivided: no
+                # crease weights, but where faces of many sides would be
+                # rounded off without them, or an extension needs them.
+                creases=of_ngons(settings) or "creases" in extend.needed(original),
                 asked=extend.asked(original),
                 poles=poles.placed(original.data, stretch_of(original)) if experimental.shown() else [],
             )
@@ -1316,7 +1374,7 @@ class Remeshing:
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made
         settings = original.openclare
-        shade(mesh, settings.shading, settings.hard_edge_angle)
+        shade(mesh, settings.shading)
         kind = ".tris" if settings.output == "TRIANGLES" else ".ngons" if of_ngons(settings) else ".quads"
         mesh.name = f"{original.data.name}{kind}"
         remeshed = bpy.data.objects.new(f"{original.name}{kind}", mesh)
@@ -1327,6 +1385,7 @@ class Remeshing:
         remeshed[REPORT] = {key: str(value) for key, value in report.items()}
         for collection in original.users_collection or [context.collection]:
             collection.objects.link(remeshed)
+        smooth_by_angle(remeshed, settings.shading, settings.hard_edge_angle)
         for other in context.selected_objects:
             other.select_set(False)
         remeshed.select_set(True)
@@ -1394,7 +1453,7 @@ class Remeshing:
         adopt_scene_settings(context.scene)
         settings = original.openclare
         mesh, report = decimated(context, original)
-        shade(mesh, settings.shading, settings.hard_edge_angle)
+        shade(mesh, settings.shading)
         mesh.name = f"{original.data.name}.tris"
         remeshed = bpy.data.objects.new(f"{original.name}.tris", mesh)
         remeshed.matrix_world = original.matrix_world
@@ -1402,6 +1461,7 @@ class Remeshing:
         remeshed[REPORT] = {key: str(value) for key, value in report.items()}
         for collection in original.users_collection or [context.collection]:
             collection.objects.link(remeshed)
+        smooth_by_angle(remeshed, settings.shading, settings.hard_edge_angle)
         for other in context.selected_objects:
             other.select_set(False)
         remeshed.select_set(True)
@@ -1683,6 +1743,8 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
         result.data = mesh
         result[REPORT] = made[REPORT]
         bpy.data.objects.remove(made)
+        settings = source_of(result).openclare
+        smooth_by_angle(result, settings.shading, settings.hard_edge_angle)
         if previous.users == 0:
             name = previous.name
             bpy.data.meshes.remove(previous)
@@ -2033,10 +2095,6 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
         carried = followed.column(heading="Carry", align=True)
         carried.prop(settings, "export_materials")
         carried.prop(settings, "export_sharp_edges", text="Sharp")
-        if of_ngons(settings):
-            carried.label(text="Creases: always, for N-gons", icon="CHECKMARK")
-        else:
-            carried.prop(settings, "export_creases", text="Creases")
         followed.prop(settings, "shading", expand=True)
 
 
@@ -2173,7 +2231,6 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
         column = layout.column(heading="Mark")
         column.prop(loop, "sharp", icon="EDGE_SHARP")
         column.prop(loop, "seam", icon="EDGE_SEAM")
-        layout.prop(loop, "crease", slider=True, icon="EDGE_CREASE")
         row = layout.row(heading="Mirror", align=True)
         for k, axis in enumerate("XYZ"):
             row.prop(loop, "mirror", index=k, text=axis, toggle=True)

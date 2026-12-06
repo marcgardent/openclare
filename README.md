@@ -86,7 +86,7 @@ the engine does (symmetry, adaptive size, thin parts, curvature); *Output*, what
 | Factor | How many times more quads a weight of 1 gets than a weight of 0, for the same area |
 | Density from Shape | Writes the density the shape calls for (Adaptive Size or Quads per Turn, thin parts) as a vertex group, to paint on top in Weight Paint. The group becomes the *Density*, and *Adaptive Size* and *Quads per Turn* are switched off so that the shape does not count twice |
 | Carry: Materials | Each quad gets the material of the surface it lies on, and the borders between materials are kept as lines of edges where that can be done |
-| Carry: Sharp, Creases | On by default. The edges of the result along a hard edge of the object are marked sharp, and given a crease weight that a *Subdivision Surface* modifier reads to keep them sharp. The edges along a curve take the marks of the curve |
+| Carry: Sharp | On by default. The edges of the result along an edge marked sharp on the object, and along a loop marked *Sharp*, are marked sharp: the marks you made, and no other. A hard edge found by its angle is followed, not marked. No crease weight is given: the result is the low poly, not a cage to subdivide |
 | Symmetry | *None*, *X*, *Y* or *Z*: the quads come out the same on both sides of the plane through the origin of the object across that axis, in the object's own axes, with a loop of edges on the plane. The object must be the same on both sides; one that is not is refused, and said why |
 | Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Hard Edges, Marked Sharp, Adaptive Size, Quads per Turn, Quads Around Thin Parts, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships one, *Default*, which sets them all back to their defaults: those suit sculpts, characters and mechanical parts alike |
 | Adaptive Size | With a number asked for, how much the size of the quads follows the curvature: at 0 % they are all the same size; towards 100 % they get smaller where the shape bends and larger where it is flat |
@@ -113,8 +113,7 @@ with Blender's *Decimate*, and follows no pole placed by hand.
 ### Loops
 
 Loops drawn on the model give the result a line of edges along each: a loop round an eye, a
-limb, a muscle. Each loop also says what to mark the edges along it with: *Sharp*, a *Crease*
-weight (1 keeps them sharp under a *Subdivision Surface* modifier), a *Seam*. With no mark, it is a
+limb, a muscle. Each loop also says what to mark the edges along it with: *Sharp*, a *Seam*. With no mark, it is a
 line of edges and nothing more. The loops are kept on the mesh, as Bezier curves laid on its
 surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
 

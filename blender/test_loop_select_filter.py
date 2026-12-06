@@ -55,9 +55,9 @@ def setup():
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.0) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     draw.kept(bpy.context, ball, [on_sphere(0.0, -0.8, -0.6 + 0.03 * k) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     pins.pin_together(bpy.context, ball, [], [0, 1], on_sphere(0.0, -0.8, 0.0))
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):

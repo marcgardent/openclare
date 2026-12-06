@@ -44,9 +44,9 @@ def setup():
     ball = bpy.context.active_object
     # Two crossing loops on the front, pinned where they cross.
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.0) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     draw.kept(bpy.context, ball, [on_sphere(0.0, -0.8, -0.6 + 0.03 * k) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     # Pinned where they cross, as a lasso round the crossing does (DOM-19).
     pins.pin_together(bpy.context, ball, [], [0, 1], on_sphere(0.0, -0.8, 0.0))
     window, area, region = view()

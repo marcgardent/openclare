@@ -49,7 +49,7 @@ def fresh_loop():
     ball = bpy.context.active_object
     ball.data.openclare_loops.items.clear()
     points = [tuple(Vector((-0.6 + 0.012 * k, -0.8, 0.2 + 0.1 * math.sin(0.06 * k))).normalized()) for k in range(100)]
-    draw.kept(bpy.context, ball, points, False, (False, 0.0, False), None, 0.01)
+    draw.kept(bpy.context, ball, points, False, (False, False), None, 0.01)
     return ball.data.openclare_loops.items[0]
 
 

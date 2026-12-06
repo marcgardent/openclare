@@ -15,7 +15,7 @@ Select a mesh, ask for a number of quads, press *Remesh to Quads*. The original 
 <div class="cards uses">
 <div class="card" data-art="sculpt"><strong>A sculpt ready to animate</strong><span>Quads with few poles, and loops round the eyes, the mouth and the joints, drawn on the model where you want them.</span></div>
 <div class="card" data-art="loops"><strong>Editable topology, without stray spirals</strong><span>Edge loops close into rings round the arms and the legs: Alt-click selects one, and it goes round once.</span></div>
-<div class="card" data-art="mechanical"><strong>A mechanical part with crisp edges</strong><span>Hard edges and marked sharp edges kept as lines of edges, creased for a Subdivision Surface.</span></div>
+<div class="card" data-art="mechanical"><strong>A mechanical part with crisp edges</strong><span>Hard edges and marked sharp edges kept as lines of edges, the sharp marks carried.</span></div>
 <div class="card" data-art="scan"><strong>A scan or an AI mesh made usable</strong><span>A clean, closed surface of quads from a noisy one.</span></div>
 <div class="card" data-art="detail"><strong>Detail where it matters</strong><span>Smaller quads on the face and the hands, painted or taken from the shape.</span></div>
 <div class="card" data-art="seams"><strong>Non-destructive UVs</strong><span>Draw the seams once on your high-poly model: every remesh finds them again, ready for the UVs.</span></div>
@@ -33,7 +33,7 @@ Select an edge loop with Alt-click: it should go round the arm once and close. A
 
 ## Your own loops
 
-Draw a loop round an eye or along a muscle with the *Loops* tool: the next remesh gives it a line of edges, marked sharp, seam or crease if you ask. The loops are edited with the keys of Blender's curves, stay on the model while you sculpt it, and every remesh finds them again.
+Draw a loop round an eye or along a muscle with the *Loops* tool: the next remesh gives it a line of edges, marked sharp or seam if you ask. The loops are edited with the keys of Blender's curves, stay on the model while you sculpt it, and every remesh finds them again.
 
 ## Fingers that stay fingers
 

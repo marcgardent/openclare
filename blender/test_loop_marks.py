@@ -21,13 +21,13 @@ ball = bpy.context.active_object
 for height in (-0.4, 0.0, 0.4):
     radius = math.sqrt(1.0 - height * height)
     draw.kept(bpy.context, ball, [(radius * math.cos(a), radius * math.sin(a), height)
-                                  for a in (2 * math.pi * k / 90 for k in range(90))], True, (False, 0.0, False), None, 0.02)
+                                  for a in (2 * math.pi * k / 90 for k in range(90))], True, (False, False), None, 0.02)
 items = ball.data.openclare_loops.items
 assert len(items) == 3 and all(len(loop.controls) >= 2 for loop in items), [(len(loop.controls), len(loop.points)) for loop in items]
 
 
 def marks():
-    return [(loop.sharp, loop.seam, loop.crease) for loop in items]
+    return [(loop.sharp, loop.seam) for loop in items]
 
 
 def mark(kind, clear=False):
@@ -36,19 +36,19 @@ def mark(kind, clear=False):
 
 # Nothing chosen: nothing marked.
 keyboard.choose(ball, {})
-assert mark("SHARP") == {"CANCELLED"} and marks() == [(False, False, 0.0)] * 3
+assert mark("SHARP") == {"CANCELLED"} and marks() == [(False, False)] * 3
 
 # A point of the first loop and two of the last: those two loops marked whole.
 keyboard.choose(ball, {0: {1}, 2: {0, 2}})
 assert mark("SHARP") == {"FINISHED"}
-assert marks() == [(True, False, 0.0), (False, False, 0.0), (True, False, 0.0)], marks()
+assert marks() == [(True, False), (False, False), (True, False)], marks()
 assert mark("SEAM") == {"FINISHED"}
-assert marks() == [(True, True, 0.0), (False, False, 0.0), (True, True, 0.0)], marks()
+assert marks() == [(True, True), (False, False), (True, True)], marks()
 # Cleared one by one, the others kept.
 assert mark("SHARP", clear=True) == {"FINISHED"}
-assert marks() == [(False, True, 0.0), (False, False, 0.0), (False, True, 0.0)], marks()
+assert marks() == [(False, True), (False, False), (False, True)], marks()
 assert mark("SEAM", clear=True) == {"FINISHED"}
-assert marks() == [(False, False, 0.0)] * 3
+assert marks() == [(False, False)] * 3
 
 # The menu: Curve > Mark in the header of Select, and Ctrl E.
 assert hasattr(bpy.types, "OPENCLARE_MT_loops_mark")
