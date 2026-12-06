@@ -168,8 +168,9 @@ do the same thing are one case: a step names them joined by **OR**.
 - **R1.** The wheel and the middle button turn, pan and zoom the view in every state, even during a
   gesture.
 - **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no
-  key of the curves falls through to the object. A tool has no key of its own: its settings are in
-  its header.
+  key of the curves falls through to the object. A tool has no key of its own: only a plain left press
+  or click belongs to the tool lit; with a key held (Shift, Ctrl, Alt), it is a key of the curves, in
+  every tool. The settings of a tool are in its header.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
 - **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made.

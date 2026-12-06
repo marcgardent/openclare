@@ -57,6 +57,10 @@ on the surface).
   button in the header of the tool and in the panel *Remesh*.
 - **Settings per curve** outside the proposal (DOM-23): openclare's marks, mirror and *Locked* for the
   remesh.
+- **Alt+click and Emulate 3 Button Mouse** (DOM-12, DOM-18). In Blender, *Emulate 3 Button Mouse*
+  on Alt makes Alt+click a middle click before any tool sees it. openclare takes that middle click,
+  on a line or a soft pin, as the Alt+click; an Alt+drag, or a press elsewhere, still turns the view.
+  With the emulation on the OS key, Alt+click comes through as it is.
 - **The anchor** (Q1) stores the three vertex indices of the triangle, independent of the
   tessellation.
 - **Bezier segments** are the planar cubic rolled on the mesh across its triangles, handles ended on

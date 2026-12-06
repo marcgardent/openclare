@@ -178,7 +178,8 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
   même pendant un geste.
 - **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit
   l'outil allumé ; aucune touche des courbes ne retombe sur l'objet. Un outil n'a pas de touche à lui :
-  ses réglages sont dans son en-tête.
+  seuls un appui ou un clic gauche nus sont à l'outil allumé ; avec une touche tenue (Shift, Ctrl,
+  Alt), c'est une touche des courbes, dans tout outil. Les réglages d'un outil sont dans son en-tête.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
 - **R4.** Échap OU le bouton droit annule tout geste et remet tout en place, en retirant ce qu'il a
