@@ -216,7 +216,9 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
   points épinglés (*Pins*). La colonne montre toujours *Select* et *Draw*, puis les outils de la
   sorte choisie (2.2) ; un outil que la nouvelle sorte ne montre pas laisse place à *Select*. Changer
   de sorte garde la sélection ; les touches des courbes marchent dans chaque sorte, sur ce qui est
-  sélectionné (R2). Les clics des autres outils restent sur ce qu'ils pressent.
+  sélectionné (R2). Les clics des autres outils restent sur ce qu'ils pressent. Un glisser
+  sélectionne ce qu'il déforme, sauf s'il l'est déjà, comme le tweak de Blender : la courbe entière
+  pour sa ligne, pour *Slide* et en *Curves*, sinon le point pressé.
 - **M4.** Un bout amené à moins des 12 pixels de R7 de la coupe s'y pose et y est épinglé (M3) ; un
   lasso autour d'un point et d'un bout de la coupe épingle le point sur la coupe.
 
