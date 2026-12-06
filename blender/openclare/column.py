@@ -290,17 +290,43 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
 MODIFIERS = ("shift", "ctrl", "alt")
 
 
+def plain_left(mode):
+    """The values of the plain left presses and clicks of `mode`'s keymap."""
+    return {event["value"] for _, event, _ in mode.bl_keymap
+            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS)}
+
+
+# The modes that act on a click only (Split, Extrude, Delete): a drag in
+# them is theirs too, and does nothing, rather than reach Blender's own drag,
+# which moves the object.
+CLICK_ONLY = {idname for idname, mode in MODE_CLASSES.items() if plain_left(mode) == {"CLICK"}}
+
+
+class OPENCLARE_OT_loops_drag_nothing(bpy.types.Operator):
+    """A drag in a mode of the Loops tool that acts on a click: nothing moved"""
+
+    bl_idname = "object.openclare_loops_drag_nothing"
+    bl_label = "Loops Drag"
+    bl_options = {"INTERNAL"}
+
+    def invoke(self, context, event):
+        if draw.other_mode(context, event, CLICK_ONLY) or draw.loop_tool(context) not in CLICK_ONLY:
+            return {"PASS_THROUGH"}
+        return {"FINISHED"}
+
+
 def signature(event):
     """An event of a keymap as a word: "E:PRESS", "LEFTMOUSE:CLICK:ctrl"."""
     return ":".join([event["type"], event["value"]] + [key for key in MODIFIERS if event.get(key)])
 
 
 def keymap():
-    """The press of the column first, then the plain presses and clicks of
-    each mode (each lets the others' pass, the settings of the tool given to
+    """The press of the column first, and a drag that does nothing in a mode
+    acting on a click only, then the plain presses and clicks of each mode (each lets the others' pass, the settings of the tool given to
     its operator), then the keys and the clicks with a modifier, all of the
     curves (docs/DOM.md R2)."""
-    entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None)]
+    entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
+               (OPENCLARE_OT_loops_drag_nothing.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None)]
     handed = []
     for mode in MODE_CLASSES.values():
         for idname, event, _ in mode.bl_keymap:
@@ -388,7 +414,8 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
 
 
 HANDLES = []
-CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key, OPENCLARE_MT_loops_modes)
+CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key,
+           OPENCLARE_OT_loops_drag_nothing, OPENCLARE_MT_loops_modes)
 
 
 def register():

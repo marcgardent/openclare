@@ -228,6 +228,17 @@ TAKES = {
 }
 # The Pin mode (`keyboard`), its points drawn as the keyboard mode's.
 PIN = "openclare.loop_pin"
+# The modes whose points are drawn lit when chosen (the keys act on them),
+# beside those of `IDS`, which light the point edited last.
+CHOOSING = (draw.LOOPS, PIN, "openclare.loop_split", "openclare.loop_extrude")
+
+
+def shows_points(tool):
+    """Whether the control points of the loops are drawn in the mode `tool`:
+    every mode that acts on points."""
+    return tool in IDS or tool in CHOOSING
+
+
 WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
 
 
@@ -458,7 +469,7 @@ def draw_controls():
     from . import keyboard
 
     tool = shown_tool(context)
-    if tool not in IDS and tool not in (draw.LOOPS, PIN):
+    if not shows_points(tool):
         return
     owner = draw.target(context)
     if owner is None:
@@ -478,7 +489,7 @@ def draw_controls():
             if not seen(context, owner, tree, control.co):
                 continue
             at = to_screen(context, owner, control.co)
-            lit = keyboard.is_chosen(owner, k, n) if tool in (draw.LOOPS, PIN) else k == active and n == picked
+            lit = keyboard.is_chosen(owner, k, n) if tool in CHOOSING else k == active and n == picked
             (chosen if lit else points).append((at.x, at.y, 0.0))
             if control.pin_kind:
                 pinned.append((at.x, at.y, 0.0))

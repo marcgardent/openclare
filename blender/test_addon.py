@@ -390,14 +390,16 @@ assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loop
 assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
 assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
 # Its keymap: the press of the column first, which lets a press elsewhere
-# pass; then the plain press or click of each mode, each letting the others'
+# pass, and the drag that does nothing in a mode acting on a click only
+# (Split, Extrude, Delete: not Blender's drag of the object); then the plain press or click of each mode, each letting the others'
 # pass; then the keys of the modes and the clicks with a modifier, handed to
 # the one picked. No Alt with the mouse: Emulate 3 Button Mouse keeps Alt +
 # drag to orbit the view.
 entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.column.OPENCLARE_TL_loops.bl_keymap
 assert entries[0][0] == "object.openclare_loops_pick"
+assert openclare.column.CLICK_ONLY == {"openclare.loop_split", "openclare.loop_extrude", "openclare.loop_delete"}
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
-    "object.openclare_loops_pick", "object.openclare_draw_loop", "object.openclare_ring_loop",
+    "object.openclare_loops_pick", "object.openclare_loops_drag_nothing", "object.openclare_draw_loop", "object.openclare_ring_loop",
     "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_extrude_click",
     "object.openclare_loop_pin_drag", "object.openclare_loop_split_click", "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
