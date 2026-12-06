@@ -2,9 +2,8 @@
 
 *[English version](DOM.md)*
 
-**État : brouillon, 5 décembre 2026, à discuter avec les développeurs de Blender (modules Modeling et
-Grease Pencil).** Auteur : Marc Gardent. Preuve de concept : openclare, un greffon de retopologie sous
-GPL-3 et son moteur en Rust ([DRAW_ON_MESH.md](DRAW_ON_MESH.md) en est l'étude de conception).
+**État : proposition en brouillon, 5 décembre 2026, à discuter avec les développeurs de Blender
+(modules Modeling et Grease Pencil).** Auteur : Marc Gardent.
 
 ## Résumé
 
@@ -18,15 +17,19 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
    règle de connexion, P3).
 
-Nous appelons le résultat **DOM**, pour Draw On Mesh (d'abord nommé GP3.1) : les courbes de Grease Pencil v3, ancrées sur une surface,
-épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe dont les régions
-sont des patchs, une base commune pour la retopologie, les masques, les Geometry Nodes et la peinture
-sans UV.
+Nous appelons le résultat **DOM**, pour Draw On Mesh : les courbes de Grease Pencil v3, ancrées sur
+une surface, épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe
+dont les régions sont des patchs, une base commune pour la retopologie, les masques, les Geometry
+Nodes et la peinture sans UV.
+
+La proposition a deux parties : la **structure** (partie 1 : les données, leurs invariants, leur
+évaluation) et l'**interaction** (partie 2 : les gestes qui les dessinent et les éditent, au clavier
+et au stylet, et ce que voit l'artiste).
 
 ## Motivation
 
 Dessiner sur un modèle est courant (Grease Pencil sur la surface, les cheveux, les outils de
-retopologie, des greffons comme openclare), mais ce qui est dessiné n'est pas *tenu* par le modèle :
+retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 
 - **Il ne suit pas le modèle.** Un trait projeté sur une surface est rangé en positions 3D ; sculptez
   le modèle et le trait reste en l'air ou dedans. Reprojeter par le point le plus proche perd le
@@ -41,9 +44,31 @@ retopologie, des greffons comme openclare), mais ce qui est dessiné n'est pas *
   les faces changent. Les Face Sets découpent une sculpture, mais le long des arêtes du maillage, en
   escalier à la résolution du maillage.
 
-## Proposition
+## Applications
 
-### Modèle de données
+- **Retopologie** : des traits comme bords de patchs, des régions remplies de quads (par motifs, ou par
+  un remailleur quad global contraint par les traits).
+- **Masques et régions** : des régions fermées aux bords lisses, indépendants de la résolution du
+  maillage, changées en Face Sets ou en masques à la demande.
+- **Peinture et décalques sans UV**, guides de rigging et d'animation qui suivent le modèle.
+- Des racines de **cheveux** sans carte UV.
+
+# Partie 1 · Structure
+
+## 1.1 Mots
+
+Une **courbe** est une courbe de Bézier posée sur la surface ; ses **points** sont ses points de
+contrôle, chacun avec deux **poignées** ; sa **ligne** est la courbe sur la surface. Un **bout** est le
+premier ou le dernier point d'une courbe ouverte, un **point intérieur** tout autre. Les courbes vivent
+dans des **Curve Layers**, dont un est actif.
+
+Un **pin** tient deux points ou plus de courbes différentes en un seul endroit. Un **pin dur** est
+fait par l'utilisateur et gardé dans le fichier ; un **pin mou** est un croisement de deux courbes
+qu'aucun pin dur ne tient (P4).
+
+Un **miroir**, sa **coupe** et un **pin de miroir** sont définis par M1 et M3.
+
+## 1.2 Modèle de données
 
 Tout sur le domaine des points de `CurvesGeometry`, pour que les calques, les dessins, les Geometry
 Nodes et l'API des attributs marchent sans changement :
@@ -65,15 +90,46 @@ repère de leur triangle pour tourner avec lui.
 **Les pins en attributs de point** gardent le changement sur un seul domaine. Un point tient au plus
 un pin ; trois courbes par un même point s'épinglent en un seul cycle (A → B → C → A). Un point n'est
 jamais épinglé à une courbe elle-même : un point de contrôle est posé sur la courbe là, et les deux
-points sont épinglés. Si c'est trop
-étroit, un domaine de pins à part est l'autre voie (Q3).
+points sont épinglés. Si c'est trop étroit, un domaine de pins à part est l'autre voie (Q3). Les pins
+mous ne sont pas rangés.
 
-### Évaluation
+## 1.3 Invariants
+
+- **P1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
+- **P2.** Seuls des points sont épinglés. Un point et une courbe : un point est posé sur la courbe là
+  où le premier est le plus proche, puis les deux points sont épinglés.
+- **P3.** Deux points mis en contact suivent une seule règle de connexion, quel que soit le geste :
+
+  | A | B | Résultat |
+  |---|---|---|
+  | un bout | un bout d'une autre courbe | les deux courbes fusionnent en une (au même endroit, un seul point ; écartés, un segment) |
+  | un bout | l'autre bout de sa propre courbe | la courbe se ferme (au même endroit, un seul point ; écartés, un segment) |
+  | un bout | un point intérieur d'une autre courbe | un pin (écartés, la courbe du bout va d'abord jusqu'à B) |
+  | un point intérieur | un point intérieur d'une autre courbe | un pin (écartés, une nouvelle courbe va d'abord de A à B, épinglée à A) |
+  | deux points d'une même courbe, pas ses deux bouts | | refusé |
+
+  Une courbe prise par un geste (un lasso qui la traverse, un lâcher ou une extrusion sur sa ligne,
+  un croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
+- **P4.** Un pin dur est gardé dans le fichier et tient à travers les éditions, les sculptures et le
+  réancrage. Un pin mou est montré, pas gardé.
+- **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou
+  Z. Sa **coupe** est la ligne où le plan coupe le maillage. Miroir allumé, la coupe est dessinée dans
+  la couleur de l'axe, et l'image de chaque courbe de l'autre côté du plan (2.3).
+- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé. Une courbe reste de son côté,
+  celui où elle est, ou pour une courbe en train d'être faite, celui où elle commence. Un point qu'un
+  geste emmène au-delà de la coupe se pose dessus, à son endroit le plus proche, et y est épinglé (M3) ;
+  un trait qui traverse la coupe y est coupé, et ses parties au-delà sont jetées.
+- **M3.** Un **pin de miroir** tient un point sur la coupe : déplacé, le point glisse le long de la
+  coupe ; un bout tenu là quitte le plan à angle droit, pour que la courbe et son image se rejoignent
+  sans cassure. Un pin (P1) qui tient un point sur la coupe y est tenu tout entier. Unpin (DOM-20)
+  retire un pin de miroir. Miroir éteint, les pins de miroir sont gardés, pas imposés, et tiennent de
+  nouveau quand il est rallumé.
+
+## 1.4 Évaluation
 
 - **La surface se déforme, faces inchangées** (sculpture sans Dyntopo, shape keys, armature) : chaque
   point ancré est évalué depuis son triangle ; les segments de Bézier sont posés sur la surface entre
-  les points de contrôle ancrés (dans openclare : la cubique plane roulée sur le maillage à travers
-  ses triangles).
+  les points de contrôle ancrés (la cubique plane roulée sur le maillage à travers ses triangles).
 - **Les faces changent** (Edit Mode, Dyntopo, remaillage), ce que détecte une clé de la topologie
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
@@ -81,10 +137,10 @@ points sont épinglés. Si c'est trop
 - **Un point dont la face a été supprimée** (l'endroit le plus proche plus loin qu'une tolérance) est
   retiré ; une courbe laissée sous deux points est retirée ; le reste de la courbe reste éditable par
   les points restants.
-- **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble. Un pin part
-  avec tout point qu'il lie.
+- **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
+  point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
-### Opérations
+## 1.5 Opérations
 
 - Outils de dessin : poser sur la surface *et* ancrer (aujourd'hui Grease Pencil projette puis
   oublie) ; un trait se connecte là où il croise une autre courbe et là où un bout s'arrête sur une
@@ -95,7 +151,7 @@ points sont épinglés. Si c'est trop
 - Geometry Nodes : lire les champs de l'ancre ; un nœud qui donne le graphe d'un dessin (nœuds aux
   pins et aux croisements, arêtes entre eux, régions fermées en face sets ou en masques).
 
-### Cas limites
+## 1.6 Cas limites
 
 - **Annuler** : ancres et pins sont des attributs des courbes, restaurés avec elles ; le maillage de
   surface est un autre data-block, donc annuler un trait de sculpture sans les courbes les laisse
@@ -109,34 +165,21 @@ points sont épinglés. Si c'est trop
   ancrés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
   plus proche par point, à la demande.
 
-## Interaction : un seul jeu de cas d'utilisation
+# Partie 2 · Interaction
 
-L'interaction garde le nom **Draw On Mesh**, **DOM**, dans tous les programmes. Les gestes ci-dessous sont une seule proposition pour tout programme qui dessine des courbes DOM sur
-un maillage : openclare (un outil dans l'Object Mode de Blender) et Blade (un mode à lui) aujourd'hui,
-Grease Pencil et les Curves des cheveux de Blender s'ils adoptent DOM. Chaque cas est un dialogue
-entre l'USER et le SYSTEM, au format Unified Process de [UX_USE_CASES.md](UX_USE_CASES.md) et du
-`docs/ux/draw-on-mesh-use-cases.md` de Blade. Ce que fait chaque programme aujourd'hui, et pourquoi
-chaque choix ci-dessous a été fait, est dans [UX_COMPARISON_BLADE.md](UX_COMPARISON_BLADE.md) ; les pins
-suivent [PINS.md](PINS.md).
+L'interaction garde le nom **Draw On Mesh**, **DOM**, dans tous les programmes. Les gestes ci-dessous
+sont une seule proposition pour tout programme qui dessine des courbes DOM sur un maillage, comme un
+outil ou comme un mode à lui. Chaque cas est un dialogue entre l'USER et le SYSTEM, au format Unified
+Process. Les gestes qui font la même chose forment un seul cas : un pas les nomme reliés par **OU**.
 
-Les gestes qui font la même chose forment un seul cas : un pas les nomme reliés par **OU**.
-
-### Mots
-
-Une **courbe** est une courbe de Bézier posée sur la surface ; ses **points** sont ses points de
-contrôle, chacun avec deux **poignées** ; sa **ligne** est la courbe sur la surface. Un **bout** est le
-premier ou le dernier point d'une courbe ouverte, un **point intérieur** tout autre. Les courbes vivent
-dans des **Curve Layers**, dont un est actif. Un **pin** tient deux points ou plus de courbes
-différentes en un seul endroit (règles P1 à P4 ci-dessous).
-
-### Règles pour tous les cas
+## 2.1 Règles pour tous les cas
 
 - **R1.** La molette et le bouton du milieu tournent, déplacent et zooment la vue dans tous les états,
   même pendant un geste.
-- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit l'outil allumé ;
-  aucune touche des courbes ne retombe sur l'objet. Seuls un appui ou un clic gauche nus sont à
-  l'outil allumé ; avec une touche tenue (Shift, Ctrl, Alt), c'est une touche des courbes, dans tout
-  outil.
+- **R2.** Les touches des courbes (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) marchent quel que soit
+  l'outil allumé ; aucune touche des courbes ne retombe sur l'objet. Un outil n'a pas de touche à lui :
+  seuls un appui ou un clic gauche nus sont à l'outil allumé ; avec une touche tenue (Shift, Ctrl,
+  Alt), c'est une touche des courbes, dans tout outil. Les réglages d'un outil sont dans son en-tête.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
 - **R4.** Échap OU le bouton droit annule tout geste et remet tout en place, en retirant ce qu'il a
@@ -151,71 +194,76 @@ différentes en un seul endroit (règles P1 à P4 ci-dessous).
 - **R10.** Un geste est un pas d'annulation, nommé d'après lui ; un changement de sélection est un pas.
 - **R11.** Une courbe qui ne peut pas être posée là où un geste la met reste là où elle a pu l'être en
   dernier, et le SYSTEM le dit (R6).
-- **P1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
-- **P2.** Seuls des points sont épinglés. Un point et une courbe : le SYSTEM pose un point sur la courbe
-  là où le premier est le plus proche, puis épingle les deux points.
-- **P3.** Deux points mis en contact suivent une seule règle de connexion, quel que soit le geste :
-  deux bouts de deux courbes les fusionnent en une ; les deux bouts d'une courbe la ferment ; un bout
-  et un point intérieur, ou deux points intérieurs, s'épinglent ; deux points d'une même courbe, pas
-  ses bouts, sont refusés. Le tableau est dans PINS.fr.md, « La règle de connexion ».
-- **P4.** Un **pin dur** est fait par l'USER et gardé dans le fichier. Un **pin mou** est un croisement
-  de deux courbes qu'aucun pin dur ne tient ; il est montré, pas gardé.
-- **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou Z
-  (dans openclare, le plan de la *Symmetry* du remaillage : un seul réglage pour les deux). Miroir
-  allumé, le SYSTEM dessine sa **coupe**, la ligne où le plan coupe le maillage, dans la couleur de
-  l'axe, et l'image de chaque courbe de l'autre côté du plan.
-- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé. Une courbe reste de son côté,
-  celui où elle est, ou pour une courbe en train d'être faite, celui où elle commence. Un point qu'un
-  geste emmène au-delà de la coupe se pose dessus, à son endroit le plus proche, et y est épinglé (M3) ;
-  un trait qui traverse la coupe y est coupé, et ses parties au-delà sont jetées.
-- **M3.** Un **pin de miroir** tient un point sur la coupe : déplacé, le point glisse le long de la
-  coupe ; un bout tenu là quitte le plan à angle droit, pour que la courbe et son image se rejoignent
-  sans cassure. Un pin (P1) qui tient un point sur la coupe y est tenu tout entier. Unpin (DOM-20)
-  retire un pin de miroir.
 - **M4.** Un bout amené à moins des 12 pixels de R7 de la coupe s'y pose et y est épinglé (M3) ; un
   lasso autour d'un point et d'un bout de la coupe épingle le point sur la coupe.
 
-### Index
+## 2.2 Outils
 
-| Id | Cas | Gestes | openclare aujourd'hui | Blade aujourd'hui |
-|---|---|---|---|---|
-| DOM-01 | Commencer à dessiner sur un maillage | outil OU mode | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
-| DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap | `LOOPS-TOOL` | `UC-DOM-04` |
-| DOM-03 | Dessiner une courbe | Draw, glisser | `LOOPS-DRAW` | `UC-DOM-24` |
-| DOM-04 | Tenir un trait sur un pli ou une arête vive | menu S OU V, R, E ; F | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
-| DOM-05 | Ceinturer un membre | Ring, glisser | `LOOPS-RING` | — |
-| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I | `KEYS-SELECT` | `UC-DOM-05` à `UC-DOM-09` |
-| DOM-07 | Sélectionner au lasso | glisser depuis le vide | PINS.md (#414) | `UC-DOM-08` (rectangle) |
-| DOM-08 | Déplacer, tourner, mettre à l'échelle la sélection | glisser un point OU G ; R ; S | `LOOPS-EDIT`, `KEYS-DRAG`, `KEYS-TRANSFORM` | `UC-DOM-10` à `UC-DOM-12` |
-| DOM-09 | Remodeler un segment | glisser une poignée OU la ligne | `LOOPS-EDIT` | `UC-DOM-13` |
-| DOM-10 | Faire glisser une courbe | Slide, glisser | `LOOPS-SLIDE` | — |
-| DOM-11 | Choisir le type des poignées | V | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
-| DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| DOM-13 | Extruder | Ctrl+clic OU E puis clic OU toucher dans Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
-| DOM-15 | Supprimer, dissoudre | X OU Suppr ; Ctrl X ; clic dans Delete Point ; clic dans Delete Curve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
-| DOM-16 | Simplifier une courbe | Simplify, clic | `LOOPS-SIMPLIFY` | — |
-| DOM-17 | Épingler en glissant un point | Pin, glisser | PINS UC1 | `UC-DOM-28` |
-| DOM-18 | Épingler un croisement | Alt+clic OU lasso autour | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
-| DOM-19 | Épingler au lasso | P OU glisser depuis le vide dans Pin | PINS UC2 | `UC-DOM-29` |
-| DOM-20 | Désépingler, séparer | Y OU clic dans Split ; désépingler seulement : Alt P | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
-| DOM-21 | Glisser un point épinglé | comme DOM-08 | PINS UC8 | `UC-DOM-10` |
-| DOM-22 | Les courbes suivent le maillage | (système) | `LOOPS-FOLLOW` | `UC-DOM-33` |
-| DOM-23 | Gérer les Curve Layers | Propriétés | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
-| DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé | `LOOPS-MIRROR` | — |
+Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
+**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**. Chacun
+montre ses réglages dans l'en-tête ; l'en-tête d'*Edit Curve* porte aussi les boutons dont un stylet a
+besoin à la place des touches (Set, Extend, Subtract ; Move, Rotate, Scale ; les menus Select et
+Curve ; Mirror X, Y, Z).
 
-### Clavier et stylet
+## 2.3 Retours visuels
+
+| Ce que le SYSTEM montre | Quand | Cas, règle |
+|---|---|---|
+| Les courbes sur le maillage, le calque actif en couleur, les autres estompés ; les calques cachés pas dessinés | toujours | DOM-01, DOM-23 |
+| Les poignées d'un point sélectionné | un point sélectionné | DOM-06 |
+| Un anneau sur chaque point épinglé, aussi sur un point sélectionné | toujours | DOM-21 |
+| Un point pâle sur un pin mou | deux courbes se croisent là où aucun pin dur ne les tient | DOM-18, P4 |
+| Ce qu'un clic prendrait, allumé, et son mot à côté de la souris | avant un clic | R5 |
+| Un anneau à chaque endroit où un trait se connectera, avec « Pin », « Fuse » ou « Mirror » ; à son départ, « Close » | pendant un trait | DOM-03, DOM-24 |
+| Le rayon d'accroche autour de la souris | un trait tenu sur un pli ou une arête | DOM-04 |
+| La courbe fermée que ferait une ceinture, ou pourquoi il n'y en a pas | pendant *Ring* | DOM-05 |
+| La coupe dans la couleur de l'axe, et l'image de chaque courbe de l'autre côté du plan | miroir allumé | DOM-24 |
+| Les touches du geste en cours | pendant un geste | R4 |
+| Pourquoi un geste n'a rien fait, ou une courbe n'a pas pu être posée | après le geste | R6, R11 |
+| Combien de points sont perdus avec leurs faces | après un changement du maillage | DOM-22 |
+| Un outil grisé, avec la raison | l'objet actif n'est pas un maillage | DOM-01 |
+
+## 2.4 Index
+
+| Id | Cas | Gestes |
+|---|---|---|
+| DOM-01 | Commencer à dessiner sur un maillage | outil OU mode |
+| DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap |
+| DOM-03 | Dessiner une courbe | Draw, glisser |
+| DOM-04 | Tenir un trait sur un pli ou une arête vive | en-tête de *Draw* |
+| DOM-05 | Ceinturer un membre | Ring, glisser |
+| DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I |
+| DOM-07 | Sélectionner au lasso | glisser depuis le vide |
+| DOM-08 | Déplacer, tourner, mettre à l'échelle la sélection | glisser un point OU G ; R ; S |
+| DOM-09 | Remodeler un segment | glisser une poignée OU la ligne |
+| DOM-10 | Faire glisser une courbe | Slide, glisser |
+| DOM-11 | Choisir le type des poignées | V |
+| DOM-12 | Insérer un point | Alt+clic OU clic dans Add Point |
+| DOM-13 | Extruder | Ctrl+clic OU E puis clic OU toucher dans Extrude |
+| DOM-14 | Joindre, fermer | F OU Ctrl P ; fermer : F OU Alt C |
+| DOM-15 | Supprimer, dissoudre | X OU Suppr ; Ctrl X ; clic dans Delete Point ; clic dans Delete Curve |
+| DOM-16 | Simplifier une courbe | Simplify, clic |
+| DOM-17 | Épingler en glissant un point | Pin, glisser |
+| DOM-18 | Épingler un croisement | Alt+clic OU lasso autour |
+| DOM-19 | Épingler au lasso | P OU glisser depuis le vide dans Pin |
+| DOM-20 | Désépingler, séparer | Y OU clic dans Split ; désépingler seulement : Alt P |
+| DOM-21 | Glisser un point épinglé | comme DOM-08 |
+| DOM-22 | Les courbes suivent le maillage | (système) |
+| DOM-23 | Gérer les Curve Layers | Propriétés |
+| DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé |
+
+## 2.5 Clavier et stylet
 
 Chaque action avec son geste au clavier (une touche, ou un clic avec une touche tenue) et au stylet
-seul (un mode de la colonne ou un bouton de l'en-tête, puis un toucher ou un glisser ; aucune touche
-tenue). Dans openclare sur main ; « en-tête » est celui du mode clavier.
+seul (un outil de la barre d'outils ou un bouton de l'en-tête, puis un toucher ou un glisser ; aucune
+touche tenue). « En-tête » est celui d'*Edit Curve* (2.2).
 
 | Action | Clavier | Stylet | Cas |
 |---|---|---|---|
-| Choisir un mode | Shift Space | toucher la colonne | DOM-02 |
+| Choisir un outil | Shift Space | toucher la barre d'outils | DOM-02 |
 | Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
-| Garder un trait sur une crête, un creux, une arête | dans *Draw* : menu S ; R, V, E | en-tête de *Draw* | DOM-04 |
-| Régler le rayon du snap | dans *Draw* : F | en-tête de *Draw* | DOM-04 |
+| Garder un trait sur une crête, un creux, une arête | — | en-tête de *Draw* | DOM-04 |
+| Régler le rayon du snap | — | en-tête de *Draw* | DOM-04 |
 | Entourer un membre | — | *Ring*, glisser | DOM-05 |
 | Sélectionner un point ; une courbe entière | clic ; clic sur sa ligne | toucher ; toucher sa ligne | DOM-06 |
 | Ajouter à, retirer de la sélection | Shift+clic | en-tête *Extend*, *Subtract*, puis toucher | DOM-06 |
@@ -224,8 +272,8 @@ tenue). Dans openclare sur main ; « en-tête » est celui du mode clavier.
 | Sélectionner au lasso ; ajouter ; retirer | glisser depuis le vide ; Shift ; Ctrl | glisser depuis le vide ; en-tête *Extend* ; *Subtract* | DOM-07 |
 | Déplacer | glisser un point ; G | glisser un point | DOM-08 |
 | Tourner, mettre à l'échelle | R, S | en-tête *Rotate*, *Scale* ; un toucher valide | DOM-08 |
-| Courber un segment, une poignée | glisser la ligne, une poignée | *Edit*, glisser | DOM-09 |
-| Edge Snap | dans *Edit* : E | en-tête de *Edit* | DOM-09 |
+| Courber un segment, une poignée | glisser la ligne, une poignée | *Edit Curve*, glisser | DOM-09 |
+| Edge Snap | Ctrl tenu pendant le glisser l'inverse | en-tête d'*Edit Curve* | DOM-08 |
 | Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
 | Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
 | Insérer un point | Alt+clic | *Add Point*, toucher | DOM-12 |
@@ -241,10 +289,11 @@ tenue). Dans openclare sur main ; « en-tête » est celui du mode clavier.
 | Miroir | en-tête *Mirror* X, Y, Z | en-tête *Mirror* | DOM-24 |
 | Annuler un geste | Échap, bouton droit | bouton latéral du stylet (bouton droit) | R4 |
 
+## 2.6 Cas d'utilisation
+
 ### DOM-01 · Commencer à dessiner sur un maillage
 
-1. USER rend un maillage actif et prend l'outil des courbes (openclare : *Draw On Mesh* dans la barre
-   d'outils de l'Object Mode) OU le mode (Blade : *Draw On Mesh*, Ctrl Tab).
+1. USER rend un maillage actif et prend l'outil OU le mode *Draw On Mesh*.
 2. SYSTEM dessine les courbes du maillage par-dessus, le calque actif en couleur, et allume l'outil
    *Edit Curve*.
 
@@ -255,12 +304,7 @@ tenue). Dans openclare sur main ; « en-tête » est celui du mode clavier.
 1. USER clique un outil, OU le prend dans la liste qu'ouvre Shift Space.
 2. SYSTEM l'allume et montre ses réglages dans l'en-tête.
 
-Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve** (par défaut),
-**Slide** ; **Add Point**, **Delete Point**, **Simplify**, **Extrude** ; **Pin**, **Split**.
-
 - 1a. USER clique l'outil allumé, OU presse Échap hors d'un geste : SYSTEM revient à *Edit Curve*.
-- 1b. Dans openclare, Shift Space liste les modes de la colonne et *Keys* (le mode clavier) ; un clic
-  en prend un.
 
 ### DOM-03 · Dessiner une courbe
 
@@ -284,10 +328,8 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 ### DOM-04 · Tenir un trait sur un pli ou une arête vive
 
-1. USER, dans *Draw*, choisit *Ridge*, *Valley* ou *Edge* dans le menu qu'ouvre S, OU presse R, V ou
-   E, qui en allument ou éteignent un, aussi pendant un trait.
+1. USER, dans *Draw*, choisit *Ridge*, *Valley* ou *Edge* dans l'en-tête, et le rayon d'accroche.
 2. SYSTEM tient le point qui trace sur ce relief dans le rayon d'accroche, dessiné autour de la souris.
-3. USER presse F pour régler le rayon à la souris.
 
 ### DOM-05 · Ceinturer un membre
 
@@ -301,8 +343,8 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 1. USER clique un point : SYSTEM le sélectionne seul et montre ses poignées.
 2. USER fait Shift+clic sur un autre : SYSTEM l'ajoute, ou le retire s'il était sélectionné.
 
-- 1a. USER clique la ligne d'une courbe, OU la pointe et presse L : SYSTEM sélectionne
-  tous les points de cette courbe (un clic : seuls ; L : ajoutés à la sélection).
+- 1a. USER clique la ligne d'une courbe, OU la pointe et presse L : SYSTEM sélectionne tous les points
+  de cette courbe (un clic : seuls ; L : ajoutés à la sélection).
 - 1b. USER fait Shift+clic sur la ligne, OU la pointe et presse Shift+L : SYSTEM fait entrer ou sortir
   les points de cette courbe de la sélection.
 - 1c. USER presse Ctrl L : SYSTEM sélectionne tous les points des courbes qui portent un point
@@ -332,7 +374,7 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
   l'écran ; avec un seul point, ses poignées.
 - 1b. Au stylet : USER touche **Move**, **Rotate** OU **Scale** dans l'en-tête : SYSTEM lance G, R OU
   S sur la sélection ; le stylet la bouge, un toucher la garde, le bouton latéral (le droit) la remet.
-- 2a. Edge Snap allumé (E dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
+- 2a. Edge Snap allumé (dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
   près de la souris.
 
 ### DOM-09 · Remodeler un segment
@@ -359,13 +401,10 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 ### DOM-12 · Insérer un point
 
 1. USER fait Alt+clic sur une ligne (dans tout outil), OU la clique dans *Add Point*.
-2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne.
+2. SYSTEM pose un point sur la courbe à cet endroit, en gardant sa forme, et le sélectionne. Ce qui
+   était sélectionné avant ne compte pas.
 
 - 1a. Le clic est sur un croisement de deux courbes : DOM-18.
-- 1b. Dans Blender, *Emulate 3 Button Mouse* sur Alt fait d'Alt+clic un clic du milieu avant
-  qu'aucun outil le voie. openclare prend ce clic du milieu, sur une ligne ou un pin mou, pour
-  l'Alt+clic ; un Alt+glisser, ou un appui ailleurs, tourne toujours la vue. Avec l'émulation sur la
-  touche OS, Alt+clic arrive tel quel.
 
 ### DOM-13 · Extruder
 
@@ -376,14 +415,15 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 3. SYSTEM sélectionne les nouveaux points, en un pas « Extrude ».
 
 - 1a. Rien de sélectionné, Ctrl+clic : SYSTEM crée un point seul, une nouvelle courbe à poursuivre.
+- 1b. Le nouveau point tombe sur la ligne d'une autre courbe (à moins de 12 pixels, R7) : un point est
+  posé sur cette courbe là et les deux sont épinglés (P2) ; sur un croisement, sur la ligne la plus
+  proche.
+- 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
+  (deux bouts fusionnent, un bout et un point intérieur s'épinglent).
 - 1d. Au stylet, dans *Extrude* (l'outil *Extrude to Cursor* de Blender) : toucher un point non
   sélectionné le sélectionne seul ; tout autre toucher est un Ctrl+clic (1, 1a), le nouveau point
   sélectionné, si bien que toucher après toucher la courbe continue. À côté de la souris, SYSTEM écrit
   « Choose », « Extrude » ou « New Point » (R5).
-- 1b. Le clic est sur la ligne d'une autre courbe ou un croisement : pareil ; le nouveau point ne s'y
-  accroche pas. Les pins vers d'autres courbes sont DOM-12, DOM-14, DOM-17 à DOM-19.
-- 1c. Le nouveau point tombe sur un point (à moins de 12 pixels, R7) : les deux se connectent selon P3
-  (deux bouts fusionnent, un bout et un point intérieur s'épinglent).
 
 ### DOM-14 · Joindre, fermer
 
@@ -395,16 +435,15 @@ Les outils, dans cet ordre : **Draw**, **Ring**, **Delete Curve** ; **Edit Curve
 
 - 1a. Seul B est un bout : SYSTEM complète plutôt la courbe de B vers A, et épingle le nouveau point
   avec A.
-- 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ;
-  aucun pin.
-- 1f. F marche dans tous les modes de l'outil (R2), sur les points sélectionnés ; dans *Draw* et
-  *Edit*, F avec moins de deux points sélectionnés règle toujours le rayon (DOM-04).
 - 1b. USER sélectionne les deux bouts d'une courbe et presse F, OU sélectionne un point d'une courbe
   ouverte et presse Alt C OU prend *Toggle Cyclic* dans le menu **Curve** de l'en-tête (au stylet) :
   SYSTEM la ferme (Toggle Cyclic de Blender). Alt C sur une courbe fermée l'ouvre entre son dernier
   point et son premier. Le menu **Curve** a aussi Split, Unpin, Dissolve et Delete, pour le stylet.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (P1).
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
+- 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ;
+  aucun pin.
+- 1f. F marche dans tous les outils (R2), sur les points sélectionnés.
 
 ### DOM-15 · Supprimer, dissoudre
 
@@ -428,7 +467,7 @@ retire le point et garde la ligne.
 - 1d. Au stylet, sans clavier : USER, dans *Delete Point*, clique un point. SYSTEM le dissout (1c), OU
   le supprime (2) quand l'en-tête de l'outil dit *Delete* au lieu de *Dissolve*, le réglage par
   défaut. Avant le clic, l'outil écrit « Dissolve » ou « Delete » à côté de la souris (R5).
-- 1e. X, Suppr et Ctrl X marchent dans tous les modes de l'outil (R2).
+- 1e. X, Suppr et Ctrl X marchent dans tous les outils (R2).
 
 ### DOM-16 · Simplifier une courbe
 
@@ -459,10 +498,14 @@ retire le point et garde la ligne.
 
 - 2a. Aucun point dedans, des courbes qui se croisent dedans : DOM-18.
 - 2b. Deux bouts seuls : SYSTEM les fusionne (P3).
+- 2c. Deux points ou plus d'une même courbe dedans : SYSTEM garde celui qui est le plus près du milieu
+  des points pris et laisse les autres (P1) ; s'il reste moins de deux points, il ne fait rien et dit
+  pourquoi (R6).
 
 ### DOM-20 · Désépingler, séparer
 
-Y détache, comme Split (Y) de Blender : un point des courbes où il est épinglé, ou une courbe d'elle-même.
+Y détache, comme Split (Y) de Blender : un point des courbes où il est épinglé, ou une courbe
+d'elle-même.
 
 1. USER sélectionne des points et presse Y, OU, au stylet, clique un point dans *Split*.
 2. SYSTEM sort chaque point épinglé de son pin (un pin laissé à un seul point part ; un pin de miroir
@@ -475,7 +518,7 @@ Y détache, comme Split (Y) de Blender : un point des courbes où il est épingl
 - 1a. USER presse Alt P : SYSTEM désépingle seulement (2), sans jamais séparer.
 - 1b. Avant un clic dans *Split*, l'outil écrit « Unpin » ou « Split » à côté du point sous la souris
   (R5) ; sur un bout non épinglé, rien : SYSTEM dit pourquoi (R6).
-- 1c. Y marche dans tous les modes de l'outil (R2).
+- 1c. Y marche dans tous les outils (R2).
 
 ### DOM-21 · Glisser un point épinglé
 
@@ -488,7 +531,7 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 
 1. USER sculpte OU édite le maillage.
 2. SYSTEM, une fois le changement fini, emporte chaque point avec son triangle (faces inchangées) ou le
-   réancre à l'endroit le plus proche (faces changées), puis impose les pins.
+   réancre à l'endroit le plus proche (faces changées), puis impose les pins (1.4).
 
 - 2a. Des points perdus avec leurs faces : SYSTEM dit combien, dans la barre d'état.
 
@@ -499,13 +542,12 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 2. SYSTEM dessine le calque actif en couleur, les autres estompés ; les calques cachés ne sont pas
    dessinés et aucun outil ne les prend.
 
-Les réglages dont un programme a besoin par courbe (les marques, le miroir, *Locked* d'openclare pour
-le remaillage) lui appartiennent et sortent de cette proposition.
+Les réglages dont un programme a besoin par courbe lui appartiennent et sortent de cette proposition.
 
 ### DOM-24 · Dessiner avec un miroir
 
-1. USER allume le miroir : X, Y ou Z dans l'en-tête de l'outil (openclare : le même que *Symmetry*
-   dans le panneau *Remesh*) ; le même bouton une seconde fois l'éteint.
+1. USER allume le miroir : X, Y ou Z dans l'en-tête de l'outil ; le même bouton une seconde fois
+   l'éteint.
 2. SYSTEM dessine la coupe sur le maillage dans la couleur de l'axe, et l'image de chaque courbe de
    l'autre côté du plan (M1).
 3. USER dessine, édite et épingle comme dans DOM-03 à DOM-21.
@@ -524,50 +566,15 @@ le remaillage) lui appartiennent et sortent de cette proposition.
 | Les courbes suivent le maillage (DOM-22) | chaque point épinglé sur la coupe y est remis |
 
 - 1a. Le miroir est éteint : les pins de miroir sont gardés, pas imposés, et tiennent de nouveau quand
-  il est rallumé.
+  il est rallumé (M3).
 - 4a. Une courbe faite avant le miroir traverse la coupe : le SYSTEM la laisse jusqu'à ce qu'un geste
   la prenne ; elle est alors coupée du côté qui en porte le plus.
 
-## Cas d'usage
-
-- **Retopologie** : des traits comme bords de patchs, des régions remplies de quads (par motifs, ou par
-  un remailleur quad global contraint par les traits).
-- **Masques et régions** : des régions fermées aux bords lisses, indépendants de la résolution du
-  maillage, changées en Face Sets ou en masques à la demande.
-- **Peinture et décalques sans UV**, guides de rigging et d'animation qui suivent le modèle.
-- Des racines de **cheveux** sans carte UV.
-
-## Preuve de concept : openclare
-
-openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare))
-implémente DOM comme un greffon sur ses propres données de loops, la géométrie en Rust
-(`openclare::surface`) :
-
-- l'ancrage par point, les poignées dans le repère du triangle, une clé de topologie, le suivi du
-  Sculpt Mode et de l'Edit Mode, le réancrage après un changement de faces et le retrait des points
-  dont les faces sont parties (greffon 0.39.0, PR #402 et #406), avec des tests : une sphère tordue
-  emporte les courbes à 2,5e-4 près, sur la surface à 1e-7 près ;
-- des segments de Bézier roulés sur le maillage, les poignées terminées sur le modèle par
-  l'application exponentielle ([SURFACE_BEZIER.md](SURFACE_BEZIER.md)) ;
-- `at` et `along` sur un segment (PR #409), et les pins eux-mêmes (jalon G1 bis de
-  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PR #414 et #421) : des ids de point stables, des pins de deux
-  points ou plus en cycle d'attributs de point, jamais deux d'une même courbe ; un point épinglé sur
-  une courbe par un point de contrôle posé sur la courbe là ; une seule règle de connexion (P3)
-  derrière chaque geste qui met deux points en contact (F, Ctrl P, la fin d'un trait Draw, le
-  glisser-déposer, le lasso, Alt+clic, Ctrl+clic ou E qui tombe sur un point), vérifiée par un test
-  qui croise chaque geste avec chaque cas ; F et les autres touches des courbes dans tous les modes
-  de l'outil (R2) ; en Draw, là où le trait se connectera, allumé sous la souris avec « Pin » ou
-  « Fuse » ; les soft pins montrés aux croisements qu'aucun pin ne tient ; les pins imposés de
-  nouveau après chaque édition, sculpture et réancrage ;
-- le miroir (DOM-24) : la coupe dessinée sur le maillage, chaque geste coupé là par la seule fonction
-  qui écrit une courbe, les pins de miroir imposés avec les autres pins, vérifiés par un test qui
-  croise chaque geste avec la coupe.
-
-## Questions ouvertes
+# Questions ouvertes
 
 - **Q1.** Ancrer sur une face (indice du polygone, barycentrique sur quel triangle ?) ou sur un triangle
-  de la triangulation (qui peut changer avec les positions pour les quads non plans) ? openclare range
-  les trois indices de sommets du triangle, indépendants de la triangulation.
+  de la triangulation (qui peut changer avec les positions pour les quads non plans) ? Ranger les trois
+  indices de sommets du triangle garde l'ancre indépendante de la triangulation.
 - **Q2.** Maillage de surface original ou évalué ?
 - **Q3.** Les pins en attributs de point (un pin par point) ou un domaine de pins ?
 - **Q4.** Multires : cage de base ou niveau affiché ?
@@ -575,6 +582,6 @@ implémente DOM comme un greffon sur ses propres données de loops, la géométr
   d'abord ?
 - **Q6.** Où vivent le graphe et les patchs : une fonction du cœur, les Geometry Nodes, ou des greffons
   seulement ?
-- **Q7.** Dans l'interaction ci-dessus, un pin ne tient que des points (P2), donc un bout épinglé sur
-  une courbe déplace un point de contrôle de cette courbe. Le pin T de Blade laisse plutôt le bout
-  glisser le long de la courbe. Ce glissement est-il voulu, comme un mode d'un pin ?
+- **Q7.** Un pin ne tient que des points (P2), donc un bout épinglé sur une courbe déplace un point de
+  contrôle de cette courbe. Faut-il laisser plutôt un bout glisser le long de la courbe (un pin en T),
+  comme un mode d'un pin ?
