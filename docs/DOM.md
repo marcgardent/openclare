@@ -106,6 +106,16 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   gets a point there, an inner point; the rule then applies to it.
 - **P4.** A hard pin is kept in the file and holds through edits, sculpts and re-anchoring. A soft
   pin is shown, not kept.
+- **P5.** A collection of points brought together at once (a lasso, P, F on more than two points)
+  is resolved in one order, whatever the order of its points and curves:
+  1. one point per curve is kept, the one nearest the middle of the points taken (P1), save the two
+     ends of one curve;
+  2. a point is put on each curve taken without a point (P2), and every point goes to one place;
+  3. the two ends of one curve close it;
+  4. the ends left, of different curves, fuse two by two, in the order of their curves;
+  5. what is left (the points fused or closed, the inner points, an end alone) is pinned as one pin.
+
+  Two ends and a curve: the ends fuse, then the point fused is pinned on the curve.
 - **M1.** A **mirror** is the plane through the origin of the object across its X, Y or Z axis. Its
   **cut** is the line where the plane cuts the mesh. With a mirror on, the cut is drawn in the colour
   of the axis, and the image of each curve across the plane (2.3).
@@ -475,7 +485,7 @@ keeps the line.
 
 1. USER presses P, OR presses on nothing in *Pin*, and draws a lasso.
 2. SYSTEM takes the points inside and the curves whose line runs through it, puts a point on each curve
-   taken, moves them all to their middle and pins them (P1, P2).
+   taken, moves them all to their middle and connects them (P5).
 
 - 2a. No point inside, curves crossing inside: DOM-18.
 - 2b. Two ends alone: SYSTEM merges them (P3).

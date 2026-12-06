@@ -58,7 +58,9 @@ Alternatives:
 3. USER draws a lasso.
 4. SYSTEM takes the points inside it, and the other curves whose line runs through it.
 5. SYSTEM puts a point on each curve taken, at the middle of the points taken (on the first curve, if a curve is
-   taken), moves every point taken there and pins them all (R1, R2).
+   taken), moves every point taken there and connects them in the order of docs/DOM.md P5: the two ends of one
+   curve close it, the ends left fuse two by two, what is left is pinned as one pin (two ends and a curve: the ends
+   fuse, then the point fused is pinned on the curve).
 
 Alternatives:
 - 4a. No point inside, two curves crossing inside: SYSTEM puts a point on each at the crossing and pins them.

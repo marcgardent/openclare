@@ -130,8 +130,12 @@ try:
 except pins.Refused:
     pass
 
-# Three points of three loops: one pin of three.
-free = [next(n for n, control in enumerate(items[k].controls) if not control.pin_kind) for k in (1, 3, 4)]
+# Three points of three loops, one end at most: one pin of three (two
+# ends would fuse first, P5).
+middle = tuple(map(float, loops.points_of(items[3])[len(items[3].points) // 2]))
+pins.put_on(context, ball, 3, middle)
+free = [next(n for n, control in enumerate(items[k].controls)
+             if not control.pin_kind and (k == 4 or not pins.is_end(ball, k, n))) for k in (1, 3, 4)]
 said = pins.pin_inside(context, ball, {1: {free[0]}, 3: {free[1]}, 4: {free[2]}}, [], lambda place: True)
 group = pins.group_of(found(), items[1].controls[free[0]].id)
 assert len(group) == 3, (said, group)
@@ -363,3 +367,27 @@ point, said = pins.alt_click(context, plain, 0, (math.cos(-2.2), math.sin(-2.2),
 assert len(pl.items[0].controls) == count + 1 and not pl.items[0].controls[point[1]].pin_kind, said
 assert sum(1 for loop in pl.items for c in loop.controls if c.pin_kind) == pinned_before
 print("Alt+click:", said)
+
+# A collection pinned at once (docs/DOM.md P5): two ends and a loop, the ends
+# fuse first, then the point fused is pinned on the loop; the same with a
+# point of the loop taken, whatever the order of the loops.
+for with_point in (False, True):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
+    three = context.active_object
+    draw.kept(context, three, equator, True, marks, None, 0.02)
+    draw.kept(context, three, [bezier.unit((-0.5 + 0.01 * k, -0.9, 0.3)) for k in range(41)], False, marks, None, 0.02)
+    draw.kept(context, three, [bezier.unit((0.1 + 0.01 * k, -0.9, 0.3)) for k in range(41)], False, marks, None, 0.02)
+    tp = three.data.openclare_loops
+    a_end, b_start = len(tp.items[1].controls) - 1, 0
+    if with_point:
+        front_point = min(range(len(tp.items[0].controls)), key=lambda n: tp.items[0].controls[n].co[1])
+        said = pins.pin_inside(context, three, {0: {front_point}, 1: {a_end}, 2: {b_start}}, [], lambda place: True)
+    else:
+        said = pins.pin_inside(context, three, {1: {a_end}, 2: {b_start}}, [0], lambda place: True)
+    assert len(tp.items) == 2, (said, len(tp.items))
+    groups = pins.groups(pins.by_id(tp))
+    assert len(groups) == 1 and len(groups[0]) == 2, (said, groups)
+    assert {pins.by_id(tp)[one][0] for one in groups[0]} == {0, 1}, said
+    fused = next(pins.by_id(tp)[one] for one in groups[0] if pins.by_id(tp)[one][0] == 1)
+    assert not pins.is_end(three, fused[0], fused[1]), "the point fused is inside the loop made one"
+    print("two ends and a loop%s:" % (" (a point of it taken)" if with_point else ""), said)
