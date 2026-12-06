@@ -14,10 +14,16 @@ import bpy
 from . import experimental
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
-# one has a light ring round it.
+# one has a light ring round it. A pole is drawn as a circle with as many
+# spokes as its valence, so that it is not taken for a point of a curve
+# (docs/DOM.md): its radius and that of the ring in pixels, the width of its
+# lines, and that of the dark outline under them.
 COLOURS = {3: (0.95, 0.55, 0.12, 1.0), 5: (0.25, 0.6, 1.0, 1.0)}
 RING = (1.0, 1.0, 1.0, 1.0)
-SIZE, RING_SIZE = 9.0, 14.0
+OUTLINE = (0.0, 0.0, 0.0, 0.7)
+RADIUS, RING_RADIUS = 7.0, 10.0
+LINE_WIDTH, OUTLINE_WIDTH = 1.5, 3.5
+CIRCLE_SIDES = 20
 
 
 def redraw_views(_settings=None, _context=None):
@@ -47,7 +53,10 @@ class OpenclarePoles(bpy.types.PropertyGroup):
     show: bpy.props.BoolProperty(
         options=set(),
         name="Show Poles",
-        description="Draw the poles of the last result on the object: valence 3 orange, 5 blue, touched ringed",
+        description=(
+            "Draw the poles of the last result on the object, each a circle with as many spokes as its valence: "
+            "3 orange, 5 blue, touched ringed. Hidden while a Loops tool is active"
+        ),
         default=True,
         update=redraw_views,
     )
@@ -102,9 +111,35 @@ def owner_shown(context):
     return owner
 
 
+def star(valence, radius, spokes=True):
+    """A pole's mark, in pixels round its centre: the segments of a circle of
+    `radius` and, with `spokes`, `valence` spokes from the centre, the first
+    upwards. Pairs of (x, y) points, as LINES take them."""
+    import math
+
+    turns = [2.0 * math.pi * k / CIRCLE_SIDES for k in range(CIRCLE_SIDES)]
+    corners = [(radius * math.sin(turn), radius * math.cos(turn)) for turn in turns]
+    lines = [point for k in range(CIRCLE_SIDES) for point in (corners[k], corners[(k + 1) % CIRCLE_SIDES])]
+    if spokes:
+        for k in range(valence):
+            angle = 2.0 * math.pi * k / valence
+            lines += [(0.0, 0.0), (radius * math.sin(angle), radius * math.cos(angle))]
+    return lines
+
+
+def hidden_by_tool(context):
+    """Whether a tool of the curves (Draw on Mesh, docs/DOM.md) is active:
+    the poles are not drawn then, so that they are not taken for its points."""
+    from . import draw
+
+    return draw.loop_tool(context) is not None
+
+
 def draw_poles():
-    """Draws the poles of the object shown, in the 3D view, a little towards
-    the viewer so that the surface does not hide them."""
+    """Draws the poles of the object shown, in the 3D view, each a circle
+    with as many spokes as its valence, facing the viewer and a little
+    towards it so that the surface does not hide it; none while a tool of
+    the curves is active."""
     import gpu
     from gpu_extras.batch import batch_for_shader
 
@@ -112,37 +147,57 @@ def draw_poles():
     owner = owner_shown(context)
     if owner is None or not owner.data.openclare_poles.show or not owner.visible_get() or not experimental.shown():
         return
-    view = context.region_data
-    if view is None:
+    view, region = context.region_data, context.region
+    if view is None or region is None or hidden_by_tool(context):
         return
     from mathutils import Vector
 
-    eye = view.view_matrix.inverted().translation
+    inverse = view.view_matrix.inverted()
+    eye = inverse.translation
+    right = inverse.to_3x3() @ Vector((1.0, 0.0, 0.0))
+    up = inverse.to_3x3() @ Vector((0.0, 1.0, 0.0))
     # In an orthographic view, every point looks the same way.
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
+    projection = view.window_matrix
     matrix = owner.matrix_world
     lift = 0.004 * max(owner.dimensions)
-    groups = {(3, False): [], (5, False): [], (3, True): [], (5, True): []}
+    marks = {valence: star(valence, RADIUS) for valence in (3, 4, 5, 6)}
+    ring = star(0, RING_RADIUS, spokes=False)
+    outlines, lines, rings = [], {}, []
     for pole in owner.data.openclare_poles.items:
         point = matrix @ Vector(pole.position)
         towards = (eye - point).normalized() if view.is_perspective else backwards
-        point = point + towards * lift
-        groups[(pole.valence if pole.valence in (3, 5) else 3, pole.touched)].append(point)
+        # The size of a pixel at the depth of the pole, in the space of the
+        # scene; the mark is lifted by its radius more, so that a surface
+        # curving towards the viewer does not cut it.
+        if view.is_perspective:
+            depth = max((view.view_matrix @ point).z * -1.0, 1e-6)
+            pixel = 2.0 * depth / (projection[0][0] * region.width)
+        else:
+            pixel = 2.0 / (projection[0][0] * region.width)
+        point = point + towards * (lift + RING_RADIUS * pixel)
+        mark = marks.get(pole.valence) or star(pole.valence, RADIUS)
+        placed = [point + right * (x * pixel) + up * (y * pixel) for x, y in mark]
+        outlines += placed
+        lines.setdefault(pole.valence, []).extend(placed)
+        if pole.touched:
+            circle = [point + right * (x * pixel) + up * (y * pixel) for x, y in ring]
+            outlines += circle
+            rings += circle
 
-    shader = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
+    shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
-    ringed = groups[(3, True)] + groups[(5, True)]
-    if ringed:
-        gpu.state.point_size_set(RING_SIZE)
-        shader.uniform_float("color", RING)
-        batch_for_shader(shader, "POINTS", {"pos": ringed}).draw(shader)
-    gpu.state.point_size_set(SIZE)
-    for (valence, _), points in groups.items():
+    shader.bind()
+    shader.uniform_float("viewportSize", (region.width, region.height))
+    for width, colour, points in [(OUTLINE_WIDTH, OUTLINE, outlines), (LINE_WIDTH, RING, rings)] + [
+        (LINE_WIDTH, COLOURS.get(valence, COLOURS[5] if valence > 4 else COLOURS[3]), points)
+        for valence, points in lines.items()
+    ]:
         if points:
-            shader.uniform_float("color", COLOURS[valence])
-            batch_for_shader(shader, "POINTS", {"pos": points}).draw(shader)
-    gpu.state.point_size_set(1.0)
+            shader.uniform_float("lineWidth", width)
+            shader.uniform_float("color", colour)
+            batch_for_shader(shader, "LINES", {"pos": points}).draw(shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
 
