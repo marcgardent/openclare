@@ -367,7 +367,22 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             owner.data.openclare_loops.control = control
         from . import keyboard
 
-        if mode == draw.LOOPS and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
+        kind_of = draw.select_filter(context)
+        if mode == draw.LOOPS and kind_of == "PINS" and kind == "POINT" and \
+                not keyboard.is_pinned(owner.data.openclare_loops.items[index].controls[control]):
+            # Pins (docs/DOM.md R12): a free point is not taken; a click
+            # chooses none, a drag draws a lasso.
+            return {"PASS_THROUGH"}
+        if mode == draw.LOOPS and kind_of == "CURVES" and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
+            # Curves: the point pressed takes its curve whole, as Set or
+            # Extend say; Subtract takes it away at the click (`keyboard`).
+            whole = set(range(len(owner.data.openclare_loops.items[index].controls)))
+            pen = keyboard.pen_mode(context)
+            if pen != "SUBTRACT":
+                found = {} if pen == "SET" else keyboard.chosen(owner)
+                found.setdefault(index, set()).update(whole)
+                keyboard.choose(owner, found)
+        elif mode == draw.LOOPS and kind == "POINT" and not keyboard.is_chosen(owner, index, control):
             # In the keyboard mode, the point dragged is the one chosen; with
             # Extend in the header (a pen), it joins the others, and with
             # Subtract the click takes it away (`keyboard`).
@@ -440,6 +455,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 # A click: the point, or the whole loop for its line, as the
                 # header's mode says (Set, Extend, Subtract: a pen).
                 found = (self.drag.kind, self.drag.session.index, self.drag.control)
+                if draw.select_filter(context) == "CURVES" and draw.loop_tool(context) == draw.LOOPS:
+                    # Curves (docs/DOM.md R12): Select takes the curve whole;
+                    # the other tools' clicks stay on the point they press.
+                    found = ("LINE",) + found[1:]
                 keyboard.click_choose(self.owner, found, keyboard.pen_mode(context))
             self.stop(context)
             return {"FINISHED"}

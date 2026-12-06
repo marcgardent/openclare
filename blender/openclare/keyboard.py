@@ -135,6 +135,22 @@ Alt+click does; a drag, or a press elsewhere, turns the view as before"""
         return {"RUNNING_MODAL"}
 
 
+def is_pinned(control):
+    return bool(control.pin_kind or control.mirror_axis)
+
+
+def filtered(owner, found, kind):
+    """The points `found` ({loop: points}) as the filter `kind` takes them
+    (docs/DOM.md R12): as they are (POINTS), each loop touched whole
+    (CURVES), or the pinned ones only (PINS)."""
+    items = owner.data.openclare_loops.items
+    if kind == "CURVES":
+        return {k: set(range(len(items[k].controls))) for k, points in found.items() if points}
+    if kind == "PINS":
+        return {k: {n for n in points if is_pinned(items[k].controls[n])} for k, points in found.items()}
+    return found
+
+
 def click_choose(owner, found, mode, now=None):
     """The choice after a click on `found` (kind, loop, point): the point,
     or the whole loop for its line, put alone (SET), added (EXTEND), taken
@@ -178,7 +194,13 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         mouse = (event.mouse_region_x, event.mouse_region_y)
         if owner is None:
             return draw.nothing_to_draw_on(mouse)
-        found = edit.pick(context, owner, mouse, ("POINT", "LINE"))
+        kind = draw.select_filter(context)
+        found = edit.pick(context, owner, mouse, ("POINT",) if kind == "PINS" else ("POINT", "LINE"))
+        if found is not None and kind == "CURVES":
+            # A click on a point of a curve takes the curve whole.
+            found = ("LINE",) + tuple(found[1:])
+        elif found is not None and kind == "PINS" and not is_pinned(owner.data.openclare_loops.items[found[1]].controls[found[2]]):
+            found = None
         # Shift toggles; with no key held, the header's mode (a pen).
         mode = "TOGGLE" if self.extend else pen_mode(context)
         now = {} if mode == "SET" else chosen(owner)
@@ -204,7 +226,8 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
         if owner is None:
             return {"CANCELLED"}
         items = owner.data.openclare_loops.items
-        every = {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)}
+        every = filtered(owner, {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)},
+                         draw.select_filter(context))
         if self.action == "SELECT":
             choose(owner, every)
         elif self.action == "INVERT":
@@ -1021,6 +1044,7 @@ Pin mode: pin what the lasso takes"""
     def choose_inside(self, context):
         owner = self.owner
         found = {} if self.mode == "SET" else {k: set(points) for k, points in chosen(owner).items()}
+        taken = {}
         tree = draw.surface_tree(context, owner)
         for k, loop in enumerate(owner.data.openclare_loops.items):
             if not loops.visible(loop):
@@ -1029,10 +1053,13 @@ Pin mode: pin what the lasso takes"""
                 at = edit.to_screen(context, owner, control.co)
                 if at is None or not inside((at.x, at.y), self.path) or not edit.seen(context, owner, tree, control.co):
                     continue
-                if self.mode == "SUB":
-                    found.get(k, set()).discard(n)
-                else:
-                    found.setdefault(k, set()).add(n)
+                taken.setdefault(k, set()).add(n)
+        # What the filter takes of what the lasso went round (docs/DOM.md R12).
+        for k, points in filtered(owner, taken, draw.select_filter(context)).items():
+            if self.mode == "SUB":
+                found.get(k, set()).difference_update(points)
+            else:
+                found.setdefault(k, set()).update(points)
         choose(owner, found)
 
     def stop(self, context):
@@ -1324,6 +1351,9 @@ class OPENCLARE_TL_loops_keyboard(draw.LoopTool):
         (OPENCLARE_OT_loops_unpin.bl_idname, {"type": "P", "value": "PRESS", "alt": True}, None),
         (OPENCLARE_OT_loops_split.bl_idname, {"type": "Y", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_cyclic.bl_idname, {"type": "C", "value": "PRESS", "alt": True}, None),
+        ("object.openclare_loops_filter", {"type": "ONE", "value": "PRESS"}, {"properties": [("filter", "POINTS")]}),
+        ("object.openclare_loops_filter", {"type": "TWO", "value": "PRESS"}, {"properties": [("filter", "CURVES")]}),
+        ("object.openclare_loops_filter", {"type": "THREE", "value": "PRESS"}, {"properties": [("filter", "PINS")]}),
         ("wm.call_menu", {"type": "SPACE", "value": "PRESS", "shift": True},
          {"properties": [("name", "OPENCLARE_MT_loops_modes")]}),
         (OPENCLARE_OT_loops_join.bl_idname, {"type": "F", "value": "PRESS"}, None),

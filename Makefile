@@ -319,6 +319,7 @@ addon-test-sculpt: addon
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_split_keys.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_pen_keys.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_mode_keys.py
+	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_select_filter.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_click_modes.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_mirror_keys.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --run python3 blender/test_alt_click_x11.py

@@ -193,9 +193,9 @@ partait le temps.
 **Les quads le long d'une loop.** Chaque loop est dessinée comme une rangée de quads de chaque
 côté, posée sur la surface : des arêtes le long de la loop, sur elle et à `h` de part et d'autre,
 des arêtes en travers tous les `h`, `h` lu là où elles tombent. L'artiste voit, pendant le
-tracé, combien de quads la loop prend et à quelle distance passe la ligne d'arêtes voisine. Pour
-une loop fermée, le nombre d'arêtes autour, la longueur divisée par `h` le long d'elle, est écrit
-à côté.
+tracé, combien de quads la loop prend et à quelle distance passe la ligne d'arêtes voisine. Le
+nombre d'arêtes autour d'une loop fermée n'est plus que dans la liste *Loops*, plus écrit dans la
+vue (Marc, 6 décembre 2026).
 
 Là où les quads ne peuvent pas se poser, ils sont dessinés en rouge :
 

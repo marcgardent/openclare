@@ -182,8 +182,8 @@ lets go of a locked loop stops before the quantization, where the time went.
 **The quads along a loop.** Each loop is drawn as one row of quads on either side of it, laid on
 the surface: edges along the loop on it and at `h` either side, edges across it every `h` along
 it, `h` read where they fall. The artist sees, while drawing, how many quads the loop takes and
-how close to it the next line of edges runs. For a closed loop, the number of edges round it,
-the length divided by `h` along it, is written beside it.
+how close to it the next line of edges runs. The number of edges round a closed loop is in the
+*Loops* list only, not written in the viewport (Marc, 6 December 2026).
 
 Where the quads cannot be laid, they are drawn in red:
 
