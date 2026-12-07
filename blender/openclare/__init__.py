@@ -1266,6 +1266,8 @@ class Remeshing:
             evaluated.to_mesh_clear()
             self.report({"ERROR"}, f"openclare: {error}")
             return None
+        if getattr(self, "draft", False):
+            given = drafted(given)
         if copy:
             evaluated.to_mesh_clear()
             return given, lambda: None
@@ -1309,6 +1311,8 @@ class Remeshing:
         mesh, report = mesh_of(made, given)
         # The poles of the project: the touched ones kept, the free ones
         # those of this result. Triangles have none to keep.
+        if given.settings.get("close_loops") == "false":
+            report["draft"] = "1"
         report["poles_placed"] = len(given.poles)
         report["poles_answered"] = 0
         if original.openclare.output != "TRIANGLES":
@@ -1433,7 +1437,7 @@ class Run:
     calls the engine; what it says of its stages is queued, and read on
     Blender's main thread, the only one that may touch Blender."""
 
-    def __init__(self, given):
+    def __init__(self, given, draft=False):
         import queue
         import threading
 
@@ -1441,12 +1445,19 @@ class Run:
         self.told = queue.SimpleQueue()
         self.stop = threading.Event()
         self.made = self.error = None
+        # With `draft`, a run whose loops are not closed comes first: what it
+        # made, once in, is `drafted`, until the main thread shows it.
+        self.draft, self.drafted = draft, None
         # Read on the main thread, for the panel: where the run is.
         self.stages, self.stage, self.done = [], "starting", 0.0
         self.thread = threading.Thread(target=self.work, name="openclare", daemon=True)
 
     def work(self):
         try:
+            if self.draft:
+                self.drafted = engine_run(drafted(self.given), self.on_stage)
+                # The stages start again, for the bar of the run that closes.
+                self.told.put(DRAFT_DONE)
             self.made = engine_run(self.given, self.on_stage)
         except Exception as error:  # noqa: BLE001
             self.error = error
@@ -1463,13 +1474,42 @@ class Run:
         new = []
         while True:
             try:
-                new.append(self.told.get_nowait())
+                stage = self.told.get_nowait()
             except queue.Empty:
                 break
+            if stage is DRAFT_DONE:
+                # The run that closes the loops starts: the bar from nought.
+                self.stages, new = [], []
+                self.stage, self.done = "closing the loops", 0.0
+                continue
+            new.append(stage)
         if new:
             self.stages += new
             self.stage, self.done = new[-1], progress_of(self.stages)
         return new
+
+
+#: What a run tells, between its stages, once its draft is in.
+DRAFT_DONE = object()
+
+
+def drafted(given):
+    """`given`, as the draft is run: the same, its loops left as the lengths
+    make them. Closing them is most of the time a run takes, and all it
+    changes is helices into rings: the draft shows the rest, the quads and
+    their sizes, early."""
+    import copy
+
+    draft = copy.copy(given)
+    draft.settings = {**given.settings, "close_loops": "false"}
+    return draft
+
+
+def draft_first(settings):
+    """Whether a run of the engine with these settings of the object shows a
+    draft first: one of a result with loops to close (Blender's Decimate and
+    the triangles have none)."""
+    return experimental.effective(settings).output != "TRIANGLES"
 
 
 def progress_of(stages):
@@ -1519,7 +1559,9 @@ class Background:
         if begun is None:
             return {"CANCELLED"}
         self.original, (given, _) = original, begun
-        self.job = RUNNING = Run(given)
+        self.job = RUNNING = Run(given, draft=draft_first(original.openclare) and not getattr(self, "draft", False))
+        # The object the draft is shown in, once it is.
+        self.draft_object = None
         self.workspace = context.workspace
         self.workspace.status_text_set(f"openclare: remeshing '{original.name}'... (Esc to stop)")
         manager = context.window_manager
@@ -1539,27 +1581,69 @@ class Background:
         # goes on to Blender, which stays free.
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
+        stop = "Esc keeps the draft" if self.draft_object is not None else "Esc to stop"
         for stage in job.news():
             if not job.stop.is_set():
-                self.workspace.status_text_set(f"openclare: {stage}... (Esc to stop)")
+                self.workspace.status_text_set(f"openclare: {stage}... ({stop})")
             if worth_a_line(stage):
                 self.report({"INFO"}, f"openclare: {stage}")
+        if job.drafted is not None and self.draft_object is None and not job.stop.is_set():
+            try:
+                self.show_draft(context, job)
+            except ReferenceError:
+                job.stop.set()
         redraw_panels()
         if job.thread.is_alive():
             return {"PASS_THROUGH"}
         self.end(context)
+        kept = self.draft_object is not None
         if job.stop.is_set():
+            if kept:
+                self.report({"WARNING"}, "openclare: stopped, the draft is kept: its loops are not closed")
+                return {"FINISHED"}
             self.report({"WARNING"}, "openclare: stopped, nothing made")
             return {"CANCELLED"}
         if job.error is not None:
-            self.report({"ERROR"}, f"openclare: {said_of(job.error, getattr(self, 'curve_names', []))}")
-            return {"CANCELLED"}
+            said = said_of(job.error, getattr(self, "curve_names", []))
+            self.report({"ERROR"}, f"openclare: {said}" + ("; the draft is kept" if kept else ""))
+            return {"FINISHED"} if kept else {"CANCELLED"}
+        last_report.pop("draft", None)
         try:
             made = self.finish(context, self.original, job.made, job.given)
         except ReferenceError:
             self.report({"ERROR"}, "openclare: the object was removed while it was being remeshed")
             return {"CANCELLED"}
         return self.done(context, made)
+
+    def show_draft(self, context, job):
+        """Shows the draft `job` made, its loops not closed: as the result
+        will be, in the object it will be in, while the loops are closed."""
+        made = self.finish(context, self.original, job.drafted, drafted(job.given))
+        result = getattr(self, "result", None)
+        self.draft_object = made if result is None else self.replaced(context, result, made)
+        self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the draft)")
+
+    def replaced(self, context, result, made):
+        """Puts the mesh of the object `made` into `result`, which keeps its
+        name, place, settings and what else it was given; `made` goes. Returns
+        the object kept: `made` if `result` was removed meanwhile."""
+        try:
+            result.data
+        except ReferenceError:
+            return made
+        previous, mesh = result.data, made.data
+        result.data = mesh
+        result[REPORT] = made[REPORT]
+        bpy.data.objects.remove(made)
+        if previous.users == 0:
+            name = previous.name
+            bpy.data.meshes.remove(previous)
+            mesh.name = name
+        for other in context.selected_objects:
+            other.select_set(False)
+        result.select_set(True)
+        context.view_layer.objects.active = result
+        return result
 
     def cancel(self, context):
         # Blender ends the operator (a file loaded, Blender closed): the
@@ -1596,15 +1680,21 @@ class OPENCLARE_OT_stop(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def draw_remesh(layout, operator, icon):
+def draw_remesh(layout, operator, icon, settings=None, again=False):
     """The button that remeshes, or, while a run goes on, how far it is and
-    a button to stop it. Large: it is what the panel is for."""
+    a button to stop it. Large: it is what the panel is for. With the
+    `settings` of the object remeshed, and loops to close, Draft beside it:
+    the same run, its loops left as they come, to try settings quickly."""
     row = layout.row(align=True)
     row.scale_y = 2.0
     if RUNNING is None:
+        if settings is not None and draft_first(settings):
+            row.operator(operator, text="Draft Again" if again else "Draft", icon="SHADING_WIRE").draft = True
         row.operator(operator, icon=icon)
         return
     text = "Stopping..." if RUNNING.stop.is_set() else RUNNING.stage.capitalize()
+    if RUNNING.drafted is not None and not RUNNING.stop.is_set():
+        text = f"Draft shown, closing the loops: {RUNNING.stage}"
     row.progress(factor=RUNNING.done, type="BAR", text=text)
     row.operator(OPENCLARE_OT_stop.bl_idname, text="", icon="CANCEL")
 
@@ -1616,6 +1706,12 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
     bl_label = "Remesh to Quads"
     bl_options = {"REGISTER", "UNDO"}
 
+    draft: bpy.props.BoolProperty(
+        name="Draft",
+        description="Leave the loops as they come, helices and all: most of the time a run takes is in closing them",
+        options={"HIDDEN", "SKIP_SAVE"},
+    )
+
     @classmethod
     def poll(cls, context):
         return object_to_remesh(context) is not None and context.mode == "OBJECT" and RUNNING is None
@@ -1626,6 +1722,9 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
     def done(self, context, made):
         if made is None:
             return {"CANCELLED"}
+        if getattr(self, "draft_object", None) is not None:
+            # In place of the draft.
+            made = self.replaced(context, self.draft_object, made)
         self.extended(context, made)
         return {"FINISHED"}
 
@@ -1636,6 +1735,12 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
     bl_idname = "object.openclare_remesh_again"
     bl_label = "Remesh Again"
     bl_options = {"REGISTER", "UNDO"}
+
+    draft: bpy.props.BoolProperty(
+        name="Draft",
+        description="Leave the loops as they come, helices and all: most of the time a run takes is in closing them",
+        options={"HIDDEN", "SKIP_SAVE"},
+    )
 
     # Set once the user has confirmed what the extensions warned of: the run
     # then goes on in its thread from `execute`, where Blender's dialog
@@ -1670,28 +1775,9 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
     def done(self, context, made):
         if made is None:
             return {"CANCELLED"}
-        result = self.result
-        try:
-            result.data
-        except ReferenceError:
-            # The result was removed during the run: the new one stays.
-            self.extended(context, made)
-            return {"FINISHED"}
-        # The new mesh goes into the result, which keeps its name, place,
-        # settings and what else it was given; the new object goes.
-        previous, mesh = result.data, made.data
-        result.data = mesh
-        result[REPORT] = made[REPORT]
-        bpy.data.objects.remove(made)
-        if previous.users == 0:
-            name = previous.name
-            bpy.data.meshes.remove(previous)
-            mesh.name = name
-        for other in context.selected_objects:
-            other.select_set(False)
-        result.select_set(True)
-        context.view_layer.objects.active = result
-        self.extended(context, result)
+        # The new mesh goes into the result; if the result was removed during
+        # the run, the new one stays.
+        self.extended(context, self.replaced(context, self.result, made))
         return {"FINISHED"}
 
 
@@ -1760,7 +1846,7 @@ class OPENCLARE_PT_panel(DataPanel, bpy.types.Panel):
             box = layout.box().column(align=True)
             for line, icon in report_lines(told):
                 box.label(text=line, icon=icon)
-        draw_remesh(layout, OPENCLARE_OT_remesh_again.bl_idname, "FILE_REFRESH")
+        draw_remesh(layout, OPENCLARE_OT_remesh_again.bl_idname, "FILE_REFRESH", source.openclare, again=True)
 
 
 # A result with fewer quads than this share of those asked for is said to fall
@@ -1810,6 +1896,8 @@ def report_lines(told):
     lines.append((f"{made_of(told)} in {seconds:.1f} s", "MESH_GRID"))
     if told.get("method") == "decimate":
         lines.append(("By Blender's Decimate (Collapse)", "MOD_DECIM"))
+    if told.get("draft"):
+        lines.append(("Draft: its loops are not closed", "INFO"))
     crossing = int(told.get("crossing_faces", 0))
     if crossing:
         lines.append((f"{crossing} triangles cut through another one", "ERROR"))
@@ -2049,7 +2137,8 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
     bl_order = 3
 
     def draw(self, context):
-        draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH")
+        owner = object_to_remesh(context)
+        draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.openclare)
 
 
 class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):

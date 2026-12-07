@@ -121,11 +121,60 @@ assert all(a.co == b.co for a, b in zip(direct.vertices, apart.vertices)), "the 
 new = job.news()
 assert new and new == job.stages and job.stage == new[-1] and job.done == 1.0, (new, job.done)
 assert job.news() == [], "stages told twice"
+plain = new
 job = openclare.Run(given)
 job.stop.set()
 job.thread.start()
 job.thread.join()
 assert job.made is None and str(job.error) == "stopped on request", job.error
+# Draft First: a run whose loops are not closed comes first, then the run
+# as asked, which makes the same mesh as without a draft; the bar starts
+# again for it. The draft is shown as the result, which the final mesh
+# then goes into, keeping its name; the panel says a draft for what it is.
+assert openclare.drafted(given).settings["close_loops"] == "false" and "close_loops" not in given.settings
+job = openclare.Run(given, draft=True)
+job.thread.start()
+job.thread.join()
+assert job.error is None and job.drafted is not None and job.made is not None, job.error
+final, _ = openclare.mesh_of(job.made, given)
+assert all(a.co == b.co for a, b in zip(direct.vertices, final.vertices)), "the run after a draft differs"
+new = job.news()
+assert new == plain and job.stages == new and job.done == 1.0, (new, plain, job.done)
+
+
+class Drafting(openclare.Background, openclare.Remeshing):
+    """The operator, without the window its events need."""
+
+    def __init__(self):
+        self.said, self.curves, self.original, self.draft_object, self.draft = [], [], original, None, False
+
+    def report(self, kind, message):
+        self.said.append(message)
+
+
+drafting = Drafting()
+drafting.show_draft(bpy.context, job)
+shown = drafting.draft_object
+name = shown.name
+assert shown[openclare.REPORT]["draft"] == "1" and ("Draft: its loops are not closed", "INFO") in \
+    openclare.report_lines(shown[openclare.REPORT])
+assert bpy.context.view_layer.objects.active is shown
+openclare.last_report.pop("draft", None)
+made = drafting.finish(bpy.context, original, job.made, given)
+made_name = made.name
+assert openclare.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
+assert bpy.data.objects.get(name) is shown and "draft" not in shown[openclare.REPORT]
+assert len(shown.data.polygons) == len(final.polygons) and bpy.data.objects.get(made_name) is None
+bpy.data.objects.remove(shown)
+for other in bpy.context.selected_objects:
+    other.select_set(False)
+original.select_set(True)
+bpy.context.view_layer.objects.active = original
+assert openclare.draft_first(original.openclare)
+# Draft alone, as its button runs: the loops left as they come, said so.
+drafting.draft = True
+begun, release = drafting.begin(bpy.context, original, copy=True)
+assert begun.settings["close_loops"] == "false"
 assert openclare.progress_of([]) == 0.0 and openclare.progress_of(["cross field"]) == 1 / openclare.STAGES
 assert openclare.progress_of(["piece 2 of 4: preprocessing", "piece 1 of 4: cross field"]) == 2 / (4 * 9)
 # Run from a script, even as a click would, the operator waits for the
