@@ -12,7 +12,9 @@ mod isotropic;
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::str::FromStr;
+use std::sync::{Arc, Mutex};
 
 use crate::curvature::{Curvature, TensorField};
 use crate::error::{Error, Result};
@@ -288,6 +290,81 @@ const MOST_TRIANGLES: usize = 32;
 /// directions for them to be followed at all.
 const CONFIDENCE_FLOOR: f64 = 0.1;
 
+/// What the preprocessing makes of a source before anything drawn on it is
+/// laid in: the source cleaned, its lines, the tree to project on it, the
+/// normals of its triangles, and the mesh brought down to the ceiling. It
+/// depends on the source, the angles and lines asked for and the ceiling
+/// alone: the second pass of a run (the refinement) and the runs that only
+/// change the curves, the poles or what comes after (a live draft) find it
+/// made. The last one made is kept ([`PREPARED`]).
+struct Prepared {
+    key: u64,
+    source: Arc<TriMesh>,
+    features: Arc<Vec<[u32; 2]>>,
+    surface: Arc<Bvh>,
+    face_normals: Arc<Vec<Vec3>>,
+    mesh: DynamicMesh,
+}
+
+/// The source last prepared, kept for the next run on it. One only: a source
+/// of millions of triangles holds a few hundred megabytes.
+static PREPARED: Mutex<Option<Arc<Prepared>>> = Mutex::new(None);
+
+/// What tells the preparation of `source` for `request` down to `ceiling`
+/// is that of another.
+fn prepared_key(source: &TriMesh, request: &Request, ceiling: usize) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    source.positions.len().hash(&mut hasher);
+    for point in &source.positions {
+        point.to_array().map(f64::to_bits).hash(&mut hasher);
+    }
+    source.triangles.hash(&mut hasher);
+    for angle in [request.crease_angle, request.edge_angle, request.curvature_scale] {
+        angle.map(f64::to_bits).hash(&mut hasher);
+    }
+    for line in request.lines {
+        line.map(|p| p.to_array().map(f64::to_bits)).hash(&mut hasher);
+    }
+    ceiling.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// The preparation of `source` for `request`, down to `ceiling` triangles:
+/// the one kept if it is of the same, made and kept otherwise.
+fn prepare(source: &TriMesh, request: &Request, ceiling: usize) -> Result<Arc<Prepared>> {
+    let key = prepared_key(source, request, ceiling);
+    {
+        let mut kept = PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(prepared) = kept.as_ref()
+            && prepared.key == key
+        {
+            return Ok(Arc::clone(prepared));
+        }
+        // The one before goes first: two of millions of triangles are not
+        // held at once longer than need be.
+        *kept = None;
+    }
+    let (source, _) = cleaned(source)?;
+    let features = source_features(&source, request);
+    let surface = Bvh::build(&source);
+    let face_normals: Vec<Vec3> =
+        (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
+    let mut mesh = DynamicMesh::new(&source, &features);
+    if mesh.triangle_count() > ceiling {
+        decimate::decimate(&mut mesh, ceiling);
+    }
+    let made = Arc::new(Prepared {
+        key,
+        source: Arc::new(source),
+        features: Arc::new(features),
+        surface: Arc::new(surface),
+        face_normals: Arc::new(face_normals),
+        mesh,
+    });
+    *PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::clone(&made));
+    Ok(made)
+}
+
 impl Preprocessor for Isotropic {
     fn kind(&self) -> Kind {
         Kind::Isotropic
@@ -297,16 +374,11 @@ impl Preprocessor for Isotropic {
         if request.triangles == 0 {
             return Err(Error::InvalidParams("work mesh size is zero".into()));
         }
-        let (source, _) = cleaned(source)?;
-        let features = source_features(&source, request);
-        let surface = Bvh::build(&source);
-        let face_normals: Vec<Vec3> =
-            (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
-        let mut mesh = DynamicMesh::new(&source, &features);
         let ceiling = (self.decimate_above * request.triangles as f64) as usize;
-        if mesh.triangle_count() > ceiling {
-            decimate::decimate(&mut mesh, ceiling);
-        }
+        let prepared = prepare(source, request, ceiling)?;
+        let (source, features, surface, face_normals) =
+            (&*prepared.source, &*prepared.features, &*prepared.surface, &*prepared.face_normals);
+        let mut mesh = prepared.mesh.clone();
         // Edge of the equilateral triangle that tiles the surface `triangles`
         // times, stretched a little: remeshing settles on edges slightly
         // shorter than asked (measured: about 13 % too many triangles without).
@@ -322,7 +394,7 @@ impl Preprocessor for Isotropic {
         if request.curves.iter().any(|curve| curve.points.len() >= 2) {
             isotropic::split_to(&mut mesh, edge_length, most);
         }
-        let laid = imprint::imprint(&mut mesh, &surface, &face_normals, request.curves);
+        let laid = imprint::imprint(&mut mesh, surface, face_normals, request.curves);
 
         // What the vertices of a line are held on: the creases of the source
         // and the curves as laid.
@@ -345,7 +417,7 @@ impl Preprocessor for Isotropic {
                 || bvh.closest_point_where(point, within, |k| (k as usize) < source_feature_count).is_some()
         };
 
-        let target = isotropic::Target { surface: &surface, face_normals: &face_normals, features: lines.as_ref() };
+        let target = isotropic::Target { surface, face_normals, features: lines.as_ref() };
         isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement);
         if !laid.segments.is_empty() || !request.lines.is_empty() || request.edge_angle.is_some() {
             imprint::unpinch(&mut mesh);

@@ -81,6 +81,9 @@ def choice(owner):
 
 def choose(owner, name):
     """Shows the model `name` (one of `CHOICES`), as the menu would."""
+    from . import preview
+
+    preview.models_written(owner)
     socket(modifier_of(owner), "Show").value = name
     owner.update_tag()
 
@@ -169,8 +172,9 @@ def adopt(owner, made, name, keep_draft=True):
     `owner`, and the model shown; `made` goes. A draft alone drops the
     refined mesh, made with other settings; a refined mesh without its own
     draft (`keep_draft` false) drops the draft."""
-    from . import REPORT
+    from . import REPORT, preview
 
+    preview.models_written(owner)
     mesh = made.data
     report = made.get(REPORT)
     report = {key: report[key] for key in report.keys()} if report is not None else None
