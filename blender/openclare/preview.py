@@ -526,11 +526,14 @@ def draw_lines(shown, matrix_world, viewport_size, view_distance, stale=False):
 
 
 def loops_written(mesh):
-    """The add-on wrote the loops or the poles of `mesh`. They are properties
-    of the mesh, and Blender takes a change of them for one of its geometry:
-    the update that follows is not counted as a change of shape, so that what
-    was read of the surface (its trees, the engine's surface, the hard edges)
-    is not read again at each move of a loop."""
+    """A property of the loops of `mesh` was set as an attribute (the
+    panel, an operator: `loops.written`). They are properties of the mesh,
+    and Blender takes a change of them for one of its geometry: the update
+    that follows is not counted as a change of shape, so that what was read
+    of the surface (its trees, the engine's surface, the hard edges) is not
+    read again. Called only where Blender was told: a mark that no update
+    clears would take the next true change of shape for a write of loops.
+    The tools write the loops with nothing told (`loops.put`)."""
     state.loops_written.add(mesh.as_pointer())
 
 

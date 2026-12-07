@@ -285,6 +285,31 @@ def _impose(context, owner, project, changed, hurried, settle):
     return moved_now
 
 
+# How many segments of a line a box of `blocks` holds.
+BLOCK = 32
+
+
+def blocks(starts, ends, near):
+    """The boxes of the segments (`starts`, `ends`) by runs of BLOCK, grown
+    by `near`: (lows, highs), one row a run."""
+    import numpy
+
+    count = -(-len(starts) // BLOCK)
+    pad = count * BLOCK - len(starts)
+    low = numpy.minimum(starts, ends)
+    high = numpy.maximum(starts, ends)
+    if pad:
+        low = numpy.concatenate([low, numpy.repeat(low[-1:], pad, axis=0)])
+        high = numpy.concatenate([high, numpy.repeat(high[-1:], pad, axis=0)])
+    return low.reshape(count, BLOCK, 3).min(axis=1) - near, high.reshape(count, BLOCK, 3).max(axis=1) + near
+
+
+def overlapping(first, second):
+    """Which boxes of `first` meet which of `second` (`blocks`): a matrix of
+    booleans."""
+    return ((first[0][:, None, :] <= second[1][None, :, :]) & (second[0][None, :, :] <= first[1][:, None, :])).all(-1)
+
+
 def crossings(first, first_closed, second, second_closed, near):
     """Where two lines (arrays of n by 3) cross: the places where a segment
     of each passes nearer than `near` to one of the other, between their
@@ -302,18 +327,25 @@ def crossings(first, first_closed, second, second_closed, near):
         return []
     d1, d2 = a1 - a0, b1 - b0
     hits = []
-    for start in range(0, len(a0), 256):
-        p, u = a0[start:start + 256, None, :], d1[start:start + 256, None, :]
-        r = p - b0[None, :, :]
-        aa, bb = (u * u).sum(-1), (d2 * d2).sum(-1)[None, :]
-        ab, ar, br = (u * d2[None]).sum(-1), (u * r).sum(-1), (d2[None] * r).sum(-1)
+    # Only the blocks of segments whose boxes, grown by `near`, overlap are
+    # looked at: two lines cross in a few places, and most of their pairs of
+    # segments are far apart.
+    a_blocks, b_blocks = blocks(a0, a1, near), blocks(b0, b1, near)
+    for i0, j0 in zip(*numpy.nonzero(overlapping(a_blocks, b_blocks))):
+        a_part = slice(i0 * BLOCK, (i0 + 1) * BLOCK)
+        b_part = slice(j0 * BLOCK, (j0 + 1) * BLOCK)
+        p, u = a0[a_part, None, :], d1[a_part, None, :]
+        q, v = b0[None, b_part, :], d2[None, b_part, :]
+        r = p - q
+        aa, bb = (u * u).sum(-1), (v * v).sum(-1)
+        ab, ar, br = (u * v).sum(-1), (u * r).sum(-1), (v * r).sum(-1)
         det = aa * bb - ab * ab
         with numpy.errstate(divide="ignore", invalid="ignore"):
             s = (ab * br - bb * ar) / det
             t = (aa * br - ab * ar) / det
         ok = (det > 1e-12 * aa * bb) & (s >= 0.0) & (s <= 1.0) & (t >= 0.0) & (t <= 1.0)
         on_a = p + s[..., None] * u
-        on_b = b0[None] + t[..., None] * d2[None]
+        on_b = q + t[..., None] * v
         gap = numpy.linalg.norm(on_a - on_b, axis=-1)
         for i, j in zip(*numpy.nonzero(ok & (gap < near))):
             hits.append((gap[i, j], tuple(0.5 * (on_a[i, j] + on_b[i, j]))))
@@ -354,26 +386,33 @@ def soft_pins(owner):
 
     mesh = owner.data
     items = mesh.openclare_loops.items
-    # Written by a tool, or moved by a sculpt: the counts and sums say it.
-    key = (loops.WRITES.get(mesh.as_pointer(), 0), tuple(loop.hide for loop in items),
-           tuple((len(loop.points), round(float(loops.points_of(loop).sum()), 6) if len(loop.points) else 0.0)
-                 for loop in items))
-    kept = SOFT.get(mesh.as_pointer())
-    if kept is not None and kept[0] == key:
-        return kept[1]
     near = 0.5 * draw.step_of(owner)
     hard = [tuple(control.co) for loop in items for control in loop.controls if control.pin_kind]
+    # Written by a tool, or moved by a sculpt: the points say it.
     lines = [(loops.points_of(loop), loop.closed and len(loop.points) > 2) if loops.visible(loop) and len(loop.points) >= 2
              else None for loop in items]
-    found = []
+    keys = [None if line is None else (line[0].tobytes(), line[1]) for line in lines]
+    key = (near, tuple(keys), tuple(hard))
+    kept = SOFT.get(mesh.as_pointer())
+    if kept is not None and kept[0] == key:
+        return kept[2]
+    # The crossings of each pair of lines, kept with the two lines they are
+    # of: while one loop is dragged, only its pairs are looked at again.
+    pairs_before = kept[1] if kept is not None else {}
+    pairs, found = {}, []
     for a in range(len(lines)):
         for b in range(a + 1, len(lines)):
             if lines[a] is None or lines[b] is None:
                 continue
-            for place in crossings(lines[a][0], lines[a][1], lines[b][0], lines[b][1], near):
+            pair = (keys[a], keys[b], near)
+            places = pairs_before.get(pair)
+            if places is None:
+                places = crossings(lines[a][0], lines[a][1], lines[b][0], lines[b][1], near)
+            pairs[pair] = places
+            for place in places:
                 if all(math.dist(place, other) > 4.0 * near for other in hard):
                     found.append(place)
-    SOFT[mesh.as_pointer()] = (key, found)
+    SOFT[mesh.as_pointer()] = (key, pairs, found)
     return found
 
 
@@ -891,15 +930,15 @@ def merge_ends(context, owner, a, b, segment=False):
         gone = {loop.controls[last].id: (loop.controls[last].pin_kind, loop.controls[last].pin_target)}
         curve = list(session.curve[:-1])
         curve[0] = (curve[0][0], session.curve[last][1], curve[0][2], curve[0][3])
-        loop.closed = True
+        loops.put(loop, "closed", True)
         session.closed = len(curve) > 2
         curve = bezier.moved(curve, session.closed, 0, place, session.surface)
         if len(curve) < 3:
-            loop.closed = False
+            loops.put(loop, "closed", False)
             raise Refused("A loop of three points or more can be closed")
         line, torn = session.lay(curve, True)
         if torn or len(line) < 2:
-            loop.closed = False
+            loops.put(loop, "closed", False)
             raise Refused("The loop cannot be closed there")
         # Each point left keeps its id and pin, the first too though it moved.
         loops.set_curve(loop, curve, line, True, list(range(len(curve))))
@@ -940,12 +979,9 @@ def merge_ends(context, owner, a, b, segment=False):
         unpin(control)
     project.items.remove(j)
     if project.active >= len(project.items):
-        project.active = len(project.items) - 1
+        loops.put(project, "active", len(project.items) - 1)
     if gone:
         mend(project, list(gone), gone)
-    from . import preview
-
-    preview.loops_written(owner.data)
     return "Joined the two ends: the loops are one" if segment else "Merged the two ends: the loops are one"
 
 
