@@ -857,7 +857,7 @@ def is_open_end(owner, k, n):
 def lone_point(owner, place):
     """A new loop of one point at `place`: its index."""
     place = tuple(place)
-    loop = loops.add(owner.data, [place], False, (False, 0.0, False))
+    loop = loops.add(owner.data, [place], False, (False, False))
     control = loop.controls.add()
     control.co = control.left = control.right = place
     loops.give_ids(owner.data.openclare_loops, (loop,))
