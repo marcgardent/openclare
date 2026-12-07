@@ -165,6 +165,38 @@ made_name = made.name
 assert openclare.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
 assert bpy.data.objects.get(name) is shown and "draft" not in shown[openclare.REPORT]
 assert len(shown.data.polygons) == len(final.polygons) and bpy.data.objects.get(made_name) is None
+# The result keeps its draft beside its refined mesh, and shows one of the
+# source, the draft and the refined mesh as the menu of its modifier says:
+# Refined first, Apply making the model shown its mesh.
+refined, holder = shown.data, shown.openclare_draft
+modifier = openclare.shown.modifier_of(shown)
+assert holder is not None and holder.data != refined and holder.hide_get() and holder.parent == shown
+assert modifier is not None and shown.modifiers[-1] == modifier and openclare.shown.choice(shown) == "Refined"
+assert holder.data.name.startswith("Suzanne.quads") and holder.data.name.endswith(" draft"), holder.data.name
+
+
+def faces_shown():
+    seen = shown.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    return len(seen.data.polygons)
+
+
+assert faces_shown() == len(refined.polygons)
+openclare.shown.choose(shown, "Draft")
+assert faces_shown() == len(holder.data.polygons)
+openclare.shown.choose(shown, "Source")
+source_faces = len(original.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+assert faces_shown() == source_faces, (faces_shown(), source_faces)
+openclare.shown.choose(shown, "Draft")
+with bpy.context.temp_override(object=shown, active_object=shown):
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+assert len(shown.data.polygons) == len(holder.data.polygons) and openclare.shown.modifier_of(shown) is None
+# A draft alone keeps no refined mesh; the triangles, no draft: the holder
+# and the modifier go, and the mesh no longer held.
+draft_name = holder.data.name
+openclare.shown.record(shown, shown.data, None)
+assert openclare.shown.choice(shown) == "Draft" and draft_name not in bpy.data.meshes
+openclare.shown.record(shown, None, shown.data)
+assert shown.openclare_draft is None and openclare.shown.modifier_of(shown) is None
 bpy.data.objects.remove(shown)
 for other in bpy.context.selected_objects:
     other.select_set(False)

@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import anchor, draw, edit, engine, experimental, extend, loops, mirror, picker, poles, preview, reflection
+from . import anchor, draw, edit, engine, experimental, extend, loops, mirror, picker, poles, preview, reflection, shown
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -1621,7 +1621,20 @@ class Background:
         made = self.finish(context, self.original, job.drafted, drafted(job.given))
         result = getattr(self, "result", None)
         self.draft_object = made if result is None else self.replaced(context, result, made)
+        # Kept beside the refined mesh, for the result to show either.
+        self.draft_mesh = self.draft_object.data
+        shown.record(self.draft_object, self.draft_mesh, None)
         self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the draft)")
+
+    def recorded(self, kept):
+        """What the result `kept` keeps of the run, for its modifier to show
+        the source, the draft or the refined mesh (see `shown`); returns it."""
+        if getattr(self, "draft", False):
+            shown.record(kept, kept.data, None)
+        else:
+            draft = getattr(self, "draft_mesh", None)
+            shown.record(kept, draft if draft is not None and draft != kept.data else None, kept.data)
+        return kept
 
     def replaced(self, context, result, made):
         """Puts the mesh of the object `made` into `result`, which keeps its
@@ -1725,6 +1738,8 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
         if getattr(self, "draft_object", None) is not None:
             # In place of the draft.
             made = self.replaced(context, self.draft_object, made)
+        if made.type == "MESH":
+            self.recorded(made)
         self.extended(context, made)
         return {"FINISHED"}
 
@@ -1777,7 +1792,10 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
             return {"CANCELLED"}
         # The new mesh goes into the result; if the result was removed during
         # the run, the new one stays.
-        self.extended(context, self.replaced(context, self.result, made))
+        kept = self.replaced(context, self.result, made)
+        if kept.type == "MESH":
+            self.recorded(kept)
+        self.extended(context, kept)
         return {"FINISHED"}
 
 
@@ -2336,6 +2354,7 @@ def register():
     loops.register()
     anchor.register()
     reflection.register()
+    shown.register()
     draw.tools(True)
     experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=OpenclareSettings)
@@ -2374,6 +2393,7 @@ def unregister():
     anchor.unregister()
     loops.unregister()
     reflection.unregister()
+    shown.unregister()
     picker.unregister()
     bpy.utils.unregister_preset_path(ADDON_FOLDER)
     for handlers, handler in HANDLERS:
