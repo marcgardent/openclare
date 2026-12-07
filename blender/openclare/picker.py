@@ -19,7 +19,7 @@ else along the axis of the object that the face follows best.
 import bpy
 import mathutils
 
-from . import draw
+from . import draw, shown
 
 COLOUR = (1.0, 0.75, 0.2, 1.0)
 # How much of the square is drawn where the surface hides it.
@@ -106,7 +106,7 @@ def square_at(context, owner, origin, direction, size):
     normal = (into.to_3x3().transposed() @ normal).normalized()
     if normal.dot(direction) > 0.0:
         normal = -normal
-    mesh = owner.evaluated_get(context.evaluated_depsgraph_get()).data
+    mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
     return Square(owner, owner.matrix_world @ location, normal, along_face(owner, mesh, polygon, normal), size)
 
 

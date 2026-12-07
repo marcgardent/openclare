@@ -121,11 +121,20 @@ def owner_shown(context):
 
 
 def result_shown(context):
-    """The active object if it is a result whose object has poles: the one
-    they are drawn and edited on; None otherwise."""
+    """The result the poles are drawn and edited on, if its object has
+    poles: the holder of the draft or the refined mesh the active object
+    shows (see `shown`), or the active object if it is a result of an
+    earlier version; None otherwise."""
+    from . import shown
+
     active = context.active_object
-    source = getattr(active, "openclare_source", None) if active is not None else None
-    if active is None or active.type != "MESH" or source is None or source.type != "MESH":
+    if active is None or active.type != "MESH":
+        return None
+    held = shown.shown_holder(active)
+    if held is not None:
+        return held if active.data.openclare_poles.items else None
+    source = getattr(active, "openclare_source", None)
+    if source is None or source.type != "MESH":
         return None
     return active if source.data.openclare_poles.items else None
 
@@ -210,7 +219,8 @@ def draw_poles():
 
     context = bpy.context
     result = result_shown(context)
-    if result is None or not result.visible_get() or not experimental.shown():
+    # A holder is in no scene: the object that shows it is what is seen.
+    if result is None or not context.active_object.visible_get() or not experimental.shown():
         return
     project = result.openclare_source.data.openclare_poles
     view, region = context.region_data, context.region
@@ -226,7 +236,7 @@ def draw_poles():
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
     projection = view.window_matrix
     matrix = result.matrix_world
-    lift = 0.004 * max(result.dimensions)
+    lift = 0.004 * max(context.active_object.dimensions)
     stars = {valence: star(valence, RADIUS) for valence in (3, 5)}
     centre = star(0, CENTRE_RADIUS, spokes=False)
     ring = star(0, RING_RADIUS, spokes=False)

@@ -469,7 +469,9 @@ class SizeField:
         from . import scale_of
 
         settings = owner.openclare
-        mesh = owner.evaluated_get(context.evaluated_depsgraph_get()).data
+        from . import shown
+
+        mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
         scale = scale_of(owner)
         area = numpy.empty(len(mesh.polygons), numpy.float64)
         mesh.polygons.foreach_get("area", area)

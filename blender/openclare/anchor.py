@@ -44,7 +44,7 @@ import zlib
 
 import bpy
 
-from . import draw, loops, pins, preview
+from . import draw, loops, pins, preview, shown
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
@@ -90,7 +90,7 @@ def seen(context, owner):
     if owner.mode == "EDIT":
         owner.update_from_editmode()
         return owner.data
-    return owner.evaluated_get(context.evaluated_depsgraph_get()).data
+    return shown.evaluated(owner, context.evaluated_depsgraph_get()).data
 
 
 def generation_of(owner):

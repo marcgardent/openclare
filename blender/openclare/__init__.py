@@ -145,7 +145,7 @@ def size_of_quads(owner, depsgraph=None):
     `owner` covering its surface: the Largest when Sizes is first asked for."""
     import numpy
 
-    mesh = owner.evaluated_get(depsgraph).data if depsgraph is not None else owner.data
+    mesh = shown.evaluated(owner, depsgraph).data if depsgraph is not None else owner.data
     area = numpy.empty(len(mesh.polygons), numpy.float64)
     mesh.polygons.foreach_get("area", area)
     return (float(area.sum()) / max(owner.openclare.quads, 1)) ** 0.5 * scale_of(owner)
@@ -180,7 +180,7 @@ def source_faces(settings):
     if getattr(owner, "type", None) != "MESH":
         return 0
     try:
-        return len(owner.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+        return len(shown.evaluated(owner, bpy.context.evaluated_depsgraph_get()).data.polygons)
     except (AttributeError, RuntimeError, ReferenceError):
         return len(owner.data.polygons)
 
@@ -1098,7 +1098,7 @@ class OPENCLARE_OT_density_from_shape(bpy.types.Operator):
         if turn == 0 and settings.density_group == SHAPE_DENSITY and settings.shape_quads_per_turn > 0:
             turn = settings.shape_quads_per_turn
             shape["quads_a_turn"] = turn
-        evaluated = owner.evaluated_get(context.evaluated_depsgraph_get())
+        evaluated = shown.evaluated(owner, context.evaluated_depsgraph_get())
         mesh = evaluated.to_mesh()
         try:
             mesh.calc_loop_triangles()
@@ -1171,6 +1171,8 @@ def decimated(context, original):
 
     settings = original.openclare
     started = time.perf_counter()
+    # Its own shape, with all its modifiers.
+    shown.ensure_source(original)
     depsgraph = context.evaluated_depsgraph_get()
     mesh = bpy.data.meshes.new_from_object(original.evaluated_get(depsgraph))
     work = bpy.data.objects.new("openclare decimate", mesh)
@@ -1242,7 +1244,9 @@ class Remeshing:
         settings = original.openclare
         adopt_preset(settings)
         last_report.clear()
-        # With its modifiers applied: what is seen is what is remeshed.
+        # With its modifiers applied: what is seen is what is remeshed; its
+        # own shape, not a model of its last remesh.
+        shown.ensure_source(original)
         evaluated = original.evaluated_get(context.evaluated_depsgraph_get())
         source = evaluated.to_mesh()
         try:
@@ -1546,6 +1550,8 @@ class Background:
         global RUNNING
         if bpy.app.background:
             return self.execute(context)
+        # Clicked: the models go into the object (`in_place`).
+        self.clicked = True
         try:
             engine.library()
         except engine.EngineError as error:
@@ -1559,8 +1565,9 @@ class Background:
         if begun is None:
             return {"CANCELLED"}
         self.original, (given, _) = original, begun
-        self.job = RUNNING = Run(given, draft=draft_first(original.openclare) and not getattr(self, "draft", False))
-        # The object the draft is shown in, once it is.
+        drafts = self.in_place(original) and not getattr(self, "draft", False)
+        self.job = RUNNING = Run(given, draft=drafts)
+        # The holder of the draft, once it is shown.
         self.draft_object = None
         self.workspace = context.workspace
         self.workspace.status_text_set(f"openclare: remeshing '{original.name}'... (Esc to stop)")
@@ -1616,49 +1623,30 @@ class Background:
         return self.done(context, made)
 
     def show_draft(self, context, job):
-        """Shows the draft `job` made, its loops not closed: as the result
-        will be, in the object it will be in, while the loops are closed."""
+        """Shows the draft `job` made, its loops not closed, in the object
+        remeshed (see `shown`), while the loops are closed."""
         made = self.finish(context, self.original, job.drafted, drafted(job.given))
-        result = getattr(self, "result", None)
-        self.draft_object = made if result is None else self.replaced(context, result, made)
-        # Kept beside the refined mesh, for the result to show either.
-        self.draft_mesh = self.draft_object.data
-        shown.record(self.draft_object, self.draft_mesh, None)
+        self.draft_object = self.adopted(context, self.original, made, "Draft")
         self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the draft)")
 
-    def recorded(self, kept):
-        """What the result `kept` keeps of the run, for its modifier to show
-        the source, the draft or the refined mesh (see `shown`); returns it."""
-        if kept.type != "MESH":
-            return kept
-        if getattr(self, "draft", False):
-            shown.record(kept, kept.data, None)
-        else:
-            draft = getattr(self, "draft_mesh", None)
-            shown.record(kept, draft if draft is not None and draft != kept.data else None, kept.data)
-        return kept
+    def in_place(self, original):
+        """Whether the models of the remesh of `original` go into it (see
+        `shown`), rather than into an object of their own: for a click, not
+        a script (the bench, the tests read the result as an object); not for
+        Remesh Again on a result of an earlier version, not for triangles,
+        nor while an extension (the PRO edition) is to take the result on."""
+        return (getattr(self, "clicked", False) and self.drafts and draft_first(original.openclare)
+                and not extend.EXTENSIONS)
 
-    def replaced(self, context, result, made):
-        """Puts the mesh of the object `made` into `result`, which keeps its
-        name, place, settings and what else it was given; `made` goes. Returns
-        the object kept: `made` if `result` was removed meanwhile."""
-        try:
-            result.data
-        except ReferenceError:
-            return made
-        previous, mesh = result.data, made.data
-        result.data = mesh
-        result[REPORT] = made[REPORT]
-        bpy.data.objects.remove(made)
-        if previous.users == 0:
-            name = previous.name
-            bpy.data.meshes.remove(previous)
-            mesh.name = name
+    def adopted(self, context, original, made, name, keep_draft=True):
+        """Takes the object `made` into `original` as its model `name`, shown;
+        `original` is made the active object again. Returns the holder."""
+        shown.adopt(original, made, name, keep_draft)
         for other in context.selected_objects:
             other.select_set(False)
-        result.select_set(True)
-        context.view_layer.objects.active = result
-        return result
+        original.select_set(True)
+        context.view_layer.objects.active = original
+        return shown.holder(original, name)
 
     def cancel(self, context):
         # Blender ends the operator (a file loaded, Blender closed): the
@@ -1695,7 +1683,7 @@ class OPENCLARE_OT_stop(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def draw_remesh(layout, operator, icon, settings=None, again=False):
+def draw_remesh(layout, operator, icon, settings=None):
     """The button that remeshes, or, while a run goes on, how far it is and
     a button to stop it. Large: it is what the panel is for. With the
     `settings` of the object remeshed, and loops to close, Draft beside it:
@@ -1704,7 +1692,7 @@ def draw_remesh(layout, operator, icon, settings=None, again=False):
     row.scale_y = 2.0
     if RUNNING is None:
         if settings is not None and draft_first(settings):
-            row.operator(operator, text="Draft Again" if again else "Draft", icon="SHADING_WIRE").draft = True
+            row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
         row.operator(operator, icon=icon)
         return
     text = "Stopping..." if RUNNING.stop.is_set() else RUNNING.stage.capitalize()
@@ -1731,16 +1719,23 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
     def poll(cls, context):
         return object_to_remesh(context) is not None and context.mode == "OBJECT" and RUNNING is None
 
+    # Its models go into the object remeshed (`in_place`).
+    drafts = True
+
     def target(self, context):
         return object_to_remesh(context)
 
     def done(self, context, made):
         if made is None:
             return {"CANCELLED"}
-        if getattr(self, "draft_object", None) is not None:
-            # In place of the draft.
-            made = self.replaced(context, self.draft_object, made)
-        self.recorded(made)
+        original = self.made_from
+        if made.type == "MESH" and self.in_place(original):
+            if self.draft:
+                self.adopted(context, original, made, "Draft")
+            else:
+                # The draft stays beside it if it was made by this run.
+                self.adopted(context, original, made, "Refined", getattr(self, "draft_object", None) is not None)
+            return {"FINISHED"}
         self.extended(context, made)
         return {"FINISHED"}
 
@@ -1752,11 +1747,8 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
     bl_label = "Remesh Again"
     bl_options = {"REGISTER", "UNDO"}
 
-    draft: bpy.props.BoolProperty(
-        name="Draft",
-        description="Leave the loops as they come, helices and all: most of the time a run takes is in closing them",
-        options={"HIDDEN", "SKIP_SAVE"},
-    )
+    # The result made by an earlier version stays an object of its own.
+    drafts = False
 
     # Set once the user has confirmed what the extensions warned of: the run
     # then goes on in its thread from `execute`, where Blender's dialog
@@ -1796,7 +1788,6 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
             result.data
         except ReferenceError:
             # The result was removed during the run: the new one stays.
-            self.recorded(made)
             self.extended(context, made)
             return {"FINISHED"}
         # The new mesh goes into the result, which keeps its name, place,
@@ -1813,7 +1804,6 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
             other.select_set(False)
         result.select_set(True)
         context.view_layer.objects.active = result
-        self.recorded(result)
         self.extended(context, result)
         return {"FINISHED"}
 
@@ -1831,6 +1821,20 @@ class DataPanel:
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "data"
+
+
+def models_of(owner):
+    """Whether `owner` holds models of its remesh (see `shown`)."""
+    return owner.openclare_draft is not None or owner.openclare_refined is not None
+
+
+def poles_owner(owner):
+    """The object whose poles the panel of `owner` shows: its original for a
+    result of an earlier version, itself if it holds models of its remesh."""
+    if owner is None:
+        return None
+    source = source_of(owner)
+    return source if source is not None else owner if models_of(owner) else None
 
 
 def is_source(context):
@@ -1883,7 +1887,7 @@ class OPENCLARE_PT_panel(DataPanel, bpy.types.Panel):
             box = layout.box().column(align=True)
             for line, icon in report_lines(told):
                 box.label(text=line, icon=icon)
-        draw_remesh(layout, OPENCLARE_OT_remesh_again.bl_idname, "FILE_REFRESH", source.openclare, again=True)
+        draw_remesh(layout, OPENCLARE_OT_remesh_again.bl_idname, "FILE_REFRESH")
 
 
 # A result with fewer quads than this share of those asked for is said to fall
@@ -2175,6 +2179,12 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
 
     def draw(self, context):
         owner = object_to_remesh(context)
+        told = owner.get(REPORT) if owner is not None and models_of(owner) else None
+        if told:
+            # How the models shown in the Modifiers panel were made.
+            box = self.layout.box().column(align=True)
+            for line, icon in report_lines(told):
+                box.label(text=line, icon=icon)
         draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.openclare)
 
 
@@ -2190,14 +2200,14 @@ class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return source_of(object_to_remesh(context)) is not None and experimental.shown()
+        return poles_owner(object_to_remesh(context)) is not None and experimental.shown()
 
     def draw_header(self, context):
         self.layout.label(text="", icon=experimental.ICON)
 
     def draw(self, context):
         layout = self.layout
-        project = source_of(object_to_remesh(context)).data.openclare_poles
+        project = poles_owner(object_to_remesh(context)).data.openclare_poles
         if not project.items:
             layout.label(text="A result of triangles has no poles", icon="INFO")
             return

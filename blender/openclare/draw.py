@@ -63,7 +63,7 @@ import mathutils
 from bpy_extras import view3d_utils
 from mathutils.bvhtree import BVHTree
 
-from . import bezier, cut, edge_snap, preview, trace
+from . import bezier, cut, edge_snap, preview, shown, trace
 
 # The spacing of the points of a stroke, in pixels of the viewport where it
 # starts, so that the ribbon follows the mouse however near the eye is; the
@@ -112,10 +112,27 @@ def surface_tree(context, owner):
     """The BVH tree of `owner` as it is seen, in its own space; built again
     only when its shape changed."""
     depsgraph = context.evaluated_depsgraph_get()
-    key = shape_key(owner, owner.evaluated_get(depsgraph).data)
+    seen = shown.evaluated(owner, depsgraph)
+    key = shape_key(owner, seen.data)
     if SURFACE["key"] != key or SURFACE["tree"] is None:
-        SURFACE.update(key=key, tree=BVHTree.FromObject(owner, depsgraph), cut=None, edges=None, paper=None)
+        # While a model of its remesh is shown, the object's own mesh.
+        tree = BVHTree.FromObject(owner, depsgraph) if seen is not owner else tree_of(owner.data)
+        SURFACE.update(key=key, tree=tree, cut=None, edges=None, paper=None)
     return SURFACE["tree"]
+
+
+def tree_of(mesh):
+    """The BVH tree of `mesh`, its faces indexed as in it."""
+    import numpy
+
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
+    mesh.vertices.foreach_get("co", positions)
+    corners = numpy.empty(len(mesh.loops), numpy.int64)
+    mesh.loops.foreach_get("vertex_index", corners)
+    starts = numpy.empty(len(mesh.polygons), numpy.int64)
+    mesh.polygons.foreach_get("loop_start", starts)
+    faces = numpy.split(corners, starts[1:]) if len(starts) else []
+    return BVHTree.FromPolygons(positions.reshape(-1, 3).tolist(), [face.tolist() for face in faces])
 
 
 class CutSurface:
@@ -144,7 +161,7 @@ def cut_surface(context, owner):
 
     surface_tree(context, owner)
     if SURFACE["cut"] is None:
-        mesh = owner.evaluated_get(context.evaluated_depsgraph_get()).data
+        mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
         positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
         mesh.vertices.foreach_get("co", positions)
         mesh.calc_loop_triangles()
@@ -349,7 +366,7 @@ class HardEdges:
         import numpy
 
         depsgraph = context.evaluated_depsgraph_get()
-        evaluated = owner.evaluated_get(depsgraph)
+        evaluated = shown.evaluated(owner, depsgraph)
         mesh = evaluated.to_mesh()
         try:
             positions = numpy.empty(3 * len(mesh.vertices))
