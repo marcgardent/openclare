@@ -121,11 +121,126 @@ assert all(a.co == b.co for a, b in zip(direct.vertices, apart.vertices)), "the 
 new = job.news()
 assert new and new == job.stages and job.stage == new[-1] and job.done == 1.0, (new, job.done)
 assert job.news() == [], "stages told twice"
+plain = new
 job = openclare.Run(given)
 job.stop.set()
 job.thread.start()
 job.thread.join()
 assert job.made is None and str(job.error) == "stopped on request", job.error
+# Draft First: a run whose loops are not closed comes first, then the run
+# as asked, which makes the same mesh as without a draft; the bar starts
+# again for it. The draft is shown as the result, which the final mesh
+# then goes into, keeping its name; the panel says a draft for what it is.
+assert openclare.drafted(given).settings["close_loops"] == "false" and "close_loops" not in given.settings
+job = openclare.Run(given, draft=True)
+job.thread.start()
+job.thread.join()
+assert job.error is None and job.drafted is not None and job.made is not None, job.error
+final, _ = openclare.mesh_of(job.made, given)
+assert all(a.co == b.co for a, b in zip(direct.vertices, final.vertices)), "the run after a draft differs"
+new = job.news()
+assert sorted(new) == sorted(plain) and job.stages == new and job.done == 1.0, (new, plain, job.done)
+
+
+class Drafting(openclare.Background, openclare.Remeshing):
+    """The operator, clicked, without the window its events need."""
+
+    drafts = clicked = True
+
+    def __init__(self):
+        self.said, self.curves, self.original, self.draft_object, self.draft = [], [], original, None, False
+
+    def report(self, kind, message):
+        self.said.append(message)
+
+
+# Clicked, the models of the remesh go into the object remeshed: the draft
+# first, then the refined mesh, each held by an object in no scene, and
+# shown by a modifier of the object, pinned last, whose menu chooses the
+# source, the draft or the refined mesh. The object stays the active one;
+# its mesh is not touched; no object is added to the scene.
+objects_before, faces_before = len(bpy.context.scene.objects), len(original.data.polygons)
+seen_before = len(original.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+drafting = Drafting()
+assert drafting.in_place(original)
+drafting.show_draft(bpy.context, job)
+held = drafting.draft_object
+models = openclare.shown
+assert held is not None and original.openclare_draft is held and held.parent == original
+assert not held.users_scene and len(bpy.context.scene.objects) == objects_before
+assert models.choice(original) == "Draft" and original[openclare.REPORT]["draft"] == "1"
+assert ("Draft: its loops are not closed", "INFO") in openclare.report_lines(original[openclare.REPORT])
+assert bpy.context.view_layer.objects.active is original and len(original.data.polygons) == faces_before
+openclare.last_report.pop("draft", None)
+made = drafting.finish(bpy.context, original, job.made, given)
+made_name = made.name
+assert openclare.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
+assert bpy.data.objects.get(made_name) is None and len(bpy.context.scene.objects) == objects_before
+assert "draft" not in original[openclare.REPORT] and bpy.context.view_layer.objects.active is original
+refined = original.openclare_refined
+modifier = models.modifier_of(original)
+assert refined is not None and original.openclare_draft is held and refined.data != held.data
+assert modifier is not None and original.modifiers[-1] == modifier and modifier.use_pin_to_last
+assert models.choice(original) == "Refined" and len(refined.data.polygons) == len(final.polygons)
+assert models.shown_holder(original) is refined
+
+
+def faces_shown():
+    seen = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    return len(seen.data.polygons)
+
+
+assert faces_shown() == len(refined.data.polygons)
+models.choose(original, "Draft")
+assert faces_shown() == len(held.data.polygons)
+# The tools that draw on the object read its own shape whatever is shown;
+# the remesh shows the source first.
+depsgraph = bpy.context.evaluated_depsgraph_get()
+assert models.evaluated(original, depsgraph) is original
+assert len(openclare.draw.surface_tree(bpy.context, original).find_nearest((0.0, 0.0, 0.0))) == 4
+assert openclare.source_faces(original.openclare) == faces_before
+models.choose(original, "Source")
+assert faces_shown() == seen_before
+models.choose(original, "Refined")
+assert models.ensure_source(original) and models.choice(original) == "Source" and faces_shown() == seen_before
+# Saved and loaded again, the holders are kept: in no scene, in a
+# collection with a fake user.
+assert models.models().use_fake_user and held.name in models.models().objects
+# Apply makes the model shown the mesh of the object.
+models.choose(original, "Draft")
+kept_mesh = original.data
+original.data = kept_mesh.copy()
+with bpy.context.temp_override(object=original, active_object=original):
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+assert len(original.data.polygons) == len(held.data.polygons) and models.modifier_of(original) is None
+# A draft alone drops the refined mesh, made with other settings.
+copy = original.copy()
+copy.data = kept_mesh
+copy.openclare_draft = copy.openclare_refined = None
+bpy.context.scene.collection.objects.link(copy)
+made = drafting.finish(bpy.context, copy, job.drafted, openclare.drafted(given))
+models.adopt(copy, made, "Draft")
+assert copy.openclare_refined is None and models.choice(copy) == "Draft"
+made = drafting.finish(bpy.context, copy, job.made, given)
+models.adopt(copy, made, "Refined", keep_draft=False)
+assert copy.openclare_draft is None and models.choice(copy) == "Refined"
+for model in (copy.openclare_refined, original.openclare_draft, original.openclare_refined):
+    if model is not None:
+        bpy.data.objects.remove(model)
+bpy.data.objects.remove(copy)
+applied = original.data
+original.data = kept_mesh
+bpy.data.meshes.remove(applied)
+original.openclare_draft = original.openclare_refined = None
+for other in bpy.context.selected_objects:
+    other.select_set(False)
+original.select_set(True)
+bpy.context.view_layer.objects.active = original
+assert openclare.draft_first(original.openclare)
+# Draft alone, as its button runs: the loops left as they come, said so.
+drafting.draft = True
+begun, release = drafting.begin(bpy.context, original, copy=True)
+assert begun.settings["close_loops"] == "false"
 assert openclare.progress_of([]) == 0.0 and openclare.progress_of(["cross field"]) == 1 / openclare.STAGES
 assert openclare.progress_of(["piece 2 of 4: preprocessing", "piece 1 of 4: cross field"]) == 2 / (4 * 9)
 # Run from a script, even as a click would, the operator waits for the

@@ -1,0 +1,212 @@
+"""The three models of a remesh, in the object remeshed: its own shape (the
+source), the draft (the quads with their loops left as they come) and the
+refined mesh (its loops closed). A Geometry Nodes modifier pinned last in
+its stack, "openclare Show", has a menu of the three in the Modifiers panel:
+Source lets the object's own shape through, Draft and Refined read the mesh
+made by Object Info, from objects that hold it and are in no scene, so that
+nothing else is seen or listed. It is Blender's own: the choice is undone as
+any other, and Apply makes the model shown the mesh of the object. Nothing
+watches the menu; the mesh of the object is never touched.
+
+What reads the object reads its own shape: a remesh shows the source
+first (`ensure_source`), the tools that draw on it read its mesh while
+another model is shown (`evaluated`).
+"""
+
+import bpy
+
+GROUP = "openclare Show"
+MODIFIER = "openclare Show"
+COLLECTION = "openclare models"
+CHOICES = ("Source", "Draft", "Refined")
+
+
+def group():
+    """The node group of the modifier, made once per file."""
+    there = bpy.data.node_groups.get(GROUP)
+    if there is not None and there.bl_idname == "GeometryNodeTree":
+        return there
+    tree = bpy.data.node_groups.new(GROUP, "GeometryNodeTree")
+    sockets = tree.interface
+    sockets.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    shown = sockets.new_socket("Show", in_out="INPUT", socket_type="NodeSocketMenu")
+    shown.description = "Which model of the remesh is shown: Apply makes it the mesh of the object"
+    sockets.new_socket("Draft", in_out="INPUT", socket_type="NodeSocketObject")
+    sockets.new_socket("Refined", in_out="INPUT", socket_type="NodeSocketObject")
+    sockets.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    nodes, links = tree.nodes, tree.links
+    given, made = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
+    switch = nodes.new("GeometryNodeMenuSwitch")
+    switch.data_type = "GEOMETRY"
+    switch.enum_items.clear()
+    for name in CHOICES:
+        switch.enum_items.new(name)
+    draft, refined = nodes.new("GeometryNodeObjectInfo"), nodes.new("GeometryNodeObjectInfo")
+    for info in (draft, refined):
+        # Where the holder is, seen from the object: the same place.
+        info.transform_space = "RELATIVE"
+    links.new(given.outputs["Show"], switch.inputs["Menu"])
+    links.new(given.outputs["Draft"], draft.inputs["Object"])
+    links.new(given.outputs["Refined"], refined.inputs["Object"])
+    links.new(given.outputs["Geometry"], switch.inputs["Source"])
+    links.new(draft.outputs["Geometry"], switch.inputs["Draft"])
+    links.new(refined.outputs["Geometry"], switch.inputs["Refined"])
+    links.new(switch.outputs[0], made.inputs["Geometry"])
+    given.location, draft.location, refined.location = (-500, 0), (-250, 150), (-250, -150)
+    switch.location, made.location = (50, 0), (300, 0)
+    return tree
+
+
+def socket(modifier, name):
+    """The input `name` of the modifier: its `value` is what is set there."""
+    tree = modifier.node_group
+    key = next(item.identifier for item in tree.interface.items_tree
+               if getattr(item, "in_out", None) == "INPUT" and item.name == name)
+    return getattr(modifier.properties.inputs, key)
+
+
+def modifier_of(owner):
+    found = owner.modifiers.get(MODIFIER) if owner is not None and owner.type == "MESH" else None
+    return found if found is not None and found.type == "NODES" and found.node_group is not None else None
+
+
+def choice(owner):
+    """The model the object shows: one of `CHOICES`; Source without the
+    modifier, or with it turned off in the viewport."""
+    modifier = modifier_of(owner)
+    if modifier is None or not modifier.show_viewport:
+        return "Source"
+    return socket(modifier, "Show").value
+
+
+def choose(owner, name):
+    """Shows the model `name` (one of `CHOICES`), as the menu would."""
+    socket(modifier_of(owner), "Show").value = name
+    owner.update_tag()
+
+
+def ensure_source(owner):
+    """Shows the source of `owner` if it shows another model: what remeshes
+    it is to read its own shape, with all its modifiers. Returns whether
+    the source is shown: not where Blender lets nothing be written (while a
+    panel is drawn, say)."""
+    if choice(owner) == "Source":
+        return True
+    try:
+        choose(owner, "Source")
+    except (AttributeError, RuntimeError):
+        return False
+    return True
+
+
+def evaluated(owner, depsgraph):
+    """`owner`'s own shape as it is seen, to be read without changing what
+    is shown: the evaluated object while the source is shown; otherwise the
+    object itself, whose mesh is its shape without its modifiers."""
+    if choice(owner) == "Source":
+        return owner.evaluated_get(depsgraph)
+    return owner
+
+
+def models():
+    """The collection the holders are in: in no scene, kept in the file."""
+    there = bpy.data.collections.get(COLLECTION)
+    if there is None:
+        there = bpy.data.collections.new(COLLECTION)
+        there.use_fake_user = True
+    return there
+
+
+def holder(owner, name):
+    """The object that holds the model `name` ("Draft" or "Refined") of
+    `owner`, or None."""
+    return owner.openclare_draft if name == "Draft" else owner.openclare_refined if name == "Refined" else None
+
+
+def shown_holder(owner):
+    """The holder of the model `owner` shows, or None if it shows its own."""
+    return holder(owner, choice(owner))
+
+
+def _hold(owner, name, mesh):
+    """Puts `mesh` into the holder of the model `name` of `owner`, made if
+    need be; the mesh it held goes if nothing else uses it."""
+    held = holder(owner, name)
+    if held is None:
+        held = bpy.data.objects.new(f"{owner.name} {name.lower()}", mesh)
+        models().objects.link(held)
+        held.parent = owner
+        # What the poles of the project are read from (`poles.project_of`).
+        held.openclare_source = owner
+        if name == "Draft":
+            owner.openclare_draft = held
+        else:
+            owner.openclare_refined = held
+        return
+    before = held.data
+    held.data = mesh
+    if before != mesh and before.users == 0:
+        bpy.data.meshes.remove(before)
+
+
+def _drop(owner, name):
+    held = holder(owner, name)
+    if held is None:
+        return
+    mesh = held.data
+    if name == "Draft":
+        owner.openclare_draft = None
+    else:
+        owner.openclare_refined = None
+    bpy.data.objects.remove(held)
+    if mesh.users == 0:
+        bpy.data.meshes.remove(mesh)
+
+
+def adopt(owner, made, name, keep_draft=True):
+    """Takes the object `made` by a run of the engine on `owner` into it as
+    the model `name`: its mesh into the holder of that model, its report on
+    `owner`, and the model shown; `made` goes. A draft alone drops the
+    refined mesh, made with other settings; a refined mesh without its own
+    draft (`keep_draft` false) drops the draft."""
+    from . import REPORT
+
+    mesh = made.data
+    report = made.get(REPORT)
+    report = {key: report[key] for key in report.keys()} if report is not None else None
+    bpy.data.objects.remove(made)
+    mesh.name = f"{owner.name} {name.lower()}"
+    _hold(owner, name, mesh)
+    if name == "Draft":
+        _drop(owner, "Refined")
+    elif not keep_draft:
+        _drop(owner, "Draft")
+    if report is not None:
+        owner[REPORT] = report
+    modifier = modifier_of(owner)
+    if modifier is None:
+        modifier = owner.modifiers.new(MODIFIER, "NODES")
+        modifier.node_group = group()
+        # Edited, the object's own mesh is what is seen.
+        modifier.show_in_editmode = False
+        # Last whatever is added after it, for Apply to give the model shown.
+        modifier.use_pin_to_last = True
+    socket(modifier, "Draft").value = owner.openclare_draft
+    socket(modifier, "Refined").value = owner.openclare_refined
+    choose(owner, name)
+
+
+def register():
+    bpy.types.Object.openclare_draft = bpy.props.PointerProperty(
+        name="Draft", description="The object, in no scene, that holds the draft of this object's remesh",
+        type=bpy.types.Object,
+    )
+    bpy.types.Object.openclare_refined = bpy.props.PointerProperty(
+        name="Refined", description="The object, in no scene, that holds the refined mesh of this object's remesh",
+        type=bpy.types.Object,
+    )
+
+
+def unregister():
+    del bpy.types.Object.openclare_refined
+    del bpy.types.Object.openclare_draft

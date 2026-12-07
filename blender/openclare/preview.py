@@ -317,7 +317,9 @@ def start(owner, key, now):
     if shape is None:
         # The shape before is of no more use: its memory goes.
         state.shape = None
-    evaluated = owner.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    from . import shown
+
+    evaluated = shown.evaluated(owner, bpy.context.evaluated_depsgraph_get())
     # The mesh is read for a new shape, or for the weights of the density
     # painted on it.
     source = evaluated.to_mesh() if shape is None or owner.openclare.density_group else None
