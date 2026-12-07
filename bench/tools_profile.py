@@ -200,7 +200,7 @@ def inside_blender(mesh, loop_count, addon, record_path):
     spent = []
     for ring in strokes:
         began = time.perf_counter()
-        draw.kept(context, owner, ring, True, (False, 0.0, False), None, 0.5 * step)
+        draw.kept(context, owner, ring, True, (False, False), None, 0.5 * step)
         spent.append(time.perf_counter() - began)
     times["Draw Loop let go (mean)"] = 1000.0 * sum(spent) / len(spent)
     times["Draw Loop let go (most)"] = 1000.0 * max(spent)

@@ -202,10 +202,10 @@ def setup():
     found = [points for points, closed in draw.cut_loops(surface, (middle, 0.0, 0.0), (1.0, 0.0, 0.0))
              if len(points) > 10]
     for ring in rings:
-        draw.kept(bpy.context, target, ring, True, (False, 0.0, False), None, 0.5 * step)
+        draw.kept(bpy.context, target, ring, True, (False, False), None, 0.5 * step)
     if found:
         points = [tuple(map(float, p)) for p in max(found, key=len)]
-        draw.kept(bpy.context, target, trace.resampled(points, step, True), True, (False, 0.0, False), None, 0.5 * step)
+        draw.kept(bpy.context, target, trace.resampled(points, step, True), True, (False, False), None, 0.5 * step)
     RECORD["setup"] = time.perf_counter() - began
     RECORD["faces"] = len(target.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
     RECORD["curves"] = len(target.data.openclare_loops.items)

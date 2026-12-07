@@ -28,7 +28,7 @@ from openclare import bezier, draw, loops, pins  # noqa: E402
 
 loops.register()
 context = bpy.context
-MARKS = (False, 0.0, False)
+MARKS = (False, False)
 
 
 def unit(x, y, z):

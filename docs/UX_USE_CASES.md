@@ -131,7 +131,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
      *Simulation* (experimental) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
      *Triangles*) as a number and a percentage, or *Largest* with an eyedropper, *Smallest* as a length and as a share of
      *Largest*, and *Quads per Turn*;
-     *Carry*: *Materials*, *Sharp*, *Creases*; *Shading*: *By Angle*, *Smooth*, *Flat*;
+     *Carry*: *Materials*, *Sharp*; *Shading*: *By Angle*, *Smooth*, *Flat*;
    - the button *Remesh to Quads*, twice as tall as the others.
 
 **Extensions**
@@ -486,7 +486,7 @@ Blender's Object Mode):
 **Main scenario**
 
 1. USER picks *Draw Loop*.
-2. SYSTEM shows in the header *Sharp*, *Seam*, *Crease* (the marks of the loops to come), *Rope*,
+2. SYSTEM shows in the header *Sharp*, *Seam* (the marks of the loops to come), *Rope*,
    *Snap* (None, Ridge, Valley, Edge) and a "..." menu (*Width*, *Spacing*, *Back*, *Close*, *Fit*);
    round the mouse, a dashed circle in the colour of the marks.
 3. USER presses on the object and drags.
@@ -593,7 +593,7 @@ Blender's Object Mode):
 **Main scenario**
 
 1. USER picks *Ring Loop*.
-2. SYSTEM shows *Sharp*, *Seam*, *Crease* in the header.
+2. SYSTEM shows *Sharp*, *Seam* in the header.
 3. USER presses on one side of a limb (on or off the object) and drags a line across it.
 4. SYSTEM draws the line; cuts the object by the plane of the view through the line, in a thread
    of its own; and draws the loop of that cut under the line, all round the limb, as the mouse
@@ -1141,7 +1141,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 **Main scenario**
 
 1. USER chooses a loop in the list.
-2. SYSTEM shows its *Name*, *Locked* (on by default), *Mark*: *Sharp*, *Seam*, *Crease*, and
+2. SYSTEM shows its *Name*, *Locked* (on by default), *Mark*: *Sharp*, *Seam*, and
    *Mirror* X, Y, Z; all greyed while the loop is left out.
 3. USER sets them.
 4. SYSTEM draws the loop in the colour of its marks, and its mirrors across the planes of the

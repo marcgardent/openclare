@@ -47,7 +47,7 @@ def setup():
     ball = bpy.context.active_object
     radius = math.sqrt(1.0 - HEIGHT * HEIGHT)
     ring = [(radius * math.cos(a), radius * math.sin(a), HEIGHT) for a in (2 * math.pi * k / 180 for k in range(180))]
-    loops.add(ball.data, ring, True, (False, 0.0, False))
+    loops.add(ball.data, ring, True, (False, False))
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")

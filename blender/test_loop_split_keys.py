@@ -49,7 +49,7 @@ def setup():
         bpy.data.objects.remove(owner)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
-    marks = (False, 0.0, False)
+    marks = (False, False)
     # 0: a wavy arc on the front, several points; 1: a short upright arc
     # crossing it on the right.
     draw.kept(bpy.context, ball, [on_sphere(-0.7 + 0.014 * k, -0.8, 0.25 + 0.15 * math.sin(0.25 * k))

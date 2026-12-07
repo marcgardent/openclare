@@ -57,11 +57,11 @@ project = ball.data.openclare_loops
 step = draw.step_of(ball)
 bpy.context.evaluated_depsgraph_get()
 
-draw.kept(bpy.context, ball, latitude(0.0), True, (False, 0.0, False), None, 0.5 * step)
-draw.kept(bpy.context, ball, meridian(), False, (True, 0.5, False), None, 0.5 * step)
+draw.kept(bpy.context, ball, latitude(0.0), True, (False, False), None, 0.5 * step)
+draw.kept(bpy.context, ball, meridian(), False, (True, False), None, 0.5 * step)
 quiet("two loops drawn")
 assert len(project.items) == 2 and project.items[0].closed and not project.items[1].closed
-assert project.items[1].sharp and abs(project.items[1].crease - 0.5) < 1e-6
+assert project.items[1].sharp and not project.items[1].seam
 assert all(len(loop.controls) >= 2 for loop in project.items)
 
 # A control point of the latitude dragged, as Edit Loop does at each move.

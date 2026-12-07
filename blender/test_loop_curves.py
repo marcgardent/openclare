@@ -42,7 +42,7 @@ def on_surface(owner, loop):
 
 ball = owner_of(bpy.ops.mesh.primitive_ico_sphere_add, subdivisions=5)
 project = ball.data.openclare_loops
-marks = (True, 0.5, False)
+marks = (True, False)
 
 # A ring: closed, few control points, marks kept, on the surface.
 draw.kept(bpy.context, ball, latitude(0.2), True, marks, None, 0.02)
@@ -53,13 +53,13 @@ assert loops.marks_of(ring) == marks and on_surface(ball, ring) < 0.02, on_surfa
 assert bezier.off_line(latitude(0.2), [tuple(map(float, p)) for p in loops.points_of(ring)], True) < 0.04
 
 # An open stroke, taken up again and closed: one loop, its marks its own.
-draw.kept(bpy.context, ball, latitude(-0.3)[:120], False, (False, 0.0, True), None, 0.02)
+draw.kept(bpy.context, ball, latitude(-0.3)[:120], False, (False, True), None, 0.02)
 arc = project.items[1]
 assert not arc.closed and 2 <= len(arc.controls) <= 6
 ends = (tuple(map(float, loops.points_of(arc)[0])), tuple(map(float, loops.points_of(arc)[-1])))
 assert bezier.norm(bezier.sub(ends[0], latitude(-0.3)[0])) < 0.04 and bezier.norm(bezier.sub(ends[1], latitude(-0.3)[119])) < 0.04
 draw.kept(bpy.context, ball, latitude(-0.3), True, marks, 1, 0.02)
-assert len(project.items) == 2 and arc.closed and loops.marks_of(arc) == (False, 0.0, True)
+assert len(project.items) == 2 and arc.closed and loops.marks_of(arc) == (False, True)
 # The curve is read back as it was stored.
 assert [len(c) for c in loops.curve_of(arc)] == [4] * len(arc.controls)
 line, torn = draw.paper_of(bpy.context, ball).lay(loops.curve_of(arc), True, 0.04)

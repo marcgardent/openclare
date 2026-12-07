@@ -54,9 +54,9 @@ def setup():
     ball = bpy.context.active_object
     # Two curves apart: a high one and a low one, across the front.
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.35) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, -0.35) for k in range(40)], False,
-              (False, 0.0, False), None, 0.02)
+              (False, False), None, 0.02)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")

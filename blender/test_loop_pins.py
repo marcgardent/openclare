@@ -42,7 +42,7 @@ bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = context.active_object
 project = ball.data.openclare_loops
 items = project.items
-marks = (False, 0.0, False)
+marks = (False, False)
 # Two short arcs on the front, below the equator, ends facing.
 left = [bezier.unit((-0.6 + 0.01 * k, -0.8, -0.4)) for k in range(41)]
 right = [bezier.unit((0.25 + 0.01 * k, -0.8, -0.4)) for k in range(41)]

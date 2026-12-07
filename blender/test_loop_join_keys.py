@@ -50,7 +50,7 @@ def setup():
         bpy.data.objects.remove(owner)
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
-    marks = (False, 0.0, False)
+    marks = (False, False)
     # 0, 1: two arcs on the front, their ends facing at x = 0.
     for side in (-1.0, 1.0):
         draw.kept(bpy.context, ball, [on_sphere(side * (0.6 - 0.013 * k), -0.8, 0.3) for k in range(40)], False,
