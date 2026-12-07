@@ -158,7 +158,7 @@ def click_choose(owner, found, mode, now=None):
     kind, k, n = found
     now = ({} if mode == "SET" else chosen(owner)) if now is None else now
     project = owner.data.openclare_loops
-    project.active = k
+    loops.put(project, "active", k)
     taken = {n} if kind == "POINT" else set(range(len(project.items[k].controls)))
     points = now.setdefault(k, set())
     if mode == "SUBTRACT" or mode == "TOGGLE" and taken <= points:
@@ -166,7 +166,7 @@ def click_choose(owner, found, mode, now=None):
     else:
         points |= taken
         if kind == "POINT":
-            project.control = n
+            loops.put(project, "control", n)
     choose(owner, now)
 
 
@@ -511,15 +511,12 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
 
 
 def delete_loops(owner, indices):
-    from . import preview
-
     project = owner.data.openclare_loops
     for index in sorted(indices, reverse=True):
         pins.forget_loop(project, index)
         project.items.remove(index)
         if project.active > index or project.active >= len(project.items):
-            project.active -= 1
-    preview.loops_written(owner.data)
+            loops.put(project, "active", project.active - 1)
 
 
 def take_away(context, action):
@@ -540,7 +537,7 @@ def take_away(context, action):
             gone.append(k)
     if gone:
         delete_loops(owner, gone)
-    owner.data.openclare_loops.control = -1
+    loops.put(owner.data.openclare_loops, "control", -1)
     choose(owner, {})
     return {"FINISHED"}
 
@@ -573,7 +570,7 @@ def rebuilt(context, owner, k, session, runs):
         index = len(project.items) - 1
         new, old = project.items[index], project.items[k]
         for name in SETTINGS:
-            setattr(new, name, getattr(old, name))
+            loops.put(new, name, getattr(old, name))
         with pins.quiet():
             if not edit.Session(context, owner, index).take(piece):
                 project.items.remove(index)
@@ -644,7 +641,7 @@ def split_chosen(context, owner, found):
             continue
         one, two = split_points(context, owner, k, set(points), session)
         unpinned, cuts = unpinned + one, cuts + two
-    owner.data.openclare_loops.control = -1
+    loops.put(owner.data.openclare_loops, "control", -1)
     choose(owner, {})
     loops.redraw_views()
     return split_said(unpinned, cuts)
@@ -828,7 +825,8 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
     @staticmethod
     def show(owner, point):
         project = owner.data.openclare_loops
-        project.active, project.control = point
+        loops.put(project, "active", point[0])
+        loops.put(project, "control", point[1])
         choose(owner, {point[0]: {point[1]}})
 
     def on_loop(self, context, owner, mouse, place):

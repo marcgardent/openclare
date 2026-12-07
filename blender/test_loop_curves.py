@@ -192,8 +192,8 @@ for tool in edit.TOOLS:
     assert [entry[1]["type"] for entry in tool.bl_keymap].count("LEFTMOUSE") == 1, tool
 assert [entry[1]["type"] for entry in edit.OPENCLARE_TL_loop_edit.bl_keymap] == ["LEFTMOUSE"]
 
-# A loop written by the tools is no change of shape, though Blender takes it
-# for one of the geometry: what was read of the surface is kept. A change of
+# A loop written by the tools is no change of shape (Blender is not even told
+# of it, `loops.put`): what was read of the surface is kept. A change of
 # the mesh, even of a vertex the key of the shape does not sample, reads it
 # again.
 from openclare import preview  # noqa: E402

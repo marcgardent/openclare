@@ -87,6 +87,21 @@ give an OBJ. `--against` profiles the add-on of another commit too, with the eng
 this checkout, side by side, and says whether the rows of quads along the loops are the same. In
 lab it is the batch `tools-profile`, one job per mesh.
 
+The curves of Draw on Mesh are measured as a hand edits them, in a real Blender window with no
+screen (`scripts/blender-hidden.sh`), driven by events: a hover, a click that selects a point,
+A, a drag of a point, G, P and a lasso that pins two curves where they cross, a drag of the pinned
+point. Each gesture gives its time, how many times Blender evaluated the scene for it, and the
+functions of the add-on that took the most. After `make addon`:
+
+```bash
+python3 bench/dom_profile.py human_male:3000 ogre:20000 --against main
+```
+
+Each case is a scene of `scenes/` and the quads the rows along the curves are sized for. A write
+of the curves that Blender takes for a change of the mesh shows here as evaluations: on
+`human_male`, a Multires of 680,000 faces, each costs about a quarter of a second. In lab it is
+the batch `dom-profile`, one job per scene.
+
 ## Scenes
 
 A model of the bench is a **scene**: a `.blend` that holds one object to remesh and the

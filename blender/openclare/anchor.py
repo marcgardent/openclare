@@ -153,39 +153,52 @@ def places(context, owner, points):
     surface = draw.cut_surface(context, owner)
     tree = draw.SURFACE["tree"]
     polygons = surface.polygons
+    points = numpy.asarray(points, numpy.float64).reshape(-1, 3)
+    found = [tree.find_nearest(mathutils.Vector(point)) for point in points]
+    if any(hit[0] is None for hit in found):
+        return None
+    if not len(points):
+        return numpy.zeros((0, 3), numpy.int32), numpy.zeros((0, 2), numpy.float32)
+    places = numpy.array([tuple(hit[0]) for hit in found], numpy.float64)
+    faces = numpy.array([hit[2] for hit in found], numpy.int64)
+    # The triangles of each face: the one each place is most inside, all
+    # places at once, the k-th triangle of their faces at the k-th turn.
+    first = numpy.searchsorted(polygons, faces, "left")
+    count = numpy.maximum(numpy.searchsorted(polygons, faces, "right") - first, 1)
+    best = numpy.full(len(points), -numpy.inf)
     vertices = numpy.zeros((len(points), 3), numpy.int32)
-    weights = numpy.zeros((len(points), 2), numpy.float32)
-    for index, point in enumerate(points):
-        place, _, polygon, _ = tree.find_nearest(mathutils.Vector(point))
-        if place is None:
-            return None
-        place = numpy.array(place, numpy.float64)
-        # The triangles of that face: the one the place is most inside.
-        first = numpy.searchsorted(polygons, polygon, "left")
-        last = numpy.searchsorted(polygons, polygon, "right")
-        best = None
-        for triangle in range(first, max(last, first + 1)):
-            corners = surface.triangles[triangle]
-            a, b, c = (surface.positions[vertex] for vertex in corners)
-            u, v = barycentric(place, a, b, c)
-            inside = min(1.0 - u - v, u, v)
-            if best is None or inside > best[0]:
-                best = (inside, corners, u, v)
-        vertices[index], weights[index] = best[1], (best[2], best[3])
-    return vertices, weights
+    weights = numpy.zeros((len(points), 2), numpy.float64)
+    for k in range(int(count.max())):
+        live = count > k
+        triangle = numpy.minimum(first + k, len(surface.triangles) - 1)
+        corners = surface.triangles[triangle]
+        a, b, c = (surface.positions[corners[:, m]] for m in range(3))
+        u, v = barycentrics(places, a, b, c)
+        inside = numpy.minimum(numpy.minimum(1.0 - u - v, u), v)
+        better = live & (inside > best)
+        best[better] = inside[better]
+        vertices[better] = corners[better]
+        weights[better] = numpy.stack([u, v], axis=1)[better]
+    return vertices, weights.astype(numpy.float32)
 
 
-def barycentric(point, a, b, c):
-    """The weights (on b, on c) of `point` in the plane of triangle (a, b, c)."""
-    first, second, offset = b - a, c - a, point - a
-    d00, d01, d11 = first @ first, first @ second, second @ second
-    d20, d21 = offset @ first, offset @ second
+def barycentrics(points, a, b, c):
+    """The weights on b and on c of each of `points` in the plane of its
+    triangle (a, b, c), rows of the arrays; 0 for a flat triangle."""
+    import numpy
+
+    first, second, offset = b - a, c - a, points - a
+    d00 = (first * first).sum(1)
+    d01 = (first * second).sum(1)
+    d11 = (second * second).sum(1)
+    d20 = (offset * first).sum(1)
+    d21 = (offset * second).sum(1)
     denominator = d00 * d11 - d01 * d01
-    if denominator <= 0.0:
-        return 0.0, 0.0
-    v = (d11 * d20 - d01 * d21) / denominator
-    w = (d00 * d21 - d01 * d20) / denominator
-    return float(v), float(w)
+    flat = denominator <= 0.0
+    safe = numpy.where(flat, 1.0, denominator)
+    v = numpy.where(flat, 0.0, (d11 * d20 - d01 * d21) / safe)
+    w = numpy.where(flat, 0.0, (d00 * d21 - d01 * d20) / safe)
+    return v, w
 
 
 def located(vertices, weights, positions):
@@ -212,16 +225,14 @@ def anchor(context, owner, loop):
     found = places(context, owner, points)
     controls = [numpy.array(control.co, numpy.float64) for control in loop.controls]
     at_controls = places(context, owner, controls) if controls else (numpy.zeros((0, 3), numpy.int32), None)
-    preview.loops_written(owner.data)
     if found is None or at_controls is None:
         loop.anchored = ""
         return
     positions = draw.cut_surface(context, owner).positions
-    loop.points.foreach_set("anchor_vertices", found[0].reshape(-1))
-    loop.points.foreach_set("anchor_weights", found[1].reshape(-1))
     # On their places: a point drawn off the surface is laid on it, as the
-    # engine would lay it.
-    loop.points.foreach_set("co", located(*found, positions).astype(numpy.float32).reshape(-1))
+    # engine would lay it. Written with nothing tagged (`loops.put`).
+    loops.put_points(loop, {"co": located(*found, positions).astype(numpy.float32), "anchor_vertices": found[0],
+                            "anchor_weights": found[1]})
     if controls:
         for control, vertices, weights in zip(loop.controls, *at_controls):
             control.anchor_vertices, control.anchor_weights = vertices.tolist(), weights.tolist()
@@ -306,7 +317,7 @@ def reanchor(context, owner, index):
             loops.add(owner.data, [placed(line[n]) for n in run], False, loops.marks_of(loop))
             made, loop = owner.data.openclare_loops.items[-1], owner.data.openclare_loops.items[index]
             for name in keyboard.SETTINGS:
-                setattr(made, name, getattr(loop, name))
+                loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, first, closed and len(runs[0]) == len(line))
         return len(orphans), False
     old = loops.curve_of(loop)
@@ -364,11 +375,13 @@ def follow(context, owner):
             continue
         if positions is None:
             positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
-        points = located(read(loop.points, "anchor_vertices", 3, numpy.int32),
-                         read(loop.points, "anchor_weights", 2, numpy.float32), positions)
+        vertices = read(loop.points, "anchor_vertices", 3, numpy.int32)
+        weights = read(loop.points, "anchor_weights", 2, numpy.float32)
+        points = located(vertices, weights, positions)
         if numpy.abs(points - loops.points_of(loop)).max() < MOVED:
             continue
-        loop.points.foreach_set("co", points.astype(numpy.float32).reshape(-1))
+        loops.put_points(loop, {"co": points.astype(numpy.float32), "anchor_vertices": vertices,
+                                "anchor_weights": weights})
         for control in loop.controls:
             vertices = numpy.array(control.anchor_vertices, numpy.int32)
             co = located(vertices[None], numpy.array([control.anchor_weights], numpy.float32), positions)[0]
@@ -378,7 +391,6 @@ def follow(context, owner):
             control.right = (co + axes @ numpy.array(control.right_frame)).tolist()
         moved += 1
     if moved:
-        preview.loops_written(owner.data)
         loops.redraw_views()
     return moved
 
@@ -389,8 +401,7 @@ def remove(owner, index):
     pins.forget_loop(project, index)
     project.items.remove(index)
     if project.active > index or project.active >= len(project.items):
-        project.active -= 1
-    preview.loops_written(owner.data)
+        loops.put(project, "active", project.active - 1)
     loops.redraw_views()
 
 

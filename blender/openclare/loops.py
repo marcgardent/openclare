@@ -57,6 +57,17 @@ def redraw_views(_settings=None, _context=None):
                 area.tag_redraw()
 
 
+def written(owner, _context=None):
+    """The update of a property of the loops set as an attribute (the
+    panel, an operator): Blender tags the geometry of the mesh for it, which
+    is told as no change of shape (`preview.loops_written`); the views
+    redrawn. The tools write them with nothing tagged (`put`)."""
+    from . import preview
+
+    preview.loops_written(owner.id_data)
+    redraw_views()
+
+
 class OpenclareLoopPoint(bpy.types.PropertyGroup):
     """A point of a loop, in the space of the object."""
 
@@ -101,15 +112,15 @@ class OpenclareLoop(bpy.types.PropertyGroup):
     # drawn before, or whose points a brush moved: it is fitted when needed.
     controls: bpy.props.CollectionProperty(type=OpenclareLoopControl, options=set())
     closed: bpy.props.BoolProperty(
-        options=set(), name="Closed", description="The last point joins the first", update=redraw_views
+        options=set(), name="Closed", description="The last point joins the first", update=written
     )
     sharp: bpy.props.BoolProperty(
         options=set(), name="Sharp", description="Mark the edges of the result along this loop sharp",
-        update=redraw_views,
+        update=written,
     )
     seam: bpy.props.BoolProperty(
         options=set(), name="Seam", description="Mark the edges of the result along this loop as seams",
-        update=redraw_views,
+        update=written,
     )
     locked: bpy.props.BoolProperty(
         options=set(),
@@ -127,7 +138,7 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         name="Remesh With",
         description="The remesh follows this loop. Off, it is kept and drawn grey, and the remesh does without it",
         default=True,
-        update=redraw_views,
+        update=written,
     )
     mirror: bpy.props.BoolVectorProperty(
         options=set(),
@@ -139,7 +150,7 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         size=3,
         subtype="XYZ",
         default=(False, False, False),
-        update=redraw_views,
+        update=written,
     )
     # The faces of the mesh as seen when its points were anchored
     # (`anchor.topology_key`); empty while they are not.
@@ -149,7 +160,7 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         name="Hide in Viewport",
         description="Hide this loop in the viewport: the tools no longer take it, and the remesh still follows it",
         default=False,
-        update=redraw_views,
+        update=written,
     )
 
 
@@ -162,7 +173,7 @@ class OpenclareLoops(bpy.types.PropertyGroup):
         name="Loop Edited",
         description="The loop edited last, or chosen in the list: its handles are shown",
         default=-1,
-        update=redraw_views,
+        update=written,
     )
     control: bpy.props.IntProperty(
         options={"HIDDEN"},
@@ -170,7 +181,7 @@ class OpenclareLoops(bpy.types.PropertyGroup):
         description="The control point of the loop edited last that was pressed last: the type of its handles is set "
         "with V",
         default=-1,
-        update=redraw_views,
+        update=written,
     )
     # The id the next control point is given (`OpenclareLoopControl.id`).
     next_id: bpy.props.IntProperty(options={"HIDDEN"}, default=1)
@@ -179,7 +190,7 @@ class OpenclareLoops(bpy.types.PropertyGroup):
         name="Show Loops",
         description="Draw the loops on the object and on its results, in the colour of their marks",
         default=True,
-        update=redraw_views,
+        update=written,
     )
 
 
@@ -196,12 +207,47 @@ def points_of(loop):
     return flat.reshape(-1, 3)
 
 
+def plain(value):
+    """`value` as an ID property takes it: Python numbers, lists of them."""
+    if isinstance(value, (bool, int, float, str)):
+        return value
+    if hasattr(value, "__len__"):
+        return [plain(one) for one in value]
+    if hasattr(value, "dtype"):
+        return value.item()
+    return value
+
+
+def put(struct, name, value):
+    """`struct.name = value`, for a property of the loops (or of the
+    project) that tools write while the mouse moves, without Blender taking
+    it for a change of the mesh. Set as an attribute, a property with an
+    update function tags the geometry of the mesh, and so does foreach_set
+    on a collection: Blender evaluates the object again and draws it anew at
+    the next frame, a quarter of a second for a Multires of 700,000 faces,
+    at each move of the mouse. Written as the ID property it is stored in,
+    nothing is tagged; the caller redraws the views."""
+    struct[name] = plain(value)
+
+
+def put_points(loop, columns):
+    """The points of `loop` replaced by as many as the rows of the arrays of
+    `columns` ({property: array of n rows}), as `put` writes: in one go,
+    nothing tagged."""
+    import numpy
+
+    names = list(columns)
+    arrays = [numpy.ascontiguousarray(columns[name]) for name in names]
+    loop["points"] = [dict(zip(names, rows)) for rows in zip(*arrays)] if names else []
+
+
 def add(mesh, points, closed, marks, name=None):
     """A new loop of `mesh` through `points` (in the space of the object),
     with the marks (sharp, seam). Returns it."""
     loop = mesh.openclare_loops.items.add()
     loop.name = name or f"Loop {len(mesh.openclare_loops.items)}"
-    loop.sharp, loop.seam = bool(marks[0]), bool(marks[1])
+    put(loop, "sharp", bool(marks[0]))
+    put(loop, "seam", bool(marks[1]))
     set_points(loop, points, closed)
     return loop
 
@@ -210,19 +256,12 @@ def set_points(loop, points, closed):
     """`loop` made to go through `points` (in the space of the object)."""
     import numpy
 
-    from . import preview
-
-    flat = numpy.asarray(points, numpy.float32).reshape(-1)
-    loop.points.clear()
-    for _ in range(len(flat) // 3):
-        loop.points.add()
-    loop.points.foreach_set("co", flat)
+    put_points(loop, {"co": numpy.asarray(points, numpy.float32).reshape(-1, 3)})
     loop.controls.clear()
-    loop.closed = bool(closed)
+    put(loop, "closed", bool(closed))
     # Anchored by the timer of `anchor`, once the tool that writes it stops.
     loop.anchored = ""
     WRITES[loop.id_data.as_pointer()] = WRITES.get(loop.id_data.as_pointer(), 0) + 1
-    preview.loops_written(loop.id_data)
     redraw_views()
 
 
