@@ -381,10 +381,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if not session.curve:
             self.report({"WARNING"}, "No curve holds this loop: draw it again")
             return {"CANCELLED"}
-        owner.data.openclare_loops.active = index
+        loops.put(owner.data.openclare_loops, "active", index)
         if self.action == "EDIT" and kind != "LINE":
             # The control point pressed is the one V sets the handles of.
-            owner.data.openclare_loops.control = control
+            loops.put(owner.data.openclare_loops, "control", control)
         from . import keyboard
 
         kind_of = draw.select_filter(context)
@@ -414,7 +414,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             remove = keyboard.delete_points if self.remove == "DELETE" else keyboard.dissolve_points
             if not remove(context, owner, index, {control}, session):
                 keyboard.delete_loops(owner, [index])
-            owner.data.openclare_loops.control = -1
+            loops.put(owner.data.openclare_loops, "control", -1)
             keyboard.choose(owner, {})
             return {"FINISHED"}
         if self.action in ("ADD", "SIMPLIFY"):
