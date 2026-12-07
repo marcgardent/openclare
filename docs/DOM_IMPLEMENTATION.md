@@ -69,6 +69,13 @@ on the surface).
   tessellation.
 - **Bezier segments** are the planar cubic rolled on the mesh across its triangles, handles ended on
   the model by the exponential map ([SURFACE_BEZIER.md](SURFACE_BEZIER.md)).
+- **The curves are properties of the mesh**, not data of their own. Set as attributes with an
+  update function, or by `foreach_set`, they make Blender take each write for a change of the
+  mesh's geometry and evaluate the object again: a quarter of a second for a Multires of 680,000
+  faces, at each move of the mouse. The tools write them as the ID properties they are stored in
+  (`loops.put`), and Blender is told of nothing; `bench/dom_profile.py` counts the evaluations of
+  each gesture. In Blender the curves are a `CurvesGeometry` of their own: a write tags them, not
+  the surface.
 - **Blade's T pin** lets an end pinned on a curve slide along it, where a pin of the proposal holds
   points only (Q7).
 

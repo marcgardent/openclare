@@ -135,6 +135,19 @@ memory_limit_gb = 32
 timing_matters = true
 axes = { mesh = ["ico:6", "ico:8"] }
 
+[[batch]]
+name = "dom-profile"
+description = "Where the time goes when curves are edited on a heavy mesh (bench/dom_profile.py): a real Blender window with no screen, driven by events as a hand would (hover, a click, A, a drag of a point, G, P and a lasso that pins, a drag of a pinned point), on the checkout and on the reference `against` (main) side by side, one job per scene: the time of each gesture, the evaluations of the scene it caused, the functions that took the most. human_male is a Multires of 680,000 faces, ogre 200,000 triangles. A few minutes; the table in the job's log."
+category = "bench"
+prepare = "make addon"
+command = "python3 bench/dom_profile.py {case} --loops {loops} --against {against} --out {out}"
+parameters = { loops = "12", against = "main" }
+checkout = "ask"
+threads = 1
+memory_limit_gb = 32
+timing_matters = true
+axes = { case = ["human_male:3000", "ogre:20000"] }
+
 # ---------------------------------------------------------------- Lean
 
 [[job]]
