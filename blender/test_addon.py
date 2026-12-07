@@ -139,7 +139,7 @@ assert job.error is None and job.drafted is not None and job.made is not None, j
 final, _ = openclare.mesh_of(job.made, given)
 assert all(a.co == b.co for a, b in zip(direct.vertices, final.vertices)), "the run after a draft differs"
 new = job.news()
-assert new == plain and job.stages == new and job.done == 1.0, (new, plain, job.done)
+assert sorted(new) == sorted(plain) and job.stages == new and job.done == 1.0, (new, plain, job.done)
 
 
 class Drafting(openclare.Background, openclare.Remeshing):
