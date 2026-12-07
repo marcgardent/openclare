@@ -180,7 +180,7 @@ def faces_shown():
     return len(seen.data.polygons)
 
 
-assert faces_shown() == len(refined.polygons)
+assert faces_shown() == len(refined.polygons) and original.hide_get(), "the original is seen under the result"
 openclare.shown.choose(shown, "Draft")
 assert faces_shown() == len(holder.data.polygons)
 openclare.shown.choose(shown, "Source")
@@ -198,6 +198,7 @@ assert openclare.shown.choice(shown) == "Draft" and draft_name not in bpy.data.m
 openclare.shown.record(shown, None, shown.data)
 assert shown.openclare_draft is None and openclare.shown.modifier_of(shown) is None
 bpy.data.objects.remove(shown)
+original.hide_set(False)
 for other in bpy.context.selected_objects:
     other.select_set(False)
 original.select_set(True)

@@ -5,8 +5,9 @@ the stack of the result, "openclare Show", has a menu of the three: Source
 reads the original by Object Info, Draft reads a hidden object that holds
 the draft, Refined lets the mesh of the result through. It is Blender's own:
 the choice is undone as any other, and Apply makes the model shown the mesh
-of the result. Nothing of the add-on watches it; the original is never
-touched.
+of the result. Nothing of the add-on watches it. The original, which lies
+where the result does, is hidden once the result is made, so that one model
+is seen at a time; its mesh is never touched.
 """
 
 import re
@@ -136,6 +137,15 @@ def record(result, draft, refined):
         # give the model shown.
         modifier.use_pin_to_last = True
         choose(result, "Refined" if refined is not None else "Draft")
+        # One model at a time: the original, which lies where the result
+        # does, is hidden; Source shows it through the result, and Select
+        # Original brings it back to edit it.
+        source = result.openclare_source
+        if source is not None:
+            try:
+                source.hide_set(True)
+            except RuntimeError:  # not in the view layer
+                pass
     if before is not None and before not in (draft, refined) and before.users == 0:
         bpy.data.meshes.remove(before)
     if draft is not None and refined is not None and draft != refined:
