@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import anchor, draw, edit, engine, experimental, extend, loops, mirror, picker, poles, preview, reflection, shown
+from . import anchor, draw, edit, engine, experimental, extend, live, loops, mirror, picker, poles, preview, reflection, shown
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -1753,7 +1753,12 @@ def draw_remesh(layout, operator, icon, settings=None):
     if RUNNING is None:
         if settings is not None and draft_first(settings):
             row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
+            # The draft made again by itself after each change.
+            row.prop(bpy.context.window_manager, "openclare_live_draft", text="", icon="REC")
         row.operator(operator, icon=icon)
+        said = live.status_text() if settings is not None and draft_first(settings) else None
+        if said:
+            layout.label(text=said, icon="ERROR" if live.state.status == "failed" else "INFO")
         return
     text = "Stopping..." if RUNNING.stop.is_set() else RUNNING.stage.capitalize()
     if RUNNING.drafted is not None and not RUNNING.stop.is_set():
@@ -2441,6 +2446,7 @@ def register():
     anchor.register()
     reflection.register()
     shown.register()
+    live.register()
     draw.tools(True)
     experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=OpenclareSettings)
@@ -2479,6 +2485,7 @@ def unregister():
     anchor.unregister()
     loops.unregister()
     reflection.unregister()
+    live.unregister()
     shown.unregister()
     picker.unregister()
     bpy.utils.unregister_preset_path(ADDON_FOLDER)
