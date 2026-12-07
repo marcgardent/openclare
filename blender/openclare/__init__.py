@@ -1629,6 +1629,8 @@ class Background:
     def recorded(self, kept):
         """What the result `kept` keeps of the run, for its modifier to show
         the source, the draft or the refined mesh (see `shown`); returns it."""
+        if kept.type != "MESH":
+            return kept
         if getattr(self, "draft", False):
             shown.record(kept, kept.data, None)
         else:
@@ -1738,8 +1740,7 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
         if getattr(self, "draft_object", None) is not None:
             # In place of the draft.
             made = self.replaced(context, self.draft_object, made)
-        if made.type == "MESH":
-            self.recorded(made)
+        self.recorded(made)
         self.extended(context, made)
         return {"FINISHED"}
 
@@ -1790,12 +1791,30 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
     def done(self, context, made):
         if made is None:
             return {"CANCELLED"}
-        # The new mesh goes into the result; if the result was removed during
-        # the run, the new one stays.
-        kept = self.replaced(context, self.result, made)
-        if kept.type == "MESH":
-            self.recorded(kept)
-        self.extended(context, kept)
+        result = self.result
+        try:
+            result.data
+        except ReferenceError:
+            # The result was removed during the run: the new one stays.
+            self.recorded(made)
+            self.extended(context, made)
+            return {"FINISHED"}
+        # The new mesh goes into the result, which keeps its name, place,
+        # settings and what else it was given; the new object goes.
+        previous, mesh = result.data, made.data
+        result.data = mesh
+        result[REPORT] = made[REPORT]
+        bpy.data.objects.remove(made)
+        if previous.users == 0:
+            name = previous.name
+            bpy.data.meshes.remove(previous)
+            mesh.name = name
+        for other in context.selected_objects:
+            other.select_set(False)
+        result.select_set(True)
+        context.view_layer.objects.active = result
+        self.recorded(result)
+        self.extended(context, result)
         return {"FINISHED"}
 
 
