@@ -26,6 +26,7 @@ fn key(a: u32, b: u32) -> (u32, u32) {
     (a.min(b), a.max(b))
 }
 
+#[derive(Clone)]
 pub(crate) struct DynamicMesh {
     pub positions: Vec<Vec3>,
     triangles: Vec<[u32; 3]>,
