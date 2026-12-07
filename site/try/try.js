@@ -21,6 +21,19 @@ function make(tag, properties = {}, ...children) {
   element.append(...children);
   return element;
 }
+/** The logo of the site, the symbol #logo of the page. */
+function logo() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "logo");
+  svg.setAttribute("width", "72");
+  svg.setAttribute("height", "28");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", "#logo");
+  svg.append(use);
+  return svg;
+}
 const button = (text, onclick, className = "") => make("button", { type: "button", textContent: text, className, onclick });
 
 /** Cells of which one is chosen, as radio buttons. */
@@ -98,7 +111,7 @@ const mode = cells("mode", say.shown, [["source", say.source], ["both", say.both
 const spin = button(say.spin, () => turn(), "toggle");
 spin.setAttribute("aria-pressed", "false");
 const header = make("header", {},
-  make("a", { className: "brand", href: home, textContent: "openclare" }, make("span", { className: "cursor", textContent: "_" }), " ", make("span", { className: "lite", textContent: "LITE" })),
+  make("a", { className: "brand", href: home, ariaLabel: "openclare LITE" }, logo(), make("span", { className: "lite", textContent: "LITE" })),
   mode.group,
   make("div", { className: "tools" }, spin, button(say.frame, () => view?.reset()), button(say.about, () => aboutBox.showModal())));
 

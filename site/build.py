@@ -1999,6 +1999,7 @@ class Site:
         modules and the engine in a folder named after what they hold, so that
         a browser never mixes two versions."""
         template = read(SITE / "try/page.html")
+        symbols = re.search(r'<svg class="symbols".*?</svg>', read(SITE / "template.html"), re.S).group(0)
         files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.suffix in (".js", ".css")}
         files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
         files["openclare.wasm"] = self.remesh.read_bytes()
@@ -2026,7 +2027,9 @@ class Site:
                 "addon": posixpath.relpath(self.page_path("get", language), here),
                 "issues": f"{REPOSITORY}/issues/new",
             }
-            output = re.sub(r"\{(\w+)\}", lambda m: html.escape(values[m.group(1)]), template)
+            output = re.sub(r"\{(\w+)\}", lambda m: html.escape(values[m.group(1)]), template.replace("{symbols}", "\0"))
+            # The logo, the same symbol as the other pages (site/template.html).
+            output = output.replace("\0", symbols)
             (self.out / page).write_text(output, encoding="utf-8")
             self.pages.append(("try", language, page))
 
