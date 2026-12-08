@@ -20,7 +20,7 @@ authors:
     orcid: "https://orcid.org/0009-0000-6466-3098"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/marcgardent/openclare"
-url: "https://marcgardent.github.io/openclare/"
+url: "https://openclare.ludopant.com/"
 keywords:
   - quad meshing
   - retopology
@@ -43,7 +43,7 @@ references:
     status: in-preparation
     license: CC-BY-4.0
     repository-code: "https://github.com/marcgardent/openclare"
-    url: "https://marcgardent.github.io/openclare/files/closing-edge-loops.pdf"
+    url: "https://openclare.ludopant.com/files/closing-edge-loops.pdf"
     notes: >-
       Research paper A (applied), a draft, not peer reviewed. LaTeX source, figures and a
       best-effort French translation in docs/research/closing-loops of the
@@ -61,7 +61,7 @@ references:
     status: in-preparation
     license: CC-BY-4.0
     repository-code: "https://github.com/marcgardent/openclare"
-    url: "https://marcgardent.github.io/openclare/files/turns-of-a-t-mesh.pdf"
+    url: "https://openclare.ludopant.com/files/turns-of-a-t-mesh.pdf"
     notes: >-
       Research paper B (theory), a draft, not peer reviewed. LaTeX source, figures and
       Lean proofs in docs/research/turns-of-a-t-mesh of the repository.
