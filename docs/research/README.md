@@ -2,7 +2,7 @@
 
 Two papers came out of openclare's work on edge loops. Both are drafts, not peer reviewed, under
 CC BY 4.0; each has a best-effort French translation beside it (`paper.fr.tex`), the English
-version being authoritative. The PDFs are on the [website](https://marcgardent.github.io/openclare/research.html).
+version being authoritative. The PDFs are on the [website](https://openclare.ludopant.com/research.html).
 
 | Folder | Paper | What it is |
 |---|---|---|

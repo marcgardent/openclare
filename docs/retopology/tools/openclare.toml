@@ -19,7 +19,7 @@ price = "free"
 
 [[distribution.also]]
 channel = "remote-repository"
-url = "https://marcgardent.github.io/openclare/extensions/index.json"
+url = "https://openclare.ludopant.com/extensions/index.json"
 price = "free"
 
 [blender]

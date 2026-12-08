@@ -4,7 +4,8 @@
 Plain Python 3, standard library only; Pillow, where it is installed, turns
 the PNG pictures into smaller WebP ones (without it they are copied as they
 are). Every link in the output is relative, so the site works from any
-folder: https://<user>.github.io/openclare/ as well as a local server.
+folder: https://openclare.ludopant.com/ as well as a local server. Only
+sitemap.xml and robots.txt name the site's address (ADDRESS).
 
 Sources:
 - site/content/<page>.md and <page>.fr.md: home, theory, results, research,
@@ -48,6 +49,9 @@ import wasm_licences  # noqa: E402
 
 CONTENT = SITE / "content"
 REPOSITORY = "https://github.com/marcgardent/openclare"
+# Where the site is served (the custom domain of the repository's GitHub Pages): the old address,
+# https://marcgardent.github.io/openclare/, redirects there.
+ADDRESS = "https://openclare.ludopant.com/"
 
 
 def source_ref():
@@ -2060,7 +2064,32 @@ class Site:
                 continue
             for language in LANGUAGES:
                 self.model_page(name, language)
+        self.sitemap_xml()
         return self
+
+    def sitemap_xml(self):
+        """sitemap.xml, every page at its address with its other language
+        beside it, and robots.txt, which declares it."""
+        def address(page):
+            return ADDRESS + (page[: -len("index.html")] if page.endswith("index.html") else page)
+
+        versions = {}  # key -> {language: page}
+        for key, language, page in self.pages:
+            versions.setdefault(key, {})[language] = page
+        entries = []
+        for key, language, page in self.pages:
+            alternates = "".join(
+                f'\n    <xhtml:link rel="alternate" hreflang="{code}" href="{html.escape(address(other))}"/>'
+                for code, other in sorted(versions[key].items())
+            ) if len(versions[key]) > 1 else ""
+            entries.append(f"  <url>\n    <loc>{html.escape(address(page))}</loc>{alternates}\n  </url>\n")
+        (self.out / "sitemap.xml").write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + "".join(entries) + "</urlset>\n",
+            encoding="utf-8",
+        )
+        (self.out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {ADDRESS}sitemap.xml\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------- page parts

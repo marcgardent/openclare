@@ -4,8 +4,8 @@ Automatic quad retopology for Blender: a mesh of triangles in, a mesh of quads o
 following the shape. Open source, written in Rust. The aim: an open alternative to the commercial
 remeshers, better than QuadriFlow, the one built into Blender.
 
-**Try it** in the browser, with nothing to install: [openclare LITE](https://marcgardent.github.io/openclare/try.html)
-remeshes a `.blend`, an OBJ or an STL on your machine ([in French](https://marcgardent.github.io/openclare/fr/try.html)).
+**Try it** in the browser, with nothing to install: [openclare LITE](https://openclare.ludopant.com/try.html)
+remeshes a `.blend`, an OBJ or an STL on your machine ([in French](https://openclare.ludopant.com/fr/try.html)).
 
 ## Three remeshers side by side
 
@@ -37,8 +37,8 @@ install, no Python package, no program beside it, and nothing is downloaded when
 
 - **From Blender, with its updates.** In Blender 4.2 or later, online access allowed:
   *Edit > Preferences > Get Extensions*, *Repositories*, *+*, *Add Remote Repository*, and paste
-  `https://marcgardent.github.io/openclare/extensions/index.json`. Then install *openclare* from *Get Extensions*: Blender takes the archive of its own
-  system, and offers each new release. The [page of the repository](https://marcgardent.github.io/openclare/extensions/) says which version
+  `https://openclare.ludopant.com/extensions/index.json`. Then install *openclare* from *Get Extensions*: Blender takes the archive of its own
+  system, and offers each new release. The [page of the repository](https://openclare.ludopant.com/extensions/) says which version
   it holds.
 - **Or from an archive.** Take the archive of your system from the
   [releases](https://github.com/marcgardent/openclare/releases) (`openclare-<version>-<platform>.zip`,
