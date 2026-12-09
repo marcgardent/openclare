@@ -386,7 +386,9 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
   scroll-margin-top: 96px;
 }
 .prose h2 { margin: 3.5rem 0 1.1rem; font-size: clamp(24px, 2.2vw + 14px, 30px); font-weight: 700; letter-spacing: -0.035em; }
-.prose h3 { margin: 2.4rem 0 0.8rem; font-size: 20px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.3; }
+.prose h3 { margin: 2.4rem 0 0.8rem; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; }
+/* Each section of a page opens under a rule: the page reads as blocks, not as one column. */
+.prose > h2:not(:first-child) { margin-top: 4rem; padding-top: 2.5rem; border-top: 1px solid var(--rule); max-width: none; }
 .prose h4 { margin: 1.8rem 0 0.5rem; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 .prose > :first-child { margin-top: 0; }
 
@@ -947,6 +949,38 @@ div.card:hover { border-color: var(--rule); }
   font-size: 22px;
   font-weight: 700;
 }
+
+/* The two ways to install (get it): side by side, the recommended one first and marked. */
+.prose .install { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; margin: 1.5rem 0 2rem; }
+.prose .option { padding: 24px; background: var(--surface); border: 1px solid var(--rule); }
+.prose .option.recommended { border-color: var(--teal); box-shadow: inset 0 3px 0 var(--teal); }
+.prose .option h3 { margin: 0 0 1rem; }
+.prose .option .option-tag { margin: 0 0 6px; color: var(--teal-text); font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.prose .option:not(.recommended) .option-tag { color: var(--slate); }
+.prose .option ol { margin: 0 0 1rem; padding-left: 1.3rem; }
+.prose .option li::marker { color: var(--teal-text); font-family: var(--mono); font-weight: 700; }
+.prose .option li > code:only-of-type { display: block; margin-top: 6px; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
+.prose .option .copyable > code { display: block; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
+
+/* The Copy button (assets/copy.js): beside the block, never inside what scrolls. */
+.copyable { display: flex; align-items: stretch; max-width: 100%; }
+.prose .copyable.block { margin: 0 0 1.15rem; }
+.prose .copyable.inline { margin-top: 6px; }
+.copyable > pre, .copyable > code { flex: 1 1 auto; min-width: 0; margin: 0; }
+button.copy {
+  flex: none;
+  min-width: 4.5rem;
+  padding: 0 12px;
+  font: 700 12px var(--mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.copyable.block button.copy { background: var(--night); color: var(--night-teal); border: 1px solid var(--night-rule); border-left: 0; }
+.night .copyable.block button.copy { background: var(--night-surface); }
+.copyable.inline button.copy { background: var(--code-bg); color: var(--teal-text); border: 0; border-left: 1px solid var(--rule); }
+button.copy:hover { text-decoration: underline; }
+button.copy:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.prose .option .note { margin: 0; font-size: 0.95rem; }
 
 /* ------------------------------------------------------------ glossary */
 

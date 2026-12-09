@@ -149,7 +149,7 @@ WORDS = {
             "<p><strong>openclare</strong>: automatic quad retopology. Code under the GNU GPL, version 3 or later; "
             "the pictures of each model under the licence of that model, listed in "
             '<a href="{credits}">CREDITS.md</a>.</p>'
-            "<p>No cookies, no trackers. Scripts only for the 3D viewer, served from this site. "
+            "<p>No cookies, no trackers. Scripts only for the 3D viewer and the copy buttons, served from this site. "
             "Built from the repository by <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
             '<p>A product of <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
@@ -202,7 +202,7 @@ WORDS = {
             "<p><strong>openclare</strong> : la retopologie automatique en quads. Code sous GNU GPL, version 3 ou "
             "ultérieure ; les images de chaque modèle sous la licence de ce modèle, listée dans "
             '<a href="{credits}">CREDITS.md</a>.</p>'
-            "<p>Ni cookies, ni pisteurs. Des scripts seulement pour la visionneuse 3D, servis par ce site. "
+            "<p>Ni cookies, ni pisteurs. Des scripts seulement pour la visionneuse 3D et les boutons de copie, servis par ce site. "
             "Construit depuis le dépôt par <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
             '<p>Un produit de <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
@@ -792,7 +792,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -1026,7 +1026,7 @@ class Site:
             "sitemap_label": words["sitemap"],
             "sitemap": self.sitemap(language, here),
             "version": self.version,
-            "scripts": scripts.format(root=root, version=self.version),
+            "scripts": (scripts + (COPY_SCRIPT if "<pre" in body or 'class="option' in body else "")).format(root=root, version=self.version),
         }
         template = read(SITE / "template.html")
         output = re.sub(r"\{(\w+)\}", lambda m: values[m.group(1)], template)
@@ -2142,6 +2142,9 @@ def night_sections(body):
             parts[position] = f'<section class="night night-block">\n{part.replace(NIGHT, "").strip()}\n</section>\n'
     return "".join(parts)
 
+
+# The copy buttons of the code blocks, on the pages that hold one.
+COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
 
 # The script of the 3D viewer, on the pages that hold one.
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
