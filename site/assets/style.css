@@ -960,6 +960,26 @@ div.card:hover { border-color: var(--rule); }
 .prose .option ol { margin: 0 0 1rem; padding-left: 1.3rem; }
 .prose .option li::marker { color: var(--teal-text); font-family: var(--mono); font-weight: 700; }
 .prose .option li > code:only-of-type { display: block; margin-top: 6px; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
+.prose .option .copyable > code { display: block; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
+
+/* The Copy button (assets/copy.js): beside the block, never inside what scrolls. */
+.copyable { display: flex; align-items: stretch; max-width: 100%; }
+.prose .copyable.block { margin: 0 0 1.15rem; }
+.prose .copyable.inline { margin-top: 6px; }
+.copyable > pre, .copyable > code { flex: 1 1 auto; min-width: 0; margin: 0; }
+button.copy {
+  flex: none;
+  min-width: 4.5rem;
+  padding: 0 12px;
+  font: 700 12px var(--mono);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.copyable.block button.copy { background: var(--night); color: var(--night-teal); border: 1px solid var(--night-rule); border-left: 0; }
+.night .copyable.block button.copy { background: var(--night-surface); }
+.copyable.inline button.copy { background: var(--code-bg); color: var(--teal-text); border: 0; border-left: 1px solid var(--rule); }
+button.copy:hover { text-decoration: underline; }
+button.copy:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 .prose .option .note { margin: 0; font-size: 0.95rem; }
 
 /* ------------------------------------------------------------ glossary */
