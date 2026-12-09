@@ -3,10 +3,13 @@ moment after its shape, its settings, its loops or its poles stop changing,
 and shown in it (see `shown`) once in. A change that comes while a draft is
 being made stops it: only the draft of the latest change is shown.
 
-Read as Remesh to Quads reads the object: the source is shown while the
-draft is made, then the draft. What the engine is given is kept by its
-fingerprint: a change that gives the same (the menu of the modifier chosen
-by hand, say) makes nothing again. The toggle belongs to the window manager,
+Read as Remesh to Quads reads the object: its source is shown the time it is
+read, then the model it showed again while the draft is made, then the new
+draft. Another model chosen in the menu of its modifier is no change (see
+`preview.shape_changed`), nor what Remesh to Quads or Draft made: what they
+made is up to date with what the object was when they began. What the
+engine is given is kept by its fingerprint: a change that gives the same
+makes nothing again. The toggle belongs to the window manager,
 which is not saved, as the preview of the hard edges does.
 """
 
@@ -30,6 +33,8 @@ class State:
         self.shown = None
         # What the panel says: idle, waiting, computing, or the error.
         self.status, self.error = "idle", None
+        # What the object was when Remesh to Quads began, while it runs.
+        self.running = False
 
 
 state = State()
@@ -104,10 +109,15 @@ def step(now):
         state.key, state.status = None, "idle"
         return None
     if RUNNING is not None:
-        # Remesh to Quads goes first: its result is what is shown.
+        # Remesh to Quads goes first: its result is what is shown, and up to
+        # date with the object as it was when it began.
         stop_job()
-        state.key = None
+        if not state.running:
+            state.running, state.pending, state.status = True, False, "idle"
+            began = preview.watched_object()
+            state.key = key_of(began) if began is not None else None
         return TICK
+    state.running = False
     owner = preview.watched_object()
     if owner is None or owner.mode != "OBJECT" or not draft_first(owner.openclare):
         stop_job()
@@ -140,9 +150,12 @@ def start(owner):
     from . import Run, shown
 
     reader = reader_class()()
-    # Shown again if nothing is made: a model chosen by hand stays.
+    # Shown again once the object is read: its source only the time to read
+    # it, the model chosen stays until the new draft is in.
     before = shown.choice(owner)
     begun = reader.begin(bpy.context, owner, copy=True)
+    if before != "Source":
+        shown.choose(owner, before)
     if begun is None:
         state.status, state.error = "failed", reader.said[-1] if reader.said else "could not be read"
         redraw()
@@ -151,8 +164,6 @@ def start(owner):
     printed = fingerprint(given)
     if printed == state.shown and shown.holder(owner, "Draft") is not None:
         # The same as the draft there: not made again.
-        if before != "Source":
-            shown.choose(owner, before)
         state.status = "idle"
         redraw()
         return
@@ -242,7 +253,7 @@ def register():
         name="Live",
         description=(
             "Make the draft again by itself a moment after the object, its settings, its loops or its poles "
-            "stop changing, and show it: the source is shown while it is made"
+            "stop changing, and show it"
         ),
         default=False,
         update=toggled,

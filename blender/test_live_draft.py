@@ -1,7 +1,9 @@
 """Live Draft: the draft of the active object made again by itself a moment
 after a change, a change under way stopping the draft being made, and
-nothing made again for what the add-on itself changed (the model shown) or
-for a change that gives the engine the same. The looks of the timer are
+nothing made again for what the add-on itself changed (the model shown), for
+a model chosen by hand in the menu of the modifier, for what Remesh to
+Quads made, or for a change that gives the engine the same; the model
+chosen stays shown while a draft is made. The looks of the timer are
 made by hand, at the times given.
 
 Run with:
@@ -82,16 +84,55 @@ latest = len(owner.openclare_draft.data.polygons)
 assert latest > 2 * first and shown.choice(owner) == "Draft", (first, latest)
 print("LIVE: the latest change shown,", latest, "faces")
 
-# A model chosen by hand in the menu: read again, but the same is given to
-# the engine; nothing is made and the choice stays.
-shown.socket(shown.modifier_of(owner), "Show").value = "Source"
-owner.update_tag()
+# A model chosen by hand in the menu: no change, nothing read, the choice
+# stays; even with a draft the add-on did not see made (the Draft button).
+def choose_by_hand(name):
+    shown.socket(shown.modifier_of(owner), "Show").value = name
+    owner.update_tag()
+
+
+def nothing_happens(name):
+    look(0.1)
+    for _ in range(3):
+        assert live.state.job is None and not live.state.pending and live.state.status == "idle", live.state.status
+        assert shown.choice(owner) == name, (name, shown.choice(owner))
+        look(live.QUIET)
+
+
+live.state.shown = None
+for name in ("Source", "Draft", "Source", "Draft"):
+    choose_by_hand(name)
+    nothing_happens(name)
+print("LIVE: the models chosen by hand stay")
+
+# Remesh to Quads: what it made (the refined mesh here) is up to date with
+# the object as it was when it began; it is not made again, and stays.
+openclare.RUNNING = object()
+look(0.2)
+refined = bpy.data.objects.new("refined", owner.openclare_draft.data.copy())
+bpy.context.scene.collection.objects.link(refined)
+shown.adopt(owner, refined, "Refined")
+look(0.2)
+openclare.RUNNING = None
+nothing_happens("Refined")
+assert owner.openclare_refined is not None and owner.openclare_draft is not None
+for name in ("Draft", "Refined"):
+    choose_by_hand(name)
+    nothing_happens(name)
+assert owner.openclare_refined is not None
+print("LIVE: what Remesh to Quads made stays")
+
+# While a draft is made, the model chosen is shown, not the source.
+choose_by_hand("Draft")
+nothing_happens("Draft")
+owner.openclare.quads = 400
 look(0.1)
 look(live.QUIET)
-assert live.state.job is None and shown.choice(owner) == "Source", (live.state.job, shown.choice(owner))
-for _ in range(2):
-    look(1.0)
-    assert live.state.job is None and shown.choice(owner) == "Source"
+assert live.state.job is not None and shown.choice(owner) == "Draft", shown.choice(owner)
+finish()
+look(0.2)
+assert shown.choice(owner) == "Draft" and live.state.status == "idle"
+nothing_happens("Draft")
 
 # The shape changed: made again.
 owner.data.vertices[0].co.z += 0.3

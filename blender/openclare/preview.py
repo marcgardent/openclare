@@ -181,6 +181,9 @@ class State:
         # The objects (by name) whose model shown the add-on changed since
         # (`models_written`).
         self.models_written = set()
+        # The model each object (by name) was last seen to show (see
+        # `shape_changed`).
+        self.choices = {}
 
 
 state = State()
@@ -544,8 +547,7 @@ def loops_written(mesh):
 
 def models_written(owner):
     """The add-on changed which model of its remesh `owner` shows (see
-    `shown`): the update that follows is no change of its shape. A choice
-    made by hand in the menu is one: the object is read again."""
+    `shown`): the update that follows is no change of its shape."""
     state.models_written.add(owner.name)
 
 
@@ -554,15 +556,24 @@ def shape_changed(scene, depsgraph):
     """Counts the changes of shape of each object: an edit, a modifier. An
     update of an object whose mesh only had its loops written is none; the
     loops written are forgotten once Blender has told its updates, so that a
-    change that comes after counts."""
+    change that comes after counts. Nor is another model of its remesh
+    shown, by the add-on or chosen by hand in the menu of its modifier: the
+    source is the same (Apply, which takes the modifier away, is one)."""
+    from . import shown
+
     written, state.loops_written = state.loops_written, set()
     models, state.models_written = state.models_written, set()
     for update in depsgraph.updates:
         if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
-            if written and loops_only(update.id, written):
+            owner = getattr(update.id, "original", update.id)
+            name = owner.name
+            choice = shown.choice(owner)
+            seen, state.choices[name] = state.choices.get(name), choice
+            if written and loops_only(owner, written):
                 continue
-            name = update.id.name
             if name in models:
+                continue
+            if seen is not None and seen != choice and shown.modifier_of(owner) is not None:
                 continue
             state.generations[name] = state.generations.get(name, 0) + 1
 
@@ -586,6 +597,7 @@ def file_loaded(*_):
     state.generations = {}
     state.loops_written = set()
     state.models_written = set()
+    state.choices = {}
     if is_on() and not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
 
