@@ -55,6 +55,10 @@ pub struct Process {
     /// Percent of one thread.
     pub cpu: f64,
     pub ours: bool,
+    /// One of lab's own processes (the window, the service): neither a run
+    /// of ours nor something else; its CPU still counts as foreign (SPEC.md, §16).
+    #[serde(default)]
+    pub lab: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -434,6 +438,22 @@ fn foreign_on(per_thread: &[f64], cpus: &[usize], ours: f64) -> f64 {
     ((busy - ours) / cpus.len().max(1) as f64).max(0.0)
 }
 
+/// The path of a process's program, without the mark Linux adds once the
+/// file was replaced (an install while lab runs).
+fn program(pid: &str) -> Option<std::path::PathBuf> {
+    let path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
+    let text = path.to_string_lossy();
+    Some(text.strip_suffix(" (deleted)").map_or(path.clone(), std::path::PathBuf::from))
+}
+
+/// Whether `pid` runs lab's own program: this process, the window or the
+/// service started from the same binary.
+fn is_lab(pid: i32) -> bool {
+    static OWN: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    let own = OWN.get_or_init(|| program("self"));
+    own.as_ref().is_some_and(|own| program(&pid.to_string()).as_ref() == Some(own))
+}
+
 /// The processes that used CPU between two readings, the heaviest first.
 fn heaviest(before: &Reading, now: &Reading, seconds: f64) -> Vec<Process> {
     let mut heaviest: Vec<Process> = now
@@ -443,7 +463,10 @@ fn heaviest(before: &Reading, now: &Reading, seconds: f64) -> Vec<Process> {
             // Born since the reading before: all its time is of this span.
             let ticks0 = before.processes.get(pid).map_or(0, |(_, _, _, ticks0, _)| *ticks0);
             let used = 100.0 * ticks.saturating_sub(ticks0) as f64 / TICKS / seconds;
-            (used > 0.0).then(|| Process { name: name.clone(), cpu: used, ours: now.is_ours(*pid) })
+            (used > 0.0).then(|| {
+                let ours = now.is_ours(*pid);
+                Process { name: name.clone(), cpu: used, ours, lab: !ours && is_lab(*pid) }
+            })
         })
         .collect();
     heaviest.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
@@ -620,6 +643,18 @@ mod tests {
         assert_eq!(our_ticks(&before, &now), 170);
         assert!(now.is_ours(11) && now.is_ours(40) && !now.is_ours(99));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn lab_knows_its_own_processes_by_their_program() {
+        assert!(is_lab(std::process::id() as i32), "this process runs lab's program");
+        let mut other = Command::new("sleep").arg("5").spawn().expect("sleep");
+        let pid = other.id() as i32;
+        std::thread::sleep(Duration::from_millis(50));
+        let found = is_lab(pid);
+        other.kill().ok();
+        other.wait().ok();
+        assert!(!found, "another program is not lab");
     }
 
     #[test]

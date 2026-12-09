@@ -1009,7 +1009,8 @@ S3 et S4 arrivent sur `main` ensemble.
 - **Threads d'une tâche** : l'application pose les variables ; que chaque script les respecte n'est pas
   vérifié (Q8, Q9).
 - **Coût de l'application** : mesuré le 2026-11-06 à 15 % d'un thread (environ 2 % de la machine), fenêtre
-  ouverte sur l'onglet Machine, machine chargée par d'autres travaux ; il compte comme CPU étranger.
+  ouverte sur l'onglet Machine, machine chargée par d'autres travaux ; il compte comme CPU étranger. Dans la liste des processus, ceux de
+  lab (même programme : la fenêtre, le service) portent « lab », pas « foreign ».
 - **Seuils du calme** : une première proposition, à régler sur de vraies exécutions.
 - **Wayland ou X11** : la session de Marc n'est pas vérifiée ; eframe gère les deux.
 

@@ -108,13 +108,15 @@ impl App {
                     ui.monospace(format!("{:.0} %", process.cpu));
                     if process.ours {
                         ui.colored_label(AMBER, "ours");
+                    } else if process.lab {
+                        ui.colored_label(MUTED, "lab");
                     } else {
                         ui.colored_label(MUTED, "foreign");
                     }
                     ui.end_row();
                 }
             });
-            ui.label(RichText::new("CPU of one thread; lab itself counts as foreign.").small().color(MUTED));
+            ui.label(RichText::new("CPU of one thread; lab's own CPU counts in the foreign CPU.").small().color(MUTED));
 
             let ui = &mut columns[2];
             ui.label(RichText::new("CALM INDICATOR").small().strong().color(MUTED));
