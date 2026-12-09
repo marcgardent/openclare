@@ -2,7 +2,7 @@
 after a change, a change under way stopping the draft being made, and
 nothing made again for what the add-on itself changed (the model shown), for
 a model chosen by hand in the menu of the modifier, for what Remesh to
-Quads made, or for a change that gives the engine the same; the model
+Quads made, for the object selected again or out of Edit Mode unedited, or for a change that gives the engine the same; the model
 chosen stays shown while a draft is made. The looks of the timer are
 made by hand, at the times given.
 
@@ -133,6 +133,49 @@ finish()
 look(0.2)
 assert shown.choice(owner) == "Draft" and live.state.status == "idle"
 nothing_happens("Draft")
+
+# What is the same again makes nothing: another object selected, then this
+# one again; Edit Mode and back with nothing edited.
+other = bpy.data.objects.new("other", bpy.data.meshes.new("other"))
+bpy.context.scene.collection.objects.link(other)
+view_layer = bpy.context.view_layer
+
+
+def select(chosen):
+    for each in view_layer.objects:
+        each.select_set(each == chosen)
+    view_layer.objects.active = chosen
+
+
+select(other)
+look(1.0)
+select(owner)
+nothing_happens("Draft")
+bpy.ops.object.mode_set(mode="EDIT")
+look(1.0)
+bpy.ops.object.mode_set(mode="OBJECT")
+nothing_happens("Draft")
+print("LIVE: selected again, out of Edit Mode unedited: nothing made")
+
+# Edited in Edit Mode: made again once out of it.
+import bmesh  # noqa: E402
+
+bpy.ops.object.mode_set(mode="EDIT")
+edited = bmesh.from_edit_mesh(owner.data)
+edited.verts.ensure_lookup_table()
+edited.verts[3].co.z += 0.2
+bmesh.update_edit_mesh(owner.data)
+look(1.0)
+bpy.ops.object.mode_set(mode="OBJECT")
+look(0.1)
+assert live.state.status == "waiting", live.state.status
+look(live.QUIET)
+assert live.state.job is not None
+finish()
+look(0.2)
+assert shown.choice(owner) == "Draft" and live.state.status == "idle"
+nothing_happens("Draft")
+print("LIVE: edited in Edit Mode, made again")
 
 # The shape changed: made again.
 owner.data.vertices[0].co.z += 0.3

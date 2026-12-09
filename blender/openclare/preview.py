@@ -184,6 +184,9 @@ class State:
         # The model each object (by name) was last seen to show (see
         # `shape_changed`).
         self.choices = {}
+        # The objects (by name) in Edit Mode: what their mesh was and how
+        # many times it had changed when they went in (see `shape_changed`).
+        self.edited = {}
 
 
 state = State()
@@ -575,7 +578,68 @@ def shape_changed(scene, depsgraph):
                 continue
             if seen is not None and seen != choice and shown.modifier_of(owner) is not None:
                 continue
+            entered = state.edited.get(name)
+            if owner.mode == "EDIT" and entered is None:
+                state.edited[name] = entered = (signature_in_edit_mode(owner.data), state.generations.get(name, 0))
             state.generations[name] = state.generations.get(name, 0) + 1
+            if owner.mode != "EDIT" and entered is not None:
+                del state.edited[name]
+                if mesh_signature(owner.data) == entered[0]:
+                    # Out of Edit Mode with nothing edited: the same shape.
+                    state.generations[name] = entered[1]
+
+
+def signature_in_edit_mode(mesh):
+    """The signature of `mesh` as it was before Edit Mode: in it, its
+    attributes are read from what is being edited; a copy has them as they
+    were."""
+    if not isinstance(mesh, bpy.types.Mesh):
+        return None
+    copy = mesh.copy()
+    try:
+        return mesh_signature(copy)
+    finally:
+        bpy.data.meshes.remove(copy)
+
+
+def mesh_signature(mesh):
+    """What tells `mesh` is the same: its positions, its edges and faces,
+    its attributes and the weights of its vertex groups. Read when an object
+    goes into Edit Mode and when it comes out, where Blender tells updates
+    of its geometry whether it was edited or not. Its round trip adds what
+    changes nothing: the selection, the UV selection (the attributes whose
+    name begins with a dot) and attributes all zero, such as `sharp_face`."""
+    import zlib
+
+    import numpy
+
+    if not isinstance(mesh, bpy.types.Mesh):
+        return None
+    signature = [(len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))]
+    for collection, prop, dtype, width in ((mesh.vertices, "co", numpy.float32, 3),
+                                           (mesh.edges, "vertices", numpy.int32, 2),
+                                           (mesh.polygons, "loop_total", numpy.int32, 1),
+                                           (mesh.loops, "vertex_index", numpy.int32, 1)):
+        data = numpy.empty(len(collection) * width, dtype)
+        collection.foreach_get(prop, data)
+        signature.append(zlib.crc32(data.tobytes()))
+    for attribute in sorted(mesh.attributes, key=lambda attribute: attribute.name):
+        if attribute.name.startswith(".") or attribute.name == "position" or not len(attribute.data):
+            continue
+        values = attribute.data
+        prop = next((prop for prop in ("value", "vector", "color") if hasattr(values[0], prop)), None)
+        first = getattr(values[0], prop) if prop is not None else None
+        if first is None or isinstance(first, str):
+            continue
+        width = len(first) if hasattr(first, "__len__") else 1
+        dtype = numpy.bool_ if isinstance(first, bool) else numpy.int32 if isinstance(first, int) else numpy.float32
+        data = numpy.empty(len(values) * width, dtype)
+        values.foreach_get(prop, data)
+        if data.any():
+            signature.append((attribute.name, attribute.domain, attribute.data_type, zlib.crc32(data.tobytes())))
+    signature.append(hash(tuple((vertex.index, tuple((g.group, round(g.weight, 6)) for g in vertex.groups))
+                                for vertex in mesh.vertices if len(vertex.groups))))
+    return tuple(signature)
 
 
 def loops_only(owner, written):
@@ -598,6 +662,7 @@ def file_loaded(*_):
     state.loops_written = set()
     state.models_written = set()
     state.choices = {}
+    state.edited = {}
     if is_on() and not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
 

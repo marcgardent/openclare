@@ -35,6 +35,10 @@ class State:
         self.status, self.error = "idle", None
         # What the object was when Remesh to Quads began, while it runs.
         self.running = False
+        # For each object (by name), what it was when its draft shown was
+        # made: what it is again (selected again, out of Edit Mode with
+        # nothing edited) makes nothing.
+        self.done = {}
 
 
 state = State()
@@ -116,18 +120,29 @@ def step(now):
             state.running, state.pending, state.status = True, False, "idle"
             began = preview.watched_object()
             state.key = key_of(began) if began is not None else None
+            if began is not None:
+                state.done[began.name] = state.key
         return TICK
     state.running = False
     owner = preview.watched_object()
-    if owner is None or owner.mode != "OBJECT" or not draft_first(owner.openclare):
+    if owner is None or not draft_first(owner.openclare):
         stop_job()
         state.key, state.status = None, "idle"
         return TICK
+    if owner.mode != "OBJECT":
+        # Edited: looked at again once out of Edit Mode, or any other mode.
+        if state.job is not None:
+            stop_job()
+            state.key = None
+        return TICK
     key = key_of(owner)
     if key != state.key:
-        state.key, state.changed_at, state.pending = key, now, True
+        state.key = key
         stop_job()
-        state.status = "waiting"
+        if state.done.get(owner.name) == key:
+            state.pending, state.status = False, "idle"
+        else:
+            state.changed_at, state.pending, state.status = now, True, "waiting"
         redraw()
     job = state.job
     if job is not None and not job.thread.is_alive():
@@ -164,10 +179,12 @@ def start(owner):
     printed = fingerprint(given)
     if printed == state.shown and shown.holder(owner, "Draft") is not None:
         # The same as the draft there: not made again.
+        state.done[owner.name] = state.key
         state.status = "idle"
         redraw()
         return
     state.owner, state.given, state.reader, state.printed = owner.name, given, reader, printed
+    state.started_key = state.key
     state.job = Run(given)
     state.job.thread.start()
     state.status, state.error = "computing", None
@@ -188,6 +205,7 @@ def show(owner, job):
         other.select_set(True)
     context.view_layer.objects.active = owner
     state.shown, state.status = state.printed, "idle"
+    state.done[owner.name] = state.started_key
     redraw()
 
 
@@ -226,7 +244,7 @@ def tick():
 
 def toggled(wm, context):
     if wm.openclare_live_draft:
-        state.key, state.shown = None, None
+        state.key, state.shown, state.done = None, None, {}
         if not bpy.app.timers.is_registered(tick):
             bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
     else:
@@ -235,7 +253,7 @@ def toggled(wm, context):
 
 def stop():
     stop_job()
-    state.key, state.status, state.pending = None, "idle", False
+    state.key, state.status, state.pending, state.done = None, "idle", False, {}
     if bpy.app.timers.is_registered(tick):
         bpy.app.timers.unregister(tick)
 
