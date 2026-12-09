@@ -64,8 +64,8 @@ montrent toutes les exécutions, où qu'elles aient tourné. Il tourne sous Linu
 - **Catalogue** : les tâches de `jobs.toml` et les commandes telles qu'elles partiraient. Modifiez
   `jobs.toml` à la main : celui du miroir est relu à la récupération suivante, un fichier donné par
   `--catalogue` dans les deux secondes.
-- **Machine** : CPU total et par thread, charge, mémoire, VRAM, les processus les plus lourds (à nous ou
-  étrangers), l'indicateur de calme et ses seuils ; les checkouts du miroir, leur taille à la demande, et
+- **Machine** : CPU total et par thread, charge, mémoire, VRAM, les processus les plus lourds (à nous, de lab
+  lui-même, ou étrangers), l'indicateur de calme et ses seuils ; les checkouts du miroir, leur taille à la demande, et
   Clean, qui retire ceux hors de tout tag avec ce qui y a été construit (rien n'est retiré tout seul).
 
 L'indicateur de calme, dans la barre du haut : vert quand, sur les 60 dernières secondes, le CPU étranger

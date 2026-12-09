@@ -1082,7 +1082,8 @@ virtual screen. On a real bench: left to Marc.
   query of §9 works; the GPU % of a process is not read, so GPU load is not split into ours and foreign.
 - **Threads of a job**: the app sets the variables; whether each script honours them is not checked (Q8, Q9).
 - **Cost of the app itself**: measured on 2026-11-06 at 15 % of one thread (about 2 % of the machine),
-  window open on the Machine tab, machine loaded by other work; it counts as foreign CPU.
+  window open on the Machine tab, machine loaded by other work; it counts as foreign CPU. In the list of processes, lab's own (same
+  program: the window, the service) are tagged "lab", not "foreign".
 - **Calm thresholds**: a first proposal, to tune on real runs.
 - **Wayland or X11**: not checked which session Marc runs; eframe supports both.
 

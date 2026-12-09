@@ -60,7 +60,7 @@ wherever it ran. It runs on Linux (it reads /proc); `nvidia-smi`, if present, gi
   repository.
 - **Catalogue**: the jobs of `jobs.toml` and the commands as they would run. Edit `jobs.toml` by hand:
   the mirror's is read again at the next fetch, a file given with `--catalogue` within two seconds.
-- **Machine**: CPU in all and per thread, load, memory, VRAM, the heaviest processes (ours or foreign),
+- **Machine**: CPU in all and per thread, load, memory, VRAM, the heaviest processes (ours, lab's own, or foreign),
   the calm indicator and its thresholds; the checkouts of the mirror, their size on request, and Clean,
   which removes those off any tag with what was built in them (nothing is removed on its own).
 
