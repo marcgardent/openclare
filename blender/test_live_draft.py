@@ -187,6 +187,52 @@ finish()
 look(0.2)
 assert shown.choice(owner) == "Draft"
 
+# The buttons of the panel: the models the object holds, side by side, the
+# one shown pressed; a click shows it, and is no change.
+class Row:
+    def __init__(self):
+        self.buttons = []
+
+    def operator(self, idname, text, icon, depress):
+        self.buttons.append((text, depress))
+        return type("Properties", (), {})()
+
+
+class Layout:
+    def __init__(self):
+        self.rows = []
+
+    def row(self, align=False):
+        self.rows.append(Row())
+        return self.rows[-1]
+
+
+def buttons():
+    layout = Layout()
+    openclare.draw_models(layout, owner)
+    return [button for row in layout.rows for button in row.buttons]
+
+
+assert owner.openclare_refined is None
+assert buttons() == [("Source", False), ("Draft", True)], buttons()
+with bpy.context.temp_override(object=owner, active_object=owner):
+    assert bpy.ops.object.openclare_show_model(model="Source") == {"FINISHED"}
+    nothing_happens("Source")
+    assert buttons() == [("Source", True), ("Draft", False)], buttons()
+    assert bpy.ops.object.openclare_show_model(model="Refined") == {"CANCELLED"}
+    assert bpy.ops.object.openclare_show_model(model="Draft") == {"FINISHED"}
+    nothing_happens("Draft")
+refined = bpy.data.objects.new("refined", owner.openclare_draft.data.copy())
+bpy.context.scene.collection.objects.link(refined)
+shown.adopt(owner, refined, "Refined")
+look(0.2)
+assert buttons() == [("Source", False), ("Draft", False), ("Refined", True)], buttons()
+with bpy.context.temp_override(object=owner, active_object=owner):
+    assert bpy.ops.object.openclare_show_model(model="Draft") == {"FINISHED"}
+    nothing_happens("Draft")
+assert buttons() == [("Source", False), ("Draft", True), ("Refined", False)], buttons()
+print("LIVE: the models side by side in the panel")
+
 # Off: nothing looked at.
 wm.openclare_live_draft = False
 assert live.step(clock[0] + 10.0) is None

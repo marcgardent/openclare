@@ -2059,6 +2059,43 @@ class OPENCLARE_OT_select_original(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OPENCLARE_OT_show_model(bpy.types.Operator):
+    """Show this model of the remesh in the object: its source, the draft or the refined mesh"""
+
+    bl_idname = "object.openclare_show_model"
+    bl_label = "Show Model"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    model: bpy.props.EnumProperty(items=[(name, name, "") for name in shown.CHOICES])
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and shown.modifier_of(owner) is not None
+
+    def execute(self, context):
+        owner = object_to_remesh(context)
+        if self.model != "Source" and shown.holder(owner, self.model) is None:
+            return {"CANCELLED"}
+        shown.modifier_of(owner).show_viewport = True
+        shown.choose(owner, self.model)
+        return {"FINISHED"}
+
+
+def draw_models(layout, owner):
+    """Source | Draft | Refined side by side, the one shown pressed: only
+    the models the object holds."""
+    if shown.modifier_of(owner) is None or not models_of(owner):
+        return
+    row = layout.row(align=True)
+    current = shown.choice(owner)
+    for name, icon in (("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")):
+        if name != "Source" and shown.holder(owner, name) is None:
+            continue
+        row.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
+                     depress=current == name).model = name
+
+
 class OPENCLARE_OT_shape_preset_add(AddPresetBase, bpy.types.Operator):
     """Save the settings of the shape as a preset, or remove a preset that was saved"""
 
@@ -2242,6 +2279,9 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
 
     def draw(self, context):
         owner = object_to_remesh(context)
+        if owner is not None:
+            # Which model of the remesh the object shows.
+            draw_models(self.layout, owner)
         told = owner.get(REPORT) if owner is not None and models_of(owner) else None
         if told:
             # How the models shown in the Modifiers panel were made.
@@ -2388,6 +2428,7 @@ CLASSES = (
     OPENCLARE_OT_remesh_again,
     OPENCLARE_OT_stop,
     OPENCLARE_OT_select_original,
+    OPENCLARE_OT_show_model,
     OPENCLARE_OT_shape_preset_add,
     OPENCLARE_PT_shape_presets,
     OPENCLARE_PT_panel,
