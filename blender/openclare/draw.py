@@ -63,7 +63,7 @@ import mathutils
 from bpy_extras import view3d_utils
 from mathutils.bvhtree import BVHTree
 
-from . import bezier, cut, edge_snap, preview, shown, trace
+from . import bezier, cut, edge_snap, errors, preview, shown, trace
 
 # The spacing of the points of a stroke, in pixels of the viewport where it
 # starts, so that the ribbon follows the mouse however near the eye is; the
@@ -474,6 +474,7 @@ def disabled_in(view_layer):
     return not drawable(owner) or not owner.select_get(view_layer=view_layer)
 
 
+@errors.guarded(fallback=LOOK_FOR_CURSOR)
 def follow_cursor():
     """The timer that gives the tools of each window the cursor of a thing
     that cannot be done while the active object is not a selected mesh, and
@@ -834,6 +835,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         for points, closed in getattr(self, "shown", None) or [(self.stroke.points, self.stroke.closed)]:
             draw_stroke(context, self.owner.matrix_world, points, closed, self.colour, self.width)
 
+    @errors.guarded
     def draw_pull(self, context):
         """The rope, from the point that draws to the mouse, and the point;
         the circle of the snap round the point."""
@@ -1059,6 +1061,7 @@ def draw_doomed(context, screen, closed, mouse):
 DOOMED = (1.0, 0.25, 0.2, 1.0)
 
 
+@errors.guarded
 def draw_cursor(mouse):
     """While a tool of the loops is active and there is a
     mesh to draw on, what a press would do, round the mouse: the circle of
@@ -1466,11 +1469,13 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         context.region.tag_redraw()
         self.timings.report(self.cutter.times)
 
+    @errors.guarded
     def draw_loop(self, context):
         self.timings.frame()
         if self.ring is not None:
             draw_stroke(context, self.owner.matrix_world, self.ring, True, self.colour)
 
+    @errors.guarded
     def draw_line(self, context):
         import gpu
         from gpu_extras.batch import batch_for_shader

@@ -15,6 +15,8 @@ import zlib
 
 import bpy
 
+from . import errors
+
 # How long the object stays as it is before its draft is made again, in
 # seconds: a stroke, a drag of a point or a setting typed is over by then.
 QUIET = 0.5
@@ -205,6 +207,7 @@ def status_text():
     return "Live: the draft is up to date"
 
 
+@errors.guarded
 def tick():
     try:
         return step(time.monotonic())
@@ -230,6 +233,7 @@ def stop():
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def file_loaded(*_):
     stop_job()
     state.__init__()

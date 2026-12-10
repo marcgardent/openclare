@@ -14,7 +14,7 @@ tool; the operator of a mode that is not the one picked lets the press pass
 
 import bpy
 
-from . import draw, edit, glyphs, keyboard, mirror, shortcuts
+from . import draw, edit, errors, glyphs, keyboard, mirror, shortcuts
 
 # The modes in the order of the column, in blocks by what they act on:
 # Select (the keyboard mode, that of the button of the toolbar, lit when the
@@ -167,6 +167,7 @@ def draw_icon(name, x, y, size):
     batch_for_shader(shader, "TRIS", {"pos": placed, "color": colours}).draw(shader)
 
 
+@errors.guarded
 def draw_column():
     """The column, in the region of the 3D viewport (a handler of it)."""
     import gpu

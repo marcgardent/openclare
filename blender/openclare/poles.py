@@ -15,7 +15,7 @@ is drawn on the object itself.
 
 import bpy
 
-from . import experimental, glyphs
+from . import errors, experimental, glyphs
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
 # one has a light ring round it. A pole of the result is drawn as its own
@@ -209,6 +209,7 @@ def hidden_by_tool(context):
     return draw.loop_tool(context) is not None
 
 
+@errors.guarded
 def draw_poles():
     """Draws the poles on the active result, in the 3D view, a little towards
     the viewer so that its surface does not hide them: each pole of the

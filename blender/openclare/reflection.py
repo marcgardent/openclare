@@ -77,7 +77,7 @@ import bmesh
 import bpy
 from bpy.app.handlers import persistent
 
-from . import engine, experimental
+from . import engine, errors, experimental
 
 # One colour per kind of fault, the same in the viewport and in the panel's
 # words.
@@ -350,7 +350,7 @@ def say_once(what, error):
         if len(_said) > 100:
             _said.clear()
         _said.add(text)
-        print(text)
+        errors.record(f"reflection check ({what})", error)
 
 
 def check(owner, settings, previous=None):
@@ -653,6 +653,7 @@ def _changed(_scene=None, depsgraph=None):
 
 
 @persistent
+@errors.guarded
 def _undone(*_args):
     global _missed
     # What the last repair did no longer describes the cage.
@@ -668,6 +669,7 @@ def _undone(*_args):
 
 
 @persistent
+@errors.guarded
 def _loaded(*_args):
     global _missed
     _reports.clear()
