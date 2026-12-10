@@ -287,5 +287,37 @@ assert not side.anchored
 looks()
 assert side.anchored == anchor.key_of(bpy.context, ball)
 
+# In Edit Mode, faces deleted cut a loop at the end of the action, without
+# waiting for Object Mode (Marc, 10 December 2026).
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, location=(5.0, 0.0, 0.0))
+edited = bpy.context.active_object
+draw.kept(bpy.context, edited, latitude(0.0), True, (False, False), None, 0.02)
+looks()
+belt = edited.data.openclare_loops.items[0]
+assert belt.anchored and belt.closed
+controls = len(belt.controls)
+bpy.ops.object.mode_set(mode="EDIT")
+looks()
+edit_mesh = bmesh.from_edit_mesh(edited.data)
+gap = numpy.array((math.cos(1.9), math.sin(1.9), 0.0))
+bmesh.ops.delete(edit_mesh, geom=[face for face in edit_mesh.faces
+                                  if numpy.linalg.norm(numpy.array(face.calc_center_median()) - gap) < 0.3],
+                 context="FACES")
+bmesh.update_edit_mesh(edited.data)
+looks()
+looks()
+belt = edited.data.openclare_loops.items[0]
+assert edited.mode == "EDIT"
+assert not belt.closed, "faces deleted in Edit Mode did not cut the loop there"
+assert len(belt.controls) == controls + 2, f"the loop was not cut on the rim ({controls} -> {len(belt.controls)})"
+mesh = edited.data
+edge_faces = open_edges()
+gaps = ends_on_rim(belt, (True, True))
+assert max(gaps) < 0.1 * draw.step_of(edited), f"the loop cut in Edit Mode does not end on the rim ({gaps})"
+bpy.ops.object.mode_set(mode="OBJECT")
+looks()
+assert len(edited.data.openclare_loops.items[0].controls) == controls + 2, "the loop changed again in Object Mode"
+print(f"ANCHOR edit mode: the belt cut on the rim while editing, {controls} -> {controls + 2} control points")
+
 openclare.unregister()
 print("ANCHOR OK")

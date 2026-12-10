@@ -147,14 +147,15 @@ mous ne sont pas rangés.
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
-- **Les faces supprimées coupent les courbes, sur le bord du trou** (Marc, 10 décembre 2026). Ce
-  qu'une courbe avait sur des faces supprimées (l'endroit le plus proche sur une arête ouverte, plus
-  loin qu'une tolérance) est retiré : ses points là, et ses segments jusqu'à l'endroit où leur ligne
-  quitte la surface, où un point de contrôle est mis (le segment coupé par de Casteljau, sa forme
-  gardée). Chaque morceau restant finit donc sur le bord, pas au point de contrôle d'avant le trou.
-  Comme Delete coupe une courbe à ses points (DOM-15), une courbe fermée s'ouvre là, une ouverte
-  tombe en morceaux, chaque morceau une courbe à part ; une courbe toute sur le trou, ou un morceau
-  sous deux points, est retiré. Les points restants gardent leurs pins.
+- **Les faces supprimées coupent les courbes, sur le bord du trou** (Marc, 10 décembre 2026), dès la
+  fin de l'action en Edit Mode. Ce qu'une courbe avait sur des faces supprimées (l'endroit le plus
+  proche sur une arête ouverte, plus loin qu'une tolérance) est retiré : ses points là, et ses
+  segments jusqu'à l'endroit où leur ligne quitte la surface, où un point de contrôle est mis (le
+  segment coupé par de Casteljau, sa forme gardée). Chaque morceau restant finit donc sur le bord,
+  pas au point de contrôle d'avant le trou. Comme Delete coupe une courbe à ses points (DOM-15), une
+  courbe fermée s'ouvre là, une ouverte tombe en morceaux, chaque morceau une courbe à part ; une
+  courbe toute sur le trou, ou un morceau sous deux points, est retiré. Les points restants gardent
+  leurs pins.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 

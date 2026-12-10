@@ -1053,10 +1053,10 @@ Blender's Object Mode):
 
 **Extensions**
 
-- 1a. The faces change (a cut, a dissolve, a subdivide). 2. SYSTEM, back in Object Mode, lays
-  each point on the nearest place of the surface; no point goes.
-- 1b. USER deletes faces under a loop. 2. SYSTEM, back in Object Mode, takes away what of the loop
-  ran over the faces deleted, and cuts the loop on the rim of the hole, where its line left the
+- 1a. The faces change (a cut, a dissolve, a subdivide). 2. SYSTEM, at the end of the action in
+  Edit Mode, lays each point on the nearest place of the surface; no point goes.
+- 1b. USER deletes faces under a loop, however (Delete Faces, Vertices or Edges). 2. SYSTEM, at
+  the end of the action, still in Edit Mode, takes away what of the loop ran over the faces deleted, and cuts the loop on the rim of the hole, where its line left the
   surface: a control point is put there, at the end of each piece left, the shape of the line
   kept up to it. A closed loop opens; an open one falls in pieces, each a loop with the settings
   of the first; a loop all over the faces deleted goes, and so does a piece with fewer than two
@@ -1449,3 +1449,8 @@ What the code of `main` does that looks unintended, or what the documents say th
 6. **The states of a loop after a remesh are not shown.** Section 5 of LOOP_EDITING.md asks for
    *held*, *broken* and *let go* per loop in the list and on the strip; the list shows the quads
    along each loop, and the report of a result counts the edges along all the loops together.
+
+7. **Ctrl+Z after faces deleted in Edit Mode is not checked.** The loops are cut there at the end
+   of the action ([LOOPS-FOLLOW](#loops-follow--loops-follow-a-change-of-the-mesh), 1b), and they
+   are data of the mesh that an undo step of Edit Mode may not hold: whether Ctrl+Z brings back the
+   loop with the faces is not yet tested.

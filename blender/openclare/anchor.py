@@ -12,15 +12,16 @@ frame of its triangle, so they turn with it (decision M4).
 Whether the faces are the same is told by a key of the topology
 (`topology_key`): the counts of the mesh and a checksum of the vertices of
 its corners. A loop anchored on other faces (a cut, a dissolve, faces
-deleted) is anchored again from where its points are, once back in Object
-Mode (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
+deleted) is anchored again from where its points are, at the end of the
+action in Edit Mode, or once back in Object Mode from Sculpt Mode
+(`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
 nearest place of the surface. Only faces deleted take points away (Marc, 4
 December 2026): a point hanging over a hole, whose nearest place is on an
 open edge of the mesh and far from it, goes with its faces, and the curve is
 cut there (Marc, 6 December 2026), as Delete cuts it at its points, a
 segment that ran over the hole cut too, each piece ending on the rim of the
-hole, where its line leaves the surface (Marc, 10 December 2026); a new topology (Subdivide, Knife, a remesh)
-moves points without taking any away, for it opens no edge on a closed
+hole, where its line leaves the surface (Marc, 10 December 2026); a new
+topology (Subdivide, Knife, a remesh) moves points without taking any away, for it opens no edge on a closed
 surface. A loop left with fewer than two points goes.
 
 The work is done by a timer, away from the tools: a loop written by a tool
@@ -37,15 +38,17 @@ the vertices of the mesh itself.
 
 In Edit Mode the shape is in the edit mesh: once a move is confirmed, the
 mesh is brought up to date from it (`update_from_editmode`) and the loops
-follow its vertices, if the faces are the same. Nothing is read while an
-operator of Edit Mode runs (a move under way).
+follow its vertices, if the faces are the same; if they are not (faces
+deleted, a cut), the loops are anchored again on that mesh at once, without
+waiting for Object Mode. Nothing is read while an operator of Edit Mode runs
+(a move under way).
 """
 
 import zlib
 
 import bpy
 
-from . import draw, errors, loops, pins, preview, shown
+from . import draw, errors, loops, pins, preview
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
@@ -88,13 +91,15 @@ def sculpting(owner):
 def seen(context, owner):
     """The mesh of `owner` as it is seen: in Sculpt Mode the mesh itself,
     whose vertices the strokes move; in Edit Mode the mesh itself brought up
-    to date from the edit mesh; otherwise the evaluated one."""
+    to date from the edit mesh; otherwise the evaluated one (`draw.seen_of`)."""
     if sculpting(owner):
         return owner.data
     if owner.mode == "EDIT":
+        # Blender tells this as a change of geometry: not one of shape, or
+        # each look would see the shape still changing and wait for ever.
+        preview.loops_written(owner.data)
         owner.update_from_editmode()
-        return owner.data
-    return shown.evaluated(owner, context.evaluated_depsgraph_get()).data
+    return draw.seen_of(owner, context.evaluated_depsgraph_get()).data
 
 
 def generation_of(owner):
@@ -524,10 +529,12 @@ def step(context):
         if STATE["writes"].get(name) != writes:
             STATE["writes"][name] = writes
             continue  # a tool is writing the loops: anchor them once it stops
-        if owner.mode != "OBJECT":
-            # The surface the tools read (`draw.cut_surface`) is the
-            # evaluated mesh, from before the strokes or the edit: a loop is
-            # anchored once back in Object Mode.
+        if owner.mode not in {"OBJECT", "EDIT"}:
+            # In Sculpt Mode the surface the tools read (`draw.cut_surface`)
+            # is the evaluated mesh, from before the strokes: a loop is
+            # anchored once back in Object Mode. In Edit Mode it is the mesh
+            # brought up to date from the edit mesh (`seen`): the loops are
+            # cut at the end of each action there (Marc, 10 December 2026).
             continue
         key = key_of(context, owner)
         items = owner.data.openclare_loops.items
