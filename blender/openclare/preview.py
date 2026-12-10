@@ -584,7 +584,7 @@ def shape_changed(scene, depsgraph):
                 continue
             entered = state.edited.get(name)
             if owner.mode == "EDIT" and entered is None:
-                state.edited[name] = entered = (signature_in_edit_mode(owner.data), state.generations.get(name, 0))
+                state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(name, 0))
             state.generations[name] = state.generations.get(name, 0) + 1
             if owner.mode != "EDIT" and entered is not None:
                 del state.edited[name]
@@ -593,26 +593,16 @@ def shape_changed(scene, depsgraph):
                     state.generations[name] = entered[1]
 
 
-def signature_in_edit_mode(mesh):
-    """The signature of `mesh` as it was before Edit Mode: in it, its
-    attributes are read from what is being edited; a copy has them as they
-    were."""
-    if not isinstance(mesh, bpy.types.Mesh):
-        return None
-    copy = mesh.copy()
-    try:
-        return mesh_signature(copy)
-    finally:
-        bpy.data.meshes.remove(copy)
-
-
 def mesh_signature(mesh):
-    """What tells `mesh` is the same: its positions, its edges and faces,
-    its attributes and the weights of its vertex groups. Read when an object
-    goes into Edit Mode and when it comes out, where Blender tells updates
-    of its geometry whether it was edited or not. Its round trip adds what
-    changes nothing: the selection, the UV selection (the attributes whose
-    name begins with a dot) and attributes all zero, such as `sharp_face`."""
+    """What tells `mesh` is the same, for what the engine reads of it: its
+    positions, its edges and faces, the marks of its edges and faces and
+    the weights of its vertex groups. Read when an object goes into Edit
+    Mode and when it comes out, where Blender tells updates of its geometry
+    whether it was edited or not. Read through the vertices, edges and
+    faces, which in Edit Mode are still the mesh as it was (its attributes
+    are those being edited), and with nothing made or removed: this runs in
+    a handler of the depsgraph, where a datablock added or freed may be
+    left dangling."""
     import zlib
 
     import numpy
@@ -622,25 +612,15 @@ def mesh_signature(mesh):
     signature = [(len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))]
     for collection, prop, dtype, width in ((mesh.vertices, "co", numpy.float32, 3),
                                            (mesh.edges, "vertices", numpy.int32, 2),
+                                           (mesh.edges, "use_edge_sharp", numpy.bool_, 1),
+                                           (mesh.edges, "use_seam", numpy.bool_, 1),
                                            (mesh.polygons, "loop_total", numpy.int32, 1),
+                                           (mesh.polygons, "use_smooth", numpy.bool_, 1),
+                                           (mesh.polygons, "material_index", numpy.int32, 1),
                                            (mesh.loops, "vertex_index", numpy.int32, 1)):
         data = numpy.empty(len(collection) * width, dtype)
         collection.foreach_get(prop, data)
         signature.append(zlib.crc32(data.tobytes()))
-    for attribute in sorted(mesh.attributes, key=lambda attribute: attribute.name):
-        if attribute.name.startswith(".") or attribute.name == "position" or not len(attribute.data):
-            continue
-        values = attribute.data
-        prop = next((prop for prop in ("value", "vector", "color") if hasattr(values[0], prop)), None)
-        first = getattr(values[0], prop) if prop is not None else None
-        if first is None or isinstance(first, str):
-            continue
-        width = len(first) if hasattr(first, "__len__") else 1
-        dtype = numpy.bool_ if isinstance(first, bool) else numpy.int32 if isinstance(first, int) else numpy.float32
-        data = numpy.empty(len(values) * width, dtype)
-        values.foreach_get(prop, data)
-        if data.any():
-            signature.append((attribute.name, attribute.domain, attribute.data_type, zlib.crc32(data.tobytes())))
     signature.append(hash(tuple((vertex.index, tuple((g.group, round(g.weight, 6)) for g in vertex.groups))
                                 for vertex in mesh.vertices if len(vertex.groups))))
     return tuple(signature)

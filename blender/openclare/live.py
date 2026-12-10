@@ -94,10 +94,19 @@ def key_of(owner):
         repr(getattr(settings, prop.identifier)) for prop in settings.bl_rna.properties
         if prop.identifier not in {"rna_type", "name"}
     )
-    placed = tuple(tuple(map(tuple, pole)) if not isinstance(pole, (int, float)) else pole
-                   for pole in (poles.placed(owner.data, stretch_of(owner)) if experimental.shown() else []))
-    return (owner.name, owner.as_pointer(), preview.generation_of(owner.name), values, curves_key(owner), repr(placed),
+    placed = poles.placed(owner.data, stretch_of(owner)) if experimental.shown() else []
+    return (owner.name, owner.as_pointer(), preview.generation_of(owner.name), values, curves_key(owner), frozen(placed),
             tuple(round(x, 6) for x in owner.matrix_world.to_scale()))
+
+
+def frozen(value):
+    """`value` (numbers, arrays, and lists or tuples of them, such as the
+    poles placed: a point and a valence each) as a tuple that compares."""
+    if hasattr(value, "tobytes"):
+        return (value.dtype.str, value.shape, value.tobytes())
+    if isinstance(value, (list, tuple)):
+        return tuple(frozen(item) for item in value)
+    return value
 
 
 def fingerprint(given):

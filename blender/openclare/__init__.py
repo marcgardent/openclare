@@ -1301,10 +1301,7 @@ class Remeshing:
         settings = original.openclare
         adopt_preset(settings)
         # What the object is as it is read: what Live compares (`live.key_of`).
-        try:
-            self.began_key = live.key_of(original)
-        except (AttributeError, ReferenceError):
-            self.began_key = None
+        self.began_key = live.key_of(original)
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.

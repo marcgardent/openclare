@@ -201,6 +201,22 @@ assert shown.choice(owner) == "Draft" and live.state.status == "idle"
 nothing_happens("Draft")
 print("LIVE: edited in Edit Mode, made again")
 
+# An edge marked sharp in Edit Mode, nothing moved: a change, read again;
+# the engine is given the same (Marked Sharp is off), nothing is made.
+bpy.ops.object.mode_set(mode="EDIT")
+edited = bmesh.from_edit_mesh(owner.data)
+edited.edges.ensure_lookup_table()
+edited.edges[5].smooth = False
+bmesh.update_edit_mesh(owner.data)
+look(1.0)
+bpy.ops.object.mode_set(mode="OBJECT")
+look(0.1)
+assert live.state.status == "waiting", live.state.status
+look(live.QUIET)
+assert live.state.job is None and live.state.status == "idle", live.state.status
+nothing_happens("Draft")
+print("LIVE: an edge marked sharp in Edit Mode, read again")
+
 # The shape changed: made again.
 owner.data.vertices[0].co.z += 0.3
 owner.data.update()
@@ -278,6 +294,15 @@ live.made_by_hand(owner, began)
 wm.openclare_live_draft = True
 nothing_happens("Draft")
 print("LIVE: turned on, nothing made for a draft up to date")
+
+# The poles placed, a point and a valence each, are part of what is looked
+# at: the same poles give the same, another valence another.
+import numpy  # noqa: E402
+
+pole = [(numpy.array([0.0, 1.0, 2.0], numpy.float32), 5)]
+assert live.frozen(pole) == live.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 5)])
+assert live.frozen(pole) != live.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 3)])
+hash(live.frozen(pole))
 
 # Off: nothing looked at.
 wm.openclare_live_draft = False
