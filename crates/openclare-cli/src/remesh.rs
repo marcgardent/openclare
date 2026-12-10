@@ -1,0 +1,658 @@
+//! `openclare remesh`: the whole chain, from a triangle mesh and the files
+//! that guide it to a quad mesh and what the run says about it.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use openclare::config::{Faces, Quality, RemeshConfig};
+use openclare::mesh::obj;
+use openclare::quantization;
+use openclare::{Error, GuideCurve, Guides, ImposedPole, Method, PolyMesh, Report, TriMesh};
+
+use crate::parse;
+
+/// The options that set one setting of the configuration, with the name of
+/// that setting in a configuration file.
+const SETTING_OPTIONS: &[(&str, &str)] = &[
+    ("--method", "method"),
+    ("--quads", "quads"),
+    ("--edge-length", "edge_length"),
+    ("--largest", "largest_quad"),
+    ("--smallest", "smallest_quad"),
+    ("--most-quads", "most_quads"),
+    ("--alignment", "alignment"),
+    ("--singularity-reach", "singularity_reach"),
+    ("--singularity-tolerance", "singularity_tolerance"),
+    ("--edge-angle", "edge_angle"),
+    ("--crease-angle", "crease_angle"),
+    ("--adaptivity", "adaptivity"),
+    ("--quads-a-turn", "quads_a_turn"),
+    ("--quads-around", "quads_around"),
+    ("--volume-fit", "volume_fit"),
+    ("--fitter", "fitter"),
+    ("--faces", "faces"),
+    ("--density-contrast", "density_contrast"),
+    ("--skip-pieces-under", "skip_pieces_under"),
+    ("--quality", "quality"),
+    ("--slow-time-limit", "slow_time_limit"),
+    ("--slow-work-limit", "slow_work_limit"),
+    ("--seed", "seed"),
+    ("--symmetry", "symmetry"),
+];
+
+/// The environment variables that set a setting, for scripts that run the
+/// same command line on every engine. (Experiment.) The options given on the
+/// command line still win.
+const SETTING_VARIABLES: &[(&str, &str)] =
+    &[("OPENCLARE_QUALITY", "quality"), ("OPENCLARE_SLOW_WORK_LIMIT", "slow_work_limit")];
+
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    let mut options = Options::parse(args)?;
+    inject_ring_selector(&mut options.config)?;
+    if options.record.is_some() && !cfg!(feature = "rerun") {
+        return Err("this build cannot record: build it with `cargo build --release --features rerun`".into());
+    }
+    if let Some(path) = &options.save_config {
+        std::fs::write(path, options.config.to_text()).map_err(|e| format!("{path}: {e}"))?;
+    }
+    let [input, output] = &options.paths[..] else {
+        return Err("remesh takes an input and an output path".into());
+    };
+    let mesh = read_input(input, &options.config)?;
+    let files = GuideFiles::read(&options)?;
+    let start = std::time::Instant::now();
+    let (result, report) = remesh_with(&options, &mesh, &files.guides())?;
+    // By the clock: the stages of pieces meshed at the same time add up to
+    // more than the time the run took.
+    let seconds = start.elapsed().as_secs_f64();
+    obj::write_obj_poly(output, &result).map_err(|e| format!("{output}: {e}"))?;
+    tell(&report, &options, &files, output)?;
+    println!("seconds  {seconds:.3}");
+    Ok(())
+}
+
+/// What the command line asks of `remesh`.
+struct Options {
+    config: RemeshConfig,
+    paths: Vec<String>,
+    save_config: Option<String>,
+    density: Option<String>,
+    curves: Option<String>,
+    groups: Option<String>,
+    poles: Option<String>,
+    poles_out: Option<String>,
+    creases_out: Option<String>,
+    record: Option<String>,
+    record_still: Option<String>,
+    notes: bool,
+}
+
+impl Options {
+    fn parse(args: &[String]) -> Result<Self, String> {
+        let mut options = Options {
+            config: starting_config(args)?,
+            paths: Vec::new(),
+            save_config: None,
+            density: None,
+            curves: None,
+            groups: None,
+            poles: None,
+            poles_out: None,
+            creases_out: None,
+            record: None,
+            record_still: None,
+            notes: false,
+        };
+        let mut settings = SettingLines::from_environment();
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let mut value = || args.next().cloned().ok_or(format!("{arg} expects a value"));
+            if let Some(&(_, key)) = SETTING_OPTIONS.iter().find(|(option, _)| option == arg) {
+                settings.push(arg, key, &value()?)?;
+                continue;
+            }
+            match arg.as_str() {
+                "--config" | "--preset" => drop(value()?),
+                "--save-config" => options.save_config = Some(value()?),
+                "--density" => options.density = Some(value()?),
+                "--curves" => options.curves = Some(value()?),
+                "--groups" => options.groups = Some(value()?),
+                "--poles" => options.poles = Some(value()?),
+                "--poles-out" => options.poles_out = Some(value()?),
+                "--creases-out" => options.creases_out = Some(value()?),
+                "--record" => options.record = Some(value()?),
+                "--record-still" => options.record_still = Some(value()?),
+                "--notes" => options.notes = true,
+                "--no-close-loops" => settings.push(arg, "close_loops", "false")?,
+                "--merge-singularities" => settings.push(arg, "merge_singularities", "true")?,
+                "--closing-work" => {
+                    let millions: f64 = parse(arg, &value()?)?;
+                    settings.push(arg, "closing_work", &((millions.max(0.0) * 1e6) as u64).to_string())?;
+                }
+                flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
+                path => options.paths.push(path.to_string()),
+            }
+        }
+        settings.lay_over(&mut options.config)?;
+        Ok(options)
+    }
+}
+
+/// The configuration the other options adjust: a preset or a saved file,
+/// whatever its place on the command line.
+fn starting_config(args: &[String]) -> Result<RemeshConfig, String> {
+    let named = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
+    match (named("--config"), named("--preset")) {
+        (Some(_), Some(_)) => Err("--config and --preset are two starting points: give one".into()),
+        (Some(path), None) => {
+            let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+            RemeshConfig::from_text(&text).map_err(|e| format!("{path}: {e}"))
+        }
+        (None, Some(name)) => RemeshConfig::preset(name, RemeshConfig::default().target).map_err(|e| e.to_string()),
+        (None, None) => Ok(RemeshConfig::default()),
+    }
+}
+
+/// Settings given outside a configuration file, written as its lines, so
+/// that [`RemeshConfig::apply_text`] reads them all; each line with where it
+/// comes from, to name it in an error.
+#[derive(Default)]
+struct SettingLines {
+    lines: Vec<String>,
+    origins: Vec<String>,
+}
+
+impl SettingLines {
+    fn from_environment() -> Self {
+        let mut settings = Self::default();
+        for &(variable, key) in SETTING_VARIABLES {
+            if let Some(value) = std::env::var(variable).ok().filter(|value| !value.is_empty()) {
+                settings.lines.push(format!("{key} = {value}"));
+                settings.origins.push(variable.to_string());
+            }
+        }
+        settings
+    }
+
+    fn push(&mut self, origin: &str, key: &str, value: &str) -> Result<(), String> {
+        if value.contains('\n') {
+            return Err(format!("invalid value '{value}' for {origin}"));
+        }
+        self.lines.push(format!("{key} = {value}"));
+        self.origins.push(origin.to_string());
+        Ok(())
+    }
+
+    fn lay_over(&self, config: &mut RemeshConfig) -> Result<(), String> {
+        config.apply_text(&self.lines.join("\n")).map_err(|error| match error {
+            Error::Parse { line, message } => format!("{}: {message}", self.origins[line - 1]),
+            other => other.to_string(),
+        })
+    }
+}
+
+/// Reads the mesh to remesh, and says what it is and how it will be done.
+fn read_input(path: &str, config: &RemeshConfig) -> Result<TriMesh, String> {
+    let mesh = obj::read_obj(path).map_err(|e| format!("{path}: {e}"))?;
+    println!("input    {} vertices, {} triangles", mesh.positions.len(), mesh.triangles.len());
+    openclare::quantization::slow_log(&format!("remesh {path} {:?} quality {}", config.target, config.quality));
+    if config.quality == Quality::Slow {
+        let work = if config.slow_work_limit > 0.0 {
+            format!("{} million iterations times arcs or ", config.slow_work_limit)
+        } else {
+            String::new()
+        };
+        println!(
+            "quality  slow: rings chosen by {}, each solve up to {work}{} s",
+            config.ring_selector.0.name(),
+            config.slow_time_limit
+        );
+    }
+    Ok(mesh)
+}
+
+/// What the files named next to the mesh hold.
+struct GuideFiles {
+    density: Option<Vec<f64>>,
+    curves: Vec<GuideCurve>,
+    groups: Option<Vec<u32>>,
+    poles: Vec<ImposedPole>,
+}
+
+impl GuideFiles {
+    fn read(options: &Options) -> Result<Self, String> {
+        let density = options.density.as_deref().map(read_density).transpose()?;
+        if let Some(values) = &density {
+            println!("density  {} painted weights, contrast {}", values.len(), options.config.density_contrast);
+        }
+        let curves = match &options.curves {
+            Some(path) => {
+                let curves = read_curves(&read_text(path)?).map_err(|e| format!("{path}: {e}"))?;
+                println!("curves   {} guide curves", curves.len());
+                curves
+            }
+            None => Vec::new(),
+        };
+        let groups = options.groups.as_deref().map(read_groups).transpose()?;
+        if let Some(values) = &groups {
+            let kinds: BTreeSet<u32> = values.iter().copied().collect();
+            println!("groups   {} triangles in {} groups", values.len(), kinds.len());
+        }
+        let poles = match &options.poles {
+            Some(path) => {
+                let poles = read_poles(&read_text(path)?).map_err(|e| format!("{path}: {e}"))?;
+                println!("poles    {} placed", poles.len());
+                poles
+            }
+            None => Vec::new(),
+        };
+        Ok(GuideFiles { density, curves, groups, poles })
+    }
+
+    fn guides(&self) -> Guides<'_> {
+        Guides {
+            density: self.density.as_deref(),
+            curves: &self.curves,
+            groups: self.groups.as_deref(),
+            lines: &[],
+            held: &[],
+            poles: &self.poles,
+        }
+    }
+}
+
+fn read_text(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
+fn read_density(path: &str) -> Result<Vec<f64>, String> {
+    read_values(path, "--density")
+}
+
+fn read_groups(path: &str) -> Result<Vec<u32>, String> {
+    read_values(path, "--groups")
+}
+
+/// One value per line, blank lines and lines starting with `#` left out.
+fn read_values<T: std::str::FromStr>(path: &str, option: &str) -> Result<Vec<T>, String> {
+    let text = read_text(path)?;
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#'));
+    lines.map(|line| parse(option, line)).collect::<Result<_, _>>().map_err(|e| format!("{path}: {e}"))
+}
+
+fn remesh_with(options: &Options, mesh: &TriMesh, guides: &Guides) -> Result<(PolyMesh, Report), String> {
+    let config = &options.config;
+    match &options.record {
+        Some(path) => remesh_recorded(path, options.record_still.as_deref(), config, mesh, guides),
+        None if options.notes => config.remesh_recorded(mesh, guides, &mut Notes).map_err(|e| e.to_string()),
+        None => config.remesh_guided(mesh, guides).map_err(|e| e.to_string()),
+    }
+}
+
+/// Says how the run went, and writes the files asked for beside the output.
+fn tell(report: &Report, options: &Options, files: &GuideFiles, output: &str) -> Result<(), String> {
+    tell_fields(report);
+    tell_output(report);
+    if files.groups.is_some() {
+        tell_groups(report, output)?;
+    }
+    if options.config.method == Method::Triangles {
+        println!("crossing {} triangles cut through another one", report.crossing_faces);
+    }
+    if !files.curves.is_empty() {
+        tell_curves(report, &files.curves);
+    }
+    if report.turned_over > 0 {
+        println!("folds    {} quad(s) turned over next to a curve", report.turned_over);
+    }
+    if report.tip_edges_let_go > 0 {
+        println!("lines    {} edges of lines let go round acute tips", report.tip_edges_let_go);
+    }
+    if !files.poles.is_empty() {
+        tell_poles(report, files.poles.len());
+    }
+    if let Some(path) = &options.poles_out {
+        write_poles(report, path)?;
+    }
+    if options.config.faces == Faces::Ngons {
+        println!("flat     {} faces made of the quads of flat parts", report.merged_faces);
+    }
+    if let Some(path) = &options.creases_out {
+        write_creases(report, path)?;
+    }
+    tell_sizes(report);
+    tell_pieces(report);
+    tell_valences_and_timings(report);
+    Ok(())
+}
+
+fn tell_fields(report: &Report) {
+    println!(
+        "fields   {} samples, {} levels, {} feature edges, singularities +{} / -{}",
+        report.working_vertices,
+        report.hierarchy_levels,
+        report.feature_edges,
+        report.singularities.0,
+        report.singularities.1,
+    );
+    println!(
+        "work     {} slivers (smallest angle under {} deg), {} of them flat",
+        report.work_slivers.thin,
+        openclare::preprocess::SLIVER_ANGLE,
+        report.work_slivers.flat,
+    );
+}
+
+fn tell_output(report: &Report) {
+    let stats = &report.stats;
+    println!(
+        "output   {} vertices, {} faces ({} quads, {} triangles, {} n-gons), edge length {:.4}",
+        stats.vertices, stats.faces, stats.quads, stats.triangles, stats.ngons, report.edge_length,
+    );
+    println!(
+        "quality  {} irregular vertices, {} boundary edges, {} non-manifold edges, {} open loops, {} map inversions",
+        stats.irregular_vertices,
+        stats.boundary_edges,
+        stats.non_manifold_edges,
+        report.open_loops,
+        report.map_inversions,
+    );
+    if report.welded_vertices + report.edges_taken_apart > 0 {
+        println!(
+            "mended   the input had defects: {} vertices of torn borders welded, {} edges with more than two faces taken apart",
+            report.welded_vertices, report.edges_taken_apart
+        );
+    }
+}
+
+/// Says how the faces fall in the groups, and writes the group of each face
+/// next to the output, as `<output>.groups`.
+fn tell_groups(report: &Report, output: &str) -> Result<(), String> {
+    let mut faces: BTreeMap<u32, usize> = BTreeMap::new();
+    for &group in &report.face_groups {
+        *faces.entry(group).or_default() += 1;
+    }
+    let counts: Vec<String> = faces.iter().map(|(group, count)| format!("{group}:{count}")).collect();
+    println!(
+        "groups   {} edges along their borders, {} faces across a border; faces in each  {}",
+        report.guide_edges.len(),
+        report.faces_across_groups,
+        counts.join("  ")
+    );
+    if report.guides_let_go > 0 {
+        println!("         the borders could not be kept as lines of edges on {} piece(s)", report.guides_let_go);
+        tell_line_causes(report);
+    }
+    if let Some(path) = output.strip_suffix(".obj") {
+        let lines: Vec<String> = report.face_groups.iter().map(u32::to_string).collect();
+        let path = format!("{path}.groups");
+        std::fs::write(&path, lines.join("\n") + "\n").map_err(|e| format!("{path}: {e}"))?;
+        println!("         written: {path}, the group of each face");
+    }
+    Ok(())
+}
+
+fn tell_curves(report: &Report, curves: &[GuideCurve]) {
+    println!("guides   {} edges along the guide curves, {} breaks", report.guide_edges.len(), report.guide_gaps);
+    if curves.iter().any(|curve| curve.sharp) {
+        println!("         {} hard edges along the curves drawn as sharp", report.sharp_curve_edges.len());
+    }
+    if report.guides_let_go > 0 {
+        println!("         could not be kept as lines of edges on {} piece(s)", report.guides_let_go);
+        tell_line_causes(report);
+    }
+}
+
+fn tell_line_causes(report: &Report) {
+    for (cause, count) in &report.line_causes {
+        println!("           {count} x {cause}");
+    }
+}
+
+fn tell_poles(report: &Report, placed: usize) {
+    let answered = report.poles.iter().filter(|pole| pole.imposed.is_some()).count();
+    println!(
+        "poles    {} of {} placed laid on the surface; {} poles in all, {} answering a placed one",
+        report.poles_imposed,
+        placed,
+        report.poles.len(),
+        answered
+    );
+}
+
+/// Writes the poles of the result, in the form `--poles` reads.
+fn write_poles(report: &Report, path: &str) -> Result<(), String> {
+    let lines: String = report
+        .poles
+        .iter()
+        .map(|pole| format!("{} {} {} {}\n", pole.position.x, pole.position.y, pole.position.z, pole.valence))
+        .collect();
+    std::fs::write(path, lines).map_err(|e| format!("{path}: {e}"))?;
+    println!("         written: {path}, {} poles", report.poles.len());
+    Ok(())
+}
+
+/// Writes the edges to keep sharp under subdivision: two vertices, numbered
+/// as in the output, and a weight.
+fn write_creases(report: &Report, path: &str) -> Result<(), String> {
+    let lines: String =
+        report.creases.iter().map(|([a, b], weight)| format!("{} {} {weight}\n", a + 1, b + 1)).collect();
+    std::fs::write(path, lines).map_err(|e| format!("{path}: {e}"))?;
+    println!("         written: {path}, {} creases", report.creases.len());
+    Ok(())
+}
+
+fn tell_sizes(report: &Report) {
+    if report.quads_wanted > 0.0 {
+        println!(
+            "sizes    quads from {:.4} to {:.4}: the shape calls for {:.0} of them; {:.1} % of it would call for smaller",
+            report.smallest_edge,
+            report.largest_edge,
+            report.quads_wanted,
+            100.0 * report.below_smallest
+        );
+    }
+}
+
+fn tell_pieces(report: &Report) {
+    if report.pieces > 1 {
+        println!(
+            "pieces   {} separate pieces, {} through the integer-grid chain, {} not meshed, {} left out as too small",
+            report.pieces, report.pieces_fell_back, report.pieces_failed, report.pieces_skipped
+        );
+    } else if report.fell_back {
+        println!("note     the integer-grid chain did the job");
+    }
+    if report.pieces_boxed > 0 {
+        println!(
+            "boxed    {} piece(s) smaller than a quad that could not be meshed: their bounding boxes stand for them",
+            report.pieces_boxed
+        );
+    }
+    if report.thin_pieces > 0 {
+        println!(
+            "thin     {} piece(s) thin all along, given {} quads of the others to keep their shape",
+            report.thin_pieces, report.quads_for_thin_pieces
+        );
+    }
+    for (cause, count) in &report.fallback_causes {
+        println!("         {count} x {cause}");
+    }
+    if report.off_the_plane > 0 {
+        println!(
+            "symmetry {} vertices put on the plane from more than half a quad away: the line on it was let \
+             go, and the half is cut across its quads",
+            report.off_the_plane
+        );
+    }
+}
+
+fn tell_valences_and_timings(report: &Report) {
+    let valences: Vec<String> = report.stats.valences.iter().map(|(v, n)| format!("{v}:{n}")).collect();
+    println!("valence  {}", valences.join("  "));
+    let timings: Vec<String> =
+        report.timings.iter().map(|(stage, t)| format!("{stage} {:.0} ms", t.as_secs_f64() * 1e3)).collect();
+    let summed = if report.pieces > 1 { " (summed over the pieces)" } else { "" };
+    println!("timing   {}{summed}", timings.join(", "));
+}
+
+/// Guide curves from text: one point per line as `x y z`; a blank line ends
+/// a curve; a line `closed` says the curve it is in joins its first point,
+/// a line `sharp` that the edges along it are hard edges of the result.
+fn read_curves(text: &str) -> Result<Vec<GuideCurve>, String> {
+    let mut curves = vec![GuideCurve::default()];
+    for (number, line) in text.lines().enumerate() {
+        let line = line.trim();
+        let current = curves.last_mut().expect("never empty");
+        if line.is_empty() {
+            if !current.points.is_empty() {
+                curves.push(GuideCurve::default());
+            }
+        } else if line == "closed" {
+            current.closed = true;
+        } else if line == "sharp" {
+            current.sharp = true;
+        } else if line == "free" {
+            current.free = true;
+        } else if !line.starts_with('#') {
+            let numbers: Vec<f64> = line
+                .split_whitespace()
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .map_err(|_| format!("line {}: '{line}' is not a point", number + 1))?;
+            let [x, y, z] = numbers[..] else {
+                return Err(format!("line {}: a point is three numbers", number + 1));
+            };
+            current.points.push(openclare::math::Vec3::new(x, y, z));
+        }
+    }
+    curves.retain(|curve| curve.points.len() >= 2);
+    Ok(curves)
+}
+
+/// Poles from text: one per line as `x y z valence`, the valence 3 or 5.
+fn read_poles(text: &str) -> Result<Vec<ImposedPole>, String> {
+    let lines = text.lines().map(str::trim).enumerate().filter(|(_, line)| !line.is_empty() && !line.starts_with('#'));
+    lines
+        .map(|(number, line)| {
+            let numbers: Vec<f64> = line
+                .split_whitespace()
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .map_err(|_| format!("line {}: '{line}' is not a pole", number + 1))?;
+            match numbers[..] {
+                [x, y, z, valence] if valence == 3.0 || valence == 5.0 => {
+                    Ok(ImposedPole { position: openclare::math::Vec3::new(x, y, z), valence: valence as u8 })
+                }
+                _ => Err(format!("line {}: a pole is x y z and a valence of 3 or 5", number + 1)),
+            }
+        })
+        .collect()
+}
+
+/// The recorder that prints what the stages remark on, and keeps nothing
+/// else: why a piece went to the other chain, what the map folded on.
+struct Notes;
+
+impl openclare::recorder::Recorder for Notes {
+    fn record(&mut self, path: &str, shape: openclare::recorder::Shape<'_>) {
+        if let openclare::recorder::Shape::Note(text) = shape {
+            println!("note     {}: {text}", path.strip_prefix("notes/").unwrap_or(path));
+        }
+    }
+}
+
+/// Runs the chain while recording what its stages make to the file at
+/// `path`. The recording is kept even if the chain fails: that is when it
+/// is most worth a look.
+#[cfg(feature = "rerun")]
+fn remesh_recorded(
+    path: &str,
+    still: Option<&str>,
+    config: &RemeshConfig,
+    mesh: &openclare::TriMesh,
+    guides: &Guides,
+) -> Result<(openclare::PolyMesh, openclare::Report), String> {
+    let mut recorder = match still {
+        Some(stage) => openclare_rerun::RerunRecorder::create_still(std::path::Path::new(path), stage)?,
+        None => openclare_rerun::RerunRecorder::create(std::path::Path::new(path))?,
+    };
+    let done = config.remesh_recorded(mesh, guides, &mut recorder).map_err(|e| e.to_string());
+    recorder.finish()?;
+    println!("recorded {path}");
+    done
+}
+
+#[cfg(not(feature = "rerun"))]
+fn remesh_recorded(
+    _: &str,
+    _: Option<&str>,
+    _: &RemeshConfig,
+    _: &openclare::TriMesh,
+    _: &Guides,
+) -> Result<(openclare::PolyMesh, openclare::Report), String> {
+    Err("this build cannot record".into())
+}
+
+/// The exact solver of the slow quality, handed to the engine, which has
+/// none of its own.
+#[cfg(feature = "highs")]
+fn inject_ring_selector(config: &mut RemeshConfig) -> Result<(), String> {
+    if config.quality == Quality::Slow {
+        config.ring_selector = quantization::Selector::new(openclare_highs::HighsSelector::default());
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "highs"))]
+fn inject_ring_selector(config: &mut RemeshConfig) -> Result<(), String> {
+    if config.quality == Quality::Slow {
+        return Err("this build has no exact solver for --quality slow: build it with the `highs` feature".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options(line: &str) -> Result<Options, String> {
+        let args: Vec<String> = line.split_whitespace().map(String::from).collect();
+        Options::parse(&args)
+    }
+
+    #[test]
+    fn the_options_set_what_a_configuration_file_sets() {
+        let given = options(
+            "in.obj out.obj --preset hard-surface --quads 4000 --alignment 0.3 --crease-angle none \
+             --symmetry x --seed 7 --no-close-loops --merge-singularities --closing-work 2.5",
+        )
+        .unwrap();
+        let mut expected = RemeshConfig::preset("hard-surface", RemeshConfig::default().target).unwrap();
+        expected
+            .apply_text(
+                "quads = 4000\nalignment = 0.3\ncrease_angle = none\nsymmetry = x\nseed = 7\n\
+                 close_loops = false\nmerge_singularities = true\nclosing_work = 2500000\n",
+            )
+            .unwrap();
+        assert_eq!(given.config, expected);
+        assert_eq!(given.paths, ["in.obj", "out.obj"]);
+    }
+
+    #[test]
+    fn every_setting_option_names_a_setting_of_the_file() {
+        for (option, key) in SETTING_OPTIONS {
+            let error = RemeshConfig::default().apply_text(&format!("{key} = ?")).unwrap_err().to_string();
+            assert!(!error.contains("unknown setting"), "{option}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_value_is_reported_with_its_option() {
+        let error = options("in.obj out.obj --alignment much").err().unwrap();
+        assert!(error.starts_with("--alignment: "), "{error}");
+        let error = options("in.obj out.obj --smallest 0.1 --largest 1").err().unwrap();
+        assert!(error.starts_with("--smallest: "), "{error}");
+        assert!(options("in.obj out.obj --quads").err().unwrap().contains("--quads expects a value"));
+        assert!(options("in.obj out.obj --config a --preset organic").is_err());
+    }
+}
