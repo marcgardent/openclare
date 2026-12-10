@@ -22,7 +22,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 from bl_ui.utils import PresetPanel
 
-from . import anchor, draw, edit, engine, experimental, extend, live, loops, mirror, picker, poles, preview, reflection, shown
+from . import anchor, draw, edit, engine, errors, experimental, extend, live, loops, mirror, picker, poles, preview, reflection, shown
 
 PRESETS = [
     ("organic", "Organic", "Sculpts and characters: edges follow the shape closely, quads are smaller where it bends"),
@@ -257,6 +257,7 @@ def nearest_seen(mesh, seen):
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def after_loading(*_):
     """Another file: its settings of 0.1 are adopted."""
     for scene in bpy.data.scenes:
@@ -1566,11 +1567,13 @@ def drafted(given):
     """`given`, as the draft is run: the same, its loops left as the lengths
     make them. Closing them is most of the time a run takes, and all it
     changes is helices into rings: the draft shows the rest, the quads and
-    their sizes, early."""
+    their sizes, early. Nor is the layout done again where its map folds
+    or lets go of a line (`draft`): a shape whose map folds whatever is
+    tried took minutes of tries before its draft came."""
     import copy
 
     draft = copy.copy(given)
-    draft.settings = {**given.settings, "close_loops": "false"}
+    draft.settings = {**given.settings, "close_loops": "false", "draft": "true"}
     return draft
 
 
@@ -1947,6 +1950,8 @@ class OPENCLARE_PT_panel(DataPanel, bpy.types.Panel):
             OPENCLARE_PT_shape_presets.draw_panel_header(self.layout)
 
     def draw(self, context):
+        if errors.FAULTS:
+            errors.draw_faults(self.layout.box(), every=False)
         # For an object to remesh, the blocks below say it all.
         owner = object_to_remesh(context)
         if source_of(owner) is not None:
@@ -2484,6 +2489,9 @@ def register():
     if there is not None:
         raise RuntimeError(f"openclare is already enabled ({there.__module__}): disable it first")
     load_icons()
+    # Before any class is registered: Blender checks the methods it calls.
+    errors.guard_package(__name__)
+    errors.register()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     picker.register()
@@ -2547,4 +2555,5 @@ def unregister():
     del bpy.types.Scene.openclare
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    errors.unregister()
     free_icons()

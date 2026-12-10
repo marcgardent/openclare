@@ -22,6 +22,11 @@ pub struct Request {
     pub edge_length: f64,
     /// How many times to stiffen the faces that folded over and solve again.
     pub stiffening_rounds: usize,
+    /// For a draft: the integer-grid map rounds its whole numbers in a few
+    /// large batches, all those within half a unit at once, instead of a
+    /// quarter of them at a time within a fifth of one. On a map that folds,
+    /// a head of 230 000 triangles, 13 solves instead of 283.
+    pub draft: bool,
 }
 
 /// What a parametrizer achieved.

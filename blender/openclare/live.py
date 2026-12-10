@@ -19,6 +19,8 @@ import zlib
 
 import bpy
 
+from . import errors
+
 # How long the object stays as it is before its draft is made again, in
 # seconds: a stroke, a drag of a point or a setting typed is over by then.
 QUIET = 0.5
@@ -286,6 +288,7 @@ def ring_shape(centre, turn, scale=1.0, steps=24):
     return arc, head
 
 
+@errors.guarded
 def draw_viewport_ring():
     """Over the object whose draft is being made, at the centre of its box,
     a ring of refresh that turns."""
@@ -323,6 +326,7 @@ def draw_viewport_ring():
     gpu.state.blend_set("NONE")
 
 
+@errors.guarded
 def tick():
     try:
         return step(time.monotonic())
@@ -350,6 +354,7 @@ def stop():
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def file_loaded(*_):
     stop_job()
     state.__init__()

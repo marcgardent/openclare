@@ -63,7 +63,7 @@ import mathutils
 from bpy_extras import view3d_utils
 from mathutils.bvhtree import BVHTree
 
-from . import bezier, cut, edge_snap, preview, shown, trace
+from . import bezier, cut, edge_snap, errors, preview, shown, trace
 
 # The spacing of the points of a stroke, in pixels of the viewport where it
 # starts, so that the ribbon follows the mouse however near the eye is; the
@@ -474,6 +474,7 @@ def disabled_in(view_layer):
     return not drawable(owner) or not owner.select_get(view_layer=view_layer)
 
 
+@errors.guarded(fallback=LOOK_FOR_CURSOR)
 def follow_cursor():
     """The timer that gives the tools of each window the cursor of a thing
     that cannot be done while the active object is not a selected mesh, and
@@ -834,6 +835,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         for points, closed in getattr(self, "shown", None) or [(self.stroke.points, self.stroke.closed)]:
             draw_stroke(context, self.owner.matrix_world, points, closed, self.colour, self.width)
 
+    @errors.guarded
     def draw_pull(self, context):
         """The rope, from the point that draws to the mouse, and the point;
         the circle of the snap round the point."""
@@ -885,7 +887,7 @@ def draw_ahead(context, owner, places):
         at = edit.to_screen(context, owner, place)
         if at is not None:
             spots.append((at.x, at.y, 0.0))
-            draw_brush(context, (at.x, at.y), edit.PICK, edit.PINNED, word)
+            draw_brush(context, (at.x, at.y), edit.PICK, edit.PINNED, f"{word} point")
     if spots:
         # A dot of the pin to come, as a pinned point is ringed.
         dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
@@ -1059,7 +1061,20 @@ def draw_doomed(context, screen, closed, mouse):
 DOOMED = (1.0, 0.25, 0.2, 1.0)
 
 
+@errors.guarded
 def draw_cursor(mouse):
+    """The cursor of the tools (`draw_cursor_hover`), which never raises: it
+    is drawn at every move of the mouse, and a mesh the engine takes for no
+    surface (its shown shape has no triangle) is nothing to hover."""
+    from . import engine
+
+    try:
+        draw_cursor_hover(mouse)
+    except engine.EngineError:
+        pass
+
+
+def draw_cursor_hover(mouse):
     """While a tool of the loops is active and there is a
     mesh to draw on, what a press would do, round the mouse: the circle of
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
@@ -1466,11 +1481,13 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         context.region.tag_redraw()
         self.timings.report(self.cutter.times)
 
+    @errors.guarded
     def draw_loop(self, context):
         self.timings.frame()
         if self.ring is not None:
             draw_stroke(context, self.owner.matrix_world, self.ring, True, self.colour)
 
+    @errors.guarded
     def draw_line(self, context):
         import gpu
         from gpu_extras.batch import batch_for_shader

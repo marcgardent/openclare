@@ -24,7 +24,7 @@ import time
 
 import bpy
 
-from . import experimental
+from . import errors, experimental
 
 # Blender's own colour for the edges marked sharp, a cyan that stands out on
 # the default grey of the solid view, for the edges kept; and an orange red
@@ -351,6 +351,7 @@ def start(owner, key, now):
     set_status(COMPUTING, now)
 
 
+@errors.guarded
 def tick():
     """The timer that keeps the preview up to date while it is on."""
     try:
@@ -445,6 +446,7 @@ def is_about(owner):
     return state.key is not None and owner is not None and state.key[0] == owner.name
 
 
+@errors.guarded
 def draw():
     """Draws the edges shown over their object, in the 3D viewport being
     drawn."""
@@ -458,6 +460,7 @@ def draw():
     draw_lines(shown, owner.matrix_world, (region.width, region.height), view.view_distance, state.stale)
 
 
+@errors.guarded
 def draw_text():
     """Says in a corner of the 3D viewport being drawn that the edges drawn
     are being computed again."""
@@ -555,6 +558,7 @@ def models_written(owner):
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def shape_changed(scene, depsgraph):
     """Counts the changes of shape of each object: an edit, a modifier. An
     update of an object whose mesh only had its loops written is none; the
@@ -655,6 +659,7 @@ def generation_of(name):
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def file_loaded(*_):
     """Another file: what was drawn was of the objects of the one before."""
     clear()
