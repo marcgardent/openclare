@@ -243,7 +243,7 @@ pub(crate) fn parametrize_command(args: &[String]) -> Result<(), String> {
     let (positive, negative, other) = field.singularities();
 
     let start = std::time::Instant::now();
-    let request = parametrization::Request { edge_length, stiffening_rounds: rounds };
+    let request = parametrization::Request { edge_length, stiffening_rounds: rounds, draft: false };
     let map = parametrization::create(kind).parametrize(&work, &field, &request).map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
 
@@ -324,7 +324,7 @@ impl LayoutOptions {
                 .map_err(|e| e.to_string())?
                 .0;
         }
-        let request = parametrization::Request { edge_length, stiffening_rounds: self.rounds };
+        let request = parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false };
         let map = parametrization::create(parametrization::Kind::Seamless)
             .parametrize(&work, &field, &request)
             .map_err(|e| e.to_string())?;

@@ -123,6 +123,7 @@ impl Options {
                 "--record-still" => options.record_still = Some(value()?),
                 "--notes" => options.notes = true,
                 "--no-close-loops" => settings.push(arg, "close_loops", "false")?,
+                "--draft" => settings.push(arg, "draft", "true")?,
                 "--merge-singularities" => settings.push(arg, "merge_singularities", "true")?,
                 "--closing-work" => {
                     let millions: f64 = parse(arg, &value()?)?;

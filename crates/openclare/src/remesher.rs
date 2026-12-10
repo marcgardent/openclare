@@ -593,7 +593,8 @@ impl Remesher for IntegerGrid {
             fields(input, config, &size, None, true, Corners::Free, 0.0, &mut report, &mut clock, recorder)?;
 
         recorder.begin("parametrization")?;
-        let map_request = parametrization::Request { edge_length, stiffening_rounds: self.stiffening_rounds };
+        let map_request =
+            parametrization::Request { edge_length, stiffening_rounds: self.stiffening_rounds, draft: config.draft };
         let map =
             parametrization::create(parametrization::Kind::IntegerGrid).parametrize(&work, &field, &map_request)?;
         report.map_inversions = map.report.flipped;
@@ -1111,7 +1112,7 @@ impl QuadLayout {
                 Ok((mesh, _)) if !sized => mesh.faces.len(),
                 _ => 0,
             };
-            while made as f64 > OVERSHOOT * share.max(4) as f64 && least < self.min_triangles {
+            while !config.draft && made as f64 > OVERSHOOT * share.max(4) as f64 && least < self.min_triangles {
                 least = (least * 4).min(self.min_triangles);
                 let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
                 recorder.record("notes/work mesh", Shape::Note(&note));
@@ -1693,10 +1694,13 @@ impl QuadLayout {
         };
         let locked: Vec<usize> = (0..guides.curves.len()).filter(|&k| !guides.curves[k].free).collect();
         // With a locked curve, a run that lets it go is not worth finishing.
-        let first = if locked.is_empty() { Hold::Any } else { Hold::Locked };
+        // A draft, which does not try again, is finished whatever it lets
+        // go of: a locked curve let go is told by its report, not by an
+        // error that the tries of a run might have spared.
+        let first = if locked.is_empty() || config.draft { Hold::Any } else { Hold::Locked };
         let mut kept = self.remesh_piece_once(input, guides, config, least, first, recorder);
         count_lost(&mut kept);
-        if locked.is_empty() && guides.lines.is_empty() {
+        if (locked.is_empty() && guides.lines.is_empty()) || config.draft {
             return kept;
         }
         let retried = if locked.is_empty() { Hold::All } else { Hold::LockedOnce };
@@ -1818,7 +1822,7 @@ impl QuadLayout {
     ) -> Result<(PolyMesh, Report)> {
         let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
         // The tries below, on a run that is not made once.
-        let tries = drawn && hold != Hold::LockedOnce;
+        let tries = drawn && hold != Hold::LockedOnce && !config.draft;
         // The acute corners between a curve drawn and a hard edge are given
         // a quarter turn, to hold both (see
         // [`singularity::lock_acute_corners`]). Where the map cannot be made
@@ -1827,7 +1831,7 @@ impl QuadLayout {
         // lets go of less is kept.
         let mut outcome = match self.layout_piece(input, guides, config, least, true, Corners::Held, hold, recorder) {
             Ok(outcome) => outcome,
-            Err(Error::Numerical(cause)) if drawn => {
+            Err(Error::Numerical(cause)) if drawn && !config.draft => {
                 recorder
                     .record("notes/lines", Shape::Note(&format!("done again without its acute corners held: {cause}")));
                 // Where that cannot be made either, it is the lines at the
@@ -1909,8 +1913,10 @@ impl QuadLayout {
                 }
             }
         }
-        // A piece that must hold its lines is not done again without them.
+        // A piece that must hold its lines is not done again without them;
+        // without retries, no piece is.
         let finishing = hold == Hold::Any;
+        let again = finishing && !config.draft;
         let every_curve = (0..guides.curves.len() as u32).collect::<Vec<u32>>();
         match outcome {
             LayoutOutcome::Done(mesh, report, 0) => Ok((mesh, report)),
@@ -1924,7 +1930,7 @@ impl QuadLayout {
                 // box rounded where the line was let go (#195).
                 let held: Vec<[Vec3; 2]> =
                     guides.lines.iter().copied().filter(|line| guides.held.contains(line)).collect();
-                if finishing && (!guides.curves.is_empty() || held.len() < guides.lines.len()) {
+                if again && (!guides.curves.is_empty() || held.len() < guides.lines.len()) {
                     let free = Guides { curves: &[], lines: &held, ..*guides };
                     recorder.record(
                         "notes/lines",
@@ -1951,7 +1957,7 @@ impl QuadLayout {
                 let held: Vec<[Vec3; 2]> =
                     guides.lines.iter().copied().filter(|line| guides.held.contains(line)).collect();
                 let more = held.len() < guides.lines.len() || !guides.curves.is_empty() || config.edge_angle.is_some();
-                if !underfed && !held.is_empty() && more {
+                if !config.draft && !underfed && !held.is_empty() && more {
                     let kept = Guides { curves: &[], lines: &held, ..*guides };
                     let kept_config = RemeshConfig { edge_angle: None, ..config.clone() };
                     recorder
@@ -1971,7 +1977,7 @@ impl QuadLayout {
                 // the first time: a curve that cannot be held should not cost
                 // a box its edges (#195).
                 let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
-                if !underfed && drawn && config.edge_angle.is_some() {
+                if !config.draft && !underfed && drawn && config.edge_angle.is_some() {
                     let free = Guides { curves: &[], lines: &held, ..*guides };
                     recorder.record(
                         "notes/lines",
@@ -1986,7 +1992,7 @@ impl QuadLayout {
                         return Ok((mesh, report));
                     }
                 }
-                if !underfed && (drawn || config.edge_angle.is_some()) {
+                if !config.draft && !underfed && (drawn || config.edge_angle.is_some()) {
                     let free = Guides { curves: &[], lines: &[], ..*guides };
                     let free_config = RemeshConfig { edge_angle: None, ..config.clone() };
                     recorder.record("notes/lines", Shape::Note(&format!("done again without its lines: {cause}")));
@@ -2689,7 +2695,7 @@ struct QuadSize {
 /// for and the area, from the edge asked for, or, sizes asked for, from the
 /// quads the shape calls for between them, looked at on a work mesh of its
 /// own. What both the remesh and [`Remesher::hard_edges`] read the size of
-/// the quads from.
+/// the quads from. That work mesh is kept ([`LOOKED_AT`]).
 fn quad_size(
     input: &TriMesh,
     config: &RemeshConfig,
@@ -2697,8 +2703,24 @@ fn quad_size(
     guides: Option<&Guides>,
     recorder: &mut dyn Recorder,
 ) -> Result<QuadSize> {
-    quad_size_with(input, config, size, guides, recorder, &mut None)
+    if !matches!(config.target, Target::SizeRange { .. }) {
+        return quad_size_with(input, config, size, guides, recorder, &mut None);
+    }
+    let source = preprocess::source_key(input);
+    let kept = LOOKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+    let mut looked_at = kept.filter(|(known, _)| *known == source).and_then(|(_, looked_at)| looked_at);
+    let sized = quad_size_with(input, config, size, guides, recorder, &mut looked_at);
+    *LOOKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((source, looked_at));
+    sized
 }
+
+/// The work mesh the shape was last looked at on, sizes asked for, with what
+/// tells its source ([`preprocess::source_key`]): the tries of a run that
+/// are done again and the next run on the same source (a live draft after
+/// a change of its loops or poles) find it made, 5 s of a 26 s draft on a
+/// head of 230 000 triangles. One only, as the source prepared is.
+#[allow(clippy::type_complexity)]
+static LOOKED_AT: Mutex<Option<(u64, Option<(Vec<u64>, WorkMesh)>)>> = Mutex::new(None);
 
 /// [`quad_size`], where the work mesh the shape is looked at on, sizes asked
 /// for, is taken from `looked_at` if it was made there for the same

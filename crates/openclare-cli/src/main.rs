@@ -74,6 +74,9 @@ OPTIONS (remesh):
                                  of its faces is written next to it, as <output>.groups
     --skip-pieces-under <Q>      leave out the separate pieces whose share of the quads is below Q (default 0: keep all)
     --no-close-loops             leave the lines of quads round a part as the lengths make them, helices or not
+    --draft                      a run that ends soon: the first layout is kept, or the integer-grid chain takes
+                                 over at once and rounds its map in a few batches, instead of the layout done again
+                                 on other work meshes or without its lines where the map folds or lets go of a line
     --closing-work <W>           most states the closing of the loops of a piece may scan, in millions, its other
                                  draws included; past it, the lengths closed within it or the plain ones (default
                                  0: the engine's own bounds)

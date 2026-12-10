@@ -43,6 +43,10 @@ impl Default for IntegerGrid {
     }
 }
 
+/// The share and the reach of the batches of a draft: every quantity in one,
+/// a contradiction halving it as for the others.
+const DRAFT_BATCH: (f64, f64) = (1.0, 0.5);
+
 /// Distance below which a quantity is taken to be a whole number already,
 /// because the ones fixed so far imply it.
 const SETTLED: f64 = 1e-6;
@@ -90,6 +94,7 @@ impl IntegerGrid {
         report.flipped_first = report.flipped_before_stiffening;
         let (mut x, _) = problem.solve(&weights, &constraints, &self.solver)?;
 
+        let (batch, reach) = if request.draft { DRAFT_BATCH } else { (self.batch, self.batch_reach) };
         let mut free: Vec<Row> = expressions;
         while !free.is_empty() {
             let mut ranked: Vec<(f64, usize)> = free
@@ -103,8 +108,8 @@ impl IntegerGrid {
             ranked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 
             let settled = ranked.iter().take_while(|(distance, _)| *distance <= SETTLED).count();
-            let wanted = ((self.batch * (free.len() - settled) as f64).ceil() as usize).max(1);
-            let in_reach = ranked[settled..].iter().take_while(|(distance, _)| *distance <= self.batch_reach).count();
+            let wanted = ((batch * (free.len() - settled) as f64).ceil() as usize).max(1);
+            let in_reach = ranked[settled..].iter().take_while(|(distance, _)| *distance <= reach).count();
             let mut take = settled + wanted.min(in_reach.max(1)).min(free.len() - settled);
 
             // Quantities rounded together may contradict one another; if so,
