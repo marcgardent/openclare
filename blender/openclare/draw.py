@@ -885,7 +885,7 @@ def draw_ahead(context, owner, places):
         at = edit.to_screen(context, owner, place)
         if at is not None:
             spots.append((at.x, at.y, 0.0))
-            draw_brush(context, (at.x, at.y), edit.PICK, edit.PINNED, word)
+            draw_brush(context, (at.x, at.y), edit.PICK, edit.PINNED, f"{word} point")
     if spots:
         # A dot of the pin to come, as a pinned point is ringed.
         dot = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")

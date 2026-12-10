@@ -671,14 +671,14 @@ class OPENCLARE_OT_loops_split(bpy.types.Operator):
 
 
 def split_word(owner, k, n):
-    """What a click of Split does to point n of loop k: "Unpin", "Split", or
-    None for an end that is not pinned."""
+    """What a click of Split does to point n of loop k: "Unpin point", "Split
+    loop", or None for an end that is not pinned."""
     loop = owner.data.openclare_loops.items[k]
     control = loop.controls[n]
     if control.pin_kind or control.mirror_axis:
-        return "Unpin"
+        return "Unpin point"
     if loop.closed and len(loop.points) > 2 or 0 < n < len(loop.controls) - 1:
-        return "Split"
+        return "Split loop"
     return None
 
 
@@ -718,7 +718,7 @@ def draw_split_hover(context, owner, mouse, corner):
         return
     word = split_word(owner, found[1], found[2])
     if word is not None:
-        draw.draw_brush(context, mouse, edit.PICK, edit.PINNED if word == "Unpin" else (1.0, 1.0, 1.0, 1.0), word)
+        draw.draw_brush(context, mouse, edit.PICK, edit.PINNED if word == "Unpin point" else (1.0, 1.0, 1.0, 1.0), word)
 
 
 class OPENCLARE_OT_loops_delete(bpy.types.Operator):
@@ -1184,7 +1184,7 @@ one place"""
         batch_for_shader(shader, "LINES", {"pos": [(start.x, start.y, 0.0), (*self.mouse, 0.0)]}).draw(shader)
         gpu.state.blend_set("NONE")
         if self.target is not None:
-            draw.draw_brush(context, self.mouse, edit.PICK, edit.PINNED, "Pin")
+            draw.draw_brush(context, self.mouse, edit.PICK, edit.PINNED, "Pin point")
 
 
 class OPENCLARE_TL_loop_pin(draw.LoopTool):
@@ -1223,11 +1223,11 @@ class OPENCLARE_OT_loop_extrude_click(bpy.types.Operator):
 
 
 def extrude_word(owner, mouse_in_region, context):
-    """What a tap of Extrude does there: "Choose", "Extrude" or "New Point"."""
+    """What a tap of Extrude does there: "Select point", "Extrude point" or "New point"."""
     found = edit.pick(context, owner, mouse_in_region, ("POINT",))
     if found is not None and not is_chosen(owner, found[1], found[2]):
-        return "Choose"
-    return "Extrude" if one_chosen(owner) is not None else "New Point"
+        return "Select point"
+    return "Extrude point" if one_chosen(owner) is not None else "New point"
 
 
 class OPENCLARE_TL_loop_extrude(draw.LoopTool):
