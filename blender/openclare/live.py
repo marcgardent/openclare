@@ -13,6 +13,7 @@ makes nothing again. The toggle belongs to the window manager,
 which is not saved, as the preview of the hard edges does.
 """
 
+import math
 import time
 import zlib
 
@@ -252,6 +253,68 @@ def draw_busy(layout, text="Live: making the draft"):
     return True
 
 
+# The ring drawn over the object in the viewport: its radius and the width
+# of its line, in pixels (times the scale of the interface), the part of a
+# turn it covers, and its colours (a dark edge under a light line).
+RING_RADIUS = 22.0
+RING_WIDTH = 3.0
+RING_ARC = 0.75
+RING_COLOURS = ((0.0, 0.0, 0.0, 0.6), (1.0, 1.0, 1.0, 0.95))
+
+
+def ring_shape(centre, turn, scale=1.0, steps=24):
+    """The ring of refresh at `centre` (pixels), turned by `turn` (0 to 1):
+    the points of its arc, and the triangle of its arrowhead at the end."""
+    radius = RING_RADIUS * scale
+    start = 2.0 * math.pi * turn
+    sweep = 2.0 * math.pi * RING_ARC
+    arc = [(centre[0] + radius * math.cos(start + sweep * i / steps),
+            centre[1] + radius * math.sin(start + sweep * i / steps)) for i in range(steps + 1)]
+    end = start + sweep
+    tip = (centre[0] + radius * math.cos(end + 0.35), centre[1] + radius * math.sin(end + 0.35))
+    out, back = 1.0 + 0.45, 1.0 - 0.45
+    head = [(centre[0] + radius * out * math.cos(end), centre[1] + radius * out * math.sin(end)),
+            (centre[0] + radius * back * math.cos(end), centre[1] + radius * back * math.sin(end)), tip]
+    return arc, head
+
+
+def draw_viewport_ring():
+    """Over the object whose draft is being made, at the centre of its box,
+    a ring of refresh that turns."""
+    if not is_on() or state.status != "computing" or state.owner is None:
+        return
+    owner = bpy.data.objects.get(state.owner)
+    context = bpy.context
+    region, view = context.region, context.region_data
+    if owner is None or region is None or view is None:
+        return
+    import gpu
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    from gpu_extras.batch import batch_for_shader
+    from mathutils import Vector
+
+    centre = owner.matrix_world @ (sum((Vector(corner) for corner in owner.bound_box), Vector()) / 8.0)
+    centre = location_3d_to_region_2d(region, view, centre)
+    if centre is None:
+        return
+    scale = context.preferences.system.ui_scale
+    arc, head = ring_shape(centre, (time.monotonic() % SPIN_TURN) / SPIN_TURN, scale)
+    gpu.state.blend_set("ALPHA")
+    line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+    line.bind()
+    line.uniform_float("viewportSize", (region.width, region.height))
+    flat = gpu.shader.from_builtin("UNIFORM_COLOR")
+    for colour, width in zip(RING_COLOURS, (RING_WIDTH + 2.0, RING_WIDTH)):
+        line.bind()
+        line.uniform_float("lineWidth", width * scale)
+        line.uniform_float("color", colour)
+        batch_for_shader(line, "LINE_STRIP", {"pos": arc}).draw(line)
+    flat.bind()
+    flat.uniform_float("color", RING_COLOURS[1])
+    batch_for_shader(flat, "TRIS", {"pos": head}).draw(flat)
+    gpu.state.blend_set("NONE")
+
+
 def tick():
     try:
         return step(time.monotonic())
@@ -295,9 +358,18 @@ def register():
         update=toggled,
     )
     bpy.app.handlers.load_post.append(file_loaded)
+    global ring_handle
+    ring_handle = bpy.types.SpaceView3D.draw_handler_add(draw_viewport_ring, (), "WINDOW", "POST_PIXEL")
+
+
+ring_handle = None
 
 
 def unregister():
+    global ring_handle
+    if ring_handle is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(ring_handle, "WINDOW")
+        ring_handle = None
     stop()
     if file_loaded in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(file_loaded)

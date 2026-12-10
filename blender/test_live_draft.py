@@ -68,6 +68,12 @@ class Drawn:
 drawn = Drawn()
 assert live.draw_busy(drawn) and drawn.rings == [("RING", "Live: making the draft", True)], drawn.rings
 assert live.step(clock[0]) == live.SPIN_TICK
+# And over the object in the viewport, a ring of refresh: an arc round its
+# centre, turned as time goes, and its arrowhead.
+arc, head = live.ring_shape((100.0, 50.0), 0.25)
+assert len(head) == 3 and all(abs(((x - 100.0) ** 2 + (y - 50.0) ** 2) ** 0.5 - live.RING_RADIUS) < 1e-6 for x, y in arc)
+assert abs(arc[0][0] - 100.0) < 1e-6 and arc[0][1] > 50.0, arc[0]
+assert live.ring_handle is not None
 finish()
 look(0.2)
 held = owner.openclare_draft
