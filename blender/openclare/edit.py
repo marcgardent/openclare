@@ -24,7 +24,7 @@ import bpy
 import mathutils
 from bpy_extras import view3d_utils
 
-from . import bezier, draw, loops, mirror, pins
+from . import bezier, draw, errors, loops, mirror, pins
 
 # How near a press must be to take something, in pixels; how far the mouse
 # goes before a press is a drag, not a click.
@@ -489,6 +489,7 @@ def shown_tool(context):
     return draw.loop_tool(context)
 
 
+@errors.guarded
 def draw_controls():
     """The control points of the loops, and the handles of the one edited
     last, while a tool that edits them is the active one."""

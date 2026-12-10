@@ -37,7 +37,7 @@ import math
 
 import bpy
 
-from . import bezier, draw, edit, loops, mirror, pins
+from . import bezier, draw, edit, errors, loops, mirror, pins
 
 # The points chosen, for each mesh: {index of the loop: indices of points}.
 CHOSEN = {}
@@ -1072,6 +1072,7 @@ Pin mode: pin what the lasso takes"""
             context.area.header_text_set(None)
         loops.redraw_views()
 
+    @errors.guarded
     def draw_path(self):
         import gpu
         from gpu_extras.batch import batch_for_shader
@@ -1162,6 +1163,7 @@ one place"""
         choose(self.owner, {})
         loops.redraw_views()
 
+    @errors.guarded
     def draw_drag(self):
         import gpu
         from gpu_extras.batch import batch_for_shader
