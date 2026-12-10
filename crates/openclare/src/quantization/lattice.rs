@@ -243,181 +243,19 @@ impl Built {
     /// indices add up to, if that is 3, 4 or 5 and the Euler characteristic
     /// is kept (ALGORITHM.md, M6, "Merging singularities").
     pub fn defects(&self, tmesh: &TMesh, merging: bool) -> Defects {
-        let lattice = &self.lattice;
-        let vertices = lattice.sources.len();
-        let mut defects = Defects { reopen: self.clashes.clone(), unexplained: 0, wrong_singularities: 0 };
-        // Whether a defect was already charged to each vertex.
-        let mut blamed = vec![false; vertices];
-        // Charges a defect at `vertex` to the arc `culprit` finds, once.
-        let mut charge = |defects: &mut Defects, vertex: u32, culprit: &dyn Fn() -> Option<usize>| {
-            if !std::mem::replace(&mut blamed[vertex as usize], true) {
-                match culprit() {
-                    Some(arc) => defects.reopen.push(arc),
-                    None => defects.unexplained += 1,
-                }
-            }
+        let mut audit = Audit {
+            built: self,
+            tmesh,
+            defects: Defects { reopen: self.clashes.clone(), unexplained: 0, wrong_singularities: 0 },
+            blamed: vec![false; self.lattice.sources.len()],
         };
-
-        // Singularities must each stay a vertex of their own. (Corners of
-        // the border need not: two of them a hair apart are a step in the
-        // border too small to keep, and the border is as well without it.)
-        let mut singularity: Vec<Option<u32>> = vec![None; vertices];
-        let mut expected_valence: Vec<Option<i64>> = vec![None; vertices];
-        // The valence the node of a lone singularity gives its vertex: one
-        // edge per arc.
-        let mut node_valence: Vec<Option<usize>> = vec![None; vertices];
-        let index_of = |node: usize| match tmesh.nodes[node].kind {
-            NodeKind::Singularity { index, .. } => index as i64,
-            _ => 0,
-        };
-        // With `merging`: the singularities come into each vertex, and the
-        // valence their indices add up to.
-        let mut merged: BTreeMap<u32, (Vec<u32>, i64)> = BTreeMap::new();
-        for (node, data) in tmesh.nodes.iter().enumerate() {
-            if !matches!(data.kind, NodeKind::Singularity { .. }) {
-                continue;
-            }
-            let vertex = lattice.node_vertex[node] as usize;
-            if let Some(other) = singularity[vertex] {
-                if merging {
-                    let (nodes, valence) =
-                        merged.entry(vertex as u32).or_insert_with(|| (vec![other], 4 - index_of(other as usize)));
-                    nodes.push(node as u32);
-                    *valence -= index_of(node);
-                    node_valence[vertex] = None;
-                    continue;
-                }
-                // Two of them in one vertex: reopen something between them.
-                charge(&mut defects, vertex as u32, &|| {
-                    self.largest_merge_between(other, |point| point == node as u32)
-                });
-                continue;
-            }
-            singularity[vertex] = Some(node as u32);
-            expected_valence[vertex] = Some(4 - index_of(node));
-            node_valence[vertex] = Some(data.arcs.len());
-        }
-        // Nor may a singularity be brought onto a guide curve by the
-        // lengths: the line of edges along the curve would have a pole on
-        // it, and be no edge loop (#360). A singularity the T-mesh already
-        // has on the curve is left where it is: no length moves it off.
-        let mut on_guide = vec![false; lattice.points.len()];
-        for arc in tmesh.arcs.iter().filter(|arc| arc.guide) {
-            for node in arc.nodes {
-                on_guide[node as usize] = true;
-            }
-        }
-        for (point, source) in lattice.points.iter().enumerate() {
-            if let Source::Arc { arc, .. } = *source
-                && tmesh.arcs[arc as usize].guide
-            {
-                on_guide[point] = true;
-            }
-        }
-        if on_guide.iter().any(|&on| on) {
-            let mut guided = vec![false; vertices];
-            for (point, &on) in on_guide.iter().enumerate() {
-                if on {
-                    guided[lattice.point_vertex[point] as usize] = true;
-                }
-            }
-            for (node, data) in tmesh.nodes.iter().enumerate() {
-                let vertex = lattice.node_vertex[node];
-                if !matches!(data.kind, NodeKind::Singularity { .. }) || on_guide[node] || !guided[vertex as usize] {
-                    continue;
-                }
-                charge(&mut defects, vertex, &|| {
-                    self.largest_merge_between(node as u32, |point| on_guide[point as usize])
-                });
-            }
-        }
-        for (&vertex, (nodes, valence)) in &merged {
-            if (3..=5).contains(valence) {
-                expected_valence[vertex as usize] = Some(*valence);
-            } else {
-                charge(&mut defects, vertex, &|| {
-                    self.largest_merge_between(nodes[0], |point| nodes[1..].contains(&point))
-                });
-            }
-        }
-
-        // Each directed edge belongs to one quad at most.
-        let mut owner: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-        for (index, quad) in lattice.quads.iter().enumerate() {
-            for k in 0..4 {
-                let (a, b) = (quad[k], quad[(k + 1) % 4]);
-                if a == b || quad[(k + 2) % 4] == a || owner.insert((a, b), index as u32).is_some() {
-                    charge(&mut defects, a, &|| self.largest_merge_at(a));
-                    charge(&mut defects, b, &|| self.largest_merge_at(b));
-                }
-            }
-        }
-
-        // Round each vertex, the quads form a single fan: closed inside the
-        // surface, open on a border.
-        let mut corners: Vec<Vec<(u32, u32)>> = vec![Vec::new(); vertices];
-        for quad in &lattice.quads {
-            for k in 0..4 {
-                corners[quad[k] as usize].push((quad[(k + 1) % 4], quad[(k + 3) % 4]));
-            }
-        }
-        for vertex in 0..vertices as u32 {
-            let around = &corners[vertex as usize];
-            if around.is_empty() {
-                // Everything round it has closed up.
-                charge(&mut defects, vertex, &|| self.largest_merge_at(vertex));
-                continue;
-            }
-            // A quad leaves along `next` and arrives along `previous`; the
-            // quad across an edge arrives along the one this one leaves by.
-            let unmatched =
-                around.iter().filter(|&&(next, _)| !around.iter().any(|&(_, previous)| previous == next)).count();
-            let border = unmatched > 0;
-            let mut fan = 1;
-            let mut at = around[0];
-            while let Some(&following) = around.iter().find(|&&(_, previous)| previous == at.0) {
-                if following == around[0] || fan > around.len() {
-                    break;
-                }
-                fan += 1;
-                at = following;
-            }
-            if border {
-                // An open fan was entered somewhere in its middle: walk the
-                // other way too.
-                let mut at = around[0];
-                while let Some(&preceding) = around.iter().find(|&&(next, _)| next == at.1) {
-                    if preceding == around[0] || fan > around.len() {
-                        break;
-                    }
-                    fan += 1;
-                    at = preceding;
-                }
-            }
-            let valence = around.len() + border as usize;
-            let fanned = fan == around.len() && unmatched <= 1;
-            // On a border any valence will do: a singularity that the
-            // lengths bring onto it simply becomes a corner of the border.
-            let valued = border
-                || (valence as i64 == expected_valence[vertex as usize].unwrap_or(4)
-                    && (3..=MOST_VALENCE).contains(&valence));
-            if fanned && !valued && node_valence[vertex as usize] == Some(valence) {
-                // The lengths gave it all its node has: the T-mesh is wrong.
-                defects.wrong_singularities += 1;
-            } else if !(fanned && valued) {
-                charge(&mut defects, vertex, &|| self.largest_merge_at(vertex));
-            }
-        }
-        // Singularities merged may not pinch a tube or a handle shut that
-        // no fan shows: then each merge is undone. (Of a lattice with other
-        // defects the characteristic says nothing.)
-        if !merged.is_empty() && defects.is_empty() && self.euler() != tmesh.report.euler {
-            for (&vertex, (nodes, _)) in &merged {
-                charge(&mut defects, vertex, &|| {
-                    self.largest_merge_between(nodes[0], |point| nodes[1..].contains(&point))
-                });
-            }
-        }
+        let mut expected = audit.singularities_apart(merging);
+        audit.singularities_off_guides();
+        audit.merged_valences(&mut expected);
+        audit.edges_owned_once();
+        audit.single_fans(&expected);
+        audit.merges_keep_the_characteristic(&expected.merged);
+        let mut defects = audit.defects;
         defects.reopen.sort_unstable();
         defects.reopen.dedup();
         defects
@@ -508,6 +346,234 @@ impl Classes {
         if a != b {
             self.parent[a.max(b) as usize] = a.min(b);
         }
+    }
+}
+
+/// The defects of a lattice as they are found, each charged once to the
+/// vertex it is at.
+struct Audit<'a> {
+    built: &'a Built,
+    tmesh: &'a TMesh,
+    defects: Defects,
+    /// Whether a defect was already charged to each vertex.
+    blamed: Vec<bool>,
+}
+
+/// What the singularities of the T-mesh ask of the vertices they came to.
+struct Expected {
+    /// The valence each vertex is to have, where it is not 4.
+    valence: Vec<Option<i64>>,
+    /// The valence the node of a lone singularity gives its vertex: one
+    /// edge per arc.
+    node_valence: Vec<Option<usize>>,
+    /// With merging: the singularities come into each vertex, and the
+    /// valence their indices add up to.
+    merged: BTreeMap<u32, (Vec<u32>, i64)>,
+}
+
+impl Audit<'_> {
+    /// Charges a defect at `vertex` to the arc `culprit` finds, once.
+    fn charge(&mut self, vertex: u32, culprit: impl FnOnce(&Built) -> Option<usize>) {
+        if !std::mem::replace(&mut self.blamed[vertex as usize], true) {
+            match culprit(self.built) {
+                Some(arc) => self.defects.reopen.push(arc),
+                None => self.defects.unexplained += 1,
+            }
+        }
+    }
+
+    fn index_of(&self, node: usize) -> i64 {
+        match self.tmesh.nodes[node].kind {
+            NodeKind::Singularity { index, .. } => index as i64,
+            _ => 0,
+        }
+    }
+
+    /// Singularities must each stay a vertex of their own, unless merging.
+    /// (Corners of the border need not: two of them a hair apart are a step
+    /// in the border too small to keep, and the border is as well without
+    /// it.)
+    fn singularities_apart(&mut self, merging: bool) -> Expected {
+        let (tmesh, lattice) = (self.tmesh, &self.built.lattice);
+        let vertices = lattice.sources.len();
+        let mut singularity: Vec<Option<u32>> = vec![None; vertices];
+        let mut expected =
+            Expected { valence: vec![None; vertices], node_valence: vec![None; vertices], merged: BTreeMap::new() };
+        for (node, data) in tmesh.nodes.iter().enumerate() {
+            if !matches!(data.kind, NodeKind::Singularity { .. }) {
+                continue;
+            }
+            let vertex = lattice.node_vertex[node] as usize;
+            if let Some(other) = singularity[vertex] {
+                if merging {
+                    let first_valence = 4 - self.index_of(other as usize);
+                    let (nodes, valence) =
+                        expected.merged.entry(vertex as u32).or_insert_with(|| (vec![other], first_valence));
+                    nodes.push(node as u32);
+                    *valence -= self.index_of(node);
+                    expected.node_valence[vertex] = None;
+                    continue;
+                }
+                // Two of them in one vertex: reopen something between them.
+                self.charge(vertex as u32, |built| built.largest_merge_between(other, |point| point == node as u32));
+                continue;
+            }
+            singularity[vertex] = Some(node as u32);
+            expected.valence[vertex] = Some(4 - self.index_of(node));
+            expected.node_valence[vertex] = Some(data.arcs.len());
+        }
+        expected
+    }
+
+    /// Nor may a singularity be brought onto a guide curve by the lengths:
+    /// the line of edges along the curve would have a pole on it, and be no
+    /// edge loop (#360). A singularity the T-mesh already has on the curve
+    /// is left where it is: no length moves it off.
+    fn singularities_off_guides(&mut self) {
+        let (tmesh, lattice) = (self.tmesh, &self.built.lattice);
+        let mut on_guide = vec![false; lattice.points.len()];
+        for arc in tmesh.arcs.iter().filter(|arc| arc.guide) {
+            for node in arc.nodes {
+                on_guide[node as usize] = true;
+            }
+        }
+        for (point, source) in lattice.points.iter().enumerate() {
+            if let Source::Arc { arc, .. } = *source
+                && tmesh.arcs[arc as usize].guide
+            {
+                on_guide[point] = true;
+            }
+        }
+        if !on_guide.iter().any(|&on| on) {
+            return;
+        }
+        let mut guided = vec![false; lattice.sources.len()];
+        for (point, &on) in on_guide.iter().enumerate() {
+            if on {
+                guided[lattice.point_vertex[point] as usize] = true;
+            }
+        }
+        for (node, data) in tmesh.nodes.iter().enumerate() {
+            let vertex = lattice.node_vertex[node];
+            if !matches!(data.kind, NodeKind::Singularity { .. }) || on_guide[node] || !guided[vertex as usize] {
+                continue;
+            }
+            self.charge(vertex, |built| built.largest_merge_between(node as u32, |point| on_guide[point as usize]));
+        }
+    }
+
+    /// Singularities merged into one vertex give it the valence their
+    /// indices add up to, if that is 3, 4 or 5.
+    fn merged_valences(&mut self, expected: &mut Expected) {
+        for (&vertex, (nodes, valence)) in &expected.merged {
+            if (3..=5).contains(valence) {
+                expected.valence[vertex as usize] = Some(*valence);
+            } else {
+                self.charge(vertex, |built| built.largest_merge_between(nodes[0], |point| nodes[1..].contains(&point)));
+            }
+        }
+    }
+
+    /// Each directed edge belongs to one quad at most.
+    fn edges_owned_once(&mut self) {
+        let lattice = &self.built.lattice;
+        let mut owner: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+        for (index, quad) in lattice.quads.iter().enumerate() {
+            for k in 0..4 {
+                let (a, b) = (quad[k], quad[(k + 1) % 4]);
+                if a == b || quad[(k + 2) % 4] == a || owner.insert((a, b), index as u32).is_some() {
+                    self.charge(a, |built| built.largest_merge_at(a));
+                    self.charge(b, |built| built.largest_merge_at(b));
+                }
+            }
+        }
+    }
+
+    /// Round each vertex, the quads form a single fan: closed inside the
+    /// surface, open on a border. On a border any valence will do: a
+    /// singularity that the lengths bring onto it simply becomes a corner
+    /// of the border.
+    fn single_fans(&mut self, expected: &Expected) {
+        let lattice = &self.built.lattice;
+        let mut corners: Vec<Vec<(u32, u32)>> = vec![Vec::new(); lattice.sources.len()];
+        for quad in &lattice.quads {
+            for k in 0..4 {
+                corners[quad[k] as usize].push((quad[(k + 1) % 4], quad[(k + 3) % 4]));
+            }
+        }
+        for (vertex, around) in corners.iter().enumerate() {
+            let vertex = vertex as u32;
+            let Some(fan) = Fan::round(around) else {
+                // Everything round it has closed up.
+                self.charge(vertex, |built| built.largest_merge_at(vertex));
+                continue;
+            };
+            let valence = around.len() + fan.border as usize;
+            let valued = fan.border
+                || (valence as i64 == expected.valence[vertex as usize].unwrap_or(4)
+                    && (3..=MOST_VALENCE).contains(&valence));
+            if fan.single && !valued && expected.node_valence[vertex as usize] == Some(valence) {
+                // The lengths gave it all its node has: the T-mesh is wrong.
+                self.defects.wrong_singularities += 1;
+            } else if !(fan.single && valued) {
+                self.charge(vertex, |built| built.largest_merge_at(vertex));
+            }
+        }
+    }
+
+    /// Singularities merged may not pinch a tube or a handle shut that no
+    /// fan shows: then each merge is undone. (Of a lattice with other
+    /// defects the characteristic says nothing.)
+    fn merges_keep_the_characteristic(&mut self, merged: &BTreeMap<u32, (Vec<u32>, i64)>) {
+        if merged.is_empty() || !self.defects.is_empty() || self.built.euler() == self.tmesh.report.euler {
+            return;
+        }
+        for (&vertex, (nodes, _)) in merged {
+            self.charge(vertex, |built| built.largest_merge_between(nodes[0], |point| nodes[1..].contains(&point)));
+        }
+    }
+}
+
+/// The quads round a vertex, as corners: the edge each leaves by and the
+/// one it arrives along.
+struct Fan {
+    /// Whether some quad leaves along an edge no other arrives along.
+    border: bool,
+    /// Whether the corners make one fan, closed or open on the border.
+    single: bool,
+}
+
+impl Fan {
+    /// The fan of the corners `around` a vertex; none if it has none.
+    fn round(around: &[(u32, u32)]) -> Option<Fan> {
+        let first = *around.first()?;
+        // A quad leaves along `next` and arrives along `previous`; the quad
+        // across an edge arrives along the one this one leaves by.
+        let unmatched =
+            around.iter().filter(|&&(next, _)| !around.iter().any(|&(_, previous)| previous == next)).count();
+        let border = unmatched > 0;
+        let mut fan = 1;
+        let mut at = first;
+        while let Some(&following) = around.iter().find(|&&(_, previous)| previous == at.0) {
+            if following == first || fan > around.len() {
+                break;
+            }
+            fan += 1;
+            at = following;
+        }
+        if border {
+            // An open fan was entered somewhere in its middle: walk the
+            // other way too.
+            let mut at = first;
+            while let Some(&preceding) = around.iter().find(|&&(next, _)| next == at.1) {
+                if preceding == first || fan > around.len() {
+                    break;
+                }
+                fan += 1;
+                at = preceding;
+            }
+        }
+        Some(Fan { border, single: fan == around.len() && unmatched <= 1 })
     }
 }
 

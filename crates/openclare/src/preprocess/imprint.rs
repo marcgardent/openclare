@@ -102,33 +102,114 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
     if curves.iter().all(|curve| curve.points.len() < 2) {
         return laid;
     }
-    let edges = mesh.edges();
-    let length_of =
-        |mesh: &DynamicMesh, a: u32, b: u32| mesh.positions[a as usize].distance(mesh.positions[b as usize]);
-    let spacing = edges.iter().map(|&(a, b)| length_of(mesh, a, b)).sum::<f64>() / edges.len().max(1) as f64;
-    if !(spacing.is_finite() && spacing > 0.0) {
-        return laid;
-    }
-
-    // The vertices by where they are, to find those near a stretch.
-    let cell_of = |p: Vec3| -> [i64; 3] { (p / (2.0 * spacing)).floor().to_array().map(|c| c as i64) };
-    let mut cells: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
-    for v in (0..mesh.vertex_count() as u32).filter(|&v| mesh.is_live_vertex(v)) {
-        cells.entry(cell_of(mesh.positions[v as usize])).or_default().push(v);
-    }
-
+    let Some(mut imprinter) = Imprinter::new(mesh, surface, face_normals) else { return laid };
     let mut touched: Vec<u32> = Vec::new();
     for (index, curve) in curves.iter().enumerate().filter(|(_, curve)| curve.points.len() >= 2) {
-        // Stretches about as long as an edge, each end back on the surface.
-        // Points closer than half an edge are passed over: the crossings are
-        // told apart by how many stretches lie between them, so stretches
-        // much shorter than an edge would put those of one edge too far apart.
+        let stretches = imprinter.stretches_of(curve);
+        if stretches.is_empty() {
+            continue;
+        }
+        laid.segments.extend(stretches.iter().map(|stretch| [stretch.from, stretch.to()]));
+        laid.sharp.resize(laid.segments.len(), curve.sharp);
+        laid.curve.resize(laid.segments.len(), index as u32);
+        let places = imprinter.places_near(&stretches);
+        let crossings = imprinter.crossings(curve, &stretches, &places);
+        let path = imprinter.cut_through(curve, &stretches, crossings);
+        imprinter.mark_path(curve, &path, &mut laid, &mut touched);
+        touched.extend(path);
+    }
+    // Where curves end, meet or cross a crease, a corner. Along a curve,
+    // none: two crossings a hair apart can make it look as if it turned
+    // sharply there, and a vertex held for that would keep the kink.
+    for v in touched {
+        imprinter.mesh.refresh_corner(v);
+        imprinter.mesh.let_slide(v);
+    }
+    laid
+}
+
+/// A stretch of a curve, about as long as an edge, both ends on the surface.
+#[derive(Clone, Copy)]
+struct Stretch {
+    from: Vec3,
+    along: Vec3,
+    /// To the side of the curve, on the surface.
+    across: Vec3,
+    /// Out of the surface.
+    facing: Vec3,
+    length: f64,
+}
+
+impl Stretch {
+    fn to(&self) -> Vec3 {
+        self.from + self.along * self.length
+    }
+}
+
+/// Where a vertex near a curve is: how far from it, how far to its side,
+/// and how far along it, in stretches.
+#[derive(Clone, Copy)]
+struct Place {
+    away: f64,
+    side: f64,
+    along: f64,
+}
+
+/// An edge `(a, b)` that crosses a curve, `at` stretches along it.
+struct Crossing {
+    at: f64,
+    a: u32,
+    b: u32,
+}
+
+/// The mesh the curves are cut into, with its vertices by where they are.
+struct Imprinter<'a> {
+    mesh: &'a mut DynamicMesh,
+    surface: &'a Bvh,
+    face_normals: &'a [Vec3],
+    /// The mean edge.
+    spacing: f64,
+    /// The vertices by where they are, to find those near a stretch.
+    cells: HashMap<[i64; 3], Vec<u32>>,
+}
+
+impl<'a> Imprinter<'a> {
+    fn new(mesh: &'a mut DynamicMesh, surface: &'a Bvh, face_normals: &'a [Vec3]) -> Option<Self> {
+        let edges = mesh.edges();
+        let length_of = |a: u32, b: u32| mesh.positions[a as usize].distance(mesh.positions[b as usize]);
+        let spacing = edges.iter().map(|&(a, b)| length_of(a, b)).sum::<f64>() / edges.len().max(1) as f64;
+        if !(spacing.is_finite() && spacing > 0.0) {
+            return None;
+        }
+        let mut imprinter = Imprinter { mesh, surface, face_normals, spacing, cells: HashMap::new() };
+        for v in (0..imprinter.mesh.vertex_count() as u32).filter(|&v| imprinter.mesh.is_live_vertex(v)) {
+            let cell = imprinter.cell_of(imprinter.mesh.positions[v as usize]);
+            imprinter.cells.entry(cell).or_default().push(v);
+        }
+        Some(imprinter)
+    }
+
+    fn cell_of(&self, p: Vec3) -> [i64; 3] {
+        (p / (2.0 * self.spacing)).floor().to_array().map(|c| c as i64)
+    }
+
+    /// The point of the surface nearest to `point`, and the normal there.
+    fn on_surface(&self, point: Vec3) -> Option<(Vec3, Vec3)> {
+        let hit = self.surface.closest_point(point)?;
+        Some((hit.point, self.face_normals[hit.triangle as usize]))
+    }
+
+    /// The points of `curve`, those closer than half an edge passed over:
+    /// the crossings are told apart by how many stretches lie between them,
+    /// so stretches much shorter than an edge would put those of one edge
+    /// too far apart.
+    fn points_of(&self, curve: &GuideCurve) -> Vec<Vec3> {
         let mut points: Vec<Vec3> = Vec::with_capacity(curve.points.len() + 1);
         let last_point = curve.points.len() - 1;
         for (k, &point) in curve.points.iter().enumerate() {
             let end = k == last_point && !curve.closed;
             match points.last() {
-                Some(&kept) if kept.distance(point) < 0.5 * spacing => {
+                Some(&kept) if kept.distance(point) < 0.5 * self.spacing => {
                     if end && points.len() > 1 {
                         *points.last_mut().expect("not empty") = point;
                     } else if end {
@@ -138,85 +219,94 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
                 _ => points.push(point),
             }
         }
+        points
+    }
+
+    /// The stretches of `curve`, about as long as an edge, each end back on
+    /// the surface.
+    fn stretches_of(&self, curve: &GuideCurve) -> Vec<Stretch> {
+        let points = self.points_of(curve);
         if points.len() < 2 {
-            continue;
+            return Vec::new();
         }
         let mut ends: Vec<(Vec3, Vec3)> = Vec::new();
         let count = points.len() + curve.closed as usize;
         for k in 0..count - 1 {
             let (from, to) = (points[k], points[(k + 1) % points.len()]);
-            let pieces = (from.distance(to) / spacing).ceil().max(1.0) as usize;
-            for step in 0..pieces {
-                let point = from.lerp(to, step as f64 / pieces as f64);
-                if let Some(hit) = surface.closest_point(point) {
-                    ends.push((hit.point, face_normals[hit.triangle as usize]));
-                }
-            }
+            let pieces = (from.distance(to) / self.spacing).ceil().max(1.0) as usize;
+            ends.extend((0..pieces).filter_map(|step| self.on_surface(from.lerp(to, step as f64 / pieces as f64))));
         }
         if !curve.closed
-            && let Some(hit) = surface.closest_point(*points.last().expect("at least two points"))
+            && let Some(end) = self.on_surface(*points.last().expect("at least two points"))
         {
-            ends.push((hit.point, face_normals[hit.triangle as usize]));
+            ends.push(end);
         }
         if curve.closed
             && let Some(&first) = ends.first()
         {
             ends.push(first);
         }
-
-        // Which side of the curve each vertex near it is on, told from the
-        // stretch nearest to it: how far to that side, and how far along the
-        // curve, in stretches. Told stretch by stretch instead, with a plane
-        // each, the edges that pass where two stretches meet at an angle
-        // would be seen twice or not at all.
-        let stretches: Vec<(Vec3, Vec3, Vec3, Vec3, f64)> = ends
-            .windows(2)
+        ends.windows(2)
             .filter_map(|pair| {
                 let ((from, facing_from), (to, facing_to)) = (pair[0], pair[1]);
                 let (along, length) = ((to - from).normalize_or_zero(), from.distance(to));
                 let facing = (facing_from + facing_to).normalize_or_zero();
                 let across = along.cross(facing).normalize_or_zero();
-                (length > 1e-9 * spacing && across.length_squared() > 0.5)
-                    .then_some((from, along, across, facing, length))
+                (length > 1e-9 * self.spacing && across.length_squared() > 0.5).then_some(Stretch {
+                    from,
+                    along,
+                    across,
+                    facing,
+                    length,
+                })
             })
-            .collect();
-        if stretches.is_empty() {
-            continue;
-        }
-        laid.segments.extend(stretches.iter().map(|&(from, along, _, _, length)| [from, from + along * length]));
-        laid.sharp.resize(laid.segments.len(), curve.sharp);
-        laid.curve.resize(laid.segments.len(), index as u32);
+            .collect()
+    }
 
-        let reach = 2.0 * spacing;
-        let mut place: HashMap<u32, (f64, f64, f64)> = HashMap::new();
-        for (index, &(from, along, across, facing, length)) in stretches.iter().enumerate() {
-            let to = from + along * length;
-            let (low, high) = (cell_of(from.min(to) - Vec3::splat(reach)), cell_of(from.max(to) + Vec3::splat(reach)));
+    /// Where each vertex near the curve is, told from the stretch nearest
+    /// to it. Told stretch by stretch instead, with a plane each, the edges
+    /// that pass where two stretches meet at an angle would be seen twice
+    /// or not at all.
+    fn places_near(&self, stretches: &[Stretch]) -> HashMap<u32, Place> {
+        let reach = 2.0 * self.spacing;
+        let mut places: HashMap<u32, Place> = HashMap::new();
+        for (index, stretch) in stretches.iter().enumerate() {
+            let Stretch { from, along, across, facing, length } = *stretch;
+            let to = stretch.to();
+            let (low, high) =
+                (self.cell_of(from.min(to) - Vec3::splat(reach)), self.cell_of(from.max(to) + Vec3::splat(reach)));
             for x in low[0]..=high[0] {
                 for y in low[1]..=high[1] {
                     for z in low[2]..=high[2] {
-                        for &v in cells.get(&[x, y, z]).map_or(&[][..], Vec::as_slice) {
-                            if !mesh.is_live_vertex(v) || mesh.normal(v).dot(facing) < 0.2 {
+                        for &v in self.cells.get(&[x, y, z]).map_or(&[][..], Vec::as_slice) {
+                            if !self.mesh.is_live_vertex(v) || self.mesh.normal(v).dot(facing) < 0.2 {
                                 continue;
                             }
-                            let offset = mesh.positions[v as usize] - from;
+                            let offset = self.mesh.positions[v as usize] - from;
                             let run = offset.dot(along).clamp(0.0, length);
                             let away = (offset - along * run).length();
-                            if away < reach && place.get(&v).is_none_or(|&(known, ..)| away < known) {
-                                place.insert(v, (away, offset.dot(across), index as f64 + run / length));
+                            if away < reach && places.get(&v).is_none_or(|known| away < known.away) {
+                                let along = index as f64 + run / length;
+                                places.insert(v, Place { away, side: offset.dot(across), along });
                             }
                         }
                     }
                 }
             }
         }
-        // An edge crosses the curve where its two ends are on either side,
-        // about as far along it; past the ends of an open curve nothing does.
+        places
+    }
+
+    /// The edges that cross the curve: their two ends on either side, about
+    /// as far along it; past the ends of an open curve none does. In order
+    /// along the curve.
+    fn crossings(&self, curve: &GuideCurve, stretches: &[Stretch], places: &HashMap<u32, Place>) -> Vec<Crossing> {
         let last = stretches.len() as f64;
-        let mut crossings: Vec<(f64, u32, u32, f64)> = Vec::new();
-        for (&a, &(_, side_a, along_a)) in &place {
-            for b in mesh.neighbors(a) {
-                let Some(&(_, side_b, along_b)) = place.get(&b) else { continue };
+        let mut crossings: Vec<Crossing> = Vec::new();
+        for (&a, place_a) in places {
+            for b in self.mesh.neighbors(a) {
+                let Some(place_b) = places.get(&b) else { continue };
+                let (side_a, side_b, along_a, along_b) = (place_a.side, place_b.side, place_a.along, place_b.along);
                 if a > b || (side_a > 0.0) == (side_b > 0.0) {
                     continue;
                 }
@@ -234,25 +324,29 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
                 }
                 let beyond = !curve.closed && (at <= 0.0 || at >= last);
                 if apart < 3.0 && !beyond {
-                    crossings.push((at, a, b, t));
+                    crossings.push(Crossing { at, a, b });
                 }
             }
         }
-        crossings.sort_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))));
+        crossings.sort_by(|x, y| x.at.total_cmp(&y.at).then((x.a, x.b).cmp(&(y.a, y.b))));
+        crossings
+    }
 
-        // The vertices the curve goes through, each with how far along the
-        // curve it is, in stretches. A vertex already on the curve (one the
-        // long edges were split at, say) is met by several of its edges.
+    /// Brings the curve through the mesh at each crossing, and returns the
+    /// vertices it goes through, in order along it. A vertex already on the
+    /// curve (one the long edges were split at, say) is met by several of
+    /// its edges.
+    fn cut_through(&mut self, curve: &GuideCurve, stretches: &[Stretch], crossings: Vec<Crossing>) -> Vec<u32> {
         let mut on: HashMap<u32, f64> = HashMap::new();
-        for (at, a, b, _) in crossings {
-            if !mesh.has_edge(a, b) {
+        for Crossing { at, a, b } in crossings {
+            if !self.mesh.has_edge(a, b) {
                 continue;
             }
             // Where the edge crosses, told again from where its ends are now:
             // an end brought onto the curve by an earlier crossing has moved.
             let index = (at as usize).min(stretches.len() - 1);
-            let (from, along, across, _, length) = stretches[index];
-            let (pa, pb) = (mesh.positions[a as usize], mesh.positions[b as usize]);
+            let Stretch { from, along, across, length, .. } = stretches[index];
+            let (pa, pb) = (self.mesh.positions[a as usize], self.mesh.positions[b as usize]);
             let (side_a, side_b) = ((pa - from).dot(across), (pb - from).dot(across));
             if side_a * side_b > 0.0 {
                 // It no longer does.
@@ -260,33 +354,7 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
             }
             let t = if side_a == side_b { 0.0 } else { side_a / (side_a - side_b) };
             let point = pa.lerp(pb, t);
-            // Close to a vertex, the curve goes through it rather than next
-            // to it, if it can be brought onto the curve: one that is held,
-            // or that would fold a triangle, is left alone and the edge is
-            // split after all.
-            // A vertex the curve already goes through (a curve drawn along
-            // the edges of the mesh) is taken as it is, whatever holds it:
-            // splitting the edge there would put a second vertex on it, and
-            // the two would make a triangle with no area.
-            let close = if t < SNAP { Some(a) } else { Some(b).filter(|_| t > 1.0 - SNAP) };
-            let moved = close.filter(|&v| {
-                let there = mesh.positions[v as usize].distance(point) <= THERE * spacing;
-                !on.contains_key(&v)
-                    && (there || mesh.feature_degree(v) == 0 && mesh.move_keeps_orientation(v, point, u32::MAX))
-            });
-            let vertex = match (moved, close) {
-                (Some(v), _) => {
-                    mesh.positions[v as usize] = point;
-                    v
-                }
-                // Already on the line: the same vertex.
-                (None, Some(v)) if on.contains_key(&v) => continue,
-                _ => {
-                    let v = mesh.split(a, b, point);
-                    cells.entry(cell_of(point)).or_default().push(v);
-                    v
-                }
-            };
+            let Some(vertex) = self.vertex_at(a, b, t, point, &on) else { continue };
             on.entry(vertex).or_insert(index as f64 + (point - from).dot(along) / length);
         }
         let mut path: Vec<(f64, u32)> = on.into_iter().map(|(v, at)| (at, v)).collect();
@@ -295,40 +363,67 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
         if curve.closed && path.len() > 2 && path.first() == path.last() {
             path.pop();
         }
+        path
+    }
 
+    /// The vertex the curve goes through where it crosses the edge `(a, b)`
+    /// at `point`, `t` of the way; none if it is a vertex already `on` it.
+    /// Close to a vertex, the curve goes through it rather than next to it,
+    /// if it can be brought onto the curve: one that is held, or that would
+    /// fold a triangle, is left alone and the edge is split after all. A
+    /// vertex the curve already goes through (a curve drawn along the edges
+    /// of the mesh) is taken as it is, whatever holds it: splitting the edge
+    /// there would put a second vertex on it, and the two would make a
+    /// triangle with no area.
+    fn vertex_at(&mut self, a: u32, b: u32, t: f64, point: Vec3, on: &HashMap<u32, f64>) -> Option<u32> {
+        let close = if t < SNAP { Some(a) } else { Some(b).filter(|_| t > 1.0 - SNAP) };
+        let moved = close.filter(|&v| {
+            let there = self.mesh.positions[v as usize].distance(point) <= THERE * self.spacing;
+            !on.contains_key(&v)
+                && (there || self.mesh.feature_degree(v) == 0 && self.mesh.move_keeps_orientation(v, point, u32::MAX))
+        });
+        match (moved, close) {
+            (Some(v), _) => {
+                self.mesh.positions[v as usize] = point;
+                Some(v)
+            }
+            // Already on the line: the same vertex.
+            (None, Some(v)) if on.contains_key(&v) => None,
+            _ => {
+                let v = self.mesh.split(a, b, point);
+                let cell = self.cell_of(point);
+                self.cells.entry(cell).or_default().push(v);
+                Some(v)
+            }
+        }
+    }
+
+    /// Marks the edges between the vertices of `path` as a line. Where a
+    /// crossing was missed between two of them (the surface turns sharply
+    /// there, or the stretches met at an odd angle), the line goes on along
+    /// the edges that are there, the shortest way.
+    fn mark_path(&mut self, curve: &GuideCurve, path: &[u32], laid: &mut Laid, touched: &mut Vec<u32>) {
         let links = path.len() - (!curve.closed || path.len() < 3) as usize;
         for k in 0..links.min(path.len()) {
             let (a, b) = (path[k], path[(k + 1) % path.len()]);
             if a == b {
                 continue;
             }
-            if mesh.has_edge(a, b) {
-                mesh.mark_feature(a, b);
+            if self.mesh.has_edge(a, b) {
+                self.mesh.mark_feature(a, b);
                 continue;
             }
-            // A crossing was missed between the two (the surface turns
-            // sharply there, or the stretches met at an odd angle): the line
-            // goes on along the edges that are there, the shortest way.
-            match bridge(mesh, a, b, 3.0 * spacing, &path) {
+            match bridge(self.mesh, a, b, 3.0 * self.spacing, path) {
                 Some(way) => {
                     for pair in way.windows(2) {
-                        mesh.mark_feature(pair[0], pair[1]);
+                        self.mesh.mark_feature(pair[0], pair[1]);
                     }
                     touched.extend(way);
                 }
                 None => laid.gaps += 1,
             }
         }
-        touched.extend(path);
     }
-    // Where curves end, meet or cross a crease, a corner. Along a curve,
-    // none: two crossings a hair apart can make it look as if it turned
-    // sharply there, and a vertex held for that would keep the kink.
-    for v in touched {
-        mesh.refresh_corner(v);
-        mesh.let_slide(v);
-    }
-    laid
 }
 
 /// Does away with the triangles that a line runs round: two edges of the
