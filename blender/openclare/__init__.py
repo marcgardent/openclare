@@ -1756,7 +1756,10 @@ def draw_remesh(layout, operator, icon, settings=None):
             # The draft made again by itself after each change.
             row.prop(bpy.context.window_manager, "openclare_live_draft", text="", icon="REC")
         row.operator(operator, icon=icon)
-        said = live.status_text() if settings is not None and draft_first(settings) else None
+        live_here = settings is not None and draft_first(settings)
+        if live_here and live.draw_busy(layout):
+            return
+        said = live.status_text() if live_here else None
         if said:
             layout.label(text=said, icon="ERROR" if live.state.status == "failed" else "INFO")
         return

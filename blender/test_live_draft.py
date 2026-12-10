@@ -51,11 +51,29 @@ look(0.2)
 assert live.state.job is None, "made before the object stayed as it is"
 look(live.QUIET)
 assert live.state.status == "computing" and live.state.job is not None
+
+
+class Drawn:
+    """What a layout was given to draw."""
+
+    def __init__(self):
+        self.rings = []
+
+    def progress(self, factor, type, text):
+        self.rings.append((type, text, 0.0 <= factor < 1.0))
+
+
+# While the draft is made, a ring turns (the step looks again soon, to
+# turn it); not once it is in.
+drawn = Drawn()
+assert live.draw_busy(drawn) and drawn.rings == [("RING", "Live: making the draft", True)], drawn.rings
+assert live.step(clock[0]) == live.SPIN_TICK
 finish()
 look(0.2)
 held = owner.openclare_draft
 assert held is not None and shown.choice(owner) == "Draft" and live.state.status == "idle", live.state.status
 assert owner[openclare.REPORT]["draft"] == "1" and len(bpy.context.scene.objects) == objects
+assert not live.draw_busy(Drawn()) and live.step(clock[0]) == live.TICK
 first = len(held.data.polygons)
 print("LIVE: first draft of", first, "faces")
 

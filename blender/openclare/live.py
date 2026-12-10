@@ -23,6 +23,10 @@ import bpy
 QUIET = 0.5
 # How often the object is looked at, in seconds.
 TICK = 0.2
+# How often the ring turns while a draft is made, in seconds, and how long
+# it takes to go round.
+SPIN_TICK = 0.05
+SPIN_TURN = 1.0
 
 
 class State:
@@ -156,6 +160,10 @@ def step(now):
     if state.pending and state.job is None and now - state.changed_at >= QUIET:
         state.pending = False
         start(owner)
+    if state.status == "computing":
+        # The ring turns.
+        redraw()
+        return SPIN_TICK
     return TICK
 
 
@@ -232,6 +240,16 @@ def status_text():
     if state.status == "failed":
         return f"Live: {state.error}"
     return "Live: the draft is up to date"
+
+
+def draw_busy(layout, text="Live: making the draft"):
+    """A ring that turns while the draft is made: no stages, just that it is
+    being made. Returns whether it was drawn."""
+    if not is_on() or state.status != "computing":
+        return False
+    turn = (time.monotonic() % SPIN_TURN) / SPIN_TURN
+    layout.progress(factor=turn, type="RING", text=text)
+    return True
 
 
 def tick():
