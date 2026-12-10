@@ -44,7 +44,7 @@ import zlib
 
 import bpy
 
-from . import draw, loops, pins, preview, shown
+from . import draw, errors, loops, pins, preview, shown
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
@@ -111,6 +111,7 @@ def editing(context):
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def sculpted(scene, depsgraph):
     """Counts the updates of the objects in Sculpt Mode: a stroke tells only
     one of shading (see above)."""
@@ -470,14 +471,13 @@ def step(context):
 def tick():
     try:
         step(bpy.context)
-    except Exception:  # a timer that raises is never called again
-        import traceback
-
-        traceback.print_exc()
+    except Exception as error:  # a timer that raises is never called again
+        errors.record("anchor.tick", error)
     return INTERVAL
 
 
 @bpy.app.handlers.persistent
+@errors.guarded
 def file_loaded(*_):
     STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())
 

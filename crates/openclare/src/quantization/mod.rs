@@ -407,9 +407,18 @@ fn check_turns(tmesh: &TMesh, network: &Network, turns: &[tubes::Turn], sphere: 
     }
 }
 
-/// Whole lengths, their scale, the quads they make, and the arcs held from
-/// vanishing.
-type Lengths = (Vec<i64>, f64, usize, Vec<i64>);
+/// Whole lengths of the arcs, at a scale, and what they make.
+#[derive(Clone, Debug, PartialEq)]
+struct Lengths {
+    /// The whole length of each arc.
+    whole: Vec<i64>,
+    scale: f64,
+    /// The quads the whole lengths make.
+    quads: usize,
+    /// The least whole length of each arc: 1 for the arcs held from
+    /// vanishing, 0 for the others.
+    lower_bounds: Vec<i64>,
+}
 
 /// How far a set of turns is shifted in all at whole lengths: the sizes of
 /// their shifts added up. A walk is judged on the lengths before it and
@@ -695,20 +704,16 @@ impl WalkCancelling {
     #[allow(clippy::too_many_arguments)]
     fn closed_search(
         &self,
-        tmesh: &TMesh,
-        network: &Network,
-        pull: &[Vec<(f64, f64)>],
-        real: &[f64],
-        request: &Request,
+        problem: &Problem,
         report: &mut Report,
         every: &[tubes::Turn],
         held: &[tubes::Turn],
         cut: bool,
         from: Option<&Lengths>,
         closing: &tubes::Closing,
-        sphere: &[bool],
         way: Option<usize>,
     ) -> Lengths {
+        let Problem { tmesh, network, pull, real, request, sphere, .. } = problem;
         let debug = std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some();
         let corridor_debug = std::env::var_os("OPENCLARE_DEBUG_CORRIDORS").is_some();
         let experiment = &request.experiment;
@@ -751,7 +756,8 @@ impl WalkCancelling {
             );
         }
         let clock = crate::clock::Instant::now();
-        let (mut x, mut scale, _, mut lower) = self.search(tmesh, network, pull, &aimed, request, report, from);
+        let Lengths { whole: mut x, mut scale, lower_bounds: mut lower, .. } =
+            self.search(tmesh, network, pull, &aimed, request, report, from);
         if debug {
             eprintln!("  searched in {:.1} s", clock.elapsed().as_secs_f64());
         }
@@ -759,7 +765,7 @@ impl WalkCancelling {
         // this scale, or at the lengths of the round before, are kept in
         // their corridor (DT-138).
         let reference: Vec<f64> = match from {
-            Some((x, ..)) => numbers(x),
+            Some(from) => numbers(&from.whole),
             None => real.iter().map(|length| scale * length).collect(),
         };
         let corridors: Vec<&tubes::Corridor> = held
@@ -830,8 +836,9 @@ impl WalkCancelling {
                 let asked_rows: Vec<usize> = active.iter().copied().chain(widths.iter().map(|&(row, _)| row)).collect();
                 let aims: Vec<f64> = active.iter().map(|_| 0.0).chain(widths.iter().map(|&(_, aim)| aim)).collect();
                 let Some(widened) = rows.closed(&asked_rows, &aims, !cut && experiment.active_set) else { break };
-                let from = (x.clone(), scale, count_quads(tmesh, &x), lower.clone());
-                let (mut again, again_scale, _, again_lower) =
+                let from =
+                    Lengths { whole: x.clone(), scale, quads: count_quads(tmesh, &x), lower_bounds: lower.clone() };
+                let Lengths { whole: mut again, scale: again_scale, lower_bounds: again_lower, .. } =
                     self.search(tmesh, network, pull, &widened, request, report, Some(&from));
                 repaired(&widened, again_scale, &again_lower, &mut again, report);
                 if corridor_debug {
@@ -878,7 +885,7 @@ impl WalkCancelling {
             );
         }
         let quads = count_quads(tmesh, &x);
-        let lengths = (x, scale, quads, lower);
+        let lengths = Lengths { whole: x, scale, quads, lower_bounds: lower };
         if let (Some(directory), Some(way)) = (experiment.export.as_deref(), way) {
             export::way(directory, tmesh, real, way, &lengths, every, asked, &held);
         }
@@ -893,21 +900,16 @@ impl WalkCancelling {
     /// lengths looked for again, from the lengths of the round before. A few
     /// rounds, each giving lengths to choose from, with the number of turns
     /// held and of those left in their corridor.
-    #[allow(clippy::too_many_arguments)]
     fn cut_rounds(
         &self,
-        tmesh: &TMesh,
-        network: &Network,
-        pull: &[Vec<(f64, f64)>],
-        real: &[f64],
-        request: &Request,
+        problem: &Problem,
         report: &mut Report,
         every: &[tubes::Turn],
         held: &[tubes::Turn],
         first: &Lengths,
         closing: &tubes::Closing,
-        sphere: &[bool],
     ) -> Vec<(Lengths, usize, usize)> {
+        let Problem { tmesh, network, real, sphere, .. } = problem;
         // A way and the same way taken the other way round are one ring.
         let key = |turn: &tubes::Turn| -> Vec<(usize, i64)> {
             let sign = turn.shift.first().map_or(1.0, |&(_, c)| c.signum());
@@ -919,7 +921,7 @@ impl WalkCancelling {
         let mut out = Vec::new();
         let mut current = first.clone();
         for round in 0..CUT_ROUNDS {
-            let (x, scale, quads, lower) = &current;
+            let Lengths { whole: x, scale, quads, lower_bounds: lower } = &current;
             let lengths: Vec<f64> = x.iter().map(|&length| length as f64).collect();
             let side = (*quads as f64).sqrt().max(1.0);
             let mut undue = 0;
@@ -955,25 +957,11 @@ impl WalkCancelling {
             if undue == 0 {
                 break;
             }
-            let next = self.closed_search(
-                tmesh,
-                network,
-                pull,
-                real,
-                request,
-                report,
-                &every,
-                &held,
-                true,
-                Some(&current),
-                closing,
-                sphere,
-                None,
-            );
-            if next.0 == current.0 {
+            let next = self.closed_search(problem, report, &every, &held, true, Some(&current), closing, None);
+            if next.whole == current.whole {
                 break;
             }
-            out.push((next.clone(), held.len(), in_corridor(&held, &next.0)));
+            out.push((next.clone(), held.len(), in_corridor(&held, &next.whole)));
             current = next;
         }
         out
@@ -1000,7 +988,7 @@ impl WalkCancelling {
         // From nothing, or from lengths already found for nearly the same
         // targets: their scale, and the arcs they had to hold open.
         let (mut x, mut lower, mut scale) = match from {
-            Some((x, scale, _, lower)) => (x.clone(), lower.clone(), *scale),
+            Some(from) => (from.whole.clone(), from.lower_bounds.clone(), from.scale),
             None => (vec![0i64; arcs], vec![0i64; arcs], 1.0),
         };
         // The best assignment seen: lengths, scale, quads.
@@ -1078,8 +1066,8 @@ impl WalkCancelling {
         }
         // Cut short before any scale was done, the lengths say nothing: none,
         // which no one keeps.
-        let (x, scale, quads) = best.unwrap_or_else(|| (vec![0; arcs], 1.0, 0));
-        (x, scale, quads, lower)
+        let (whole, scale, quads) = best.unwrap_or_else(|| (vec![0; arcs], 1.0, 0));
+        Lengths { whole, scale, quads, lower_bounds: lower }
     }
 }
 
@@ -1098,414 +1086,631 @@ impl Quantizer for WalkCancelling {
         request: &Request,
         told: &mut dyn FnMut(&str) -> Result<()>,
     ) -> Result<Quantization> {
-        if tmesh.patches.iter().any(|patch| patch.sides.is_none()) {
-            return Err(Error::InvalidMesh("the T-mesh is not a partition into rectangles".into()));
-        }
-        if request.quads == Some(0) || !(request.tolerance.is_finite() && request.tolerance >= 0.0) {
-            return Err(Error::InvalidParams("quantization needs a positive number of quads and tolerance".into()));
-        }
-        let arcs = tmesh.arcs.len();
+        check_request(tmesh, request)?;
         let cpu_start = process_cpu_seconds();
-        let network = strip_network(tmesh);
-        // Per arc, the folds of the surface it crosses: how far along it, as
-        // a share of its length, and how sharp. The search is drawn to put
-        // a vertex on each, for an edge of the quad mesh to run along it.
-        let mut pull = vec![Vec::new(); arcs];
-        for (arc, share, sharpness) in arc_folds(tmesh) {
-            pull[arc].push((share, sharpness));
-        }
+        let trace = Trace::from_environment();
         let exact: Vec<f64> = tmesh.arcs.iter().map(|arc| arc.length).collect();
-        let experiment = &request.experiment;
-        // Arcs of equal length (a cube has nothing else) would all gain or
-        // lose an edge at the same scale, and the number of quads would jump
-        // by whole layers. A slight, fixed preference per arc spreads them out.
-        // (An experiment may draw another.)
-        let seed = experiment.jitter_seed.wrapping_mul(1_000_003);
-        let real: Vec<f64> = exact
+        let problem = Problem {
+            tmesh,
+            request,
+            network: strip_network(tmesh),
+            pull: folds_by_arc(tmesh),
+            real: self.jittered(&exact, request.experiment.jitter_seed),
+            exact,
+            sphere: tubes::on_spheres(tmesh),
+        };
+        let mut report = Report { arcs: tmesh.arcs.len(), scale: 1.0, separated: true, ..Default::default() };
+        let plain = self.plain_search(&problem, &mut report, &trace);
+        let kept = if let Some((scale, x)) = request.experiment.call_lengths(tmesh) {
+            imported_then_plain(tmesh, plain, scale, x)
+        } else if request.close_turns {
+            self.closed_then_plain(&problem, plain, &mut report, &trace, told)?
+        } else {
+            vec![Kept::new(plain)]
+        };
+        trace.work_done(&report, cpu_start);
+        if let Some(directory) = request.experiment.export.as_deref() {
+            export::call(directory, tmesh, &problem.real, &problem.exact, request, &kept);
+        }
+        trace.corridors_kept(&kept);
+        Ok(problem.finished(kept, &report))
+    }
+}
+
+impl WalkCancelling {
+    /// The real lengths with a slight, fixed preference per arc. Arcs of
+    /// equal length (a cube has nothing else) would all gain or lose an edge
+    /// at the same scale, and the number of quads would jump by whole
+    /// layers; the preference spreads them out. (An experiment may draw
+    /// another.)
+    fn jittered(&self, exact: &[f64], jitter_seed: u64) -> Vec<f64> {
+        let seed = jitter_seed.wrapping_mul(1_000_003);
+        exact
             .iter()
             .enumerate()
             .map(|(arc, length)| {
                 length * (1.0 + self.jitter * (Rng::new((arc as u64).wrapping_add(seed)).next_f64() - 0.5))
             })
-            .collect();
+            .collect()
+    }
 
-        let mut report = Report { arcs, scale: 1.0, separated: true, ..Default::default() };
-        // Where the parity of turns holds: the pieces that are spheres.
-        let sphere = tubes::on_spheres(tmesh);
-        // Ways round a part that the whole lengths shift wind their loops
-        // into helices (DT-062). Lengths closing them are looked for in more
-        // than one way; where the spirals end up is sensitive to every
-        // length, so each way's quad mesh is built and its spirals counted,
-        // and the one with the fewest kept, the plain search among them.
-        let close = request.close_turns;
+    fn plain_search(&self, problem: &Problem, report: &mut Report, trace: &Trace) -> Lengths {
         let clock = crate::clock::Instant::now();
-        let plain = self.search(tmesh, &network, &pull, &real, request, &mut report, None);
-        if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
+        let Problem { tmesh, network, pull, real, request, .. } = problem;
+        let plain = self.search(tmesh, network, pull, real, request, report, None);
+        if trace.tubes {
             eprintln!(
                 "plain search {:.1} s, {} arcs, {} patches",
                 clock.elapsed().as_secs_f64(),
-                arcs,
+                tmesh.arcs.len(),
                 tmesh.patches.len()
             );
         }
-        // The lengths kept, the fewest spirals first; the plain lengths last.
-        let kept: Vec<Kept> = if let Some((scale, x)) = experiment.call_lengths(tmesh) {
-            // (Experiment.) Whole lengths worked out outside the engine, taken
-            // as they are, the plain ones after them. Counted as closing a
-            // turn, so that the plain lengths are meshed instead if they fold.
-            let quads = count_quads(tmesh, &x);
-            let imported = (x, scale.unwrap_or(plain.1), quads, plain.3.clone());
-            let plain_spirals = spirals(tmesh, &plain.0);
-            vec![
-                Kept { spirals: Some(spirals(tmesh, &imported.0)), held: 1, ..Kept::new(imported) },
-                Kept { spirals: Some(plain_spirals), ..Kept::new(plain) },
-            ]
-        } else if close {
-            // As near the number of quads asked for as the plain search, or
-            // within the tolerance: fewer spirals do not buy a different mesh.
-            let (wanted, allowed) = budget(request, &plain);
-            if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-                eprintln!("plain lengths: deviation {:.3}", deviation(&plain, &real));
-            }
-            let most_deviation = most_deviation(deviation(&plain, &real), experiment);
-            // How far the vertices along the arcs are from the folds of the
-            // surface they cross; closing loops may not take them further off
-            // than the plain lengths left them, by more than chance would.
-            let folds = arc_folds(tmesh);
-            let most_off_folds = most_off_folds(&folds, &plain.0, experiment);
-            if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-                eprintln!(
-                    "plain lengths: {} folds crossed, off them by {:.2}",
-                    folds.len(),
-                    off_folds(&folds, &plain.0)
-                );
-            }
-            let plain_spirals = spirals(tmesh, &plain.0);
-            // Lengths that leave the structure broken are not mended by
-            // closing loops, and each way would cost as long a search again.
-            let sound = plain_spirals.is_finite()
-                && lattice::build(tmesh, &plain.0).defects(tmesh, request.merge_singularities).is_empty();
-            // The least change of the real lengths that closes turns, its
-            // part for the rectangles solved once for every way.
-            let weight: Vec<f64> = real.iter().map(|length| 1.0 / (length + 1.0)).collect();
-            let closing =
-                if sound { tubes::Closing::new(tmesh, &real, &weight, experiment.active_set_floor) } else { None };
-            // The ways, each with the turns it holds; the same turns held
-            // twice would give the same lengths.
-            let mut ways = Vec::new();
-            let mut tried_held: Vec<Vec<Vec<(usize, i64)>>> = Vec::new();
-            for (index, &(offsets, lean, longest)) in CLOSE_WAYS.iter().enumerate().filter(|_| closing.is_some()) {
-                if !experiment.tries(index) {
-                    continue;
-                }
-                let clock = crate::clock::Instant::now();
-                // Shifts are read at the lengths of the parametrization, which
-                // keep the balances: a shift is defined modulo them, and at the
-                // jittered lengths its value would depend on how it is written
-                // (DT-162).
-                let (found, held) = turns_of(tmesh, &exact, offsets, lean, longest);
-                if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-                    eprintln!(
-                        "turns from {offsets:?} leaning up to {lean}, {longest} long: {} found, {} held, {:.1} s",
-                        found.len(),
-                        held.len(),
-                        clock.elapsed().as_secs_f64()
-                    );
-                }
-                let key: Vec<Vec<(usize, i64)>> = held
-                    .iter()
-                    .map(|turn| turn.shift.iter().map(|&(arc, c)| (arc, c.round() as i64)).collect())
-                    .collect();
-                if held.is_empty() || tried_held.contains(&key) {
-                    continue;
-                }
-                tried_held.push(key);
-                report.turns = report.turns.max(found.len());
-                ways.push(((index, offsets, lean, longest), found, held));
-            }
-            for (_, found, _) in &ways {
-                check_turns(tmesh, &network, found, &sphere, &plain.0, false);
-            }
-            // Each way searched on a core of its own, then, if its lengths
-            // could be kept, closed by cuts a few rounds; the ones kept are
-            // the same as if they had been searched in turn.
-            let closing = closing.as_ref();
-            // Within a bound of work, each way has an even share of what the
-            // plain search left; with none left, the plain lengths are kept.
-            let closer = match request.closing_work {
-                Some(work) => {
-                    let share = work.saturating_sub(report.scans) / ways.len().max(1) as u64;
-                    if share == 0 && !ways.is_empty() {
-                        report.bounded = true;
-                        ways.clear();
-                    }
-                    Self { search_work: self.search_work.min(share), ..self.clone() }
-                }
-                None => self.clone(),
-            };
-            // The steps told: the plain search, each way, each other draw.
-            let steps = 1 + ways.len() + experiment.extra_draws.unwrap_or(OTHER_DRAWS);
-            told(&format!("quantization 1/{steps}"))?;
-            // Searched a few at a time, as many as there are threads, so
-            // that how far it is can be told between them; on one thread,
-            // one at a time.
-            let at_once = rayon::current_num_threads().max(1);
-            let mut tried = Vec::with_capacity(ways.len());
-            for (batch, some) in ways.chunks(at_once).enumerate() {
-                if batch > 0 {
-                    told(&format!("quantization {}/{steps}", 1 + batch * at_once))?;
-                }
-                tried.extend(
-                    some.par_iter()
-                        .map(|((index, ..), found, held)| {
-                            let mut own = Report::default();
-                            let tried = closer.closed_search(
-                                tmesh,
-                                &network,
-                                &pull,
-                                &real,
-                                request,
-                                &mut own,
-                                found,
-                                held,
-                                false,
-                                None,
-                                closing.unwrap(),
-                                &sphere,
-                                Some(*index),
-                            );
-                            // Only lengths that could be kept are refined by cuts;
-                            // lengths given by an experiment are taken as they are.
-                            let admissible =
-                                tried.2.abs_diff(wanted) <= allowed && deviation(&tried, &real) <= most_deviation;
-                            let cut = if admissible
-                                && experiment.cut_rounds
-                                && experiment.way_lengths(tmesh, *index).is_none()
-                            {
-                                closer.cut_rounds(
-                                    tmesh,
-                                    &network,
-                                    &pull,
-                                    &real,
-                                    request,
-                                    &mut own,
-                                    found,
-                                    held,
-                                    &tried,
-                                    closing.unwrap(),
-                                    &sphere,
-                                )
-                            } else {
-                                Vec::new()
-                            };
-                            let in_first = in_corridor(held, &tried.0);
-                            let candidates: Vec<_> = std::iter::once((tried, held.len(), in_first))
-                                .chain(cut)
-                                .map(|(tried, held, in_corridor)| (spirals(tmesh, &tried.0), tried, held, in_corridor))
-                                .collect();
-                            (candidates, own.moves, own.scans, own.bounded)
-                        })
-                        .collect::<Vec<_>>(),
-                );
-            }
-            // All the lengths with fewer spirals than the plain ones, within the
-            // budget, not too far from the real lengths nor off the folds.
-            let mut kept: Vec<Kept> = Vec::new();
-            for (((index, offsets, lean, longest), ..), (candidates, moves, scans, bounded)) in ways.iter().zip(tried) {
-                report.moves += moves;
-                report.scans += scans;
-                report.bounded |= bounded;
-                for (round, (spirals, tried, held, in_corridor)) in candidates.into_iter().enumerate() {
-                    if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-                        eprintln!(
-                            "closing from {offsets:?} leaning up to {lean}, {longest} long, round {round}: spirals {:.3} deviation {:.3} quads {} off folds {:.2} (plain {:.3})",
-                            spirals,
-                            deviation(&tried, &real),
-                            tried.2,
-                            off_folds(&folds, &tried.0),
-                            plain_spirals
-                        );
-                    }
-                    if spirals < plain_spirals - 1e-9
-                        && tried.2.abs_diff(wanted) <= allowed
-                        && deviation(&tried, &real) <= most_deviation
-                        && off_folds(&folds, &tried.0) <= most_off_folds
-                        && kept.iter().all(|other| other.lengths.0 != tried.0)
-                    {
-                        kept.push(Kept {
-                            spirals: Some(spirals),
-                            held,
-                            in_corridor,
-                            way: Some((*index, round)),
-                            ..Kept::new(tried)
-                        });
-                    }
-                }
-            }
-            // The fewest spirals first; of equal ones, the way tried first.
-            let fewest_first =
-                |a: &Kept, b: &Kept| a.spirals.partial_cmp(&b.spirals).unwrap_or(std::cmp::Ordering::Equal);
-            kept.sort_by(fewest_first);
-            // The slow quality mode: rounds of rings chosen by the selector
-            // from the lengths with the fewest spirals, each round's lengths
-            // kept on the same terms as the engine's own, after them where
-            // they spiral as much. Where the engine's lengths already wind no
-            // loop into a spiral, the rounds cannot make fewer, and are not
-            // posed: the piece is then the standard quality's to the byte.
-            let fewest = kept.first().map_or(plain_spirals, |first| first.spirals.unwrap_or(plain_spirals));
-            if let Some(slow) = request.slow.as_ref().filter(|slow| sound && fewest > 0.0 && !slow.selector.0.is_mute())
-            {
-                let (clock, cpu) = (crate::clock::Instant::now(), process_cpu_seconds());
-                let start = kept.first().map_or(&plain, |first| &first.lengths).clone();
-                let found = rings::rounds(
-                    tmesh,
-                    &real,
-                    &start,
-                    wanted,
-                    allowed,
-                    most_deviation,
-                    slow,
-                    request.merge_singularities,
-                );
-                let mut added = 0;
-                for (round, (x, lower, closed)) in found.into_iter().enumerate() {
-                    let quads = count_quads(tmesh, &x);
-                    let tried = (x, start.1, quads, lower);
-                    let spirals = spirals(tmesh, &tried.0);
-                    slow_log(&format!(
-                        "round {} {round}: spirals {spirals:.5} (engine {fewest:.5}, plain {plain_spirals:.5}), {closed} rings closed, same as start {}",
-                        experiment::call_name(tmesh),
-                        tried.0 == start.0
-                    ));
-                    if spirals < plain_spirals - 1e-9
-                        && network.is_balanced(&tried.0)
-                        && lattice::build(tmesh, &tried.0).defects(tmesh, request.merge_singularities).is_empty()
-                        && tried.2.abs_diff(wanted) <= allowed
-                        && deviation(&tried, &real) <= most_deviation
-                        && off_folds(&folds, &tried.0) <= most_off_folds
-                        && kept.iter().all(|other| other.lengths.0 != tried.0)
-                    {
-                        added += 1;
-                        kept.push(Kept {
-                            spirals: Some(spirals),
-                            held: closed.max(1),
-                            from_selector: true,
-                            ..Kept::new(tried)
-                        });
-                    }
-                }
-                kept.sort_by(fewest_first);
-                slow_log(&format!(
-                    "piece {}: {added} kept, first {} at {:.5}, {:.1} s, cpu {:.1} s",
-                    experiment::call_name(tmesh),
-                    if kept.first().is_some_and(|first| first.from_selector) { "selector" } else { "engine" },
-                    kept.first().map_or(plain_spirals, |first| first.spirals.unwrap_or(plain_spirals)),
-                    clock.elapsed().as_secs_f64(),
-                    process_cpu_seconds() - cpu
-                ));
-                if std::env::var_os("OPENCLARE_DEBUG_WORK").is_some() {
-                    eprintln!(
-                        "slow quality: {} rounds by {}, {added} lengths kept, {:.1} s, cpu {:.1} s; the first is {}",
-                        rings::ROUNDS,
-                        slow.selector.0.name(),
-                        clock.elapsed().as_secs_f64(),
-                        process_cpu_seconds() - cpu,
-                        if kept.first().is_some_and(|first| first.from_selector) {
-                            "the selector's"
-                        } else {
-                            "the engine's"
-                        }
-                    );
-                }
-            } else if request.slow.is_some() && std::env::var_os("OPENCLARE_DEBUG_WORK").is_some() {
-                eprintln!("slow quality: not posed, the engine's lengths spiral {fewest:.4}, sound {sound}");
-            }
-            // Other draws of the per-arc preference, each closed as the engine
-            // closes its own, posed where the slow rounds would be (lengths
-            // that still spiral) and kept on the same terms: choosing among
-            // more lengths is most of what lowers the spirals (DT-089).
-            let asked = experiment.extra_draws.unwrap_or(OTHER_DRAWS);
-            // Each draw costs about what the engine's own lengths did: as many
-            // as the work of the piece leaves room for, the same on any
-            // machine.
-            let total = request.closing_work.map_or(self.total_work, |work| work.min(self.total_work));
-            let room = total.saturating_sub(report.scans) / report.scans.max(1);
-            let draws = asked.min(usize::try_from(room).unwrap_or(usize::MAX));
-            report.bounded |= draws < asked && sound && fewest > 0.0;
-            if draws > 0 && sound && fewest > 0.0 {
-                let clock = crate::clock::Instant::now();
-                let mut added = 0;
-                // Drawn side by side, looked at in the order of their seeds.
-                let seeds: Vec<u64> = (1..=draws as u64).collect();
-                let mut drawn = Vec::with_capacity(draws);
-                for some in seeds.chunks(at_once) {
-                    told(&format!("quantization {}/{steps}", 1 + ways.len() + some[0] as usize))?;
-                    drawn.extend(
-                        some.par_iter()
-                            .map(|&draw| {
-                                let other = Request {
-                                    slow: None,
-                                    experiment: Experiment {
-                                        jitter_seed: experiment.jitter_seed.wrapping_add(draw),
-                                        extra_draws: Some(0),
-                                        export: None,
-                                        ..experiment.clone()
-                                    },
-                                    ..request.clone()
-                                };
-                                // Only the lengths its closing kept: its plain ones
-                                // are no other candidate.
-                                let drawn = self.quantize(tmesh, &other).ok()?;
-                                (drawn.report.turns_held > 0).then(|| {
-                                    let x: Vec<i64> = drawn.lengths.iter().map(|&length| length as i64).collect();
-                                    (
-                                        (x, drawn.report.scale, drawn.report.quads, plain.3.clone()),
-                                        drawn.report.turns_held,
-                                    )
-                                })
-                            })
-                            .collect::<Vec<_>>(),
-                    );
-                }
-                // No further from the real lengths than the engine's choice:
-                // on the ogre at 600 quads a draw spiralling less was 16 %
-                // further from the shape on average.
-                let engine_deviation =
-                    kept.first().map_or(most_deviation, |first| deviation(&first.lengths, &real)).min(most_deviation);
-                for (tried, held) in drawn.into_iter().flatten() {
-                    if deviation(&tried, &real) > engine_deviation {
-                        continue;
-                    }
-                    let spirals = spirals(tmesh, &tried.0);
-                    if spirals < plain_spirals - 1e-9
-                        && network.is_balanced(&tried.0)
-                        && lattice::build(tmesh, &tried.0).defects(tmesh, request.merge_singularities).is_empty()
-                        && tried.2.abs_diff(wanted) <= allowed
-                        && deviation(&tried, &real) <= most_deviation
-                        && off_folds(&folds, &tried.0) <= most_off_folds
-                        && kept.iter().all(|other| other.lengths.0 != tried.0)
-                    {
-                        added += 1;
-                        kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
-                    }
-                }
-                let first_before = kept.first().map(|first| first.lengths.0.clone());
-                kept.sort_by(fewest_first);
-                slow_log(&format!(
-                    "draws {}: {added} kept, first {} at {:.5} (engine {fewest:.5}), {:.1} s",
-                    experiment::call_name(tmesh),
-                    if kept.first().map(|first| &first.lengths.0) == first_before.as_ref() { "engine" } else { "draw" },
-                    kept.first().map_or(plain_spirals, |first| first.spirals.unwrap_or(plain_spirals)),
-                    clock.elapsed().as_secs_f64()
-                ));
-            }
-            kept.truncate(1 + MORE_CANDIDATES);
-            kept.push(Kept { spirals: Some(plain_spirals), ..Kept::new(plain) });
-            kept
-        } else {
-            vec![Kept::new(plain)]
+        plain
+    }
+
+    /// Ways round a part that the whole lengths shift wind their loops into
+    /// helices (DT-062). Lengths closing them are looked for in more than
+    /// one way; where the spirals end up is sensitive to every length, so
+    /// each way's quad mesh is built and its spirals counted. The lengths
+    /// kept, the fewest spirals first, as near the number of quads asked for
+    /// as the plain lengths; the plain lengths last.
+    fn closed_then_plain(
+        &self,
+        problem: &Problem,
+        plain: Lengths,
+        report: &mut Report,
+        trace: &Trace,
+        told: &mut dyn FnMut(&str) -> Result<()>,
+    ) -> Result<Vec<Kept>> {
+        let request = problem.request;
+        let admission = Admission::new(problem, &plain, trace);
+        // Lengths that leave the structure broken are not mended by closing
+        // loops, and each way would cost as long a search again.
+        let sound = admission.plain_spirals.is_finite() && problem.intact(&plain.whole);
+        let closing = if sound { problem.closing() } else { None };
+        let mut ways = match &closing {
+            Some(_) => problem.ways(&plain, report, trace),
+            None => Vec::new(),
         };
-        if std::env::var_os("OPENCLARE_DEBUG_WORK").is_some() {
+        let closer = self.closer(request, report, &mut ways);
+        let steps = 1 + ways.len() + request.experiment.extra_draws.unwrap_or(OTHER_DRAWS);
+        told(&format!("quantization 1/{steps}"))?;
+        let searched = match &closing {
+            Some(closing) => closer.search_ways(problem, &ways, closing, &admission, steps, told)?,
+            None => Vec::new(),
+        };
+        let mut kept = admission.keep_ways(&ways, searched, report, trace);
+        kept.sort_by(fewest_first);
+        let fewest = admission.fewest(&kept);
+        let slow = request.slow.as_ref().filter(|slow| sound && fewest > 0.0 && !slow.selector.0.is_mute());
+        if let Some(slow) = slow {
+            problem.slow_rounds(&plain, &admission, fewest, slow, &mut kept, trace);
+        } else if request.slow.is_some() && trace.work {
+            eprintln!("slow quality: not posed, the engine's lengths spiral {fewest:.4}, sound {sound}");
+        }
+        let draws = self.draws_room(request, report, sound && fewest > 0.0);
+        if draws > 0 && sound && fewest > 0.0 {
+            self.other_draws(problem, &plain, &admission, fewest, draws, &mut kept, 1 + ways.len(), steps, told)?;
+        }
+        kept.truncate(1 + MORE_CANDIDATES);
+        kept.push(Kept { spirals: Some(admission.plain_spirals), ..Kept::new(plain) });
+        Ok(kept)
+    }
+
+    /// The quantizer that closes the ways: within a bound of work, each way
+    /// has an even share of what the plain search left; with none left, the
+    /// plain lengths are kept and no way is tried.
+    fn closer(&self, request: &Request, report: &mut Report, ways: &mut Vec<Way>) -> Self {
+        let Some(work) = request.closing_work else { return self.clone() };
+        let share = work.saturating_sub(report.scans) / ways.len().max(1) as u64;
+        if share == 0 && !ways.is_empty() {
+            report.bounded = true;
+            ways.clear();
+        }
+        Self { search_work: self.search_work.min(share), ..self.clone() }
+    }
+
+    /// Each way searched on a core of its own, then, if its lengths could be
+    /// kept, closed by cuts a few rounds; the ones kept are the same as if
+    /// they had been searched in turn. Searched a few at a time, as many as
+    /// there are threads, so that how far it is can be told between them.
+    fn search_ways(
+        &self,
+        problem: &Problem,
+        ways: &[Way],
+        closing: &tubes::Closing,
+        admission: &Admission,
+        steps: usize,
+        told: &mut dyn FnMut(&str) -> Result<()>,
+    ) -> Result<Vec<Searched>> {
+        let at_once = rayon::current_num_threads().max(1);
+        let mut searched = Vec::with_capacity(ways.len());
+        for (batch, some) in ways.chunks(at_once).enumerate() {
+            if batch > 0 {
+                told(&format!("quantization {}/{steps}", 1 + batch * at_once))?;
+            }
+            searched.extend(
+                some.par_iter().map(|way| self.search_way(problem, way, closing, admission)).collect::<Vec<_>>(),
+            );
+        }
+        Ok(searched)
+    }
+
+    fn search_way(&self, problem: &Problem, way: &Way, closing: &tubes::Closing, admission: &Admission) -> Searched {
+        let experiment = &problem.request.experiment;
+        let mut own = Report::default();
+        let first = self.closed_search(problem, &mut own, &way.found, &way.held, false, None, closing, Some(way.index));
+        // Only lengths that could be kept are refined by cuts; lengths given
+        // by an experiment are taken as they are.
+        let cut = if admission.within_budget(&first)
+            && experiment.cut_rounds
+            && experiment.way_lengths(problem.tmesh, way.index).is_none()
+        {
+            self.cut_rounds(problem, &mut own, &way.found, &way.held, &first, closing)
+        } else {
+            Vec::new()
+        };
+        let in_first = in_corridor(&way.held, &first.whole);
+        let candidates = std::iter::once((first, way.held.len(), in_first))
+            .chain(cut)
+            .map(|(lengths, held, in_corridor)| Candidate {
+                spirals: spirals(problem.tmesh, &lengths.whole),
+                lengths,
+                held,
+                in_corridor,
+            })
+            .collect();
+        Searched { candidates, moves: own.moves, scans: own.scans, bounded: own.bounded }
+    }
+
+    /// How many other draws the work of the piece leaves room for: each
+    /// costs about what the engine's own lengths did, the same on any
+    /// machine. Fewer than asked, where they would have been posed, bounds
+    /// the run.
+    fn draws_room(&self, request: &Request, report: &mut Report, posed: bool) -> usize {
+        let asked = request.experiment.extra_draws.unwrap_or(OTHER_DRAWS);
+        let total = request.closing_work.map_or(self.total_work, |work| work.min(self.total_work));
+        let room = total.saturating_sub(report.scans) / report.scans.max(1);
+        let draws = asked.min(usize::try_from(room).unwrap_or(usize::MAX));
+        report.bounded |= draws < asked && posed;
+        draws
+    }
+
+    /// Other draws of the per-arc preference, each closed as the engine
+    /// closes its own, posed where the slow rounds would be (lengths that
+    /// still spiral) and kept on the same terms: choosing among more lengths
+    /// is most of what lowers the spirals (DT-089). Drawn side by side,
+    /// looked at in the order of their seeds; `first_step` is the step told
+    /// for the first.
+    #[allow(clippy::too_many_arguments)]
+    fn other_draws(
+        &self,
+        problem: &Problem,
+        plain: &Lengths,
+        admission: &Admission,
+        fewest: f64,
+        draws: usize,
+        kept: &mut Vec<Kept>,
+        first_step: usize,
+        steps: usize,
+        told: &mut dyn FnMut(&str) -> Result<()>,
+    ) -> Result<()> {
+        let clock = crate::clock::Instant::now();
+        let at_once = rayon::current_num_threads().max(1);
+        let seeds: Vec<u64> = (1..=draws as u64).collect();
+        let mut drawn = Vec::with_capacity(draws);
+        for some in seeds.chunks(at_once) {
+            told(&format!("quantization {}/{steps}", first_step + some[0] as usize))?;
+            drawn.extend(some.par_iter().map(|&draw| self.draw(problem, plain, draw)).collect::<Vec<_>>());
+        }
+        // No further from the real lengths than the engine's choice: on the
+        // ogre at 600 quads a draw spiralling less was 16 % further from the
+        // shape on average.
+        let engine_deviation = kept
+            .first()
+            .map_or(admission.most_deviation, |first| deviation(&first.lengths, &problem.real))
+            .min(admission.most_deviation);
+        let mut added = 0;
+        for (tried, held) in drawn.into_iter().flatten() {
+            if deviation(&tried, &problem.real) > engine_deviation {
+                continue;
+            }
+            let spirals = spirals(problem.tmesh, &tried.whole);
+            if admission.admits(&tried, spirals, kept) && problem.balanced_and_intact(&tried.whole) {
+                added += 1;
+                kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
+            }
+        }
+        let first_before = kept.first().map(|first| first.lengths.whole.clone());
+        kept.sort_by(fewest_first);
+        slow_log(&format!(
+            "draws {}: {added} kept, first {} at {:.5} (engine {fewest:.5}), {:.1} s",
+            experiment::call_name(problem.tmesh),
+            if kept.first().map(|first| &first.lengths.whole) == first_before.as_ref() { "engine" } else { "draw" },
+            admission.fewest(kept),
+            clock.elapsed().as_secs_f64()
+        ));
+        Ok(())
+    }
+
+    /// One other draw, closed: only the lengths its closing kept, with the
+    /// turns they hold; its plain ones are no other candidate.
+    fn draw(&self, problem: &Problem, plain: &Lengths, draw: u64) -> Option<(Lengths, usize)> {
+        let request = problem.request;
+        let experiment = &request.experiment;
+        let other = Request {
+            slow: None,
+            experiment: Experiment {
+                jitter_seed: experiment.jitter_seed.wrapping_add(draw),
+                extra_draws: Some(0),
+                export: None,
+                ..experiment.clone()
+            },
+            ..request.clone()
+        };
+        let drawn = self.quantize(problem.tmesh, &other).ok()?;
+        (drawn.report.turns_held > 0).then(|| {
+            let lengths = Lengths {
+                whole: drawn.lengths.iter().map(|&length| length as i64).collect(),
+                scale: drawn.report.scale,
+                quads: drawn.report.quads,
+                lower_bounds: plain.lower_bounds.clone(),
+            };
+            (lengths, drawn.report.turns_held)
+        })
+    }
+}
+
+/// What every search for the whole lengths of one T-mesh works from.
+struct Problem<'a> {
+    tmesh: &'a TMesh,
+    request: &'a Request,
+    network: Network,
+    /// Per arc, the folds of the surface it crosses: how far along it, as a
+    /// share of its length, and how sharp. The search is drawn to put a
+    /// vertex on each, for an edge of the quad mesh to run along it.
+    pull: Vec<Vec<(f64, f64)>>,
+    /// The lengths of the arcs in the parametrization.
+    exact: Vec<f64>,
+    /// The lengths searched for: the exact ones, jittered.
+    real: Vec<f64>,
+    /// Per piece, whether it is a sphere: where the parity of turns holds.
+    sphere: Vec<bool>,
+}
+
+impl Problem<'_> {
+    /// Whether the whole lengths `x` leave the structure of the T-mesh
+    /// intact.
+    fn intact(&self, x: &[i64]) -> bool {
+        lattice::build(self.tmesh, x).defects(self.tmesh, self.request.merge_singularities).is_empty()
+    }
+
+    fn balanced_and_intact(&self, x: &[i64]) -> bool {
+        self.network.is_balanced(x) && self.intact(x)
+    }
+
+    /// The least change of the real lengths that closes turns, its part for
+    /// the rectangles solved once for every way.
+    fn closing(&self) -> Option<tubes::Closing> {
+        let weight: Vec<f64> = self.real.iter().map(|length| 1.0 / (length + 1.0)).collect();
+        tubes::Closing::new(self.tmesh, &self.real, &weight, self.request.experiment.active_set_floor)
+    }
+
+    /// The ways of closing tried, each with the turns it holds; the same
+    /// turns held twice would give the same lengths.
+    fn ways(&self, plain: &Lengths, report: &mut Report, trace: &Trace) -> Vec<Way> {
+        let mut ways: Vec<Way> = Vec::new();
+        let mut tried_held: Vec<Vec<Vec<(usize, i64)>>> = Vec::new();
+        for (index, &(offsets, lean, longest)) in CLOSE_WAYS.iter().enumerate() {
+            if !self.request.experiment.tries(index) {
+                continue;
+            }
+            let clock = crate::clock::Instant::now();
+            // Shifts are read at the lengths of the parametrization, which
+            // keep the balances: a shift is defined modulo them, and at the
+            // jittered lengths its value would depend on how it is written
+            // (DT-162).
+            let (found, held) = turns_of(self.tmesh, &self.exact, offsets, lean, longest);
+            if trace.tubes {
+                eprintln!(
+                    "turns from {offsets:?} leaning up to {lean}, {longest} long: {} found, {} held, {:.1} s",
+                    found.len(),
+                    held.len(),
+                    clock.elapsed().as_secs_f64()
+                );
+            }
+            let key: Vec<Vec<(usize, i64)>> =
+                held.iter().map(|turn| turn.shift.iter().map(|&(arc, c)| (arc, c.round() as i64)).collect()).collect();
+            if held.is_empty() || tried_held.contains(&key) {
+                continue;
+            }
+            tried_held.push(key);
+            report.turns = report.turns.max(found.len());
+            ways.push(Way { index, offsets, lean, longest, found, held });
+        }
+        for way in &ways {
+            check_turns(self.tmesh, &self.network, &way.found, &self.sphere, &plain.whole, false);
+        }
+        ways
+    }
+
+    /// The slow quality mode: rounds of rings chosen by the selector from
+    /// the lengths with the fewest spirals, each round's lengths kept on the
+    /// same terms as the engine's own, after them where they spiral as much.
+    /// Where the engine's lengths already wind no loop into a spiral, the
+    /// rounds cannot make fewer, and are not posed: the piece is then the
+    /// standard quality's to the byte.
+    fn slow_rounds(
+        &self,
+        plain: &Lengths,
+        admission: &Admission,
+        fewest: f64,
+        slow: &Slow,
+        kept: &mut Vec<Kept>,
+        trace: &Trace,
+    ) {
+        let (clock, cpu) = (crate::clock::Instant::now(), process_cpu_seconds());
+        let start = kept.first().map_or(plain, |first| &first.lengths).clone();
+        let found = rings::rounds(
+            self.tmesh,
+            &self.real,
+            &start,
+            admission.wanted,
+            admission.allowed,
+            admission.most_deviation,
+            slow,
+            self.request.merge_singularities,
+        );
+        let mut added = 0;
+        for (round, (x, lower, closed)) in found.into_iter().enumerate() {
+            let quads = count_quads(self.tmesh, &x);
+            let tried = Lengths { whole: x, scale: start.scale, quads, lower_bounds: lower };
+            let spirals = spirals(self.tmesh, &tried.whole);
+            slow_log(&format!(
+                "round {} {round}: spirals {spirals:.5} (engine {fewest:.5}, plain {:.5}), {closed} rings closed, same as start {}",
+                experiment::call_name(self.tmesh),
+                admission.plain_spirals,
+                tried.whole == start.whole
+            ));
+            if admission.admits(&tried, spirals, kept) && self.balanced_and_intact(&tried.whole) {
+                added += 1;
+                kept.push(Kept {
+                    spirals: Some(spirals),
+                    held: closed.max(1),
+                    from_selector: true,
+                    ..Kept::new(tried)
+                });
+            }
+        }
+        kept.sort_by(fewest_first);
+        let first_is = if kept.first().is_some_and(|first| first.from_selector) { "selector" } else { "engine" };
+        slow_log(&format!(
+            "piece {}: {added} kept, first {first_is} at {:.5}, {:.1} s, cpu {:.1} s",
+            experiment::call_name(self.tmesh),
+            admission.fewest(kept),
+            clock.elapsed().as_secs_f64(),
+            process_cpu_seconds() - cpu
+        ));
+        if trace.work {
+            eprintln!(
+                "slow quality: {} rounds by {}, {added} lengths kept, {:.1} s, cpu {:.1} s; the first is the {first_is}'s",
+                rings::ROUNDS,
+                slow.selector.0.name(),
+                clock.elapsed().as_secs_f64(),
+                process_cpu_seconds() - cpu,
+            );
+        }
+    }
+
+    /// The quantization of the T-mesh at the first lengths kept, with the
+    /// others as candidates.
+    fn finished(&self, kept: Vec<Kept>, report: &Report) -> Quantization {
+        let mut kept = kept.into_iter().map(|kept| {
+            let Lengths { whole: x, scale, quads, lower_bounds: lower } = kept.lengths;
+            let report = Report {
+                turns_held: kept.held,
+                turns_in_corridor: kept.in_corridor,
+                spirals: kept.spirals,
+                from_selector: kept.from_selector,
+                ..report.clone()
+            };
+            finished(self.tmesh, &self.network, &self.exact, self.request, &x, scale, quads, &lower, report)
+        });
+        let first = kept.next().expect("the plain lengths are always kept");
+        Quantization { candidates: kept.collect(), ..first }
+    }
+}
+
+/// A way of closing turns: its place in [`CLOSE_WAYS`] and its terms, the
+/// turns it found and those it holds.
+struct Way {
+    index: usize,
+    offsets: &'static [f64],
+    lean: f64,
+    longest: f64,
+    found: Vec<tubes::Turn>,
+    held: Vec<tubes::Turn>,
+}
+
+/// Lengths a way's closing gave, by its first search or by a round of cuts,
+/// with their spirals, the turns they hold and those left in their corridor.
+struct Candidate {
+    spirals: f64,
+    lengths: Lengths,
+    held: usize,
+    in_corridor: usize,
+}
+
+/// What the search of one way gave, and the work it took.
+struct Searched {
+    candidates: Vec<Candidate>,
+    moves: usize,
+    scans: u64,
+    bounded: bool,
+}
+
+/// The terms on which closed lengths are kept instead of the plain ones:
+/// fewer spirals, within the budget of quads, not too far from the real
+/// lengths nor off the folds of the surface.
+struct Admission<'a> {
+    real: &'a [f64],
+    plain_spirals: f64,
+    wanted: usize,
+    allowed: usize,
+    most_deviation: f64,
+    folds: Vec<(usize, f64, f64)>,
+    most_off_folds: f64,
+}
+
+impl<'a> Admission<'a> {
+    fn new(problem: &'a Problem<'_>, plain: &Lengths, trace: &Trace) -> Self {
+        let (tmesh, real, experiment) = (problem.tmesh, &problem.real[..], &problem.request.experiment);
+        // As near the number of quads asked for as the plain search, or
+        // within the tolerance: fewer spirals do not buy a different mesh.
+        let (wanted, allowed) = budget(problem.request, plain);
+        if trace.tubes {
+            eprintln!("plain lengths: deviation {:.3}", deviation(plain, real));
+        }
+        let most_deviation = most_deviation(deviation(plain, real), experiment);
+        // How far the vertices along the arcs are from the folds of the
+        // surface they cross; closing loops may not take them further off
+        // than the plain lengths left them, by more than chance would.
+        let folds = arc_folds(tmesh);
+        let most_off_folds = most_off_folds(&folds, &plain.whole, experiment);
+        if trace.tubes {
+            eprintln!(
+                "plain lengths: {} folds crossed, off them by {:.2}",
+                folds.len(),
+                off_folds(&folds, &plain.whole)
+            );
+        }
+        let plain_spirals = spirals(tmesh, &plain.whole);
+        Admission { real, plain_spirals, wanted, allowed, most_deviation, folds, most_off_folds }
+    }
+
+    fn within_budget(&self, tried: &Lengths) -> bool {
+        tried.quads.abs_diff(self.wanted) <= self.allowed && deviation(tried, self.real) <= self.most_deviation
+    }
+
+    /// Whether `tried`, with its `spirals`, is kept beside the lengths
+    /// already `kept`.
+    fn admits(&self, tried: &Lengths, spirals: f64, kept: &[Kept]) -> bool {
+        spirals < self.plain_spirals - 1e-9
+            && self.within_budget(tried)
+            && off_folds(&self.folds, &tried.whole) <= self.most_off_folds
+            && kept.iter().all(|other| other.lengths.whole != tried.whole)
+    }
+
+    /// The spirals of the first lengths kept, the plain ones' if none is.
+    fn fewest(&self, kept: &[Kept]) -> f64 {
+        kept.first().map_or(self.plain_spirals, |first| first.spirals.unwrap_or(self.plain_spirals))
+    }
+
+    /// The candidates of the ways that are admitted, the work they took
+    /// added to `report`.
+    fn keep_ways(&self, ways: &[Way], searched: Vec<Searched>, report: &mut Report, trace: &Trace) -> Vec<Kept> {
+        let mut kept: Vec<Kept> = Vec::new();
+        for (way, searched) in ways.iter().zip(searched) {
+            report.moves += searched.moves;
+            report.scans += searched.scans;
+            report.bounded |= searched.bounded;
+            for (round, candidate) in searched.candidates.into_iter().enumerate() {
+                if trace.tubes {
+                    self.trace_candidate(way, round, &candidate);
+                }
+                if self.admits(&candidate.lengths, candidate.spirals, &kept) {
+                    kept.push(Kept {
+                        spirals: Some(candidate.spirals),
+                        held: candidate.held,
+                        in_corridor: candidate.in_corridor,
+                        way: Some((way.index, round)),
+                        ..Kept::new(candidate.lengths)
+                    });
+                }
+            }
+        }
+        kept
+    }
+
+    fn trace_candidate(&self, way: &Way, round: usize, candidate: &Candidate) {
+        eprintln!(
+            "closing from {:?} leaning up to {}, {} long, round {round}: spirals {:.3} deviation {:.3} quads {} off folds {:.2} (plain {:.3})",
+            way.offsets,
+            way.lean,
+            way.longest,
+            candidate.spirals,
+            deviation(&candidate.lengths, self.real),
+            candidate.lengths.quads,
+            off_folds(&self.folds, &candidate.lengths.whole),
+            self.plain_spirals
+        );
+    }
+}
+
+/// The fewest spirals first; of equal ones, the one kept first.
+fn fewest_first(a: &Kept, b: &Kept) -> std::cmp::Ordering {
+    a.spirals.partial_cmp(&b.spirals).unwrap_or(std::cmp::Ordering::Equal)
+}
+
+/// (Experiment.) Whole lengths worked out outside the engine, taken as they
+/// are, the plain ones after them. Counted as closing a turn, so that the
+/// plain lengths are meshed instead if they fold.
+fn imported_then_plain(tmesh: &TMesh, plain: Lengths, scale: Option<f64>, x: Vec<i64>) -> Vec<Kept> {
+    let quads = count_quads(tmesh, &x);
+    let imported =
+        Lengths { whole: x, scale: scale.unwrap_or(plain.scale), quads, lower_bounds: plain.lower_bounds.clone() };
+    let plain_spirals = spirals(tmesh, &plain.whole);
+    vec![
+        Kept { spirals: Some(spirals(tmesh, &imported.whole)), held: 1, ..Kept::new(imported) },
+        Kept { spirals: Some(plain_spirals), ..Kept::new(plain) },
+    ]
+}
+
+fn check_request(tmesh: &TMesh, request: &Request) -> Result<()> {
+    if tmesh.patches.iter().any(|patch| patch.sides.is_none()) {
+        return Err(Error::InvalidMesh("the T-mesh is not a partition into rectangles".into()));
+    }
+    if request.quads == Some(0) || !(request.tolerance.is_finite() && request.tolerance >= 0.0) {
+        return Err(Error::InvalidParams("quantization needs a positive number of quads and tolerance".into()));
+    }
+    Ok(())
+}
+
+/// Per arc, the folds of the surface it crosses: how far along it, as a
+/// share of its length, and how sharp.
+fn folds_by_arc(tmesh: &TMesh) -> Vec<Vec<(f64, f64)>> {
+    let mut pull = vec![Vec::new(); tmesh.arcs.len()];
+    for (arc, share, sharpness) in arc_folds(tmesh) {
+        pull[arc].push((share, sharpness));
+    }
+    pull
+}
+
+/// Debug output of the quantization, asked for by environment variables.
+struct Trace {
+    /// `OPENCLARE_DEBUG_TUBES`: the plain lengths, each way and each of its
+    /// candidates.
+    tubes: bool,
+    /// `OPENCLARE_DEBUG_WORK`: the work done.
+    work: bool,
+    /// `OPENCLARE_DEBUG_CORRIDORS`: the turns of the lengths kept left in
+    /// their corridor.
+    corridors: bool,
+}
+
+impl Trace {
+    fn from_environment() -> Self {
+        let asked = |variable: &str| std::env::var_os(variable).is_some();
+        Trace {
+            tubes: asked("OPENCLARE_DEBUG_TUBES"),
+            work: asked("OPENCLARE_DEBUG_WORK"),
+            corridors: asked("OPENCLARE_DEBUG_CORRIDORS"),
+        }
+    }
+
+    fn work_done(&self, report: &Report, cpu_start: f64) {
+        if self.work {
             eprintln!(
                 "quantization work: {} moves, {} states scanned, cpu {:.2} s; {}",
                 report.moves,
@@ -1514,32 +1719,17 @@ impl Quantizer for WalkCancelling {
                 work::summary()
             );
         }
-        if let Some(directory) = experiment.export.as_deref() {
-            export::call(directory, tmesh, &real, &exact, request, &kept);
+    }
+
+    fn corridors_kept(&self, kept: &[Kept]) {
+        if let Some(first) = kept.first().filter(|_| self.corridors) {
+            eprintln!(
+                "corridors kept: {} of {} turns held in their corridor, spirals {:.4}",
+                first.in_corridor,
+                first.held,
+                first.spirals.unwrap_or(f64::NAN)
+            );
         }
-        if std::env::var_os("OPENCLARE_DEBUG_CORRIDORS").is_some() {
-            if let Some(first) = kept.first() {
-                eprintln!(
-                    "corridors kept: {} of {} turns held in their corridor, spirals {:.4}",
-                    first.in_corridor,
-                    first.held,
-                    first.spirals.unwrap_or(f64::NAN)
-                );
-            }
-        }
-        let mut kept = kept.into_iter().map(|kept| {
-            let (x, scale, quads, lower) = kept.lengths;
-            let report = Report {
-                turns_held: kept.held,
-                turns_in_corridor: kept.in_corridor,
-                spirals: kept.spirals,
-                from_selector: kept.from_selector,
-                ..report.clone()
-            };
-            finished(tmesh, &network, &exact, request, &x, scale, quads, &lower, report)
-        });
-        let first = kept.next().expect("the plain lengths are always kept");
-        Ok(Quantization { candidates: kept.collect(), ..first })
     }
 }
 
@@ -1576,13 +1766,13 @@ fn spirals(tmesh: &TMesh, x: &[i64]) -> f64 {
 /// The number of quads lengths closing loops aim at, and how far from it
 /// they may be: as near as the `plain` lengths, or within the tolerance.
 fn budget(request: &Request, plain: &Lengths) -> (usize, usize) {
-    let wanted = request.quads.unwrap_or(plain.2);
-    (wanted, plain.2.abs_diff(wanted).max((request.tolerance * wanted as f64) as usize))
+    let wanted = request.quads.unwrap_or(plain.quads);
+    (wanted, plain.quads.abs_diff(wanted).max((request.tolerance * wanted as f64) as usize))
 }
 
 /// How far whole lengths are from the `real` ones at their scale, in quad
 /// edges, on average.
-fn deviation((x, scale, ..): &Lengths, real: &[f64]) -> f64 {
+fn deviation(Lengths { whole: x, scale, .. }: &Lengths, real: &[f64]) -> f64 {
     x.iter().zip(real).map(|(&length, real)| (length as f64 - scale * real).abs()).sum::<f64>() / x.len().max(1) as f64
 }
 
