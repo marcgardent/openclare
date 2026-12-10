@@ -35,7 +35,7 @@ pub(super) fn way(
     held: &[tubes::Turn],
     kept: &[&tubes::Turn],
 ) {
-    let (x, scale, quads, lower) = lengths;
+    let Lengths { whole: x, scale, quads, lower_bounds: lower } = lengths;
     let name = call_name(tmesh);
     let (offsets, lean, longest) = CLOSE_WAYS[way];
     let mut out = String::new();
@@ -104,7 +104,7 @@ pub(super) fn way(
 pub(super) fn call(directory: &Path, tmesh: &TMesh, real: &[f64], exact: &[f64], request: &Request, kept: &[Kept]) {
     let (Some(chosen), Some(plain)) = (kept.first(), kept.last()) else { return };
     let experiment = &request.experiment;
-    let (x, scale, quads, lower) = &chosen.lengths;
+    let Lengths { whole: x, scale, quads, lower_bounds: lower } = &chosen.lengths;
     let (wanted, allowed) = super::budget(request, &plain.lengths);
     let folds = super::arc_folds(tmesh);
     let plain_deviation = super::deviation(&plain.lengths, real);
@@ -114,12 +114,12 @@ pub(super) fn call(directory: &Path, tmesh: &TMesh, real: &[f64], exact: &[f64],
         out,
         "{{\"call\":\"{}\",\"scale\":{scale},\"quads\":{quads},\"wanted\":{wanted},\"allowed\":{allowed},\"plain_quads\":{},\"plain_scale\":{},\"plain_deviation\":{plain_deviation},\"deviation\":{},\"most_deviation\":{},\"off_folds\":{},\"most_off_folds\":{},\"spirals\":{},\"turns_held\":{},\"from_selector\":{},\"way\":{},\"round\":{},",
         &name["call-".len()..],
-        plain.lengths.2,
-        plain.lengths.1,
+        plain.lengths.quads,
+        plain.lengths.scale,
         super::deviation(&chosen.lengths, real),
         number(super::most_deviation(plain_deviation, experiment)),
         super::off_folds(&folds, x),
-        number(super::most_off_folds(&folds, &plain.lengths.0, experiment)),
+        number(super::most_off_folds(&folds, &plain.lengths.whole, experiment)),
         spirals(tmesh, x),
         chosen.held,
         chosen.from_selector,
@@ -130,7 +130,7 @@ pub(super) fn call(directory: &Path, tmesh: &TMesh, real: &[f64], exact: &[f64],
     write!(
         out,
         "\"real\":{real:?},\"exact\":{exact:?},\"lengths\":{x:?},\"plain_lengths\":{:?},\"lower\":{lower:?},\"plain_lower\":{:?},",
-        plain.lengths.0, plain.lengths.3
+        plain.lengths.whole, plain.lengths.lower_bounds
     )
     .unwrap();
     let folds: Vec<String> = folds.iter().map(|&(arc, share, sharp)| format!("[{arc},{share},{sharp}]")).collect();
