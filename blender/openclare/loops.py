@@ -28,7 +28,7 @@ import math
 
 import bpy
 
-from . import loop_quads
+from . import errors, loop_quads
 
 # How wide the lines of the loops are drawn, in pixels, and the rows of
 # quads along them.
@@ -609,6 +609,7 @@ def quads_along(context, owner):
     return made
 
 
+@errors.guarded
 def refresh():
     """The timer: the quads along the loops of the object shown worked out
     again if what they were made from changed, and the views redrawn."""
@@ -672,6 +673,7 @@ def lifted_towards(points, matrix, eye, backwards, perspective, lift):
     return points + lift * towards
 
 
+@errors.guarded
 def draw_loops():
     """Draws the loops of the object shown, in the 3D view, on it and on the
     active result made from it when that is elsewhere, a little towards the

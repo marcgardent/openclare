@@ -19,7 +19,7 @@ else along the axis of the object that the face follows best.
 import bpy
 import mathutils
 
-from . import draw, shown
+from . import draw, errors, shown
 
 COLOUR = (1.0, 0.75, 0.2, 1.0)
 # How much of the square is drawn where the surface hides it.
@@ -309,6 +309,7 @@ def length_text(context, length):
                                      split_unit=False)
 
 
+@errors.guarded
 def draw_square():
     """The square over the surface: whole where it is seen, faint where the
     surface hides it."""
@@ -337,6 +338,7 @@ def draw_square():
     gpu.state.blend_set("NONE")
 
 
+@errors.guarded
 def draw_size():
     """The size beside the square, and the keys."""
     import blf

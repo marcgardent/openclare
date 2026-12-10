@@ -879,3 +879,37 @@ fn a_quad_beside_a_curve_is_not_left_turned_over() {
     let lengths = along_the_edges_of_the_cube(&mesh);
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
+
+#[test]
+fn a_draft_lays_its_map_out_once_where_it_folds() {
+    // The map folds with the loop: a run lays it out again, on other work
+    // meshes and without its lines; on a head whose map folds whatever is
+    // tried, a draft took minutes of that. A draft lays it out once, and
+    // keeps that or hands over to the other chain.
+    struct Layouts(usize);
+    impl openclare::recorder::Recorder for Layouts {
+        fn is_listening(&self) -> bool {
+            false
+        }
+        fn record(&mut self, _: &str, _: openclare::recorder::Shape<'_>) {}
+        fn begin(&mut self, stage: &str) -> openclare::Result<()> {
+            self.0 += usize::from(stage == "layout");
+            Ok(())
+        }
+    }
+    let source = cube_cut_in_four_twice();
+    let curves =
+        [uneven(0.146726825315, 0.796807046276, (0.473762002162, -0.666114644505), 2.476860979470, 0.189618848454)];
+    let guides = Guides { curves: &curves, ..Default::default() };
+    let run = |draft: bool| {
+        let config = RemeshConfig { adaptivity: 0.0, draft, ..RemeshConfig::for_organic(Target::QuadCount(550)) };
+        let mut layouts = Layouts(0);
+        let (mesh, _) = config.remesh_recorded(&source, &guides, &mut layouts).unwrap();
+        (mesh, layouts.0)
+    };
+    let (_, laid_out) = run(false);
+    assert!(laid_out > 1, "laid out {laid_out} times: the case no longer tries again");
+    let (mesh, laid_out) = run(true);
+    assert_eq!(laid_out, 1);
+    assert!(measure(&source, &mesh, Some(550)).is_valid());
+}

@@ -24,7 +24,7 @@ import bpy
 import mathutils
 from bpy_extras import view3d_utils
 
-from . import bezier, draw, loops, mirror, pins
+from . import bezier, draw, errors, loops, mirror, pins
 
 # How near a press must be to take something, in pixels; how far the mouse
 # goes before a press is a drag, not a click.
@@ -240,6 +240,12 @@ def shows_points(tool):
 
 
 WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
+
+
+# The label by the mouse over what a press would take: a verb and a noun,
+# "Move point", "Bend segment".
+HOVER_VERBS = {"SELECT": "Select", "EDIT": "Move", "SLIDE": "Slide", "ADD": "Add", "REMOVE": "Delete", "SIMPLIFY": "Simplify"}
+HOVER_NOUNS = {"POINT": "point", "LEFT": "handle", "RIGHT": "handle", "LINE": "segment"}
 
 
 class Drag:
@@ -489,6 +495,7 @@ def shown_tool(context):
     return draw.loop_tool(context)
 
 
+@errors.guarded
 def draw_controls():
     """The control points of the loops, and the handles of the one edited
     last, while a tool that edits them is the active one."""
@@ -570,13 +577,14 @@ def draw_hover(context, owner, tool, mouse, corner):
     `mouse` in the window, `corner` that of the region in it."""
     action = IDS.get(tool, "SELECT")
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
-    if pick(context, owner, in_region, TAKES[action]) is None:
+    found = pick(context, owner, in_region, TAKES[action])
+    if found is None:
         return
-    word = WORDS[action]
+    verb = HOVER_VERBS[action]
     if action == "REMOVE":
-        # The word of the header's choice: "Dissolve" or "Delete".
-        word = "Delete" if draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname).remove == "DELETE" else "Dissolve"
-    draw.draw_brush(context, mouse, PICK, (1.0, 1.0, 1.0, 1.0), word)
+        # The verb of the header's choice: "Dissolve" or "Delete".
+        verb = "Delete" if draw.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname).remove == "DELETE" else "Dissolve"
+    draw.draw_brush(context, mouse, PICK, (1.0, 1.0, 1.0, 1.0), f"{verb} {HOVER_NOUNS[found[0]]}")
 
 
 def edit_key(action):

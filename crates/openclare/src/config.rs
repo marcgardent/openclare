@@ -84,6 +84,13 @@ pub struct RemeshConfig {
     /// Lines of quads that go round a part are closed into rings where the
     /// whole lengths would wind them into helices (DT-062).
     pub close_loops: bool,
+    /// A run that ends soon, for a draft. Where the map lets go of a line,
+    /// folds over or turns quads over, the layout is not done again (on
+    /// other work meshes, without its lines, with no singularities cancelled
+    /// across them): the first is kept, or the integer-grid chain takes over
+    /// at once, and rounds its map in a few large batches. On a shape whose
+    /// map folds whatever is tried, the tries took ten times the first run.
+    pub draft: bool,
     /// Most states the closing of the loops of a piece may scan, its other
     /// draws included (`quantization::Request::closing_work`); past it, the
     /// lengths closed within it, or the plain ones. 0 for the engine's own
@@ -279,6 +286,7 @@ impl RemeshConfig {
             density_contrast: 4.0,
             skip_pieces_under: 0.0,
             close_loops: true,
+            draft: false,
             closing_work: 0,
             merge_singularities: false,
             quality: Quality::Standard,
@@ -527,6 +535,7 @@ impl RemeshConfig {
         writeln!(text, "density_contrast = {}", self.density_contrast).unwrap();
         writeln!(text, "skip_pieces_under = {}", self.skip_pieces_under).unwrap();
         writeln!(text, "close_loops = {}", self.close_loops).unwrap();
+        writeln!(text, "draft = {}", self.draft).unwrap();
         writeln!(text, "closing_work = {}", self.closing_work).unwrap();
         writeln!(text, "merge_singularities = {}", self.merge_singularities).unwrap();
         writeln!(text, "quality = {}", self.quality).unwrap();
@@ -602,6 +611,9 @@ impl RemeshConfig {
                 "skip_pieces_under" => config.skip_pieces_under = number_of("number")?,
                 "close_loops" => {
                     config.close_loops = value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
+                }
+                "draft" => {
+                    config.draft = value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
                 }
                 "closing_work" => {
                     config.closing_work =

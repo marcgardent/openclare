@@ -654,8 +654,11 @@ impl LayoutBuilder for Motorcycle {
 
     fn build(&self, work: &WorkMesh, field: &CrossField, request: &Request) -> Result<Layout> {
         let parametrizer = parametrization::create(parametrization::Kind::Seamless);
-        let map_request =
-            parametrization::Request { edge_length: request.edge_length, stiffening_rounds: self.stiffening_rounds };
+        let map_request = parametrization::Request {
+            edge_length: request.edge_length,
+            stiffening_rounds: self.stiffening_rounds,
+            draft: false,
+        };
         let map = parametrizer.parametrize(work, field, &map_request)?;
         let side = (work.mesh.surface_area().sqrt() / request.edge_length).max(1.0);
         let max_trace = self.max_trace_length * side;
