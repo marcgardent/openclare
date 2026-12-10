@@ -1060,6 +1060,18 @@ DOOMED = (1.0, 0.25, 0.2, 1.0)
 
 
 def draw_cursor(mouse):
+    """The cursor of the tools (`draw_cursor_hover`), which never raises: it
+    is drawn at every move of the mouse, and a mesh the engine takes for no
+    surface (its shown shape has no triangle) is nothing to hover."""
+    from . import engine
+
+    try:
+        draw_cursor_hover(mouse)
+    except engine.EngineError:
+        pass
+
+
+def draw_cursor_hover(mouse):
     """While a tool of the loops is active and there is a
     mesh to draw on, what a press would do, round the mouse: the circle of
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
