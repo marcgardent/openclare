@@ -187,14 +187,18 @@ finish()
 look(0.2)
 assert shown.choice(owner) == "Draft"
 
-# The buttons of the panel: the models the object holds, side by side, the
-# one shown pressed; a click shows it, and is no change.
+# The buttons of the panel: the three models side by side, those the object
+# does not hold greyed out, the one shown pressed; a click shows it, and is
+# no change.
 class Row:
-    def __init__(self):
-        self.buttons = []
+    def __init__(self, buttons):
+        self.buttons, self.enabled = buttons, True
+
+    def row(self, align=False):
+        return Row(self.buttons)
 
     def operator(self, idname, text, icon, depress):
-        self.buttons.append((text, depress))
+        self.buttons.append((text, self.enabled, depress))
         return type("Properties", (), {})()
 
 
@@ -203,7 +207,7 @@ class Layout:
         self.rows = []
 
     def row(self, align=False):
-        self.rows.append(Row())
+        self.rows.append(Row([]))
         return self.rows[-1]
 
 
@@ -214,11 +218,11 @@ def buttons():
 
 
 assert owner.openclare_refined is None
-assert buttons() == [("Source", False), ("Draft", True)], buttons()
+assert buttons() == [("Source", True, False), ("Draft", True, True), ("Refined", False, False)], buttons()
 with bpy.context.temp_override(object=owner, active_object=owner):
     assert bpy.ops.object.openclare_show_model(model="Source") == {"FINISHED"}
     nothing_happens("Source")
-    assert buttons() == [("Source", True), ("Draft", False)], buttons()
+    assert buttons() == [("Source", True, True), ("Draft", True, False), ("Refined", False, False)], buttons()
     assert bpy.ops.object.openclare_show_model(model="Refined") == {"CANCELLED"}
     assert bpy.ops.object.openclare_show_model(model="Draft") == {"FINISHED"}
     nothing_happens("Draft")
@@ -226,11 +230,11 @@ refined = bpy.data.objects.new("refined", owner.openclare_draft.data.copy())
 bpy.context.scene.collection.objects.link(refined)
 shown.adopt(owner, refined, "Refined")
 look(0.2)
-assert buttons() == [("Source", False), ("Draft", False), ("Refined", True)], buttons()
+assert buttons() == [("Source", True, False), ("Draft", True, False), ("Refined", True, True)], buttons()
 with bpy.context.temp_override(object=owner, active_object=owner):
     assert bpy.ops.object.openclare_show_model(model="Draft") == {"FINISHED"}
     nothing_happens("Draft")
-assert buttons() == [("Source", False), ("Draft", True), ("Refined", False)], buttons()
+assert buttons() == [("Source", True, False), ("Draft", True, True), ("Refined", True, False)], buttons()
 print("LIVE: the models side by side in the panel")
 
 # Off: nothing looked at.

@@ -2070,30 +2070,30 @@ class OPENCLARE_OT_show_model(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        owner = object_to_remesh(context)
-        return owner is not None and shown.modifier_of(owner) is not None
+        return object_to_remesh(context) is not None
 
     def execute(self, context):
         owner = object_to_remesh(context)
         if self.model != "Source" and shown.holder(owner, self.model) is None:
             return {"CANCELLED"}
+        if shown.modifier_of(owner) is None:
+            # Never remeshed: its source is what it shows.
+            return {"FINISHED"}
         shown.modifier_of(owner).show_viewport = True
         shown.choose(owner, self.model)
         return {"FINISHED"}
 
 
 def draw_models(layout, owner):
-    """Source | Draft | Refined side by side, the one shown pressed: only
-    the models the object holds."""
-    if shown.modifier_of(owner) is None or not models_of(owner):
-        return
+    """Source | Draft | Refined side by side, the one shown pressed; those
+    the object does not hold greyed out."""
     row = layout.row(align=True)
     current = shown.choice(owner)
     for name, icon in (("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")):
-        if name != "Source" and shown.holder(owner, name) is None:
-            continue
-        row.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
-                     depress=current == name).model = name
+        button = row.row(align=True)
+        button.enabled = name == "Source" or shown.holder(owner, name) is not None
+        button.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
+                        depress=current == name).model = name
 
 
 class OPENCLARE_OT_shape_preset_add(AddPresetBase, bpy.types.Operator):
