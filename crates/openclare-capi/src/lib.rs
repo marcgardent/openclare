@@ -135,6 +135,78 @@ pub extern "C" fn openclare_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
 }
 
+/// A triangle mesh as a host keeps it in memory, read where it is: the
+/// arguments of [`openclare_remesh`] that make it.
+struct MeshArrays {
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+}
+
+impl MeshArrays {
+    /// The weight painted on each vertex, from `density`: null, or one per
+    /// vertex.
+    ///
+    /// # Safety
+    ///
+    /// `density` must be null or hold `vertex_count` weights.
+    unsafe fn painted(&self, density: *const f32) -> Option<Vec<f64>> {
+        // SAFETY: one weight per vertex, as documented.
+        (!density.is_null()).then(|| {
+            unsafe { std::slice::from_raw_parts(density, self.vertex_count) }.iter().map(|&w| w as f64).collect()
+        })
+    }
+}
+
+/// What the user drew or painted on a mesh to steer its remesh, read where
+/// it is: the arguments of [`openclare_remesh`] that say it.
+struct GuideArrays {
+    density: *const f32,
+    triangle_groups: *const u32,
+    edges: *const u32,
+    edge_count: usize,
+    curve_points: *const f32,
+    curve_sizes: *const u32,
+    curve_flags: *const u8,
+    curve_count: usize,
+    pole_points: *const f32,
+    pole_valences: *const u8,
+    pole_count: usize,
+}
+
+impl GuideArrays {
+    /// The guide curves drawn, and the edges given as sharp, two vertices
+    /// each.
+    ///
+    /// # Safety
+    ///
+    /// As for [`openclare_remesh`].
+    unsafe fn curves_and_edges(&self) -> (Vec<GuideCurve>, &[u32]) {
+        // SAFETY: as the caller vouches.
+        unsafe {
+            (
+                curves_of(self.curve_points, self.curve_sizes, self.curve_flags, self.curve_count),
+                if self.edges.is_null() { &[] } else { std::slice::from_raw_parts(self.edges, 2 * self.edge_count) },
+            )
+        }
+    }
+
+    /// The group of each of `triangle_count` triangles, if groups were
+    /// given.
+    ///
+    /// # Safety
+    ///
+    /// As for [`openclare_remesh`].
+    unsafe fn groups(&self, triangle_count: usize) -> Option<&[u32]> {
+        // SAFETY: null, or one group per triangle as the caller says.
+        (!self.triangle_groups.is_null())
+            .then(|| unsafe { std::slice::from_raw_parts(self.triangle_groups, triangle_count) })
+    }
+}
+
 /// Remeshes a triangle mesh into quads.
 ///
 /// - `positions`: `3 * vertex_count` coordinates, x y z per vertex.
@@ -208,31 +280,24 @@ pub unsafe extern "C" fn openclare_remesh(
     on_stage: OpenclareOnStage,
     user: *mut c_void,
 ) -> *mut OpenclareResult {
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    let drawn = GuideArrays {
+        density,
+        triangle_groups,
+        edges,
+        edge_count,
+        curve_points,
+        curve_sizes,
+        curve_flags,
+        curve_count,
+        pole_points,
+        pole_valences,
+        pole_count,
+    };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let mut watcher = Watcher { on_stage, user };
         // SAFETY: the caller vouches for the pointers and their lengths.
-        unsafe {
-            let corners =
-                (!corner_vertices.is_null()).then(|| std::slice::from_raw_parts(corner_vertices, corner_count));
-            let curves = curves_of(curve_points, curve_sizes, curve_flags, curve_count);
-            let edges = (!edges.is_null()).then(|| std::slice::from_raw_parts(edges, 2 * edge_count));
-            let poles = poles_of(pole_points, pole_valences, pole_count)?;
-            remesh(
-                positions,
-                vertex_count,
-                triangles,
-                triangle_count,
-                corners,
-                density,
-                triangle_groups,
-                edges,
-                &curves,
-                &poles,
-                preset,
-                settings,
-                &mut watcher,
-            )
-        }
+        unsafe { remesh(&mesh, &drawn, preset, settings, &mut watcher) }
     }));
     let result = match outcome {
         Ok(Ok(result)) => result,
@@ -249,48 +314,59 @@ pub unsafe extern "C" fn openclare_remesh(
     Box::into_raw(Box::new(result))
 }
 
-#[allow(clippy::too_many_arguments)]
+/// [`openclare_remesh`] on a mesh and its guides read in place.
+///
+/// # Safety
+///
+/// As for [`openclare_remesh`].
 unsafe fn remesh(
-    positions: *const f32,
-    vertex_count: usize,
-    triangles: *const u32,
-    triangle_count: usize,
-    corner_vertices: Option<&[u32]>,
-    density: *const f32,
-    triangle_groups: *const u32,
-    edges: Option<&[u32]>,
-    curves: &[GuideCurve],
-    poles: &[ImposedPole],
+    mesh: &MeshArrays,
+    drawn: &GuideArrays,
     preset: *const c_char,
     settings: *const c_char,
     watcher: &mut Watcher,
 ) -> Result<OpenclareResult, String> {
     // SAFETY: as the caller vouches.
-    let input = unsafe { input_of(positions, vertex_count, triangles, triangle_count, corner_vertices)? };
-    let painted: Option<Vec<f64>> = (!density.is_null()).then(|| {
-        // SAFETY: one weight per vertex, as documented.
-        unsafe { std::slice::from_raw_parts(density, vertex_count) }.iter().map(|&weight| weight as f64).collect()
-    });
+    let (mut curves, edges) = unsafe { drawn.curves_and_edges() };
+    // SAFETY: as the caller vouches.
+    let poles = unsafe { poles_of(drawn.pole_points, drawn.pole_valences, drawn.pole_count)? };
+    // SAFETY: as the caller vouches.
+    let input = unsafe { mesh.read()? };
+    // SAFETY: as the caller vouches.
+    let painted = unsafe { mesh.painted(drawn.density) };
     // SAFETY: null or NUL-terminated, as documented.
     let config = unsafe { config_of(preset, settings)? };
 
     let clock = Instant::now();
-    // SAFETY: null, or one group per triangle as the caller says.
-    let groups =
-        (!triangle_groups.is_null()).then(|| unsafe { std::slice::from_raw_parts(triangle_groups, triangle_count) });
+    // SAFETY: as the caller vouches.
+    let groups = unsafe { drawn.groups(mesh.triangle_count) };
     // The edges given go in as sharp curves through their vertices: lines of
     // edges kept as hard edges, whatever their angle.
-    let mut curves = curves.to_vec();
-    for (chain, closed) in chains_of(edges.unwrap_or_default(), vertex_count)? {
+    for (chain, closed) in chains_of(edges, mesh.vertex_count)? {
         let points = chain.iter().map(|&v| input.positions[v as usize]).collect();
         // Free, as before curves could be locked: edges marked by hand are many,
         // and one that cannot be kept should not cost the whole mesh.
         curves.push(GuideCurve { points, closed, sharp: true, free: true });
     }
-    let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles };
+    let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles: &poles };
     let (mesh, done) = config.remesh_recorded(&input, &guides, watcher).map_err(|error| error.to_string())?;
-    let seconds = clock.elapsed().as_secs_f64();
+    let report = report_of(&config, &done, clock.elapsed().as_secs_f64());
+    Ok(OpenclareResult {
+        mesh,
+        hard_edges: done.hard_edges,
+        face_groups: done.face_groups,
+        creases: done.creases,
+        curve_edges: done.curve_edges,
+        poles: done.poles,
+        layers: OnceLock::new(),
+        error: CString::default(),
+        report: text(report),
+    })
+}
 
+/// What a run under `config` that took `seconds` did, as `key = value`
+/// lines.
+fn report_of(config: &RemeshConfig, done: &openclare::Report, seconds: f64) -> String {
     let asked = match config.target {
         Target::QuadCount(count) => format!("quads_asked = {count}"),
         Target::EdgeLength(length) => format!("edge_length_asked = {length}"),
@@ -332,68 +408,53 @@ unsafe fn remesh(
         done.poles_imposed,
     );
     // Said only of a result whose flat parts were asked for as n-gons.
-    let report = match config.faces {
+    match config.faces {
         openclare::config::Faces::Ngons => format!("{report}merged_faces = {}\n", done.merged_faces),
         openclare::config::Faces::Quads => report,
-    };
-    Ok(OpenclareResult {
-        mesh,
-        hard_edges: done.hard_edges,
-        face_groups: done.face_groups,
-        creases: done.creases,
-        curve_edges: done.curve_edges,
-        poles: done.poles,
-        layers: OnceLock::new(),
-        error: CString::default(),
-        report: text(report),
-    })
+    }
 }
 
-/// The triangle mesh a host gave as flat arrays: positions, and triangles of
-/// vertices, or of corners when `corner_vertices` gives the vertex of each.
-///
-/// # Safety
-///
-/// The arrays must hold what their counts say, or be null with a count of 0.
-unsafe fn input_of(
-    positions: *const f32,
-    vertex_count: usize,
-    triangles: *const u32,
-    triangle_count: usize,
-    corner_vertices: Option<&[u32]>,
-) -> Result<TriMesh, String> {
-    if (positions.is_null() && vertex_count > 0) || (triangles.is_null() && triangle_count > 0) {
-        return Err("the mesh arrays are missing".into());
-    }
-    // SAFETY: not null, and as long as the caller says.
-    let (coordinates, indices) = unsafe {
-        (
-            if vertex_count == 0 { &[][..] } else { std::slice::from_raw_parts(positions, 3 * vertex_count) },
-            if triangle_count == 0 { &[][..] } else { std::slice::from_raw_parts(triangles, 3 * triangle_count) },
-        )
-    };
-    // Through the corners, if the triangles are given by their corners.
-    let vertex_of = |index: u32| -> Result<u32, String> {
-        match corner_vertices {
-            None => Ok(index),
-            Some(corners) => corners
-                .get(index as usize)
-                .copied()
-                .ok_or_else(|| format!("a triangle names corner {index}, of {} corners", corners.len())),
+impl MeshArrays {
+    /// The triangle mesh a host gave as flat arrays: positions, and triangles of
+    /// vertices, or of corners when `corner_vertices` gives the vertex of each.
+    ///
+    /// # Safety
+    ///
+    /// The arrays must hold what their counts say, or be null with a count of 0.
+    unsafe fn read(&self) -> Result<TriMesh, String> {
+        let MeshArrays { positions, vertex_count, triangles, triangle_count, .. } = *self;
+        if (positions.is_null() && vertex_count > 0) || (triangles.is_null() && triangle_count > 0) {
+            return Err("the mesh arrays are missing".into());
         }
-    };
-    let mut faces = Vec::with_capacity(triangle_count);
-    for t in indices.chunks_exact(3) {
-        let face = [vertex_of(t[0])?, vertex_of(t[1])?, vertex_of(t[2])?];
-        if let Some(&beyond) = face.iter().find(|&&v| v as usize >= vertex_count) {
-            return Err(format!("a triangle names vertex {beyond}, of {vertex_count} vertices"));
+        // SAFETY: not null, and as long as the caller says.
+        let (coordinates, indices, corner_vertices) = unsafe {
+            (
+                if vertex_count == 0 { &[][..] } else { std::slice::from_raw_parts(positions, 3 * vertex_count) },
+                if triangle_count == 0 { &[][..] } else { std::slice::from_raw_parts(triangles, 3 * triangle_count) },
+                (!self.corner_vertices.is_null())
+                    .then(|| std::slice::from_raw_parts(self.corner_vertices, self.corner_count)),
+            )
+        };
+        // Through the corners, if the triangles are given by their corners.
+        let vertex_of = |index: u32| -> Result<u32, String> {
+            match corner_vertices {
+                None => Ok(index),
+                Some(corners) => corners
+                    .get(index as usize)
+                    .copied()
+                    .ok_or_else(|| format!("a triangle names corner {index}, of {} corners", corners.len())),
+            }
+        };
+        let mut faces = Vec::with_capacity(triangle_count);
+        for t in indices.chunks_exact(3) {
+            let face = [vertex_of(t[0])?, vertex_of(t[1])?, vertex_of(t[2])?];
+            if let Some(&beyond) = face.iter().find(|&&v| v as usize >= vertex_count) {
+                return Err(format!("a triangle names vertex {beyond}, of {vertex_count} vertices"));
+            }
+            faces.push(face);
         }
-        faces.push(face);
+        Ok(TriMesh { positions: vectors(coordinates), triangles: faces })
     }
-    Ok(TriMesh {
-        positions: coordinates.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect(),
-        triangles: faces,
-    })
 }
 
 /// The configuration a host asked for: the preset of that name (the default
@@ -480,7 +541,7 @@ unsafe fn curves_of(points: *const f32, sizes: *const u32, flags: *const u8, cou
             next += size as usize;
             let flags = flags.map_or(0, |flags| flags[index]);
             GuideCurve {
-                points: slice.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect(),
+                points: vectors(slice),
                 closed: flags & OPENCLARE_CURVE_CLOSED != 0,
                 sharp: flags & OPENCLARE_CURVE_SHARP != 0,
                 free: flags & OPENCLARE_CURVE_FREE != 0,
@@ -1000,16 +1061,12 @@ pub unsafe extern "C" fn openclare_bake_height(
         }
         let points = |at: *const f32, count: usize| -> Vec<Vec3> {
             // SAFETY: not null, and as long as the caller says.
-            let numbers = unsafe { std::slice::from_raw_parts(at, 3 * count) };
-            numbers.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect()
+            vectors(unsafe { std::slice::from_raw_parts(at, 3 * count) })
         };
         let faces = |at: *const u32, count: usize, vertices: usize| -> Result<Vec<[u32; 3]>, String> {
             // SAFETY: not null, and as long as the caller says.
-            let indices = unsafe { std::slice::from_raw_parts(at, 3 * count) };
-            match indices.iter().find(|&&v| v as usize >= vertices) {
-                Some(beyond) => Err(format!("a triangle names vertex {beyond}, of {vertices} vertices")),
-                None => Ok(indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect()),
-            }
+            triangles_within(unsafe { std::slice::from_raw_parts(at, 3 * count) }, vertices)
+                .map_err(|beyond| format!("a triangle names vertex {beyond}, of {vertices} vertices"))
         };
         let (target_positions, target_normals) = (points(positions, vertex_count), points(normals, vertex_count));
         let target_triangles = faces(triangles, triangle_count, vertex_count)?;
@@ -1145,6 +1202,21 @@ pub struct OpenclareLevel {
     report: CString,
 }
 
+impl OpenclareLevel {
+    /// The handle of a level placed.
+    fn placed(placed: &openclare::level::Placed) -> Self {
+        let faces = placed.faces.as_ref();
+        Self {
+            positions: placed.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect(),
+            status: placed.status.iter().map(|&s| s as u8).collect(),
+            missing: faces.map_or_else(Vec::new, |f| f.missing.iter().map(|&m| m as f32).collect()),
+            verdict: faces.map_or_else(Vec::new, |f| f.verdict.iter().map(|&v| v as u8).collect()),
+            error: CString::default(),
+            report: text(placed.report()),
+        }
+    }
+}
+
 /// Places a subdivision level on its source: each vertex onto the side of
 /// the source that faces its way, no farther than its reach, a vertex
 /// inside a creased line onto the source's hard edges, faces that fold
@@ -1201,37 +1273,22 @@ pub unsafe extern "C" fn openclare_project_level(
         if crease_count > 0 && (crease_edges.is_null() || crease_weights.is_null()) {
             return Err("the crease arrays are missing".into());
         }
-        let points = |at: *const f32, count: usize| -> Vec<Vec3> {
-            // SAFETY: not null, and as long as the caller says.
-            let numbers = unsafe { read(at, 3 * count) };
-            numbers.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect()
-        };
         // SAFETY: not null, and as long as the caller says.
-        let corners = unsafe { read(quads, 4 * quad_count) };
-        let level = PolyMesh {
-            positions: points(positions, vertex_count),
-            faces: corners.chunks_exact(4).map(<[u32]>::to_vec).collect(),
-        };
+        let level = unsafe { level_of(positions, vertex_count, quads, quad_count) };
         // SAFETY: not null when there are any, and as long as the caller says.
-        let (ends, weights) = unsafe { (read(crease_edges, 2 * crease_count), read(crease_weights, crease_count)) };
-        let creases: Vec<([u32; 2], f64)> =
-            ends.chunks_exact(2).zip(weights).map(|(e, &w)| ([e[0], e[1]], w as f64)).collect();
+        let creases = unsafe { creases_of(crease_edges, crease_weights, crease_count) };
         // SAFETY: not null, and as long as the caller says.
-        let indices = unsafe { read(source_triangles, 3 * source_triangle_count) };
-        if let Some(beyond) = indices.iter().find(|&&v| v as usize >= source_vertex_count) {
-            return Err(format!("a triangle of the source names vertex {beyond}, of {source_vertex_count} vertices"));
-        }
-        let source = TriMesh {
-            positions: points(source_positions, source_vertex_count),
-            triangles: indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect(),
+        let source = unsafe {
+            TriMesh {
+                positions: vectors(read(source_positions, 3 * source_vertex_count)),
+                triangles: triangles_within(read(source_triangles, 3 * source_triangle_count), source_vertex_count)
+                    .map_err(|beyond| {
+                        format!("a triangle of the source names vertex {beyond}, of {source_vertex_count} vertices")
+                    })?,
+            }
         };
-        let settings: openclare::level::Settings = if settings.is_null() {
-            Default::default()
-        } else {
-            // SAFETY: a text ending in a nul, by contract.
-            let text = unsafe { CStr::from_ptr(settings) }.to_str().map_err(|_| "the settings are not UTF-8")?;
-            text.parse().map_err(|e: openclare::Error| e.to_string())?
-        };
+        // SAFETY: null or a text ending in a nul, by contract.
+        let settings = unsafe { level_settings(settings)? };
         // SAFETY: null, or as long as the caller says.
         let face_of = if cage_face.is_null() { None } else { Some(unsafe { read(cage_face, quad_count) }) };
         let previous: Option<Vec<f64>> = (!previous_missing.is_null())
@@ -1247,15 +1304,7 @@ pub unsafe extern "C" fn openclare_project_level(
         });
         let placed = openclare::level::place_on_cage(&level, &creases, &source, &settings, cage.as_ref())
             .map_err(|e| e.to_string())?;
-        let faces = placed.faces.as_ref();
-        Ok(OpenclareLevel {
-            positions: placed.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect(),
-            status: placed.status.iter().map(|&s| s as u8).collect(),
-            missing: faces.map_or_else(Vec::new, |f| f.missing.iter().map(|&m| m as f32).collect()),
-            verdict: faces.map_or_else(Vec::new, |f| f.verdict.iter().map(|&v| v as u8).collect()),
-            error: CString::default(),
-            report: text(placed.report()),
-        })
+        Ok(OpenclareLevel::placed(&placed))
     }));
     let failed = |message: String| OpenclareLevel {
         positions: Vec::new(),
@@ -1271,6 +1320,43 @@ pub unsafe extern "C" fn openclare_project_level(
         Err(_) => failed("openclare failed unexpectedly while placing the level".into()),
     };
     Box::into_raw(Box::new(level))
+}
+
+/// A level of `quad_count` quads of `vertex_count` vertices.
+///
+/// # Safety
+///
+/// Not null, and as long as the counts say.
+unsafe fn level_of(positions: *const f32, vertex_count: usize, quads: *const u32, quad_count: usize) -> PolyMesh {
+    // SAFETY: as the caller vouches.
+    let (coordinates, corners) = unsafe { (read(positions, 3 * vertex_count), read(quads, 4 * quad_count)) };
+    PolyMesh { positions: vectors(coordinates), faces: corners.chunks_exact(4).map(<[u32]>::to_vec).collect() }
+}
+
+/// The creased edges of a level, two vertices each, with their weights.
+///
+/// # Safety
+///
+/// Not null when `count` is not 0, and as long as it says.
+unsafe fn creases_of(edges: *const u32, weights: *const f32, count: usize) -> Vec<([u32; 2], f64)> {
+    // SAFETY: as the caller vouches.
+    let (ends, weights) = unsafe { (read(edges, 2 * count), read(weights, count)) };
+    ends.chunks_exact(2).zip(weights).map(|(e, &w)| ([e[0], e[1]], w as f64)).collect()
+}
+
+/// The settings of a level from their `key = value` lines; the defaults for
+/// null.
+///
+/// # Safety
+///
+/// `settings` must be null or a text ending in a nul.
+unsafe fn level_settings(settings: *const c_char) -> Result<openclare::level::Settings, String> {
+    if settings.is_null() {
+        return Ok(Default::default());
+    }
+    // SAFETY: a text ending in a nul, as the caller vouches.
+    let text = unsafe { CStr::from_ptr(settings) }.to_str().map_err(|_| "the settings are not UTF-8")?;
+    text.parse().map_err(|e: openclare::Error| e.to_string())
 }
 
 /// 1 if the level was placed, 0 if not or if `level` is null.
@@ -1448,7 +1534,7 @@ pub unsafe extern "C" fn openclare_analyse(
             return Err(format!("a triangle names vertex {beyond}, of {vertex_count} vertices"));
         }
         let input = TriMesh {
-            positions: coordinates.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect(),
+            positions: vectors(coordinates),
             triangles: indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect(),
         };
         let painted: Option<Vec<f64>> = (!density.is_null()).then(|| {
@@ -1738,8 +1824,8 @@ pub struct OpenclareHardEdges {
 /// # Safety
 ///
 /// As for [`openclare_remesh`].
-#[allow(clippy::too_many_arguments)]
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn openclare_hard_edges(
     positions: *const f32,
     vertex_count: usize,
@@ -1751,15 +1837,12 @@ pub unsafe extern "C" fn openclare_hard_edges(
     preset: *const c_char,
     settings: *const c_char,
 ) -> *mut OpenclareHardEdges {
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::HardEdges, String> {
         // SAFETY: the caller vouches for the pointers and their lengths.
         unsafe {
-            let corners =
-                (!corner_vertices.is_null()).then(|| std::slice::from_raw_parts(corner_vertices, corner_count));
-            let input = input_of(positions, vertex_count, triangles, triangle_count, corners)?;
-            let painted: Option<Vec<f64>> = (!density.is_null()).then(|| {
-                std::slice::from_raw_parts(density, vertex_count).iter().map(|&weight| weight as f64).collect()
-            });
+            let input = mesh.read()?;
+            let painted = mesh.painted(density);
             let config = config_of(preset, settings)?;
             let guides = Guides { density: painted.as_deref(), ..Default::default() };
             config.hard_edges(&input, &guides).map_err(|error| error.to_string())
@@ -1816,14 +1899,9 @@ pub unsafe extern "C" fn openclare_hard_edge_finder(
     corner_vertices: *const u32,
     corner_count: usize,
 ) -> *mut OpenclareHardEdgeFinder {
-    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<TriMesh, String> {
-        // SAFETY: the caller vouches for the pointers and their lengths.
-        unsafe {
-            let corners =
-                (!corner_vertices.is_null()).then(|| std::slice::from_raw_parts(corner_vertices, corner_count));
-            input_of(positions, vertex_count, triangles, triangle_count, corners)
-        }
-    }));
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    // SAFETY: the caller vouches for the pointers and their lengths.
+    let outcome = catch_unwind(AssertUnwindSafe(|| unsafe { mesh.read() }));
     let (finder, error) = match outcome {
         Ok(Ok(input)) => (Some(HardEdgeFinder::new(input)), CString::default()),
         Ok(Err(message)) => (None, text(message)),
@@ -2328,10 +2406,7 @@ unsafe fn read_cage(
         faces.push(corners[start..start + size as usize].to_vec());
         start += size as usize;
     }
-    let mesh = PolyMesh {
-        positions: coordinates.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect(),
-        faces,
-    };
+    let mesh = PolyMesh { positions: vectors(coordinates), faces };
     let creases =
         crease_pairs.chunks_exact(2).zip(weights).map(|(pair, &weight)| ([pair[0], pair[1]], weight as f64)).collect();
     Ok((mesh, creases))
@@ -2731,6 +2806,20 @@ pub unsafe extern "C" fn openclare_repair_free(repair: *mut OpenclareRepair) {
     }
 }
 
+/// Points from `numbers`, x y z each, in double precision.
+fn vectors(numbers: &[f32]) -> Vec<Vec3> {
+    numbers.chunks_exact(3).map(|p| Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)).collect()
+}
+
+/// Triangles from `indices`, three each, of vertices below `vertices`; or
+/// the first vertex beyond them.
+fn triangles_within(indices: &[u32], vertices: usize) -> Result<Vec<[u32; 3]>, u32> {
+    match indices.iter().find(|&&v| v as usize >= vertices) {
+        Some(&beyond) => Err(beyond),
+        None => Ok(indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect()),
+    }
+}
+
 /// The `count` elements at `array`, none when `count` is 0.
 ///
 /// # Safety
@@ -2784,13 +2873,10 @@ pub unsafe extern "C" fn openclare_surface(
     corner_vertices: *const u32,
     corner_count: usize,
 ) -> *mut OpenclareSurface {
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::surface::Surface, String> {
         // SAFETY: the caller vouches for the pointers and their lengths.
-        let input = unsafe {
-            let corners =
-                (!corner_vertices.is_null()).then(|| std::slice::from_raw_parts(corner_vertices, corner_count));
-            input_of(positions, vertex_count, triangles, triangle_count, corners)
-        }?;
+        let input = unsafe { mesh.read() }?;
         if input.triangles.is_empty() {
             return Err("the mesh has no triangle".into());
         }
