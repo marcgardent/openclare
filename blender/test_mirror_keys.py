@@ -136,6 +136,51 @@ def check_drawn():
     print("MIRROR: the stroke let go is kept on its side, its end pinned on the cut")
 
 
+def side_shown():
+    """The cursor of Draw near the cut shows the side a stroke starts on."""
+    end = tuple(items()[0].controls[len(items()[0].controls) - 1].co)
+    STATE["end0"] = end
+    window, area, region = view()
+    properties = draw.draw_tool_properties(bpy.context)
+    with bpy.context.temp_override(window=window, area=area, region=region):
+        def side(point):
+            at = pixel(point)
+            found = draw.mirror_side(bpy.context, owner(), (at[0] - region.x, at[1] - region.y), properties.close)
+            return None if found is None else found[1]
+
+        left, right = side(on_sphere(-0.08, -1.0, -0.3)), side(on_sphere(0.08, -1.0, -0.3))
+        on_end, far = side(end), side(on_sphere(-0.9, -0.4, 0.0))
+    assert (left, right, on_end, far) == (-1, 1, 0, None), (left, right, on_end, far)
+    print("MIRROR: near the cut the cursor of Draw shows the side the stroke starts on")
+
+
+def stroke_from_end():
+    """A stroke pressed on the end held on the cut, drawn to the other side."""
+    start, end = pixel(STATE["end0"]), pixel(on_sphere(0.6, -0.8, 0.3))
+    start = (start[0] + 4, start[1])
+    STATE["end"] = end
+    event("MOUSEMOVE", "NOTHING", start)
+    event("LEFTMOUSE", "PRESS", start)
+    for k in range(1, 51):
+        event("MOUSEMOVE", "NOTHING", (start[0] + (end[0] - start[0]) * k // 50, start[1] + (end[1] - start[1]) * k // 50))
+
+
+def check_across():
+    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    assert stroke.taken is None, "the stroke went on with the loop of the other side"
+    assert stroke.dropped is None, "the stroke is dropped"
+    event("LEFTMOUSE", "RELEASE", STATE["end"])
+
+
+def check_new_loop():
+    assert len(items()) == 2, [[tuple(c.co) for c in loop.controls] for loop in items()]
+    left, right = items()
+    assert all(c.co[0] <= 1e-5 for c in left.controls), "the left loop crosses the cut"
+    assert all(c.co[0] >= -1e-5 for c in right.controls), "the new loop crosses the cut"
+    assert mirror.is_held(right.controls[0], 0), "the new loop's start is not held on the cut"
+    print("MIRROR: from an end on the cut, a stroke to the other side is a new loop there")
+
+
 def keys_mode():
     click(column_button("openclare.loop_draw"))
 
@@ -184,7 +229,8 @@ def wait():
 
 PAUSE = [wait] * 6
 STEPS = ([warm_up, wait, mirror_on] + PAUSE + [draw_mode] + PAUSE + [stroke_across, wait, check_lit] + PAUSE
-         + [check_drawn, keys_mode] + PAUSE + [choose_first] + PAUSE + [press_g] + PAUSE + [move_beyond] + PAUSE
+         + [check_drawn, side_shown] + PAUSE + [stroke_from_end, wait, check_across] + PAUSE
+         + [check_new_loop, keys_mode] + PAUSE + [choose_first] + PAUSE + [press_g] + PAUSE + [move_beyond] + PAUSE
          + [confirm] + PAUSE + [check_moved, mirror_off])
 
 

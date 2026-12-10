@@ -673,7 +673,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D"
 
     def invoke(self, context, event):
-        from . import curve_colour
+        from . import curve_colour, mirror
 
         if other_mode(context, event, STROKE_TOOLS):
             return {"PASS_THROUGH"}
@@ -692,6 +692,9 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.pixel = pixel
         step, near, back = self.spacing * pixel, self.close * pixel, self.back_band * pixel
         self.taken = None
+        self.from_cut = None
+        # Where the mirror drops what is drawn beyond its cut, if it does.
+        self.dropped = None
         # The hard edge the stroke is on, for the Edge snap to turn at the
         # corner when it goes on to the next one.
         self.edge, self.edge_at = None, 1
@@ -703,6 +706,12 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             index, at_start = end
             self.taken, points, closed = curves[index]
             self.stroke = trace.taken_up(points, closed, at_start, step, near, back=back)
+            # An end on the cut of the mirror: the stroke goes on with the
+            # loop on its side, or makes a new loop from the cut on the
+            # other side (`across`), as Extrude does (docs/DOM.md DOM-24).
+            end = points[0] if at_start else points[-1]
+            if not closed and mirror.on_cut(self.owner, end):
+                self.from_cut = (tuple(end), points, len(self.stroke.points))
         else:
             self.stroke = trace.Trace(start, step, near, back=back)
         self.colour = curve_colour(self.sharp, self.seam)
@@ -746,6 +755,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
                     point = snapped(context, self.owner, self.tree, head, (-pull[1] / length, pull[0] / length), self.snap,
                                     self.snap_radius)
                 changed = (point is not None and self.stroke.move(point) != "still") or changed
+            changed = self.across(self.stroke.head) or changed
             # Closing is judged under the mouse, not at the head that lags
             # it on the rope.
             was = self.stroke.closed
@@ -770,6 +780,16 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
             self.ahead += mirror.drawn(context, self.owner, reaching, self.stroke.closed, self.close * self.pixel)
             self.shown = mirror.clipped_stroke(context, self.owner, self.stroke.points, self.stroke.closed, project=False)
+            # What the mirror drops of the stroke as if it went on to the
+            # mouse: the place it stops at on the cut, shown with the mouse
+            # tied to it (`draw_dropped`), so that a stroke drawn beyond the
+            # cut is never lost unseen.
+            kept = mirror.clipped_stroke(context, self.owner, reaching, self.stroke.closed, project=False)
+            was = self.dropped
+            self.dropped = None
+            if len(kept) != 1 or len(kept[0][0]) != len(reaching):
+                self.dropped = kept[0][0][-1] if kept else reaching[0]
+            changed = changed or (was is None) != (self.dropped is None)
             if self.ahead or changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
@@ -779,6 +799,27 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
+
+    def across(self, point):
+        """The stroke taken up from an end of a loop on the cut of the
+        mirror made a new loop from there once its head, at `point`, is
+        across the cut from that loop (docs/DOM.md DOM-24): the stroke
+        does not go on with a loop it could only stop on the cut. Whether it
+        was."""
+        from . import curve_colour, mirror
+
+        if self.from_cut is None or self.taken is None or point is None:
+            return False
+        end, points, count = self.from_cut
+        if not mirror.across_from(self.owner, points, point):
+            return False
+        old = self.stroke
+        self.stroke = trace.Trace(end, old.step, old.near, old.reach, old.closing_length, old.back)
+        self.stroke.points += [tuple(p) for p in old.points[count:]]
+        self.stroke.mouse = old.mouse
+        self.taken, self.from_cut = None, None
+        self.colour = curve_colour(self.sharp, self.seam)
+        return True
 
     def edge_step(self, context, point, edge):
         """The stroke goes on to `point` with the Edge snap, `edge` the hard
@@ -830,7 +871,14 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
 
     def draw(self, context):
         self.timings.frame()
-        # Only what the mirror keeps of it (`mirror.clipped_stroke`).
+        # Only what the mirror keeps of it (`mirror.clipped_stroke`); what
+        # it drops, thin and faded in the colour of its axis.
+        from . import mirror
+
+        axis = mirror.axis_of(self.owner)
+        if getattr(self, "dropped", None) is not None and axis is not None:
+            draw_stroke(context, self.owner.matrix_world, self.stroke.points, self.stroke.closed,
+                        mirror.COLOURS[axis][:3] + (0.45,), max(1.0, self.width * 0.5))
         for points, closed in getattr(self, "shown", None) or [(self.stroke.points, self.stroke.closed)]:
             draw_stroke(context, self.owner.matrix_world, points, closed, self.colour, self.width)
 
@@ -843,6 +891,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         draw_snap(context, self.head, self.snap_radius, self.snap, self.colour)
         draw_close(context, self.owner.matrix_world, self.stroke, self.close, self.colour)
         draw_ahead(context, self.owner, getattr(self, "ahead", ()))
+        draw_dropped(context, self.owner, getattr(self, "dropped", None), self.mouse)
         if self.rope <= 0.0:
             return
         colour = self.colour[:3] + (0.6,)
@@ -896,6 +945,51 @@ def draw_ahead(context, owner, places):
         batch_for_shader(dot, "POINTS", {"pos": spots}).draw(dot)
         gpu.state.point_size_set(1.0)
         gpu.state.blend_set("NONE")
+
+
+# The words by the mouse while the mirror drops what is drawn beyond its cut.
+DROPPED = "Mirror: stops here"
+
+
+def draw_dropped(context, owner, place, mouse):
+    """Where the mirror stops a stroke drawn beyond its cut (`place`, on the
+    cut): a ring there in the colour of the axis, a dashed line from it to
+    the mouse and words beside the mouse, so that what is drawn beyond the
+    cut and dropped is seen at once. Nothing when the mirror drops
+    nothing."""
+    import blf
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    from . import edit, mirror
+
+    axis = mirror.axis_of(owner)
+    if place is None or axis is None:
+        return
+    at = edit.to_screen(context, owner, place)
+    if at is None:
+        return
+    colour = mirror.COLOURS[axis][:3] + (1.0,)
+    draw_brush(context, (at.x, at.y), edit.PICK, colour, "")
+    gap = math.hypot(mouse[0] - at.x, mouse[1] - at.y)
+    line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+    gpu.state.blend_set("ALPHA")
+    line.bind()
+    line.uniform_float("viewportSize", (context.region.width, context.region.height))
+    line.uniform_float("lineWidth", 2.0)
+    line.uniform_float("color", colour[:3] + (0.9,))
+    if gap > edit.PICK:
+        dashes, count = [], max(2, int(gap / 6.0))
+        for k in range(0, count - 1, 2):
+            for t in (k / count, (k + 1) / count):
+                dashes.append((at.x + t * (mouse[0] - at.x), at.y + t * (mouse[1] - at.y), 0.0))
+        batch_for_shader(line, "LINES", {"pos": dashes}).draw(line)
+    font = 0
+    blf.size(font, 14.0)
+    blf.color(font, *colour[:3], 1.0)
+    blf.position(font, mouse[0] + 14.0, mouse[1] - 20.0, 0.0)
+    blf.draw(font, DROPPED)
+    gpu.state.blend_set("NONE")
 
 
 def draw_snap(context, centre, radius, snap, colour, size=None):
@@ -1101,6 +1195,7 @@ def draw_cursor(mouse):
         return
     colour = curve_colour(properties.sharp, properties.seam)
     draw_snap(context, mouse, properties.snap_radius, properties.snap, colour)
+    draw_mirror_side(context, owner, mouse, corner, properties)
 
 
 def draw_stroke(context, matrix_world, points, closed, colour, width=RIBBON_WIDTH):
@@ -1204,6 +1299,99 @@ def other_mode(context, event, modes):
     if column.hit(context, (event.mouse_region_x, event.mouse_region_y)) is not None:
         return True
     return loop_tool(context) not in modes
+
+
+# How near the cut of the mirror, in pixels, the cursor of Draw shows the
+# side a stroke pressed there starts on.
+SIDE_PIXELS = 60.0
+
+
+def mirror_side(context, owner, in_region, close):
+    """The side of the mirror's plane a stroke pressed at `in_region` starts
+    on, for the cursor of Draw: (place under the mouse, side 1 or -1, or 0
+    when the direction of the stroke chooses it: pressed on the cut or on an
+    end of a loop held there), or None when the mirror is off or the mouse
+    is not near its cut."""
+    from . import mirror
+
+    axis = mirror.axis_of(owner)
+    if axis is None:
+        return None
+    tree = surface_tree(context, owner)
+    place = hit(context, owner, tree, in_region)
+    if place is None:
+        return None
+    pixel = pixel_at(context, owner, place)
+    if abs(place[axis]) > SIDE_PIXELS * pixel:
+        return None
+    if mirror.on_cut(owner, tuple(place)):
+        return place, 0
+    curves = drawn_loops(owner)
+    end = trace.end_near([(points, closed) for _, points, closed in curves], place, close * pixel)
+    if end is not None:
+        index, at_start = end
+        points = curves[index][1]
+        if mirror.on_cut(owner, tuple(points[0] if at_start else points[-1])):
+            return place, 0
+        # The loop taken up: its side.
+        return place, mirror.side_of(points, axis, mirror.hair_of(owner)) or (1 if place[axis] > 0 else -1)
+    return place, 1 if place[axis] > 0 else -1
+
+
+def draw_mirror_side(context, owner, mouse, corner, properties):
+    """Near the cut of the mirror, with Draw, the side a stroke pressed here
+    starts on, and so keeps to (docs/DOM.md M2): an arrow from the mouse
+    towards that side, in the colour of the axis, with its name, "+X" or
+    "-X"; two arrows, "+X or -X", where the way the stroke goes chooses."""
+    import blf
+    import gpu
+    from gpu_extras.batch import batch_for_shader
+
+    from . import edit, mirror
+
+    in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
+    found = mirror_side(context, owner, in_region, properties.close)
+    if found is None:
+        return
+    place, side = found
+    axis = mirror.axis_of(owner)
+    at = edit.to_screen(context, owner, tuple(place))
+    ahead = list(place)
+    ahead[axis] += 20.0 * pixel_at(context, owner, place)
+    to = edit.to_screen(context, owner, tuple(ahead))
+    if at is None or to is None:
+        return
+    way = (to.x - at.x, to.y - at.y)
+    length = math.hypot(*way)
+    if length < 1e-6:
+        return
+    way = (way[0] / length, way[1] / length)
+    colour = mirror.COLOURS[axis][:3] + (1.0,)
+    start = properties.snap_radius + 4.0
+    lines = []
+    for sign in ((1, -1) if side == 0 else (side,)):
+        d = (sign * way[0], sign * way[1])
+        a = (mouse[0] + start * d[0], mouse[1] + start * d[1])
+        b = (mouse[0] + (start + 28.0) * d[0], mouse[1] + (start + 28.0) * d[1])
+        across = (-d[1], d[0])
+        lines += [a, b]
+        for turn in (1, -1):
+            lines += [b, (b[0] - 9.0 * d[0] + turn * 6.0 * across[0], b[1] - 9.0 * d[1] + turn * 6.0 * across[1])]
+    line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+    gpu.state.blend_set("ALPHA")
+    line.bind()
+    line.uniform_float("viewportSize", (context.region.width, context.region.height))
+    line.uniform_float("lineWidth", 2.5)
+    line.uniform_float("color", colour)
+    batch_for_shader(line, "LINES", {"pos": [(x, y, 0.0) for x, y in lines]}).draw(line)
+    name = "XYZ"[axis]
+    word = f"+{name} or -{name}" if side == 0 else f"{'+' if side > 0 else '-'}{name}"
+    font = 0
+    blf.size(font, 14.0)
+    blf.color(font, *colour[:3], 1.0)
+    blf.position(font, mouse[0] + 12.0, mouse[1] - properties.snap_radius - 22.0, 0.0)
+    blf.draw(font, f"Mirror: {word}")
+    gpu.state.blend_set("NONE")
 
 
 def draw_tool_properties(context):

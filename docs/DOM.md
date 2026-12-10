@@ -565,10 +565,10 @@ Settings a program needs per curve are its own and outside this proposal.
 
 | Gesture | At the cut |
 |---|---|
-| Draw (DOM-03) | the stroke stops at the cut: its parts beyond are dropped, each part left on the side it started on is a curve; an end on the cut, or let go within 12 pixels of it, is pinned there. Before the release, SYSTEM rings the place with the word "Mirror". |
+| Draw (DOM-03) | the stroke stops at the cut: its parts beyond are dropped, each part left on the side it started on is a curve; an end on the cut, or let go within 12 pixels of it, is pinned there. Before the press, within 60 pixels of the cut, the cursor shows by an arrow and "Mirror: +X" or "-X" the side the stroke will keep to ("+X or -X" on the cut or on an end held there: the way the stroke goes chooses). Before the release, SYSTEM rings the place with the word "Mirror"; while the stroke goes beyond the cut, SYSTEM draws what is dropped faded in the colour of the axis, rings where it stops on the cut and ties the mouse to it, "Mirror: stops here". A stroke taken up from an end held on the cut and drawn to the other side is a new curve from the cut, pinned to that end, not fused with it. |
 | Ring (DOM-05) | a ring the plane cuts keeps the side that holds most of it: an open curve, both ends pinned on the cut |
 | Move, rotate, scale (DOM-08), reshape (DOM-09), slide (DOM-10) | a point taken beyond the cut stops on it and is pinned there; a point pinned there slides along the cut |
-| Extrude (DOM-13) | a new point beyond the cut, or within 12 pixels of it, lands on it and is pinned there; a new curve from a point on the cut may go either side |
+| Extrude (DOM-13) | a new point beyond the cut, or within 12 pixels of it, lands on it and is pinned there; a new curve from a point on the cut may go either side: Ctrl+click across the cut from an end held on it makes a new curve, pinned to that end |
 | Join (DOM-14), pins (DOM-17 to DOM-19) | a pin with a point on the cut is held on it; two ends on the cut fused stay on it |
 | Drag and drop in *Pin* (DOM-17) | a point dropped on the cut goes onto it and is pinned there |
 | Lasso (DOM-19) | a point inside with a stretch of the cut goes onto the cut and is pinned there |

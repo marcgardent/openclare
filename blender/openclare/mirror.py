@@ -118,6 +118,25 @@ def side_of(points, axis, hair):
     return 0 if total == 0 else (1 if total > 0 else -1)
 
 
+def across_from(owner, points, point):
+    """Whether `point` lies across the cut from the loop of `points`, on the
+    other side of the plane: a gesture from an end of that loop held on the
+    cut to `point` makes a new loop there, rather than going on with that
+    one, which would stop on the cut (M2, M3)."""
+    axis = axis_of(owner)
+    if axis is None:
+        return False
+    hair = hair_of(owner)
+    side = side_of(points, axis, hair)
+    return side != 0 and point[axis] * side < -hair
+
+
+def on_cut(owner, point):
+    """Whether `point` lies on the plane of the mirror, which is on."""
+    axis = axis_of(owner)
+    return axis is not None and abs(point[axis]) <= hair_of(owner)
+
+
 def squared(curve, closed, index, axis, side, surface):
     """The curve with the handle of its end `index` square to the plane,
     towards `side`, along the surface: the loop and its image meet there
