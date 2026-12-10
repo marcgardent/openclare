@@ -116,15 +116,9 @@ impl Remesher for Triangles {
             refinement: None,
             ..sharp_request(config, edge_length)
         };
-        let preprocessor = preprocess::create(preprocess::Kind::Isotropic);
-        let mut work = preprocessor.preprocess(input, &request)?;
+        let mut work = preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &request)?;
         let painted = painted_of(input, guides, config.density_contrast);
         if config.adaptivity > 0.0 || painted.is_some() || config.quads_around > 0.0 || bounds.is_some() {
-            // Smaller triangles where the shape asks for them, as many in
-            // all as asked: the sizes are read on the mesh of one size,
-            // a coarser one is made for the number to come out right once
-            // it is made finer where they are smaller, and the sizes read
-            // again on it for that.
             recorder.begin("sizing")?;
             let asked = sizing::Request {
                 edge_length,
@@ -134,36 +128,7 @@ impl Remesher for Triangles {
                 quads_around: config.quads_around,
                 quads_a_turn: config.quads_a_turn,
             };
-            let sizer = sizing::create(sizing::Kind::Curvature);
-            let factors = sizer.size(&work, &asked)?;
-            let area: f64 = work.areas.iter().sum();
-            let more: f64 = factors.iter().zip(&work.areas).map(|(f, a)| a / f.powi(2)).sum::<f64>() / area;
-            let coarser = ((triangles as f64 / more.max(1.0)) as usize).max(self.min_triangles);
-            let coarse = preprocess::Request { triangles: coarser, ..request };
-            let base = preprocessor.preprocess(input, &coarse)?;
-            let lengths: Vec<f64> = sizer.size(&base, &asked)?.iter().map(|f| f * edge_length).collect();
-            let most = (self.refined_most * triangles as f64) as usize;
-            let finer = |base: &WorkMesh, coarse: preprocess::Request, lengths: &[f64]| -> Result<Option<WorkMesh>> {
-                match preprocess::Refinement::new(base, lengths, coarse.triangles, most) {
-                    Some(refinement) => Ok(Some(
-                        preprocessor
-                            .preprocess(input, &preprocess::Request { refinement: Some(&refinement), ..coarse })?,
-                    )),
-                    None => Ok(None),
-                }
-            };
-            work = finer(&base, coarse, &lengths)?.unwrap_or(base);
-            // Made finer only where the sizes are below those of the
-            // coarser mesh, never coarser: the number may come out off. The
-            // coarser mesh is made again, at the scale that puts it right.
-            let made = work.mesh.triangles.len() as f64;
-            if (made / triangles as f64 - 1.0).abs() > COUNT_SLACK {
-                let again = ((coarser as f64 * triangles as f64 / made) as usize).max(self.min_triangles);
-                let coarse = preprocess::Request { triangles: again, ..request };
-                let base = preprocessor.preprocess(input, &coarse)?;
-                let lengths: Vec<f64> = sizer.size(&base, &asked)?.iter().map(|f| f * edge_length).collect();
-                work = finer(&base, coarse, &lengths)?.unwrap_or(base);
-            }
+            work = self.sized(input, &work, request, &asked)?;
             clock.lap(&mut report, "sizing");
         }
         report.working_vertices = work.mesh.positions.len();
@@ -178,47 +143,10 @@ impl Remesher for Triangles {
             positions: work.mesh.positions.clone(),
             faces: work.mesh.triangles.iter().map(|t| t.to_vec()).collect(),
         };
-        // The edges are those of the work mesh: what it says of them is
-        // said of the result as it is.
-        let mut faces_of: HashMap<[u32; 2], usize> = HashMap::new();
-        for t in &work.mesh.triangles {
-            for k in 0..3 {
-                let (a, b) = (t[k], t[(k + 1) % 3]);
-                *faces_of.entry([a.min(b), a.max(b)]).or_default() += 1;
-            }
-        }
-        let key = |[a, b]: [u32; 2]| [a.min(b), a.max(b)];
-        let set = |edges: &[[u32; 2]]| edges.iter().map(|&edge| key(edge)).collect::<HashSet<_>>();
-        let (drawn, sharp, of_the_shape) =
-            (set(&work.guide_edges), set(&work.sharp_guide_edges), set(&work.shape_guide_edges));
-        let mut hard_edges = Vec::new();
-        for &edge in &work.feature_edges {
-            let edge = key(edge);
-            let inner = faces_of.get(&edge) == Some(&2);
-            if sharp.contains(&edge) {
-                report.sharp_curve_edges.push(edge);
-                hard_edges.push(edge);
-            } else if of_the_shape.contains(&edge) || (inner && !drawn.contains(&edge)) {
-                hard_edges.push(edge);
-            } else if drawn.contains(&edge) {
-                report.guide_edges.push(edge);
-            }
-        }
-        report.curve_edges = work.guide_edge_curves.iter().map(|&(edge, curve)| (key(edge), curve)).collect();
         let surface = Bvh::build(input);
-        report.creases = Creases::default().mark(&mesh, input, &surface, &hard_edges);
-        report.hard_edges = hard_edges;
+        tell_edges(&work, &mesh, input, &surface, &mut report);
         if let Some(groups) = guides.groups {
-            // Each triangle of the group of the input under its middle.
-            report.face_groups = work
-                .mesh
-                .triangles
-                .iter()
-                .map(|t| {
-                    let middle = t.iter().map(|&v| work.mesh.positions[v as usize]).sum::<Vec3>() / 3.0;
-                    surface.closest_point(middle).map_or(0, |hit| groups[hit.triangle as usize])
-                })
-                .collect();
+            report.face_groups = groups_of(&work, &surface, groups);
         }
         report.crossing_faces = crate::mesh::intersections::crossing_triangles(&work.mesh);
         clock.lap(&mut report, "intersections");
@@ -234,4 +162,95 @@ impl Remesher for Triangles {
         let edge_length = self.size(input, config, None, &mut Report::default(), &mut Silent)?.edge_length;
         whole.hard_edges(input, &sharp_request(config, edge_length))
     }
+}
+
+impl Triangles {
+    /// The work mesh `request` makes of `input`, with smaller triangles
+    /// where the shape asks for them, as many in all as asked: the sizes
+    /// are read on `work`, the mesh of one size, a coarser one is made for
+    /// the number to come out right once it is made finer where they are
+    /// smaller, and the sizes read again on it for that.
+    fn sized(
+        &self,
+        input: &TriMesh,
+        work: &WorkMesh,
+        request: preprocess::Request,
+        asked: &sizing::Request,
+    ) -> Result<WorkMesh> {
+        let preprocessor = preprocess::create(preprocess::Kind::Isotropic);
+        let sizer = sizing::create(sizing::Kind::Curvature);
+        let triangles = request.triangles;
+        let factors = sizer.size(work, asked)?;
+        let area: f64 = work.areas.iter().sum();
+        let more: f64 = factors.iter().zip(&work.areas).map(|(f, a)| a / f.powi(2)).sum::<f64>() / area;
+        let most = (self.refined_most * triangles as f64) as usize;
+        // The coarser mesh of `coarse` triangles, made finer where the sizes
+        // read on it ask for it.
+        let refined = |coarse: usize| -> Result<WorkMesh> {
+            let coarse = preprocess::Request { triangles: coarse, ..request };
+            let base = preprocessor.preprocess(input, &coarse)?;
+            let lengths: Vec<f64> = sizer.size(&base, asked)?.iter().map(|f| f * asked.edge_length).collect();
+            match preprocess::Refinement::new(&base, &lengths, coarse.triangles, most) {
+                Some(refinement) => {
+                    preprocessor.preprocess(input, &preprocess::Request { refinement: Some(&refinement), ..coarse })
+                }
+                None => Ok(base),
+            }
+        };
+        let coarser = ((triangles as f64 / more.max(1.0)) as usize).max(self.min_triangles);
+        let work = refined(coarser)?;
+        // Made finer only where the sizes are below those of the coarser
+        // mesh, never coarser: the number may come out off. The coarser mesh
+        // is made again, at the scale that puts it right.
+        let made = work.mesh.triangles.len() as f64;
+        if (made / triangles as f64 - 1.0).abs() <= COUNT_SLACK {
+            return Ok(work);
+        }
+        refined(((coarser as f64 * triangles as f64 / made) as usize).max(self.min_triangles))
+    }
+}
+
+/// What the edges of the work mesh, the triangles of `mesh`, are said to be
+/// in `report`: those it says of them are said of the result as it is.
+fn tell_edges(work: &WorkMesh, mesh: &PolyMesh, input: &TriMesh, surface: &Bvh, report: &mut Report) {
+    let mut faces_of: HashMap<[u32; 2], usize> = HashMap::new();
+    for t in &work.mesh.triangles {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            *faces_of.entry([a.min(b), a.max(b)]).or_default() += 1;
+        }
+    }
+    let key = |[a, b]: [u32; 2]| [a.min(b), a.max(b)];
+    let set = |edges: &[[u32; 2]]| edges.iter().map(|&edge| key(edge)).collect::<HashSet<_>>();
+    let (drawn, sharp, of_the_shape) =
+        (set(&work.guide_edges), set(&work.sharp_guide_edges), set(&work.shape_guide_edges));
+    let mut hard_edges = Vec::new();
+    for &edge in &work.feature_edges {
+        let edge = key(edge);
+        let inner = faces_of.get(&edge) == Some(&2);
+        if sharp.contains(&edge) {
+            report.sharp_curve_edges.push(edge);
+            hard_edges.push(edge);
+        } else if of_the_shape.contains(&edge) || (inner && !drawn.contains(&edge)) {
+            hard_edges.push(edge);
+        } else if drawn.contains(&edge) {
+            report.guide_edges.push(edge);
+        }
+    }
+    report.curve_edges = work.guide_edge_curves.iter().map(|&(edge, curve)| (key(edge), curve)).collect();
+    report.creases = Creases::default().mark(mesh, input, surface, &hard_edges);
+    report.hard_edges = hard_edges;
+}
+
+/// Each triangle of the work mesh, of the group of the input under its
+/// middle.
+fn groups_of(work: &WorkMesh, surface: &Bvh, groups: &[u32]) -> Vec<u32> {
+    work.mesh
+        .triangles
+        .iter()
+        .map(|t| {
+            let middle = t.iter().map(|&v| work.mesh.positions[v as usize]).sum::<Vec3>() / 3.0;
+            surface.closest_point(middle).map_or(0, |hit| groups[hit.triangle as usize])
+        })
+        .collect()
 }

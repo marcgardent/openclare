@@ -141,71 +141,25 @@ impl QuadLayout {
         // that one piece the layout cannot handle does not drag the others
         // to the other chain with it.
         let asked = self.ask_pieces(input, &pieces, guides, config)?;
-        let (sized, area, edge_length, shares) = (asked.sized, asked.area, asked.edge_length, &asked.shares);
         for &(index, had, share) in &asked.thin {
             let note = format!("thin all along: {share} quads for its thickness, not {had}");
             recorder::Piece::new(recorder, index, pieces.len()).record("notes/thin", Shape::Note(&note));
         }
-        let thin_pieces = asked.thin.len();
-        let quads_for_thin_pieces: usize = asked.thin.iter().map(|&(_, had, share)| share - had).sum();
-
         let curves = curves_by_piece(&pieces, guides.curves);
-        let mut merged = PolyMesh::default();
-        let mut report =
-            Report { edge_length, pieces: pieces.len(), thin_pieces, quads_for_thin_pieces, ..Default::default() };
-        // One piece through the chain, told to `recorder` under its name.
-        let one = |index: usize, share: usize, recorder: &mut dyn Recorder| {
-            let (piece, origin) = &pieces[index];
-            let density: Option<Vec<f64>> =
-                guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
-            let piece_guides = Guides { density: density.as_deref(), curves: &curves[index].0, ..*guides };
-            let piece_config = asked.config_of(config, share);
-            let mut least = self.least_for(piece, area);
-            let mut recorder = recorder::Piece::new(recorder, index, pieces.len());
-            // A locked curve let go is told by its index among those given.
-            let given = |done: Result<(PolyMesh, Report)>| match done {
-                Err(Error::CurveLetGo { curves: let_go, cause }) => {
-                    let mut given: Vec<usize> = let_go.into_iter().map(|k| curves[index].1[k]).collect();
-                    given.sort_unstable();
-                    given.dedup();
-                    Err(Error::CurveLetGo { curves: given, cause })
-                }
-                done => done,
-            };
-            let mut done = given(self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder));
-            // That work mesh may be too coarse for a small piece full of
-            // detail, the rim of a wheel: its sizes then change by several
-            // times within a few triangles, the field follows them with
-            // singularities that cannot be cancelled, and the layout has more
-            // patches than the piece has quads to give. Many times its share
-            // comes out. It is done again on finer work meshes, up to the one
-            // a piece alone is given, and what comes nearest its share is kept.
-            let mut made = match &done {
-                Ok((mesh, _)) if !sized => mesh.faces.len(),
-                _ => 0,
-            };
-            while !config.draft && made as f64 > OVERSHOOT * share.max(4) as f64 && least < self.min_triangles {
-                least = (least * 4).min(self.min_triangles);
-                let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
-                recorder.record("notes/work mesh", Shape::Note(&note));
-                let again = given(self.remesh_piece(piece, &piece_guides, &piece_config, least, &mut recorder));
-                let Ok((mesh, _)) = &again else { break };
-                let off = |quads: usize| quads.abs_diff(share);
-                let nearest = done.as_ref().map_or(usize::MAX, |(mesh, _)| off(mesh.faces.len()));
-                made = mesh.faces.len();
-                if off(made) < nearest {
-                    done = again;
-                }
-            }
-            done
-        };
-        let asked: Vec<(usize, usize)> =
-            shares.iter().enumerate().filter_map(|(index, share)| share.map(|share| (index, share))).collect();
-        report.pieces_skipped = pieces.len() - asked.len();
-        let meshed = each_piece(&asked, recorder, one)?;
+        let stitching = Stitching { chain: self, pieces: &pieces, guides, config, asked: &asked, curves: &curves };
+        let shares: Vec<(usize, usize)> =
+            asked.shares.iter().enumerate().filter_map(|(index, share)| share.map(|share| (index, share))).collect();
+        let meshed = each_piece(&shares, recorder, |index, share, recorder| stitching.mesh(index, share, recorder))?;
 
-        let mut first_error = None;
-        for (&(index, _), done) in asked.iter().zip(meshed) {
+        let mut merged = Merged::new(Report {
+            edge_length: asked.edge_length,
+            pieces: pieces.len(),
+            pieces_skipped: pieces.len() - shares.len(),
+            thin_pieces: asked.thin.len(),
+            quads_for_thin_pieces: asked.thin.iter().map(|&(_, had, share)| share - had).sum(),
+            ..Default::default()
+        });
+        for (&(index, _), done) in shares.iter().zip(meshed) {
             let mut recorder = recorder::Piece::new(recorder, index, pieces.len());
             // A locked curve that could not be held: nothing is made, the
             // other pieces no more than this one, and the user is told which.
@@ -215,61 +169,159 @@ impl QuadLayout {
             // A piece no chain made anything of, and smaller than a quad of
             // the mesh asked for: a screw, a rivet. Its box stands for it,
             // where it would otherwise be missing.
-            let failed = match &done {
-                Ok((mesh, _)) if mesh.faces.is_empty() => Some("came out with no face".to_string()),
-                Err(error) => Some(error.to_string()),
-                Ok(_) => None,
-            };
-            if let Some(why) = &failed
-                && let Some(stand_in) = box_of(&pieces[index].0, edge_length)
+            if let Some(why) = failure(&done)
+                && let Some(stand_in) = box_of(&pieces[index].0, asked.edge_length)
             {
-                let offset = merged.positions.len() as u32;
-                merged.positions.extend(stand_in.positions);
-                merged
-                    .faces
-                    .extend(stand_in.faces.into_iter().map(|face| face.into_iter().map(|v| v + offset).collect()));
-                report.pieces_boxed += 1;
+                merged.append(stand_in);
+                merged.report.pieces_boxed += 1;
                 recorder.record("notes/boxed", Shape::Note(&format!("its box stands for it: {why}")));
                 continue;
             }
-            match done {
-                // A piece that comes out with no face at all is as good as
-                // not meshed.
-                Ok((mesh, _)) if mesh.faces.is_empty() => {
-                    report.pieces_failed += 1;
-                    recorder.record("notes/not meshed", Shape::Note("came out with no face"));
-                }
-                Ok((mesh, mut done)) => {
-                    let offset = merged.positions.len() as u32;
-                    let listed = done.hard_edges.iter_mut().chain(done.guide_edges.iter_mut());
-                    let listed = listed.chain(done.sharp_curve_edges.iter_mut());
-                    let listed = listed.chain(done.curve_edges.iter_mut().map(|(edge, _)| edge));
-                    for edge in listed.chain(done.creases.iter_mut().map(|(edge, _)| edge)) {
-                        *edge = edge.map(|v| v + offset);
-                    }
-                    // The piece numbers its curves among its own.
-                    for (_, curve) in &mut done.curve_edges {
-                        *curve = curves[index].1[*curve as usize] as u32;
-                    }
-                    merged.positions.extend(mesh.positions);
-                    merged
-                        .faces
-                        .extend(mesh.faces.into_iter().map(|face| face.into_iter().map(|v| v + offset).collect()));
-                    report.absorb(done);
-                }
-                Err(error) => {
-                    report.pieces_failed += 1;
-                    recorder.record("notes/not meshed", Shape::Note(&error.to_string()));
-                    first_error.get_or_insert(error);
-                }
+            merged.take(done, &curves[index].1, &mut recorder);
+        }
+        merged.finished()
+    }
+}
+
+/// The pieces of a surface in several, each meshed on its own, and what
+/// each is asked for.
+struct Stitching<'a> {
+    chain: &'a QuadLayout,
+    pieces: &'a [(TriMesh, Vec<u32>)],
+    guides: &'a Guides<'a>,
+    config: &'a RemeshConfig,
+    asked: &'a PiecesAsked,
+    /// The curves of each piece, and the index of each among those given.
+    curves: &'a [(Vec<GuideCurve>, Vec<usize>)],
+}
+
+impl Stitching<'_> {
+    /// Piece `index` through the chain, with `share` quads, told to
+    /// `recorder` under its name.
+    ///
+    /// The first work mesh may be too coarse for a small piece full of
+    /// detail, the rim of a wheel: its sizes then change by several times
+    /// within a few triangles, the field follows them with singularities that
+    /// cannot be cancelled, and the layout has more patches than the piece
+    /// has quads to give. Many times its share comes out. It is done again on
+    /// finer work meshes, up to the one a piece alone is given, and what
+    /// comes nearest its share is kept.
+    fn mesh(&self, index: usize, share: usize, recorder: &mut dyn Recorder) -> Meshed {
+        let (piece, origin) = &self.pieces[index];
+        let density: Option<Vec<f64>> =
+            self.guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
+        let guides = Guides { density: density.as_deref(), curves: &self.curves[index].0, ..*self.guides };
+        let config = self.asked.config_of(self.config, share);
+        let chain = self.chain;
+        let mut least = chain.least_for(piece, self.asked.area);
+        let mut recorder = recorder::Piece::new(recorder, index, self.pieces.len());
+        let given = &self.curves[index].1;
+        let mut done = among_given(chain.remesh_piece(piece, &guides, &config, least, &mut recorder), given);
+        let mut made = match &done {
+            Ok((mesh, _)) if !self.asked.sized => mesh.faces.len(),
+            _ => 0,
+        };
+        while !self.config.draft && made as f64 > OVERSHOOT * share.max(4) as f64 && least < chain.min_triangles {
+            least = (least * 4).min(chain.min_triangles);
+            let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
+            recorder.record("notes/work mesh", Shape::Note(&note));
+            let again = among_given(chain.remesh_piece(piece, &guides, &config, least, &mut recorder), given);
+            let Ok((mesh, _)) = &again else { break };
+            let off = |quads: usize| quads.abs_diff(share);
+            let nearest = done.as_ref().map_or(usize::MAX, |(mesh, _)| off(mesh.faces.len()));
+            made = mesh.faces.len();
+            if off(made) < nearest {
+                done = again;
             }
         }
-        if let (true, Some(error)) = (merged.faces.is_empty(), first_error) {
+        done
+    }
+}
+
+/// `done` on a piece, with the locked curves it let go of told by their
+/// index among those `given` to the whole surface.
+fn among_given(done: Meshed, given: &[usize]) -> Meshed {
+    match done {
+        Err(Error::CurveLetGo { curves: let_go, cause }) => {
+            let mut curves: Vec<usize> = let_go.into_iter().map(|k| given[k]).collect();
+            curves.sort_unstable();
+            curves.dedup();
+            Err(Error::CurveLetGo { curves, cause })
+        }
+        done => done,
+    }
+}
+
+/// Why nothing came of a piece, if nothing did.
+fn failure(done: &Meshed) -> Option<String> {
+    match done {
+        Ok((mesh, _)) if mesh.faces.is_empty() => Some("came out with no face".to_string()),
+        Err(error) => Some(error.to_string()),
+        Ok(_) => None,
+    }
+}
+
+/// The meshes of the pieces of a surface put together, with what their
+/// reports tell, and the first error a piece came out with.
+struct Merged {
+    mesh: PolyMesh,
+    report: Report,
+    first_error: Option<Error>,
+}
+
+impl Merged {
+    fn new(report: Report) -> Self {
+        Self { mesh: PolyMesh::default(), report, first_error: None }
+    }
+
+    /// `mesh` added: returns where its vertices begin.
+    fn append(&mut self, mesh: PolyMesh) -> u32 {
+        let offset = self.mesh.positions.len() as u32;
+        self.mesh.positions.extend(mesh.positions);
+        self.mesh.faces.extend(mesh.faces.into_iter().map(|face| face.into_iter().map(|v| v + offset).collect()));
+        offset
+    }
+
+    /// What became of a piece whose curves are those `given` to the whole
+    /// surface at those indices. A piece that comes out with no face at all
+    /// is as good as not meshed.
+    fn take(&mut self, done: Meshed, given: &[usize], recorder: &mut dyn Recorder) {
+        match done {
+            Ok((mesh, _)) if mesh.faces.is_empty() => {
+                self.report.pieces_failed += 1;
+                recorder.record("notes/not meshed", Shape::Note("came out with no face"));
+            }
+            Ok((mesh, mut done)) => {
+                let offset = self.append(mesh);
+                let listed = done.hard_edges.iter_mut().chain(done.guide_edges.iter_mut());
+                let listed = listed.chain(done.sharp_curve_edges.iter_mut());
+                let listed = listed.chain(done.curve_edges.iter_mut().map(|(edge, _)| edge));
+                for edge in listed.chain(done.creases.iter_mut().map(|(edge, _)| edge)) {
+                    *edge = edge.map(|v| v + offset);
+                }
+                // The piece numbers its curves among its own.
+                for (_, curve) in &mut done.curve_edges {
+                    *curve = given[*curve as usize] as u32;
+                }
+                self.report.absorb(done);
+            }
+            Err(error) => {
+                self.report.pieces_failed += 1;
+                recorder.record("notes/not meshed", Shape::Note(&error.to_string()));
+                self.first_error.get_or_insert(error);
+            }
+        }
+    }
+
+    /// The mesh of the whole surface, or the first error if no piece came
+    /// out with a face.
+    fn finished(mut self) -> Result<(PolyMesh, Report)> {
+        if let (true, Some(error)) = (self.mesh.faces.is_empty(), self.first_error) {
             return Err(error);
         }
-        report.fell_back = report.pieces_fell_back == report.pieces;
-        report.stats = merged.stats();
-        Ok((merged, report))
+        self.report.fell_back = self.report.pieces_fell_back == self.report.pieces;
+        self.report.stats = self.mesh.stats();
+        Ok((self.mesh, self.report))
     }
 }
 
