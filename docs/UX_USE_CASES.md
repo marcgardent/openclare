@@ -1053,11 +1053,16 @@ Blender's Object Mode):
 
 **Extensions**
 
-- 1a. The faces change (a cut, a dissolve, faces deleted). 2. SYSTEM, back in Object Mode, lays
-  each point on the nearest place of the surface; a point whose faces were deleted, with no
-  surface within two hundredths of the object's size, goes with them, and the loop is cut there,
-  as is a segment that ran over the faces deleted: a closed loop opens, an open one falls in
-  pieces, each a loop; a piece with fewer than two points goes; SYSTEM says so in the console only.
+- 1a. The faces change (a cut, a dissolve, a subdivide). 2. SYSTEM, back in Object Mode, lays
+  each point on the nearest place of the surface; no point goes.
+- 1b. USER deletes faces under a loop. 2. SYSTEM, back in Object Mode, takes away what of the loop
+  ran over the faces deleted, and cuts the loop on the rim of the hole, where its line left the
+  surface: a control point is put there, at the end of each piece left, the shape of the line
+  kept up to it. A closed loop opens; an open one falls in pieces, each a loop with the settings
+  of the first; a loop all over the faces deleted goes, and so does a piece with fewer than two
+  points. A control point left keeps its pins; a pin on a point that went goes with it. A point
+  that hangs over the hole by less than two hundredths of the object's size is laid on the rim
+  instead. SYSTEM says how many points and loops went in the console only.
 
 ### LOOPS-MIRROR · Draw with a mirror
 

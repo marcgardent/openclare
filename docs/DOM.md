@@ -137,11 +137,13 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **Faces deleted cut the curves.** A point whose face was deleted (nearest place further than a
-  tolerance) is removed with its two segments, and a segment whose line ran over faces deleted is cut,
-  as Delete cuts a curve at its points (DOM-15): a closed curve opens there, an open one falls in
-  pieces, each piece a curve of its own; a piece under two points is removed. The points left keep
-  their pins.
+- **Faces deleted cut the curves, on the rim of the hole** (Marc, 10 December 2026). What of a
+  curve ran over faces deleted (nearest place on an open edge, further than a tolerance) is removed:
+  its points there, and its segments as far as the place where their line leaves the surface, where a
+  control point is put (the segment split by de Casteljau, its shape kept). So each piece left ends
+  on the rim, not back at the control point before the hole. As Delete cuts a curve at its points
+  (DOM-15), a closed curve opens there, an open one falls in pieces, each piece a curve of its own; a
+  curve all over the hole, or a piece under two points, is removed. The points left keep their pins.
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 

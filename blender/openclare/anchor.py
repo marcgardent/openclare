@@ -18,7 +18,8 @@ nearest place of the surface. Only faces deleted take points away (Marc, 4
 December 2026): a point hanging over a hole, whose nearest place is on an
 open edge of the mesh and far from it, goes with its faces, and the curve is
 cut there (Marc, 6 December 2026), as Delete cuts it at its points, a
-segment that ran over the hole cut too; a new topology (Subdivide, Knife, a remesh)
+segment that ran over the hole cut too, each piece ending on the rim of the
+hole, where its line leaves the surface (Marc, 10 December 2026); a new topology (Subdivide, Knife, a remesh)
 moves points without taking any away, for it opens no edge on a closed
 surface. A loop left with fewer than two points goes.
 
@@ -54,6 +55,9 @@ MOVED = 1e-7
 # further than this from it in steps of the object (`draw.step_of`), had its
 # faces deleted: it goes with them.
 ORPHAN = 2.0
+# A line cut at a hole ends where it is no further than this from the
+# surface, in steps of the object: on the rim.
+CLIP = 0.25
 
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
@@ -281,22 +285,38 @@ def rim(context, owner):
     return on_rim
 
 
+def clipped_at(at, kept, gone, loose, rounds=24):
+    """Where the line `at(t)` leaves the surface between `kept` (a parameter
+    on it) and `gone` (one over the hole): the last parameter found on it,
+    by halves (`loose` tells a point over the hole)."""
+    for _ in range(rounds):
+        middle = 0.5 * (kept + gone)
+        if loose(at(middle)):
+            gone = middle
+        else:
+            kept = middle
+    return kept
+
+
 def reanchor(context, owner, index):
     """Loop `index`, anchored on faces that are no longer the mesh's, laid
     again from where its points are: each on the nearest place of the
-    surface. Where faces were deleted under it, the loop is cut (docs/DOM.md
-    1.4): its points with no surface near where they were go, and so do the
-    segments whose line ran over the faces deleted; each piece left of two
-    points or more is a loop, the first keeping `index` (`keyboard.rebuilt`).
-    Returns how many control points or points went, and whether the loop
-    went (no piece left). Anchored by the timer a moment later."""
+    surface. Where faces were deleted under it, the loop is cut there
+    (docs/DOM.md 1.4, Marc, 10 December 2026): what ran over the faces
+    deleted goes, and each piece left ends on the rim of the hole, where its
+    line left the surface: a control point is put there, the segment split
+    in two (de Casteljau). Each piece left of two points or more is a loop,
+    the first keeping `index` (`keyboard.rebuilt`). Returns how many control
+    points or points went, and whether the loop went (no piece left).
+    Anchored by the timer a moment later."""
     import numpy
 
-    from . import bezier, edit, keyboard
+    from . import bezier, edit, fit, keyboard
 
     loop = owner.data.openclare_loops.items[index]
     tree = draw.surface_tree(context, owner)
-    far = ORPHAN * draw.step_of(owner)
+    step = draw.step_of(owner)
+    far, near = ORPHAN * step, CLIP * step
     on_rim = rim(context, owner)
 
     def placed(point):
@@ -305,6 +325,11 @@ def reanchor(context, owner, index):
             return None
         return tuple(place)
 
+    def loose(point):
+        """Whether `point` hangs over a hole, however little."""
+        place, _, polygon, gap = tree.find_nearest(tuple(point))
+        return place is None or (gap > near and on_rim(place, polygon))
+
     closed = loop.closed and len(loop.points) > 2
     line = loops.points_of(loop).astype(numpy.float64)
     orphans = [n for n, point in enumerate(line) if placed(point) is None]
@@ -312,53 +337,115 @@ def reanchor(context, owner, index):
         runs = bezier.cut_runs(len(line), closed, orphans, ())
         if not runs:
             return len(line), True
-        first = [placed(line[n]) for n in runs[0]]
-        for run in runs[1:]:
-            loops.add(owner.data, [placed(line[n]) for n in run], False, loops.marks_of(loop))
+        if not orphans:
+            loops.set_points(loop, [placed(point) for point in line], closed)
+            return 0, False
+        pieces = [clip_run(line, run, closed, loose, placed) for run in runs]
+        for piece in pieces[1:]:
+            loops.add(owner.data, piece, False, loops.marks_of(loop))
             made, loop = owner.data.openclare_loops.items[-1], owner.data.openclare_loops.items[index]
             for name in keyboard.SETTINGS:
                 loops.put(made, name, getattr(loop, name))
-        loops.set_points(loop, first, closed and len(runs[0]) == len(line))
+        loops.set_points(loop, pieces[0], False)
         return len(orphans), False
     old = loops.curve_of(loop)
-    count = len(old)
-    curve, gone = [], set()
-    for n, (co, left, right, corner) in enumerate(old):
+    # Where the line of each segment leaves the surface or comes back to
+    # it: a control point put there, on the rim of the hole.
+    samples = 32
+    clips = {}
+    for segment_index, (start, end) in enumerate(bezier.pairs(old, closed)):
+        segment = (start[0], start[2], end[1], end[0])
+
+        def at(t, segment=segment):
+            return fit.bezier(segment, t)
+
+        over = [placed(at(k / samples)) is None for k in range(samples + 1)]
+        for k in range(samples):
+            if over[k] == over[k + 1]:
+                continue
+            kept, gone = ((k + 1) / samples, k / samples) if over[k] else (k / samples, (k + 1) / samples)
+            t = clipped_at(at, kept, gone, loose)
+            if 1e-3 < t < 1.0 - 1e-3:
+                clips.setdefault(segment_index, []).append(t)
+    surface = draw.surface_of(tree)
+    curve, origin = list(old), list(range(len(old)))
+    for segment_index in sorted(clips, reverse=True):
+        # From the last cut of the segment back: its first part is still
+        # segment `segment_index`, from 0 to the cut before.
+        upper = 1.0
+        for t in sorted(clips[segment_index], reverse=True):
+            curve = bezier.added(curve, closed, segment_index, t / upper, surface)
+            origin.insert(segment_index + 1, None)
+            upper = t
+    count = len(curve)
+    moved, gone = [], set()
+    for n, (co, left, right, corner) in enumerate(curve):
         place = placed(co)
         if place is None:
             gone.add(n)
-            curve.append((co, left, right, corner))
+            moved.append((co, left, right, corner))
             continue
         shift = bezier.sub(place, co)
-        curve.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
-    # The segments whose line ran over the faces deleted: each point of the
-    # line lost falls between the control points nearest before and after it.
+        moved.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
+    # The segments that run over the hole between two points left (the
+    # points put on its rim, or a hole under a segment only).
     cuts = set()
-    if orphans:
-        at = [int(numpy.argmin(numpy.linalg.norm(line - numpy.array(co), axis=1))) for co, *_ in old]
-        order = sorted(range(count), key=lambda n: at[n])
-        for point in orphans:
-            before = [n for n in order if at[n] <= point]
-            n = before[-1] if before else (order[-1] if closed else None)
-            if n is not None:
-                cuts.add(n)
+    for n, (start, end) in enumerate(bezier.pairs(curve, closed)):
+        segment = (start[0], start[2], end[1], end[0])
+        if any(placed(fit.bezier(segment, t)) is None for t in (0.25, 0.5, 0.75)):
+            cuts.add(n)
+    lost = len({origin[n] for n in gone if origin[n] is not None})
     runs = bezier.cut_runs(count, closed, gone, cuts)
     if not runs:
-        return count, True
+        return len(old), True
     if runs == [list(range(count))]:
         # Nothing cut: the curve laid again where its points are, each
         # keeping its id and its pin (`pins`).
-        step = draw.step_of(owner)
-        laid, _ = draw.laying(context, owner, step, 0.25 * step)(curve, closed)
+        laid, _ = draw.laying(context, owner, step, 0.25 * step)(moved, closed)
         if len(laid) < 2:
-            return count, True
-        loops.set_curve(loop, curve, laid, closed, list(range(count)))
+            return len(old), True
+        loops.set_curve(loop, moved, laid, closed, origin)
         return 0, False
     session = edit.Session(context, owner, index)
-    session.curve = curve
-    if not keyboard.rebuilt(context, owner, index, session, runs):
-        return count, True
-    return len(gone), False
+    session.curve = moved
+    if not keyboard.rebuilt(context, owner, index, session, runs, origin):
+        return len(old), True
+    return lost, False
+
+
+def clip_run(line, run, closed, loose, placed):
+    """The points of the run `run` of `line` (a loop kept as points), laid
+    on the surface, its ends that hang over the hole taken away and the
+    place where the line leaves the surface put at each end instead."""
+    import numpy
+
+    count = len(line)
+    points = [line[n] for n in run]
+    ends = []
+    for side in (0, -1):
+        outside = run[side] + (-1 if side == 0 else 1)
+        if closed:
+            outside %= count
+        elif not 0 <= outside < count:
+            ends.append(None)
+            continue
+        out = line[outside]
+        # The points of the end that hang over the hole a little go too.
+        while len(points) > 2 and loose(points[side]):
+            out = points.pop(side)
+        inner = points[side]
+
+        def at(t, inner=inner, out=out):
+            return inner + t * (out - inner)
+
+        t = clipped_at(at, 0.0, 1.0, loose)
+        ends.append(placed(at(t)) if t > 1e-3 else None)
+    laid = [placed(point) for point in points]
+    if ends[0] is not None:
+        laid.insert(0, ends[0])
+    if ends[1] is not None:
+        laid.append(ends[1])
+    return [point for point in laid if point is not None]
 
 
 def follow(context, owner):

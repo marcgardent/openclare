@@ -133,9 +133,10 @@ for loop in (ring, side):
     assert off < 0.05, f"{loop.name} moved when anchored again ({off})"
 
 # Faces deleted under a control point of the ring and across the meridian:
-# the curves are cut there (docs/DOM.md 1.4), as Delete cuts them at points:
-# the ring opened where its point went, the meridian in two pieces, each
-# piece on the surface, editable.
+# the curves are cut there (docs/DOM.md 1.4): the ring opened where its point
+# went, the meridian in two pieces, each piece on the surface, editable, and
+# each end of a piece on the rim of the hole, where its line left the
+# surface (Marc, 10 December 2026), not back at the control point before.
 
 
 def delete_faces(near, radius):
@@ -149,6 +150,35 @@ def delete_faces(near, radius):
     mesh.update()
     looks()
     looks()
+
+
+def rim_gap(point):
+    """How far `point` is from the rim of the holes: the open edges."""
+    point = numpy.asarray(point, numpy.float64)
+    best = math.inf
+    for edge in mesh.edges:
+        if edge_faces.get(edge.key, 0) != 1:
+            continue
+        a, b = (numpy.array(mesh.vertices[v].co, numpy.float64) for v in edge.vertices)
+        t = numpy.clip((point - a) @ (b - a) / max((b - a) @ (b - a), 1e-30), 0.0, 1.0)
+        best = min(best, numpy.linalg.norm(a + t * (b - a) - point))
+    return best
+
+
+def open_edges():
+    counts = {}
+    for polygon in mesh.polygons:
+        for key in polygon.edge_keys:
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def ends_on_rim(loop, cut_ends):
+    """The ends of `loop` that a hole cut (`cut_ends`: first, last) lie on
+    its rim."""
+    line = loops.points_of(loop)
+    ends = [line[0], line[-1]]
+    return [rim_gap(end) for end, cut in zip(ends, cut_ends) if cut]
 
 
 def on_surface(loop):
@@ -165,8 +195,13 @@ ring, side = project.items[0], project.items[1]
 assert len(project.items) == 3, f"the meridian was not cut in two ({len(project.items)} loops)"
 assert all(loop.anchored == holed for loop in project.items), "a loop over a hole was not anchored again"
 assert not ring.closed, "the ring was not opened where its point went"
-assert len(ring.controls) == counts[0] - 1, f"the control point over the hole stayed ({counts[0]} -> {len(ring.controls)})"
-assert max(numpy.linalg.norm(numpy.array(c.co) - control) for c in ring.controls) > 0.2
+# Its point over the hole gone, a point put at either rim of the hole.
+assert len(ring.controls) == counts[0] + 1, f"the ring was not cut at the rim ({counts[0]} -> {len(ring.controls)})"
+assert min(numpy.linalg.norm(numpy.array(c.co) - control) for c in ring.controls) > 0.15
+edge_faces = open_edges()
+step = draw.step_of(ball)
+gaps = ends_on_rim(ring, (True, True))
+assert max(gaps) < 0.1 * step, f"the ring does not end on the rim of the hole ({gaps}, step {step})"
 pieces = [project.items[1], project.items[2]]
 assert all(not len(piece.controls) and len(piece.points) >= 2 for piece in pieces)
 left = sum(len(piece.points) for piece in pieces)
@@ -175,8 +210,13 @@ assert left < counts[1], "the points over the hole stayed"
 heights = sorted((loops.points_of(piece)[:, 2].min(), loops.points_of(piece)[:, 2].max()) for piece in pieces)
 assert heights[0][1] < middle[2] < heights[1][0], f"a piece of the meridian crosses the hole ({heights})"
 assert all(on_surface(loop) for loop in project.items), "a loop left off the surface"
-print(f"ANCHOR hole: the ring opened, {len(ring.controls)} of {counts[0]} control points; the meridian cut in two, "
-      f"{left} of {counts[1]} points")
+# The meridian runs from the top down: the upper piece cut at its end, the
+# lower one at its start.
+lower, upper = sorted(pieces, key=lambda piece: loops.points_of(piece)[:, 2].min())
+gaps += ends_on_rim(lower, (True, False)) + ends_on_rim(upper, (False, True))
+assert max(gaps) < 0.1 * step, f"the meridian does not end on the rim of the hole ({gaps}, step {step})"
+print(f"ANCHOR hole: the ring opened, {len(ring.controls)} control points from {counts[0]}; the meridian cut in two, "
+      f"{left} of {counts[1]} points; every end on the rim, at most {max(gaps) / step:.3f} steps off")
 
 # Faces deleted under a segment of the ring, between two of its control
 # points: the ring is cut there too, though no control point went.
@@ -185,12 +225,16 @@ at = [int(numpy.argmin(numpy.linalg.norm(line - numpy.array(c.co), axis=1))) for
 under = line[(at[1] + at[2]) // 2]
 before = len(project.items), len(ring.controls)
 delete_faces((under,), 0.2)
-assert all(numpy.linalg.norm(numpy.array(c.co) - under) > 0.2 for loop in project.items for c in loop.controls)
+assert all(numpy.linalg.norm(numpy.array(c.co) - under) > 0.1 for loop in project.items for c in loop.controls)
 assert len(project.items) == before[0] + 1, f"the ring was not cut under its segment ({len(project.items)} loops)"
 ring, cut_off = project.items[0], project.items[-1]
-assert len(ring.controls) + len(cut_off.controls) == before[1], "a control point went with no face under it"
+# No control point went; one put on each rim of the hole.
+assert len(ring.controls) + len(cut_off.controls) == before[1] + 2, "a control point went with no face under it"
 assert all(numpy.linalg.norm(loops.points_of(loop) - under, axis=1).min() > 0.1 for loop in (ring, cut_off)), \
     "a piece of the ring still runs over the hole"
+edge_faces = open_edges()
+gaps = [min(rim_gap(end) for end in (loops.points_of(loop)[0], loops.points_of(loop)[-1])) for loop in (ring, cut_off)]
+assert max(gaps) < 0.1 * step, f"the ring cut under its segment does not end on the rim ({gaps})"
 print(f"ANCHOR segment: the ring cut under its segment, {len(ring.controls)} and {len(cut_off.controls)} control points")
 
 # A loop left with fewer than two points goes.
