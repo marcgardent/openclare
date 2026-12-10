@@ -314,11 +314,7 @@ static PREPARED: Mutex<Option<Arc<Prepared>>> = Mutex::new(None);
 /// is that of another.
 fn prepared_key(source: &TriMesh, request: &Request, ceiling: usize) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    source.positions.len().hash(&mut hasher);
-    for point in &source.positions {
-        point.to_array().map(f64::to_bits).hash(&mut hasher);
-    }
-    source.triangles.hash(&mut hasher);
+    source_key(source).hash(&mut hasher);
     for angle in [request.crease_angle, request.edge_angle, request.curvature_scale] {
         angle.map(f64::to_bits).hash(&mut hasher);
     }
@@ -326,6 +322,17 @@ fn prepared_key(source: &TriMesh, request: &Request, ceiling: usize) -> u64 {
         line.map(|p| p.to_array().map(f64::to_bits)).hash(&mut hasher);
     }
     ceiling.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// What tells `source` from another: its positions and its triangles.
+pub(crate) fn source_key(source: &TriMesh) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    source.positions.len().hash(&mut hasher);
+    for point in &source.positions {
+        point.to_array().map(f64::to_bits).hash(&mut hasher);
+    }
+    source.triangles.hash(&mut hasher);
     hasher.finish()
 }
 

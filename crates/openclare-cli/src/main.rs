@@ -76,6 +76,9 @@ OPTIONS (remesh):
                                  of its faces is written next to it, as <output>.groups
     --skip-pieces-under <Q>      leave out the separate pieces whose share of the quads is below Q (default 0: keep all)
     --no-close-loops             leave the lines of quads round a part as the lengths make them, helices or not
+    --draft                      a run that ends soon: the first layout is kept, or the integer-grid chain takes
+                                 over at once and rounds its map in a few batches, instead of the layout done again
+                                 on other work meshes or without its lines where the map folds or lets go of a line
     --closing-work <W>           most states the closing of the loops of a piece may scan, in millions, its other
                                  draws included; past it, the lengths closed within it or the plain ones (default
                                  0: the engine's own bounds)
@@ -506,6 +509,7 @@ fn remesh(args: &[String]) -> Result<(), String> {
             "--density-contrast" => config.density_contrast = parse(arg, value(arg)?)?,
             "--skip-pieces-under" => config.skip_pieces_under = parse(arg, value(arg)?)?,
             "--no-close-loops" => config.close_loops = false,
+            "--draft" => config.draft = true,
             "--closing-work" => {
                 let millions: f64 = parse(arg, value(arg)?)?;
                 config.closing_work = (millions.max(0.0) * 1e6) as u64;
@@ -1363,7 +1367,7 @@ fn parametrize_command(args: &[String]) -> Result<(), String> {
     let (positive, negative, other) = field.singularities();
 
     let start = std::time::Instant::now();
-    let request = parametrization::Request { edge_length, stiffening_rounds: rounds };
+    let request = parametrization::Request { edge_length, stiffening_rounds: rounds, draft: false };
     let map = parametrization::create(kind).parametrize(&work, &field, &request).map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
 
@@ -1444,7 +1448,7 @@ impl LayoutOptions {
                 .map_err(|e| e.to_string())?
                 .0;
         }
-        let request = parametrization::Request { edge_length, stiffening_rounds: self.rounds };
+        let request = parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false };
         let map = parametrization::create(parametrization::Kind::Seamless)
             .parametrize(&work, &field, &request)
             .map_err(|e| e.to_string())?;

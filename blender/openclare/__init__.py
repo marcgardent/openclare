@@ -1561,11 +1561,13 @@ def drafted(given):
     """`given`, as the draft is run: the same, its loops left as the lengths
     make them. Closing them is most of the time a run takes, and all it
     changes is helices into rings: the draft shows the rest, the quads and
-    their sizes, early."""
+    their sizes, early. Nor is the layout done again where its map folds
+    or lets go of a line (`draft`): a shape whose map folds whatever is
+    tried took minutes of tries before its draft came."""
     import copy
 
     draft = copy.copy(given)
-    draft.settings = {**given.settings, "close_loops": "false"}
+    draft.settings = {**given.settings, "close_loops": "false", "draft": "true"}
     return draft
 
 
