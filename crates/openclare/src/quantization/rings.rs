@@ -216,7 +216,7 @@ pub(super) fn rounds(
     merging: bool,
 ) -> Vec<(Vec<i64>, Vec<i64>, usize)> {
     let debug = std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some();
-    let (x, scale, _, lower) = start;
+    let Lengths { whole: x, scale, lower_bounds: lower, .. } = start;
     let target: Vec<f64> = real.iter().map(|length| scale * length).collect();
     let mut balances = Vec::new();
     let mut sides = Vec::new();
