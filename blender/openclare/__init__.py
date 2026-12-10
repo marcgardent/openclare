@@ -1299,6 +1299,11 @@ class Remeshing:
         adopt_scene_settings(context.scene)
         settings = original.openclare
         adopt_preset(settings)
+        # What the object is as it is read: what Live compares (`live.key_of`).
+        try:
+            self.began_key = live.key_of(original)
+        except (AttributeError, ReferenceError):
+            self.began_key = None
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.
@@ -1702,6 +1707,7 @@ class Background:
         """Takes the object `made` into `original` as its model `name`, shown;
         `original` is made the active object again. Returns the holder."""
         shown.adopt(original, made, name, keep_draft)
+        live.made_by_hand(original, getattr(self, "began_key", None))
         for other in context.selected_objects:
             other.select_set(False)
         original.select_set(True)

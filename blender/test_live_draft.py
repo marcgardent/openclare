@@ -261,6 +261,24 @@ with bpy.context.temp_override(object=owner, active_object=owner):
 assert buttons() == [("Source", True, False), ("Draft", True, True), ("Refined", True, False)], buttons()
 print("LIVE: the models side by side in the panel")
 
+# Turned off and on again with nothing changed: nothing made again. Nor for
+# a draft made by hand (the Draft button) while it was off, from the object
+# as it is.
+wm.openclare_live_draft = False
+wm.openclare_live_draft = True
+nothing_happens("Draft")
+wm.openclare_live_draft = False
+owner.openclare.quads = 350
+settle()
+began = live.key_of(owner)
+by_hand = bpy.data.objects.new("by hand", owner.openclare_draft.data.copy())
+bpy.context.scene.collection.objects.link(by_hand)
+shown.adopt(owner, by_hand, "Draft")
+live.made_by_hand(owner, began)
+wm.openclare_live_draft = True
+nothing_happens("Draft")
+print("LIVE: turned on, nothing made for a draft up to date")
+
 # Off: nothing looked at.
 wm.openclare_live_draft = False
 assert live.step(clock[0] + 10.0) is None

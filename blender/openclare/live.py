@@ -243,6 +243,14 @@ def status_text():
     return "Live: the draft is up to date"
 
 
+def made_by_hand(owner, key):
+    """Remesh to Quads or Draft put models into `owner`, read when it was as
+    `key` says (`key_of`): Live, on or turned on later, makes nothing again
+    while it stays so."""
+    if key is not None:
+        state.done[owner.name] = key
+
+
 def draw_busy(layout, text="Live: making the draft"):
     """A ring that turns while the draft is made: no stages, just that it is
     being made. Returns whether it was drawn."""
@@ -325,7 +333,9 @@ def tick():
 
 def toggled(wm, context):
     if wm.openclare_live_draft:
-        state.key, state.shown, state.done = None, None, {}
+        # Looked at again; what was made while it was off, or before, and
+        # is still up to date (`state.done`) is not made again.
+        state.key = None
         if not bpy.app.timers.is_registered(tick):
             bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
     else:
@@ -334,7 +344,7 @@ def toggled(wm, context):
 
 def stop():
     stop_job()
-    state.key, state.status, state.pending, state.done = None, "idle", False, {}
+    state.key, state.status, state.pending = None, "idle", False
     if bpy.app.timers.is_registered(tick):
         bpy.app.timers.unregister(tick)
 
