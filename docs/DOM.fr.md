@@ -1,4 +1,4 @@
-# DOM, Draw On Mesh : des courbes ancrées sur un maillage et épinglées entre elles
+# DOM, Draw On Mesh : des courbes arrimées sur un maillage et épinglées entre elles
 
 *[English version](DOM.md)*
 
@@ -15,7 +15,7 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
    règle de connexion, P3).
 
-Nous appelons le résultat **DOM**, pour Draw On Mesh : les courbes de Grease Pencil v3, ancrées sur
+Nous appelons le résultat **DOM**, pour Draw On Mesh : les courbes de Grease Pencil v3, arrimées sur
 une surface, épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe
 dont les régions sont des patchs, une base commune pour la retopologie, les masques, les Geometry
 Nodes et la peinture sans UV.
@@ -73,8 +73,8 @@ Nodes et l'API des attributs marchent sans changement :
 
 | Attribut | Type | Sens |
 |---|---|---|
-| `position` | float3 | comme aujourd'hui ; pour un point ancré, la dernière position évaluée depuis l'*anchor* (gardée : elle réancre le point quand les faces changent) |
-| `surface_face` | int | la face (ou le triangle, voir Q1) de la surface où se trouve le point ; −1 : pas ancré |
+| `position` | float3 | comme aujourd'hui ; pour un point arrimé, la dernière position évaluée depuis l'*anchor* (gardée : elle réarrime le point quand les faces changent) |
+| `surface_face` | int | la face (ou le triangle, voir Q1) de la surface où se trouve le point ; −1 : pas arrimé |
 | `surface_bary` | float2 | coordonnées barycentriques dans ce triangle (la troisième vaut 1 − u − v) |
 | `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (la convention existante de l'attribut `id` des Geometry Nodes) |
 | `pin_kind` | int8 | 0 aucun, 2 épinglé (1 reste libre) |
@@ -82,7 +82,7 @@ Nodes et l'API des attributs marchent sans changement :
 | `mirror_axis` | int8 | 0 aucun ; 1, 2, 3 : le point est tenu sur le plan du miroir en travers de X, Y, Z (un pin de miroir, M3) |
 
 La surface est l'objet `surface` déjà rangé sur les Curves des cheveux (un objet par dessin ou par
-calque pour Grease Pencil). Les poignées des points de Bézier, quand ils sont ancrés, sont lues dans le
+calque pour Grease Pencil). Les poignées des points de Bézier, quand ils sont arrimés, sont lues dans le
 repère de leur triangle pour tourner avec lui.
 
 **Les pins en attributs de point** gardent le changement sur un seul domaine. Un point tient au plus
@@ -93,11 +93,11 @@ mous ne sont pas rangés.
 
 ### 1.2.1 L'*anchor* barycentrique
 
-Un point ancré est une place dans un **triangle**, écrite avec **trois poids**, un par coin : `P = wA·A + wB·B + wC·C`, avec `wA + wB + wC = 1`. Chaque poids est l'aire du petit triangle en face de son coin (P relié aux deux autres coins), divisée par l'aire totale : un point sur un coin a le poids 1 là et 0 ailleurs, un point au milieu a trois poids positifs. Seuls deux poids sont stockés, `u = wB` et `v = wC`, car `wA = 1 − u − v` (le même point est `A + u·AB + v·AC`). Exemple : dans le triangle A(0,0), B(4,0), C(0,3), le point P(1,1) a `wA = 0,42`, `wB = 0,25`, `wC = 0,33`, dont la somme fait 1. Un point hors du triangle a un poids négatif (Q(5,1) donne `wA = −0,58`, `wB = 1,25`, `wC = 0,33`) : c'est ainsi qu'on sait qu'il est dehors.
+Un point arrimé est une place dans un **triangle**, écrite avec **trois poids**, un par coin : `P = wA·A + wB·B + wC·C`, avec `wA + wB + wC = 1`. Chaque poids est l'aire du petit triangle en face de son coin (P relié aux deux autres coins), divisée par l'aire totale : un point sur un coin a le poids 1 là et 0 ailleurs, un point au milieu a trois poids positifs. Seuls deux poids sont stockés, `u = wB` et `v = wC`, car `wA = 1 − u − v` (le même point est `A + u·AB + v·AC`). Exemple : dans le triangle A(0,0), B(4,0), C(0,3), le point P(1,1) a `wA = 0,42`, `wB = 0,25`, `wC = 0,33`, dont la somme fait 1. Un point hors du triangle a un poids négatif (Q(5,1) donne `wA = −0,58`, `wB = 1,25`, `wC = 0,33`) : c'est ainsi qu'on sait qu'il est dehors.
 
 Les poids appartiennent aux coins, pas à la position : un point suit son triangle. Si les coins bougent ou se déforment, `P` est recalculé avec les mêmes poids, sans aucune recherche. C'est ce qui permet aux positions de suivre une sculpture sans UV.
 
-**Ancrer une position.** Le dessin donne une position, pas des poids :
+**Arrimer une position.** Le dessin donne une position, pas des poids :
 
 1. Une recherche du point le plus proche sur la surface donne la place la plus proche de la position, et la **face** où elle se trouve.
 2. Une face de plus de trois côtés est déjà découpée en triangles par le maillage (un quad convexe selon la diagonale entre ses sommets 0 et 2, un quad concave en un sommet selon la diagonale passant par ce sommet, un n-gone en plusieurs triangles ; comme Blender les découpe). Chaque triangle de cette face est essayé : le point est projeté sur le plan du triangle et ses trois poids sont calculés.
@@ -162,16 +162,16 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
 ## 1.4 Évaluation
 
 - **La surface se déforme, faces inchangées** (sculpture sans Dyntopo, shape keys, armature) : chaque
-  point ancré est évalué depuis son triangle ; les segments de Bézier sont posés sur la surface entre
-  les points de contrôle ancrés (la cubique plane roulée sur le maillage à travers ses triangles).
+  point arrimé est évalué depuis son triangle ; les segments de Bézier sont posés sur la surface entre
+  les points de contrôle arrimés (la cubique plane roulée sur le maillage à travers ses triangles).
 - **Les faces changent** (Edit Mode, Dyntopo, remaillage), ce que détecte une clé de la topologie
-  (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
+  (les comptes et une somme de contrôle des sommets des coins) : chaque point est réarrimé à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
 - **Ce qui est dessiné sur des faces supprimées part avec elles**, comme un
   dessin part avec le morceau découpé d'une feuille, dès la fin de l'action en Edit Mode. Chaque face
   porte un numéro caché (l'attribut de face `.openclare_face`), que Blender recopie aux faces
-  découpées dans elle et qui part avec elle ; chaque point ancré garde le numéro de sa face. Un point
+  découpées dans elle et qui part avec elle ; chaque point arrimé garde le numéro de sa face. Un point
   dont le numéro de face n'est plus dans le maillage est parti avec sa face, sauf si une face tournée
   du même côté que la sienne est sous lui à moins d'un dixième de la taille de l'objet, sans s'y
   arrêter (un Dissolve garde un seul numéro des faces qu'il fusionne, et aplatit une région courbe).
@@ -188,7 +188,7 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
 
 ### 1.4.1 Les segments de Bezier roulés
 
-Un segment entre deux points de contrôle ancrés n'est ni projeté, ni interpolé entre des *anchors*. C'est une courbe de Bezier dessinée sur une **feuille plane**, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat (deux faces d'un cube), le résultat est exactement la Bezier des faces dépliées. Sur un maillage courbe, c'est ce que la surface permet de plus proche. Projeter sur les faces les plus proches la Bezier des quatre mêmes points dans l'espace ne ferait pas la même chose : à travers l'arête d'une boîte, cette courbe passe dans l'air et ses échantillons voisins peuvent tomber sur des faces éloignées.
+Un segment entre deux points de contrôle arrimés n'est ni projeté, ni interpolé entre des *anchors*. C'est une courbe de Bezier dessinée sur une **feuille plane**, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat (deux faces d'un cube), le résultat est exactement la Bezier des faces dépliées. Sur un maillage courbe, c'est ce que la surface permet de plus proche. Projeter sur les faces les plus proches la Bezier des quatre mêmes points dans l'espace ne ferait pas la même chose : à travers l'arête d'une boîte, cette courbe passe dans l'air et ses échantillons voisins peuvent tomber sur des faces éloignées.
 
 **De quoi est fait un segment.** Deux points de contrôle, chacun avec une place sur le maillage (§1.2), deux poignées et un drapeau, *angle*. Les poignées sont stockées comme des points de l'espace et lues comme des vecteurs partant du point de contrôle, puis **aplaties dans le plan du triangle de ce point de contrôle** : ce sont des vecteurs tangents. Drapeau éteint, les deux poignées d'un point restent opposées. Les quatre points d'une cubique sont alors le départ, le départ plus sa poignée droite, l'arrivée plus sa poignée gauche, et l'arrivée.
 
@@ -207,7 +207,7 @@ Un maillage plat n'a pas besoin de tir. Sur une charnière entre deux faces, la 
 
 ### 1.4.2 Les pas géodésiques
 
-Un segment de Bezier entre deux points ancrés est posé sur la surface en beaucoup de petits pas (roulé, §1.4.1). Chaque pas est une **géodésique** : la ligne la plus droite que permet une surface, sans tourner ni à gauche ni à droite *sur la surface*. La courbe n'est pas une géodésique, seuls ses pas le sont.
+Un segment de Bezier entre deux points arrimés est posé sur la surface en beaucoup de petits pas (roulé, §1.4.1). Chaque pas est une **géodésique** : la ligne la plus droite que permet une surface, sans tourner ni à gauche ni à droite *sur la surface*. La courbe n'est pas une géodésique, seuls ses pas le sont.
 
 **Sur un maillage de triangles.** Un triangle est un morceau de plan : à l'intérieur, la géométrie est ordinaire, avec ses droites, ses longueurs et ses angles. Un pas a une longueur `L` et une direction `d` dans le plan du triangle courant. Il va tout droit jusqu'à la première arête, à la distance `t`. On tourne alors le triangle suivant autour de cette arête commune jusqu'à ce qu'il soit dans le plan du premier, et le pas continue dans la même direction sur `L − t`. Une géodésique est exactement un trajet qui devient une droite quand on déplie ainsi les triangles qu'il traverse. Seule la bande traversée est dépliée, par des rotations : aucune longueur ni aucun angle ne change. Ce n'est pas un dépliage UV, et rien du maillage hors de la bande n'est jamais mis à plat.
 
@@ -225,7 +225,7 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 
 ## 1.5 Opérations
 
-- Outils de dessin : poser sur la surface *et* ancrer (aujourd'hui Grease Pencil projette puis
+- Outils de dessin : poser sur la surface *et* arrimer (aujourd'hui Grease Pencil projette puis
   oublie) ; un trait se connecte là où il croise une autre courbe et là où un bout s'arrête sur une
   courbe, par la règle de connexion (P3), montrée sous la souris avant de relâcher.
 - Édition : déplacer un point épinglé déplace les autres points de son pin ; supprimer et dissoudre
@@ -239,13 +239,13 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 - **Annuler** : *anchors* et pins sont des attributs des courbes, restaurés avec elles ; le maillage de
   surface est un autre data-block, donc annuler un trait de sculpture sans les courbes les laisse
   réévaluées, ce qui est idempotent.
-- **Modificateurs sur la surface** : ancrer sur le maillage évalué (ce que voit l'artiste) ou
+- **Modificateurs sur la surface** : arrimer sur le maillage évalué (ce que voit l'artiste) ou
   l'original (ce que changent Sculpt et Edit Mode) ? Voir Q2.
-- **Multires** : changer de niveau change les faces ; ancrer sur la cage de base l'éviterait (Q4).
+- **Multires** : changer de niveau change les faces ; arrimer sur la cage de base l'éviterait (Q4).
 - **Maillages de surface partagés ou liés** : une table d'*anchors* par dessin ; plusieurs dessins
-  peuvent s'ancrer sur un même maillage.
+  peuvent s'arrimer sur un même maillage.
 - **Coût** : tant que les faces restent les mêmes, rien ne tourne au-delà de l'évaluation des points
-  ancrés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
+  arrimés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
   plus proche par point, à la demande.
 
 # Partie 2 · Interaction
@@ -633,7 +633,7 @@ Les pins sont dessinés en anneau, aussi sur un point sélectionné.
 
 1. USER sculpte OU édite le maillage.
 2. SYSTEM, une fois le changement fini, emporte chaque point avec son triangle (faces inchangées) ou le
-   réancre à l'endroit le plus proche (faces changées), puis impose les pins (1.4).
+   réarrime à l'endroit le plus proche (faces changées), puis impose les pins (1.4).
 
 - 2a. Des faces supprimées sous des courbes : SYSTEM coupe les courbes là (1.4) et dit combien de
   points sont partis, dans la barre d'état.
@@ -689,7 +689,7 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 
 # Questions ouvertes
 
-- **Q1.** Ancrer sur une face (indice du polygone, barycentrique sur quel triangle ?) ou sur un triangle
+- **Q1.** Arrimer sur une face (indice du polygone, barycentrique sur quel triangle ?) ou sur un triangle
   de la triangulation (qui peut changer avec les positions pour les quads non plans) ? Ranger les trois
   indices de sommets du triangle garde l'*anchor* indépendante de la triangulation.
 - **Q2.** Maillage de surface original ou évalué ?
