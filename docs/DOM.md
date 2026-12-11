@@ -23,7 +23,7 @@ with a pen, and what the artist sees).
 
 ## Motivation
 
-Drawing on a model is common (strokes on a surface, hair, retopology tools), but what is drawn
+Drawing on a model is common (strokes on a surface, retopology tools), but what is drawn
 is not *held* by the model:
 
 - **It does not follow the model.** A stroke projected on a surface is stored as 3D positions; sculpt
@@ -32,10 +32,8 @@ is not *held* by the model:
 - **Curves do not hold each other.** An end drawn onto another curve, or a crossing of two curves, is
   so only by geometry; move one curve and the junction breaks. Graph-shaped drawings (layouts,
   cages, patch borders) cannot be edited as graphs.
-- **What exists is partial.** Hair attaches its roots by a UV coordinate (a surface object and a UV
-  map name) and follows deformation through it: it needs a UV map, is lost when UVs change, and
-  holds roots only. Binding vertices to faces by index is lost when the faces change. Face groups
-  partition a sculpt, but along mesh edges, a staircase at the mesh resolution.
+- **What exists is partial.** Binding vertices to faces by index is lost when the faces change. Face
+  groups partition a sculpt, but along mesh edges, a staircase at the mesh resolution.
 
 ## Applications
 
@@ -44,7 +42,6 @@ is not *held* by the model:
 - **Masks and regions**: closed regions as smooth borders independent of the mesh resolution, turned
   into face groups or masks on demand.
 - **Painting and decals without UVs**, guides for rigging and animation that follow the model.
-- **Hair** roots without a UV map.
 
 # Part 1 · Structure
 

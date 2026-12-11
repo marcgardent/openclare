@@ -25,7 +25,7 @@ et au stylet, et ce que voit l'artiste).
 
 ## Motivation
 
-Dessiner sur un modèle est courant (des traits sur une surface, les cheveux, les outils de
+Dessiner sur un modèle est courant (des traits sur une surface, les outils de
 retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 
 - **Il ne suit pas le modèle.** Un trait projeté sur une surface est rangé en positions 3D ; sculptez
@@ -34,11 +34,9 @@ retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 - **Les courbes ne se tiennent pas.** Un bout dessiné sur une autre courbe, ou un croisement de deux
   courbes, ne l'est que par la géométrie ; bougez une courbe et la jonction casse. Les dessins en
   forme de graphe (mises en page, cages, bords de patchs) ne s'éditent pas comme des graphes.
-- **L'existant est partiel.** Les cheveux attachent leurs racines par une coordonnée UV (un objet
-  surface et un nom de carte UV) et suivent la déformation par elle : il faut une carte UV, tout est
-  perdu quand les UV changent, et seules les racines sont tenues. Lier des sommets à des faces par
-  leur indice se perd quand les faces changent. Les groupes de faces découpent une sculpture, mais le
-  long des arêtes du maillage, en escalier à la résolution du maillage.
+- **L'existant est partiel.** Lier des sommets à des faces par leur indice se perd quand les faces
+  changent. Les groupes de faces découpent une sculpture, mais le long des arêtes du maillage, en
+  escalier à la résolution du maillage.
 
 ## Applications
 
@@ -47,7 +45,6 @@ retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 - **Masques et régions** : des régions fermées aux bords lisses, indépendants de la résolution du
   maillage, changées en groupes de faces ou en masques à la demande.
 - **Peinture et décalques sans UV**, guides de rigging et d'animation qui suivent le modèle.
-- Des racines de **cheveux** sans carte UV.
 
 # Partie 1 · Structure
 
