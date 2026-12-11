@@ -150,6 +150,8 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 *Ce chapitre est le plus difficile de la page, et on peut le passer à la première lecture : rien de ce qui précède n'en dépend.*
 
+**Trois cas, et voici le troisième.** Dans un triangle, le trajet va droit. À une arête, il y a un seul voisin, et on tourne la direction de l'angle du pli. À un **sommet**, il y a plusieurs triangles et non un seul, et les faces autour ne font pas 360° : « tout droit » n'est donc donné ni par un voisin unique ni par un angle unique. La règle ci-dessous dit dans quel triangle et dans quelle direction. Un trajet ne tombe exactement sur un sommet que s'il vise ce sommet ou en part, ce qui est rare en général et fréquent sur les maillages réguliers ; sur un sommet plat (`Θ = 360°`), il n'y a rien à décider.
+
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Une règle répond, le **chemin le plus droit** : le trajet repart du sommet de sorte que l'angle à sa gauche soit égal à l'angle à sa droite. Les faces autour d'un sommet font un total `Θ` (360° sur un sommet plat, plus ou moins sinon), donc chaque côté reçoit `Θ / 2`. Il n'y a ni dépliage ni dessin : c'est un calcul sur les angles des faces.
 
 1. **Les angles des faces.** On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Pour la face `i`, avec `uᵢ` et `uᵢ₊₁` les vecteurs unitaires de ses deux arêtes qui partent du sommet, l'angle au sommet est `θᵢ = acos(uᵢ · uᵢ₊₁)`. Le total est `Θ = Σ θᵢ`.

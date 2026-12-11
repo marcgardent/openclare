@@ -150,6 +150,8 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 *This chapter is the hardest of the page, and it can be skipped on a first reading: nothing above depends on it.*
 
+**Three cases, and this is the third.** Inside a triangle the path goes straight. At an edge there is one neighbour, and we turn the direction by the angle of the fold. At a **vertex** there are several triangles, not one, and the faces round it do not add up to 360°: so "straight on" is not given by a single neighbour or a single angle. The rule below says which triangle, and in which direction. A path hits a vertex exactly only when it is aimed at one or starts on one, which is rare in general and common on regular meshes; on a flat vertex (`Θ = 360°`) there is nothing to decide.
+
 A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. One rule answers it, the **straightest path**: leave the vertex so that the angle on the left of the path equals the angle on the right. The faces round a vertex add up to a total `Θ` (360° on a flat vertex, more or less otherwise), so each side gets `Θ / 2`. There is no unfolding and no drawing: it is a calculation on the angles of the faces.
 
 1. **The angles of the faces.** Go round the vertex over the faces that meet there, in order. For face `i`, with `uᵢ` and `uᵢ₊₁` the unit vectors of its two edges leaving the vertex, the angle at the vertex is `θᵢ = acos(uᵢ · uᵢ₊₁)`. The total is `Θ = Σ θᵢ`.
