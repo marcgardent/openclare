@@ -3264,3 +3264,311 @@ pub unsafe extern "C" fn openclare_laid_free(laid: *mut OpenclareLaid) {
         drop(unsafe { Box::from_raw(laid) });
     }
 }
+
+/// A surface to fill the patches drawn on, again and again as the curves
+/// change, by [`openclare_patcher_fill`] (docs/DRAW_ON_MESH.md, G1 and G3).
+pub struct OpenclarePatcher {
+    /// None when the mesh could not be read.
+    patcher: Option<openclare::patches::Patcher>,
+    /// Empty when all went well.
+    error: CString,
+}
+
+/// Takes in the surface the curves are drawn on, for
+/// [`openclare_patcher_fill`].
+///
+/// - `positions`, `vertex_count`, `triangles`, `triangle_count`,
+///   `corner_vertices`, `corner_count`: as for [`openclare_remesh`]. They
+///   are read during the call only.
+///
+/// Returns a handle to free with [`openclare_patcher_free`], never null. A
+/// handle is used by one thread at a time.
+///
+/// # Safety
+///
+/// As for [`openclare_remesh`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patcher(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+) -> *mut OpenclarePatcher {
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    // SAFETY: the caller vouches for the pointers and their lengths.
+    let outcome = catch_unwind(AssertUnwindSafe(|| unsafe { mesh.read() }));
+    let (patcher, error) = match outcome {
+        Ok(Ok(input)) => (Some(openclare::patches::Patcher::new(&input)), CString::default()),
+        Ok(Err(message)) => (None, text(message)),
+        Err(_) => (None, text("openclare failed unexpectedly while reading the mesh".to_string())),
+    };
+    Box::into_raw(Box::new(OpenclarePatcher { patcher, error }))
+}
+
+/// 1 if the mesh was read, 0 if not or if `patcher` is null.
+///
+/// # Safety
+///
+/// `patcher` must be null or a handle from [`openclare_patcher`] not yet
+/// freed; the same goes for every function below that takes one.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patcher_ok(patcher: *const OpenclarePatcher) -> i32 {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patcher.as_ref() }.is_some_and(|patcher| patcher.patcher.is_some()) as i32
+}
+
+/// Why the mesh could not be read; empty if it was. Valid until freed.
+///
+/// # Safety
+///
+/// See [`openclare_patcher_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patcher_error(patcher: *const OpenclarePatcher) -> *const c_char {
+    // SAFETY: null or a live handle, by contract.
+    match unsafe { patcher.as_ref() } {
+        Some(patcher) => patcher.error.as_ptr(),
+        None => c"no mesh".as_ptr(),
+    }
+}
+
+/// # Safety
+///
+/// See [`openclare_patcher_ok`]; no other thread may be using it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patcher_free(patcher: *mut OpenclarePatcher) {
+    if !patcher.is_null() {
+        // SAFETY: made by `Box::into_raw` in `openclare_patcher`.
+        drop(unsafe { Box::from_raw(patcher) });
+    }
+}
+
+/// What [`openclare_patcher_fill`] gives back: the quads of the patches
+/// filled, and every patch found.
+pub struct OpenclarePatches {
+    patches: openclare::patches::Patches,
+    /// Empty when all went well.
+    error: CString,
+}
+
+/// What a patch is, as [`openclare_patches_copy_patches`] writes it: filled,
+/// or why not.
+pub const OPENCLARE_PATCH_FILLED: u8 = 0;
+/// More than six sides.
+pub const OPENCLARE_PATCH_SIDES: u8 = 1;
+/// Four sides whose opposite numbers of quads could not be made equal.
+pub const OPENCLARE_PATCH_OPPOSITE: u8 = 2;
+/// Three, five or six sides whose numbers no pole can join.
+pub const OPENCLARE_PATCH_UNEVEN: u8 = 3;
+/// An odd number of quads round it.
+pub const OPENCLARE_PATCH_ODD: u8 = 4;
+
+/// The patches the curves close on the surface of `patcher`, filled with
+/// quads of about `size`.
+///
+/// - `curve_points`, `curve_sizes`, `curve_flags`, `curve_count`: the curves
+///   as laid on the surface, as for [`openclare_remesh`]; only
+///   [`OPENCLARE_CURVE_CLOSED`] is read of the flags.
+///
+/// Returns a handle to free with [`openclare_patches_free`], never null.
+///
+/// # Safety
+///
+/// See [`openclare_patcher_ok`]; the curves as for [`openclare_remesh`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patcher_fill(
+    patcher: *const OpenclarePatcher,
+    curve_points: *const f32,
+    curve_sizes: *const u32,
+    curve_flags: *const u8,
+    curve_count: usize,
+    size: f64,
+) -> *mut OpenclarePatches {
+    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::patches::Patches, String> {
+        // SAFETY: null or a live handle, by contract.
+        let Some(held) = (unsafe { patcher.as_ref() }) else { return Err("no mesh".into()) };
+        let Some(patcher) = held.patcher.as_ref() else { return Err(held.error.to_string_lossy().into_owned()) };
+        // SAFETY: as the caller vouches.
+        let curves = unsafe { curves_of(curve_points, curve_sizes, curve_flags, curve_count) };
+        let curves: Vec<openclare::patches::Curve> = curves
+            .into_iter()
+            .map(|curve| openclare::patches::Curve { points: curve.points, closed: curve.closed })
+            .collect();
+        Ok(patcher.fill(&curves, size))
+    }));
+    let (patches, error) = match outcome {
+        Ok(Ok(patches)) => (patches, CString::default()),
+        Ok(Err(message)) => (Default::default(), text(message)),
+        Err(_) => (Default::default(), text("openclare failed unexpectedly while filling the patches".to_string())),
+    };
+    Box::into_raw(Box::new(OpenclarePatches { patches, error }))
+}
+
+/// 1 if the patches were found, 0 if not or if `patches` is null.
+///
+/// # Safety
+///
+/// `patches` must be null or a handle from [`openclare_patcher_fill`] not
+/// yet freed; the same goes for every function below.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_ok(patches: *const OpenclarePatches) -> i32 {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.is_some_and(|patches| patches.error.as_bytes().is_empty()) as i32
+}
+
+/// Why the patches could not be found; empty if they were. Valid until
+/// freed.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_error(patches: *const OpenclarePatches) -> *const c_char {
+    // SAFETY: null or a live handle, by contract.
+    match unsafe { patches.as_ref() } {
+        Some(patches) => patches.error.as_ptr(),
+        None => c"no patches".as_ptr(),
+    }
+}
+
+/// How many vertices the quads have.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_vertex_count(patches: *const OpenclarePatches) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.positions.len())
+}
+
+/// How many quads.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_quad_count(patches: *const OpenclarePatches) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.quads.len())
+}
+
+/// How many patches were found, filled or not.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_patch_count(patches: *const OpenclarePatches) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.patches.len())
+}
+
+/// How many points the borders of the patches have, all together.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_border_point_count(patches: *const OpenclarePatches) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.patches.iter().map(|p| p.border.len()).sum())
+}
+
+/// Writes the vertices, three floats each, into `positions`, and the
+/// quads, four vertices each, into `quads`, with the patch of each quad
+/// into `quad_patches`; any may be null.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`]; each array null or of the size the counts
+/// say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_copy_mesh(
+    patches: *const OpenclarePatches,
+    positions: *mut f32,
+    quads: *mut u32,
+    quad_patches: *mut u32,
+) {
+    // SAFETY: by contract.
+    unsafe {
+        let Some(patches) = patches.as_ref() else { return };
+        let patches = &patches.patches;
+        if !positions.is_null() {
+            let numbers: Vec<f32> =
+                patches.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect();
+            std::ptr::copy_nonoverlapping(numbers.as_ptr(), positions, numbers.len());
+        }
+        if !quads.is_null() {
+            let corners: Vec<u32> = patches.quads.iter().flatten().copied().collect();
+            std::ptr::copy_nonoverlapping(corners.as_ptr(), quads, corners.len());
+        }
+        if !quad_patches.is_null() {
+            std::ptr::copy_nonoverlapping(patches.quad_patch.as_ptr(), quad_patches, patches.quad_patch.len());
+        }
+    }
+}
+
+/// Writes, for each patch, what it is (`OPENCLARE_PATCH_*`) into `states`,
+/// its number of sides into `sides`, the number of points of its border
+/// into `border_sizes`, and those points, three floats each, patch after
+/// patch, into `border_points`; any may be null.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`]; each array null or of the size the counts
+/// say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_copy_patches(
+    patches: *const OpenclarePatches,
+    states: *mut u8,
+    sides: *mut u32,
+    border_sizes: *mut u32,
+    border_points: *mut f32,
+) {
+    use openclare::patches::Unfilled;
+    // SAFETY: by contract.
+    unsafe {
+        let Some(patches) = patches.as_ref() else { return };
+        let mut written = 0;
+        for (k, patch) in patches.patches.patches.iter().enumerate() {
+            if !states.is_null() {
+                *states.add(k) = match patch.unfilled {
+                    None => OPENCLARE_PATCH_FILLED,
+                    Some(Unfilled::Sides(_)) => OPENCLARE_PATCH_SIDES,
+                    Some(Unfilled::Opposite) => OPENCLARE_PATCH_OPPOSITE,
+                    Some(Unfilled::Uneven) => OPENCLARE_PATCH_UNEVEN,
+                    Some(Unfilled::Odd) => OPENCLARE_PATCH_ODD,
+                };
+            }
+            if !sides.is_null() {
+                *sides.add(k) = patch.sides as u32;
+            }
+            if !border_sizes.is_null() {
+                *border_sizes.add(k) = patch.border.len() as u32;
+            }
+            if !border_points.is_null() {
+                for point in &patch.border {
+                    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+                        *border_points.add(3 * written + axis) = value as f32;
+                    }
+                    written += 1;
+                }
+            }
+        }
+    }
+}
+
+/// Frees the patches. Null is fine; twice is not.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_free(patches: *mut OpenclarePatches) {
+    if !patches.is_null() {
+        // SAFETY: made by `Box::into_raw` in `openclare_patcher_fill`.
+        drop(unsafe { Box::from_raw(patches) });
+    }
+}

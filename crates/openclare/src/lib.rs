@@ -36,6 +36,7 @@ pub mod meshing;
 pub mod metrics;
 pub mod ngons;
 pub mod parametrization;
+pub mod patches;
 pub mod pipeline;
 pub mod preprocess;
 pub mod quantization;
