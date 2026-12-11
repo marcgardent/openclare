@@ -137,11 +137,19 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **Faces deleted cut the curves.** A point whose face was deleted (nearest place further than a
-  tolerance) is removed with its two segments, and a segment whose line ran over faces deleted is cut,
-  as Delete cuts a curve at its points (DOM-15): a closed curve opens there, an open one falls in
-  pieces, each piece a curve of its own; a piece under two points is removed. The points left keep
-  their pins.
+- **What is drawn on faces deleted goes with them** (Marc, 11 December 2026), as a drawing goes with
+  a piece cut out of a sheet, at the end of the action in Edit Mode. Each face carries a hidden
+  number (the face attribute `.openclare_face`), which Blender copies to the faces cut from it and
+  which goes with it; each anchored point keeps the number of its face. A point whose face number
+  is no longer the mesh's went with its face, unless a face facing as its face did lies under it
+  within a tenth of the object's size, not ending there (a Dissolve keeps one number of the faces it
+  merges, and lays a curved region flat). Whatever deleted the faces, and whatever the size of the
+  hole, a whole part, or the top of a thin plate. The curve is cut on the rim of what is left, where
+  its line leaves it: a control point is put there (the segment split by de Casteljau, its shape
+  kept), on the side the face faced. As Delete cuts a curve at its points (DOM-15), a closed curve
+  opens there, an open one falls in pieces, each a curve of its own; a curve all on the faces
+  deleted, or a piece under two points, is removed. The points left keep their pins. A mesh that
+  lost the numbers falls back on the rim: a point goes if it hangs over a hole.
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 
