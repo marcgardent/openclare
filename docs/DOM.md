@@ -140,6 +140,14 @@ No corner is chosen: A, B, C are the corners of the winning triangle, in the ord
   holding a point on the cut is held there as a whole. Unpin (DOM-20) takes a mirror pin away. With
   the mirror off, mirror pins are kept, not imposed, and hold again when it is turned on.
 
+### 1.3.1 Pins, T junctions and patches
+
+A pin exists to make **T junctions**. In a T, the end of one curve rests on the inside of another, like the stem of a T on its bar. The two curves are then not joined by position only: the end is **pinned** to a point of the other curve (P2 puts a point there if the bar has none), so moving the bar moves the stem's end, and moving the end along the surface moves that point of the bar. A crossing of two curves, an X, is held the same way by a pin between one point of each.
+
+Why it matters: a **patch** is a region of the surface closed by curves, and the curves that bound it are not all drawn from corner to corner. A curve starting from the side of another is how a region is split into two, or how a border is added in the middle of a big one. Without T junctions, every border would have to be one curve running from one corner of its patch to the next, and cutting a patch would mean redrawing curves. With them, a drawing is a **graph**: its nodes are the pins (T and X) and the free ends, its edges are the pieces of curve between nodes, and its closed regions are the patches. Because the junctions are held by pins, not by positions, the graph stays closed while curves are moved, sculpted or re-anchored (P4), and a patch is still a patch afterwards.
+
+Hence the connection rule of P3: an end on an inner point is exactly a T, so it is a pin and not a fusion; two ends meeting are the continuation of one curve, so they fuse.
+
 ## 1.4 Evaluation
 
 - **The surface deforms, faces unchanged** (sculpt without Dyntopo, shape keys, armature): each

@@ -150,6 +150,14 @@ Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ord
   retire un pin de miroir. Miroir éteint, les pins de miroir sont gardés, pas imposés, et tiennent de
   nouveau quand il est rallumé.
 
+### 1.3.1 Épingles, T et patchs
+
+Une épingle sert à faire des **T**. Dans un T, l'extrémité d'une courbe repose sur l'intérieur d'une autre, comme le pied d'un T sur sa barre. Les deux courbes ne sont alors pas jointes par leur seule position : l'extrémité est **épinglée** à un point de l'autre courbe (P2 en pose un si la barre n'en a pas), si bien que déplacer la barre déplace l'extrémité du pied, et que déplacer l'extrémité le long de la surface déplace ce point de la barre. Le croisement de deux courbes, un X, est tenu de la même façon par une épingle entre un point de chacune.
+
+Pourquoi c'est important : un **patch** est une région de la surface fermée par des courbes, et les courbes qui le bordent ne sont pas toutes tracées d'un coin à l'autre. Une courbe qui part du flanc d'une autre est la façon de couper une région en deux, ou d'ajouter une bordure au milieu d'une grande. Sans T, chaque bordure devrait être une seule courbe courant d'un coin du patch au suivant, et couper un patch obligerait à retracer des courbes. Avec eux, un dessin est un **graphe** : ses nœuds sont les épingles (T et X) et les extrémités libres, ses arêtes sont les morceaux de courbe entre deux nœuds, et ses régions fermées sont les patchs. Comme les jonctions sont tenues par des épingles et non par des positions, le graphe reste fermé quand les courbes sont déplacées, sculptées ou replacées (P4), et un patch reste un patch ensuite.
+
+D'où la règle de connexion de P3 : une extrémité sur un point intérieur est exactement un T, donc une épingle et non une fusion ; deux extrémités qui se rejoignent sont la suite d'une même courbe, donc elles fusionnent.
+
 ## 1.4 Évaluation
 
 - **La surface se déforme, faces inchangées** (sculpture sans Dyntopo, shape keys, armature) : chaque
