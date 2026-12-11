@@ -95,7 +95,7 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 ## Autour d'un sommet : des angles discrets
 
-Un trajet qui tombe pile sur un sommet est un cas limite : plusieurs faces s'y rejoignent, et « tout droit » n'y a plus de réponse unique. On devra donc poser une convention. Pour cela, il faut d'abord savoir ce qu'il y a autour d'un sommet.
+Pour traverser un sommet (dernier chapitre), il faut d'abord savoir ce qu'il y a autour : les angles des faces.
 
 On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
 
@@ -105,15 +105,7 @@ Sur une partie plate, `Θ = 360°`.
 
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête. Plusieurs faces s'y rejoignent, et rien ne dit d'avance dans laquelle il repart, ni dans quelle direction. Ce chapitre donne la règle sur laquelle on s'est mis d'accord, avec les chiffres d'un cas travaillé.
 
-### Ce qu'il y a autour d'un sommet
-
-On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
-
-- Sur une partie plate, `Θ = 360°`.
-- Au coin d'un cube, trois angles droits : `Θ = 270°`.
-- Sur une selle, `Θ > 360°`.
-
-Il n'en faut pas plus. On ne met pas les faces à plat : on n'utilise que ces angles.
+Les angles `θᵢ` et leur total `Θ` sont ceux du chapitre précédent. Sur une partie plate, `Θ = 360°` ; au coin d'un cube, `Θ = 270°`.
 
 ### « Tout droit » à un sommet
 
