@@ -2,84 +2,82 @@
 
 *[Version française](CURVES_CUT.fr.md)*
 
-<p class="subtitle">A specification for whoever implements it. A curve drawn on a mesh is anchored to the faces that carry it; when an edit removes faces, what was drawn on them goes with them. The method depends on no software.</p>
+<p class="subtitle">How openclare cuts a curve drawn on the mesh when faces vanish under it (Delete, Dissolve, Knife…): what was drawn on them goes with them. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
-## Contract
+## When and with what
 
-**Trigger.** After each finished edit (not during a gesture), if the topology changed: number of vertices, of faces, or the checksum of the corner vertices.
+**Trigger.** A timer ([tick()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L734), every 0.25 s) calls [step()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L671-L731). In Edit Mode it acts at the end of each action, never while an operator runs; in Sculpt Mode, once back in Object Mode. A curve is taken up again by [reanchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L368-L549) when the topology key of the object ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90): number of vertices, of faces, checksum of the corner vertices) is no longer the one the curve kept.
 
 **Inputs.**
 
-| Data | Content |
+| Data | In openclare |
 |---|---|
-| Surface left | The faces after the edit, each with its **identity** (an integer; 0 = unknown). A *nearest* query that gives, for a point, the nearest place, its normal, its face and the distance; and a *within* query that gives all those under a given distance. |
-| Rim | The edges of a single face. |
-| Faces before | For each identity before the edit, the normal of the face. Kept from one edit to the next, sorted by identity. |
-| Curve | Its control points (position, left handle, right handle, corner or not, identity of their face, id, pin); closed or open; its **line**: the curve laid on the surface, sampled, each sample with its position and the identity of its face. |
+| Surface left | The mesh as it is seen; in Edit Mode, brought up to date from the edit mesh. A BVH tree ([surface_tree()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L47)) answers `find_nearest` (place, normal, face, distance) and `find_nearest_range` (all places within a radius). |
+| Face identity | The hidden face attribute `.openclare_face`, an integer (0 = unknown), given by [number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240) in Object Mode. Blender copies it to the faces cut from a face (Subdivide, Knife); Delete takes it away; Dissolve keeps only one of the faces it joins. |
+| Rim | [rim()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L322-L352): the edges of a single face. |
+| Faces before | [faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237): the identities sorted and the normal of each face, kept for the object after each pass. |
+| Curve | A loop of `openclare_loops`: its `controls` (`co`, `left`, `right`, `corner`, `anchor_face`, `id`, `pin_kind`, `pin_target`), `closed`, and its `points`, the line laid on the surface, each with `co` and `anchor_face`. |
 
-Identities survive edits: a face cut passes its own to its pieces, a face removed takes it away, faces merged keep only one. How the mesh keeps them is outside this page.
+**Output.** reanchor() returns the number of points gone and whether the curve went; step() then removes the curve and writes the total to the console.
 
-**Output.** None, one or several open curves in place of the curve (or the curve itself, anchored again), and the number of points gone.
-
-**Constants.** *h*, the step, is a hundredth of the diagonal of the bounding box of the object.
+**Constants.** Distances are counted in steps *h* ([step_of()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L188)): a hundredth of the largest distance between two corners of the bounding box.
 
 | Name | Value | Role |
 |---|---|---|
-| `NEAR` | 0.25 *h* | A point closer than this to the surface is on it. |
+| `CLIP` | 0.25 *h* | A point closer than this to the surface is on it. |
 | `REACH` | 10 *h* | Radius to look for the face that replaced its own. |
-| `FAR` | 2 *h* | Fallback without identities: a point further hangs over a hole. |
-| `FACING` | −0.2 | Least dot product of the normals: 101.5° at most. |
-| `ON_RIM` | 10⁻⁴ *h* | A place closer than this to a rim edge is on the rim. |
-| `HALVES` | 24 | Bisections to find the rim: 1/16,777,216 of the interval. |
-| `T_MIN` | 0.001 | A cut closer to an end of its segment is ignored. |
+| `ORPHAN` | 2 *h* | Fallback without identities: a point further hangs over a hole. |
+| facing | −0.2 | Least dot product of the normals: 101.5° at most. |
+| rim | 10⁻⁴ *h* | A place closer than this to a rim edge is on the rim. |
+| `rounds` | 24 | Bisections to find the rim: 1/16,777,216 of the interval. |
+| end | 0.001 | A cut closer to an end of its segment is ignored. |
 
 ## 1. Which points go
 
-`gone(p, f)` is asked of each control point and of each sample of the line, at position *p*, with face identity *f*.
+[gone(p, f)](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431), an inner function of reanchor(), is asked of each control point and of each point of the line, at position *p*, with face identity *f*.
 
 ```text
 gone(p, f):
-  (q, face, d) = nearest(p)
+  (q, face, d) = tree.find_nearest(p)
   if q is none: return true
   if f > 0 and f in identities_after: return false
-  if f > 0 and d <= NEAR: return false
-  if f == 0:                    # identities lost (a remesh)
-    return d > FAR and on_rim(q, face)
+  if f > 0 and d <= CLIP: return false
+  if f == 0:                 # no identities (a remesh)
+    return d > ORPHAN and on_rim(q, face)
   way = normal_before(f)
   if way is none:
-    return d > FAR or on_rim(q, face)
-  hits = within(p, REACH)
-  hits = [h in hits if dot(h.normal, way) >= FACING]
+    return d > ORPHAN or on_rim(q, face)
+  hits = tree.find_nearest_range(p, REACH)
+  hits = [h in hits if dot(h.normal, way) >= -0.2]
   if hits is empty: return true
   h = nearest of hits
   return on_rim(h.place, h.face)
 ```
 
-A face of before that no longer exists does not mean the point goes: a merge keeps a single identity of the faces it joins and lays a curved region flat, so the face that replaced it lies under the point, a little off. Hence the search within `REACH`, and a point goes only if the place found is on the rim of a hole.
+An identity that no longer exists does not mean the point goes: Dissolve keeps a single identity of the faces it joins and lays a curved region flat, so the face that replaced it lies under the point, a little off. Hence the search within `REACH`, and a point goes only if the place found is on the rim of a hole.
 
 ## 2. Cutting at the rims
 
-The status of the samples of the line tells where the curve crosses a rim; the cut is made on the curve itself.
+The status of the points of the line tells where the curve crosses a rim; the cut is made on the curve itself ([reanchor(), lines 488–513](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L488-L513)).
 
 ```text
 for each pair (i, i+1) of the line (wrapping if closed):
   if gone[i] == gone[i+1]: continue
-  (k, g) = the kept sample, the gone sample
-  off(x) = distance(x, surface) > NEAR
-  s = last parameter on the chord k→g not off,
-      by HALVES bisections of [0, 1]
-  R = k + s·(g − k)             # the rim, seen from the line
+  (k, g) = the point kept, the point gone
+  loose(x) = distance(x, surface) > CLIP
+  s = clipped_at(chord k→g, loose)   # 24 halvings
+  R = k + s·(g − k)            # the rim, seen from the line
   (seg, t) = parameter_on(curve, R, segments near i)
-  if T_MIN < t < 1 − T_MIN:
+  if 0.001 < t < 0.999:
     way = normal_before(face of k)
     cuts[seg] += (t, way)
 ```
 
-`parameter_on` looks for the place of the curve nearest *R* only in the segment of sample *i* and its two neighbours: 32 samples per segment, then 24 reductions by thirds around the best. On a curved surface, a search over the whole curve would find another passage at the same place in space.
+[parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580) looks for the place of the curve nearest *R* only in the segment of point *i* and its two neighbours: 32 samples per segment, then 24 reductions by thirds around the best. On a curved surface, a search over the whole curve would find another passage at the same place in space.
 
 The cuts are put in **segment by segment, from the last to the first**, and within a segment **from the largest *t* to the smallest**, each *t* divided by the *t* of the cut before: the indices and parameters still to process do not move.
 
-**De Casteljau.** A segment (P0, P1, P2, P3) split at *t*:
+**De Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)). A segment (P0, P1, P2, P3) split at *t*:
 
 ```text
 a = lerp(P0, P1, t)   b = lerp(P1, P2, t)
@@ -88,21 +86,25 @@ e = lerp(b, c, t)     M = lerp(d, e, t)
 left = (P0, a, d, M)  right = (M, e, c, P3)
 ```
 
-The two halves draw exactly the old segment. *M* becomes a control point, with handles *d* and *e*. It is carried to the nearest place of the surface **facing as the face of the kept point did** (the `FACING` filter), and its handles are moved by the same vector.
+The two halves draw exactly the old segment. *M* becomes a control point, with handles *d* and *e*. It is carried to the nearest place of the surface **facing as the face of the kept point did** (dot product ≥ −0.2), and its handles are moved by the same vector.
 
 ## 3. Laying, removing
 
+[reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534):
+
 1. Each control point kept is carried to the nearest place of the surface, its handles moved by the same vector.
 2. The control points gone are marked **removed**.
-3. A segment is **cut** if the curve, at *t* = ¼, ½ or ¾, is nearer a sample gone than a sample kept: it crossed a hole from rim to rim, as between two cuts.
+3. A segment is **cut** if the curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept: it crossed a hole from rim to rim, as between two cuts.
 
 ## 4. The pieces
 
+[bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456):
+
 ```text
-pieces(count, closed, removed, cut):
+cut_runs(count, closed, removed, cut):
   if removed and cut are empty: return [all points]
   if closed: start = min(removed) if removed else min(cut)
-             order = start+1, start+2, …, start   (wrapping)
+             order = start+1, start+2, …, start (wrapping)
   else:      order = 0, 1, …, count−1
   walk order:
     a removed point ends the piece, without itself;
@@ -112,10 +114,10 @@ pieces(count, closed, removed, cut):
 
 - **Nothing cut**: the curve is laid again, each point keeping its id and its pin. If the line laid has fewer than two points, the curve is removed.
 - **No piece**: the curve is removed.
-- Otherwise the **first piece** keeps the identity of the curve; each other becomes an open curve of its own, with the settings of the one it came from. A piece the surface cannot carry is dropped.
-- **Pins.** A point keeps its id and its pin in the piece it is in. A pin cycle goes round the points gone (A → B → C → A without B becomes A → C → A); a pin left with one point goes. The pins are then imposed again, once every point is anchored.
+- Otherwise ([point_edits.rebuilt()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/point_edits.py#L51-L93)) the **first piece** stays the loop it came from; each other becomes an open loop of its own, with its settings. A piece the surface cannot carry is dropped.
+- **Pins** ([loops.set_curve()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/loops.py#L279-L302), [pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)). A point keeps its id and its pin in the piece it is in. A pin cycle goes round the points gone (A → B → C → A without B becomes A → C → A); a pin left with one point goes. step() then imposes every pin of the object again.
 
-**A curve without control points** (a plain line): the same pieces, computed on the samples. At each end of a piece, the samples that hang over the hole (further than `NEAR`) are taken off, then the rim point found by bisection is added.
+**A loop without control points** (a plain line, [clip_run()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L583-L613)): the same pieces, computed on the points of the line. At each end of a piece, the points that hang over the hole (further than `CLIP`) are taken off, then the rim point found by bisection is added.
 
 <figure class="plate">
 <!-- figure:open -->
@@ -407,14 +409,14 @@ pieces(count, closed, removed, cut):
 
 | Pitfall | Solution |
 |---|---|
-| The top of a thin plate falls on its bottom when the top is removed | Only places facing as the face of before are looked for (`FACING`). |
-| A merge erases a face's identity without removing anything | The point stays if a face facing the same way lies under it within `REACH`, other than the rim. |
-| Bringing the rim point back to a *t* of the curve on a curved surface | A local search, on the segment of the sample and its two neighbours. |
+| The top of a thin plate falls on its bottom when the top is deleted | Only places facing as the face of before are looked for (dot product ≥ −0.2). |
+| Dissolve erases a face's identity without removing anything | The point stays if a face facing the same way lies under it within `REACH`, other than the rim. |
+| Bringing the rim point back to a *t* of the curve on a curved surface | A local search, on the segment of the point of the line and its two neighbours. |
 | Several cuts in one segment | Put in from the largest *t* to the smallest, *t* renormalised. |
-| A cut falls on a control point | Ignored (`T_MIN`): the status of the point alone decides. |
-| A segment crosses a hole though no control point goes | Test at ¼, ½, ¾ of the segment against the samples gone. |
+| A cut falls on a control point | Ignored (end): the status of the point alone decides. |
+| A segment crosses a hole though no control point goes | Test at ¼, ½, ¾ of the segment against the points of the line gone. |
 | A closed curve | Opened at the first point removed, or after the first segment cut. |
-| Identities lost (a remesh) | Fallback: what is further than `FAR` and whose nearest place is on the rim goes. |
-| A face of before whose normal is unknown | Goes if further than `FAR`, or if its nearest place is on the rim. |
+| No identities (a remesh, a file from before the numbering) | Fallback: what is further than `ORPHAN` and whose nearest place is on the rim goes. |
+| A face of before whose normal is unknown | Goes if further than `ORPHAN`, or if its nearest place is on the rim. |
 
 The figures and their numbers are computed by `scripts/curves_cut_figures.py`.

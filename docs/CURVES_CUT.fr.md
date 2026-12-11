@@ -2,84 +2,82 @@
 
 *[English version](CURVES_CUT.md)*
 
-<p class="subtitle">Spécification pour qui l'implémente. Une courbe dessinée sur un maillage est arrimée aux faces qui la portent ; quand une édition retire des faces, ce qui était dessiné dessus part avec elles. La méthode ne dépend d'aucun logiciel.</p>
+<p class="subtitle">Comment openclare coupe une courbe dessinée sur le maillage quand des faces disparaissent sous elle (Delete, Dissolve, Knife…) : ce qui était dessiné dessus part avec elles. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
-## Contrat
+## Quand et avec quoi
 
-**Déclencheur.** Après chaque édition terminée (pas pendant un geste), si la topologie a changé : nombre de sommets, de faces, ou somme de contrôle des sommets des coins.
+**Déclencheur.** Un minuteur ([tick()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L734), toutes les 0,25 s) appelle [step()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L671-L731). En Edit Mode, il agit à la fin de chaque action, jamais pendant qu'un opérateur tourne ; en Sculpt Mode, une fois revenu en Object Mode. Une courbe est reprise par [reanchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L368-L549) quand la clé de topologie de l'objet ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90) : nombre de sommets, de faces, somme de contrôle des sommets des coins) n'est plus celle que la courbe a gardée.
 
 **Entrées.**
 
-| Donnée | Contenu |
+| Donnée | Dans openclare |
 |---|---|
-| Surface restante | Les faces après l'édition, chacune avec son **identité** (entier ; 0 = inconnue). Une requête *plus proche* qui rend, pour un point, la place la plus proche, sa normale, sa face et la distance ; et une requête *dans un rayon* qui rend toutes celles à moins d'une distance donnée. |
-| Bord | Les arêtes qui ne bordent qu'une face. |
-| Faces d'avant | Pour chaque identité d'avant l'édition, la normale de la face. Gardée d'une édition à la suivante, triée par identité. |
-| Courbe | Ses points de contrôle (position, poignée gauche, poignée droite, angle ou non, identité de leur face, id, épingle) ; fermée ou ouverte ; sa **ligne** : la courbe posée sur la surface, échantillonnée, chaque échantillon avec sa position et l'identité de sa face. |
+| Surface restante | Le maillage tel qu'il est vu ; en Edit Mode, mis à jour depuis le maillage édité. Un arbre BVH ([surface_tree()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L47)) répond à `find_nearest` (place, normale, face, distance) et `find_nearest_range` (toutes les places dans un rayon). |
+| Identité des faces | L'attribut de face caché `.openclare_face`, un entier (0 = inconnu), donné par [number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240) en Object Mode. Blender le copie aux faces découpées dans une face (Subdivide, Knife) ; Delete l'emporte ; Dissolve n'en garde qu'un des faces qu'il réunit. |
+| Bord | [rim()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L322-L352) : les arêtes qui ne bordent qu'une face. |
+| Faces d'avant | [faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237) : les identités triées et la normale de chaque face, gardées pour l'objet après chaque passage. |
+| Courbe | Une boucle de `openclare_loops` : ses `controls` (`co`, `left`, `right`, `corner`, `anchor_face`, `id`, `pin_kind`, `pin_target`), `closed`, et ses `points`, la ligne posée sur la surface, chacun avec `co` et `anchor_face`. |
 
-Les identités survivent aux éditions : une face coupée transmet la sienne à ses morceaux, une face retirée l'emporte, des faces fusionnées n'en gardent qu'une. Comment le maillage les tient sort de cette page.
+**Sortie.** reanchor() rend le nombre de points partis et si la courbe est partie ; step() retire alors la courbe et écrit le total dans la console.
 
-**Sortie.** Aucune, une ou plusieurs courbes ouvertes à la place de la courbe (ou la courbe elle-même, arrimée de nouveau), et le nombre de points partis.
-
-**Constantes.** *h*, le pas, vaut un centième de la diagonale de la boîte englobante de l'objet.
+**Constantes.** Les distances se comptent en pas *h* ([step_of()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L188)) : un centième de la plus grande distance entre deux coins de la boîte englobante.
 
 | Nom | Valeur | Rôle |
 |---|---|---|
-| `NEAR` | 0,25 *h* | Un point à moins de cette distance de la surface est dessus. |
+| `CLIP` | 0,25 *h* | Un point à moins de cette distance de la surface est dessus. |
 | `REACH` | 10 *h* | Rayon où chercher la face qui a remplacé la sienne. |
-| `FAR` | 2 *h* | Repli sans identités : un point plus loin pend au-dessus d'un trou. |
-| `FACING` | −0,2 | Produit scalaire minimal des normales : 101,5° au plus. |
-| `ON_RIM` | 10⁻⁴ *h* | Une place à moins de cette distance d'une arête du bord est sur le bord. |
-| `HALVES` | 24 | Dichotomies pour trouver le bord : 1/16 777 216 de l'intervalle. |
-| `T_MIN` | 0,001 | Une coupe plus près d'un bout de segment est ignorée. |
+| `ORPHAN` | 2 *h* | Repli sans identités : un point plus loin pend au-dessus d'un trou. |
+| sens | −0,2 | Produit scalaire minimal des normales : 101,5° au plus. |
+| bord | 10⁻⁴ *h* | Une place à moins de cette distance d'une arête du bord est sur le bord. |
+| `rounds` | 24 | Dichotomies pour trouver le bord : 1/16 777 216 de l'intervalle. |
+| bout | 0,001 | Une coupe plus près d'un bout de segment est ignorée. |
 
 ## 1. Quels points partent
 
-`gone(p, f)` est posée à chaque point de contrôle et à chaque échantillon de la ligne, de position *p* et d'identité de face *f*.
+[gone(p, f)](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431), fonction interne de reanchor(), est posée à chaque point de contrôle et à chaque point de la ligne, de position *p* et d'identité de face *f*.
 
 ```text
 gone(p, f):
-  (q, face, d) = nearest(p)
+  (q, face, d) = tree.find_nearest(p)
   if q is none: return true
   if f > 0 and f in identities_after: return false
-  if f > 0 and d <= NEAR: return false
-  if f == 0:                    # identities lost (a remesh)
-    return d > FAR and on_rim(q, face)
+  if f > 0 and d <= CLIP: return false
+  if f == 0:                 # no identities (a remesh)
+    return d > ORPHAN and on_rim(q, face)
   way = normal_before(f)
   if way is none:
-    return d > FAR or on_rim(q, face)
-  hits = within(p, REACH)
-  hits = [h in hits if dot(h.normal, way) >= FACING]
+    return d > ORPHAN or on_rim(q, face)
+  hits = tree.find_nearest_range(p, REACH)
+  hits = [h in hits if dot(h.normal, way) >= -0.2]
   if hits is empty: return true
   h = nearest of hits
   return on_rim(h.place, h.face)
 ```
 
-Une face d'avant qui n'existe plus n'implique pas que le point parte : une fusion garde une seule identité des faces qu'elle réunit et aplatit une région courbe, si bien que la face qui l'a remplacée passe sous le point, un peu à côté. C'est pourquoi on cherche dans `REACH`, et qu'un point ne part que si la place trouvée est sur le bord d'un trou.
+Une identité qui n'existe plus ne veut pas dire que le point part : Dissolve garde une seule identité des faces qu'il réunit et aplatit une région courbe, si bien que la face qui l'a remplacée passe sous le point, un peu à côté. D'où la recherche dans `REACH`, et un point ne part que si la place trouvée est sur le bord d'un trou.
 
 ## 2. Couper aux bords
 
-Le statut des échantillons de la ligne dit où la courbe franchit un bord ; la coupe se fait sur la courbe elle-même.
+Le statut des points de la ligne dit où la courbe franchit un bord ; la coupe se fait sur la courbe elle-même ([reanchor(), lignes 488–513](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L488-L513)).
 
 ```text
 for each pair (i, i+1) of the line (wrapping if closed):
   if gone[i] == gone[i+1]: continue
-  (k, g) = the kept sample, the gone sample
-  off(x) = distance(x, surface) > NEAR
-  s = last parameter on the chord k→g not off,
-      by HALVES bisections of [0, 1]
-  R = k + s·(g − k)             # the rim, seen from the line
+  (k, g) = the point kept, the point gone
+  loose(x) = distance(x, surface) > CLIP
+  s = clipped_at(chord k→g, loose)   # 24 halvings
+  R = k + s·(g − k)            # the rim, seen from the line
   (seg, t) = parameter_on(curve, R, segments near i)
-  if T_MIN < t < 1 − T_MIN:
+  if 0.001 < t < 0.999:
     way = normal_before(face of k)
     cuts[seg] += (t, way)
 ```
 
-`parameter_on` cherche la place de la courbe la plus proche de *R*, seulement dans le segment de l'échantillon *i* et ses deux voisins : 32 échantillons par segment, puis 24 réductions par tiers autour du meilleur. Sur une surface courbe, chercher dans toute la courbe trouverait un autre passage au même endroit de l'espace.
+[parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580) cherche la place de la courbe la plus proche de *R*, seulement dans le segment du point *i* et ses deux voisins : 32 échantillons par segment, puis 24 réductions par tiers autour du meilleur. Sur une surface courbe, chercher dans toute la courbe trouverait un autre passage au même endroit de l'espace.
 
 Les coupes s'insèrent **segment par segment, du dernier au premier**, et dans un segment **du plus grand *t* au plus petit**, chaque *t* divisé par le *t* de la coupe précédente : les indices et les paramètres qui restent à traiter ne bougent pas.
 
-**De Casteljau.** Un segment (P0, P1, P2, P3) coupé en *t* :
+**De Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)). Un segment (P0, P1, P2, P3) coupé en *t* :
 
 ```text
 a = lerp(P0, P1, t)   b = lerp(P1, P2, t)
@@ -88,21 +86,25 @@ e = lerp(b, c, t)     M = lerp(d, e, t)
 left = (P0, a, d, M)  right = (M, e, c, P3)
 ```
 
-Les deux moitiés redessinent exactement l'ancien segment. *M* devient un point de contrôle, poignées *d* et *e*. Il est porté sur la surface à la place la plus proche **tournée comme la face du point gardé** (le filtre `FACING`), et ses poignées sont décalées du même vecteur.
+Les deux moitiés redessinent exactement l'ancien segment. *M* devient un point de contrôle, poignées *d* et *e*. Il est porté à la place la plus proche de la surface **tournée comme la face du point gardé** (produit scalaire ≥ −0,2), et ses poignées sont décalées du même vecteur.
 
 ## 3. Poser, retirer
 
+[reanchor(), lignes 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534) :
+
 1. Chaque point de contrôle gardé est porté à la place la plus proche de la surface, ses poignées décalées du même vecteur.
 2. Les points de contrôle partis sont marqués **retirés**.
-3. Un segment est **coupé** si la courbe, en *t* = ¼, ½ ou ¾, est plus proche d'un échantillon parti que d'un gardé : il traversait un trou d'un bord à l'autre, comme entre deux coupes.
+3. Un segment est **coupé** si la courbe, en *t* = ¼, ½ ou ¾, est plus proche d'un point parti de la ligne que d'un point gardé : il traversait un trou d'un bord à l'autre, comme entre deux coupes.
 
 ## 4. Les morceaux
 
+[bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456) :
+
 ```text
-pieces(count, closed, removed, cut):
+cut_runs(count, closed, removed, cut):
   if removed and cut are empty: return [all points]
   if closed: start = min(removed) if removed else min(cut)
-             order = start+1, start+2, …, start   (wrapping)
+             order = start+1, start+2, …, start (wrapping)
   else:      order = 0, 1, …, count−1
   walk order:
     a removed point ends the piece, without itself;
@@ -112,10 +114,10 @@ pieces(count, closed, removed, cut):
 
 - **Rien de coupé** : la courbe est posée de nouveau, chaque point gardant son id et son épingle. Si la ligne posée a moins de deux points, la courbe est retirée.
 - **Aucun morceau** : la courbe est retirée.
-- Sinon le **premier morceau** garde l'identité de la courbe ; chaque autre devient une courbe ouverte à part, avec les réglages de celle d'origine. Un morceau que la surface ne peut pas porter est abandonné.
-- **Épingles.** Un point garde son id et son épingle dans le morceau où il se trouve. Un cycle d'épingle contourne les points partis (A → B → C → A sans B devient A → C → A) ; une épingle réduite à un point disparaît. Les épingles sont ensuite imposées de nouveau, une fois tous les points arrimés.
+- Sinon ([point_edits.rebuilt()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/point_edits.py#L51-L93)) le **premier morceau** reste la boucle d'origine ; chaque autre devient une boucle ouverte à part, avec ses réglages. Un morceau que la surface ne peut pas porter est abandonné.
+- **Épingles** ([loops.set_curve()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/loops.py#L279-L302), [pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)). Un point garde son id et son épingle dans le morceau où il se trouve. Un cycle d'épingle contourne les points partis (A → B → C → A sans B devient A → C → A) ; une épingle réduite à un point disparaît. step() impose ensuite de nouveau toutes les épingles de l'objet.
 
-**Courbe sans points de contrôle** (une simple ligne) : les mêmes morceaux, calculés sur les échantillons. À chaque bout d'un morceau, les échantillons qui pendent au-dessus du trou (plus loin que `NEAR`) sont ôtés, puis le point du bord trouvé par dichotomie est ajouté.
+**Boucle sans points de contrôle** (une simple ligne, [clip_run()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L583-L613)) : les mêmes morceaux, calculés sur les points de la ligne. À chaque bout d'un morceau, les points qui pendent au-dessus du trou (plus loin que `CLIP`) sont ôtés, puis le point du bord trouvé par dichotomie est ajouté.
 
 <figure class="plate">
 <!-- figure:open -->
@@ -407,14 +409,14 @@ pieces(count, closed, removed, cut):
 
 | Piège | Solution |
 |---|---|
-| Le dessus d'une plaque mince tombe sur le dessous quand le dessus est retiré | On ne cherche que les places tournées comme la face d'avant (`FACING`). |
-| Une fusion efface l'identité d'une face sans rien retirer | Le point reste si une face tournée pareil passe sous lui dans `REACH` sans que ce soit le bord. |
-| Ramener le point du bord à un *t* de la courbe sur une surface courbe | Recherche locale, sur le segment de l'échantillon et ses deux voisins. |
+| Le dessus d'une plaque mince tombe sur le dessous quand le dessus est supprimé | On ne cherche que les places tournées comme la face d'avant (produit scalaire ≥ −0,2). |
+| Dissolve efface l'identité d'une face sans rien retirer | Le point reste si une face tournée pareil passe sous lui dans `REACH` sans que ce soit le bord. |
+| Ramener le point du bord à un *t* de la courbe sur une surface courbe | Recherche locale, sur le segment du point de la ligne et ses deux voisins. |
 | Plusieurs coupes dans un segment | Insérées du plus grand *t* au plus petit, *t* renormalisé. |
-| Une coupe tombe sur un point de contrôle | Ignorée (`T_MIN`) : le statut du point décide seul. |
-| Un segment traverse un trou sans qu'aucun point de contrôle parte | Test en ¼, ½, ¾ du segment contre les échantillons partis. |
+| Une coupe tombe sur un point de contrôle | Ignorée (bout) : le statut du point décide seul. |
+| Un segment traverse un trou sans qu'aucun point de contrôle parte | Test en ¼, ½, ¾ du segment contre les points partis de la ligne. |
 | Une courbe fermée | Ouverte au premier point retiré, ou après le premier segment coupé. |
-| Les identités perdues (un remaillage) | Repli : part ce qui est plus loin que `FAR` et dont la place la plus proche est sur le bord. |
-| Une face d'avant dont la normale est inconnue | Part si plus loin que `FAR`, ou si sa place la plus proche est sur le bord. |
+| Pas d'identités (un remesh, un fichier d'avant la numérotation) | Repli : part ce qui est plus loin que `ORPHAN` et dont la place la plus proche est sur le bord. |
+| Une face d'avant dont la normale est inconnue | Part si plus loin que `ORPHAN`, ou si sa place la plus proche est sur le bord. |
 
 Les figures et leurs nombres sont calculés par `scripts/curves_cut_figures.py`.
