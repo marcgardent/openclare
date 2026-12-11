@@ -1,0 +1,236 @@
+"""A run of the engine that Blender does not wait for: the thread it goes on
+in (`Run`), and what the operators that remesh do while it goes
+(`Background`): a timer reads it, Esc stops it, its draft is shown first."""
+
+import bpy
+
+from . import engine, extend, live, shown
+from .objects import select_only
+from .report import last_report, said_of, worth_a_line
+from .request import drafted, engine_run
+from .settings import decimating, draft_first
+
+
+# Stages of a run on a model in one piece, for the progress shown.
+STAGES = 9
+
+
+#: What a run tells, between its stages, once its draft is in.
+DRAFT_DONE = object()
+
+
+# The run going on in the background, if any: one at a time.
+RUNNING = None
+
+
+def progress_of(stages):
+    """How far a run is, from 0 to 1: the stages begun out of `STAGES` for
+    each piece. The pieces are meshed at the same time, so the count, not
+    the piece last heard of, says how far it is."""
+    import re
+
+    if not stages:
+        return 0.0
+    piece = re.match(r"piece \d+ of (\d+): ", stages[-1])
+    count = int(piece[1]) if piece else 1
+    return min(len(stages) / (count * STAGES), 1.0)
+
+
+def redraw_panels():
+    """The Properties editors redrawn, for the bar of the panel to move."""
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas if window.screen else ():
+            if area.type == "PROPERTIES":
+                area.tag_redraw()
+
+
+class Run:
+    """A run of the engine going on in a thread of its own. The thread only
+    calls the engine; what it says of its stages is queued, and read on
+    Blender's main thread, the only one that may touch Blender."""
+
+    def __init__(self, given, draft=False):
+        import queue
+        import threading
+
+        self.given = given
+        self.told = queue.SimpleQueue()
+        self.stop = threading.Event()
+        self.made = self.error = None
+        # With `draft`, a run whose loops are not closed comes first: what it
+        # made, once in, is `drafted`, until the main thread shows it.
+        self.draft, self.drafted = draft, None
+        # Read on the main thread, for the panel: where the run is.
+        self.stages, self.stage, self.done = [], "starting", 0.0
+        self.thread = threading.Thread(target=self.work, name="openclare", daemon=True)
+
+    def work(self):
+        try:
+            if self.draft:
+                self.drafted = engine_run(drafted(self.given), self.on_stage)
+                # The stages start again, for the bar of the run that closes.
+                self.told.put(DRAFT_DONE)
+            self.made = engine_run(self.given, self.on_stage)
+        except Exception as error:  # noqa: BLE001
+            self.error = error
+
+    def on_stage(self, stage):
+        self.told.put(stage)
+        return self.stop.is_set()
+
+    def news(self):
+        """The stages begun since last asked, in order; `stage` and `done`
+        are brought up to date."""
+        import queue
+
+        new = []
+        while True:
+            try:
+                stage = self.told.get_nowait()
+            except queue.Empty:
+                break
+            if stage is DRAFT_DONE:
+                # The run that closes the loops starts: the bar from nought.
+                self.stages, new = [], []
+                self.stage, self.done = "closing the loops", 0.0
+                continue
+            new.append(stage)
+        if new:
+            self.stages += new
+            self.stage, self.done = new[-1], progress_of(self.stages)
+        return new
+
+
+class Background:
+    """The operators that remesh, run without waiting for the engine when
+    clicked: `target` is the object to remesh, `done` what follows once its
+    result is made."""
+
+    def invoke(self, context, event):
+        global RUNNING
+        if bpy.app.background:
+            return self.execute(context)
+        # Clicked: the models go into the object (`in_place`).
+        self.clicked = True
+        try:
+            engine.library()
+        except engine.EngineError as error:
+            self.report({"ERROR"}, f"openclare: {error}")
+            return {"CANCELLED"}
+        original = self.target(context)
+        if decimating(original.openclare):
+            # Blender's own, and quick: no thread.
+            return self.done(context, self.decimate(context, original))
+        begun = self.begin(context, original, copy=True)
+        if begun is None:
+            return {"CANCELLED"}
+        self.original, (given, _) = original, begun
+        drafts = self.in_place(original) and not getattr(self, "draft", False)
+        self.job = RUNNING = Run(given, draft=drafts)
+        # The holder of the draft, once it is shown.
+        self.draft_object = None
+        self.workspace = context.workspace
+        self.workspace.status_text_set(f"openclare: remeshing '{original.name}'... (Esc to stop)")
+        manager = context.window_manager
+        self.timer = manager.event_timer_add(0.1, window=context.window)
+        manager.modal_handler_add(self)
+        self.job.thread.start()
+        redraw_panels()
+        return {"RUNNING_MODAL"}
+
+    def modal(self, context, event):
+        job = self.job
+        if event.type == "ESC" and event.value == "PRESS":
+            job.stop.set()
+            self.workspace.status_text_set("openclare: stopping...")
+            return {"RUNNING_MODAL"}
+        # Read at each tick of a timer, ours or another's; every other event
+        # goes on to Blender, which stays free.
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        self.read_news(context, job)
+        redraw_panels()
+        if job.thread.is_alive():
+            return {"PASS_THROUGH"}
+        self.end(context)
+        return self.ended(context, job)
+
+    def read_news(self, context, job):
+        """Says the stages `job` began since the last tick, and shows its
+        draft once it is in."""
+        stop = "Esc keeps the draft" if self.draft_object is not None else "Esc to stop"
+        for stage in job.news():
+            if not job.stop.is_set():
+                self.workspace.status_text_set(f"openclare: {stage}... ({stop})")
+            if worth_a_line(stage):
+                self.report({"INFO"}, f"openclare: {stage}")
+        if job.drafted is not None and self.draft_object is None and not job.stop.is_set():
+            try:
+                self.show_draft(context, job)
+            except ReferenceError:
+                job.stop.set()
+
+    def ended(self, context, job):
+        """What the operator comes to once `job` is over: stopped, failed, or
+        its result made."""
+        kept = self.draft_object is not None
+        if job.stop.is_set():
+            if kept:
+                self.report({"WARNING"}, "openclare: stopped, the draft is kept: its loops are not closed")
+                return {"FINISHED"}
+            self.report({"WARNING"}, "openclare: stopped, nothing made")
+            return {"CANCELLED"}
+        if job.error is not None:
+            said = said_of(job.error, getattr(self, "curve_names", []))
+            self.report({"ERROR"}, f"openclare: {said}" + ("; the draft is kept" if kept else ""))
+            return {"FINISHED"} if kept else {"CANCELLED"}
+        last_report.pop("draft", None)
+        try:
+            made = self.finish(context, self.original, job.made, job.given)
+        except ReferenceError:
+            self.report({"ERROR"}, "openclare: the object was removed while it was being remeshed")
+            return {"CANCELLED"}
+        return self.done(context, made)
+
+    def show_draft(self, context, job):
+        """Shows the draft `job` made, its loops not closed, in the object
+        remeshed (see `shown`), while the loops are closed."""
+        made = self.finish(context, self.original, job.drafted, drafted(job.given))
+        self.draft_object = self.adopted(context, self.original, made, "Draft")
+        self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the draft)")
+
+    def in_place(self, original):
+        """Whether the models of the remesh of `original` go into it (see
+        `shown`), rather than into an object of their own: for a click, not
+        a script (the bench, the tests read the result as an object); not for
+        Remesh Again on a result of an earlier version, not for triangles,
+        nor while an extension (the PRO edition) is to take the result on."""
+        return (getattr(self, "clicked", False) and self.drafts and draft_first(original.openclare)
+                and not extend.EXTENSIONS)
+
+    def adopted(self, context, original, made, name, keep_draft=True):
+        """Takes the object `made` into `original` as its model `name`, shown;
+        `original` is made the active object again. Returns the holder."""
+        shown.adopt(original, made, name, keep_draft)
+        live.made_by_hand(original, getattr(self, "began_key", None))
+        select_only(context, original)
+        return shown.holder(original, name)
+
+    def cancel(self, context):
+        # Blender ends the operator (a file loaded, Blender closed): the
+        # engine is asked to stop, and what it makes is dropped.
+        self.job.stop.set()
+        self.end(context)
+
+    def end(self, context):
+        global RUNNING
+        context.window_manager.event_timer_remove(self.timer)
+        RUNNING = None
+        try:
+            self.workspace.status_text_set(None)
+        except ReferenceError:
+            pass
+        redraw_panels()
+
+    def execute(self, context):
+        return self.done(context, self.run(context, self.target(context)))

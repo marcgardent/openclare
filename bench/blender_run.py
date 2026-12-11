@@ -157,7 +157,7 @@ def main(options):
     scene = bpy.context.scene
     if bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
-    original = openclare.object_to_remesh(bpy.context)
+    original = openclare.objects.object_to_remesh(bpy.context)
     if original is None:
         meshes = sorted(o.name for o in scene.objects if o.type == "MESH")
         raise Failure(

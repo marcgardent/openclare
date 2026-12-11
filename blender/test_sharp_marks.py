@@ -54,7 +54,7 @@ def remeshed(obj):
 
 # The options a user cannot ask for any more: crease weights on the result,
 # and on a loop.
-assert "export_creases" not in openclare.OpenclareSettings.bl_rna.properties
+assert "export_creases" not in openclare.settings.OpenclareSettings.bl_rna.properties
 assert "crease" not in openclare.loops.OpenclareLoop.bl_rna.properties
 
 # A cube with nothing marked, its hard edges followed by angle, with the
@@ -62,7 +62,7 @@ assert "crease" not in openclare.loops.OpenclareLoop.bl_rna.properties
 # result, and no crease is given.
 cube = dense_cube((0.0, 0.0, 0.0))
 settings = cube.openclare
-for key, value in openclare.SHAPES["hard-surface"].items():
+for key, value in openclare.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
 assert settings.export_sharp_edges and settings.use_hard_edges and settings.shading == "BY_ANGLE"
@@ -98,7 +98,7 @@ for edge in cube.data.edges:
     ends = [cube.data.vertices[v].co for v in edge.vertices]
     edge.use_edge_sharp = all(on_top_rim(co) for co in ends) and abs(ends[0].z - ends[1].z) < 1e-6
 settings = cube.openclare
-for key, value in openclare.SHAPES["hard-surface"].items():
+for key, value in openclare.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads, settings.use_marked_sharp = 600, True
 result = remeshed(cube)

@@ -113,13 +113,13 @@ assert any(f.where == "__main__.OPENCLARE_OT_test_fails.execute" for f in errors
 bpy.utils.unregister_class(OPENCLARE_OT_test_fails)
 
 # Every class of the add-on had its methods wrapped before it was registered.
-for cls in (openclare.OPENCLARE_PT_panel, openclare.OPENCLARE_OT_remesh, openclare.draw.OPENCLARE_OT_draw_loop,
-            openclare.OPENCLARE_UL_loops):
+for cls in (openclare.panels.OPENCLARE_PT_panel, openclare.operators.OPENCLARE_OT_remesh,
+            openclare.draw.OPENCLARE_OT_draw_loop, openclare.panels.OPENCLARE_UL_loops):
     for name in ("execute", "invoke", "modal", "draw", "draw_item"):
         method = getattr(cls, name, None)
         if method is not None and name in errors.WRAPPERS:
             assert getattr(method, "openclare_guarded", False), (cls, name)
-assert getattr(openclare.OPENCLARE_PT_panel.poll, "openclare_guarded", False)
+assert getattr(openclare.panels.OPENCLARE_PT_panel.poll, "openclare_guarded", False)
 
 # The buttons: the report in the clipboard, the issue, dismissed.
 assert bpy.ops.openclare.error_copy(index=0) == {"FINISHED"}

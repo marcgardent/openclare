@@ -75,7 +75,7 @@ def placed_key(owner):
 def size_in_force(context, owner):
     """The side a square has before it is sized: the Largest asked for now,
     or, before there is one, the edge of as many equal squares as Quads."""
-    from . import size_of_quads
+    from .settings import size_of_quads
 
     given = owner.openclare.largest_quad
     return given if given > 0.0 else size_of_quads(owner, context.evaluated_depsgraph_get())
@@ -186,13 +186,13 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        from . import object_to_remesh
+        from .objects import object_to_remesh
 
         owner = object_to_remesh(context)
         return owner is not None and owner.mode == "OBJECT"
 
     def invoke(self, context, event):
-        from . import object_to_remesh
+        from .objects import object_to_remesh
 
         owner = object_to_remesh(context)
         if STATE["on"]:

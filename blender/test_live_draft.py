@@ -78,7 +78,7 @@ finish()
 look(0.2)
 held = owner.openclare_draft
 assert held is not None and shown.choice(owner) == "Draft" and live.state.status == "idle", live.state.status
-assert owner[openclare.REPORT]["draft"] == "1" and len(bpy.context.scene.objects) == objects
+assert owner[openclare.report.REPORT]["draft"] == "1" and len(bpy.context.scene.objects) == objects
 assert not live.draw_busy(Drawn()) and live.step(clock[0]) == live.TICK
 first = len(held.data.polygons)
 print("LIVE: first draft of", first, "faces")
@@ -131,13 +131,13 @@ print("LIVE: the models chosen by hand stay")
 
 # Remesh to Quads: what it made (the refined mesh here) is up to date with
 # the object as it was when it began; it is not made again, and stays.
-openclare.RUNNING = object()
+openclare.job.RUNNING = object()
 look(0.2)
 refined = bpy.data.objects.new("refined", owner.openclare_draft.data.copy())
 bpy.context.scene.collection.objects.link(refined)
 shown.adopt(owner, refined, "Refined")
 look(0.2)
-openclare.RUNNING = None
+openclare.job.RUNNING = None
 nothing_happens("Refined")
 assert owner.openclare_refined is not None and owner.openclare_draft is not None
 for name in ("Draft", "Refined"):
@@ -253,7 +253,7 @@ class Layout:
 
 def buttons():
     layout = Layout()
-    openclare.draw_models(layout, owner)
+    openclare.panels.draw_models(layout, owner)
     return [button for row in layout.rows for button in row.buttons]
 
 
