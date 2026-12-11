@@ -69,12 +69,29 @@ Deux calculs suffisent :
 
 ## Traverser un sommet
 
-Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Une règle répond, le **chemin le plus droit** : le trajet repart du sommet de sorte que l'angle à sa gauche soit égal à l'angle à sa droite. Les faces autour d'un sommet font un total `Θ` (360° sur un sommet plat, plus ou moins sinon), donc chaque côté reçoit `Θ / 2`. Il n'y a ni dépliage ni dessin : c'est un calcul sur les angles des faces.
+Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête. Plusieurs faces s'y rejoignent, et rien ne dit d'avance dans laquelle il repart, ni dans quelle direction. Ce chapitre donne la règle sur laquelle on s'est mis d'accord, avec les chiffres d'un cas travaillé.
 
-1. **Les angles des faces.** On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Pour la face `i`, avec `uᵢ` et `uᵢ₊₁` les vecteurs unitaires de ses deux arêtes qui partent du sommet, l'angle au sommet est `θᵢ = acos(uᵢ · uᵢ₊₁)`. Le total est `Θ = Σ θᵢ`.
-2. **Où le trajet arrive.** Il arrive dans la face `a`, et le rayon qui revient vers d'où il vient fait l'angle `φ` avec l'arête `uₐ`. Sa position autour du sommet est `α_in = θ₀ + … + θₐ₋₁ + φ`.
-3. **Où il repart.** `α_out = α_in + Θ / 2`, modulo `Θ`. La face de sortie `m` est celle où `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, et `ψ = α_out − (θ₀ + … + θₘ₋₁)` est l'angle à l'intérieur.
-4. **La direction.** Dans la face `m`, on tourne l'arête `uₘ` de `ψ` vers l'arête suivante, dans le plan de la face : `d_out = cos ψ · uₘ + sin ψ · wₘ`, où `wₘ` est le vecteur unitaire de ce plan perpendiculaire à `uₘ` et dirigé vers l'intérieur de la face. On parcourt la longueur qui reste le long de `d_out`.
+### Ce qu'il y a autour d'un sommet
+
+On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
+
+- Sur une partie plate, `Θ = 360°`.
+- Au coin d'un cube, trois angles droits : `Θ = 270°`.
+- Sur une selle, `Θ > 360°`.
+
+Il n'en faut pas plus. On ne met pas les faces à plat : on n'utilise que ces angles.
+
+### « Tout droit » à un sommet
+
+Sur une partie plate, aller tout droit veut dire que l'angle à gauche du trajet est égal à l'angle à droite : 180° de chaque côté. À un sommet, on garde exactement cette phrase : **l'angle à gauche est égal à l'angle à droite**, et comme les deux font ensemble `Θ`, chacun vaut `Θ / 2`. C'est le *chemin le plus droit* de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code). Sur un sommet plat, on retrouve la droite ordinaire.
+
+### Le calcul, pas à pas
+
+1. **Où le trajet arrive.** Il arrive dans la face `a`, et le rayon qui revient vers d'où il vient fait l'angle `φ` avec l'arête `uₐ`. Sa position autour du sommet est `α_in = θ₀ + … + θₐ₋₁ + φ`.
+2. **Où il repart.** `α_out = α_in + Θ / 2`, modulo `Θ`. La face de sortie `m` est celle où `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, et `ψ = α_out − (θ₀ + … + θₘ₋₁)` est l'angle à l'intérieur.
+3. **La direction.** Dans la face `m`, on tourne l'arête `uₘ` de `ψ` vers l'arête suivante, dans le plan de la face : `d_out = cos ψ · uₘ + sin ψ · wₘ`, où `wₘ` est le vecteur unitaire de ce plan perpendiculaire à `uₘ` et dirigé vers l'intérieur de la face. Le trajet continue le long de `d_out` pour la longueur qui lui reste.
+
+**Cas travaillé.** Cinq faces de 60° se rejoignent au sommet du haut d'un solide fermé : `Θ = 300°`. Le trajet arrive dans la face 0 à `φ = 20°` : `α_in = 20°`. Il repart à `α_out = 20° + 150° = 170°`. La face 2 couvre de 120° à 180° : la sortie est dans la face 2, à `ψ = 170° − 120° = 50°` de son arête.
 
 <figure class="plate">
 <svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="Un solide fermé en 3D avec une ligne qui arrive à un sommet et repart dans un autre triangle, et une règle des angles autour du sommet : cinq faces de 60° font 300°, la ligne arrive à 20° et repart à 20° plus la moitié du total, 170°, ce qui tombe dans la troisième face">
@@ -104,18 +121,27 @@ Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on
 <rect x="576.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
 <text x="599.0" y="172">4</text>
 <text x="360" y="206">0°</text><text x="604" y="206">300°</text>
-<text x="360" y="226" opacity=".85">angles des faces 0 à 4, bout à bout</text>
+<polygon points="486.0,186 481.0,196 491.0,196" fill="currentColor" opacity=".55"/>
+<polygon points="540.0,186 535.0,196 545.0,196" fill="currentColor" opacity=".55"/>
+<text x="462.0" y="212" opacity=".85">140° / 200° : un seul côté</text>
+<text x="360" y="232" opacity=".85">angles des faces 0 à 4, bout à bout</text>
 <circle cx="378.0" cy="150" r="5" style="fill:var(--a)"/><text x="372.0" y="138">arrivée 20°</text>
 <path d="M378.0,116Q445.5,76 513.0,116" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="513.0,116.0 504.9,105.9 500.1,114.6" fill="currentColor"/>
 <text x="419.5" y="84">+ Θ/2 = 150°</text>
 <circle cx="513.0" cy="150" r="5" style="fill:var(--a)"/><text x="493.0" y="138" style="font-weight:700;fill:var(--a)">sortie 170°</text>
-<text x="360" y="246" style="fill:var(--a);font-weight:700">sortie : 50° dans la face 2</text></svg>
-<figcaption>Cinq faces de 60° se rejoignent au sommet du haut d'un solide fermé (Θ = 300°). Le trajet arrive dans la face 0 à 20°, donc α_in = 20°. Il repart à α_out = 20° + 150° = 170°, ce qui tombe dans la face 2 (elle couvre de 120° à 180°), à ψ = 50° de l'arête de cette face. La barre de droite est une règle d'angles, pas un dessin de la surface.</figcaption>
+<text x="360" y="252" style="fill:var(--a);font-weight:700">sortie : 50° dans la face 2</text></svg>
+<figcaption>Cinq faces de 60° se rejoignent au sommet du haut d'un solide fermé (Θ = 300°). Le trajet arrive dans la face 0 à 20°, donc α_in = 20°. Il repart à α_out = 20° + 150° = 170°, ce qui tombe dans la face 2 (elle couvre de 120° à 180°), à ψ = 50° de l'arête de cette face. La barre de droite est une règle d'angles, pas un dessin de la surface. Les deux repères gris sous la règle, à 140° et 200°, sont les sorties que donnerait le code actuel, d'un seul côté (voir la dernière section).</figcaption>
 </figure>
 
-Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. C'est tout l'intérêt de la règle, et ce que « droit » doit vouloir dire à un sommet. Sur un sommet plat (`Θ = 360°`), elle donne la droite ordinaire, `α_out = α_in + 180°`. C'est la règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code).
+Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. Il n'y a donc pas de gauche ou de droite à choisir, et rien ne dépend de la numérotation du maillage.
 
-**Ce que fait `trace()` aujourd'hui.** Il n'a pas de règle propre au sommet, mais il utilise bien la géométrie. À un sommet, le trajet atteint au même instant les deux arêtes du triangle qui s'y rejoignent. Le code garde la première dans l'ordre des coins du triangle, car son test `distance < best` ne départage pas deux distances égales. Le trajet passe dans le triangle voisin, où il est encore au sommet, et recommence : de proche en proche il déplie les triangles autour du sommet **d'un seul côté**, jusqu'à ce que sa direction tombe dans un triangle (il s'arrête après 64 passages qui n'avancent pas). Le côté est donc choisi par la numérotation du maillage, pas par la forme. Quand `Θ ≠ 360°`, l'autre côté donnerait une autre sortie : avec `Θ = 300°` dans la figure, 200° d'un côté et 140° de l'autre, au lieu de 170°. C'est lu dans le code, pas testé. La règle ci-dessus est ce qu'il devrait faire.
+### Pourquoi pas la normale du sommet
+
+Une idée vient tout de suite : prendre la normale `n` du sommet (la moyenne des normales de ses faces), aplatir la direction sur le plan perpendiculaire à `n`, et repartir dans la face vers laquelle pointe cette direction aplatie. C'est une bonne image mentale, le plan tangent. Comme calcul, ce n'est pas exact. Sur le solide de la figure, il sort aussi dans la face 2, mais à 58,7° de son arête au lieu de 50°, soit 8,7° d'écart. Il ne tombe juste que pour des directions symétriques, le long d'une arête ou de la bissectrice d'une face. Le partage égal utilise les angles eux-mêmes : il n'a pas cette erreur.
+
+### Ce que fait `trace()` aujourd'hui
+
+`trace()` n'a pas de règle propre au sommet, mais il utilise bien la géométrie. À un sommet, le trajet atteint au même instant les deux arêtes du triangle qui s'y rejoignent. Le code garde la première dans l'ordre des coins du triangle, car son test `distance < best` ne départage pas deux distances égales. Le trajet passe dans le triangle voisin, où il est encore au sommet, et recommence : de proche en proche il déplie les triangles autour du sommet **d'un seul côté**, jusqu'à ce que sa direction tombe dans un triangle (il s'arrête après 64 passages qui n'avancent pas). Le côté est donc choisi par la numérotation du maillage, pas par la forme. Quand `Θ ≠ 360°`, l'autre côté donnerait une autre sortie : avec `Θ = 300°` dans la figure, 200° d'un côté et 140° de l'autre, au lieu de 170°. C'est lu dans le code, pas testé. La règle ci-dessus est ce qu'il devrait faire.
 
 ## Géodésique ou plus court chemin
 
