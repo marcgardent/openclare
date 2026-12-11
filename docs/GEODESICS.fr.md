@@ -145,17 +145,17 @@ Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on
 <circle cx="268.5" cy="108.1" r="5" style="fill:var(--a)"/><text x="274.5" y="100.1">A</text>
 <circle cx="176.2" cy="65.4" r="5" fill="currentColor"/><text x="186.2" y="57.4">sommet</text>
 <rect x="360.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<text x="379.0" y="172">face 0</text>
+<text x="383.0" y="172">0</text>
 <rect x="414.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<text x="433.0" y="172">face 1</text>
+<text x="437.0" y="172">1</text>
 <rect x="468.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
-<text x="487.0" y="172">face 2</text>
+<text x="491.0" y="172">2</text>
 <rect x="522.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<text x="541.0" y="172">face 3</text>
+<text x="545.0" y="172">3</text>
 <rect x="576.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<text x="595.0" y="172">face 4</text>
+<text x="599.0" y="172">4</text>
 <text x="360" y="206">0°</text><text x="604" y="206">300°</text>
-<text x="360" y="226" opacity=".85">les cinq angles des faces au sommet, bout à bout</text>
+<text x="360" y="226" opacity=".85">angles des faces 0 à 4, bout à bout</text>
 <circle cx="378.0" cy="150" r="5" style="fill:var(--a)"/><text x="372.0" y="138">arrivée 20°</text>
 <path d="M378.0,116Q445.5,76 513.0,116" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="513.0,116.0 504.9,105.9 500.1,114.6" fill="currentColor"/>
 <text x="419.5" y="84">+ Θ/2 = 150°</text>
