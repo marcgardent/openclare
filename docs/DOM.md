@@ -7,9 +7,8 @@
 Add to Blender's curve data (`CurvesGeometry`, which Grease Pencil v3 and hair Curves share) two
 things, both stored as ordinary point attributes:
 
-1. **A surface anchor per point**. An **anchor** is a point stored as a face of a surface mesh plus
-   its barycentric coordinates in that face (its position expressed as weights of the face's
-   corners, §1.2.1). Positions follow the surface when it deforms, without UVs, and are found
+1. **A surface anchor per point**. An **anchor** is a reference point defined by barycentric
+   coordinates on a face of a mesh (§1.2.1). Positions follow the surface when it deforms, without UVs, and are found
    again when its faces change.
 2. **Pins between curves**: two or more points of different curves held as one place, kept when any
    of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).

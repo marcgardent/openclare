@@ -7,9 +7,8 @@
 Ajouter aux données de courbes de Blender (`CurvesGeometry`, que partagent Grease Pencil v3 et les
 Curves des cheveux) deux choses, toutes deux rangées comme des attributs de point ordinaires :
 
-1. **Un arrimage sur la surface par point**. Un arrimage est un point enregistré comme une face d'un
-   maillage de surface plus ses coordonnées barycentriques dans cette face (sa position écrite
-   comme des poids des coins de la face, §1.2.1). Les positions suivent la surface quand elle se
+1. **Un arrimage sur la surface par point**. Un arrimage est un repère défini par des coordonnées
+   barycentriques situé sur une face d'un maillage (§1.2.1). Les positions suivent la surface quand elle se
    déforme, sans UV, et se retrouvent quand ses faces changent.
 2. **Des pins entre courbes** : deux points ou plus de courbes différentes tenus en un seul endroit,
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
