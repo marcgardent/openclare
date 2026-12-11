@@ -270,238 +270,35 @@ type Move = Vec<(u32, Vec3)>;
 pub fn repair(mesh: &PolyMesh, creases: &[Crease], within: Option<&[u32]>, settings: &RepairSettings) -> Repaired {
     let checking = &settings.check;
     let thin = checking.thin_ratio;
-    let tolerance = checking.angle_tolerance.to_radians();
     let before = check(mesh, creases, checking);
 
-    let mut cage = Cage::build(mesh, creases, checking.crease_sharp);
-    let vertices = mesh.positions.len();
-    // The faces asked for, and the vertices that may move.
-    let mut chosen = vec![within.is_none(); mesh.faces.len()];
-    let mut movable = vec![within.is_none(); vertices];
-    for &f in within.unwrap_or(&[]) {
-        if let Some(face) = mesh.faces.get(f as usize) {
-            chosen[f as usize] = true;
-            for &v in face {
-                movable[v as usize] = true;
-            }
-        }
-    }
-    // How far each vertex may go: a share of the shortest of its edges.
-    let shortest: Vec<f64> = (0..vertices as u32)
-        .map(|v| {
-            let p = mesh.positions[v as usize];
-            cage.neighbours(v).iter().map(|&u| (mesh.positions[u as usize] - p).length()).fold(f64::INFINITY, f64::min)
-        })
-        .collect();
-    let reach: Vec<f64> = shortest.iter().map(|&l| if l.is_finite() { settings.bound * l } else { 0.0 }).collect();
-
-    let mut outcome: BTreeMap<(u32, Kind), Reason> = BTreeMap::new();
-    let (mut passes, mut repairs) = (0, 0);
-    while passes < settings.passes {
-        passes += 1;
-        let found = cage.check(checking);
-        let wanted: Vec<(u32, Kind)> = found
-            .faults
-            .iter()
-            .filter(|f| f.kind.repair() == Repair::MoveVertices)
-            .filter_map(|f| match f.at {
-                Element::Face(face) if chosen[face as usize] => Some((face, f.kind)),
-                _ => None,
-            })
-            .collect();
-        let mut kept = 0;
-        for (f, kind) in wanted {
-            let mut own = Vec::new();
-            cage.check_face(f as usize, checking, tolerance, &mut own);
-            if !own.iter().any(|fault| fault.kind == kind) {
-                // Mended on the way by a repair of another face.
-                outcome.remove(&(f, kind));
-                continue;
-            }
-            let candidates: Vec<Option<Move>> = match kind {
-                Kind::NotFlat => cage.flattenings(f as usize, checking),
-                Kind::Folded => vec![
-                    cage.straightened(f as usize, 1.1 * thin, checking),
-                    cage.straightened(f as usize, 0.2 * thin, checking),
-                ],
-                _ => vec![cage.straightened(f as usize, 1.1 * thin, checking)],
-            };
-            let (mut best, mut too_far, mut curved_zone): (Option<([f64; 6], f64, Move)>, bool, bool) =
-                (None, false, false);
-            for candidate in candidates.into_iter().flatten() {
-                let candidate: Move = candidate.into_iter().filter(|&(v, p)| p != cage.positions[v as usize]).collect();
-                if candidate.is_empty() || candidate.iter().any(|&(v, _)| !movable[v as usize]) {
-                    continue;
-                }
-                let displacement = |&(v, p): &(u32, Vec3)| (p - mesh.positions[v as usize]).length();
-                if candidate.iter().any(|m| displacement(m) > reach[m.0 as usize] * (1.0 + 1e-9)) {
-                    too_far = true;
-                    continue;
-                }
-                let moved: Vec<u32> = candidate.iter().map(|&(v, _)| v).collect();
-                let (faces, corners) = cage.region(&moved);
-                let was = cage.badness(&faces, &corners, checking, tolerance);
-                let undo = cage.move_to(&candidate);
-                let now = cage.badness(&faces, &corners, checking, tolerance);
-                // Flat, and still pinching: the face is on a curved zone,
-                // and what took it off its plane is the shape.
-                let pinches = kind == Kind::NotFlat && {
-                    let mut own = Vec::new();
-                    cage.check_face(f as usize, checking, tolerance, &mut own);
-                    own.iter().any(|fault| fault.kind == Kind::Pinch)
-                };
-                cage.move_to(&undo);
-                if pinches {
-                    curved_zone = true;
-                    continue;
-                }
-                if !now.is_better_than(&was) {
-                    continue;
-                }
-                // Candidates touch different faces: they are compared by
-                // what they change, then by the furthest they move a vertex.
-                let gain = change(&now, &was);
-                let largest = candidate.iter().map(displacement).fold(0.0, f64::max);
-                let better = best.as_ref().is_none_or(|(other, other_largest, _)| {
-                    compare_terms(&gain, other).then(largest.total_cmp(other_largest)) == Ordering::Less
-                });
-                if better {
-                    best = Some((gain, largest, candidate));
-                }
-            }
-            match best {
-                Some((_, _, chosen_move)) => {
-                    cage.move_to(&chosen_move);
-                    outcome.remove(&(f, kind));
-                    kept += 1;
-                }
-                None => {
-                    // A move beyond the bound might have mended it: that
-                    // before the curved zone the others found.
-                    let reason = if too_far {
-                        Reason::TooFar
-                    } else if curved_zone {
-                        Reason::ChangeTopology
-                    } else {
-                        Reason::WouldWorsen
-                    };
-                    outcome.insert((f, kind), reason);
-                }
-            }
-        }
-        repairs += kept;
-        if kept == 0 {
-            break;
-        }
-    }
-
-    let positions = cage.positions.to_vec();
-    let repaired = PolyMesh { positions, faces: mesh.faces.clone() };
+    let mut repairer = Repairer::new(mesh, creases, within, settings);
+    let (passes, repairs) = repairer.move_vertices();
+    let repaired = PolyMesh { positions: repairer.cage.positions.to_vec(), faces: mesh.faces.clone() };
     let after = check(&repaired, creases, checking);
 
-    // Creases, on the cage as the moves left it, fault by fault: the sharp
-    // edges of a pinched face or round a pole on a curved zone, kept for
-    // that fault if they make the score better.
-    let crease_fold = settings.crease_fold.to_radians();
-    let mut proposed: Vec<ProposedCrease> = Vec::new();
-    for fault in &after.faults {
-        let edges: Vec<(u32, u32)> = match fault.at {
-            Element::Face(f) if fault.kind == Kind::Pinch && chosen[f as usize] => {
-                let face = &mesh.faces[f as usize];
-                (0..face.len()).map(|i| key(face[i], face[(i + 1) % face.len()])).collect()
-            }
-            Element::Vertex(v) if fault.kind == Kind::CurvedPole && movable[v as usize] => cage
-                .neighbours(v)
-                .iter()
-                .map(|&u| key(v, u))
-                .filter(|&(a, b)| cage.chosen_edge(a, b, &chosen))
-                .collect(),
-            _ => continue,
-        };
-        let mut group: Vec<(usize, f64)> = Vec::new();
-        for (a, b) in edges {
-            let Some(e) = cage.edge(a, b) else { continue };
-            if cage.sharp[e] || group.iter().any(|&(other, _)| other == e) {
-                continue;
-            }
-            if let Some(fold) = cage.edge_fold(e)
-                && fold >= crease_fold
-            {
-                group.push((e, fold));
-            }
-        }
-        if group.is_empty() {
-            continue;
-        }
-        let ends: Vec<u32> = group.iter().flat_map(|&(e, _)| [cage.edges[e].0, cage.edges[e].1]).collect();
-        let (faces, corners) = cage.crease_region(&ends);
-        let was = cage.badness(&faces, &corners, checking, tolerance);
-        for &(e, _) in &group {
-            cage.set_sharp(e, true);
-        }
-        let now = cage.badness(&faces, &corners, checking, tolerance);
-        if now.is_better_than(&was) {
-            for &(e, fold) in &group {
-                let (a, b) = cage.edges[e];
-                proposed.push(ProposedCrease {
-                    edge: [a, b],
-                    fold: fold.to_degrees(),
-                    kind: fault.kind,
-                    at: fault.at,
-                    value: fault.value,
-                    cured: false,
-                });
-            }
-        } else {
-            for &(e, _) in &group {
-                cage.set_sharp(e, false);
-            }
-        }
-    }
+    let mut proposed = repairer.propose_creases(&after.faults);
     let all_creases: Vec<Crease> = creases.iter().copied().chain(proposed.iter().map(|c| (c.edge, 1.0))).collect();
     let with_creases = check(&repaired, &all_creases, checking);
     let gone = |kind: Kind, at: Element| !with_creases.faults.iter().any(|f| f.kind == kind && f.at == at);
     for crease in &mut proposed {
         crease.cured = gone(crease.kind, crease.at);
     }
-
-    // What is left, and why.
     let left = after
         .faults
         .iter()
         .map(|fault| {
-            let inside = match fault.at {
-                Element::Face(f) => chosen[f as usize],
-                Element::Vertex(v) => movable[v as usize],
-            };
-            let reason = if !proposed.is_empty() && gone(fault.kind, fault.at) {
-                Reason::ProposedCrease
-            } else if !inside {
-                Reason::OutsideSelection
-            } else if fault.kind.repair() == Repair::ChangeTopology {
-                Reason::ChangeTopology
-            } else {
-                let Element::Face(f) = fault.at else { unreachable!("a vertex fault is mended by the topology") };
-                outcome.get(&(f, fault.kind)).copied().unwrap_or(Reason::OutOfPasses)
-            };
-            Left { fault: fault.clone(), reason }
+            let cured = !proposed.is_empty() && gone(fault.kind, fault.at);
+            Left { fault: fault.clone(), reason: repairer.reason_left(fault, cured) }
         })
         .collect();
 
-    let (mut moved, mut largest_displacement, mut largest_share) = (0, 0.0f64, 0.0f64);
-    for (v, (&now, &was)) in repaired.positions.iter().zip(&mesh.positions).enumerate() {
-        if now != was {
-            moved += 1;
-            let distance = (now - was).length();
-            largest_displacement = largest_displacement.max(distance);
-            largest_share = largest_share.max(distance / shortest[v]);
-        }
-    }
+    let movement = Movement::between(&mesh.positions, &repaired.positions, &repairer.shortest);
     let given = Some(creases.len());
     Repaired {
-        moved,
-        largest_displacement,
-        largest_share,
+        moved: movement.moved,
+        largest_displacement: movement.largest_displacement,
+        largest_share: movement.largest_share,
         badness_before: Badness::of(&before.faults, thin),
         badness_after: Badness::of(&after.faults, thin),
         badness_with_creases: Badness::of(&with_creases.faults, thin),
@@ -513,6 +310,363 @@ pub fn repair(mesh: &PolyMesh, creases: &[Crease], within: Option<&[u32]>, setti
         passes,
         repairs,
         positions: repaired.positions,
+    }
+}
+
+/// A repair under way: the cage as the repairs kept so far left it, what
+/// may move and how far, and why each fault tried and not mended is left.
+struct Repairer<'a> {
+    mesh: &'a PolyMesh,
+    settings: &'a RepairSettings,
+    /// The angle tolerance of the check, in radians.
+    tolerance: f64,
+    cage: Cage<'a>,
+    /// The faces asked for, and the vertices that may move.
+    chosen: Vec<bool>,
+    movable: Vec<bool>,
+    /// The shortest edge of each vertex, and how far the vertex may go: a
+    /// share of it.
+    shortest: Vec<f64>,
+    reach: Vec<f64>,
+    outcome: BTreeMap<(u32, Kind), Reason>,
+}
+
+impl<'a> Repairer<'a> {
+    fn new(mesh: &'a PolyMesh, creases: &[Crease], within: Option<&[u32]>, settings: &'a RepairSettings) -> Self {
+        let cage = Cage::build(mesh, creases, settings.check.crease_sharp);
+        let (chosen, movable) = selection(mesh, within);
+        let shortest = shortest_edges(mesh, &cage);
+        let reach = shortest.iter().map(|&l| if l.is_finite() { settings.bound * l } else { 0.0 }).collect();
+        Self {
+            mesh,
+            settings,
+            tolerance: settings.check.angle_tolerance.to_radians(),
+            cage,
+            chosen,
+            movable,
+            shortest,
+            reach,
+            outcome: BTreeMap::new(),
+        }
+    }
+
+    /// Runs the passes until one keeps nothing or they run out, and gives
+    /// how many ran and how many repairs they kept.
+    fn move_vertices(&mut self) -> (usize, usize) {
+        let (mut passes, mut repairs) = (0, 0);
+        while passes < self.settings.passes {
+            passes += 1;
+            let kept = self.pass();
+            repairs += kept;
+            if kept == 0 {
+                break;
+            }
+        }
+        (passes, repairs)
+    }
+
+    /// One pass: the faults that moving vertices mends, on the faces asked
+    /// for, each tried in turn. Gives the repairs kept.
+    fn pass(&mut self) -> usize {
+        self.faults_to_move().into_iter().filter(|&(f, kind)| self.mend(f, kind)).count()
+    }
+
+    fn faults_to_move(&self) -> Vec<(u32, Kind)> {
+        self.cage
+            .check(&self.settings.check)
+            .faults
+            .iter()
+            .filter(|f| f.kind.repair() == Repair::MoveVertices)
+            .filter_map(|f| match f.at {
+                Element::Face(face) if self.chosen[face as usize] => Some((face, f.kind)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Keeps the best move that mends the fault `kind` of face `f`, or notes
+    /// why there is none. Whether a move was kept.
+    fn mend(&mut self, f: u32, kind: Kind) -> bool {
+        if !self.has_fault(f, kind) {
+            // Mended on the way by a repair of another face.
+            self.outcome.remove(&(f, kind));
+            return false;
+        }
+        let mut trial = Trial::default();
+        for candidate in self.candidates(f, kind).into_iter().flatten() {
+            self.weigh(f, kind, candidate, &mut trial);
+        }
+        match trial.best {
+            Some(best) => {
+                self.cage.move_to(&best.moves);
+                self.outcome.remove(&(f, kind));
+                true
+            }
+            None => {
+                self.outcome.insert((f, kind), trial.reason());
+                false
+            }
+        }
+    }
+
+    fn has_fault(&self, f: u32, kind: Kind) -> bool {
+        let mut own = Vec::new();
+        self.cage.check_face(f as usize, &self.settings.check, self.tolerance, &mut own);
+        own.iter().any(|fault| fault.kind == kind)
+    }
+
+    /// The moves that may mend the fault `kind` of face `f`.
+    fn candidates(&self, f: u32, kind: Kind) -> Vec<Option<Move>> {
+        let (checking, thin) = (&self.settings.check, self.settings.check.thin_ratio);
+        match kind {
+            Kind::NotFlat => self.cage.flattenings(f as usize, checking),
+            Kind::Folded => vec![
+                self.cage.straightened(f as usize, 1.1 * thin, checking),
+                self.cage.straightened(f as usize, 0.2 * thin, checking),
+            ],
+            _ => vec![self.cage.straightened(f as usize, 1.1 * thin, checking)],
+        }
+    }
+
+    /// Tries `candidate` on the cage and puts it back, then offers it to
+    /// `trial` if it makes the badness round it smaller.
+    fn weigh(&mut self, f: u32, kind: Kind, candidate: Move, trial: &mut Trial) {
+        let Some(candidate) = self.within_reach(candidate, trial) else { return };
+        let moved: Vec<u32> = candidate.iter().map(|&(v, _)| v).collect();
+        let (faces, corners) = self.cage.region(&moved);
+        let was = self.badness(&faces, &corners);
+        let undo = self.cage.move_to(&candidate);
+        let now = self.badness(&faces, &corners);
+        // Flat, and still pinching: the face is on a curved zone, and what
+        // took it off its plane is the shape.
+        let pinches = kind == Kind::NotFlat && self.has_fault(f, Kind::Pinch);
+        self.cage.move_to(&undo);
+        if pinches {
+            trial.curved_zone = true;
+        } else if now.is_better_than(&was) {
+            let largest = candidate.iter().map(|m| self.displacement(m)).fold(0.0, f64::max);
+            trial.offer(Candidate { gain: change(&now, &was), largest, moves: candidate });
+        }
+    }
+
+    /// The vertices `candidate` really moves, if it moves some, only movable
+    /// ones, and none beyond its reach; `trial` notes a move refused as too
+    /// far.
+    fn within_reach(&self, candidate: Move, trial: &mut Trial) -> Option<Move> {
+        let candidate: Move = candidate.into_iter().filter(|&(v, p)| p != self.cage.positions[v as usize]).collect();
+        if candidate.is_empty() || candidate.iter().any(|&(v, _)| !self.movable[v as usize]) {
+            return None;
+        }
+        if candidate.iter().any(|m| self.displacement(m) > self.reach[m.0 as usize] * (1.0 + 1e-9)) {
+            trial.too_far = true;
+            return None;
+        }
+        Some(candidate)
+    }
+
+    /// How far a move takes its vertex from where it was given.
+    fn displacement(&self, &(v, p): &(u32, Vec3)) -> f64 {
+        (p - self.mesh.positions[v as usize]).length()
+    }
+
+    fn badness(&self, faces: &[u32], corners: &[u32]) -> Badness {
+        self.cage.badness(faces, corners, &self.settings.check, self.tolerance)
+    }
+
+    /// Creases, on the cage as the moves left it, fault by fault: the sharp
+    /// edges of a pinched face or round a pole on a curved zone, kept for
+    /// that fault if they make the score better.
+    fn propose_creases(&mut self, faults: &[Fault]) -> Vec<ProposedCrease> {
+        let mut proposed = Vec::new();
+        for fault in faults {
+            let group = self.sharp_edges_of(fault);
+            if group.is_empty() || !self.keep_creases(&group) {
+                continue;
+            }
+            proposed.extend(group.iter().map(|&(e, fold)| {
+                let (a, b) = self.cage.edges[e];
+                ProposedCrease {
+                    edge: [a, b],
+                    fold: fold.to_degrees(),
+                    kind: fault.kind,
+                    at: fault.at,
+                    value: fault.value,
+                    cured: false,
+                }
+            }));
+        }
+        proposed
+    }
+
+    /// The edges, with their folds, a crease may cure `fault` with: each
+    /// once, not sharp yet, folding at least the crease fold.
+    fn sharp_edges_of(&self, fault: &Fault) -> Vec<(usize, f64)> {
+        let crease_fold = self.settings.crease_fold.to_radians();
+        let mut group: Vec<(usize, f64)> = Vec::new();
+        for (a, b) in self.edges_round(fault) {
+            let Some(e) = self.cage.edge(a, b) else { continue };
+            if self.cage.sharp[e] || group.iter().any(|&(other, _)| other == e) {
+                continue;
+            }
+            if let Some(fold) = self.cage.edge_fold(e)
+                && fold >= crease_fold
+            {
+                group.push((e, fold));
+            }
+        }
+        group
+    }
+
+    /// The edges of a pinched face, or round a pole on a curved zone, on the
+    /// faces asked for; none for another fault.
+    fn edges_round(&self, fault: &Fault) -> Vec<(u32, u32)> {
+        match fault.at {
+            Element::Face(f) if fault.kind == Kind::Pinch && self.chosen[f as usize] => {
+                let face = &self.mesh.faces[f as usize];
+                (0..face.len()).map(|i| key(face[i], face[(i + 1) % face.len()])).collect()
+            }
+            Element::Vertex(v) if fault.kind == Kind::CurvedPole && self.movable[v as usize] => self
+                .cage
+                .neighbours(v)
+                .iter()
+                .map(|&u| key(v, u))
+                .filter(|&(a, b)| self.cage.chosen_edge(a, b, &self.chosen))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Sets the edges of `group` sharp, and keeps them so if that makes the
+    /// badness round them smaller. Whether it does.
+    fn keep_creases(&mut self, group: &[(usize, f64)]) -> bool {
+        let ends: Vec<u32> = group.iter().flat_map(|&(e, _)| [self.cage.edges[e].0, self.cage.edges[e].1]).collect();
+        let (faces, corners) = self.cage.crease_region(&ends);
+        let was = self.badness(&faces, &corners);
+        self.set_sharp(group, true);
+        let better = self.badness(&faces, &corners).is_better_than(&was);
+        if !better {
+            self.set_sharp(group, false);
+        }
+        better
+    }
+
+    fn set_sharp(&mut self, group: &[(usize, f64)], sharp: bool) {
+        for &(e, _) in group {
+            self.cage.set_sharp(e, sharp);
+        }
+    }
+
+    /// Why `fault`, found after the moves, is left; `cured` if the proposed
+    /// creases cure it.
+    fn reason_left(&self, fault: &Fault, cured: bool) -> Reason {
+        let inside = match fault.at {
+            Element::Face(f) => self.chosen[f as usize],
+            Element::Vertex(v) => self.movable[v as usize],
+        };
+        if cured {
+            Reason::ProposedCrease
+        } else if !inside {
+            Reason::OutsideSelection
+        } else if fault.kind.repair() == Repair::ChangeTopology {
+            Reason::ChangeTopology
+        } else {
+            let Element::Face(f) = fault.at else { unreachable!("a vertex fault is mended by the topology") };
+            self.outcome.get(&(f, fault.kind)).copied().unwrap_or(Reason::OutOfPasses)
+        }
+    }
+}
+
+/// The faces asked for, and the vertices that may move: theirs, or all.
+fn selection(mesh: &PolyMesh, within: Option<&[u32]>) -> (Vec<bool>, Vec<bool>) {
+    let mut chosen = vec![within.is_none(); mesh.faces.len()];
+    let mut movable = vec![within.is_none(); mesh.positions.len()];
+    for &f in within.unwrap_or(&[]) {
+        if let Some(face) = mesh.faces.get(f as usize) {
+            chosen[f as usize] = true;
+            for &v in face {
+                movable[v as usize] = true;
+            }
+        }
+    }
+    (chosen, movable)
+}
+
+/// The length of the shortest edge of each vertex; infinite for one on no
+/// edge.
+fn shortest_edges(mesh: &PolyMesh, cage: &Cage) -> Vec<f64> {
+    (0..mesh.positions.len() as u32)
+        .map(|v| {
+            let p = mesh.positions[v as usize];
+            cage.neighbours(v).iter().map(|&u| (mesh.positions[u as usize] - p).length()).fold(f64::INFINITY, f64::min)
+        })
+        .collect()
+}
+
+/// The moves tried for one fault: the best so far, and whether a move was
+/// refused as too far, or for flattening a face on a curved zone.
+#[derive(Default)]
+struct Trial {
+    best: Option<Candidate>,
+    too_far: bool,
+    curved_zone: bool,
+}
+
+/// A move that makes the badness smaller: what it changes, term by term,
+/// and the furthest it moves a vertex.
+struct Candidate {
+    gain: [f64; 6],
+    largest: f64,
+    moves: Move,
+}
+
+impl Trial {
+    /// Keeps `candidate` if it is the best so far. Candidates touch
+    /// different faces: they are compared by what they change, then by the
+    /// furthest they move a vertex.
+    fn offer(&mut self, candidate: Candidate) {
+        let better = self.best.as_ref().is_none_or(|best| {
+            compare_terms(&candidate.gain, &best.gain).then(candidate.largest.total_cmp(&best.largest))
+                == Ordering::Less
+        });
+        if better {
+            self.best = Some(candidate);
+        }
+    }
+
+    /// Why the fault is left, when no move was kept: a move beyond the
+    /// bound might have mended it, that before the curved zone the others
+    /// found.
+    fn reason(&self) -> Reason {
+        if self.too_far {
+            Reason::TooFar
+        } else if self.curved_zone {
+            Reason::ChangeTopology
+        } else {
+            Reason::WouldWorsen
+        }
+    }
+}
+
+/// How many vertices moved, how far the furthest did, and the largest
+/// displacement over the shortest edge of its vertex.
+struct Movement {
+    moved: usize,
+    largest_displacement: f64,
+    largest_share: f64,
+}
+
+impl Movement {
+    fn between(given: &[Vec3], repaired: &[Vec3], shortest: &[f64]) -> Self {
+        let mut movement = Self { moved: 0, largest_displacement: 0.0, largest_share: 0.0 };
+        for (v, (&now, &was)) in repaired.iter().zip(given).enumerate() {
+            if now != was {
+                let distance = (now - was).length();
+                movement.moved += 1;
+                movement.largest_displacement = movement.largest_displacement.max(distance);
+                movement.largest_share = movement.largest_share.max(distance / shortest[v]);
+            }
+        }
+        movement
     }
 }
 

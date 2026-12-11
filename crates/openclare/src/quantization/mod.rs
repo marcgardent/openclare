@@ -528,51 +528,115 @@ fn repair(
     merging: bool,
     report: &mut Report,
 ) {
-    let clock = crate::clock::Instant::now();
-    let weight: Vec<f64> = target.iter().map(|length| 1.0 / (length + 1.0)).collect();
-    let mut bias = vec![0.0; target.len()];
-    for (turn, shift) in every.iter().zip(Shifts::each(every, x)) {
-        if shift.abs() >= 0.5 {
-            for &(arc, c) in &turn.shift {
-                bias[arc] += REPAIR_LEAN * shift.signum() * c;
-            }
-        }
-    }
-    let plain = Cost { target, weight: &weight, lower, bias: &[], folds: pull };
-    let leant = Cost { target, weight: &weight, lower, bias: &bias, folds: pull };
-    // Fewer quads shift every turn less: a walk may not take the number of
-    // quads further from the budget than it allows, or than it already is.
-    let sizes = PatchSizes::of(tmesh);
-    let within = |x: &[i64], moved: &[i64]| -> bool {
-        budget.is_none_or(|(wanted, allowed)| {
-            sizes.quads(moved).abs_diff(wanted) <= allowed.max(sizes.quads(x).abs_diff(wanted))
-        })
-    };
-    // A walk that takes a turn out of its corridor, of `corridors`, makes
-    // another strip go its way round, or none (DT-138): it is not taken.
-    let keeps_corridors = |x: &[i64], moved: &[i64]| -> bool {
-        let (before, after) = (numbers(x), numbers(moved));
-        corridors.iter().all(|corridor| corridor.room(&after).0 >= 0.0 || corridor.room(&before).0 < 0.0)
+    let repairing = Repairing {
+        tmesh,
+        network,
+        pull,
+        target,
+        lower,
+        weight: target.iter().map(|length| 1.0 / (length + 1.0)).collect(),
+        corridors,
+        budget,
+        sizes: PatchSizes::of(tmesh),
+        merging,
     };
     let mut shifts = Shifts::new(every, x.len());
-    let mut judge = |x: &[i64], change: &[i64]| -> bool {
-        let moved: Vec<i64> = x.iter().zip(change).map(|(a, b)| a + b).collect();
-        let now = shifts.at(x);
-        let then = shifts.after(x, &moved);
-        let cost: f64 = change
+    repairing.lessen_all(x, every, &mut shifts, report);
+    repairing.lessen_held(x, held, sphere, &mut shifts, report);
+}
+
+/// What the walks of a repair are taken on and judged by.
+struct Repairing<'a> {
+    tmesh: &'a TMesh,
+    network: &'a Network,
+    pull: &'a [Vec<(f64, f64)>],
+    target: &'a [f64],
+    lower: &'a [i64],
+    weight: Vec<f64>,
+    corridors: &'a [&'a tubes::Corridor],
+    budget: Option<(usize, usize)>,
+    sizes: PatchSizes,
+    merging: bool,
+}
+
+impl Repairing<'_> {
+    /// The cost of the lengths away from the target, with `bias` on top.
+    fn cost<'b>(&'b self, bias: &'b [f64]) -> Cost<'b> {
+        Cost { target: self.target, weight: &self.weight, lower: self.lower, bias, folds: self.pull }
+    }
+
+    /// What `change` costs at `x`, without a lean.
+    fn price(&self, x: &[i64], change: &[i64]) -> f64 {
+        let plain = self.cost(&[]);
+        change
             .iter()
             .enumerate()
             .filter(|&(_, &delta)| delta != 0)
             .map(|(arc, &delta)| plain.of(arc, x[arc] + delta) - plain.of(arc, x[arc]))
-            .sum();
-        let sound = || {
-            within(x, &moved)
-                && keeps_corridors(x, &moved)
-                && lattice::build(tmesh, &moved).defects(tmesh, merging).is_empty()
-        };
+            .sum()
+    }
+
+    /// Whether the walk from `x` to `moved` may be taken whatever it
+    /// shifts: it keeps to the budget and the corridors, and leaves the
+    /// structure intact.
+    fn sound(&self, x: &[i64], moved: &[i64]) -> bool {
+        self.within(x, moved)
+            && self.keeps_corridors(x, moved)
+            && lattice::build(self.tmesh, moved).defects(self.tmesh, self.merging).is_empty()
+    }
+
+    /// Fewer quads shift every turn less: a walk may not take the number of
+    /// quads further from the budget than it allows, or than it already is.
+    fn within(&self, x: &[i64], moved: &[i64]) -> bool {
+        self.budget.is_none_or(|(wanted, allowed)| {
+            self.sizes.quads(moved).abs_diff(wanted) <= allowed.max(self.sizes.quads(x).abs_diff(wanted))
+        })
+    }
+
+    /// A walk that takes a turn out of its corridor, of `corridors`, makes
+    /// another strip go its way round, or none (DT-138): it is not taken.
+    fn keeps_corridors(&self, x: &[i64], moved: &[i64]) -> bool {
+        let (before, after) = (numbers(x), numbers(moved));
+        self.corridors.iter().all(|corridor| corridor.room(&after).0 >= 0.0 || corridor.room(&before).0 < 0.0)
+    }
+
+    /// The walks that shift the turns of `every` less in all, with a lean
+    /// on the arcs of those shifted.
+    fn lessen_all(&self, x: &mut [i64], every: &[tubes::Turn], shifts: &mut Shifts, report: &mut Report) {
+        let clock = crate::clock::Instant::now();
+        let mut bias = vec![0.0; self.target.len()];
+        for (turn, shift) in every.iter().zip(Shifts::each(every, x)) {
+            if shift.abs() >= 0.5 {
+                for &(arc, c) in &turn.shift {
+                    bias[arc] += REPAIR_LEAN * shift.signum() * c;
+                }
+            }
+        }
+        let mut judge = |x: &[i64], change: &[i64]| self.judge_walk(shifts, x, change);
+        let mut effort = flow::Effort::at_most(SEARCH_WORK);
+        self.network.improve_judged(x, &self.cost(&bias), 1, REPAIR_WALKS, &mut effort, &mut judge);
+        report.moves += effort.moves;
+        report.scans += effort.scans;
+        if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
+            eprintln!(
+                "  repaired in {:.1} s: {} walks taken, {} turned down",
+                clock.elapsed().as_secs_f64(),
+                effort.moves,
+                effort.misjudged
+            );
+        }
+    }
+
+    /// Whether the walk `change` from `x` shifts the turns less in all, at
+    /// a price worth it, and is sound.
+    fn judge_walk(&self, shifts: &mut Shifts, x: &[i64], change: &[i64]) -> bool {
+        let moved: Vec<i64> = x.iter().zip(change).map(|(a, b)| a + b).collect();
+        let now = shifts.at(x);
+        let then = shifts.after(x, &moved);
+        let cost = self.price(x, change);
         if std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some() {
             let size = change.iter().filter(|&&d| d != 0).count();
-            let sound = sound();
+            let sound = self.sound(x, &moved);
             eprintln!("    walk of {size} arcs: shift {now:.1} -> {then:.1}, cost {cost:.2}, sound {sound}");
             return then < now - 0.5 && cost < REPAIR_PRICE * (now - then) && sound;
         }
@@ -582,110 +646,116 @@ fn repair(
         if !taken {
             work::count(&work::BUILDS_SPARED);
         }
-        taken && sound()
-    };
-    let mut effort = flow::Effort::at_most(SEARCH_WORK);
-    network.improve_judged(x, &leant, 1, REPAIR_WALKS, &mut effort, &mut judge);
-    report.moves += effort.moves;
-    report.scans += effort.scans;
-    if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-        eprintln!(
-            "  repaired in {:.1} s: {} walks taken, {} turned down",
-            clock.elapsed().as_secs_f64(),
-            effort.moves,
-            effort.misjudged
-        );
+        taken && self.sound(x, &moved)
     }
-    // Then each turn held that is still shifted, one at a time: a lean on
-    // its arcs alone, a walk taken if it shifts that turn less and the
-    // others not more.
-    let clock = crate::clock::Instant::now();
-    let mut effort = flow::Effort::at_most(SEARCH_WORK);
-    for turn in held {
-        let shift_of = |x: &[i64]| -> f64 { turn.shift.iter().map(|&(arc, c)| c * x[arc] as f64).sum() };
-        let left = shift_of(x);
-        if left.abs() < 0.5 {
-            continue;
-        }
-        // A turn whose shift has its coefficients all of one sign is never
-        // shifted less than with each of its arcs at the least a walk taken
-        // may leave it: then no walk can be taken for it, and none is looked
-        // for (the research note, Remark "Sign-definite turns").
-        let one_sign = turn.shift.iter().all(|&(_, c)| c > 0.0) || turn.shift.iter().all(|&(_, c)| c < 0.0);
-        if one_sign {
-            // A walk taking an arc below its bound costs more than any
-            // walk taken may when every arc is at or above its bound and
-            // the price of one unit below is more than all the rest.
-            let rest: f64 = (0..x.len()).map(|arc| plain.of(arc, x[arc])).sum();
-            let now = shifts.at(x);
-            let bounded = x.iter().zip(lower).all(|(&length, &bound)| length >= bound)
-                && flow::SHORTFALL - rest >= REPAIR_PRICE * now.max(1.0);
-            let least: f64 =
-                turn.shift.iter().map(|&(arc, c)| c.abs() * if bounded { lower[arc] as f64 } else { 0.0 }).sum();
-            if least >= left.abs() {
+
+    /// Then each turn held that is still shifted, one at a time: a lean on
+    /// its arcs alone, a walk taken if it shifts that turn less and the
+    /// others not more.
+    fn lessen_held(
+        &self,
+        x: &mut [i64],
+        held: &[&tubes::Turn],
+        sphere: &[bool],
+        shifts: &mut Shifts,
+        report: &mut Report,
+    ) {
+        let clock = crate::clock::Instant::now();
+        let mut effort = flow::Effort::at_most(SEARCH_WORK);
+        let debug_repair = std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some();
+        for &turn in held {
+            let left = shift_of(turn, x);
+            if left.abs() < 0.5 {
+                continue;
+            }
+            if self.cannot_lessen(turn, x, left, shifts) {
                 work::count(&work::ATTEMPTS_SPARED);
                 continue;
             }
-        }
-        // On a sphere, a turn shifted by one is closed only by a walk that
-        // changes its length along by an odd number: whole and balanced,
-        // the two add up to an even number before the walk and after (the
-        // research note, Corollary "Parity" (c)).
-        let odd_along = |change: &[i64]| -> bool {
-            turn.along.iter().map(|&(arc, c)| c as i64 * change[arc]).sum::<i64>().rem_euclid(2) == 1
-        };
-        let parity_holds = sphere[turn.patch];
-        let mut bias = vec![0.0; target.len()];
-        for &(arc, c) in &turn.shift {
-            bias[arc] += AIMED_LEAN * left.signum() * c;
-        }
-        let leant = Cost { target, weight: &weight, lower, bias: &bias, folds: pull };
-        let debug_repair = std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some();
-        let mut judge = |x: &[i64], change: &[i64]| -> bool {
-            let moved: Vec<i64> = x.iter().zip(change).map(|(a, b)| a + b).collect();
-            if parity_holds && !debug_repair && shift_of(x).abs() == 1.0 && !odd_along(change) {
-                debug_assert!(
-                    shift_of(&moved).abs() >= 1.0,
-                    "a walk keeping the parity of its length along closed a turn shifted by one on a sphere"
-                );
-                work::count(&work::WALKS_SPARED);
-                return false;
+            let mut bias = vec![0.0; self.target.len()];
+            for &(arc, c) in &turn.shift {
+                bias[arc] += AIMED_LEAN * left.signum() * c;
             }
-            let now = shifts.at(x);
-            let then = shifts.after(x, &moved);
-            let cost: f64 = change
-                .iter()
-                .enumerate()
-                .filter(|&(_, &delta)| delta != 0)
-                .map(|(arc, &delta)| plain.of(arc, x[arc] + delta) - plain.of(arc, x[arc]))
-                .sum();
-            let better = shift_of(&moved).abs() < shift_of(x).abs() - 0.5 && then <= now;
-            let sound = better
-                && within(x, &moved)
-                && keeps_corridors(x, &moved)
-                && lattice::build(tmesh, &moved).defects(tmesh, merging).is_empty();
-            if std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some() {
-                eprintln!(
-                    "    aimed walk: turn {:.0} -> {:.0}, all {now:.0} -> {then:.0}, cost {cost:.2}, sound {sound}",
-                    shift_of(x),
-                    shift_of(&moved)
-                );
-            }
-            better && cost < REPAIR_PRICE * (now - then).max(1.0) && sound
-        };
-        network.improve_judged(x, &leant, 1, AIMED_WALKS, &mut effort, &mut judge);
+            let parity = sphere[turn.patch] && !debug_repair;
+            let mut judge = |x: &[i64], change: &[i64]| self.judge_aimed(turn, parity, shifts, x, change);
+            self.network.improve_judged(x, &self.cost(&bias), 1, AIMED_WALKS, &mut effort, &mut judge);
+        }
+        report.moves += effort.moves;
+        report.scans += effort.scans;
+        if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
+            eprintln!(
+                "  aimed in {:.1} s: {} walks taken, {} turned down, {} quads",
+                clock.elapsed().as_secs_f64(),
+                effort.moves,
+                effort.misjudged,
+                count_quads(self.tmesh, x)
+            );
+        }
     }
-    report.moves += effort.moves;
-    report.scans += effort.scans;
-    if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
-        eprintln!(
-            "  aimed in {:.1} s: {} walks taken, {} turned down, {} quads",
-            clock.elapsed().as_secs_f64(),
-            effort.moves,
-            effort.misjudged,
-            count_quads(tmesh, x)
-        );
+
+    /// Whether no walk can be taken for `turn`, shifted by `left` at `x`. A
+    /// turn whose shift has its coefficients all of one sign is never
+    /// shifted less than with each of its arcs at the least a walk taken
+    /// may leave it: then no walk can be taken for it, and none is looked
+    /// for (the research note, Remark "Sign-definite turns").
+    fn cannot_lessen(&self, turn: &tubes::Turn, x: &[i64], left: f64, shifts: &mut Shifts) -> bool {
+        let one_sign = turn.shift.iter().all(|&(_, c)| c > 0.0) || turn.shift.iter().all(|&(_, c)| c < 0.0);
+        if !one_sign {
+            return false;
+        }
+        // A walk taking an arc below its bound costs more than any walk
+        // taken may when every arc is at or above its bound and the price
+        // of one unit below is more than all the rest.
+        let plain = self.cost(&[]);
+        let rest: f64 = (0..x.len()).map(|arc| plain.of(arc, x[arc])).sum();
+        let now = shifts.at(x);
+        let bounded = x.iter().zip(self.lower).all(|(&length, &bound)| length >= bound)
+            && flow::SHORTFALL - rest >= REPAIR_PRICE * now.max(1.0);
+        let least: f64 =
+            turn.shift.iter().map(|&(arc, c)| c.abs() * if bounded { self.lower[arc] as f64 } else { 0.0 }).sum();
+        least >= left.abs()
     }
+
+    /// Whether the walk `change` from `x` shifts `turn` less and the others
+    /// not more, at a price worth it, and is sound. With `parity`, on a
+    /// sphere, a turn shifted by one is closed only by a walk that changes
+    /// its length along by an odd number: whole and balanced, the two add
+    /// up to an even number before the walk and after (the research note,
+    /// Corollary "Parity" (c)).
+    fn judge_aimed(&self, turn: &tubes::Turn, parity: bool, shifts: &mut Shifts, x: &[i64], change: &[i64]) -> bool {
+        let moved: Vec<i64> = x.iter().zip(change).map(|(a, b)| a + b).collect();
+        if parity && shift_of(turn, x).abs() == 1.0 && !odd_along(turn, change) {
+            debug_assert!(
+                shift_of(turn, &moved).abs() >= 1.0,
+                "a walk keeping the parity of its length along closed a turn shifted by one on a sphere"
+            );
+            work::count(&work::WALKS_SPARED);
+            return false;
+        }
+        let now = shifts.at(x);
+        let then = shifts.after(x, &moved);
+        let cost = self.price(x, change);
+        let better = shift_of(turn, &moved).abs() < shift_of(turn, x).abs() - 0.5 && then <= now;
+        let sound = better && self.sound(x, &moved);
+        if std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some() {
+            eprintln!(
+                "    aimed walk: turn {:.0} -> {:.0}, all {now:.0} -> {then:.0}, cost {cost:.2}, sound {sound}",
+                shift_of(turn, x),
+                shift_of(turn, &moved)
+            );
+        }
+        better && cost < REPAIR_PRICE * (now - then).max(1.0) && sound
+    }
+}
+
+/// How far `turn` is shifted at the lengths `x`.
+fn shift_of(turn: &tubes::Turn, x: &[i64]) -> f64 {
+    turn.shift.iter().map(|&(arc, c)| c * x[arc] as f64).sum()
+}
+
+/// Whether `change` changes the length along `turn` by an odd number.
+fn odd_along(turn: &tubes::Turn, change: &[i64]) -> bool {
+    turn.along.iter().map(|&(arc, c)| c as i64 * change[arc]).sum::<i64>().rem_euclid(2) == 1
 }
 
 impl WalkCancelling {

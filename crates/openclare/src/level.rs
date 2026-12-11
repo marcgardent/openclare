@@ -174,38 +174,51 @@ impl FromStr for Settings {
     fn from_str(text: &str) -> Result<Self> {
         let mut settings = Settings::default();
         for line in text.split(['\n', ';']).map(|line| line.split('#').next().unwrap_or("").trim()) {
-            if line.is_empty() {
-                continue;
-            }
-            let Some((key, value)) = line.split_once('=') else {
-                return Err(Error::InvalidParams(format!("'{line}' is not 'key = value'")));
-            };
-            let (key, value) = (key.trim(), value.trim());
-            let number = || -> Result<f64> {
-                value
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|n| n.is_finite() && *n >= 0.0)
-                    .ok_or_else(|| Error::InvalidParams(format!("{key} wants a number not below 0, not '{value}'")))
-            };
-            match key {
-                "reach" => settings.reach = number()?,
-                "far" => settings.far = number()?,
-                "stretch" => settings.stretch = number()?,
-                "hug" => settings.hug = number()?,
-                "tilt" => settings.tilt = number()?.min(180.0),
-                "crease_angle" => settings.crease_angle = number()?.min(180.0),
-                "samples" => settings.samples = number()? as usize,
-                "seed" => settings.seed = number()? as u64,
-                "target" => settings.target = number()?,
-                "stall" => settings.stall = number()?.min(1.0),
-                "stuck" => settings.stuck = number()?.min(1.0),
-                _ => return Err(Error::InvalidParams(format!("unknown setting '{key}'"))),
+            if !line.is_empty() {
+                settings.apply_line(line)?;
             }
         }
         Ok(settings)
     }
 }
+
+impl Settings {
+    /// Sets the field a `key = value` line names.
+    fn apply_line(&mut self, line: &str) -> Result<()> {
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(Error::InvalidParams(format!("'{line}' is not 'key = value'")));
+        };
+        let (key, value) = (key.trim(), value.trim());
+        let Some((_, set)) = SETTINGS.iter().find(|(name, _)| *name == key) else {
+            return Err(Error::InvalidParams(format!("unknown setting '{key}'")));
+        };
+        let number = value
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && *n >= 0.0)
+            .ok_or_else(|| Error::InvalidParams(format!("{key} wants a number not below 0, not '{value}'")))?;
+        set(self, number);
+        Ok(())
+    }
+}
+
+/// How the number of a line of settings, not below 0, is set.
+type Setter = fn(&mut Settings, f64);
+
+/// Every setting [`Settings::from_str`] reads, by its name.
+const SETTINGS: &[(&str, Setter)] = &[
+    ("reach", |settings, number| settings.reach = number),
+    ("far", |settings, number| settings.far = number),
+    ("stretch", |settings, number| settings.stretch = number),
+    ("hug", |settings, number| settings.hug = number),
+    ("tilt", |settings, number| settings.tilt = number.min(180.0)),
+    ("crease_angle", |settings, number| settings.crease_angle = number.min(180.0)),
+    ("samples", |settings, number| settings.samples = number as usize),
+    ("seed", |settings, number| settings.seed = number as u64),
+    ("target", |settings, number| settings.target = number),
+    ("stall", |settings, number| settings.stall = number.min(1.0)),
+    ("stuck", |settings, number| settings.stuck = number.min(1.0)),
+];
 
 /// A level placed on its source.
 #[derive(Clone, Debug)]
@@ -367,6 +380,33 @@ pub fn place_on_cage(
     settings: &Settings,
     cage: Option<&Cage>,
 ) -> Result<Placed> {
+    check_level(level, creases, source)?;
+    if let Some(cage) = cage {
+        check_cage(level, cage)?;
+    }
+    let clock = Instant::now();
+    let surface = Bvh::build(source);
+    let start = &level.positions;
+    let ties = Ties::of(level, creases);
+    let lines = if ties.creased.contains(&2) { hard_lines(source, settings.crease_angle)? } else { None };
+    let finder = Finder { surface: &surface, lines: lines.as_ref(), normals: vertex_normals(level), settings };
+    let (mut positions, mut status): (Vec<Vec3>, Vec<Status>) =
+        (0..start.len()).into_par_iter().map(|v| finder.place(v, start[v], &ties)).unzip();
+    put_back_folds(level, start, &mut positions, &mut status, settings, &surface);
+    let seconds = clock.elapsed().as_secs_f64();
+
+    if settings.samples == 0 {
+        return Ok(Placed { positions, status, detail: None, advice: None, faces: None, seconds });
+    }
+    let placed = PolyMesh { positions, faces: level.faces.clone() };
+    let (detail, faces) = missing_detail(level, source, &placed, &status, settings, cage);
+    let advice = advice(&detail, faces.as_ref(), settings);
+    Ok(Placed { positions: placed.positions, status, detail: Some(detail), advice: Some(advice), faces, seconds })
+}
+
+/// An error if a face or a crease of `level` names a vertex it does not
+/// have, or if `source` has nothing to place it on.
+fn check_level(level: &PolyMesh, creases: &[Crease], source: &TriMesh) -> Result<()> {
     let vertices = level.positions.len();
     if let Some(beyond) = level.faces.iter().flatten().find(|&&v| v as usize >= vertices) {
         return Err(Error::InvalidMesh(format!("a face of the level names vertex {beyond}, of {vertices}")));
@@ -377,128 +417,168 @@ pub fn place_on_cage(
     if source.triangles.is_empty() {
         return Err(Error::InvalidMesh("the source has no triangle".into()));
     }
-    if let Some(cage) = cage {
-        if cage.face_of.len() != level.faces.len() {
-            return Err(Error::InvalidMesh(format!(
-                "{} cage faces named for the {} faces of the level",
-                cage.face_of.len(),
-                level.faces.len()
-            )));
+    Ok(())
+}
+
+/// An error if `cage` does not name a cage face for each face of `level`,
+/// within those it has, or measures the level below over other faces.
+fn check_cage(level: &PolyMesh, cage: &Cage) -> Result<()> {
+    if cage.face_of.len() != level.faces.len() {
+        return Err(Error::InvalidMesh(format!(
+            "{} cage faces named for the {} faces of the level",
+            cage.face_of.len(),
+            level.faces.len()
+        )));
+    }
+    if let Some(beyond) = cage.face_of.iter().find(|&&f| f as usize >= cage.faces) {
+        return Err(Error::InvalidMesh(format!("a face of the level names cage face {beyond}, of {}", cage.faces)));
+    }
+    if let Some(previous) = cage.previous
+        && previous.len() != cage.faces
+    {
+        return Err(Error::InvalidMesh(format!(
+            "the level below is measured over {} cage faces, not {}",
+            previous.len(),
+            cage.faces
+        )));
+    }
+    Ok(())
+}
+
+/// What holds each vertex of a level where it is, and how far it may go.
+struct Ties {
+    /// Creased edges at each vertex: two make it a point inside a line, one
+    /// an end, three or more a corner.
+    creased: Vec<usize>,
+    /// The vertices on a border, at the end of a line or at a corner: they
+    /// do not move.
+    held: Vec<bool>,
+    /// The shortest edge of each vertex, 0 for one on no edge.
+    shortest: Vec<f64>,
+}
+
+impl Ties {
+    fn of(level: &PolyMesh, creases: &[Crease]) -> Self {
+        let (vertices, start) = (level.positions.len(), &level.positions);
+        let mut neighbours = vec![Vec::new(); vertices];
+        let mut border = vec![false; vertices];
+        for (&(a, b), &faces) in &level.edge_uses() {
+            neighbours[a as usize].push(b);
+            neighbours[b as usize].push(a);
+            if faces != 2 {
+                border[a as usize] = true;
+                border[b as usize] = true;
+            }
         }
-        if let Some(beyond) = cage.face_of.iter().find(|&&f| f as usize >= cage.faces) {
-            return Err(Error::InvalidMesh(format!("a face of the level names cage face {beyond}, of {}", cage.faces)));
+        let mut creased = vec![0usize; vertices];
+        for &([a, b], weight) in creases {
+            if weight > 0.0 && a != b {
+                creased[a as usize] += 1;
+                creased[b as usize] += 1;
+            }
         }
-        if let Some(previous) = cage.previous
-            && previous.len() != cage.faces
+        let held = (0..vertices).map(|v| border[v] || creased[v] == 1 || creased[v] >= 3).collect();
+        let shortest = (0..vertices)
+            .map(|v| {
+                let shortest =
+                    neighbours[v].iter().map(|&n| start[v].distance(start[n as usize])).fold(f64::INFINITY, f64::min);
+                if shortest.is_finite() { shortest } else { 0.0 }
+            })
+            .collect();
+        Self { creased, held, shortest }
+    }
+}
+
+/// Where the vertices of a level find the source: its surface, and its hard
+/// lines for the vertices inside a creased line.
+struct Finder<'a> {
+    surface: &'a Bvh,
+    lines: Option<&'a Bvh>,
+    normals: Vec<Vec3>,
+    settings: &'a Settings,
+}
+
+impl Finder<'_> {
+    /// Where vertex `v`, at `p`, goes on the source, and what became of it.
+    fn place(&self, v: usize, p: Vec3, ties: &Ties) -> (Vec3, Status) {
+        let (shortest, reach) = (ties.shortest[v], self.settings.reach * ties.shortest[v]);
+        if ties.held[v] {
+            return (p, Status::Held);
+        }
+        if ties.creased[v] == 2
+            && let Some(lines) = self.lines
+            && let Some(hit) = lines.closest_point_where(p, reach, |_| true)
         {
-            return Err(Error::InvalidMesh(format!(
-                "the level below is measured over {} cage faces, not {}",
-                previous.len(),
-                cage.faces
-            )));
+            return (hit.point, Status::OnLine);
+        }
+        let normal = self.normals[v];
+        if normal == Vec3::ZERO {
+            return (p, Status::NotFound);
+        }
+        if let Some(hit) = self.along_normal(p, normal, shortest) {
+            return (hit, Status::Moved);
+        }
+        let same_side = |t: u32| self.same_side(t, normal);
+        if let Some(hit) = self.surface.closest_point_where(p, reach, same_side) {
+            return (hit.point, Status::Moved);
+        }
+        if let Some(hit) = self.surface.closest_point_where(p, LOOK_BEYOND * reach, same_side) {
+            // Along the normal only: the closest points of two neighbours
+            // that far off may lie apart, their normals not.
+            let along = (hit.point - p).dot(normal);
+            return (p + normal * along.clamp(-reach, reach), Status::Reached);
+        }
+        (p, Status::NotFound)
+    }
+
+    /// The nearer of the surface facing `normal` the ray from `p` meets out
+    /// along it and back, within the far bound.
+    fn along_normal(&self, p: Vec3, normal: Vec3, shortest: f64) -> Option<Vec3> {
+        let far = self.settings.far.max(self.settings.reach) * shortest;
+        let out = self.surface.first_hit(p, normal, far, |t, _| self.same_side(t, normal));
+        let back = self.surface.first_hit(p, -normal, far, |t, _| self.same_side(t, normal));
+        match (out, back) {
+            (Some((o, _)), Some((b, _))) if b < o => Some(p - normal * b),
+            (Some((o, _)), _) => Some(p + normal * o),
+            (None, Some((b, _))) => Some(p - normal * b),
+            (None, None) => None,
         }
     }
-    let clock = Instant::now();
-    let surface = Bvh::build(source);
-    let start = &level.positions;
 
-    // Neighbours, and the vertices of a border.
-    let uses = level.edge_uses();
-    let mut neighbours = vec![Vec::new(); vertices];
-    let mut border = vec![false; vertices];
-    for (&(a, b), &faces) in &uses {
-        neighbours[a as usize].push(b);
-        neighbours[b as usize].push(a);
-        if faces != 2 {
-            border[a as usize] = true;
-            border[b as usize] = true;
-        }
+    fn same_side(&self, t: u32, normal: Vec3) -> bool {
+        self.surface.area_vector(t).dot(normal) > 0.0
     }
-    // Creased edges at each vertex: two make it a point inside a line, one
-    // an end, three or more a corner.
-    let mut creased = vec![0usize; vertices];
-    for &([a, b], weight) in creases {
-        if weight > 0.0 && a != b {
-            creased[a as usize] += 1;
-            creased[b as usize] += 1;
-        }
-    }
-    let held: Vec<bool> = (0..vertices).map(|v| border[v] || creased[v] == 1 || creased[v] >= 3).collect();
-    let lines = if creased.contains(&2) { hard_lines(source, settings.crease_angle)? } else { None };
+}
 
-    let normals = vertex_normals(level);
-    let shortest: Vec<f64> = (0..vertices)
-        .map(|v| {
-            let shortest =
-                neighbours[v].iter().map(|&n| start[v].distance(start[n as usize])).fold(f64::INFINITY, f64::min);
-            if shortest.is_finite() { shortest } else { 0.0 }
-        })
-        .collect();
-
-    let (mut positions, mut status): (Vec<Vec3>, Vec<Status>) = (0..vertices)
-        .into_par_iter()
-        .map(|v| {
-            let (p, reach) = (start[v], settings.reach * shortest[v]);
-            if held[v] {
-                return (p, Status::Held);
-            }
-            if creased[v] == 2
-                && let Some(lines) = &lines
-                && let Some(hit) = lines.closest_point_where(p, reach, |_| true)
-            {
-                return (hit.point, Status::OnLine);
-            }
-            let normal = normals[v];
-            if normal == Vec3::ZERO {
-                return (p, Status::NotFound);
-            }
-            let same_side = |t: u32| surface.area_vector(t).dot(normal) > 0.0;
-            let far = settings.far.max(settings.reach) * shortest[v];
-            let out = surface.first_hit(p, normal, far, |t, _| same_side(t));
-            let back = surface.first_hit(p, -normal, far, |t, _| same_side(t));
-            match (out, back) {
-                (Some((o, _)), Some((b, _))) if b < o => return (p - normal * b, Status::Moved),
-                (Some((o, _)), _) => return (p + normal * o, Status::Moved),
-                (None, Some((b, _))) => return (p - normal * b, Status::Moved),
-                (None, None) => {}
-            }
-            if let Some(hit) = surface.closest_point_where(p, reach, same_side) {
-                return (hit.point, Status::Moved);
-            }
-            if let Some(hit) = surface.closest_point_where(p, LOOK_BEYOND * reach, same_side) {
-                // Along the normal only: the closest points of two
-                // neighbours that far off may lie apart, their normals not.
-                let along = (hit.point - p).dot(normal);
-                return (p + normal * along.clamp(-reach, reach), Status::Reached);
-            }
-            (p, Status::NotFound)
-        })
-        .unzip();
-
-    put_back_folds(level, start, &mut positions, &mut status, settings, &surface);
-    let seconds = clock.elapsed().as_secs_f64();
-
-    if settings.samples == 0 {
-        return Ok(Placed { positions, status, detail: None, advice: None, faces: None, seconds });
-    }
-    let placed = PolyMesh { positions, faces: level.faces.clone() };
-    let (detail, faces) = match cage {
-        None => (level_detail(source, &placed, settings.samples, settings.seed), None),
+/// What `placed` misses of `source`, over the whole level and, with the
+/// cage, over each cage face with what it calls for.
+fn missing_detail(
+    level: &PolyMesh,
+    source: &TriMesh,
+    placed: &PolyMesh,
+    status: &[Status],
+    settings: &Settings,
+    cage: Option<&Cage>,
+) -> (LevelDetail, Option<CageDetail>) {
+    match cage {
+        None => (level_detail(source, placed, settings.samples, settings.seed), None),
         Some(cage) => {
             let (detail, missing) =
-                level_detail_by_face(source, &placed, settings.samples, settings.seed, cage.face_of, cage.faces);
-            let verdict = verdicts(level, &status, cage, &missing, detail.missing_p99, settings);
+                level_detail_by_face(source, placed, settings.samples, settings.seed, cage.face_of, cage.faces);
+            let verdict = verdicts(level, status, cage, &missing, detail.missing_p99, settings);
             (detail, Some(CageDetail { missing, verdict }))
         }
-    };
-    let advice = if detail.missing_p99 < settings.target {
+    }
+}
+
+fn advice(detail: &LevelDetail, faces: Option<&CageDetail>, settings: &Settings) -> Advice {
+    if detail.missing_p99 < settings.target {
         Advice::Done
-    } else if faces.as_ref().is_some_and(|faces| faces.count(Verdict::Denser) > 0 && faces.count(Verdict::More) == 0) {
+    } else if faces.is_some_and(|faces| faces.count(Verdict::Denser) > 0 && faces.count(Verdict::More) == 0) {
         Advice::Denser
     } else {
         Advice::More
-    };
-    Ok(Placed { positions: placed.positions, status, detail: Some(detail), advice: Some(advice), faces, seconds })
+    }
 }
 
 /// What each cage face calls for: fine below the target; above it, more

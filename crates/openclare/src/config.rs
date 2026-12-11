@@ -566,77 +566,163 @@ impl RemeshConfig {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let error = |message: String| Error::Parse { line: number + 1, message };
-            let (key, value) = line.split_once('=').ok_or_else(|| error("expected 'key = value'".into()))?;
-            let (key, value) = (key.trim(), value.trim());
-            let number_of = |what: &str| value.parse::<f64>().map_err(|_| error(format!("'{value}' is not a {what}")));
-            match key {
-                "method" => config.method = value.parse().map_err(|e: Error| error(e.to_string()))?,
-                "quads" => {
-                    let count = value.parse().map_err(|_| error(format!("'{value}' is not a quad count")))?;
-                    config.target = Target::QuadCount(count);
-                }
-                "edge_length" => config.target = Target::EdgeLength(number_of("length")?),
-                // The largest first; the smallest is an eighth of it until
-                // it is said.
-                "largest_quad" => {
-                    let largest = number_of("length")?;
-                    config.target = Target::SizeRange { largest, smallest: largest / 8.0 };
-                }
-                "smallest_quad" => match config.target {
-                    Target::SizeRange { largest, .. } => {
-                        config.target = Target::SizeRange { largest, smallest: number_of("length")? };
-                    }
-                    _ => return Err(error("smallest_quad comes after largest_quad".to_string())),
-                },
-                "most_quads" => {
-                    config.most_quads = value.parse().map_err(|_| error(format!("'{value}' is not a quad count")))?;
-                }
-                "alignment" => config.alignment = number_of("number")?,
-                "singularity_reach" => config.singularity_reach = number_of("number")?,
-                "singularity_tolerance" => config.singularity_tolerance = number_of("number")?,
-                "edge_angle" if value == "none" => config.edge_angle = None,
-                "edge_angle" => config.edge_angle = Some(number_of("number of degrees, nor 'none'")?),
-                "crease_angle" if value == "none" => config.crease_angle = None,
-                "crease_angle" => config.crease_angle = Some(number_of("number of degrees, nor 'none'")?),
-                "adaptivity" => config.adaptivity = number_of("number")?,
-                "quads_a_turn" => config.quads_a_turn = number_of("number")?,
-                "quads_around" => config.quads_around = number_of("number")?,
-                // A setting there was until sizes could be asked for: read,
-                // for the files that have it, and no longer used.
-                "preserve_volumes" => {}
-                "volume_fit" => config.volume_fit = number_of("number")?,
-                "fitter" => config.fitter = value.parse().map_err(|e: Error| error(e.to_string()))?,
-                "density_contrast" => config.density_contrast = number_of("number")?,
-                "skip_pieces_under" => config.skip_pieces_under = number_of("number")?,
-                "close_loops" => {
-                    config.close_loops = value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
-                }
-                "draft" => {
-                    config.draft = value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
-                }
-                "closing_work" => {
-                    config.closing_work =
-                        value.parse().map_err(|_| error(format!("'{value}' is not a whole number")))?
-                }
-                "merge_singularities" => {
-                    config.merge_singularities =
-                        value.parse().map_err(|_| error(format!("'{value}' is not true or false")))?
-                }
-                "quality" => config.quality = value.parse().map_err(|e: Error| error(e.to_string()))?,
-                "faces" => config.faces = value.parse().map_err(|e: Error| error(e.to_string()))?,
-                "slow_time_limit" => config.slow_time_limit = number_of("number of seconds")?,
-                "slow_work_limit" => config.slow_work_limit = number_of("number")?,
-                "seed" => config.seed = value.parse().map_err(|_| error(format!("'{value}' is not a seed")))?,
-                "symmetry" if value == "none" => config.symmetry = None,
-                "symmetry" => config.symmetry = Some(value.parse().map_err(|e: Error| error(e.to_string()))?),
-                other => return Err(error(format!("unknown setting '{other}'"))),
-            }
+            config.apply_line(line).map_err(|message| Error::Parse { line: number + 1, message })?;
         }
         config.validate()?;
         *self = config;
         Ok(())
     }
+
+    /// Sets the field a `key = value` line names.
+    fn apply_line(&mut self, line: &str) -> std::result::Result<(), String> {
+        let (key, value) = line.split_once('=').ok_or("expected 'key = value'")?;
+        let (key, value) = (key.trim(), value.trim());
+        let (_, set) = SETTINGS.iter().find(|(name, _)| *name == key).ok_or(format!("unknown setting '{key}'"))?;
+        set(self, value)
+    }
+}
+
+/// How the value of a line of settings is read into the field it names;
+/// the error says why it cannot be.
+type Setter = fn(&mut RemeshConfig, &str) -> std::result::Result<(), String>;
+
+/// Every setting [`RemeshConfig::apply_text`] reads, by its name.
+const SETTINGS: &[(&str, Setter)] = &[
+    ("method", |config, value| {
+        config.method = named(value)?;
+        Ok(())
+    }),
+    ("quads", |config, value| {
+        config.target = Target::QuadCount(parsed(value, "a quad count")?);
+        Ok(())
+    }),
+    ("edge_length", |config, value| {
+        config.target = Target::EdgeLength(parsed(value, "a length")?);
+        Ok(())
+    }),
+    // The largest first; the smallest is an eighth of it until it is said.
+    ("largest_quad", |config, value| {
+        let largest = parsed(value, "a length")?;
+        config.target = Target::SizeRange { largest, smallest: largest / 8.0 };
+        Ok(())
+    }),
+    ("smallest_quad", |config, value| match config.target {
+        Target::SizeRange { largest, .. } => {
+            config.target = Target::SizeRange { largest, smallest: parsed(value, "a length")? };
+            Ok(())
+        }
+        _ => Err("smallest_quad comes after largest_quad".to_string()),
+    }),
+    ("most_quads", |config, value| {
+        config.most_quads = parsed(value, "a quad count")?;
+        Ok(())
+    }),
+    ("alignment", |config, value| {
+        config.alignment = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("singularity_reach", |config, value| {
+        config.singularity_reach = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("singularity_tolerance", |config, value| {
+        config.singularity_tolerance = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("edge_angle", |config, value| {
+        config.edge_angle = degrees_or_none(value)?;
+        Ok(())
+    }),
+    ("crease_angle", |config, value| {
+        config.crease_angle = degrees_or_none(value)?;
+        Ok(())
+    }),
+    ("adaptivity", |config, value| {
+        config.adaptivity = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("quads_a_turn", |config, value| {
+        config.quads_a_turn = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("quads_around", |config, value| {
+        config.quads_around = parsed(value, "a number")?;
+        Ok(())
+    }),
+    // A setting there was until sizes could be asked for: read, for the
+    // files that have it, and no longer used.
+    ("preserve_volumes", |_, _| Ok(())),
+    ("volume_fit", |config, value| {
+        config.volume_fit = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("fitter", |config, value| {
+        config.fitter = named(value)?;
+        Ok(())
+    }),
+    ("density_contrast", |config, value| {
+        config.density_contrast = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("skip_pieces_under", |config, value| {
+        config.skip_pieces_under = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("close_loops", |config, value| {
+        config.close_loops = parsed(value, "true or false")?;
+        Ok(())
+    }),
+    ("draft", |config, value| {
+        config.draft = parsed(value, "true or false")?;
+        Ok(())
+    }),
+    ("closing_work", |config, value| {
+        config.closing_work = parsed(value, "a whole number")?;
+        Ok(())
+    }),
+    ("merge_singularities", |config, value| {
+        config.merge_singularities = parsed(value, "true or false")?;
+        Ok(())
+    }),
+    ("quality", |config, value| {
+        config.quality = named(value)?;
+        Ok(())
+    }),
+    ("faces", |config, value| {
+        config.faces = named(value)?;
+        Ok(())
+    }),
+    ("slow_time_limit", |config, value| {
+        config.slow_time_limit = parsed(value, "a number of seconds")?;
+        Ok(())
+    }),
+    ("slow_work_limit", |config, value| {
+        config.slow_work_limit = parsed(value, "a number")?;
+        Ok(())
+    }),
+    ("seed", |config, value| {
+        config.seed = parsed(value, "a seed")?;
+        Ok(())
+    }),
+    ("symmetry", |config, value| {
+        config.symmetry = if value == "none" { None } else { Some(named(value)?) };
+        Ok(())
+    }),
+];
+
+/// `value` read as a `T`, or why it is not `what`.
+fn parsed<T: std::str::FromStr>(value: &str, what: &str) -> std::result::Result<T, String> {
+    value.parse().map_err(|_| format!("'{value}' is not {what}"))
+}
+
+/// `value` read as the name of a `T`, or the error that says why it is not
+/// one.
+fn named<T: std::str::FromStr<Err = Error>>(value: &str) -> std::result::Result<T, String> {
+    value.parse().map_err(|e: Error| e.to_string())
+}
+
+fn degrees_or_none(value: &str) -> std::result::Result<Option<f64>, String> {
+    if value == "none" { Ok(None) } else { parsed(value, "a number of degrees, nor 'none'").map(Some) }
 }
 
 #[cfg(test)]
