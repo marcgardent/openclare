@@ -6,6 +6,8 @@
 
 ## The short answer
 
+A **geodesic** is the straightest path you can follow on a surface without leaving it: you go forward without ever turning left or right *on the surface*. On a plane it is a straight line. On a mesh, this page says what it is.
+
 | The question | The answer |
 |---|---|
 | What is our surface? | Flat **triangles** in 3D space, glued along edges. Nothing else: no perfect sphere, no torus. |
@@ -16,7 +18,7 @@
 
 ## From 3D polygons to the Euclidean plane
 
-A triangle of the mesh is a piece of the plane, placed somewhere in 3D. In its own plane, we know how to do everything: lengths, angles, straight lines are the geometry of school, Euclid's. The whole method is to **bring the triangles into one plane** so that we can use it.
+A triangle of the mesh is a piece of the plane, placed somewhere in 3D. In its own plane, the geometry is the simplest there is: ordinary Euclidean geometry, with its lengths, angles and straight lines. The whole method is to **bring the triangles into one plane** so that we can use it.
 
 Two triangles that share an edge can be laid in one plane by turning one about the edge. This keeps every length and every angle inside each triangle, and the edge stays where it is. So the two triangles together are a piece of the Euclidean plane too. A strip of triangles, each turned onto the last, is a flat strip of paper: that is a **chart** of the mesh, and in a chart a straight line is just a straight line.
 
@@ -24,11 +26,11 @@ A **geodesic** of the mesh is then: a line that is straight in the chart of the 
 
 ### The step across an edge
 
-A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is straight. At an edge it goes on in the next triangle, and the length already walked is subtracted from `L`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
+A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is straight. At an edge it goes on in the next triangle, and the length already walked is subtracted from `L`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). A word on notation. The **normal** `n` of a triangle is the unit vector (of length 1) perpendicular to its plane. The **cross product** `u × v` is the vector perpendicular to both `u` and `v`. For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
 
-1. **Which edge is hit.** For each edge from `a` to `b`, take its outward unit vector `o = (b − a) × n`, normalised. The walk goes out through it if `d · o > 0`, and it reaches the edge after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one hit.
+1. **Which edge is hit.** For each edge from `a` to `b`, take its outward unit vector `o = (b − a) × n`, normalised. `o` points out of the triangle, perpendicular to the edge. The dot product `d · o` measures how fast we approach it: the walk goes out through it if `d · o > 0`, and it reaches the edge after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one hit.
 2. **Stop or cross.** If `t ≥ left`, the step ends inside the triangle: `p ← p + left · d`. Otherwise `p ← p + t · d`, `left ← left − t`, and the walk crosses.
-3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles is `α = atan2((n × n') · e, n · n')`. Turn `d` (and the frame carried with it) by `α` about `e`: this is turning the next triangle into the plane of the first. The position does not move, it is on the edge. Flatten `d` into the plane of the next triangle, and go back to 1.
+3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles (the dihedral angle, the one of the fold) is `α = atan2((n × n') · e, n · n')`: `atan2` gives an angle from its sine and cosine, with the right sign. Turn `d` (and the frame carried with it) by `α` about `e`: this is turning the next triangle into the plane of the first. The position does not move, it is on the edge. Flatten `d` into the plane of the next triangle, and go back to 1.
 
 The length of the step is never recomputed: the point moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. On a flat part `α = 0` and nothing turns.
 
@@ -60,7 +62,7 @@ On a mesh `Θ` is usually not 360°:
 - `Θ < 360°`: a **convex** vertex (the corner of a cube: three right angles, `Θ = 270°`). The faces cannot be laid flat all round: there is a gap.
 - `Θ > 360°`: a **saddle** vertex. The faces overlap if laid flat: there is too much.
 
-The difference `360° − Θ` is the **angle deficit** of the vertex, and all the curvature of the mesh is there, in the vertices, in whole degrees that you can read off the faces. There is no curvature inside a face or across an edge. A cube has eight corners of 90° deficit: 720° in total, which is what the Gauss–Bonnet theorem says for any closed surface of the topology of a sphere. We do not need a perfect sphere: the count is made on the polygons.
+The difference `360° − Θ` is the **angle deficit** of the vertex, and all the curvature of the mesh is there, in the vertices, in whole degrees that you can read off the faces. There is no curvature inside a face or across an edge. A cube has eight corners of 90° deficit: 720° in total, which is what the Gauss–Bonnet theorem says: on any closed surface shaped like a sphere, the angle deficits add up to 720°, whatever the shape. We do not need a perfect sphere: the count is made on the polygons.
 
 To chart a vertex we **cut the faces open along one edge** (a seam) and lay them flat: they form a **wedge** of the plane of angle `Θ`. Between two points A and B there are two ways round the vertex, one on each side of the seam, each a wedge. The figure shows both.
 
@@ -100,7 +102,7 @@ To chart a vertex we **cut the faces open along one edge** (a seam) and lay them
 
 On a wedge of less than 180° between A and B, the straight line stays inside the wedge: it is a geodesic and the shortest way on that side. On more than 180°, the straight line would leave the wedge. There is no straight line on that side: the shortest path bends and goes through the vertex, and that bent path is not a geodesic. Try the total at 300° and slide the second control, then at 420° and 210° for both sides bent.
 
-A walk that arrives **exactly** on a vertex is ambiguous for the same reason: when `Θ ≠ 360°`, "straight on" has no single meaning. The rule of Polthier and Schmies, which the code header names, splits `Θ` equally on both sides. `trace()` has no special case for it: read from the code, a walk that reaches a vertex leaves by whichever edge it meets first.
+A walk that arrives **exactly** on a vertex is ambiguous for the same reason: when `Θ ≠ 360°`, "straight on" has no single meaning. For this case, Polthier and Schmies (researchers in discrete geometry, named in the code header) propose to split `Θ` equally on both sides. `trace()` has no special case for it: read from the code, a walk that reaches a vertex leaves by whichever edge it meets first.
 
 ## Geodesic and shortest path
 

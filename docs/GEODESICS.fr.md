@@ -6,6 +6,8 @@
 
 ## En bref
 
+Une **géodésique** est le chemin le plus droit que l'on puisse suivre sur une surface sans la quitter : on avance sans jamais tourner à gauche ni à droite *sur la surface*. Sur un plan, c'est une droite. Sur un maillage, c'est ce que cette page explique.
+
 | La question | La réponse |
 |---|---|
 | Quelle est notre surface ? | Des **triangles** plats dans l'espace 3D, collés par leurs arêtes. Rien d'autre : ni sphère parfaite, ni tore. |
@@ -16,7 +18,7 @@
 
 ## Des polygones 3D au plan
 
-Un triangle du maillage est un morceau de plan, placé quelque part dans l'espace. Dans son plan, on sait tout faire : longueurs, angles et droites suivent la géométrie d'Euclide, celle de l'école. L'idée est donc de **mettre les triangles dans un seul plan**, pour y calculer.
+Un triangle du maillage est un morceau de plan, placé quelque part dans l'espace. Dans son plan, la géométrie est la plus simple qui soit : la géométrie euclidienne ordinaire, avec ses longueurs, ses angles et ses droites. L'idée est donc de **mettre les triangles dans un seul plan**, pour y calculer avec elle.
 
 Deux triangles qui ont une arête commune se mettent dans un même plan en faisant pivoter l'un autour de cette arête. Les longueurs et les angles de chaque triangle ne changent pas, et l'arête reste en place. Les deux triangles forment alors un morceau de plan. Une bande de triangles, chacun rabattu sur le précédent, donne une bande de papier à plat : c'est le **patron** du maillage. Sur ce patron, une droite est une vraie droite.
 
@@ -24,11 +26,11 @@ Une **géodésique** du maillage est une ligne qui est droite sur le patron des 
 
 ### Le pas à travers une arête
 
-Un pas a une **longueur** `L` à parcourir et une **direction** `d`, située dans le plan du triangle où l'on est. Dans un triangle, on avance en ligne droite. Arrivé à une arête, on continue dans le triangle suivant, avec la longueur qui reste : `L` moins ce qu'on a déjà parcouru. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). Dans un triangle de normale `n`, avec `p` le point courant et `left` la longueur qui reste :
+Un pas a une **longueur** `L` à parcourir et une **direction** `d`, située dans le plan du triangle où l'on est. Dans un triangle, on avance en ligne droite. Arrivé à une arête, on continue dans le triangle suivant, avec la longueur qui reste : `L` moins ce qu'on a déjà parcouru. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). Quelques mots de notation. La **normale** `n` d'un triangle est le vecteur unitaire (de longueur 1) perpendiculaire à son plan. Le **produit vectoriel** `u × v` est le vecteur perpendiculaire à `u` et à `v`. Dans un triangle de normale `n`, avec `p` le point courant et `left` la longueur qui reste :
 
-1. **Quelle arête est atteinte ?** Pour chaque arête de `a` à `b`, on prend son vecteur unitaire dirigé vers l'extérieur, `o = (b − a) × n`, normalisé. On sort par cette arête si `d · o > 0`, et on l'atteint après `t = ((a − p) · o) / (d · o)`. L'arête au plus petit `t` est la bonne.
+1. **Quelle arête est atteinte ?** Pour chaque arête de `a` à `b`, on prend son vecteur unitaire dirigé vers l'extérieur, `o = (b − a) × n`, normalisé. `o` pointe hors du triangle, perpendiculairement à l'arête. Le produit scalaire `d · o` mesure à quelle vitesse on s'en approche : on sort par cette arête si `d · o > 0`, et on l'atteint après `t = ((a − p) · o) / (d · o)`. L'arête au plus petit `t` est la bonne.
 2. **S'arrêter ou traverser ?** Si `t ≥ left`, le pas finit dans ce triangle : `p ← p + left · d`. Sinon, on avance jusqu'à l'arête (`p ← p + t · d`), il reste `left ← left − t`, et on traverse.
-3. **Traverser.** Soit `n'` la normale du triangle suivant et `e` le vecteur unitaire de l'arête commune. L'angle entre les deux triangles est `α = atan2((n × n') · e, n · n')`. On fait tourner `d` (et le repère transporté avec lui) de `α` autour de `e` : cela revient à rabattre le triangle suivant dans le plan du premier. Le point ne bouge pas, il est sur l'arête. On projette `d` dans le plan du nouveau triangle, et on recommence en 1.
+3. **Traverser.** Soit `n'` la normale du triangle suivant et `e` le vecteur unitaire de l'arête commune. L'angle entre les deux triangles (l'angle dièdre, celui du pli) est `α = atan2((n × n') · e, n · n')` : `atan2` donne l'angle à partir de son sinus et de son cosinus, avec le bon signe. On fait tourner `d` (et le repère transporté avec lui) de `α` autour de `e` : cela revient à rabattre le triangle suivant dans le plan du premier. Le point ne bouge pas, il est sur l'arête. On projette `d` dans le plan du nouveau triangle, et on recommence en 1.
 
 On ne recalcule donc jamais la longueur du pas : on avance de `t` le long de `d`, et à l'arête seule la **direction** tourne, de l'angle entre les deux faces. Sur une partie plate, `α = 0` et rien ne tourne.
 
@@ -60,7 +62,7 @@ Sur un maillage, `Θ` est souvent différent de 360° :
 - `Θ < 360°` : sommet **convexe** (le coin d'un cube : trois angles droits, `Θ = 270°`). On ne peut pas mettre les faces à plat tout autour : il reste un vide.
 - `Θ > 360°` : sommet **en selle**. À plat, les faces se chevauchent : il y en a trop.
 
-La différence `360° − Θ` est le **défaut angulaire** du sommet. Toute la courbure du maillage est là, dans les sommets, en degrés qu'on lit directement sur les faces. Il n'y en a aucune à l'intérieur d'une face ni à travers une arête. Un cube a huit coins de 90° de défaut, soit 720° au total : c'est ce que dit le théorème de Gauss–Bonnet pour toute surface fermée de la forme d'une sphère. Pas besoin d'une sphère parfaite : le compte se fait sur les polygones.
+La différence `360° − Θ` est le **défaut angulaire** du sommet. Toute la courbure du maillage est là, dans les sommets, en degrés qu'on lit directement sur les faces. Il n'y en a aucune à l'intérieur d'une face ni à travers une arête. Un cube a huit coins de 90° de défaut, soit 720° au total : c'est ce que dit le théorème de Gauss–Bonnet : sur toute surface fermée de la forme d'une sphère, les défauts angulaires font 720° en tout, quelle que soit la forme. Pas besoin d'une sphère parfaite : le compte se fait sur les polygones.
 
 Pour mettre un sommet à plat, on **ouvre les faces le long d'une arête** (une couture) : elles forment un **secteur** du plan, d'angle `Θ`. Entre deux points A et B, il y a deux trajets autour du sommet, un de chaque côté de la couture, chacun dans un secteur. La figure montre les deux.
 
@@ -100,7 +102,7 @@ Pour mettre un sommet à plat, on **ouvre les faces le long d'une arête** (une 
 
 Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur : c'est une géodésique, et le plus court chemin de ce côté. S'il fait plus de 180°, la droite sortirait du secteur. Il n'y a donc pas de droite de ce côté : le plus court chemin se plie et passe par le sommet, et ce trajet plié n'est pas une géodésique. Essaie un total de 300° en bougeant le second curseur, puis 420° avec 210° pour voir les deux côtés pliés.
 
-Un trajet qui tombe **exactement** sur un sommet pose le même problème : quand `Θ ≠ 360°`, « tout droit » ne veut plus rien dire de précis. La règle de Polthier et Schmies, citée dans l'en-tête du code, partage `Θ` en deux parts égales de chaque côté. `trace()` ne traite pas ce cas : d'après le code, un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
+Un trajet qui tombe **exactement** sur un sommet pose le même problème : quand `Θ ≠ 360°`, « tout droit » ne veut plus rien dire de précis. Pour ce cas, Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) proposent de partager `Θ` en deux parts égales de chaque côté. `trace()` ne traite pas ce cas : d'après le code, un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
 
 ## Géodésique ou plus court chemin
 
