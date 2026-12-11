@@ -27,33 +27,39 @@ Ce n'est pas un dépliage UV. Le réflexe « une surface 3D ne se met pas à pla
 Un pas a une **longueur** `L` à parcourir et une **direction** `d`, dans le plan du triangle où l'on est. On avance en ligne droite jusqu'à une arête : la distance parcourue est `t`. On passe alors dans le triangle suivant et on continue avec ce qui reste, `L − t`. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240).
 
 <figure class="plate">
-<svg viewBox="0 0 660 270" role="img" aria-label="Une flèche droite tracée sur quatre triangles d'un patch plié en 3D, et les mêmes quatre triangles dépliés à plat, où la flèche est une seule droite avec la distance t de son départ à la première arête">
-<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">les triangles traversés, dépliés à plat</text>
-<polygon points="25.0,235.0 65.6,132.2 185.4,183.9" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
-<polygon points="65.6,132.2 185.4,183.9 218.4,130.7" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
-<polygon points="185.4,183.9 218.4,130.7 315.0,226.1" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
-<polygon points="218.4,130.7 315.0,226.1 298.3,225.5" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
-<polyline points="62.5,196.9 139.1,164.0 200.8,159.1 261.0,172.8 295.7,215.7" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<circle cx="62.5" cy="196.9" r="5" style="fill:var(--a)"/><text x="48.5" y="212.9">p</text>
-<circle cx="139.1" cy="164.0" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<circle cx="200.8" cy="159.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<circle cx="261.0" cy="172.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<polygon points="295.7,215.7 292.0,203.3 284.2,209.5" style="fill:var(--a)"/>
-<polygon points="345.0,215.0 393.6,155.6 442.2,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
-<polygon points="393.6,155.6 442.2,215.0 490.8,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
-<polygon points="442.2,215.0 490.8,155.6 539.4,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
-<polygon points="490.8,155.6 539.4,215.0 588.0,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
-<polyline points="374.7,197.7 423.4,192.1" fill="none" style="stroke:var(--a)" stroke-width="5.5"/>
-<polyline points="423.4,192.1 464.9,187.3 512.2,181.8 561.0,176.1" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-dasharray="1 0"/>
-<polygon points="561.0,176.1 548.5,172.5 549.7,182.5" style="fill:var(--a)"/>
-<circle cx="374.7" cy="197.7" r="5" style="fill:var(--a)"/><text x="360.7" y="213.7">p</text>
-<circle cx="423.4" cy="192.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<circle cx="464.9" cy="187.3" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<circle cx="512.2" cy="181.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
-<text x="395.1" y="182.9" style="font-weight:700;fill:var(--a)">t</text>
-<text x="482.2" y="230.1">reste = L − t</text>
-<text x="20" y="262" opacity=".8">○ : passage d'une arête</text></svg>
-<figcaption>À gauche, le trajet (la flèche) sur le maillage en 3D, qui se plie aux arêtes. À droite, les mêmes triangles dépliés à plat : le trajet est une seule droite. Les ronds sont les passages d'arête, <code>p</code> le départ, <code>t</code> la distance jusqu'à la première arête.</figcaption>
+<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="Une flèche droite sur quatre triangles d'un solide fermé en 3D, et les mêmes quatre triangles dépliés à plat, où la flèche est une seule droite avec la distance t jusqu'à la première arête">
+<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">les triangles traversés, dépliés</text>
+<polygon points="182.2,56.7 142.8,187.8 320.0,172.9" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,253.3 320.0,172.9 142.8,187.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,56.7 20.0,157.4 142.8,187.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,253.3 142.8,187.8 20.0,157.4" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,56.7 320.0,172.9 306.7,133.3" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,253.3 306.7,133.3 320.0,172.9" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,56.7 121.3,123.7 20.0,157.4" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,253.3 20.0,157.4 121.3,123.7" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,56.7 306.7,133.3 121.3,123.7" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="182.2,253.3 121.3,123.7 306.7,133.3" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polyline points="192.8,80.6 161.9,79.0 53.8,146.1 74.1,189.3 115.0,199.5" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="115.0,199.5 104.5,191.7 102.1,201.4" style="fill:var(--a)"/>
+<circle cx="192.8" cy="80.6" r="5" style="fill:var(--a)"/><text x="178.8" y="96.6">p</text>
+<circle cx="161.9" cy="79.0" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="53.8" cy="146.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="74.1" cy="189.3" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<polygon points="470.5,250.0 585.9,250.0 528.2,150.0" style="fill:var(--b)" opacity="0.2" stroke="currentColor"/>
+<polygon points="470.5,250.0 528.2,150.0 412.7,150.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
+<polygon points="470.5,50.0 412.7,150.0 528.2,150.0" style="fill:var(--b)" opacity="0.2" stroke="currentColor"/>
+<polygon points="470.5,50.0 355.0,50.0 412.7,150.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
+<polyline points="499.3,233.3 489.7,216.7" fill="none" style="stroke:var(--a)" stroke-width="6"/>
+<polyline points="489.7,216.7 451.2,150.0 432.0,116.7 412.7,83.3" fill="none" style="stroke:var(--a)" stroke-width="3.5"/>
+<polygon points="412.7,83.3 414.4,96.2 423.1,91.2" style="fill:var(--a)"/>
+<circle cx="499.3" cy="233.3" r="5" style="fill:var(--a)"/><text x="485.3" y="249.3">p</text>
+<circle cx="489.7" cy="216.7" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="451.2" cy="150.0" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="432.0" cy="116.7" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<text x="506.5" y="229.0" style="font-weight:700;fill:var(--a)">t</text>
+<text x="465.2" y="154.0">reste = L − t</text>
+<text x="20" y="284" opacity=".8">○ : passage d'une arête</text></svg>
+<figcaption>À gauche, le trajet (la flèche) sur un solide fermé en 3D, qui se plie aux arêtes. À droite, les mêmes triangles dépliés à plat : le trajet est une seule droite. Les ronds sont les passages d'arête, <code>p</code> le départ, <code>t</code> la distance jusqu'à la première arête.</figcaption>
 </figure>
 
 Deux calculs suffisent :
@@ -145,7 +151,7 @@ Un trajet qui arrive **exactement** sur un sommet pose une question : dans quel 
 <circle cx="480" cy="160" r="5" fill="currentColor"/>
 <text x="344.7" y="128.0" style="font-weight:700;fill:var(--a)">partage égal : celui-ci</text>
 </svg>
-<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur le maillage en 3D. À droite : l'éventail déplié à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
+<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur un solide fermé en 3D. À droite : l'éventail de triangles autour du sommet, déplié à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
 </figure>
 
 La règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) lève le doute : on **partage l'angle total `Θ` en deux parts égales** de chaque côté du trajet. Ici chaque côté reçoit `Θ / 2 = 150°`, le trajet repart donc à 20° + 150° = 170°, et le triangle qui contient cette direction dans l'éventail à plat est celui où il continue. Sur un sommet plat (`Θ = 360°`), on retrouve la droite ordinaire, à 180°.
