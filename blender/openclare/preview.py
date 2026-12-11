@@ -117,7 +117,8 @@ class Job:
         self.thread = threading.Thread(target=self.work, name="openclare hard edges", daemon=True)
 
     def work(self):
-        from . import BASE_PRESET, engine
+        from . import engine
+        from .settings import BASE_PRESET
 
         try:
             if self.shape is None:
@@ -200,7 +201,7 @@ def is_on(context=None):
 def watched_object():
     """The object the preview is about: the active one, if it is a mesh to
     remesh (not a result of the add-on)."""
-    from . import source_of
+    from .objects import source_of
 
     view_layer = getattr(bpy.context, "view_layer", None)
     owner = view_layer.objects.active if view_layer is not None else None
@@ -212,7 +213,7 @@ def watched_object():
 def shape_key_of(owner):
     """Which object, and which of its shapes: a scale that differs along the
     axes is applied to the mesh the engine is given, and makes another."""
-    from . import stretch_of
+    from .objects import stretch_of
 
     stretch = stretch_of(owner)
     shape = state.generations.get(owner.name, 0), None if stretch is None else tuple(stretch)
@@ -320,7 +321,10 @@ def start(owner, key, now):
     """Has the engine find the edges of `owner` in a thread of its own: on the
     shape it was given already if that is still the object's; otherwise on the
     object with its modifiers, read as the remesh reads it."""
-    from . import BASE_PRESET, engine, engine_input, engine_settings_of, stretch_of
+    from . import engine
+    from .objects import stretch_of
+    from .request import engine_input, engine_settings_of
+    from .settings import BASE_PRESET
 
     shape = state.shape if state.shape is not None and state.shape.key == key[:3] else None
     if shape is None:
