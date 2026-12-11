@@ -134,7 +134,7 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **What is drawn on faces deleted goes with them** (Marc, 11 December 2026), as a drawing goes with
+- **What is drawn on faces deleted goes with them**, as a drawing goes with
   a piece cut out of a sheet, at the end of the action in Edit Mode. Each face carries a hidden
   number (the face attribute `.openclare_face`), which Blender copies to the faces cut from it and
   which goes with it; each anchored point keeps the number of its face. A point whose face number
@@ -149,6 +149,24 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   lost the numbers falls back on the rim: a point goes if it hangs over a hole.
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
+
+### 1.4.1 Geodesic steps
+
+A Bezier segment between two anchored points is laid on the surface in many short steps (rolled, §1.4). Each step is a **geodesic**: the straightest line a surface allows, going neither left nor right *on the surface*. The curve is not a geodesic, only its steps are.
+
+**On a triangle mesh.** A triangle is a piece of plane, so inside it the geometry is ordinary: straight lines, lengths, angles. A step has a length `L` and a direction `d` in the plane of the current triangle. It goes straight to the first edge, at distance `t`. The next triangle is then turned about that shared edge until it lies in the plane of the first, and the step goes on in the same direction for `L − t`. A geodesic is exactly a path that is one straight line once the triangles it crosses are unfolded this way. Only the strip crossed is unfolded, by rotations: no length or angle changes. This is not a UV unwrap, and no part of the mesh outside the strip is ever flattened.
+
+**At a vertex.** A step that ends exactly on a vertex crosses no edge, and several faces meet there. Go round the vertex over its faces. Each has a corner angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, where `uᵢ` and `uᵢ₊₁` are the unit vectors of its two edges leaving the vertex. Their sum is the total angle `Θ`: 360° on a flat part, 270° at the corner of a cube, more than 360° at a saddle. On a flat part, "straight on" means the angle on the left of the path equals the angle on the right, 180° each. At a vertex the same sentence is kept: each side gets `Θ / 2` (the *straightest path* of Polthier and Schmies). Then:
+
+1. The step arrives in face `a`; the ray back to where it came from makes the angle `φ` with the edge `uₐ`. Its position round the vertex is `α_in = θ₀ + … + θₐ₋₁ + φ`.
+2. It leaves at `α_out = α_in + Θ / 2`, modulo `Θ`. The exit face `m` is the one with `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, and `ψ = α_out − (θ₀ + … + θₘ₋₁)` is the angle inside it.
+3. The new direction, in the plane of face `m`, is `cos ψ · uₘ + sin ψ · wₘ`, where `wₘ` is the unit vector of that plane perpendicular to `uₘ`, pointing into the face. The step goes on along it for the length it has left.
+
+Worked case: five faces of 60° meet at a vertex, so `Θ = 300°`. A step arrives in face 0 at `φ = 20°`, so `α_in = 20°`. It leaves at `α_out = 20° + 150° = 170°`. Face 2 covers 120° to 180°, so it exits into face 2, `ψ = 50°` from its edge. Going round the other way gives `20° − 150° = −130°`, which is also 170° modulo 300°: nothing depends on how the mesh is numbered or which side is called left.
+
+The normal of the vertex is not used. Flattening the direction onto the plane perpendicular to the mean normal exits in the same face in this case but at 58.7° instead of 50°; it is exact only for symmetric directions.
+
+On a part that unfolds flat (`Θ = 360°` at every vertex inside), the result is exactly the Bezier of the unfolded sheet. Near a vertex where `Θ ≠ 360°` no flat sheet is exact, so the walk is corrected afterwards and leaves a small rest.
 
 ## 1.5 Operations
 

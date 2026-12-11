@@ -144,7 +144,7 @@ mous ne sont pas rangés.
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
-- **Ce qui est dessiné sur des faces supprimées part avec elles** (Marc, 11 décembre 2026), comme un
+- **Ce qui est dessiné sur des faces supprimées part avec elles**, comme un
   dessin part avec le morceau découpé d'une feuille, dès la fin de l'action en Edit Mode. Chaque face
   porte un numéro caché (l'attribut de face `.openclare_face`), que Blender recopie aux faces
   découpées dans elle et qui part avec elle ; chaque point ancré garde le numéro de sa face. Un point
@@ -161,6 +161,24 @@ mous ne sont pas rangés.
   pend au-dessus d'un trou.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
+
+### 1.4.1 Les pas géodésiques
+
+Un segment de Bezier entre deux points ancrés est posé sur la surface en beaucoup de petits pas (roulé, §1.4). Chaque pas est une **géodésique** : la ligne la plus droite que permet une surface, sans tourner ni à gauche ni à droite *sur la surface*. La courbe n'est pas une géodésique, seuls ses pas le sont.
+
+**Sur un maillage de triangles.** Un triangle est un morceau de plan : à l'intérieur, la géométrie est ordinaire, avec ses droites, ses longueurs et ses angles. Un pas a une longueur `L` et une direction `d` dans le plan du triangle courant. Il va tout droit jusqu'à la première arête, à la distance `t`. On tourne alors le triangle suivant autour de cette arête commune jusqu'à ce qu'il soit dans le plan du premier, et le pas continue dans la même direction sur `L − t`. Une géodésique est exactement un trajet qui devient une droite quand on déplie ainsi les triangles qu'il traverse. Seule la bande traversée est dépliée, par des rotations : aucune longueur ni aucun angle ne change. Ce n'est pas un dépliage UV, et rien du maillage hors de la bande n'est jamais mis à plat.
+
+**À un sommet.** Un pas qui tombe exactement sur un sommet ne traverse aucune arête, et plusieurs faces s'y rejoignent. On fait le tour du sommet sur ses faces. Chacune a un angle de coin `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'angle total `Θ` : 360° sur une partie plate, 270° au coin d'un cube, plus de 360° sur une selle. Sur une partie plate, « tout droit » veut dire que l'angle à gauche du trajet égale l'angle à droite, 180° chacun. À un sommet on garde la même phrase : chaque côté reçoit `Θ / 2` (le *chemin le plus droit* de Polthier et Schmies). Puis :
+
+1. Le pas arrive dans la face `a` ; le rayon qui revient d'où il vient fait l'angle `φ` avec l'arête `uₐ`. Sa position autour du sommet est `α_in = θ₀ + … + θₐ₋₁ + φ`.
+2. Il repart à `α_out = α_in + Θ / 2`, modulo `Θ`. La face de sortie `m` est celle où `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, et `ψ = α_out − (θ₀ + … + θₘ₋₁)` est l'angle à l'intérieur de cette face.
+3. La nouvelle direction, dans le plan de la face `m`, est `cos ψ · uₘ + sin ψ · wₘ`, où `wₘ` est le vecteur unitaire de ce plan perpendiculaire à `uₘ`, dirigé vers l'intérieur de la face. Le pas continue dans cette direction sur la longueur qui lui reste.
+
+Un cas calculé : cinq faces de 60° se rejoignent à un sommet, donc `Θ = 300°`. Un pas arrive dans la face 0 avec `φ = 20°`, donc `α_in = 20°`. Il repart à `α_out = 20° + 150° = 170°`. La face 2 couvre de 120° à 180° : il sort dans la face 2, à `ψ = 50°` de son arête. En faisant le tour dans l'autre sens on trouve `20° − 150° = −130°`, soit aussi 170° modulo 300° : rien ne dépend de la numérotation du maillage ni du côté appelé gauche.
+
+La normale du sommet n'est pas utilisée. Aplatir la direction sur le plan perpendiculaire à la normale moyenne sort dans la même face ici, mais à 58,7° au lieu de 50° ; elle n'est exacte que pour des directions symétriques.
+
+Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet où `Θ ≠ 360°`, aucune feuille plate n'est exacte : le trajet est donc corrigé ensuite et laisse un petit reste.
 
 ## 1.5 Opérations
 
