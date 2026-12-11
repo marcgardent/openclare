@@ -7,7 +7,7 @@
 Ajouter aux données de courbes de Blender (`CurvesGeometry`, que partagent Grease Pencil v3 et les
 Curves des cheveux) deux choses, toutes deux rangées comme des attributs de point ordinaires :
 
-1. **Une ancre sur la surface par point**. Une **ancre** est un point enregistré comme une face d'un
+1. **Une *anchor* sur la surface par point**. Une *anchor* est un point enregistré comme une face d'un
    maillage de surface plus ses coordonnées barycentriques dans cette face (sa position écrite
    comme des poids des coins de la face, §1.2.1). Les positions suivent la surface quand elle se
    déforme, sans UV, et se retrouvent quand ses faces changent.
@@ -73,7 +73,7 @@ Nodes et l'API des attributs marchent sans changement :
 
 | Attribut | Type | Sens |
 |---|---|---|
-| `position` | float3 | comme aujourd'hui ; pour un point ancré, la dernière position évaluée depuis l'ancre (gardée : elle réancre le point quand les faces changent) |
+| `position` | float3 | comme aujourd'hui ; pour un point ancré, la dernière position évaluée depuis l'*anchor* (gardée : elle réancre le point quand les faces changent) |
 | `surface_face` | int | la face (ou le triangle, voir Q1) de la surface où se trouve le point ; −1 : pas ancré |
 | `surface_bary` | float2 | coordonnées barycentriques dans ce triangle (la troisième vaut 1 − u − v) |
 | `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (la convention existante de l'attribut `id` des Geometry Nodes) |
@@ -91,7 +91,7 @@ jamais épinglé à une courbe elle-même : un point de contrôle est posé sur 
 points sont épinglés. Si c'est trop étroit, un domaine de pins à part est l'autre voie (Q3). Les pins
 mous ne sont pas rangés.
 
-### 1.2.1 L'ancre barycentrique
+### 1.2.1 L'*anchor* barycentrique
 
 Un point ancré est une place dans un **triangle**, écrite avec **trois poids**, un par coin : `P = wA·A + wB·B + wC·C`, avec `wA + wB + wC = 1`. Chaque poids est l'aire du petit triangle en face de son coin (P relié aux deux autres coins), divisée par l'aire totale : un point sur un coin a le poids 1 là et 0 ailleurs, un point au milieu a trois poids positifs. Seuls deux poids sont stockés, `u = wB` et `v = wC`, car `wA = 1 − u − v` (le même point est `A + u·AB + v·AC`). Exemple : dans le triangle A(0,0), B(4,0), C(0,3), le point P(1,1) a `wA = 0,42`, `wB = 0,25`, `wC = 0,33`, dont la somme fait 1. Un point hors du triangle a un poids négatif (Q(5,1) donne `wA = −0,58`, `wB = 1,25`, `wC = 0,33`) : c'est ainsi qu'on sait qu'il est dehors.
 
@@ -124,7 +124,7 @@ Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ord
   Une courbe prise par un geste (un lasso qui la traverse, un lâcher ou une extrusion sur sa ligne,
   un croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 - **P4.** Un pin dur est gardé dans le fichier et tient à travers les éditions, les sculptures et le
-  le recalcul des ancres. Un pin mou est montré, pas gardé.
+  le recalcul des *anchors*. Un pin mou est montré, pas gardé.
 - **P5.** Un ensemble de points mis en contact d'un coup (un lasso, P, F sur plus de deux points) se
   résout dans un seul ordre, quel que soit l'ordre de ses points et de ses courbes :
   1. un point par courbe est gardé, le plus proche du milieu des points pris (P1), sauf les deux
@@ -183,12 +183,12 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
   supprimées, ou un morceau sous deux points, est retiré. Les points restants gardent leurs pins. Un
   maillage qui a perdu les numéros se rabat sur le bord : un point part s'il
   pend au-dessus d'un trou.
-- **Les pins sont imposés après la pose des ancres** : les points d'un pin sont déplacés ensemble, et chaque
+- **Les pins sont imposés après la pose des *anchors*** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
 ### 1.4.1 Les segments de Bezier roulés
 
-Un segment entre deux points de contrôle ancrés n'est ni projeté, ni interpolé entre des ancres. C'est une courbe de Bezier dessinée sur une **feuille plane**, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat (deux faces d'un cube), le résultat est exactement la Bezier des faces dépliées. Sur un maillage courbe, c'est ce que la surface permet de plus proche. Projeter sur les faces les plus proches la Bezier des quatre mêmes points dans l'espace ne ferait pas la même chose : à travers l'arête d'une boîte, cette courbe passe dans l'air et ses échantillons voisins peuvent tomber sur des faces éloignées.
+Un segment entre deux points de contrôle ancrés n'est ni projeté, ni interpolé entre des *anchors*. C'est une courbe de Bezier dessinée sur une **feuille plane**, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat (deux faces d'un cube), le résultat est exactement la Bezier des faces dépliées. Sur un maillage courbe, c'est ce que la surface permet de plus proche. Projeter sur les faces les plus proches la Bezier des quatre mêmes points dans l'espace ne ferait pas la même chose : à travers l'arête d'une boîte, cette courbe passe dans l'air et ses échantillons voisins peuvent tomber sur des faces éloignées.
 
 **De quoi est fait un segment.** Deux points de contrôle, chacun avec une place sur le maillage (§1.2), deux poignées et un drapeau, *angle*. Les poignées sont stockées comme des points de l'espace et lues comme des vecteurs partant du point de contrôle, puis **aplaties dans le plan du triangle de ce point de contrôle** : ce sont des vecteurs tangents. Drapeau éteint, les deux poignées d'un point restent opposées. Les quatre points d'une cubique sont alors le départ, le départ plus sa poignée droite, l'arrivée plus sa poignée gauche, et l'arrivée.
 
@@ -231,18 +231,18 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 - Édition : déplacer un point épinglé déplace les autres points de son pin ; supprimer et dissoudre
   gardent les pins cohérents par `id`.
 - Opérateurs : Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
-- Geometry Nodes : lire les champs de l'ancre ; un nœud qui donne le graphe d'un dessin (nœuds aux
+- Geometry Nodes : lire les champs de l'*anchor* ; un nœud qui donne le graphe d'un dessin (nœuds aux
   pins et aux croisements, arêtes entre eux, régions fermées en face sets ou en masques).
 
 ## 1.6 Cas limites
 
-- **Annuler** : ancres et pins sont des attributs des courbes, restaurés avec elles ; le maillage de
+- **Annuler** : *anchors* et pins sont des attributs des courbes, restaurés avec elles ; le maillage de
   surface est un autre data-block, donc annuler un trait de sculpture sans les courbes les laisse
   réévaluées, ce qui est idempotent.
 - **Modificateurs sur la surface** : ancrer sur le maillage évalué (ce que voit l'artiste) ou
   l'original (ce que changent Sculpt et Edit Mode) ? Voir Q2.
 - **Multires** : changer de niveau change les faces ; ancrer sur la cage de base l'éviterait (Q4).
-- **Maillages de surface partagés ou liés** : une table d'ancres par dessin ; plusieurs dessins
+- **Maillages de surface partagés ou liés** : une table d'*anchors* par dessin ; plusieurs dessins
   peuvent s'ancrer sur un même maillage.
 - **Coût** : tant que les faces restent les mêmes, rien ne tourne au-delà de l'évaluation des points
   ancrés ; après un changement de topologie, un passage sur les faces (clé, BVH) plus une requête du
@@ -691,7 +691,7 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 
 - **Q1.** Ancrer sur une face (indice du polygone, barycentrique sur quel triangle ?) ou sur un triangle
   de la triangulation (qui peut changer avec les positions pour les quads non plans) ? Ranger les trois
-  indices de sommets du triangle garde l'ancre indépendante de la triangulation.
+  indices de sommets du triangle garde l'*anchor* indépendante de la triangulation.
 - **Q2.** Maillage de surface original ou évalué ?
 - **Q3.** Les pins en attributs de point (un pin par point) ou un domaine de pins ?
 - **Q4.** Multires : cage de base ou niveau affiché ?
