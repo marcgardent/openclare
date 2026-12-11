@@ -90,11 +90,6 @@ place, facing = surface((0.1, 0.1, -0.015), (0.0, 0.0, 1.0))
 assert facing[2] > 0.9 and place[2] > 0.0, (place, facing)
 assert surface((0.1, 0.1, -0.015))[1][2] < -0.9
 
-# Where the mesh is cut to join a line, its surface is read.
-cube = owner_of(bpy.ops.mesh.primitive_cube_add)
-way = mesh_surface.bridge_of(bpy.context, cube)(((1.0, 0.1, 0.9), (1.0, 0.0, 0.0)), ((-1.0, 0.1, 0.9), (-1.0, 0.0, 0.0)))
-assert way and min(point[2] for point in way) > 0.8
-
 # The tools that edit a loop, as their mouse drives them.
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
@@ -154,13 +149,22 @@ heights = [point[2] for point in state()[0]]
 assert min(heights) > 0.3 and max(heights) < 0.6 and max(heights) - min(heights) < 0.15, (min(heights), max(heights))
 session.put_back()
 assert state() == first
-# Where the engine cannot roll a segment (a handle that runs off the border
-# of the mesh), the curve in space is laid on the nearest places instead.
+# A handle that runs off the border of the mesh is drawn in by the engine: the
+# segment is laid. Between two pieces of the mesh, or across a hole, no walk
+# crosses: the segment is torn.
 sheet = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=8, y_subdivisions=8, size=2.0)
 off = [((0.8, 0.0, 0.0), (0.8, 0.0, 0.0), (1.8, 0.0, 0.0), True), ((0.8, 0.5, 0.0), (1.8, 0.5, 0.0), (0.8, 0.5, 0.0), True)]
-assert mesh_surface.paper_of(bpy.context, sheet).lay(off, False, 0.02)[1] == [0]
-line, torn = mesh_surface.laying(bpy.context, sheet, 0.02, 0.005)(off, False)
-assert not torn and len(line) > 10
+line, torn = mesh_surface.laying(bpy.context, sheet, 0.02)(off, False)
+assert not torn and len(line) > 10 and all(abs(point[0]) <= 1.0 + 1e-6 for point in line), (torn, len(line))
+pieces = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=6, y_subdivisions=6, size=2.0)
+upper = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=6, y_subdivisions=6, size=2.0, location=(0.0, 0.0, 1.0))
+bpy.ops.object.select_all(action="DESELECT")
+pieces.select_set(True)
+upper.select_set(True)
+bpy.context.view_layer.objects.active = pieces
+bpy.ops.object.join()
+apart_pieces = [((0.0, 0.0, 0.0),) * 3 + (True,), ((0.2, 0.0, 1.0),) * 3 + (True,)]
+assert mesh_surface.laying(bpy.context, pieces, 0.02)(apart_pieces, False)[1] == [0]
 # A place where the line is torn: the loop stays as it was, and is not lost.
 apart = edit_session.Session(bpy.context, ball, 0)
 kept_before = state()

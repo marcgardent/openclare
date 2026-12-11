@@ -117,21 +117,15 @@ def paper_of(context, owner):
     return SURFACE["paper"]
 
 
-def laying(context, owner, step, tolerance):
+def laying(context, owner, step):
     """How a curve is laid on `owner`: lay(curve, closed) gives (line, torn).
-    Rolled on the surface by the engine, as on a sheet of paper; where that
-    cannot be done (across a hole of the mesh or between two of its pieces,
-    which no walk on it crosses), the curve in space laid on the nearest
-    places, as before (`bezier.lay`), so that no loop is lost."""
+    Rolled on the surface by the engine, as on a sheet of paper; torn where
+    that cannot be done (across a hole of the mesh or between two of its
+    pieces, which no walk on it crosses)."""
     paper = paper_of(context, owner)
-    surface = surface_of(surface_tree(context, owner))
-    bridge = bridge_of(context, owner)
 
     def lay(curve, closed):
-        line, torn = paper.lay(curve, closed, step)
-        if torn or len(line) < 2:
-            line, torn = bezier.lay(curve, closed, surface, step, tolerance, bridge)
-        return line, torn
+        return paper.lay(curve, closed, step)
 
     return lay
 
@@ -169,20 +163,6 @@ def surface_of(tree):
         return tuple(place), tuple(normal)
 
     return surface
-
-
-def bridge_of(context, owner):
-    """The `bezier.section` of `owner`; its surface is read only if a line
-    needs one."""
-    found = []
-
-    def bridge(a, b):
-        if not found:
-            surface = cut_surface(context, owner)
-            found.append(bezier.section(surface.positions, surface.spheres()))
-        return found[0](a, b)
-
-    return bridge
 
 
 def step_of(owner):

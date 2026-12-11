@@ -126,6 +126,7 @@ for Marc to arbitrate.
 | S2 | Handles | **tangent vectors in the plane of the anchor face, exchanged as 3D vectors** | the same tangent vector as Blade's "2D vector in a local frame", without a tangent basis both sides must build alike |
 | S3 | Where the code lives | **`openclare::surface`, a module of the core crate**; Blade calls it in Rust, the add-on through the C interface | C12 as Marc settled it (one implementation in openclare); C8 and C9 turn over |
 | S4 | A Python prototype in Edit Loop first | **no**: straight to Rust, the probe of section 3 stands for it | one implementation, as C12 |
+| S5 | Where the walk meets a border | **a handle that carries the curve past the border of the mesh is drawn in** (halved, up to 8 times) until the segment is laid; a border met by the curve itself, or a hole or a second piece in the way, tears it, and the loop stays as it was | there is no second way of laying a line: the curve in space laid on the nearest places (`bezier.lay`, with its cuts of the mesh) is gone, and it never joined two pieces or crossed a hole either |
 
 C13 is taken as Blade wrote it: face + barycentric + 3D position, a UV coordinate optional later.
 
