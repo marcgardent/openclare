@@ -2,33 +2,35 @@
 
 *[Version française](GEODESICS.fr.md)*
 
-<p class="subtitle">What a geodesic is, how it is found on a mesh by unfolding triangles, how it differs from a shortest path, what curvature does to it, and where openclare uses it. The code is read at commit <code>f684acc</code>.</p>
+<p class="subtitle">What a geodesic is on a mesh of flat triangles: a straight line in the Euclidean plane obtained by unfolding the triangles, with the discrete angles of the vertices as the only place where it is not flat. The code is read at commit <code>f684acc</code>.</p>
 
 ## The short answer
 
 | The question | The answer |
 |---|---|
-| What is a geodesic? | The straightest line you can draw **on** a surface without leaving it and without turning left or right. On a plane, a straight line. On a sphere, a great circle. |
-| Is it the shortest path? | **Locally** yes: a small piece of it is the shortest way between its ends. Over a long way, no, not always (below). |
-| How is it found on a mesh? | By **unfolding**: each triangle crossed is turned about the edge it shares with the last one, until the two lie in one plane. In that plane the geodesic is a straight line. |
-| What does curvature change? | Straight lines no longer behave as on paper: on a sphere two geodesics that start parallel meet, on a saddle they part. On a mesh the curvature sits at the **vertices**. |
+| What is our surface? | Flat **triangles** in 3D space, glued along edges. Nothing else: no perfect sphere, no torus. |
+| What is a geodesic on it? | A line that is **straight in the Euclidean plane** once the triangles it crosses are unfolded into that plane. |
+| What does unfolding cost? | Nothing across an **edge**: two triangles laid in one plane keep every length and angle. |
+| Where is the surface not flat? | Only at the **vertices**, where the angles of the faces do not add up to 360°. The missing or extra angle is all the curvature there is. |
 | Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Curves on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
 
-## Straight on a surface
+## From 3D polygons to the Euclidean plane
 
-Take a pencil and a compass. On a flat sheet, the compass draws a circle, and the shortest way from the centre to the circle is along a radius, a straight line. Draw the same circle on the skin of a ball: it is still a circle, its radius is still the shortest way from the centre, and that radius is a **geodesic**. A walker who goes forward without ever turning the steering wheel follows a geodesic. So does a thread pulled tight over a smooth surface, so long as it is not pulled over a ridge.
+A triangle of the mesh is a piece of the plane, placed somewhere in 3D. In its own plane, we know how to do everything: lengths, angles, straight lines are the geometry of school, Euclid's. The whole method is to **bring the triangles into one plane** so that we can use it.
 
-The definition that a computer can use is the one in the walker's words: a curve whose **acceleration along the surface is zero**. The curve may still bend in space, because the surface bends; it does not bend *on* the surface. The size of that sideways bend, measured in the surface, is the **geodesic curvature**. A geodesic is a curve where it is zero everywhere. A circle of latitude on a globe is not a geodesic (except the equator): a walker who follows it must keep turning towards the pole.
+Two triangles that share an edge can be laid in one plane by turning one about the edge. This keeps every length and every angle inside each triangle, and the edge stays where it is. So the two triangles together are a piece of the Euclidean plane too. A strip of triangles, each turned onto the last, is a flat strip of paper: that is a **chart** of the mesh, and in a chart a straight line is just a straight line.
 
-## Unfolding the triangles
+A **geodesic** of the mesh is then: a line that is straight in the chart of the triangles it crosses. Walking it is a plane problem.
 
-A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is a straight line. At an edge it goes on in the next triangle, and nothing is added or lost: the length already walked is subtracted from `L`, and what is left is walked on. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
+### The step across an edge
+
+A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is straight. At an edge it goes on in the next triangle, and the length already walked is subtracted from `L`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
 
 1. **Which edge is hit.** For each edge from `a` to `b`, take its outward unit vector `o = (b − a) × n`, normalised. The walk goes out through it if `d · o > 0`, and it reaches the edge after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one hit.
 2. **Stop or cross.** If `t ≥ left`, the step ends inside the triangle: `p ← p + left · d`. Otherwise `p ← p + t · d`, `left ← left − t`, and the walk crosses.
-3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles is `α = atan2((n × n') · e, n · n')`. Turn `d` (and the frame carried with it) by `α` about `e`. The position does not move: it is on the edge. Then flatten `d` into the plane of the next triangle, and go back to 1 with the new triangle.
+3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles is `α = atan2((n × n') · e, n · n')`. Turn `d` (and the frame carried with it) by `α` about `e`: this is turning the next triangle into the plane of the first. The position does not move, it is on the edge. Flatten `d` into the plane of the next triangle, and go back to 1.
 
-So the step length is never recomputed: the point only moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. Turning the next triangle by `α` is what lays it in the plane of the first, so `d` keeps the same angle to the edge on both sides: it is straight in the sheet. On a flat part `α = 0` and nothing turns.
+The length of the step is never recomputed: the point moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. On a flat part `α = 0` and nothing turns.
 
 <figure class="plate">
 <svg viewBox="0 0 640 220" role="img" aria-label="The same two faces seen edge-on: bent walk on the left, straight walk after turning face 2 flat on the right">
@@ -49,18 +51,20 @@ So the step length is never recomputed: the point only moves along `d` by `t`, a
 <figcaption>The same two faces and the same walk (orange), drawn twice and not four triangles. Left: seen edge-on, the faces meet at the edge with an angle α between them, so the walk bends there. Right: face 2 turned about the edge by α until it lies flat. The walk is now one straight line. Only its direction turned at the edge, by α.</figcaption>
 </figure>
 
-## Shortest path or straight line
+## Around a vertex: discrete angles
 
-The two ideas are close and are not the same.
+Edges are easy: two faces, one angle `α`, the chart is exact. A **vertex** is different. Around it, several faces meet, each with an angle at the vertex, and these **angles add up to a total `Θ`**. On a flat sheet `Θ = 360°`. Then the faces round the vertex unfold into a full disc and nothing is wrong.
 
-- The **shortest path** between two points is the least long of all the curves on the surface that join them. It is a question of *length*.
-- A **geodesic** is a curve that goes straight at every point. It is a question of *direction*.
+On a mesh `Θ` is usually not 360°:
 
-Every shortest path is a geodesic, except where it passes a vertex that it has to wrap round. Not every geodesic is a shortest path. Go round the Earth along the equator: a geodesic all the way, but the way back is shorter once you are past half a turn. Two points of a sphere have two geodesics between them, the short arc and the long arc of the great circle, and only one is the shortest.
+- `Θ < 360°`: a **convex** vertex (the corner of a cube: three right angles, `Θ = 270°`). The faces cannot be laid flat all round: there is a gap.
+- `Θ > 360°`: a **saddle** vertex. The faces overlap if laid flat: there is too much.
 
-On a mesh there is one more case. Around a vertex, the faces unfold into a wedge. If the wedge is **less than a half turn** between the two points, the straight line fits inside it: that is a geodesic, and the shortest path. If it is **more than a half turn**, the straight line would leave the wedge, so there is no straight line on that side: the shortest path bends and goes **through the vertex**. That bent path is the shortest, and it is not a geodesic.
+The difference `360° − Θ` is the **angle deficit** of the vertex, and all the curvature of the mesh is there, in the vertices, in whole degrees that you can read off the faces. There is no curvature inside a face or across an edge. A cube has eight corners of 90° deficit: 720° in total, which is what the Gauss–Bonnet theorem says for any closed surface of the topology of a sphere. We do not need a perfect sphere: the count is made on the polygons.
 
-<figure id="geo" class="plate" data-words='{"side":"way","side1":"way 1, one side of the vertex","side2":"way 2, the other side","angle":"wedge","straight":"a geodesic","bent":"no straight line: bends at the vertex","length":"length","geodesics":"geodesics between A and B","longer":"two straight ones, different lengths: the longer is a geodesic and not the shortest","none":"the shortest path goes through the vertex","total":"total angle round the vertex","sphere":"less than a turn: like a vertex of a sphere","saddle":"more than a turn: like a saddle","flat":"one turn: flat"}'>
+To chart a vertex we **cut the faces open along one edge** (a seam) and lay them flat: they form a **wedge** of the plane of angle `Θ`. Between two points A and B there are two ways round the vertex, one on each side of the seam, each a wedge. The figure shows both.
+
+<figure id="geo" class="plate" data-words='{"side":"way","side1":"way 1, one side of the vertex","side2":"way 2, the other side","angle":"wedge","straight":"a geodesic","bent":"no straight line: bends at the vertex","length":"length","geodesics":"geodesics between A and B","longer":"two straight ones, different lengths: the longer is a geodesic and not the shortest","none":"the shortest path goes through the vertex","total":"total angle round the vertex","sphere":"less than a turn: convex vertex","saddle":"more than a turn: saddle vertex","flat":"one turn: flat"}'>
 <div class="roll-views">
 <svg viewBox="0 0 300 260" role="img" aria-label="The first way round the vertex, unfolded as a wedge of the plane, with the straight line from A to B or the bent path through the vertex">
 <path id="pW" style="fill:var(--b)" opacity=".16" stroke="currentColor"/>
@@ -91,34 +95,28 @@ On a mesh there is one more case. Around a vertex, the faces unfold into a wedge
 </div>
 <div id="gOut" class="roll-out"></div>
 <button id="gReset" type="button" style="margin-top:8px">Reset</button>
-<figcaption>A vertex of a mesh with two points A and B on either side, cut open along a seam and laid flat. The angles of all the faces round the vertex add up to the total of the first slider; the second slider says how much of it lies between A and B on the first way, and the rest lies on the second. Each way is a wedge of the plane. While a wedge is less than 180° the straight line from A to B (orange) stays inside it and is a geodesic. Past 180° the straight line (dotted) leaves the sheet, and the path (orange) bends at the vertex. Set the total to 300° (a vertex of a sphere) and move the second slider: for part of the range both ways are straight, and the shorter of the two is the shortest path. The wedge is drawn wrapped once past a full turn.</figcaption>
+<figcaption>A vertex of a mesh with two points A and B on either side, cut open along a seam and laid flat. The angles of all the faces round the vertex add up to the total of the first slider; the second slider says how much of it lies between A and B on the first way, and the rest lies on the second. Each way is a wedge of the plane. While a wedge is less than 180° the straight line from A to B (orange) stays inside it and is a geodesic. Past 180° the straight line (dotted) leaves the sheet, and the path (orange) bends at the vertex. Set the total to 300° (a convex vertex) and move the second slider: for part of the range both ways are straight, and the shorter of the two is the shortest path. The wedge is drawn wrapped once past a full turn.</figcaption>
 </figure>
 
-## Curvature: the sphere and the saddle
+On a wedge of less than 180° between A and B, the straight line stays inside the wedge: it is a geodesic and the shortest way on that side. On more than 180°, the straight line would leave the wedge. There is no straight line on that side: the shortest path bends and goes through the vertex, and that bent path is not a geodesic. Try the total at 300° and slide the second control, then at 420° and 210° for both sides bent.
 
-On a plane the angles of a triangle add up to 180° and two parallel straight lines never meet. A curved surface breaks both rules, and a geodesic is what shows it.
+A walk that arrives **exactly** on a vertex is ambiguous for the same reason: when `Θ ≠ 360°`, "straight on" has no single meaning. The rule of Polthier and Schmies, which the code header names, splits `Θ` equally on both sides. `trace()` has no special case for it: read from the code, a walk that reaches a vertex leaves by whichever edge it meets first.
 
-| Surface | Angles of a geodesic triangle | Two geodesics that start parallel | Angles round a vertex of a mesh |
-|---|---|---|---|
-| Plane, cylinder, cone away from its tip | exactly 180° | stay apart by the same distance | exactly 360° |
-| **Sphere** (positive curvature) | **more** than 180° | **meet** (two meridians meet at the pole) | **less** than 360° |
-| **Saddle** (negative curvature) | **less** than 180° | **part** | **more** than 360° |
+## Geodesic and shortest path
 
-On a mesh all the curvature of a patch is concentrated at its vertices, as the **angle deficit** of each: 360° minus the sum of the angles of the faces round it. A cube has eight corners, each with three right angles, so a deficit of 90° at each corner, and eight times 90° is 720°, the total curvature of a sphere (Gauss and Bonnet). Inside a face and across an edge there is no curvature at all: that is why unfolding is exact there. The two sliders of the figure make a vertex with a deficit (total below 360°) or a surplus (above 360°) and show what happens to the two ways round it.
-
-This is also why a pair of points can have several geodesics between them, and why a walk that passes **exactly** through a vertex is ambiguous: with more or less than 360° round it, "straight on" has no single meaning. Polthier and Schmies's rule is to split the total angle equally on each side. [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240) has no special case for it: read from the code, a walk that reaches a vertex leaves by whichever edge it meets first. The jump this makes is among the things the rolling then corrects ([Curves on the mesh](CURVES_ROLLED.md), shooting and what is left).
+Close ideas, not the same. The **shortest path** between two points is a question of length. A **geodesic** is a question of direction: straight at every point of the chart. A shortest path is a geodesic except where it bends at a vertex with `Θ > 180°` on its side, as in the figure. A geodesic is not always a shortest path: between A and B the figure can show two straight lines of different length, and only the shorter is the shortest path.
 
 ## Where openclare uses it
 
-A Bezier segment drawn between two points of a mesh is not a geodesic. A cubic bends: it has a handle at each end, and the handles are there to make it bend. Its geodesic curvature is not zero. Only the segment between two points *without* handles, a straight line on the sheet, would be a geodesic.
+A Bezier segment between two points of the mesh is not a geodesic: a cubic bends, its handles are there to make it bend. Only a segment without handles, straight in the chart, would be one.
 
-What openclare does instead ([Curves on the mesh](CURVES_ROLLED.md)):
+What openclare does ([Curves on the mesh](CURVES_ROLLED.md)):
 
 1. The cubic is drawn in the plane of the first triangle, on a sheet.
 2. The cubic is cut into short steps, each nearly straight.
-3. Each step is **walked on the mesh as a geodesic**, from where the last one ended, by `trace()`: unfolding each edge crossed as above, and carrying a frame along so that the next step knows which way is "left".
+3. Each step is **walked on the mesh** by `trace()` as above, from where the last one ended, with a frame carried along so that the next step knows which way is "left".
 
-So the **steps** are geodesics and the **curve** is the sheet's Bezier rolled over the mesh. The more steps, the closer the two. On a part of the mesh that unfolds flat (two faces of a cube) the result is exactly the Bezier of the unfolded sheet, because rolling over a flat region does not change lengths or angles. On a curved part it is the nearest thing to it, since a sphere cannot be laid flat without tearing: this is why the walk has to be corrected by shooting (step 4 of the rolling) and why a vertex with an angle deficit leaves a small rest.
+The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex with a deficit the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Curves on the mesh](CURVES_ROLLED.md)). A control point dragged by the user goes by short steps in the plane of the surface where it is: the same idea at the scale of one gesture.
 
 <figure class="plate">
 <svg viewBox="0 0 560 180" role="img" aria-label="A bent curve cut into short straight steps; each step is straight, the curve is not">
@@ -130,11 +128,9 @@ So the **steps** are geodesics and the **curve** is the sheet's Bezier rolled ov
 <figcaption>The Bezier segment is not a geodesic, its steps are. The grey curve is the Bezier of the sheet, the orange line the steps. Each straight piece is laid on the mesh by unfolding the triangles it crosses.</figcaption>
 </figure>
 
-A control point dragged by the user goes by short steps, each in the plane of the surface where it is ([Editing](CURVES_ROLLED.md)): the same idea at the scale of one gesture.
-
 ## Not checked here
 
-- The text on the straightest geodesics of Polthier and Schmies is the principle named in the code header; the equal split of the total angle at a vertex is the published rule, not something read in `trace()` (which has no such case).
-- The figure shows a **single** vertex, with equal radii of 1 and 1.2. It shows the principle of the wedge and of the bent path, not the walk of a mesh, where triangles of different angles follow one another.
-- The statements on the sphere and the saddle (the sum of the angles of a triangle, parallels that meet or part, Gauss and Bonnet) are the classical ones of differential geometry, not measurements of openclare.
+- The equal split of `Θ` at a vertex is the published rule, not something in `trace()`, which has no such case.
+- The figure shows **one** vertex, with radii 1 and 1.2. It shows the wedge and the bent path, not a walk over a mesh where many vertices follow one another.
+- The Gauss–Bonnet count (720° for a cube) is a classical result of discrete geometry, not a measurement of openclare.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
