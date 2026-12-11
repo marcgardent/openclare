@@ -804,7 +804,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -2163,7 +2163,6 @@ COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></sc
 FIGURE_SCRIPTS = (
     ('id="bary"', '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'),
     ('id="roll"', '<script src="{root}assets/curves-rolled.js?v={version}" defer></script>'),
-    ('id="geo"', '<script src="{root}assets/geodesics.js?v={version}" defer></script>'),
 )
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
 
