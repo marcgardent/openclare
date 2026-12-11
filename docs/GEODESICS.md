@@ -22,13 +22,13 @@ The definition that a computer can use is the one in the walker's words: a curve
 
 ## Unfolding the triangles
 
-A mesh is made of flat triangles, and a flat triangle is the one place where the answer is known: a straight line. The only difficulty is at an **edge**, where the walk leaves one triangle for the next and the two are not coplanar. The method (the straightest geodesics of Polthier and Schmies, the one named in the header of [surface.rs](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L1-L18)) is:
+A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is a straight line. At an edge it goes on in the next triangle, and nothing is added or lost: the length already walked is subtracted from `L`, and what is left is walked on. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
 
-1. Walk straight in the current triangle until the edge is reached.
-2. Turn the next triangle about that edge, by the angle between the two, until it lies in the plane of the first. The walk's direction turns with it.
-3. Walk on straight in the next triangle, which now looks like the continuation of the last one.
+1. **Which edge is hit.** For each edge from `a` to `b`, take its outward unit vector `o = (b − a) × n`, normalised. The walk goes out through it if `d · o > 0`, and it reaches the edge after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one hit.
+2. **Stop or cross.** If `t ≥ left`, the step ends inside the triangle: `p ← p + left · d`. Otherwise `p ← p + t · d`, `left ← left − t`, and the walk crosses.
+3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles is `α = atan2((n × n') · e, n · n')`. Turn `d` (and the frame carried with it) by `α` about `e`. The position does not move: it is on the edge. Then flatten `d` into the plane of the next triangle, and go back to 1 with the new triangle.
 
-Do it for every edge crossed and the whole walk is a straight line on a sheet made of the triangles laid side by side, as paper is cut and laid flat. That is exactly what [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240) does: at each edge it computes the angle between the two triangle normals, turns the way and the frame carried with it by that angle about the edge, and goes on.
+So the step length is never recomputed: the point only moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. Turning the next triangle by `α` is what lays it in the plane of the first, so `d` keeps the same angle to the edge on both sides: it is straight in the sheet. On a flat part `α = 0` and nothing turns.
 
 <figure class="plate">
 <svg viewBox="0 0 580 240" role="img" aria-label="Two triangles hinged along an edge, folded and then unfolded; the walk is bent in the folded view and straight in the unfolded one">

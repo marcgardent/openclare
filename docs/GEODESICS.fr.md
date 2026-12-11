@@ -22,13 +22,13 @@ La définition utilisable par un ordinateur est celle du marcheur : une courbe d
 
 ## Déplier les triangles
 
-Un maillage est fait de triangles plats, et un triangle plat est le seul endroit où la réponse est connue : une droite. La seule difficulté est à une **arête**, où la marche quitte un triangle pour le suivant et où les deux ne sont pas dans le même plan. La méthode (les géodésiques les plus droites de Polthier et Schmies, celles que nomme l'en-tête de [surface.rs](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L1-L18)) est :
+Un pas est une **longueur** `L` à marcher, dans une **direction** `d` située dans le plan du triangle courant. Dans un triangle la marche est une droite. À une arête elle continue dans le triangle suivant, sans rien ajouter ni perdre : la longueur déjà marchée est retranchée de `L`, et le reste est marché plus loin. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). Pour un triangle de normale `n`, de point courant `p`, et `left` la longueur restant à marcher :
 
-1. Marcher droit dans le triangle courant jusqu'à l'arête.
-2. Tourner le triangle suivant autour de cette arête, de l'angle entre les deux, jusqu'à ce qu'il soit dans le plan du premier. La direction de la marche tourne avec lui.
-3. Continuer droit dans le triangle suivant, qui ressemble maintenant au prolongement du dernier.
+1. **Quelle arête est touchée.** Pour chaque arête de `a` à `b`, on prend son vecteur sortant unitaire `o = (b − a) × n`, normalisé. La marche sort par elle si `d · o > 0`, et atteint l'arête après `t = ((a − p) · o) / (d · o)`. L'arête de plus petit `t` est celle touchée.
+2. **S'arrêter ou traverser.** Si `t ≥ left`, le pas finit dans le triangle : `p ← p + left · d`. Sinon `p ← p + t · d`, `left ← left − t`, et la marche traverse.
+3. **Traverser l'arête.** Soit `n'` la normale du triangle suivant et `e` le vecteur unitaire de l'arête commune. L'angle entre les deux triangles est `α = atan2((n × n') · e, n · n')`. On tourne `d` (et le repère transporté avec) de `α` autour de `e`. La position ne bouge pas : elle est sur l'arête. Puis on aplatit `d` dans le plan du triangle suivant, et on retourne en 1 avec le nouveau triangle.
 
-En le faisant à chaque arête traversée, toute la marche est une droite sur une feuille faite des triangles posés côte à côte, comme du papier découpé puis mis à plat. C'est exactement ce que fait [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240) : à chaque arête il calcule l'angle entre les normales des deux triangles, tourne la direction et le repère transporté de cet angle autour de l'arête, et continue.
+La longueur du pas n'est donc jamais recalculée : le point avance seulement le long de `d` de `t`, et à l'arête seule la **direction** tourne, de l'angle entre les faces. Tourner le triangle suivant de `α` le met dans le plan du premier, donc `d` garde le même angle avec l'arête des deux côtés : c'est une droite sur la feuille. Sur une partie plate `α = 0` et rien ne tourne.
 
 <figure class="plate">
 <svg viewBox="0 0 580 240" role="img" aria-label="Deux triangles articulés le long d'une arête, pliés puis dépliés ; la marche est pliée dans la vue pliée et droite dans la vue dépliée">
