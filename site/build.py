@@ -121,6 +121,7 @@ WORDS = {
         "documentation": "Documentation",
         "features": "Features",
         "curves": "Curves in mesh",
+        "grease": "Curves and Grease Pencil",
         "rolled": "Curves on the mesh",
         "roadmap": "Roadmap",
         "results": "Results",
@@ -176,6 +177,7 @@ WORDS = {
         "documentation": "Documentation",
         "features": "Fonctions",
         "curves": "Les courbes dans le maillage",
+        "grease": "Les courbes et Grease Pencil",
         "rolled": "Les courbes sur le maillage",
         "roadmap": "Feuille de route",
         "results": "Résultats",
@@ -247,6 +249,7 @@ NAVIGATION_TARGETS = {"documentation": "features"}
 DOCUMENTATION = {
     "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
     "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "grease": ("docs/CURVES_GP3.md", "docs/CURVES_GP3.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
