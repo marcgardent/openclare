@@ -1,0 +1,125 @@
+"""The changes of shape of each object, counted (`generation_of`): what was
+read of an object's surface is still it while its count stays the same. A
+handler of the depsgraph counts them (`shape_changed`); what the add-on
+writes itself (the loops, the model shown) is no change of shape."""
+
+import zlib
+
+import bpy
+import numpy
+
+from . import errors, shown
+
+
+class State:
+    """The changes of shape counted, and what tells an update of Blender
+    that is none."""
+
+    def __init__(self):
+        # How many times the shape of each object, by name, has changed.
+        self.generations = {}
+        # The meshes (by address) whose loops or poles the add-on wrote since
+        # Blender last told its updates (`loops_written`).
+        self.loops_written = set()
+        # The model each object (by name) was last seen to show (see
+        # `shape_changed`).
+        self.choices = {}
+        # The objects (by name) in Edit Mode: what their mesh was and how
+        # many times it had changed when they went in (see `shape_changed`).
+        self.edited = {}
+
+
+state = State()
+
+
+def forget():
+    """Another file: the counts were of the objects of the one before."""
+    state.__init__()
+    shown.written_models()
+
+
+def loops_written(mesh):
+    """A property of the loops of `mesh` was set as an attribute (the
+    panel, an operator: `loops.written`). They are properties of the mesh,
+    and Blender takes a change of them for one of its geometry: the update
+    that follows is not counted as a change of shape, so that what was read
+    of the surface (its trees, the engine's surface, the hard edges) is not
+    read again. Called only where Blender was told: a mark that no update
+    clears would take the next true change of shape for a write of loops.
+    The tools write the loops with nothing told (`loops.put`)."""
+    state.loops_written.add(mesh.as_pointer())
+
+
+@bpy.app.handlers.persistent
+@errors.guarded
+def shape_changed(scene, depsgraph):
+    """Counts the changes of shape of each object: an edit, a modifier. An
+    update of an object whose mesh only had its loops written is none; the
+    loops written are forgotten once Blender has told its updates, so that a
+    change that comes after counts. Nor is another model of its remesh
+    shown, by the add-on or chosen by hand in the menu of its modifier: the
+    source is the same (Apply, which takes the modifier away, is one)."""
+    written, state.loops_written = state.loops_written, set()
+    models = shown.written_models()
+    for update in depsgraph.updates:
+        if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
+            owner = getattr(update.id, "original", update.id)
+            name = owner.name
+            choice = shown.choice(owner)
+            seen, state.choices[name] = state.choices.get(name), choice
+            if written and loops_only(owner, written):
+                continue
+            if name in models:
+                continue
+            if seen is not None and seen != choice and shown.modifier_of(owner) is not None:
+                continue
+            entered = state.edited.get(name)
+            if owner.mode == "EDIT" and entered is None:
+                state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(name, 0))
+            state.generations[name] = state.generations.get(name, 0) + 1
+            if owner.mode != "EDIT" and entered is not None:
+                del state.edited[name]
+                if mesh_signature(owner.data) == entered[0]:
+                    # Out of Edit Mode with nothing edited: the same shape.
+                    state.generations[name] = entered[1]
+
+
+def mesh_signature(mesh):
+    """What tells `mesh` is the same, for what the engine reads of it: its
+    positions, its edges and faces, the marks of its edges and faces and
+    the weights of its vertex groups. Read when an object goes into Edit
+    Mode and when it comes out, where Blender tells updates of its geometry
+    whether it was edited or not. Read through the vertices, edges and
+    faces, which in Edit Mode are still the mesh as it was (its attributes
+    are those being edited), and with nothing made or removed: this runs in
+    a handler of the depsgraph, where a datablock added or freed may be
+    left dangling."""
+    if not isinstance(mesh, bpy.types.Mesh):
+        return None
+    signature = [(len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))]
+    for collection, prop, dtype, width in ((mesh.vertices, "co", numpy.float32, 3),
+                                           (mesh.edges, "vertices", numpy.int32, 2),
+                                           (mesh.edges, "use_edge_sharp", numpy.bool_, 1),
+                                           (mesh.edges, "use_seam", numpy.bool_, 1),
+                                           (mesh.polygons, "loop_total", numpy.int32, 1),
+                                           (mesh.polygons, "use_smooth", numpy.bool_, 1),
+                                           (mesh.polygons, "material_index", numpy.int32, 1),
+                                           (mesh.loops, "vertex_index", numpy.int32, 1)):
+        data = numpy.empty(len(collection) * width, dtype)
+        collection.foreach_get(prop, data)
+        signature.append(zlib.crc32(data.tobytes()))
+    signature.append(hash(tuple((vertex.index, tuple((g.group, round(g.weight, 6)) for g in vertex.groups))
+                                for vertex in mesh.vertices if len(vertex.groups))))
+    return tuple(signature)
+
+
+def loops_only(owner, written):
+    """Whether the update of `owner` is that of the loops written to its mesh."""
+    data = getattr(owner.original, "data", None)
+    return isinstance(data, bpy.types.Mesh) and data.as_pointer() in written
+
+
+def generation_of(name):
+    """How many times the shape of the object `name` changed, as counted
+    above: what it was read from is still it while this stays the same."""
+    return state.generations.get(name, 0)

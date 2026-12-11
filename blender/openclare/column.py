@@ -8,51 +8,37 @@ The modes are the classes of draw.py and edit.py whose names start with
 OPENCLARE_TL_loop: each gives its name and help, its press and its keys, and
 the settings of the header. The press of every mode is in the keymap of the
 tool; the operator of a mode that is not the one picked lets the press pass
-(`draw.other_mode`). A key is handed to the mode picked
-(`OPENCLARE_OT_loops_key`), so that E, V and F do what they did in each.
+(`tool_state.other_mode`). A key is handed to the mode picked
+(`keyboard.OPENCLARE_OT_loops_key`), so that E, V and F do what they did in each.
 """
 
+import math
+
+import blf
 import bpy
+import gpu
+from bl_ui import space_toolsystem_common as toolsystem
+from bl_ui.space_toolsystem_common import ToolSelectPanelHelper, _activate_by_item
+from gpu_extras.batch import batch_for_shader
 
-from . import draw, edit, errors, glyphs, keyboard, mirror, shortcuts
+from . import draw, edit, engine, errors, glyphs, keyboard, mirror, overlay, pixels, shortcuts, tool_state
+from .overlay import curve_colour
 
-# The modes in the order of the column, in blocks by what they act on:
-# Select (the keyboard mode, that of the button of the toolbar, lit when the
-# tool is taken); the loops; the points; the pins.
-BLOCKS = (
-    (keyboard.OPENCLARE_TL_loops_keyboard,),
-    (draw.OPENCLARE_TL_loop_draw, edit.OPENCLARE_TL_loop_edit, draw.OPENCLARE_TL_loop_ring,
-     edit.OPENCLARE_TL_loop_slide, edit.OPENCLARE_TL_loop_simplify, draw.OPENCLARE_TL_loop_delete),
-    (edit.OPENCLARE_TL_loop_add, keyboard.OPENCLARE_TL_loop_extrude, edit.OPENCLARE_TL_loop_remove),
-    (keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split),
-)
+# The classes of the modes, in the blocks of the column (`tool_state.BLOCKS`,
+# by their ids).
+_MODES = {mode.bl_idname: mode for mode in (
+    keyboard.OPENCLARE_TL_loops_keyboard, draw.OPENCLARE_TL_loop_draw, edit.OPENCLARE_TL_loop_edit,
+    draw.OPENCLARE_TL_loop_ring, edit.OPENCLARE_TL_loop_slide, edit.OPENCLARE_TL_loop_simplify,
+    draw.OPENCLARE_TL_loop_delete, edit.OPENCLARE_TL_loop_add, keyboard.OPENCLARE_TL_loop_extrude,
+    edit.OPENCLARE_TL_loop_remove, keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split,
+)}
+BLOCKS = tuple(tuple(_MODES[idname] for idname in block) for block in tool_state.BLOCKS)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
-# The column for each filter (draw.FILTERS, docs/DOM.md R12): Select and
-# Draw always, then the modes of what the filter works on.
-SHOWN = {
-    "POINTS": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[2]),
-    "CURVES": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[1][1:]),
-    "PINS": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[3]),
-}
 FILTER_ICONS = {"POINTS": "VERTEXSEL", "CURVES": "EDGESEL", "PINS": "PINNED"}
 
 
-def blocks(context):
-    """The blocks of the column as the filter of the tool shows them."""
-    return SHOWN[draw.select_filter(context)]
+KEYS = {idname: key for key, idname in tool_state.MODES.items()}
 
-
-def filter_for(idname):
-    """The first filter whose column shows the mode `idname`."""
-    return next(key for key in draw.FILTERS
-                if any(mode.bl_idname == idname for block in SHOWN[key] for mode in block))
-
-
-KEYS = {idname: key for key, idname in draw.MODES.items()}
-
-# The sizes of the column, in widget units of Blender's interface (20 pixels
-# at a scale of 1).
-BUTTON, GAP, PADDING, SPACE, MARGIN, TEXT = 2.0, 0.15, 0.25, 0.35, 0.3, 3.2
 BACKDROP = (0.11, 0.11, 0.11, 0.85)
 FACE = (0.24, 0.24, 0.24, 1.0)
 HOVERED = (0.33, 0.33, 0.33, 1.0)
@@ -60,70 +46,8 @@ PICKED = (0.278, 0.447, 0.702, 1.0)
 TIP = (0.09, 0.09, 0.09, 0.95)
 
 
-def unit(context):
-    return 20.0 * context.preferences.system.ui_scale
-
-
-def shown(context):
-    """Whether the column is drawn: the Loops tool is the active tool of
-    Object Mode, in a 3D viewport in Object Mode."""
-    tool = draw.active_tool(context)
-    return (tool is not None and tool.idname == draw.LOOPS and context.mode == "OBJECT"
-            and context.area is not None and context.area.type == "VIEW_3D")
-
-
-def layout(context, region=None):
-    """The column in the region: its backdrop (x, y, width, height) and its
-    buttons (mode, x, y, size), from the top, in pixels of the region. Next
-    to the toolbar when the toolbar is over the region, below the headers
-    that are over it."""
-    region = region or context.region
-    size = unit(context)
-    left, top = 0.0, float(region.height)
-    for other in context.area.regions:
-        if other.width <= 1 or other.height <= 1:
-            continue
-        if other.type == "TOOLS" and other.x <= region.x + region.width / 2:
-            left = max(left, other.x + other.width - region.x)
-        if other.type in {"HEADER", "TOOL_HEADER"} and other.y >= region.y + region.height / 2:
-            top = min(top, other.y - region.y)
-    overlay = getattr(context.space_data, "overlay", None)
-    if overlay is not None and overlay.show_overlays and overlay.show_text:
-        # Below the name of the view and of the object, written at the top.
-        top -= TEXT * size
-    x = left + MARGIN * size
-    y = top - MARGIN * size - PADDING * size
-    buttons = []
-    for number, block in enumerate(blocks(context)):
-        if number:
-            y -= SPACE * size
-        for mode in block:
-            y -= BUTTON * size
-            buttons.append((mode.bl_idname, x + PADDING * size, y, BUTTON * size))
-            y -= GAP * size
-    y += GAP * size - PADDING * size
-    width = (BUTTON + 2 * PADDING) * size
-    return (x, y, width, top - MARGIN * size - y), buttons
-
-
-def hit(context, mouse):
-    """The mode of the button under `mouse` (in the region), the column
-    itself ("") if it is between buttons, or None outside it."""
-    if not shown(context) or context.region is None or context.region.type != "WINDOW":
-        return None
-    (x, y, width, height), buttons = layout(context)
-    if not (x <= mouse[0] <= x + width and y <= mouse[1] <= y + height):
-        return None
-    for mode, left, bottom, size in buttons:
-        if left <= mouse[0] <= left + size and bottom <= mouse[1] <= bottom + size:
-            return mode
-    return ""
-
-
 def rounded(x, y, width, height, radius, steps=4):
     """The corners of a rectangle with rounded corners, round its centre."""
-    import math
-
     corners = []
     for cx, cy, start in ((x + width - radius, y + height - radius, 0), (x + radius, y + height - radius, 90),
                           (x + radius, y + radius, 180), (x + width - radius, y + radius, 270)):
@@ -134,9 +58,6 @@ def rounded(x, y, width, height, radius, steps=4):
 
 
 def fill(corners, colour):
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     centre = (sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners), 0.0)
     triangles = []
@@ -152,9 +73,6 @@ ICONS = {}
 
 
 def draw_icon(name, x, y, size):
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     if name not in ICONS:
         positions, colours = [], []
         for corners, colour in glyphs.triangles(name):
@@ -170,14 +88,12 @@ def draw_icon(name, x, y, size):
 @errors.guarded
 def draw_column():
     """The column, in the region of the 3D viewport (a handler of it)."""
-    import gpu
-
     context = bpy.context
-    if not shown(context):
+    if not tool_state.column_shown(context):
         return
-    (x, y, width, height), buttons = layout(context)
-    size = unit(context)
-    picked = draw.loop_tool(context)
+    (x, y, width, height), buttons = tool_state.column_layout(context)
+    size = tool_state.unit(context)
+    picked = tool_state.loop_tool(context)
     gpu.state.blend_set("ALPHA")
     fill(rounded(x, y, width, height, 0.3 * size), BACKDROP)
     for mode, left, bottom, side in buttons:
@@ -188,8 +104,6 @@ def draw_column():
 
 
 def wrapped(font, text, width):
-    import blf
-
     lines, line = [], ""
     for word in text.split():
         tried = f"{line} {word}".strip()
@@ -205,24 +119,21 @@ def draw_hover(context, mouse):
     """With the mouse over the column (`mouse` in the window): the button
     under it lit, and its name and help beside it. Whether the mouse is over
     the column, for the cursor of the tool not to be drawn there."""
-    import blf
-    import gpu
-
     region = context.region
     if region is None:
         return False
     corner = (region.x, region.y)
-    under = hit(context, (mouse[0] - corner[0], mouse[1] - corner[1]))
+    under = tool_state.column_hit(context, (mouse[0] - corner[0], mouse[1] - corner[1]))
     if under is None:
         return False
     if not under:
         return True
-    _, buttons = layout(context)
+    _, buttons = tool_state.column_layout(context)
     mode, left, bottom, side = next(button for button in buttons if button[0] == under)
     left, bottom = left + corner[0], bottom + corner[1]
-    size = unit(context)
+    size = tool_state.unit(context)
     gpu.state.blend_set("ALPHA")
-    if under != draw.loop_tool(context):
+    if under != tool_state.loop_tool(context):
         fill(rounded(left, bottom, side, side, 0.2 * size), HOVERED)
         inset = 0.12 * side
         draw_icon(mode, left + inset, bottom + inset, side - 2 * inset)
@@ -246,8 +157,8 @@ def draw_hover(context, mouse):
 
 
 def set_mode(context, mode):
-    tool = draw.active_tool(context)
-    tool.operator_properties(draw.MODE_OPERATOR).mode = KEYS[mode]
+    tool = tool_state.active_tool(context)
+    tool.operator_properties(tool_state.MODE_OPERATOR).mode = KEYS[mode]
     for area in context.screen.areas if context.screen is not None else ():
         area.tag_redraw()
 
@@ -255,14 +166,14 @@ def set_mode(context, mode):
 class OPENCLARE_OT_loops_mode(bpy.types.Operator):
     """Pick what a press of the Loops tool does"""
 
-    bl_idname = draw.MODE_OPERATOR
+    bl_idname = tool_state.MODE_OPERATOR
     bl_label = "Loops Mode"
     bl_options = {"INTERNAL"}
 
     mode: bpy.props.EnumProperty(
         name="Mode",
         items=[(key, MODE_CLASSES[idname].bl_label, MODE_CLASSES[idname].bl_description)
-               for key, idname in draw.MODES.items()],
+               for key, idname in tool_state.MODES.items()],
         default="KEYBOARD",
     )
     filter: bpy.props.EnumProperty(
@@ -277,23 +188,23 @@ class OPENCLARE_OT_loops_mode(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        tool = draw.active_tool(context)
-        return tool is not None and tool.idname == draw.LOOPS
+        tool = tool_state.active_tool(context)
+        return tool is not None and tool.idname == tool_state.LOOPS
 
     def execute(self, context):
-        set_mode(context, draw.MODES[self.mode])
+        set_mode(context, tool_state.MODES[self.mode])
         return {"FINISHED"}
 
 
 def filter_changed(context):
     """A mode the new filter does not show gives way to Select. What is
     chosen stays as it was: the keys act on it in every filter (R12)."""
-    tool = draw.active_tool(context)
-    if tool is None or tool.idname != draw.LOOPS:
+    tool = tool_state.active_tool(context)
+    if tool is None or tool.idname != tool_state.LOOPS:
         return
-    shown = {mode.bl_idname for block in blocks(context) for mode in block}
-    if draw.loop_tool(context) not in shown:
-        set_mode(context, draw.LOOPS)
+    shown = {mode for block in tool_state.blocks(context) for mode in block}
+    if tool_state.loop_tool(context) not in shown:
+        set_mode(context, tool_state.LOOPS)
     for area in context.screen.areas if context.screen is not None else ():
         area.tag_redraw()
 
@@ -305,13 +216,13 @@ class OPENCLARE_OT_loops_filter(bpy.types.Operator):
     bl_label = "Loops Filter"
     bl_options = {"INTERNAL"}
 
-    filter: bpy.props.EnumProperty(items=[(key, key.title(), "") for key in draw.FILTERS])
+    filter: bpy.props.EnumProperty(items=[(key, key.title(), "") for key in tool_state.FILTERS])
 
     def execute(self, context):
-        tool = draw.active_tool(context)
-        if tool is None or tool.idname != draw.LOOPS:
+        tool = tool_state.active_tool(context)
+        if tool is None or tool.idname != tool_state.LOOPS:
             return {"CANCELLED"}
-        tool.operator_properties(draw.MODE_OPERATOR).filter = self.filter
+        tool.operator_properties(tool_state.MODE_OPERATOR).filter = self.filter
         return {"FINISHED"}
 
 
@@ -323,48 +234,19 @@ class OPENCLARE_OT_loops_pick(bpy.types.Operator):
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):
-        under = hit(context, (event.mouse_region_x, event.mouse_region_y))
+        under = tool_state.column_hit(context, (event.mouse_region_x, event.mouse_region_y))
         if under is None:
             return {"PASS_THROUGH"}
         if under:
             # The mode lit already, clicked again: back to the keyboard mode.
-            set_mode(context, draw.LOOPS if under == draw.loop_tool(context) else under)
+            set_mode(context, tool_state.LOOPS if under == tool_state.loop_tool(context) else under)
         return {"FINISHED"}
-
-
-class OPENCLARE_OT_loops_key(bpy.types.Operator):
-    """A key of the Loops tool: a key of the curves, whatever mode is lit"""
-
-    bl_idname = "object.openclare_loops_key"
-    bl_label = "Loops Key"
-    bl_options = {"INTERNAL"}
-
-    key: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
-
-    def invoke(self, context, event):
-        # The keys of the curves work whatever mode is lit (docs/DOM.md R2):
-        # a mode has no key of its own, only its plain press or click.
-        found = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap if signature(entry[1]) == self.key]
-        if not found:
-            return {"PASS_THROUGH"}
-        idname, _, extra = found[0]
-        given = dict(extra["properties"]) if extra else {}
-        group, name = idname.split(".")
-        done = getattr(getattr(bpy.ops, group), name)("INVOKE_DEFAULT", **given)
-        if "PASS_THROUGH" in done:
-            # Not for the curves (a middle drag, an Alt+drag with the
-            # emulation): on to Blender, which turns the view.
-            return {"PASS_THROUGH"}
-        return {"FINISHED"} if done & {"FINISHED", "RUNNING_MODAL"} else {"CANCELLED"}
-
-
-MODIFIERS = ("shift", "ctrl", "alt")
 
 
 def plain_left(mode):
     """The values of the plain left presses and clicks of `mode`'s keymap."""
     return {event["value"] for _, event, _ in mode.bl_keymap
-            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS)}
+            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in tool_state.MODIFIERS)}
 
 
 # The modes that act on a click only (Split, Extrude, Delete): a drag in
@@ -381,14 +263,9 @@ class OPENCLARE_OT_loops_drag_nothing(bpy.types.Operator):
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):
-        if draw.other_mode(context, event, CLICK_ONLY) or draw.loop_tool(context) not in CLICK_ONLY:
+        if tool_state.other_mode(context, event, CLICK_ONLY) or tool_state.loop_tool(context) not in CLICK_ONLY:
             return {"PASS_THROUGH"}
         return {"FINISHED"}
-
-
-def signature(event):
-    """An event of a keymap as a word: "E:PRESS", "LEFTMOUSE:CLICK:ctrl"."""
-    return ":".join([event["type"], event["value"]] + [key for key in MODIFIERS if event.get(key)])
 
 
 def keymap():
@@ -400,17 +277,17 @@ def keymap():
                (OPENCLARE_OT_loops_drag_nothing.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None)]
     handed = []
     # The keyboard mode's last, its press taking what the others let pass.
-    modes = [MODE_CLASSES[idname] for idname in draw.MODES.values() if idname != draw.LOOPS] + [MODE_CLASSES[draw.LOOPS]]
+    modes = [MODE_CLASSES[idname] for idname in tool_state.MODES.values() if idname != tool_state.LOOPS] + [MODE_CLASSES[tool_state.LOOPS]]
     for mode in modes:
         for idname, event, _ in mode.bl_keymap:
-            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS):
+            if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in tool_state.MODIFIERS):
                 press = (idname, dict(event), None)
                 if press not in entries:
                     entries.append(press)
             elif event not in handed:
                 handed.append(dict(event))
     return tuple(entries) + tuple(
-        (OPENCLARE_OT_loops_key.bl_idname, event, {"properties": [("key", signature(event))]}) for event in handed)
+        (keyboard.OPENCLARE_OT_loops_key.bl_idname, event, {"properties": [("key", tool_state.signature(event))]}) for event in handed)
 
 
 class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
@@ -418,7 +295,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
 
     bl_space_type = "VIEW_3D"
     bl_context_mode = "OBJECT"
-    bl_idname = draw.LOOPS
+    bl_idname = tool_state.LOOPS
     bl_label = "Loops (openclare)"
     bl_description = (
         "Draw and edit the loops of the selected mesh, for its result to have edges along them. Picked here, "
@@ -431,13 +308,13 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
     bl_keymap = keymap()
 
     def draw_settings(context, layout, tool, *, extra=False):
-        mode = MODE_CLASSES[draw.MODES[tool.operator_properties(draw.MODE_OPERATOR).mode]]
+        mode = MODE_CLASSES[tool_state.MODES[tool.operator_properties(tool_state.MODE_OPERATOR).mode]]
         settings = getattr(mode, "draw_settings", None)
         if extra:
             if mode is draw.OPENCLARE_TL_loop_draw:
                 settings(context, layout, tool, extra=True)
             return
-        layout.prop(tool.operator_properties(draw.MODE_OPERATOR), "filter", expand=True, icon_only=True)
+        layout.prop(tool.operator_properties(tool_state.MODE_OPERATOR), "filter", expand=True, icon_only=True)
         layout.label(text=mode.bl_label)
         if settings is not None:
             settings(context, layout, tool)
@@ -450,8 +327,6 @@ def watch_activation(shown):
     """A click on the button of the Loops tool, active already or not, puts
     it in its keyboard mode. Blender says nothing of a tool set again: the
     function its button runs is wrapped, and given back."""
-    from bl_ui import space_toolsystem_common as toolsystem
-
     if not shown:
         toolsystem.activate_by_id = getattr(toolsystem.activate_by_id, "openclare_wrapped", toolsystem.activate_by_id)
         return
@@ -461,9 +336,9 @@ def watch_activation(shown):
 
     def activate_by_id(context, space_type, idname, *, as_fallback=False):
         done = wrapped(context, space_type, idname, as_fallback=as_fallback)
-        if done and idname == draw.LOOPS and space_type == "VIEW_3D":
+        if done and idname == tool_state.LOOPS and space_type == "VIEW_3D":
             try:
-                set_mode(context, draw.LOOPS)
+                set_mode(context, tool_state.LOOPS)
             except Exception:  # noqa: BLE001 - only the mode is not set back
                 pass
         return done
@@ -480,28 +355,37 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
-        for number, block in enumerate(blocks(context)):
+        for number, block in enumerate(tool_state.blocks(context)):
             if number:
                 layout.separator()
             for mode in block:
-                layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text=mode.bl_label).mode = KEYS[mode.bl_idname]
+                layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text=MODE_CLASSES[mode].bl_label).mode = KEYS[mode]
 
 
 HANDLES = []
-CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, OPENCLARE_OT_loops_key, OPENCLARE_OT_loops_filter,
+CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, keyboard.OPENCLARE_OT_loops_key, OPENCLARE_OT_loops_filter,
            OPENCLARE_OT_loops_drag_nothing, OPENCLARE_MT_loops_modes)
 
 
 def register():
+    draw.register()
     keyboard.register()
     shortcuts.register()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_column, (), "WINDOW", "POST_PIXEL"))
     watch_activation(True)
+    CURSOR.append(bpy.types.WindowManager.draw_cursor_add(draw_cursor, (), "VIEW_3D", "WINDOW"))
+    if not bpy.app.timers.is_registered(follow_cursor):
+        bpy.app.timers.register(follow_cursor, first_interval=LOOK_FOR_CURSOR, persistent=True)
 
 
 def unregister():
+    if bpy.app.timers.is_registered(follow_cursor):
+        bpy.app.timers.unregister(follow_cursor)
+    CURSORS.clear()
+    while CURSOR:
+        bpy.types.WindowManager.draw_cursor_remove(CURSOR.pop())
     watch_activation(False)
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
@@ -510,3 +394,113 @@ def unregister():
     shortcuts.unregister()
     keyboard.unregister()
     ICONS.clear()
+    draw.unregister()
+
+
+# The cursor of the tools when there is nothing to draw on, and the cursor
+# last given to the tool of each window: (idname of the tool, disabled).
+DISABLED = "STOP"
+
+
+CURSORS = {}
+
+
+LOOK_FOR_CURSOR = 0.2
+
+
+def disabled_in(view_layer):
+    """Whether the tools have nothing to draw on in `view_layer`."""
+    owner = view_layer.objects.active
+    return not tool_state.drawable(owner) or not owner.select_get(view_layer=view_layer)
+
+
+@errors.guarded(fallback=LOOK_FOR_CURSOR)
+def follow_cursor():
+    """The timer that gives the tools of each window the cursor of a thing
+    that cannot be done while the active object is not a selected mesh, and
+    theirs again once it is. Blender gives a tool one cursor, set when it
+    is made active: the tool is made active again with the other one."""
+    window_manager = getattr(bpy.context, "window_manager", None)
+    for window in window_manager.windows if window_manager is not None else ():
+        tool = window.workspace.tools.from_space_view3d_mode("OBJECT", create=False)
+        if tool is None or tool.idname != tool_state.LOOPS or window.view_layer is None:
+            CURSORS.pop(window.as_pointer(), None)
+            continue
+        disabled = disabled_in(window.view_layer)
+        if CURSORS.get(window.as_pointer()) == (tool.idname, disabled):
+            continue
+        try:
+            with bpy.context.temp_override(window=window):
+                tools = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
+                item, index = tools._tool_get_by_id(bpy.context, tool.idname)
+                if item is None:
+                    continue
+                cursor = DISABLED if disabled else (item.cursor or "DEFAULT")
+                _activate_by_item(bpy.context, "VIEW_3D", item._replace(cursor=cursor), index)
+        except Exception:  # noqa: BLE001 - only the cursor is lost, if Blender changes its tool system
+            pass
+        CURSORS[window.as_pointer()] = (tool.idname, disabled)
+    return LOOK_FOR_CURSOR
+
+
+# The handle of the cursor drawn while a tool of the loops is the active one.
+CURSOR = []
+
+
+@errors.guarded
+def draw_cursor(mouse):
+    """The cursor of the tools (`draw_cursor_hover`), which never raises: it
+    is drawn at every move of the mouse, and a mesh the engine takes for no
+    surface (its shown shape has no triangle) is nothing to hover."""
+    try:
+        draw_cursor_hover(mouse)
+    except engine.EngineError:
+        pass
+
+
+def draw_cursor_hover(mouse):
+    """While a tool of the loops is active and there is a
+    mesh to draw on, what a press would do, round the mouse: the circle of
+    the snap for Draw (see `draw_snap`), in the colour of the marks to come;
+    the circle of the brush for Move, Push and Smooth; the loop that would go, in
+    red, for Delete."""
+    context = bpy.context
+    if not tool_state.DRAWING and draw_hover(context, mouse):
+        return
+    owner = tool_state.target(context)
+    tool = tool_state.loop_tool(context)
+    if tool_state.DRAWING or owner is None or tool is None:
+        return
+    # The cursor is drawn in the coordinates of the window, the loops are
+    # found in those of the region.
+    corner = (context.region.x, context.region.y)
+    in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
+    if tool == draw.OPENCLARE_TL_loop_delete.bl_idname:
+        index, screen = draw.loop_pressed(context, owner, in_region, draw.BRUSH_PIXELS)
+        if index is not None:
+            draw.draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
+        return
+    if (tool in edit.IDS or tool == tool_state.LOOPS) and owner.data.openclare_loops.show:
+        edit.draw_hover(context, owner, tool, mouse, corner)
+        return
+    if tool == tool_state.SPLIT and owner.data.openclare_loops.show:
+        keyboard.draw_split_hover(context, owner, mouse, corner)
+        return
+    if tool == tool_state.EXTRUDE:
+        overlay.draw_brush(context, mouse, pixels.PICK, (1.0, 1.0, 1.0, 1.0), keyboard.extrude_word(owner, in_region, context))
+        return
+    properties = draw.draw_tool_properties(context)
+    if properties is None:
+        return
+    colour = curve_colour(properties.sharp, properties.seam)
+    draw.draw_snap(context, mouse, properties.snap_radius, properties.snap, colour)
+    draw.draw_mirror_side(context, owner, mouse, corner, properties)
+
+
+def tools(shown):
+    """The Loops tool put in the toolbar, or taken out (when the add-on
+    is)."""
+    if shown:
+        bpy.utils.register_tool(OPENCLARE_TL_loops, separator=True)
+    else:
+        bpy.utils.unregister_tool(OPENCLARE_TL_loops)

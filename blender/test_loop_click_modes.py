@@ -18,11 +18,11 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, edit, keyboard  # noqa: E402
+from openclare import draw, edit, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
-MODES = (keyboard.SPLIT, keyboard.EXTRUDE, "openclare.loop_delete")
+MODES = (tool_state.SPLIT, tool_state.EXTRUDE, "openclare.loop_delete")
 
 
 def view():
@@ -53,7 +53,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -95,9 +95,9 @@ def snapshot():
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        if column.filter_for(mode) != draw.select_filter(bpy.context):
-            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
-        _, buttons = column.layout(bpy.context, region)
+        if tool_state.filter_for(mode) != tool_state.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(mode))
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
@@ -110,14 +110,14 @@ def warm_up():
 def pick(mode):
     def step():
         # A mode clicked again goes back to the keys: clicked only once.
-        if draw.loop_tool(bpy.context) != mode:
+        if tool_state.loop_tool(bpy.context) != mode:
             click(column_button(mode))
     return step
 
 
 def before(mode):
     def step():
-        assert draw.loop_tool(bpy.context) == mode, (draw.loop_tool(bpy.context), mode)
+        assert tool_state.loop_tool(bpy.context) == mode, (tool_state.loop_tool(bpy.context), mode)
         assert edit.shows_points(mode) == (mode != "openclare.loop_delete"), f"{mode}: its points are not drawn"
         STATE["before"] = snapshot()
     return step
@@ -149,7 +149,7 @@ def steps():
             out += [lambda end=end: release(pixel(end))()] + PAUSE + [after(mode)]
         # A click off the curves, in the mesh or beside it, keeps it chosen
         # (Extrude puts a point there).
-        for place in (on_sphere(0.2, -0.9, -0.4), (2.5, -1.0, 0.0)) if mode != keyboard.EXTRUDE else ():
+        for place in (on_sphere(0.2, -0.9, -0.4), (2.5, -1.0, 0.0)) if mode != tool_state.EXTRUDE else ():
             out += [before(mode), lambda place=place: click(pixel(place))] + PAUSE + [after(mode)]
     return out
 

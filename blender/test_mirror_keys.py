@@ -20,7 +20,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, keyboard, mirror  # noqa: E402
+from openclare import draw, mirror, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -59,7 +59,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -81,7 +81,7 @@ def key(kind, at):
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        _, buttons = column.layout(bpy.context, region)
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
@@ -106,7 +106,7 @@ def draw_mode():
 
 
 def stroke_across():
-    assert draw.loop_tool(bpy.context) == "openclare.loop_draw", draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == "openclare.loop_draw", tool_state.loop_tool(bpy.context)
     start, end = pixel(on_sphere(-0.6, -0.8, 0.3)), pixel(on_sphere(0.5, -0.8, 0.3))
     STATE["end"] = end
     event("MOUSEMOVE", "NOTHING", start)
@@ -116,7 +116,7 @@ def stroke_across():
 
 
 def check_lit():
-    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    stroke = next(op for op in tool_state.DRAWING if hasattr(op, "stroke"))
     lit = [place for place, word in getattr(stroke, "ahead", []) if word == mirror.WORD]
     assert lit and abs(lit[0][0]) < 0.02, stroke.ahead
     shown = getattr(stroke, "shown", None)
@@ -166,7 +166,7 @@ def stroke_from_end():
 
 
 def check_across():
-    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    stroke = next(op for op in tool_state.DRAWING if hasattr(op, "stroke"))
     assert stroke.taken is None, "the stroke went on with the loop of the other side"
     assert stroke.dropped is None, "the stroke is dropped"
     event("LEFTMOUSE", "RELEASE", STATE["end"])
@@ -186,13 +186,13 @@ def keys_mode():
 
 
 def choose_first():
-    assert draw.loop_tool(bpy.context) == draw.LOOPS, draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS, tool_state.loop_tool(bpy.context)
     STATE["first"] = at = pixel(tuple(items()[0].controls[0].co))
     click(at)
 
 
 def press_g():
-    assert keyboard.chosen(owner()) == {0: {0}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: {0}}, selection.chosen(owner())
     key("G", STATE["first"])
 
 

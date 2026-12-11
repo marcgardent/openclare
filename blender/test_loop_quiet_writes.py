@@ -18,7 +18,7 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import anchor, draw, edit, keyboard, loops, pins  # noqa: E402
+from openclare import anchor, draw, edit, edit_session, generations, loops, mesh_surface, pins, selection  # noqa: E402
 
 openclare.register()
 
@@ -54,7 +54,7 @@ def meridian(count=60):
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
 project = ball.data.openclare_loops
-step = draw.step_of(ball)
+step = mesh_surface.step_of(ball)
 bpy.context.evaluated_depsgraph_get()
 
 draw.kept(bpy.context, ball, latitude(0.0), True, (False, False), None, 0.5 * step)
@@ -65,7 +65,7 @@ assert project.items[1].sharp and not project.items[1].seam
 assert all(len(loop.controls) >= 2 for loop in project.items)
 
 # A control point of the latitude dragged, as Edit Loop does at each move.
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 before = loops.points_of(project.items[0]).copy()
 target = tuple(c * 1.0 for c in session.curve[0][0])
 target = (target[0], target[1], target[2] + 0.1)
@@ -77,10 +77,10 @@ assert after.shape != before.shape or numpy.abs(after - before).max() > 1e-3, "t
 assert project.items[0].closed
 
 # A click that chooses a point: the active loop and point are written.
-keyboard.click_choose(ball, ("POINT", 1, 1), "SET")
+selection.click_choose(ball, ("POINT", 1, 1), "SET")
 quiet("a click chose a point")
 assert project.active == 1 and project.control == 1, (project.active, project.control)
-assert keyboard.chosen(ball) == {1: {1}}
+assert selection.chosen(ball) == {1: {1}}
 
 # The timer anchors the loops written: their points keep their anchors.
 for _ in range(3):
@@ -109,7 +109,7 @@ pinned = [(k, n) for k, loop in enumerate(project.items) for n, c in enumerate(l
 assert len(pinned) == 2 and {k for k, _ in pinned} == {0, 1}, pinned
 assert not pins.soft_pins(ball) or all(math.dist(p, place) > step for p in pins.soft_pins(ball))
 (k, n), (j, m) = pinned
-session = edit.Session(bpy.context, ball, k)
+session = edit_session.Session(bpy.context, ball, k)
 drag = edit.Drag(session, "POINT", n, session.curve[n][0], "EDIT")
 moved = tuple(project.items[k].controls[n].co)
 moved = session.surface((moved[0] + 0.05, moved[1] + 0.05, moved[2] + 0.05))[0]
@@ -121,20 +121,18 @@ assert gap < 1e-3 * step + 1e-6, f"the pin did not hold: {gap}"
 # A loop marked from the panel is set as an attribute: Blender is told, as
 # no change of shape; what was read of the surface is kept. A true change of
 # the mesh after it reads the surface again.
-from openclare import preview  # noqa: E402
-
-assert preview.shape_changed in bpy.app.handlers.depsgraph_update_post
+assert generations.shape_changed in bpy.app.handlers.depsgraph_update_post
 bpy.context.evaluated_depsgraph_get()
-tree = draw.surface_tree(bpy.context, ball)
+tree = mesh_surface.surface_tree(bpy.context, ball)
 project.items[1].seam = True
 bpy.context.evaluated_depsgraph_get()
-assert draw.surface_tree(bpy.context, ball) is tree, "a mark of a loop read the surface again"
+assert mesh_surface.surface_tree(bpy.context, ball) is tree, "a mark of a loop read the surface again"
 loops.set_points(project.items[0], latitude(0.2), True)
 bpy.context.evaluated_depsgraph_get()
 ball.data.vertices[1].co.z += 0.01
 ball.data.update()
 bpy.context.evaluated_depsgraph_get()
-assert draw.surface_tree(bpy.context, ball) is not tree, "a change of the mesh after a write was not seen"
+assert mesh_surface.surface_tree(bpy.context, ball) is not tree, "a change of the mesh after a write was not seen"
 print("QUIET: a mark set from the panel is no change of shape; a true one after a write is")
 
 print("QUIET WRITES OK")

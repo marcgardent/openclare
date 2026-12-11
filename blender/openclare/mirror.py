@@ -8,7 +8,7 @@ and followed by the remesh (`loops.mirrors`).
 
 No loop crosses the cut. A loop stays on its side: the side most of it lies
 on, or for a loop being made, the side it starts on. The one function that
-writes a loop's curve (`edit.Session.take`) clips it here (`clipped`): a
+writes a loop's curve (`edit_session.Session.take`) clips it here (`clipped`): a
 control point taken beyond the cut lands on it, at its nearest place, and is
 held there, a mirror pin (`OpenclareLoopControl.mirror_axis`); a point held
 there slides along the cut; an end held there leaves the plane square to
@@ -18,14 +18,15 @@ dropped.
 
 A pin holding a point on the cut is held there as a whole (`pins`), and the
 points held there are put back on it after the mesh changed (`strays`, from
-`pins.impose`). Turned off, the mirror pins are kept, not imposed.
+`edit_session.impose`). Turned off, the mirror pins are kept, not imposed.
 """
 
 import math
 
 import bpy
+import numpy
 
-from . import bezier, loops
+from . import bezier, loops, mesh_surface, tool_state
 
 # The colours of the cut, by axis: those of Blender's axes.
 COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9))
@@ -43,9 +44,7 @@ def axis_of(owner):
 
 
 def hair_of(owner):
-    from . import draw
-
-    return HAIR * draw.step_of(owner)
+    return HAIR * mesh_surface.step_of(owner)
 
 
 def is_held(control, axis):
@@ -56,26 +55,20 @@ def is_held(control, axis):
 def cut_lines(context, owner, axis):
     """The polylines where the plane of the mirror cuts the mesh of `owner`
     as it is seen: [(points, closed)], read once per shape."""
-    import numpy
-
-    from . import draw
-
-    surface = draw.cut_surface(context, owner)
-    found = draw.SURFACE.setdefault("mirror", {})
+    surface = mesh_surface.cut_surface(context, owner)
+    found = mesh_surface.SURFACE.setdefault("mirror", {})
     if found.get("surface") is not surface:
         found.clear()
         found["surface"] = surface
     if axis not in found:
         normal = numpy.zeros(3)
         normal[axis] = 1.0
-        found[axis] = draw.cut_loops(surface, numpy.zeros(3), normal)
+        found[axis] = mesh_surface.cut_loops(surface, numpy.zeros(3), normal)
     return found[axis]
 
 
 def segments(lines):
     """The segments of the cut, as two arrays of starts and ends."""
-    import numpy
-
     starts, ends = [], []
     for points, closed in lines:
         if len(points) < 2:
@@ -91,15 +84,11 @@ def onto_cut(context, owner, axis, point):
     """The place of the cut nearest `point` taken to the plane: a point of
     the surface on the plane. Without a cut (the mesh is all on one side),
     the point taken to the plane and laid on the surface."""
-    import numpy
-
-    from . import draw
-
     level = numpy.array(point, numpy.float64)
     level[axis] = 0.0
     found = segments(cut_lines(context, owner, axis))
     if found is None:
-        place = list(draw.surface_of(draw.surface_tree(context, owner))(tuple(level))[0])
+        place = list(mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))(tuple(level))[0])
     else:
         starts, ends = found
         way = ends - starts
@@ -286,67 +275,6 @@ def ring_side(owner, points):
     return 1 if 2 * ahead >= len(points) else -1
 
 
-def snap_ends(context, owner, k, reach):
-    """Each end of loop `k` within `reach` of the cut (or on it) put on the
-    cut and held there (M4): how many."""
-    axis = axis_of(owner)
-    loop = owner.data.openclare_loops.items[k]
-    if axis is None or loop.closed or not len(loop.controls):
-        return 0
-    ends = sorted({0, len(loop.controls) - 1})
-    near = [n for n in ends if not is_held(loop.controls[n], axis)
-            and math.dist(tuple(loop.controls[n].co), onto_cut(context, owner, axis, tuple(loop.controls[n].co))) <= reach]
-    return hold_points(context, owner, {k: set(near)}) if near else 0
-
-
-def hold_points(context, owner, points):
-    """The control points `points` ({loop: indices}) put on the cut, each at
-    its nearest place, and held there: how many."""
-    from . import edit, pins
-
-    axis = axis_of(owner)
-    if axis is None:
-        raise pins.Refused("Turn a mirror on first: X, Y or Z in the header")
-    count = 0
-    for k, indices in points.items():
-        loop = owner.data.openclare_loops.items[k]
-        hold(loop, indices, axis)
-        session = edit.Session(context, owner, k)
-        if session.curve and session.take(session.curve):
-            count += len(indices)
-        elif len(loop.controls) == 1:
-            # A point alone: put there as it is.
-            place = onto_cut(context, owner, axis, tuple(loop.controls[0].co))
-            control = loop.controls[0]
-            control.co = control.left = control.right = place
-            if len(loop.points):
-                loop.points[0].co = place
-            count += 1
-        else:
-            for n in indices:
-                loop.controls[n].mirror_axis = 0
-            raise pins.Refused("The loop cannot be laid with that point on the mirror")
-    return count
-
-
-def land(context, owner, point, reach):
-    """A point just made (Ctrl+click, E) within `reach` of the cut put on
-    it and held there (M4): the words, or None."""
-    axis = axis_of(owner)
-    if axis is None:
-        return None
-    k, n = point
-    loop = owner.data.openclare_loops.items[k]
-    control = loop.controls[n]
-    if is_held(control, axis):
-        return "On the mirror"
-    co = tuple(control.co)
-    if math.dist(co, onto_cut(context, owner, axis, co)) > reach:
-        return None
-    hold_points(context, owner, {k: {n}})
-    return "Pinned on the mirror"
-
-
 def drawn(context, owner, points, closed, reach):
     """Where a stroke under way would meet the cut once let go: where it
     crosses the plane, and an end within `reach` of the cut; [(place,
@@ -371,48 +299,17 @@ def drawn(context, owner, points, closed, reach):
 def near_cut(context, owner, mouse, pixels):
     """Whether the cut of the mirror passes within `pixels` of `mouse` on the
     screen, where it is seen."""
-    import numpy
-
-    from . import draw, edit
-
     axis = axis_of(owner)
     if axis is None:
         return False
-    tree = draw.surface_tree(context, owner)
+    tree = mesh_surface.surface_tree(context, owner)
     for points, _ in cut_lines(context, owner, axis):
-        at = edit.screen_of(context, owner, points)
+        at = pixels.screen_of(context, owner, points)
         gap = numpy.hypot(at[:, 0] - mouse[0], at[:, 1] - mouse[1])
         for index in numpy.flatnonzero(gap <= pixels):
-            if edit.seen(context, owner, tree, tuple(map(float, points[index]))):
+            if pixels.seen(context, owner, tree, tuple(map(float, points[index]))):
                 return True
     return False
-
-
-def lasso(context, owner, points, lines, keep, seen):
-    """A lasso of the Pin mode that takes a stretch of the cut (M4): the
-    points inside (or a point put on each loop running through it, where it
-    comes nearest the cut) put on the cut and held there; then, with two
-    points or more, pinned together there. Returns the words, or None when
-    the lasso holds no stretch of the cut."""
-    from . import pins
-
-    axis = axis_of(owner)
-    if axis is None or not any(keep(tuple(map(float, point))) and seen(tuple(map(float, point)))
-                               for points_of_cut, _ in cut_lines(context, owner, axis) for point in points_of_cut):
-        return None
-    taken = {k: set(found) for k, found in points.items()}
-    for k in lines:
-        line = [tuple(map(float, point)) for point in loops.points_of(owner.data.openclare_loops.items[k])]
-        inside = [point for point in line if keep(point)] or line
-        nearest = min(inside, key=lambda point: abs(point[axis]))
-        taken.setdefault(k, set()).add(pins.put_on(context, owner, k, nearest))
-    if not taken:
-        raise pins.Refused("Lasso a point and the mirror's cut")
-    count = hold_points(context, owner, taken)
-    ends = sorted((k, n) for k, found in taken.items() for n in found)
-    if len(ends) >= 2:
-        return pins.pin_inside(context, owner, {k: set(found) for k, found in taken.items()}, [], None)
-    return f"Pinned {count} point{'s' if count != 1 else ''} on the mirror"
 
 
 def toggle(owner, axis):
@@ -435,74 +332,22 @@ Symmetry. Its cut is drawn on the mesh; no loop crosses it, a point taken beyond
 
     @classmethod
     def poll(cls, context):
-        from . import draw
-
-        return draw.target(context) is not None
+        return tool_state.target(context) is not None
 
     def execute(self, context):
-        from . import draw
-
-        toggle(draw.target(context), self.axis)
+        toggle(tool_state.target(context), self.axis)
         return {"FINISHED"}
 
 
 def draw_header(context, layout):
     """The buttons X, Y, Z of the mirror, in the header of the Loops tool."""
-    from . import draw
-
-    owner = draw.target(context)
+    owner = tool_state.target(context)
     if owner is None or not hasattr(owner, "openclare"):
         return
     row = layout.row(align=True)
     row.label(text="Mirror", icon="MOD_MIRROR")
     for axis in "XYZ":
         row.operator(OPENCLARE_OT_loops_mirror.bl_idname, text=axis, depress=owner.openclare.symmetry == axis).axis = axis
-
-
-def draw_cut(owner, places, eye, backwards, perspective, lift, shader):
-    """The cut of the mirror on the mesh, in the colour of its axis."""
-    import numpy
-    from gpu_extras.batch import batch_for_shader
-
-    axis = axis_of(owner)
-    if axis is None:
-        return
-    shader.uniform_float("color", COLOURS[axis])
-    for points, closed in cut_lines(bpy.context, owner, axis):
-        if len(points) < 2:
-            continue
-        line = numpy.concatenate([points, points[:1]]) if closed else points
-        for matrix in places:
-            lifted = loops.lifted_towards(line, matrix, eye, backwards, perspective, lift)
-            batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
-
-
-def draw_cut_alone(context):
-    """The cut of the mirror of the mesh drawn on, while the Loops tool is
-    the active tool and the mesh has no loop yet (`loops.draw_loops` draws it
-    with the loops)."""
-    import gpu
-    from mathutils import Vector
-
-    from . import draw
-
-    view = context.region_data
-    tool = draw.active_tool(context)
-    if view is None or tool is None or tool.idname != draw.LOOPS:
-        return
-    owner = draw.target(context)
-    if owner is None or axis_of(owner) is None or not owner.visible_get():
-        return
-    shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
-    shader.uniform_float("viewportSize", (context.region.width, context.region.height))
-    shader.uniform_float("lineWidth", loops.LINE_WIDTH)
-    gpu.state.depth_test_set("LESS_EQUAL")
-    gpu.state.blend_set("ALPHA")
-    eye = view.view_matrix.inverted().translation
-    backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
-    draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, 0.002 * max(owner.dimensions), shader)
-    gpu.state.blend_set("NONE")
-    gpu.state.depth_test_set("NONE")
 
 
 def register():

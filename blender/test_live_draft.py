@@ -16,7 +16,7 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import live, shown  # noqa: E402
+from openclare import live, live_state, shown  # noqa: E402
 
 openclare.register()
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
@@ -32,7 +32,7 @@ def settle():
 
 
 def finish():
-    live.state.job.thread.join()
+    live_state.state.job.thread.join()
 
 
 clock = [0.0]
@@ -46,11 +46,11 @@ def look(after=0.0):
 
 wm.openclare_live_draft = True
 look()
-assert live.state.status == "waiting" and live.state.job is None
+assert live_state.state.status == "waiting" and live_state.state.job is None
 look(0.2)
-assert live.state.job is None, "made before the object stayed as it is"
+assert live_state.state.job is None, "made before the object stayed as it is"
 look(live.QUIET)
-assert live.state.status == "computing" and live.state.job is not None
+assert live_state.state.status == "computing" and live_state.state.job is not None
 
 
 class Drawn:
@@ -77,7 +77,7 @@ assert live.ring_handle is not None
 finish()
 look(0.2)
 held = owner.openclare_draft
-assert held is not None and shown.choice(owner) == "Draft" and live.state.status == "idle", live.state.status
+assert held is not None and shown.choice(owner) == "Draft" and live_state.state.status == "idle", live_state.state.status
 assert owner[openclare.report.REPORT]["draft"] == "1" and len(bpy.context.scene.objects) == objects
 assert not live.draw_busy(Drawn()) and live.step(clock[0]) == live.TICK
 first = len(held.data.polygons)
@@ -87,19 +87,19 @@ print("LIVE: first draft of", first, "faces")
 # for, nothing made.
 for _ in range(3):
     look(1.0)
-    assert live.state.job is None and not live.state.pending and live.state.status == "idle", live.state.status
+    assert live_state.state.job is None and not live_state.state.pending and live_state.state.status == "idle", live_state.state.status
 
 # A setting changed: the draft is made again; another change while it is
 # being made stops it, and only the latest is shown.
 owner.openclare.quads = 600
 look(0.1)
-assert live.state.status == "waiting"
+assert live_state.state.status == "waiting"
 look(live.QUIET)
-stopped = live.state.job
+stopped = live_state.state.job
 assert stopped is not None
 owner.openclare.quads = 1200
 look(0.1)
-assert stopped.stop.is_set() and live.state.status == "waiting"
+assert stopped.stop.is_set() and live_state.state.status == "waiting"
 stopped.thread.join()
 look(live.QUIET)
 finish()
@@ -118,12 +118,12 @@ def choose_by_hand(name):
 def nothing_happens(name):
     look(0.1)
     for _ in range(3):
-        assert live.state.job is None and not live.state.pending and live.state.status == "idle", live.state.status
+        assert live_state.state.job is None and not live_state.state.pending and live_state.state.status == "idle", live_state.state.status
         assert shown.choice(owner) == name, (name, shown.choice(owner))
         look(live.QUIET)
 
 
-live.state.shown = None
+live_state.state.shown = None
 for name in ("Source", "Draft", "Source", "Draft"):
     choose_by_hand(name)
     nothing_happens(name)
@@ -152,10 +152,10 @@ nothing_happens("Draft")
 owner.openclare.quads = 400
 look(0.1)
 look(live.QUIET)
-assert live.state.job is not None and shown.choice(owner) == "Draft", shown.choice(owner)
+assert live_state.state.job is not None and shown.choice(owner) == "Draft", shown.choice(owner)
 finish()
 look(0.2)
-assert shown.choice(owner) == "Draft" and live.state.status == "idle"
+assert shown.choice(owner) == "Draft" and live_state.state.status == "idle"
 nothing_happens("Draft")
 
 # What is the same again makes nothing: another object selected, then this
@@ -192,12 +192,12 @@ bmesh.update_edit_mesh(owner.data)
 look(1.0)
 bpy.ops.object.mode_set(mode="OBJECT")
 look(0.1)
-assert live.state.status == "waiting", live.state.status
+assert live_state.state.status == "waiting", live_state.state.status
 look(live.QUIET)
-assert live.state.job is not None
+assert live_state.state.job is not None
 finish()
 look(0.2)
-assert shown.choice(owner) == "Draft" and live.state.status == "idle"
+assert shown.choice(owner) == "Draft" and live_state.state.status == "idle"
 nothing_happens("Draft")
 print("LIVE: edited in Edit Mode, made again")
 
@@ -211,9 +211,9 @@ bmesh.update_edit_mesh(owner.data)
 look(1.0)
 bpy.ops.object.mode_set(mode="OBJECT")
 look(0.1)
-assert live.state.status == "waiting", live.state.status
+assert live_state.state.status == "waiting", live_state.state.status
 look(live.QUIET)
-assert live.state.job is None and live.state.status == "idle", live.state.status
+assert live_state.state.job is None and live_state.state.status == "idle", live_state.state.status
 nothing_happens("Draft")
 print("LIVE: an edge marked sharp in Edit Mode, read again")
 
@@ -222,7 +222,7 @@ owner.data.vertices[0].co.z += 0.3
 owner.data.update()
 look(0.1)
 look(live.QUIET)
-assert live.state.job is not None
+assert live_state.state.job is not None
 finish()
 look(0.2)
 assert shown.choice(owner) == "Draft"
@@ -286,11 +286,11 @@ nothing_happens("Draft")
 wm.openclare_live_draft = False
 owner.openclare.quads = 350
 settle()
-began = live.key_of(owner)
+began = live_state.key_of(owner)
 by_hand = bpy.data.objects.new("by hand", owner.openclare_draft.data.copy())
 bpy.context.scene.collection.objects.link(by_hand)
 shown.adopt(owner, by_hand, "Draft")
-live.made_by_hand(owner, began)
+live_state.made_by_hand(owner, began)
 wm.openclare_live_draft = True
 nothing_happens("Draft")
 print("LIVE: turned on, nothing made for a draft up to date")
@@ -300,9 +300,9 @@ print("LIVE: turned on, nothing made for a draft up to date")
 import numpy  # noqa: E402
 
 pole = [(numpy.array([0.0, 1.0, 2.0], numpy.float32), 5)]
-assert live.frozen(pole) == live.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 5)])
-assert live.frozen(pole) != live.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 3)])
-hash(live.frozen(pole))
+assert live_state.frozen(pole) == live_state.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 5)])
+assert live_state.frozen(pole) != live_state.frozen([(numpy.array([0.0, 1.0, 2.0], numpy.float32), 3)])
+hash(live_state.frozen(pole))
 
 # Off: nothing looked at.
 wm.openclare_live_draft = False

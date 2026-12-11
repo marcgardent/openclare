@@ -1,0 +1,71 @@
+"""The control points chosen (docs/DOM.md R12): for each mesh, the points of
+its loops that the keys of the Loops tool act on, kept while Blender runs,
+not in the file."""
+
+from . import loops
+
+# The points chosen, for each mesh: {index of the loop: indices of points}.
+CHOSEN = {}
+
+
+def chosen(owner):
+    """The points chosen of `owner`, those that still are."""
+    items = owner.data.openclare_loops.items
+    found = CHOSEN.get(owner.data.as_pointer(), {})
+    kept = {k: {n for n in points if n < len(items[k].controls)} for k, points in found.items() if k < len(items)}
+    kept = {k: points for k, points in kept.items() if points}
+    CHOSEN[owner.data.as_pointer()] = kept
+    return kept
+
+
+def choose(owner, found):
+    CHOSEN[owner.data.as_pointer()] = {k: set(points) for k, points in found.items() if points}
+    loops.redraw_views()
+
+
+def is_chosen(owner, k, n):
+    return n in CHOSEN.get(owner.data.as_pointer(), {}).get(k, ())
+
+
+def is_pinned(control):
+    return bool(control.pin_kind or control.mirror_axis)
+
+
+def filtered(owner, found, kind):
+    """The points `found` ({loop: points}) as the filter `kind` takes them
+    (docs/DOM.md R12): as they are (POINTS), each loop touched whole
+    (CURVES), or the pinned ones only (PINS)."""
+    items = owner.data.openclare_loops.items
+    if kind == "CURVES":
+        return {k: set(range(len(items[k].controls))) for k, points in found.items() if points}
+    if kind == "PINS":
+        return {k: {n for n in points if is_pinned(items[k].controls[n])} for k, points in found.items()}
+    return found
+
+
+def click_choose(owner, found, mode, now=None):
+    """The choice after a click on `found` (kind, loop, point): the point,
+    or the whole loop for its line, put alone (SET), added (EXTEND), taken
+    away (SUBTRACT), or switched (TOGGLE, Shift)."""
+    kind, k, n = found
+    now = ({} if mode == "SET" else chosen(owner)) if now is None else now
+    project = owner.data.openclare_loops
+    loops.put(project, "active", k)
+    taken = {n} if kind == "POINT" else set(range(len(project.items[k].controls)))
+    points = now.setdefault(k, set())
+    if mode == "SUBTRACT" or mode == "TOGGLE" and taken <= points:
+        points -= taken
+    else:
+        points |= taken
+        if kind == "POINT":
+            loops.put(project, "control", n)
+    choose(owner, now)
+
+
+def one_chosen(owner):
+    """The one control point chosen, (loop, index), or None."""
+    found = chosen(owner)
+    if len(found) != 1:
+        return None
+    (k, points), = found.items()
+    return (k, next(iter(points))) if len(points) == 1 else None

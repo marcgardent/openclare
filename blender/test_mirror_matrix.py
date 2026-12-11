@@ -3,12 +3,12 @@ gesture crossed with the cut of the mirror, a fresh scene for each, the result
 checked against the rules and printed as a table.
 
 Gestures, by the functions their operators call: Draw (`draw.stroke_made`),
-Ring (`draw.ring_made`), a point dragged in Edit or by G, R, S (`edit.Session.
+Ring (`draw.ring_made`), a point dragged in Edit or by G, R, S (`edit_session.Session.
 take` of `bezier.moved`), Slide (`bezier.slid`), Ctrl+click and E
-(`pins.extrude` then `pins.land`), a point alone (`keyboard.lone_point` then
-`mirror.land`), drag and drop in Pin (`pins.pin_dropped` on the cut), the
-lasso of Pin (`mirror.lasso`), F (`pins.join`), Unpin (`pins.unpin_chosen`),
-the curves following the mesh (`pins.impose` with `settle`), and the mirror
+(`pins.extrude` then `pins.land`), a point alone (`point_edits.lone_point` then
+`pins.land_on_mirror`), drag and drop in Pin (`pins.pin_dropped` on the cut), the
+lasso of Pin (`pins.mirror_lasso`), F (`pins.join`), Unpin (`pins.unpin_chosen`),
+the curves following the mesh (`edit_session.impose` with `settle`), and the mirror
 turned off.
 
 Run with blender -b --factory-startup --python-exit-code 1 --python blender/test_mirror_matrix.py
@@ -24,7 +24,9 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 openclare.register()
-from openclare import bezier, draw, edit, keyboard, loops, mirror, pins  # noqa: E402
+from openclare import (  # noqa: E402
+    bezier, draw, edit_session, loops, mesh_surface, mirror, pin_cycles, pins, point_edits,
+)
 
 context = bpy.context
 MARKS = (False, False)
@@ -65,7 +67,7 @@ def control(ball, k, n):
 
 
 def on_surface(ball, point):
-    tree = draw.surface_tree(context, ball)
+    tree = mesh_surface.surface_tree(context, ball)
     return tree.find_nearest(point)[3] < 1e-3
 
 
@@ -151,7 +153,7 @@ def gesture_ring(ball):
 
 def gesture_move_beyond(ball):
     k = half_arc(ball)
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     n = 0
     target = unit(0.4, -0.8, 0.3)
     check(session.take(bezier.moved(session.curve, session.closed, n, target, session.surface)), "not laid")
@@ -164,7 +166,7 @@ def gesture_move_beyond(ball):
 def gesture_move_held(ball):
     k = half_arc(ball)
     last = len(items(ball)[k].controls) - 1
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     target = unit(-0.2, -0.75, 0.45)
     check(session.take(bezier.moved(session.curve, session.closed, last, target, session.surface)), "not laid")
     point = tuple(control(ball, k, last).co)
@@ -175,7 +177,7 @@ def gesture_move_held(ball):
 
 def gesture_slide(ball):
     k = half_arc(ball)
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     after = bezier.slid(session.curve, session.closed, (0.3, 0.0, 0.0), session.surface, 100.0 * session.step)
     session.take(after)
     check(side_kept(ball, k, -1), "the slid loop crosses the cut")
@@ -188,7 +190,7 @@ def gesture_extrude_beyond(ball):
     # From the start, out past the cut on the other side of the sphere: a
     # loop going round; the new point stops on the cut.
     first = len(items(ball)[k].controls)
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     moved = bezier.moved(session.curve, session.closed, first - 1, unit(-0.3, -0.8, 0.3), session.surface)
     session.take(moved)
     new = pins.extrude(context, ball, k, first - 1, unit(0.3, -0.8, 0.35))
@@ -200,7 +202,7 @@ def gesture_extrude_beyond(ball):
 def gesture_extrude_near(ball):
     k = half_arc(ball)
     pins.unpin_chosen(ball, {k: {len(items(ball)[k].controls) - 1}})
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     last = len(session.curve) - 1
     session.take(bezier.moved(session.curve, session.closed, last, unit(-0.25, -0.8, 0.3), session.surface))
     new = pins.extrude(context, ball, k, last, unit(-0.012, -0.8, 0.35))
@@ -213,8 +215,8 @@ def gesture_extrude_near(ball):
 def gesture_branch(ball):
     # A point alone on the cut, then Ctrl+click on the other side: a new
     # curve from the cut may go either side.
-    k = keyboard.lone_point(ball, unit(-0.005, -0.9, 0.0))
-    mirror.land(context, ball, (k, 0), 0.03)
+    k = point_edits.lone_point(ball, unit(-0.005, -0.9, 0.0))
+    pins.land_on_mirror(context, ball, (k, 0), 0.03)
     start = tuple(control(ball, k, 0).co)
     new = pins.extrude(context, ball, k, 0, unit(0.3, -0.85, 0.2))
     far = tuple(control(ball, *new).co)
@@ -225,8 +227,8 @@ def gesture_branch(ball):
 
 
 def gesture_lone(ball):
-    k = keyboard.lone_point(ball, unit(-0.01, -0.9, 0.0))
-    words = mirror.land(context, ball, (k, 0), 0.03)
+    k = point_edits.lone_point(ball, unit(-0.01, -0.9, 0.0))
+    words = pins.land_on_mirror(context, ball, (k, 0), 0.03)
     point = tuple(control(ball, k, 0).co)
     check(held(ball, k, 0) and on_cut(ball, point), f"the point alone near the cut is at {point}")
     return words
@@ -246,7 +248,7 @@ def gesture_lasso(ball):
     drawn(ball, stroke((-0.6, -0.8, -0.2), (-0.1, -0.8, -0.2)))
     last = len(items(ball)[0].controls) - 1
     here = tuple(control(ball, 0, last).co)
-    words = mirror.lasso(context, ball, {0: {last}}, [], lambda place: math.dist(place, here) < 0.2, lambda place: True)
+    words = pins.mirror_lasso(context, ball, {0: {last}}, [], lambda place: math.dist(place, here) < 0.2, lambda place: True)
     point = tuple(control(ball, 0, last).co)
     check(held(ball, 0, last) and on_cut(ball, point), f"the point lassoed with the cut is at {point}: {words}")
     return words
@@ -262,8 +264,8 @@ def gesture_join(ball):
     end_id = control(ball, k, last).id
     # The end on the cut dropped on the inner point: the pin is held on the cut.
     words = pins.pin_dropped(context, ball, (k, last), ("POINT", other, inner), None)
-    found = pins.by_id(ball.data.openclare_loops)
-    group = pins.group_of(found, end_id)
+    found = pin_cycles.by_id(ball.data.openclare_loops)
+    group = pin_cycles.group_of(found, end_id)
     check(len(group) == 2, f"not pinned: {words}")
     for one in group:
         check(on_cut(ball, tuple(found[one][2].co)), "a point of the pin left the cut")
@@ -296,7 +298,7 @@ def gesture_follow(ball):
     last = len(items(ball)[k].controls) - 1
     # The mesh moved under it: the point left the cut.
     control(ball, k, last).co = unit(-0.08, -0.8, 0.3)
-    pins.impose(context, ball, set(), settle=True)
+    edit_session.impose(context, ball, set(), settle=True)
     point = tuple(control(ball, k, last).co)
     check(on_cut(ball, point), f"not put back on the cut: {point}")
     return "put back on the cut"
@@ -306,7 +308,7 @@ def gesture_off(ball):
     k = half_arc(ball)
     last = len(items(ball)[k].controls) - 1
     ball.openclare.symmetry = "NONE"
-    session = edit.Session(context, ball, k)
+    session = edit_session.Session(context, ball, k)
     session.take(bezier.moved(session.curve, session.closed, 0, unit(0.4, -0.8, 0.3), session.surface))
     check(tuple(control(ball, k, 0).co)[X] > 0.2, "clipped with the mirror off")
     check(control(ball, k, last).mirror_axis == X + 1, "the mirror pin was lost")

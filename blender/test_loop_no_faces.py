@@ -19,7 +19,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw  # noqa: E402
+from openclare import column, draw, tool_state  # noqa: E402
 
 openclare.register()
 RAISED = []
@@ -74,7 +74,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 STATE = {}
@@ -98,7 +98,7 @@ def hover(mode):
             # What the cursor of the tool draws there, as a redraw would.
             with bpy.context.temp_override(window=window, area=area, region=region):
                 try:
-                    draw.draw_cursor(pixel(place))
+                    column.draw_cursor(pixel(place))
                 except Exception as error:
                     RAISED.append(f"{type(error).__name__}: {error}")
         at = pixel(tuple(loop.controls[len(loop.controls) // 2].co))
@@ -123,7 +123,7 @@ def wait():
 
 PAUSE = [wait] * 4
 def nothing_to_draw_on():
-    assert draw.target(bpy.context) is None
+    assert tool_state.target(bpy.context) is None
 
 
 STEPS = PAUSE + [s for mode in MODES for s in [hover(mode)] + PAUSE + [check(mode)]] + [nothing_to_draw_on]

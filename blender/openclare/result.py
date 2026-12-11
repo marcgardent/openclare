@@ -2,6 +2,7 @@
 of it next to the original."""
 
 import bpy
+import numpy
 
 from .edges import along_lines, crease_edges, flag_edges, mark_curve_edges, segments_of
 from .objects import select_only
@@ -36,8 +37,6 @@ def quads_of(
 def mesh_of(made, given):
     """The mesh datablock of what a run made, with what `given` asked for
     (materials, sharp edges, creases), and the report of the run."""
-    import numpy
-
     mesh = bpy.data.meshes.new("openclare")
     positions = made.positions
     if given.stretch is not None:

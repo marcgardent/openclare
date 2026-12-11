@@ -451,7 +451,7 @@ Blender's Object Mode):
 | Preconditions | Object Mode |
 | Result | The tool active, in the mode picked; the mode is kept on the tool, one for each workspace |
 | Undo | none |
-| Code | `column.py`; `draw.py`: `follow_cursor`, `nothing_to_draw_on` |
+| Code | `column.py`: `follow_cursor`; `tool_state.py`: `nothing_to_draw_on` |
 
 **Main scenario**
 
@@ -530,7 +530,7 @@ Blender's Object Mode):
 | Preconditions | The target exists |
 | Result | The snap of the tool set; it stays for the next strokes |
 | Undo | none (a setting of the tool) |
-| Code | `draw.py`: `OPENCLARE_MT_snap`, `OPENCLARE_OT_snap`, `snapped`, `on_edge`, `edge_step`; `edge_snap.py` |
+| Code | `draw.py`: `OPENCLARE_MT_snap`, `OPENCLARE_OT_snap`, `edge_step`; `pixels.py`: `snapped`, `on_edge`; `edge_snap.py` |
 
 **Main scenario**
 
@@ -643,7 +643,7 @@ Blender's Object Mode):
 | Preconditions | The target has loops |
 | Result | The loop reshaped, laid on the surface; it becomes the loop edited, and a point pressed becomes the point whose handles V sets |
 | Undo | one step |
-| Code | `edit.py`: `OPENCLARE_OT_loop_edit`, `Drag`, `pick`, `draw_controls`, `draw_hover` |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit`, `Drag`, `draw_controls`, `draw_hover`; `pixels.py`: `pick` |
 
 **Main scenario**
 
@@ -750,7 +750,7 @@ Blender's Object Mode):
 | Preconditions | The target has loops |
 | Result | The control point dissolved (KEYS-DISSOLVE) or deleted (KEYS-DELETE); a gesture for a pen, with no key |
 | Undo | one step |
-| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, its `remove` setting), `keyboard.py`: `dissolve_points`, `delete_points` |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, its `remove` setting), `point_edits.py`: `dissolve_points`, `delete_points` |
 | Proposal | [DOM.md](DOM.md), DOM-15 1d |
 
 **Main scenario**
@@ -873,7 +873,7 @@ Blender's Object Mode):
 | Preconditions | Points chosen |
 | Result | The points and their segments removed: the loops cut there; a piece left with fewer than two points, or that cannot be laid, removed |
 | Undo | one step |
-| Code | `keyboard.py`: `OPENCLARE_OT_loops_delete`, `delete_points`; `bezier.py`: `pieces` |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_delete`; `point_edits.py`: `delete_points`; `bezier.py`: `pieces` |
 | Proposal | [DOM.md](DOM.md), DOM-15 |
 
 **Main scenario**
@@ -921,7 +921,7 @@ Blender's Object Mode):
 | Preconditions | Points chosen, or a point under the mouse in *Split* |
 | Result | Each pinned point unpinned; each loop split at its other points chosen that are not ends |
 | Undo | one step |
-| Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `split_points`, `OPENCLARE_TL_loop_split`; `bezier.py`: `split_runs` |
+| Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `OPENCLARE_TL_loop_split`; `point_edits.py`: `split_points`; `bezier.py`: `split_runs` |
 | Proposal | [DOM.md](DOM.md), DOM-20 |
 
 **Main scenario**
@@ -947,7 +947,7 @@ Blender's Object Mode):
 | Preconditions | The target is a mesh |
 | Result | Every key of the keyboard mode has a gesture with no key held (docs/DOM.md, "Keyboard and pen") |
 | Undo | one step each, as its key |
-| Code | `keyboard.py`: `pen_mode`, `click_choose`, `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
+| Code | `tool_state.py`: `pen_mode`; `selection.py`: `click_choose`; `keyboard.py`: `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
 | Proposal | [DOM.md](DOM.md), DOM-02, DOM-06 to DOM-08, DOM-13, DOM-14 |
 
 **Main scenario**
@@ -1018,7 +1018,7 @@ Blender's Object Mode):
 | Preconditions | The active object, or the original of the active result, has loops; *Show Loops* on |
 | Result | Drawn only; nothing written |
 | Undo | none |
-| Code | `loops.py`: `draw_loops`, `draw_rows`, `draw_counts`, `SizeField`, `quads_along` |
+| Code | `overlay.py`: `draw_loops`, `draw_rows`; `loop_rows.py`: `SizeField`, `quads_along` |
 
 **Main scenario**
 
@@ -1073,7 +1073,7 @@ Blender's Object Mode):
 | Preconditions | A mesh with or without loops is the active object |
 | Result | The loops kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each loop and its image |
 | Undo | each gesture, as without the mirror |
-| Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit.Session.take`, `draw`, `pins` |
+| Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit_session.Session.take`, `draw`, `pins` |
 | Proposal | [DOM.md](DOM.md), DOM-24, rules M1 to M4 |
 
 **Main scenario**
@@ -1114,7 +1114,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 | Preconditions | The object has loops |
 | Result | As the gesture says; the loop chosen shows its handles in the viewport and its *Loop* panel |
 | Undo | Blender's |
-| Code | `panels.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`, `row_text` |
+| Code | `panels.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`; `loop_rows.py`: `row_text` |
 
 **Main scenario**
 
@@ -1428,7 +1428,7 @@ measured on the cage, not on the subdivided surface.
 What the code of `main` does that looks unintended, or what the documents say that it does not do.
 
 1. **A press of Draw Loop off the object stops every cue of the tool.** `OPENCLARE_OT_draw_loop.invoke`
-   adds itself to `draw.DRAWING` before it looks for the target and the surface under the mouse,
+   adds itself to `tool_state.DRAWING` before it looks for the target and the surface under the mouse,
    and leaves without taking itself out when there is none (no selected mesh, or the press off
    the object). `draw_cursor` and the tooltips of the column draw nothing while `DRAWING` is not
    empty: after such a press, the snap circle, the red of Delete Loop, the rings of the editing

@@ -24,7 +24,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 importlib.import_module("openclare")
 for module in ("loops", "draw"):
     importlib.import_module("openclare." + module)
-from openclare import bezier, draw, loops, pins  # noqa: E402
+from openclare import bezier, draw, loops, pin_cycles, pins  # noqa: E402
 
 loops.register()
 context = bpy.context
@@ -119,13 +119,13 @@ def outcome(ball, before, a_id, b_id, raised):
     if raised:
         return "refused"
     items = ball.data.openclare_loops.items
-    found = pins.by_id(ball.data.openclare_loops)
+    found = pin_cycles.by_id(ball.data.openclare_loops)
     if len(items) < before:
         return "fuse"
     if any(loop.closed for loop in items):
         return "close"
     if b_id in found:
-        group = pins.group_of(found, b_id)
+        group = pin_cycles.group_of(found, b_id)
         if len(group) > 1:
             return "pin"
     return "nothing"

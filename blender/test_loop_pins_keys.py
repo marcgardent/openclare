@@ -24,7 +24,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, keyboard, pins  # noqa: E402
+from openclare import draw, pin_cycles, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -69,7 +69,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -143,7 +143,7 @@ def choose_front():
 
 
 def unpin():
-    found = keyboard.chosen(owner())
+    found = selection.chosen(owner())
     assert found and set(found) <= {0, 1}, found
     key("P", alt=True)
     # The Alt of the simulated event is let go, as a hand would.
@@ -178,21 +178,21 @@ def column_button(mode):
 
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        if column.filter_for(mode) != draw.select_filter(bpy.context):
-            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
-        _, buttons = column.layout(bpy.context, region)
+        if tool_state.filter_for(mode) != tool_state.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(mode))
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
 
 def pick_pin_mode():
-    click(column_button(keyboard.PIN))
+    click(column_button(tool_state.PIN))
 
 
 def lasso_in_pin_mode():
     # The points of the front crossing, unpinned, pinned again by a lasso of
     # the Pin mode, started away from any point.
-    assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.PIN, tool_state.loop_tool(bpy.context)
     lasso((0.0, -1.0, 0.0))
 
 
@@ -221,7 +221,7 @@ def drop_on_point():
 def check_drop_on_point():
     items = owner().data.openclare_loops.items
     a, b = items[3].controls[0], items[2].controls[STATE["middle"]]
-    assert a.pin_kind == b.pin_kind == pins.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
+    assert a.pin_kind == b.pin_kind == pin_cycles.X and math.dist(a.co, b.co) < 1e-5, (tuple(a.co), tuple(b.co))
     assert math.dist(b.co, STATE["target"]) < 0.02, "the point dropped on stays where it is"
     print("PINS mode: a point dropped on a point: pinned together there")
 
@@ -236,19 +236,19 @@ def drop_on_loop():
 
 def check_drop_on_loop():
     control = owner().data.openclare_loops.items[3].controls[-1]
-    assert control.pin_kind == pins.X and abs(control.co[2]) < 0.02 and control.co[0] > 0.3, tuple(control.co)
-    partner = pins.by_id(owner().data.openclare_loops)[control.pin_target]
+    assert control.pin_kind == pin_cycles.X and abs(control.co[2]) < 0.02 and control.co[0] > 0.3, tuple(control.co)
+    partner = pin_cycles.by_id(owner().data.openclare_loops)[control.pin_target]
     assert partner[0] == 0, partner
     print("PINS mode: a point dropped on a loop: a point put there, the two pinned")
 
 
 def back_to_keys():
     # The Pin button clicked again: back to the keyboard mode.
-    click(column_button(keyboard.PIN))
+    click(column_button(tool_state.PIN))
 
 
 def alt_click():
-    assert draw.loop_tool(bpy.context) == draw.LOOPS, draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS, tool_state.loop_tool(bpy.context)
     items = owner().data.openclare_loops.items
     STATE["count"] = len(items[1].controls)
     curve = items[1].points
@@ -274,7 +274,7 @@ def extrude_inside():
 
 
 def press_e():
-    assert keyboard.chosen(owner()) == {1: {STATE["inside"]}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {1: {STATE["inside"]}}, selection.chosen(owner())
     STATE["mouse"] = pixel(STATE["added"])
     key("E")
 
@@ -295,7 +295,7 @@ def check_extrude():
     assert len(items) == STATE["loops"] + 1, (len(items), STATE["loops"])
     first, second = items[-1].controls[0], items[-1].controls[-1]
     inside = items[1].controls[STATE["inside"]]
-    assert first.pin_kind == pins.X and math.dist(first.co, inside.co) < 1e-4, (tuple(first.co), tuple(inside.co))
+    assert first.pin_kind == pin_cycles.X and math.dist(first.co, inside.co) < 1e-4, (tuple(first.co), tuple(inside.co))
     assert math.dist(second.co, first.co) > 0.1 and second.co[0] > 0.2, tuple(second.co)  # taken by the mouse
     print("PINS keys: E on a point inside a loop started a new loop pinned to it")
 
@@ -307,7 +307,7 @@ def draw_across():
 
 
 def stroke():
-    assert draw.loop_tool(bpy.context) == "openclare.loop_draw", draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == "openclare.loop_draw", tool_state.loop_tool(bpy.context)
     top = (0.6, -math.sqrt(1.0 - 0.36 - 0.09), 0.3)
     bottom = (0.6, -math.sqrt(1.0 - 0.36 - 0.09), -0.3)
     drag(pixel(top), pixel(bottom), steps=40)
@@ -316,8 +316,8 @@ def stroke():
 def check_stroke():
     items = owner().data.openclare_loops.items
     assert len(items) == STATE["loops"] + 1, (len(items), STATE["loops"])
-    found = pins.by_id(owner().data.openclare_loops)
-    partners = {found[one][0] for c in items[-1].controls if c.pin_kind for one in pins.group_of(found, c.id)}
+    found = pin_cycles.by_id(owner().data.openclare_loops)
+    partners = {found[one][0] for c in items[-1].controls if c.pin_kind for one in pin_cycles.group_of(found, c.id)}
     assert 0 in partners, partners
     print("PINS draw: a stroke across the equator is pinned at the crossing")
 
@@ -342,7 +342,7 @@ def shift_second():
 
 def press_f():
     items = owner().data.openclare_loops.items
-    assert keyboard.chosen(owner()) == {2: {0, len(items[2].controls) - 1}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {2: {0, len(items[2].controls) - 1}}, selection.chosen(owner())
     key("F")
 
 

@@ -15,10 +15,16 @@ another model is shown (`evaluated`).
 
 import bpy
 
+from .report import REPORT
+
 GROUP = "openclare Show"
 MODIFIER = "openclare Show"
 COLLECTION = "openclare models"
 CHOICES = ("Source", "Draft", "Refined")
+# The objects (by name) whose model shown the add-on changed since Blender
+# last told its updates (`generations.shape_changed`): the update that
+# follows is no change of their shape.
+WRITTEN = set()
 
 
 def group():
@@ -81,11 +87,17 @@ def choice(owner):
 
 def choose(owner, name):
     """Shows the model `name` (one of `CHOICES`), as the menu would."""
-    from . import preview
-
-    preview.models_written(owner)
+    WRITTEN.add(owner.name)
     socket(modifier_of(owner), "Show").value = name
     owner.update_tag()
+
+
+def written_models():
+    """The objects whose model shown the add-on changed since this was last
+    asked, by name: taken, and forgotten."""
+    taken = set(WRITTEN)
+    WRITTEN.clear()
+    return taken
 
 
 def ensure_source(owner):
@@ -172,10 +184,7 @@ def adopt(owner, made, name, keep_draft=True):
     `owner`, and the model shown; `made` goes. A draft alone drops the
     refined mesh, made with other settings; a refined mesh without its own
     draft (`keep_draft` false) drops the draft."""
-    from . import preview
-    from .report import REPORT
-
-    preview.models_written(owner)
+    WRITTEN.add(owner.name)
     mesh = made.data
     report = made.get(REPORT)
     report = {key: report[key] for key in report.keys()} if report is not None else None

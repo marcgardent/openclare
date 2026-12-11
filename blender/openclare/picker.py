@@ -16,10 +16,16 @@ where it hides them. Its edges run along the edge of a face of four sides,
 else along the axis of the object that the face follows best.
 """
 
+import blf
 import bpy
+import gpu
 import mathutils
+from bpy_extras import view3d_utils
+from gpu_extras.batch import batch_for_shader
 
-from . import draw, errors, shown
+from . import draw, errors, mesh_surface, shown
+from .objects import object_to_remesh
+from .settings import size_of_quads
 
 COLOUR = (1.0, 0.75, 0.2, 1.0)
 # How much of the square is drawn where the surface hides it.
@@ -75,8 +81,6 @@ def placed_key(owner):
 def size_in_force(context, owner):
     """The side a square has before it is sized: the Largest asked for now,
     or, before there is one, the edge of as many equal squares as Quads."""
-    from .settings import size_of_quads
-
     given = owner.openclare.largest_quad
     return given if given > 0.0 else size_of_quads(owner, context.evaluated_depsgraph_get())
 
@@ -98,7 +102,7 @@ def square_at(context, owner, origin, direction, size):
     """The square of that size on the face the ray of the scene meets, or
     None off the object."""
     into = owner.matrix_world.inverted()
-    location, normal, polygon, _ = draw.surface_tree(context, owner).ray_cast(
+    location, normal, polygon, _ = mesh_surface.surface_tree(context, owner).ray_cast(
         into @ origin, (into.to_3x3() @ direction).normalized())
     if location is None:
         return None
@@ -128,8 +132,6 @@ def current():
 
 def on_edge(region, view, square, mouse):
     """Whether `mouse` (pixels of the region) is on the outline."""
-    from bpy_extras import view3d_utils
-
     seen = [view3d_utils.location_3d_to_region_2d(region, view, point) for point in square.corners()]
     for a, b in zip(seen, seen[1:] + seen[:1]):
         if a is None or b is None:
@@ -156,8 +158,6 @@ def view_under(window, x, y):
 
 def ray(region, x, y):
     """The ray of the scene under that place of the window."""
-    from bpy_extras import view3d_utils
-
     mouse = (x - region.x, y - region.y)
     return (view3d_utils.region_2d_to_origin_3d(region, region.data, mouse),
             view3d_utils.region_2d_to_vector_3d(region, region.data, mouse))
@@ -186,14 +186,10 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        from .objects import object_to_remesh
-
         owner = object_to_remesh(context)
         return owner is not None and owner.mode == "OBJECT"
 
     def invoke(self, context, event):
-        from .objects import object_to_remesh
-
         owner = object_to_remesh(context)
         if STATE["on"]:
             # One is under way: pressed again, it stops.
@@ -313,9 +309,6 @@ def length_text(context, length):
 def draw_square():
     """The square over the surface: whole where it is seen, faint where the
     surface hides it."""
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     context = bpy.context
     square = current()[1]
     if square is None or context.region_data is None:
@@ -341,9 +334,6 @@ def draw_square():
 @errors.guarded
 def draw_size():
     """The size beside the square, and the keys."""
-    import blf
-    from bpy_extras import view3d_utils
-
     context = bpy.context
     square = current()[1]
     if square is None or context.region_data is None:

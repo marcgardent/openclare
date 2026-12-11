@@ -16,13 +16,13 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, loops  # noqa: E402
+from openclare import draw, overlay  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
 STATE = {"rows": 0, "lines": 0}
 
-DRAW_ROWS = loops.draw_rows
+DRAW_ROWS = overlay.draw_rows
 
 
 def counted_rows(*args, **kwargs):
@@ -30,8 +30,8 @@ def counted_rows(*args, **kwargs):
     return DRAW_ROWS(*args, **kwargs)
 
 
-loops.draw_rows = counted_rows
-LIFTED = loops.lifted_towards
+overlay.draw_rows = counted_rows
+LIFTED = overlay.lifted_towards
 
 
 def counted_lines(points, matrix, *args):
@@ -40,7 +40,7 @@ def counted_lines(points, matrix, *args):
     return LIFTED(points, matrix, *args)
 
 
-loops.lifted_towards = counted_lines
+overlay.lifted_towards = counted_lines
 
 
 def on_sphere(x, y, z):

@@ -4,6 +4,8 @@ group to paint on top of."""
 import math
 
 import bpy
+import numpy
+from mathutils.kdtree import KDTree
 
 from . import engine, shown
 from .legacy import adopt_preset, adopt_scene_settings
@@ -21,9 +23,6 @@ def nearest_seen(mesh, seen):
     """For each vertex of `mesh`, the nearest vertex of `seen`, the mesh as
     its modifiers make it: a numpy array, or None when the two have as many
     vertices, each then being its own."""
-    import numpy
-    from mathutils.kdtree import KDTree
-
     if len(seen.vertices) == len(mesh.vertices):
         return None
     tree = KDTree(len(seen.vertices))
@@ -46,8 +45,6 @@ def weights_from_sizes(sizes, largest, factor):
     than `largest` / sqrt(`factor`) can be painted. A size not known (not a
     number) is the weight 0. The engine takes the least weight painted for
     the weight 0, so only how the weights differ counts."""
-    import numpy
-
     if not factor > 1.0:
         raise engine.EngineError("a Factor of 1 gives the paint no effect: raise it")
     sizes = numpy.nan_to_num(numpy.asarray(sizes, numpy.float64), nan=largest)
@@ -59,8 +56,6 @@ def write_weights(owner, name, weights):
     """Writes `weights`, one per vertex of `owner`, as its vertex group
     `name`: made if it is not there, emptied first if it is. Weights are
     rounded to `WEIGHT_STEP`, for Blender to be given each value once."""
-    import numpy
-
     group = owner.vertex_groups.get(name)
     everyone = list(range(len(owner.data.vertices)))
     if group is None:
@@ -151,8 +146,6 @@ def shape_read_with(settings):
 def analysed(owner, depsgraph, shape):
     """The engine's `Analysis` of `owner` as it is seen, modifiers applied,
     with `shape` and no density painted; and `nearest_seen` of its mesh."""
-    import numpy
-
     evaluated = shown.evaluated(owner, depsgraph)
     mesh = evaluated.to_mesh()
     try:
@@ -170,8 +163,6 @@ def sizes_at_vertices(owner, settings, analysis):
     """The sizes the shape calls for at each vertex, as a run would size it,
     and the largest, the weight 0: between the sizes asked for (Sizes), or
     for the number asked for (Number), the largest found."""
-    import numpy
-
     if asks_sizes(settings):
         scale = scale_of(owner)
         largest = settings.largest_quad / scale
@@ -185,8 +176,6 @@ def unpainted(sizes, largest, factor):
     """What the shape asks for and the Factor cannot paint, quads smaller
     than the largest over its square root: their share, and the Factor that
     would paint them all."""
-    import numpy
-
     beyond = float(numpy.mean(numpy.nan_to_num(sizes, nan=largest) < 0.999 * largest / math.sqrt(factor)))
     enough = (largest / float(numpy.nanmin(sizes))) ** 2 if beyond > 0.0 else factor
     return beyond, enough

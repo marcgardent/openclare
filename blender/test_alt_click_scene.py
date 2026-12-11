@@ -22,7 +22,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw  # noqa: E402
+from openclare import draw, tool_state  # noqa: E402
 
 openclare.register()
 FOLDER = pathlib.Path(os.environ["OPENCLARE_ALT_DIR"])
@@ -34,7 +34,7 @@ if EMULATE in ("ALT", "OSKEY"):
 elif EMULATE == "OFF":
     inputs.use_mouse_emulate_3_button = False
 # Otherwise the preferences of the profile, as they are.
-MODES = list(draw.MODES)
+MODES = list(tool_state.MODES)
 STATE = {"step": 0, "results": {}, "phase": "setup"}
 
 
@@ -68,7 +68,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def ask(kind, **more):
