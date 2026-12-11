@@ -8,7 +8,7 @@ import threading
 
 import bpy
 
-from . import engine, extend, live_state, shown
+from . import engine, extend, shown
 from .objects import select_only
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
@@ -209,7 +209,6 @@ class Background:
         """Takes the object `made` into `original` as its model `name`, shown;
         `original` is made the active object again. Returns the holder."""
         shown.adopt(original, made, name, keep_draft)
-        live_state.made_by_hand(original, getattr(self, "began_key", None))
         select_only(context, original)
         return shown.holder(original, name)
 

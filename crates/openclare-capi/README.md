@@ -64,16 +64,18 @@ Who frees what:
 - What you pass in stays yours: the library reads it during the call and keeps nothing.
 - `openclare_remesh`, `openclare_bake_height`, `openclare_project_level`, `openclare_analyse`,
   `openclare_hard_edges`, `openclare_hard_edge_finder`, `openclare_hard_edge_finder_find`,
-  `openclare_reflection_check` and `openclare_reflection_repair` never return NULL. Each handle
-  they return is freed once, by `openclare_result_free`, `openclare_baked_free`,
-  `openclare_level_free`, `openclare_analysis_free`,
-  `openclare_hard_edges_free`, `openclare_hard_edge_finder_free`, `openclare_reflection_free` or
-  `openclare_repair_free`, whether it holds what was asked for or an error.
+  `openclare_reflection_check`, `openclare_reflection_repair`, `openclare_patcher` and
+  `openclare_patcher_fill` never return NULL. Each handle they return is freed once, by
+  `openclare_result_free`, `openclare_baked_free`, `openclare_level_free`, `openclare_analysis_free`,
+  `openclare_hard_edges_free`, `openclare_hard_edge_finder_free`, `openclare_reflection_free`,
+  `openclare_repair_free`, `openclare_patcher_free` or `openclare_patches_free`, whether it holds
+  what was asked for or an error.
 - `openclare_reflection_repair` gives back new positions and proposed creases; it changes nothing
   of what it is given, and sets no crease. Its angles, like those of the check, are measured on
   the cage, not on the subdivided surface: a cage it repairs is repaired by that measure.
 - A hard edge finder copies the mesh it is given, which is the caller's again on return; it is
-  used by one thread at a time.
+  used by one thread at a time. So is a patcher, which fills the patches closed by curves drawn on
+  the mesh, again at each change of the curves (docs/DRAW_ON_MESH.md, G1 and G3).
 - The `copy` functions write into arrays you allocate, of the size the `count` functions give.
 - Texts returned by the library are its own: never free them. Errors and reports live until
   their handle is freed; the version for ever.

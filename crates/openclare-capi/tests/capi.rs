@@ -1476,3 +1476,73 @@ fn a_surface_lays_a_curve_over_the_edge_of_a_cube() {
         openclare_surface_free(surface);
     }
 }
+
+#[test]
+fn three_rings_round_a_cube_come_back_as_eight_patches_of_quads() {
+    let mesh = primitives::cube(8);
+    let positions: Vec<f32> = mesh.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect();
+    let triangles: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+    // Each ring runs round the cube across its middle, straight from corner
+    // to corner of its square, a point every 0.05.
+    let mut points = Vec::new();
+    for axis in 0..3 {
+        let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        for k in 0..4 {
+            let (a, b) = (square[k], square[(k + 1) % 4]);
+            for step in 0..40 {
+                let t = step as f64 / 40.0;
+                let mut p = [0.0f32; 3];
+                p[(axis + 1) % 3] = (a.0 + (b.0 - a.0) * t) as f32;
+                p[(axis + 2) % 3] = (a.1 + (b.1 - a.1) * t) as f32;
+                points.extend_from_slice(&p);
+            }
+        }
+    }
+    let sizes = [160u32; 3];
+    let flags = [OPENCLARE_CURVE_CLOSED; 3];
+    unsafe {
+        let patcher = openclare_patcher(
+            positions.as_ptr(),
+            positions.len() / 3,
+            triangles.as_ptr(),
+            triangles.len() / 3,
+            null(),
+            0,
+        );
+        assert_eq!(openclare_patcher_ok(patcher), 1);
+        let patches = openclare_patcher_fill(patcher, points.as_ptr(), sizes.as_ptr(), flags.as_ptr(), 3, 0.5);
+        assert_eq!(openclare_patches_ok(patches), 1, "{}", text(openclare_patches_error(patches)));
+        assert_eq!(openclare_patches_patch_count(patches), 8);
+        assert_eq!((openclare_patches_vertex_count(patches), openclare_patches_quad_count(patches)), (98, 96));
+        let mut states = [9u8; 8];
+        let mut sides = [0u32; 8];
+        let mut border_sizes = [0u32; 8];
+        let mut border = vec![0f32; 3 * openclare_patches_border_point_count(patches)];
+        openclare_patches_copy_patches(
+            patches,
+            states.as_mut_ptr(),
+            sides.as_mut_ptr(),
+            border_sizes.as_mut_ptr(),
+            border.as_mut_ptr(),
+        );
+        assert_eq!((states, sides), ([OPENCLARE_PATCH_FILLED; 8], [3; 8]));
+        assert_eq!(border_sizes.iter().sum::<u32>() as usize * 3, border.len());
+        let mut quads = vec![0u32; 4 * 96];
+        let mut quad_patches = vec![u32::MAX; 96];
+        openclare_patches_copy_mesh(patches, null_mut(), quads.as_mut_ptr(), quad_patches.as_mut_ptr());
+        assert!(quads.iter().all(|&v| v < 98) && quad_patches.iter().all(|&p| p < 8));
+        openclare_patches_free(patches);
+        openclare_patcher_free(patcher);
+
+        // A mesh that cannot be read is said so, and fills nothing.
+        let broken = [7u32, 0, 1];
+        let patcher = openclare_patcher(positions.as_ptr(), 3, broken.as_ptr(), 1, null(), 0);
+        assert_eq!(openclare_patcher_ok(patcher), 0);
+        let patches = openclare_patcher_fill(patcher, points.as_ptr(), sizes.as_ptr(), flags.as_ptr(), 3, 0.5);
+        assert_eq!(openclare_patches_ok(patches), 0);
+        assert!(text(openclare_patches_error(patches)).contains("vertex 7"));
+        openclare_patches_free(patches);
+        openclare_patcher_free(patcher);
+        assert_eq!(openclare_patches_ok(openclare_patcher_fill(null(), null(), null(), null(), 0, 1.0)), 0);
+    }
+}

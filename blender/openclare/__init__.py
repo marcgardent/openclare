@@ -20,7 +20,7 @@ import sys
 import bpy
 
 from . import (
-    anchor, column, density, edit, errors, experimental, job, live, loop_rows, loops, mirror, operators, overlay,
+    anchor, column, density, edit, errors, experimental, job, live_patches, loop_rows, loops, mirror, operators, overlay,
     panels, picker, poles, preview, reflection, settings, shown,
 )
 from .icons import free_icons, load_icons
@@ -64,7 +64,7 @@ def register():
     anchor.register()
     reflection.register()
     shown.register()
-    live.register()
+    live_patches.register()
     column.tools(True)
     experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
@@ -105,7 +105,7 @@ def unregister():
     loop_rows.unregister()
     loops.unregister()
     reflection.unregister()
-    live.unregister()
+    live_patches.unregister()
     shown.unregister()
     picker.unregister()
     bpy.utils.unregister_preset_path(ADDON_FOLDER)

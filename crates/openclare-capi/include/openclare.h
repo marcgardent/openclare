@@ -17,14 +17,16 @@
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
  *   openclare_hard_edge_finder_find, openclare_reflection_check,
  *   openclare_reflection_repair, openclare_project_level,
- *   openclare_surface, openclare_surface_lay) never return
+ *   openclare_surface, openclare_surface_lay, openclare_patcher,
+ *   openclare_patcher_fill) never return
  *   NULL: they return a handle, which holds either what was made or the
  *   reason it was not. Each handle is freed by its own function, once:
  *   openclare_result_free, openclare_baked_free, openclare_level_free,
  *   openclare_analysis_free,
  *   openclare_hard_edges_free, openclare_hard_edge_finder_free,
  *   openclare_reflection_free, openclare_repair_free,
- *   openclare_surface_free, openclare_laid_free.
+ *   openclare_surface_free, openclare_laid_free, openclare_patcher_free,
+ *   openclare_patches_free.
  *   Freeing NULL is allowed.
  * - The copy functions write into arrays the caller allocates, of the size
  *   the matching count function gives.
@@ -982,6 +984,101 @@ void openclare_laid_copy_torn(const OpenclareLaid *laid, uint32_t *segments);
 
 /* Frees a laid line. NULL is fine; twice is not. */
 void openclare_laid_free(OpenclareLaid *laid);
+
+/* ------------------------------------------------------------------------ */
+/* Patches drawn on a surface                                               */
+/* ------------------------------------------------------------------------ */
+
+/* A surface to fill the patches drawn on, again and again as the curves
+ * change. Opaque; free with openclare_patcher_free. */
+typedef struct OpenclarePatcher OpenclarePatcher;
+
+/* The quads of the patches filled, and every patch found. Opaque; free with
+ * openclare_patches_free. */
+typedef struct OpenclarePatches OpenclarePatches;
+
+/* What a patch is, as openclare_patches_copy_patches writes it. */
+#define OPENCLARE_PATCH_FILLED 0   /* filled with quads */
+#define OPENCLARE_PATCH_SIDES 1    /* more than six sides */
+#define OPENCLARE_PATCH_OPPOSITE 2 /* four sides whose opposite numbers differ */
+#define OPENCLARE_PATCH_UNEVEN 3   /* three, five or six sides no pole joins */
+#define OPENCLARE_PATCH_ODD 4      /* an odd number of quads round it */
+
+/*
+ * Takes in the surface curves are drawn on. The arguments are as for
+ * openclare_remesh, read during the call only. Never returns NULL; free the
+ * handle with openclare_patcher_free. A handle is used by one thread at a
+ * time.
+ */
+OpenclarePatcher *openclare_patcher(const float *positions,
+                                    size_t vertex_count,
+                                    const uint32_t *triangles,
+                                    size_t triangle_count,
+                                    const uint32_t *corner_vertices,
+                                    size_t corner_count);
+
+/* 1 if the mesh was read, 0 if not or if patcher is NULL. */
+int32_t openclare_patcher_ok(const OpenclarePatcher *patcher);
+
+/* Why the mesh could not be read; "" if it was. Owned by the handle. */
+const char *openclare_patcher_error(const OpenclarePatcher *patcher);
+
+/* Frees a patcher. NULL is fine; twice is not. */
+void openclare_patcher_free(OpenclarePatcher *patcher);
+
+/*
+ * The patches the curves close on the surface of patcher, filled with quads
+ * of about size. The curves, as laid on the surface, are given as for
+ * openclare_remesh; only OPENCLARE_CURVE_CLOSED is read of their flags.
+ * Never returns NULL; free the handle with openclare_patches_free.
+ */
+OpenclarePatches *openclare_patcher_fill(const OpenclarePatcher *patcher,
+                                         const float *curve_points,
+                                         const uint32_t *curve_sizes,
+                                         const uint8_t *curve_flags,
+                                         size_t curve_count,
+                                         double size);
+
+/* The functions below take a handle from openclare_patcher_fill not yet
+ * freed, or NULL. */
+
+/* 1 if the patches were found, 0 if not or if patches is NULL. */
+int32_t openclare_patches_ok(const OpenclarePatches *patches);
+
+/* Why the patches could not be found; "" if they were. Owned by the
+ * handle. */
+const char *openclare_patches_error(const OpenclarePatches *patches);
+
+/* How many vertices the quads have. */
+size_t openclare_patches_vertex_count(const OpenclarePatches *patches);
+
+/* How many quads. */
+size_t openclare_patches_quad_count(const OpenclarePatches *patches);
+
+/* How many patches were found, filled or not. */
+size_t openclare_patches_patch_count(const OpenclarePatches *patches);
+
+/* How many points the borders of the patches have, all together. */
+size_t openclare_patches_border_point_count(const OpenclarePatches *patches);
+
+/* Writes the vertices (three floats each), the quads (four vertices each)
+ * and the patch of each quad; any array may be NULL. */
+void openclare_patches_copy_mesh(const OpenclarePatches *patches,
+                                 float *positions,
+                                 uint32_t *quads,
+                                 uint32_t *quad_patches);
+
+/* Writes for each patch what it is (OPENCLARE_PATCH_*), its number of
+ * sides, the number of points of its border, and those points (three
+ * floats each, patch after patch); any array may be NULL. */
+void openclare_patches_copy_patches(const OpenclarePatches *patches,
+                                    uint8_t *states,
+                                    uint32_t *sides,
+                                    uint32_t *border_sizes,
+                                    float *border_points);
+
+/* Frees the patches. NULL is fine; twice is not. */
+void openclare_patches_free(OpenclarePatches *patches);
 
 #ifdef __cplusplus
 } /* extern "C" */

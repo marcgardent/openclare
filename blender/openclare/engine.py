@@ -253,6 +253,22 @@ def library():
     lib.openclare_laid_copy_points.restype = lib.openclare_laid_copy_torn.restype = None
     lib.openclare_laid_copy_points.argtypes = lib.openclare_laid_copy_torn.argtypes = [pointer, pointer]
     lib.openclare_laid_free.restype, lib.openclare_laid_free.argtypes = None, [pointer]
+    lib.openclare_patcher.restype = pointer
+    lib.openclare_patcher.argtypes = [pointer, size, pointer, size, pointer, size]
+    lib.openclare_patcher_ok.restype = lib.openclare_patches_ok.restype = ctypes.c_int32
+    lib.openclare_patcher_error.restype = lib.openclare_patches_error.restype = text
+    lib.openclare_patcher_ok.argtypes = lib.openclare_patcher_error.argtypes = [pointer]
+    lib.openclare_patches_ok.argtypes = lib.openclare_patches_error.argtypes = [pointer]
+    lib.openclare_patcher_free.restype = lib.openclare_patches_free.restype = None
+    lib.openclare_patcher_free.argtypes = lib.openclare_patches_free.argtypes = [pointer]
+    lib.openclare_patcher_fill.restype = pointer
+    lib.openclare_patcher_fill.argtypes = [pointer, pointer, pointer, pointer, size, ctypes.c_double]
+    for count in ("vertex", "quad", "patch", "border_point"):
+        function = getattr(lib, f"openclare_patches_{count}_count")
+        function.restype, function.argtypes = size, [pointer]
+    lib.openclare_patches_copy_mesh.restype = lib.openclare_patches_copy_patches.restype = None
+    lib.openclare_patches_copy_mesh.argtypes = [pointer] * 4
+    lib.openclare_patches_copy_patches.argtypes = [pointer] * 5
     _library = lib
     return lib
 
@@ -515,6 +531,78 @@ class HardEdgeFinder:
             self._handle, None if density is None else density.ctypes.data, preset.encode(), lines.encode()
         )
         return _edges_of(self._lib, found)
+
+
+# Why a patch is left empty, by what the engine says of it
+# (OPENCLARE_PATCH_* of openclare.h).
+PATCH_STATES = ("filled", "more than six sides", "opposite sides differ", "sides too uneven", "odd")
+
+
+class Patched:
+    """The patches the loops close, as the engine filled them: `positions`
+    (n by 3) and `quads` (m by 4) of one mesh, the patch of each quad, and
+    for each patch found its state (an index into `PATCH_STATES`), its
+    number of sides and its border (k by 3)."""
+
+    def __init__(self, positions, quads, quad_patches, states, sides, borders):
+        self.positions, self.quads, self.quad_patches = positions, quads, quad_patches
+        self.states, self.sides, self.borders = states, sides, borders
+
+
+class Patcher:
+    """A mesh to fill the patches drawn on it, again at each change of the
+    loops (docs/DRAW_ON_MESH.md, G1 and G3): taken in once by the engine.
+    Used by one thread at a time."""
+
+    def __init__(self, positions, vertex_count, triangles, triangle_count, corner_vertices=None, corner_count=0):
+        """The mesh as `hard_edges` takes it, read in place and copied."""
+        self._lib = library()
+        self._handle = self._lib.openclare_patcher(
+            positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count
+        )
+        if not self._lib.openclare_patcher_ok(self._handle):
+            error = self._lib.openclare_patcher_error(self._handle).decode()
+            self._lib.openclare_patcher_free(self._handle)
+            self._handle = None
+            raise EngineError(error)
+
+    def __del__(self):
+        if getattr(self, "_handle", None):
+            self._lib.openclare_patcher_free(self._handle)
+            self._handle = None
+
+    def fill(self, curves, size):
+        """The patches `curves` close, filled with quads of about `size`:
+        each curve its points (n by 3) and whether it closes."""
+        import numpy
+
+        curves = [(numpy.ascontiguousarray(points, numpy.float32).reshape(-1, 3), closed) for points, closed in curves]
+        points = numpy.concatenate([p for p, _ in curves]) if curves else numpy.zeros((0, 3), numpy.float32)
+        points = numpy.ascontiguousarray(points, numpy.float32)
+        sizes = numpy.array([len(p) for p, _ in curves], numpy.uint32)
+        flags = numpy.array([1 if closed else 0 for _, closed in curves], numpy.uint8)
+        lib = self._lib
+        made = lib.openclare_patcher_fill(
+            self._handle, points.ctypes.data, sizes.ctypes.data, flags.ctypes.data, len(curves), float(size)
+        )
+        try:
+            if not lib.openclare_patches_ok(made):
+                raise EngineError(lib.openclare_patches_error(made).decode())
+            positions = numpy.empty((lib.openclare_patches_vertex_count(made), 3), numpy.float32)
+            quads = numpy.empty((lib.openclare_patches_quad_count(made), 4), numpy.uint32)
+            quad_patches = numpy.empty(len(quads), numpy.uint32)
+            lib.openclare_patches_copy_mesh(made, positions.ctypes.data, quads.ctypes.data, quad_patches.ctypes.data)
+            count = lib.openclare_patches_patch_count(made)
+            states, sides = numpy.empty(count, numpy.uint8), numpy.empty(count, numpy.uint32)
+            border_sizes = numpy.empty(count, numpy.uint32)
+            border = numpy.empty((lib.openclare_patches_border_point_count(made), 3), numpy.float32)
+            lib.openclare_patches_copy_patches(
+                made, states.ctypes.data, sides.ctypes.data, border_sizes.ctypes.data, border.ctypes.data
+            )
+        finally:
+            lib.openclare_patches_free(made)
+        borders = numpy.split(border, numpy.cumsum(border_sizes)[:-1]) if count else []
+        return Patched(positions, quads, quad_patches, states, sides, borders)
 
 
 class Surface:
