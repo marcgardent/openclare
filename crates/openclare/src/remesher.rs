@@ -1549,13 +1549,23 @@ enum Hold {
     /// Runs whose map holds the locked curves drawn: a mesh without one of
     /// them is not wanted (#389).
     Locked,
-    /// As [`Self::Locked`], a run made once, without the tries that follow
-    /// a map that lets go: done again on another work mesh, or with hard
-    /// edges let go, after a first run that made them.
-    LockedOnce,
     /// Runs whose map holds every line, curves drawn and hard edges alike:
     /// a run tried in case it does better than one already finished.
     All,
+}
+
+/// Which tries a run on one work mesh makes where its map folds or lets go
+/// of a line. The first run of a piece makes them all: without its acute
+/// corners held, with no singularity cancelled across its lines, with its
+/// curves let go round acute corners. The runs after it, on other work
+/// meshes or with hard edges let go, make the last alone, which is what
+/// holds loops on another work mesh (`loops_let_go_together_leave_the_edges_of_a_cube_whole`).
+/// On the demo head, where the map folds whatever is tried, the others cost
+/// one layout of 20 to 40 s on each work mesh, for the same mesh.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tries {
+    All,
+    LastOnly,
 }
 
 /// What is done where a curve drawn meets a hard edge at an acute angle.
@@ -1698,12 +1708,12 @@ impl QuadLayout {
         // go of: a locked curve let go is told by its report, not by an
         // error that the tries of a run might have spared.
         let first = if locked.is_empty() || config.draft { Hold::Any } else { Hold::Locked };
-        let mut kept = self.remesh_piece_once(input, guides, config, least, first, recorder);
+        let mut kept = self.remesh_piece_once(input, guides, config, least, first, Tries::All, recorder);
         count_lost(&mut kept);
         if (locked.is_empty() && guides.lines.is_empty()) || config.draft {
             return kept;
         }
-        let retried = if locked.is_empty() { Hold::All } else { Hold::LockedOnce };
+        let retried = if locked.is_empty() { Hold::All } else { Hold::Locked };
         // The locked curves a run let go of.
         let locked_let_go = |run: &Result<(PolyMesh, Report)>| -> Vec<usize> {
             match run {
@@ -1749,7 +1759,8 @@ impl QuadLayout {
                         .to_string()
                 };
                 recorder.record("notes/lines", Shape::Note(&note));
-                let mut other = base.remesh_piece_once(input, guides, phase_config, least, retried, recorder);
+                let mut other =
+                    base.remesh_piece_once(input, guides, phase_config, least, retried, Tries::LastOnly, recorder);
                 count_lost(&mut other);
                 match &other {
                     Err(Error::Numerical(_)) | Ok(_) => {}
@@ -1784,7 +1795,15 @@ impl QuadLayout {
                 // Only finished if its map holds the lines that must be kept:
                 // the locked curves, or once they are held, every line.
                 let hold = if locked_let_go(&kept).is_empty() { Hold::All } else { retried };
-                let mut other = chain.remesh_piece_once(input, guides, phase_config, scaled(least), hold, recorder);
+                let mut other = chain.remesh_piece_once(
+                    input,
+                    guides,
+                    phase_config,
+                    scaled(least),
+                    hold,
+                    Tries::LastOnly,
+                    recorder,
+                );
                 count_lost(&mut other);
                 match &other {
                     Err(Error::Numerical(_)) | Ok(_) => {}
@@ -1810,7 +1829,8 @@ impl QuadLayout {
     /// on one work mesh. `hold` says which of its runs are finished (see
     /// [`Hold`]); unless it is [`Hold::Any`], a piece whose map lets go of
     /// what must be held is not done again without its lines, and comes out
-    /// as an error, cheaply.
+    /// as an error, cheaply. `tries` says whether a map that folds or lets
+    /// go is laid out again (see [`Tries`]).
     fn remesh_piece_once(
         &self,
         input: &TriMesh,
@@ -1818,11 +1838,14 @@ impl QuadLayout {
         config: &RemeshConfig,
         least: usize,
         hold: Hold,
+        tries: Tries,
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
         let drawn = !guides.curves.is_empty() || !guides.lines.is_empty();
-        // The tries below, on a run that is not made once.
-        let tries = drawn && hold != Hold::LockedOnce && !config.draft;
+        // The tries below: all of them on the first run, the last alone on
+        // the runs after it (see [`Tries`]).
+        let tries_all = drawn && tries == Tries::All && !config.draft;
+        let tries_last = drawn && !config.draft;
         // The acute corners between a curve drawn and a hard edge are given
         // a quarter turn, to hold both (see
         // [`singularity::lock_acute_corners`]). Where the map cannot be made
@@ -1859,7 +1882,7 @@ impl QuadLayout {
             LayoutOutcome::LetGo(..) => true,
             LayoutOutcome::FallBack { underfed, .. } => !underfed,
         };
-        if tries && misses(&outcome) && outcome_held_corners(&outcome) {
+        if tries_all && misses(&outcome) && outcome_held_corners(&outcome) {
             recorder.record("notes/lines", Shape::Note("done again without its acute corners held: the map let go"));
             // Without, the map may not be made either: the first is kept.
             if let Ok(again) = self.layout_piece(input, guides, config, least, true, Corners::Free, strict, recorder)
@@ -1873,7 +1896,7 @@ impl QuadLayout {
         // drawn on the flat face of a box, between singularities half a
         // quad on either side of it (#195). Before any line is let go, the
         // chain is run again with no cancellation across the lines.
-        if tries && misses(&outcome) && config.singularity_reach > 0.0 {
+        if tries_all && misses(&outcome) && config.singularity_reach > 0.0 {
             recorder.record("notes/lines", Shape::Note("done again with no singularities cancelled across its lines"));
             let again = match self.layout_piece(input, guides, config, least, false, Corners::Held, strict, recorder) {
                 Err(Error::Numerical(_)) => None,
@@ -1893,7 +1916,7 @@ impl QuadLayout {
             }
             LayoutOutcome::FallBack { .. } => true,
         };
-        if tries && acute && misses(&outcome) {
+        if tries_last && acute && misses(&outcome) {
             recorder.record("notes/lines", Shape::Note("done again with its curves let go round acute corners"));
             // With singularities cancelled across the lines, then without;
             // as above, only a map that lets go of nothing more is taken.
@@ -2087,7 +2110,7 @@ impl QuadLayout {
         // where the time goes, and its mesh would not be kept.
         let lets_go = match hold {
             Hold::Any => false,
-            Hold::Locked | Hold::LockedOnce => {
+            Hold::Locked => {
                 report.curves_let_go.iter().any(|&k| guides.curves.get(k as usize).is_some_and(|c| !c.free))
             }
             Hold::All => layout.map.report.guides_off_grid || shape_let_go > 0,
@@ -2222,7 +2245,7 @@ impl QuadLayout {
         if breaks_a_hard_edge(&mesh, &work, edge_length) {
             // With a locked curve, the hard edge gives way to it: the mesh
             // that holds the curve is kept, and tells of the edge.
-            let locked = matches!(hold, Hold::Locked | Hold::LockedOnce);
+            let locked = matches!(hold, Hold::Locked);
             if report.corners_held > 0 && !locked {
                 let cause = "a hard edge is broken round an acute corner held";
                 recorder.record("notes/lines", Shape::Note(cause));
