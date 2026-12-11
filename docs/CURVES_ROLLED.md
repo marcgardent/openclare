@@ -8,7 +8,7 @@
 
 | The idea | What the code does |
 |---|---|
-| A geodesic? | Only the **steps**. Each short step of the curve is the straightest line across the triangles. The curve itself is not a geodesic: only a straight segment would be. |
+| A [geodesic](GEODESICS.md)? | Only the **steps**. Each short step of the curve is the straightest line across the triangles. The curve itself is not a geodesic: only a straight segment would be. |
 | The 3D Bezier, projected on the surface? | **No.** Nothing is dropped on a nearest place. This is the old way, kept as a fallback (below). |
 | An interpolation in the space of the anchors (faces and weights)? | **No.** An anchor only says where a control point sits. Nothing is interpolated between two anchors. |
 | Sampled, then projected again? | The planar curve is cut into steps, but each step is **walked** on the mesh, from where the last one ended. |

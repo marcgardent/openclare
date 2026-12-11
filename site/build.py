@@ -123,6 +123,7 @@ WORDS = {
         "curves": "Curves in mesh",
         "grease": "Curves and Grease Pencil",
         "rolled": "Curves on the mesh",
+        "geodesics": "Geodesics",
         "roadmap": "Roadmap",
         "results": "Results",
         "research": "Research",
@@ -179,6 +180,7 @@ WORDS = {
         "curves": "Les courbes dans le maillage",
         "grease": "Les courbes et Grease Pencil",
         "rolled": "Les courbes sur le maillage",
+        "geodesics": "Les géodésiques",
         "roadmap": "Feuille de route",
         "results": "Résultats",
         "research": "Recherche",
@@ -251,6 +253,7 @@ DOCUMENTATION = {
     "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
     "grease": ("docs/CURVES_GP3.md", "docs/CURVES_GP3.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
+    "geodesics": ("docs/GEODESICS.md", "docs/GEODESICS.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
 # The articles, by category, as tiles on the articles page; each has a banner,
@@ -804,7 +807,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -2163,6 +2166,7 @@ COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></sc
 FIGURE_SCRIPTS = (
     ('id="bary"', '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'),
     ('id="roll"', '<script src="{root}assets/curves-rolled.js?v={version}" defer></script>'),
+    ('id="geo"', '<script src="{root}assets/geodesics.js?v={version}" defer></script>'),
 )
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
 
