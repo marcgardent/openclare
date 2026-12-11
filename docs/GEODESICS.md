@@ -118,7 +118,37 @@ To chart a vertex we **cut the faces open along one edge** (a seam) and lay them
 
 On a wedge of less than 180° between A and B, the straight line stays inside the wedge: it is a geodesic and the shortest way on that side. On more than 180°, the straight line would leave the wedge. There is no straight line on that side: the shortest path bends and goes through the vertex, and that bent path is not a geodesic. Try the total at 300° and slide the second control, then at 420° and 210° for both sides bent.
 
-### When the path lands on a vertex
+What happens when a path lands exactly on a vertex is left to the last chapter, the hardest one.
+
+## Geodesic and shortest path
+
+Close ideas, not the same. The **shortest path** between two points is a question of length. A **geodesic** is a question of direction: straight at every point of the chart. A shortest path is a geodesic except where it bends at a vertex with `Θ > 180°` on its side, as in the figure. A geodesic is not always a shortest path: between A and B the figure can show two straight lines of different length, and only the shorter is the shortest path.
+
+## Where openclare uses it
+
+A Bezier segment between two points of the mesh is not a geodesic: a cubic bends, its handles are there to make it bend. Only a segment without handles, straight in the chart, would be one.
+
+What openclare does ([Curves on the mesh](CURVES_ROLLED.md)):
+
+1. The cubic is drawn in the plane of the first triangle, on a sheet.
+2. The cubic is cut into short steps, each nearly straight.
+3. Each step is **walked on the mesh** by `trace()` as above, from where the last one ended, with a frame carried along so that the next step knows which way is "left".
+
+The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex with a deficit the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Curves on the mesh](CURVES_ROLLED.md)). Not everything in the add-on is geodesic. The geodesic walk is in the Rust engine only (`trace()`), which the Python add-on calls through the C interface. When the user drags a control point, the Python code (`walk()` in [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/bezier.py#L216-L226)) goes by short steps in the plane of the surface where the point is, and puts the point back on the surface after each step. That is a projection, not a geodesic.
+
+<figure class="plate">
+<svg viewBox="0 0 560 180" role="img" aria-label="A bent curve cut into short straight steps; each step is straight, the curve is not">
+<path d="M30,140C110,20 230,20 290,100S440,150 530,50" fill="none" stroke="currentColor" opacity=".4" stroke-width="2"/>
+<polyline points="30,140 70,86 110,53 150,38 190,36 230,52 262,76 290,100 330,128 370,139 410,137 450,118 490,86 530,50" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<g style="fill:var(--a)"><circle cx="70" cy="86" r="3"/><circle cx="110" cy="53" r="3"/><circle cx="150" cy="38" r="3"/><circle cx="190" cy="36" r="3"/><circle cx="230" cy="52" r="3"/><circle cx="262" cy="76" r="3"/><circle cx="330" cy="128" r="3"/><circle cx="370" cy="139" r="3"/><circle cx="410" cy="137" r="3"/><circle cx="450" cy="118" r="3"/><circle cx="490" cy="86" r="3"/></g>
+<text x="30" y="168">a curve drawn on the sheet, cut into steps; each step, walked on the mesh, is a geodesic</text>
+</svg>
+<figcaption>The Bezier segment is not a geodesic, its steps are. The grey curve is the Bezier of the sheet, the orange line the steps. Each straight piece is laid on the mesh by unfolding the triangles it crosses.</figcaption>
+</figure>
+
+## Hard case: a path that lands on a vertex
+
+*This chapter is the hardest of the page, and it can be skipped on a first reading: nothing above depends on it.*
 
 A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. One rule answers it, the **straightest path**: leave the vertex so that the angle on the left of the path equals the angle on the right. The faces round a vertex add up to a total `Θ` (360° on a flat vertex, more or less otherwise), so each side gets `Θ / 2`. There is no unfolding and no drawing: it is a calculation on the angles of the faces.
 
@@ -167,32 +197,6 @@ A path that arrives **exactly** on a vertex crosses no edge, so we no longer kno
 The two sides give the same answer: going round the other way, `α_in − Θ / 2 = 20° − 150° = −130°`, which is `170°` modulo `300°`. That is the point of the rule, and what "straight" has to mean at a vertex. On a flat vertex (`Θ = 360°`) it gives the ordinary straight line, `α_out = α_in + 180°`. The rule is the one of Polthier and Schmies (researchers in discrete geometry, named in the code header).
 
 **What `trace()` does today.** It has no rule of its own for a vertex, but it does use the geometry. At a vertex the walk reaches the two edges of the triangle that meet there at the same instant. The code keeps the first one in the triangle's order of corners, because its test `distance < best` does not choose between two equal distances. The walk crosses into the neighbouring triangle, where it is still at the vertex, and starts again: step by step it unfolds the triangles round the vertex **on one side only**, until its direction falls inside a triangle (it stops after 64 crossings that do not advance). So the side is chosen by the numbering of the mesh, not by the shape. When `Θ ≠ 360°` the other side would give another exit: with `Θ = 300°` in the figure, 200° on one side and 140° on the other, instead of 170°. This is read from the code, not tested. The rule above is what it should do.
-
-## Geodesic and shortest path
-
-Close ideas, not the same. The **shortest path** between two points is a question of length. A **geodesic** is a question of direction: straight at every point of the chart. A shortest path is a geodesic except where it bends at a vertex with `Θ > 180°` on its side, as in the figure. A geodesic is not always a shortest path: between A and B the figure can show two straight lines of different length, and only the shorter is the shortest path.
-
-## Where openclare uses it
-
-A Bezier segment between two points of the mesh is not a geodesic: a cubic bends, its handles are there to make it bend. Only a segment without handles, straight in the chart, would be one.
-
-What openclare does ([Curves on the mesh](CURVES_ROLLED.md)):
-
-1. The cubic is drawn in the plane of the first triangle, on a sheet.
-2. The cubic is cut into short steps, each nearly straight.
-3. Each step is **walked on the mesh** by `trace()` as above, from where the last one ended, with a frame carried along so that the next step knows which way is "left".
-
-The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex with a deficit the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Curves on the mesh](CURVES_ROLLED.md)). A control point dragged by the user goes by short steps in the plane of the surface where it is: the same idea at the scale of one gesture.
-
-<figure class="plate">
-<svg viewBox="0 0 560 180" role="img" aria-label="A bent curve cut into short straight steps; each step is straight, the curve is not">
-<path d="M30,140C110,20 230,20 290,100S440,150 530,50" fill="none" stroke="currentColor" opacity=".4" stroke-width="2"/>
-<polyline points="30,140 70,86 110,53 150,38 190,36 230,52 262,76 290,100 330,128 370,139 410,137 450,118 490,86 530,50" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<g style="fill:var(--a)"><circle cx="70" cy="86" r="3"/><circle cx="110" cy="53" r="3"/><circle cx="150" cy="38" r="3"/><circle cx="190" cy="36" r="3"/><circle cx="230" cy="52" r="3"/><circle cx="262" cy="76" r="3"/><circle cx="330" cy="128" r="3"/><circle cx="370" cy="139" r="3"/><circle cx="410" cy="137" r="3"/><circle cx="450" cy="118" r="3"/><circle cx="490" cy="86" r="3"/></g>
-<text x="30" y="168">a curve drawn on the sheet, cut into steps; each step, walked on the mesh, is a geodesic</text>
-</svg>
-<figcaption>The Bezier segment is not a geodesic, its steps are. The grey curve is the Bezier of the sheet, the orange line the steps. Each straight piece is laid on the mesh by unfolding the triangles it crosses.</figcaption>
-</figure>
 
 ## Not checked here
 

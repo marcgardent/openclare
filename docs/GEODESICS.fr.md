@@ -118,7 +118,37 @@ Pour mettre un sommet à plat, on **ouvre les faces le long d'une arête** (une 
 
 Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur : c'est une géodésique, et le plus court chemin de ce côté. S'il fait plus de 180°, la droite sortirait du secteur. Il n'y a donc pas de droite de ce côté : le plus court chemin se plie et passe par le sommet, et ce trajet plié n'est pas une géodésique. Essaie un total de 300° en bougeant le second curseur, puis 420° avec 210° pour voir les deux côtés pliés.
 
-### Quand le trajet tombe sur un sommet
+Ce qui se passe quand un trajet tombe pile sur un sommet est renvoyé au dernier chapitre, le plus difficile.
+
+## Géodésique ou plus court chemin
+
+Les deux notions sont proches, sans être identiques. Le **plus court chemin** entre deux points concerne la longueur. La **géodésique** concerne la direction : droite en chaque point du patron. Un plus court chemin est une géodésique, sauf quand il se plie à un sommet dont l'angle de son côté dépasse 180°, comme dans la figure. Une géodésique n'est pas toujours un plus court chemin : entre A et B, la figure peut montrer deux droites de longueurs différentes, et seule la plus courte est le plus court chemin.
+
+## Dans openclare
+
+Un segment de Bezier entre deux points du maillage n'est pas une géodésique : une cubique se courbe, c'est le rôle de ses poignées. Seul un segment sans poignées, droit sur le patron, en serait une.
+
+Voici ce que fait openclare ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)) :
+
+1. La cubique est tracée sur une feuille, dans le plan du premier triangle.
+2. Elle est découpée en petits pas, chacun presque droit.
+3. Chaque pas est **posé sur le maillage** par `trace()`, comme ci-dessus, à partir de l'endroit où le précédent s'est arrêté. Un repère suit le trajet, pour que le pas suivant sache où est la gauche.
+
+Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet avec un défaut angulaire, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Tout n'est pas géodésique dans le greffon. La marche géodésique n'est que dans le moteur Rust (`trace()`), que le greffon Python appelle par l'interface C. Quand l'utilisateur déplace un point de contrôle, le code Python (`walk()` dans [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/bezier.py#L216-L226)) avance par petits pas dans le plan de la surface où se trouve le point, et remet le point sur la surface après chaque pas. C'est une projection, pas une géodésique.
+
+<figure class="plate">
+<svg viewBox="0 0 560 180" role="img" aria-label="Une courbe qui se plie, coupée en petits pas droits ; chaque pas est droit, la courbe ne l'est pas">
+<path d="M30,140C110,20 230,20 290,100S440,150 530,50" fill="none" stroke="currentColor" opacity=".4" stroke-width="2"/>
+<polyline points="30,140 70,86 110,53 150,38 190,36 230,52 262,76 290,100 330,128 370,139 410,137 450,118 490,86 530,50" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<g style="fill:var(--a)"><circle cx="70" cy="86" r="3"/><circle cx="110" cy="53" r="3"/><circle cx="150" cy="38" r="3"/><circle cx="190" cy="36" r="3"/><circle cx="230" cy="52" r="3"/><circle cx="262" cy="76" r="3"/><circle cx="330" cy="128" r="3"/><circle cx="370" cy="139" r="3"/><circle cx="410" cy="137" r="3"/><circle cx="450" cy="118" r="3"/><circle cx="490" cy="86" r="3"/></g>
+<text x="30" y="168">une courbe tracée sur la feuille, coupée en pas ; chaque pas, posé sur le maillage, est une géodésique</text>
+</svg>
+<figcaption>Le segment de Bezier n'est pas une géodésique, mais ses pas le sont. La courbe grise est la Bezier du patron plat, la ligne orange les pas. Chaque morceau droit est posé sur le maillage en dépliant les triangles qu'il traverse.</figcaption>
+</figure>
+
+## Cas difficile : un trajet qui tombe sur un sommet
+
+*Ce chapitre est le plus difficile de la page, et on peut le passer à la première lecture : rien de ce qui précède n'en dépend.*
 
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Une règle répond, le **chemin le plus droit** : le trajet repart du sommet de sorte que l'angle à sa gauche soit égal à l'angle à sa droite. Les faces autour d'un sommet font un total `Θ` (360° sur un sommet plat, plus ou moins sinon), donc chaque côté reçoit `Θ / 2`. Il n'y a ni dépliage ni dessin : c'est un calcul sur les angles des faces.
 
@@ -167,32 +197,6 @@ Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on
 Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. C'est tout l'intérêt de la règle, et ce que « droit » doit vouloir dire à un sommet. Sur un sommet plat (`Θ = 360°`), elle donne la droite ordinaire, `α_out = α_in + 180°`. C'est la règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code).
 
 **Ce que fait `trace()` aujourd'hui.** Il n'a pas de règle propre au sommet, mais il utilise bien la géométrie. À un sommet, le trajet atteint au même instant les deux arêtes du triangle qui s'y rejoignent. Le code garde la première dans l'ordre des coins du triangle, car son test `distance < best` ne départage pas deux distances égales. Le trajet passe dans le triangle voisin, où il est encore au sommet, et recommence : de proche en proche il déplie les triangles autour du sommet **d'un seul côté**, jusqu'à ce que sa direction tombe dans un triangle (il s'arrête après 64 passages qui n'avancent pas). Le côté est donc choisi par la numérotation du maillage, pas par la forme. Quand `Θ ≠ 360°`, l'autre côté donnerait une autre sortie : avec `Θ = 300°` dans la figure, 200° d'un côté et 140° de l'autre, au lieu de 170°. C'est lu dans le code, pas testé. La règle ci-dessus est ce qu'il devrait faire.
-
-## Géodésique ou plus court chemin
-
-Les deux notions sont proches, sans être identiques. Le **plus court chemin** entre deux points concerne la longueur. La **géodésique** concerne la direction : droite en chaque point du patron. Un plus court chemin est une géodésique, sauf quand il se plie à un sommet dont l'angle de son côté dépasse 180°, comme dans la figure. Une géodésique n'est pas toujours un plus court chemin : entre A et B, la figure peut montrer deux droites de longueurs différentes, et seule la plus courte est le plus court chemin.
-
-## Dans openclare
-
-Un segment de Bezier entre deux points du maillage n'est pas une géodésique : une cubique se courbe, c'est le rôle de ses poignées. Seul un segment sans poignées, droit sur le patron, en serait une.
-
-Voici ce que fait openclare ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)) :
-
-1. La cubique est tracée sur une feuille, dans le plan du premier triangle.
-2. Elle est découpée en petits pas, chacun presque droit.
-3. Chaque pas est **posé sur le maillage** par `trace()`, comme ci-dessus, à partir de l'endroit où le précédent s'est arrêté. Un repère suit le trajet, pour que le pas suivant sache où est la gauche.
-
-Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet avec un défaut angulaire, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Quand l'utilisateur déplace un point de contrôle, il avance aussi par petits pas, dans le plan de la surface où il se trouve : c'est la même idée, à l'échelle d'un geste.
-
-<figure class="plate">
-<svg viewBox="0 0 560 180" role="img" aria-label="Une courbe qui se plie, coupée en petits pas droits ; chaque pas est droit, la courbe ne l'est pas">
-<path d="M30,140C110,20 230,20 290,100S440,150 530,50" fill="none" stroke="currentColor" opacity=".4" stroke-width="2"/>
-<polyline points="30,140 70,86 110,53 150,38 190,36 230,52 262,76 290,100 330,128 370,139 410,137 450,118 490,86 530,50" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<g style="fill:var(--a)"><circle cx="70" cy="86" r="3"/><circle cx="110" cy="53" r="3"/><circle cx="150" cy="38" r="3"/><circle cx="190" cy="36" r="3"/><circle cx="230" cy="52" r="3"/><circle cx="262" cy="76" r="3"/><circle cx="330" cy="128" r="3"/><circle cx="370" cy="139" r="3"/><circle cx="410" cy="137" r="3"/><circle cx="450" cy="118" r="3"/><circle cx="490" cy="86" r="3"/></g>
-<text x="30" y="168">une courbe tracée sur la feuille, coupée en pas ; chaque pas, posé sur le maillage, est une géodésique</text>
-</svg>
-<figcaption>Le segment de Bezier n'est pas une géodésique, mais ses pas le sont. La courbe grise est la Bezier du patron plat, la ligne orange les pas. Chaque morceau droit est posé sur le maillage en dépliant les triangles qu'il traverse.</figcaption>
-</figure>
 
 ## Ce qui n'est pas vérifié ici
 
