@@ -16,6 +16,7 @@
 //! own count of spirals. The fewest spirals are kept, so the mode is never
 //! worse than the engine by that count.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -215,9 +216,51 @@ pub(super) fn rounds(
     slow: &Slow,
     merging: bool,
 ) -> Vec<(Vec<i64>, Vec<i64>, usize)> {
-    let debug = std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some();
-    let Lengths { whole: x, scale, lower_bounds: lower, .. } = start;
-    let target: Vec<f64> = real.iter().map(|length| scale * length).collect();
+    let (balances, sides) = balances_and_sides(tmesh);
+    let posed = RingProblem {
+        balances,
+        sides,
+        target: real.iter().map(|length| start.scale * length).collect(),
+        reference: Vec::new(),
+        lower: Vec::new(),
+        upper: Vec::new(),
+        most_deviation,
+        quads: wanted,
+        quads_allowed: allowed,
+        rings: Vec::new(),
+        time_limit: slow.time_limit,
+        work_limit: slow.work_limit,
+    };
+    let mut rounds = Rounds {
+        tmesh,
+        real,
+        scale: start.scale,
+        slow,
+        merging,
+        debug: std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some(),
+        posed,
+        known: HashSet::new(),
+        asked: Vec::new(),
+        lower: start.lower_bounds.iter().map(|&bound| bound.max(0)).collect(),
+    };
+    rounds.add_strips(&start.whole);
+    let mut reference = start.whole.clone();
+    let mut out = Vec::new();
+    for round in 0..ROUNDS {
+        let chosen = rounds.choose(round, &reference);
+        out.push((chosen.clone(), rounds.lower.clone(), rounds.closed_by(&chosen)));
+        rounds.add_strips(&chosen);
+        reference = chosen;
+    }
+    out
+}
+
+/// A linear expression in the lengths of the arcs: `(arc, coefficient)`.
+type Row = Vec<(usize, f64)>;
+
+/// Per rectangle, the rows that balance its opposite sides, and the arcs
+/// of its first side and of its second.
+fn balances_and_sides(tmesh: &TMesh) -> (Vec<Row>, Vec<[Vec<usize>; 2]>) {
     let mut balances = Vec::new();
     let mut sides = Vec::new();
     for patch in &tmesh.patches {
@@ -237,99 +280,124 @@ pub(super) fn rounds(
         }
         sides.push(first_two);
     }
-    // The rings, each once whichever way round, with the walk it had where
-    // it was first found.
-    let mut rings: Vec<Ring> = Vec::new();
-    let mut known = std::collections::HashSet::new();
-    let mut add_strips = |rings: &mut Vec<Ring>, x: &[i64]| {
+    (balances, sides)
+}
+
+/// The rounds of the slow quality mode on one T-mesh: the problem every
+/// try poses, the rings found so far, the problems asked and the arcs held
+/// open.
+struct Rounds<'a> {
+    tmesh: &'a TMesh,
+    real: &'a [f64],
+    scale: f64,
+    slow: &'a Slow,
+    merging: bool,
+    debug: bool,
+    /// What every problem shares; its rings are those found so far, each
+    /// once whichever way round, with the walk it had where it was first
+    /// found.
+    posed: RingProblem,
+    known: HashSet<Vec<(usize, i64)>>,
+    asked: Vec<(RingProblem, Option<Vec<i64>>)>,
+    lower: Vec<i64>,
+}
+
+impl Rounds<'_> {
+    /// Adds the rings among the strips of quads the lengths `x` make.
+    fn add_strips(&mut self, x: &[i64]) {
         let lengths: Vec<f64> = x.iter().map(|&length| length as f64).collect();
-        let side = (count_quads(tmesh, x) as f64).sqrt().max(1.0);
-        for (strip, walk) in tubes::lattice_walks(tmesh, &lengths, 4, CUT_LONGEST * side) {
-            let field = scale * tubes::value(&strip.shift, real);
-            if field.abs() > CUT_LEAN * strip.around || !known.insert(super::ring(&strip.shift)) {
+        let side = (count_quads(self.tmesh, x) as f64).sqrt().max(1.0);
+        for (strip, walk) in tubes::lattice_walks(self.tmesh, &lengths, 4, CUT_LONGEST * side) {
+            let field = self.scale * tubes::value(&strip.shift, self.real);
+            if field.abs() > CUT_LEAN * strip.around || !self.known.insert(super::ring(&strip.shift)) {
                 continue;
             }
-            rings.push(Ring { shift: strip.shift, weight: strip.around, walk });
+            self.posed.rings.push(Ring { shift: strip.shift, weight: strip.around, walk });
         }
-    };
-    add_strips(&mut rings, x);
-    let mut reference = x.clone();
-    let mut lower: Vec<i64> = lower.iter().map(|&bound| bound.max(0)).collect();
-    let mut out = Vec::new();
-    let mut asked: Vec<(RingProblem, Option<Vec<i64>>)> = Vec::new();
-    for round in 0..ROUNDS {
+    }
+
+    fn closed_by(&self, x: &[i64]) -> usize {
+        self.posed.rings.iter().filter(|ring| ring.closed_by(x)).count()
+    }
+
+    /// The lengths of a round, from those of the round before: the
+    /// selector's, solved again with the arcs they pinch held open, or the
+    /// `reference` where it finds none.
+    fn choose(&mut self, round: usize, reference: &[i64]) -> Vec<i64> {
         let mut tries = 0;
-        let chosen = loop {
+        loop {
             tries += 1;
-            let (low, high): (Vec<i64>, Vec<i64>) = target
-                .iter()
-                .zip(&reference)
-                .zip(&lower)
-                .map(|((&target, &reference), &bound)| {
-                    let low = bound.max(((target.floor() - SLACK) as i64).min(reference)).max(0);
-                    (low, ((target.ceil() + SLACK) as i64).max(reference).max(low))
-                })
-                .unzip();
-            let problem = RingProblem {
-                balances: balances.clone(),
-                sides: sides.clone(),
-                target: target.clone(),
-                reference: reference.clone(),
-                lower: low,
-                upper: high,
-                most_deviation,
-                quads: wanted,
-                quads_allowed: allowed,
-                rings: rings.clone(),
-                time_limit: slow.time_limit,
-                work_limit: slow.work_limit,
-            };
+            let problem = self.problem(reference);
             let clock = crate::clock::Instant::now();
-            // A round that starts where the round before ended, with no
-            // new ring, asks the same problem again: its answer is known.
-            let chosen = match asked.iter().find(|(known, _)| *known == problem) {
-                Some((_, answer)) => answer.clone(),
-                None => {
-                    let answer = slow.selector.0.select(&problem).filter(|x| problem.admits(x));
-                    asked.push((problem.clone(), answer.clone()));
-                    answer
-                }
-            };
-            {
-                let closed = chosen.as_ref().map(|x| rings.iter().filter(|ring| ring.closed_by(x)).count());
-                super::slow_log(&format!(
-                    "solve {} {round} {tries}: {} rings, {} arcs, {} closed at the reference, {} closed by the selector, {:.1} s",
-                    super::experiment::call_name(tmesh),
-                    rings.len(),
-                    real.len(),
-                    rings.iter().filter(|ring| ring.closed_by(&reference)).count(),
-                    closed.map_or("none".to_string(), |closed| closed.to_string()),
-                    clock.elapsed().as_secs_f64()
-                ));
-            }
-            if debug {
-                let closed = chosen.as_ref().map(|x| rings.iter().filter(|ring| ring.closed_by(x)).count());
-                eprintln!(
-                    "  slow round {round} try {tries}: {} rings, {} closed by the selector, {:.1} s",
-                    rings.len(),
-                    closed.map_or("none".to_string(), |closed| closed.to_string()),
-                    clock.elapsed().as_secs_f64()
-                );
-            }
+            let chosen = self.answer(problem);
+            self.log(round, tries, reference, chosen.as_deref(), &clock);
             // No lengths found: those of the round before stay.
-            let chosen = chosen.unwrap_or_else(|| reference.clone());
-            let defects = lattice::build(tmesh, &chosen).defects(tmesh, merging);
+            let chosen = chosen.unwrap_or_else(|| reference.to_vec());
+            let defects = lattice::build(self.tmesh, &chosen).defects(self.tmesh, self.merging);
             if defects.is_empty() || tries >= TRIES {
-                break chosen;
+                return chosen;
             }
             for arc in defects.reopen {
-                lower[arc] = lower[arc].max(1);
+                self.lower[arc] = self.lower[arc].max(1);
             }
-        };
-        let closed = rings.iter().filter(|ring| ring.closed_by(&chosen)).count();
-        out.push((chosen.clone(), lower.clone(), closed));
-        add_strips(&mut rings, &chosen);
-        reference = chosen;
+        }
     }
-    out
+
+    /// The problem posed from the `reference`: each length within
+    /// [`SLACK`] of its target, or as far as the reference is.
+    fn problem(&self, reference: &[i64]) -> RingProblem {
+        let (lower, upper): (Vec<i64>, Vec<i64>) = self
+            .posed
+            .target
+            .iter()
+            .zip(reference)
+            .zip(&self.lower)
+            .map(|((&target, &reference), &bound)| {
+                let low = bound.max(((target.floor() - SLACK) as i64).min(reference)).max(0);
+                (low, ((target.ceil() + SLACK) as i64).max(reference).max(low))
+            })
+            .unzip();
+        RingProblem { reference: reference.to_vec(), lower, upper, ..self.posed.clone() }
+    }
+
+    /// The selector's answer to `problem`, if it admits it. A round that
+    /// starts where the round before ended, with no new ring, asks the same
+    /// problem again: its answer is known.
+    fn answer(&mut self, problem: RingProblem) -> Option<Vec<i64>> {
+        if let Some((_, answer)) = self.asked.iter().find(|(known, _)| *known == problem) {
+            return answer.clone();
+        }
+        let answer = self.slow.selector.0.select(&problem).filter(|x| problem.admits(x));
+        self.asked.push((problem, answer.clone()));
+        answer
+    }
+
+    fn log(
+        &self,
+        round: usize,
+        tries: usize,
+        reference: &[i64],
+        chosen: Option<&[i64]>,
+        clock: &crate::clock::Instant,
+    ) {
+        let rings = &self.posed.rings;
+        let closed = chosen.map(|x| self.closed_by(x));
+        super::slow_log(&format!(
+            "solve {} {round} {tries}: {} rings, {} arcs, {} closed at the reference, {} closed by the selector, {:.1} s",
+            super::experiment::call_name(self.tmesh),
+            rings.len(),
+            self.real.len(),
+            self.closed_by(reference),
+            closed.map_or("none".to_string(), |closed| closed.to_string()),
+            clock.elapsed().as_secs_f64()
+        ));
+        if self.debug {
+            eprintln!(
+                "  slow round {round} try {tries}: {} rings, {} closed by the selector, {:.1} s",
+                rings.len(),
+                closed.map_or("none".to_string(), |closed| closed.to_string()),
+                clock.elapsed().as_secs_f64()
+            );
+        }
+    }
 }
