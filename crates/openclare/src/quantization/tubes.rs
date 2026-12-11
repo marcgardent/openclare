@@ -188,13 +188,14 @@ pub(super) fn walk(tmesh: &TMesh, lengths: &[f64], patch: usize, side: usize, of
     let rims = rims(tmesh, lengths);
     let place = places(tmesh, &rims);
     let steps = 4 * tmesh.patches.len().max(1);
-    let (mut turn, crossings) = go_round(tmesh, lengths, &rims, &place, patch, side, offset, steps, f64::INFINITY)?;
+    let ground = Ground { tmesh, lengths, rims: &rims, place: &place };
+    let (mut turn, crossings) = ground.go_round(Entry { patch, side, offset }, steps, f64::INFINITY)?;
     turn.corridor = singular_corridor(tmesh, &rims, &crossings, lengths, offset);
     Some(turn)
 }
 
 /// Turns from the places `starts` gives along each side, from its length;
-/// with `walks`, the conditions of each (see [`go_round`]); if `once`, each
+/// with `walks`, the conditions of each (see [`Ground::go_round`]); if `once`, each
 /// way found once, the first time.
 fn turns_with(
     tmesh: &TMesh,
@@ -207,6 +208,7 @@ fn turns_with(
 ) -> Vec<(Turn, Vec<Condition>)> {
     let rims = rims(tmesh, lengths);
     let place = places(tmesh, &rims);
+    let ground = Ground { tmesh, lengths, rims: &rims, place: &place };
     let steps = steps_per_patch * tmesh.patches.len().max(1);
     // The ways, and the crossings of each: the same way is found again from
     // every side it crosses, and its corridor and conditions are worked out
@@ -217,16 +219,13 @@ fn turns_with(
         let Some(rim) = rim else { continue };
         for start_side in 0..4 {
             // From the middle of that side, inwards.
-            let begin = rim.side_start[start_side];
-            let end = if start_side == 3 { rim.halves.len() } else { rim.side_start[start_side + 1] };
-            let side_length: f64 = (begin..end).map(|k| lengths[rim.halves[k].0 as usize / 2]).sum();
+            let side_length = ground.side_length(rim, start_side);
             if side_length <= 0.0 {
                 continue;
             }
             for offset in starts(side_length) {
-                if let Some((turn, crossings)) =
-                    go_round(tmesh, lengths, &rims, &place, start_patch, start_side, offset, steps, longest)
-                {
+                let start = Entry { patch: start_patch, side: start_side, offset };
+                if let Some((turn, crossings)) = ground.go_round(start, steps, longest) {
                     if once
                         && !seen.insert(turn.shift.iter().map(|&(arc, c)| (arc, c.round() as i64)).collect::<Vec<_>>())
                     {
@@ -434,98 +433,146 @@ fn singular_corridor(
     corridor
 }
 
-/// Goes straight across from side `side` of rectangle `patch`, `offset`
-/// along it, until it comes back in through that side going the same way,
-/// or has gone further than `longest`. The turn comes without its corridor,
-/// with the way it took: per crossing, the rectangle left and the place on
-/// its rim, the one entered and the place on its rim.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn go_round(
-    tmesh: &TMesh,
-    lengths: &[f64],
-    rims: &[Option<Rim>],
-    place: &[Option<(usize, usize)>],
+/// The way a walk took through the rectangles: per crossing, the rectangle
+/// left and the place on its rim, the one entered and the place on its rim.
+type Crossings = Vec<(usize, usize, usize, usize)>;
+
+/// Where a walk enters a rectangle: through which side, how far along it.
+#[derive(Clone, Copy)]
+struct Entry {
     patch: usize,
     side: usize,
     offset: f64,
-    steps: usize,
-    longest: f64,
-) -> Option<(Turn, Vec<(usize, usize, usize, usize)>)> {
-    let (start_patch, start_side, start_offset) = (patch, side, offset);
-    let (mut patch, mut side, mut offset) = (patch, side, offset);
-    let mut quarter_turns = 0usize;
-    let mut around = 0.0;
-    let side_length = |rim: &Rim, side: usize| -> f64 {
-        let begin = rim.side_start[side];
-        let end = if side == 3 { rim.halves.len() } else { rim.side_start[side + 1] };
-        (begin..end).map(|k| lengths[rim.halves[k].0 as usize / 2]).sum()
-    };
-    // The way: per crossing, the rectangle left and the place on its rim,
-    // the one entered and the place on its rim.
-    let mut crossings: Vec<(usize, usize, usize, usize)> = Vec::new();
-    let mut walked: Vec<(usize, HalfArc, usize, f64)> = Vec::new();
-    for _ in 0..steps {
-        let rim = rims[patch].as_ref()?;
-        // Across to the opposite side, the same distance from its end.
-        let opposite = (side + 2) % 4;
-        let begin = rim.side_start[opposite];
-        let opposite_length = side_length(rim, opposite);
-        around += side_length(rim, (side + 1) % 4);
-        if around > longest {
+}
+
+/// One crossing of a walk: the places on the rims it leaves and enters,
+/// the half-arc crossed and how far along it, the quarter turns the
+/// coordinates turn by, and where it enters the next rectangle.
+struct Crossing {
+    places: (usize, usize, usize, usize),
+    half: HalfArc,
+    into: f64,
+    quarter_turns: usize,
+    next: Entry,
+}
+
+/// What a walk goes by: the rims of the rectangles at the `lengths`, and
+/// where each half-arc is on them.
+struct Ground<'a> {
+    tmesh: &'a TMesh,
+    lengths: &'a [f64],
+    rims: &'a [Option<Rim>],
+    place: &'a [Option<(usize, usize)>],
+}
+
+impl Ground<'_> {
+    fn side_length(&self, rim: &Rim, side: usize) -> f64 {
+        let (begin, end) = side_run(rim, side);
+        (begin..end).map(|k| self.lengths[rim.halves[k].0 as usize / 2]).sum()
+    }
+
+    /// Goes straight across from `start` until it comes back in through
+    /// that side going the same way, or has gone further than `longest`.
+    /// The turn comes without its corridor, with the way it took.
+    fn go_round(&self, start: Entry, steps: usize, longest: f64) -> Option<(Turn, Crossings)> {
+        let mut at = start;
+        let (mut quarter_turns, mut around) = (0usize, 0.0);
+        let mut crossings: Crossings = Vec::new();
+        let mut walked: Vec<(usize, HalfArc, usize, f64)> = Vec::new();
+        for _ in 0..steps {
+            let rim = self.rims[at.patch].as_ref()?;
+            around += self.side_length(rim, (at.side + 1) % 4);
+            if around > longest {
+                return None;
+            }
+            let crossing = self.cross(rim, at)?;
+            crossings.push(crossing.places);
+            walked.push((at.patch, crossing.half, crossing.next.patch, crossing.into));
+            quarter_turns = (quarter_turns + crossing.quarter_turns) % 4;
+            at = crossing.next;
+            if at.patch == start.patch && at.side == start.side && quarter_turns == 0 {
+                let turn = self.turn(start, around, walked, &crossings);
+                return Some((turn, crossings));
+            }
+        }
+        None
+    }
+
+    /// Across `rim` from `at` to the opposite side, the same distance from
+    /// its end, and over the arc there into the next rectangle; none at a
+    /// border or where no rectangle is.
+    fn cross(&self, rim: &Rim, at: Entry) -> Option<Crossing> {
+        let opposite = (at.side + 2) % 4;
+        let opposite_length = self.side_length(rim, opposite);
+        let along = (opposite_length - at.offset).clamp(0.0, opposite_length);
+        let (k, into) = self.leaving(rim, opposite, along)?;
+        let (half, _) = rim.halves[k];
+        if self.tmesh.arcs[half as usize / 2].border {
             return None;
         }
-        let along = (opposite_length - offset).clamp(0.0, opposite_length);
-        let end = if opposite == 3 { rim.halves.len() } else { rim.side_start[opposite + 1] };
+        let (next, k_next) = self.place[(half ^ 1) as usize]?;
+        let next_rim = self.rims[next].as_ref()?;
+        let next_side = next_rim.halves[k_next].1;
+        let before_twin: f64 =
+            (next_rim.side_start[next_side]..k_next).map(|m| self.lengths[next_rim.halves[m].0 as usize / 2]).sum();
+        Some(Crossing {
+            places: (at.patch, k, next, k_next),
+            half,
+            into,
+            quarter_turns: (next_side + 2 + 4 - opposite) % 4,
+            next: Entry {
+                patch: next,
+                side: next_side,
+                offset: before_twin + (self.lengths[half as usize / 2] - into),
+            },
+        })
+    }
+
+    /// Where a walk `along` side `side` of `rim` crosses it: the place on
+    /// the rim and how far along its arc, the last arc past the end.
+    fn leaving(&self, rim: &Rim, side: usize, along: f64) -> Option<(usize, f64)> {
+        let (begin, end) = side_run(rim, side);
         let mut before = 0.0;
-        let mut leaving = None;
         for k in begin..end {
-            let length = lengths[rim.halves[k].0 as usize / 2];
+            let length = self.lengths[rim.halves[k].0 as usize / 2];
             if along < before + length || k + 1 == end {
-                leaving = Some((k, along - before));
-                break;
+                return Some((k, along - before));
             }
             before += length;
         }
-        let (k, into) = leaving?;
-        let (half, _) = rim.halves[k];
-        let arc = &tmesh.arcs[half as usize / 2];
-        if arc.border {
-            return None;
-        }
-        let (next, k_next) = place[(half ^ 1) as usize]?;
-        let next_rim = rims[next].as_ref()?;
-        let next_side = next_rim.halves[k_next].1;
-        let next_begin = next_rim.side_start[next_side];
-        let before_twin: f64 = (next_begin..k_next).map(|m| lengths[next_rim.halves[m].0 as usize / 2]).sum();
-        crossings.push((patch, k, next, k_next));
-        walked.push((patch, half, next, into));
-        quarter_turns = (quarter_turns + (next_side + 2 + 4 - opposite) % 4) % 4;
-        (patch, side, offset) = (next, next_side, before_twin + (lengths[half as usize / 2] - into));
-        if patch == start_patch && side == start_side && quarter_turns == 0 {
-            let across = if DIRECTION[start_side][0] != 0.0 { 0 } else { 1 };
-            let [first, second] = shift_along(tmesh, rims, &crossings);
-            let (shift, along) = if across == 0 { (first, second) } else { (second, first) };
-            // Each crossing turns by quarter turns and shifts by sums of
-            // lengths, so every coefficient is a whole number (the shift of a
-            // turn is linear, proven in the research note).
-            debug_assert!(
-                shift.iter().chain(&along).all(|&(_, c)| c.fract() == 0.0),
-                "a turn from rectangle {start_patch} has a coefficient that is not whole: {shift:?} / {along:?}"
-            );
-            let turn = Turn {
-                shift,
-                along,
-                around,
-                patch: start_patch,
-                side: start_side,
-                offset: start_offset,
-                crossings: walked,
-                corridor: Corridor::default(),
-            };
-            return Some((turn, crossings));
+        None
+    }
+
+    /// The turn of a walk from `start` that came back onto itself after
+    /// going `around`, by the way `crossings`, `walked` written out.
+    fn turn(
+        &self,
+        start: Entry,
+        around: f64,
+        walked: Vec<(usize, HalfArc, usize, f64)>,
+        crossings: &[(usize, usize, usize, usize)],
+    ) -> Turn {
+        let [first, second] = shift_along(self.tmesh, self.rims, crossings);
+        let (shift, along) = if DIRECTION[start.side][0] != 0.0 { (first, second) } else { (second, first) };
+        // Each crossing turns by quarter turns and shifts by sums of
+        // lengths, so every coefficient is a whole number (the shift of a
+        // turn is linear, proven in the research note).
+        debug_assert!(
+            shift.iter().chain(&along).all(|&(_, c)| c.fract() == 0.0),
+            "a turn from rectangle {} has a coefficient that is not whole: {shift:?} / {along:?}",
+            start.patch
+        );
+        Turn {
+            shift,
+            along,
+            around,
+            patch: start.patch,
+            side: start.side,
+            offset: start.offset,
+            crossings: walked,
+            corridor: Corridor::default(),
         }
     }
-    None
 }
 
 /// How the coordinates of the first rectangle of a way turn and shift to
