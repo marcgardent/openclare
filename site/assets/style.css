@@ -1218,3 +1218,10 @@ label.tag:hover { border-color: var(--ink); }
 }
 .plate button[aria-pressed="true"] { border-color: #0B6E6A; }
 .plate input[type="range"] { width: 100%; accent-color: #0A8F8A; }
+
+/* The figure of docs/CURVES_ROLLED.md: the sheet and the folded faces side by side. */
+.roll-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; }
+.roll-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0; font-size: 0.9rem; }
+.roll-legend i { display: inline-block; width: 14px; height: 4px; vertical-align: middle; margin-right: 4px; }
+.roll-controls { display: grid; grid-template-columns: auto 1fr 3.5em; gap: 4px 10px; align-items: center; }
+.roll-out { font: 0.85rem var(--mono); white-space: pre-wrap; background: rgba(203, 217, 222, 0.45); color: #101828; margin: 10px 0 0; padding: 10px 14px; }

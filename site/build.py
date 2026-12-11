@@ -121,6 +121,7 @@ WORDS = {
         "documentation": "Documentation",
         "features": "Features",
         "curves": "Curves in mesh",
+        "rolled": "Curves on the mesh",
         "roadmap": "Roadmap",
         "results": "Results",
         "research": "Research",
@@ -175,6 +176,7 @@ WORDS = {
         "documentation": "Documentation",
         "features": "Fonctions",
         "curves": "Les courbes dans le maillage",
+        "rolled": "Les courbes sur le maillage",
         "roadmap": "Feuille de route",
         "results": "Résultats",
         "research": "Recherche",
@@ -245,6 +247,7 @@ NAVIGATION_TARGETS = {"documentation": "features"}
 DOCUMENTATION = {
     "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
     "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
 # The articles, by category, as tiles on the articles page; each has a banner,
@@ -798,7 +801,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -1296,7 +1299,7 @@ class Site:
                 body = re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
-                scripts = FIGURE_SCRIPT if 'id="bary"' in body else ""
+                scripts = "".join(script for figure, script in FIGURE_SCRIPTS if figure in body)
                 self.write(key, language, self.title_of(text), body, headings, "documentation", self.description_of(text), scripts=scripts)
 
     def entry_anchors(self, body, language, taken):
@@ -2154,7 +2157,10 @@ def night_sections(body):
 COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
 
 # The script of the 3D viewer, on the pages that hold one.
-FIGURE_SCRIPT = '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'
+FIGURE_SCRIPTS = (
+    ('id="bary"', '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'),
+    ('id="roll"', '<script src="{root}assets/curves-rolled.js?v={version}" defer></script>'),
+)
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
 
 
