@@ -604,8 +604,22 @@ def connection(owner, a, b):
     if k == j:
         return "close" if n != m and is_end(owner, k, n) and is_end(owner, j, m) else "refuse"
     if is_end(owner, k, n) and is_end(owner, j, m):
-        return "fuse"
+        return "pin" if across_cut(owner, a, b) else "fuse"
     return "pin"
+
+
+def across_cut(owner, a, b):
+    """Whether the control points `a` and `b`, ends of two loops, meet on
+    the cut of the mirror from its two sides: fused, the one loop would
+    cross the cut (docs/DOM.md M2), so they are pinned there instead."""
+    from . import mirror
+
+    items = owner.data.openclare_loops.items
+    (k, n), (j, m) = a, b
+    if not (mirror.on_cut(owner, tuple(items[k].controls[n].co)) and mirror.on_cut(owner, tuple(items[j].controls[m].co))):
+        return False
+    other = [tuple(control.co) for control in items[j].controls]
+    return any(mirror.across_from(owner, other, tuple(control.co)) for control in items[k].controls)
 
 
 def connect(context, owner, a, b):
@@ -674,7 +688,16 @@ def extrude(context, owner, k, n, place=None):
     control point `n` of loop `k`, at `place` or a little out: from an end
     the loop goes on; from inside a loop, a new loop from the point, pinned
     to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
+    from . import mirror
+
     session = session_of(context, owner, k)
+    loop = owner.data.openclare_loops.items[k]
+    if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))
+            and mirror.across_from(owner, [tuple(control.co) for control in loop.controls], place)):
+        # From an end on the cut of the mirror to its other side: a new loop
+        # from the point, which may go either side (docs/DOM.md DOM-24),
+        # rather than the loop going on and stopping on the cut.
+        return branch(context, owner, k, n, session, place), 1
     if is_end(owner, k, n):
         if place is None:
             point, left, right, _ = session.curve[n]
