@@ -120,6 +120,7 @@ WORDS = {
         "glossary": "Glossary",
         "documentation": "Documentation",
         "features": "Features",
+        "curves": "Curves in mesh",
         "roadmap": "Roadmap",
         "results": "Results",
         "research": "Research",
@@ -173,6 +174,7 @@ WORDS = {
         "glossary": "Glossaire",
         "documentation": "Documentation",
         "features": "Fonctions",
+        "curves": "Les courbes dans le maillage",
         "roadmap": "Feuille de route",
         "results": "Résultats",
         "research": "Recherche",
@@ -240,7 +242,11 @@ NAVIGATION = ("documentation", "articles")
 NAVIGATION_TARGETS = {"documentation": "features"}
 # The documentation: pages of the repository, the source first, then its
 # French version.
-DOCUMENTATION = {"features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"), "roadmap": ("ROADMAP.md", "ROADMAP.fr.md")}
+DOCUMENTATION = {
+    "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
+    "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
+}
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
 ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")))
@@ -792,7 +798,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -1290,7 +1296,8 @@ class Site:
                 body = re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
-                self.write(key, language, self.title_of(text), body, headings, "documentation", self.description_of(text))
+                scripts = FIGURE_SCRIPT if 'id="bary"' in body else ""
+                self.write(key, language, self.title_of(text), body, headings, "documentation", self.description_of(text), scripts=scripts)
 
     def entry_anchors(self, body, language, taken):
         """Every entry of the glossary page gets the anchor the other pages
@@ -2147,6 +2154,7 @@ def night_sections(body):
 COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
 
 # The script of the 3D viewer, on the pages that hold one.
+FIGURE_SCRIPT = '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'
 VIEWER_SCRIPT = '<script type="module" src="{root}assets/viewer.js?v={version}"></script>'
 
 
