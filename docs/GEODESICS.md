@@ -24,6 +24,15 @@ Two triangles that share an edge can be laid in one plane by turning one about t
 
 A **geodesic** of the mesh is then: a line that is straight in the chart of the triangles it crosses. Walking it is a plane problem.
 
+### This is not a UV unwrap
+
+If you are used to UV maps, drop the reflex "a 3D surface cannot be flattened without distortion". It is true of a UV map, which flattens a **whole** object at once. Here it is something else:
+
+- We unfold **only the strip of triangles that the path crosses**, one triangle at a time, never the whole object.
+- Each fold-down (a triangle turned about the edge it shares with the last) is a **rotation**: it deforms nothing, neither length nor angle. The chart is **exact**, not approximate, and there is no stretch or distortion to optimise.
+- The one thing that stops a whole mesh from lying flat is curvature, and it sits in the **vertices** (see below). A strip of triangles that does not turn round a vertex lies flat with no trouble.
+- The chart is not kept: it is recomputed as the path goes on, and only the result is stored, points on the mesh.
+
 ### The step across an edge
 
 A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is straight. At an edge it goes on in the next triangle, and the length already walked is subtracted from `L`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). A word on notation. The **normal** `n` of a triangle is the unit vector (of length 1) perpendicular to its plane. The **cross product** `u × v` is the vector perpendicular to both `u` and `v`. For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
@@ -54,6 +63,8 @@ The length of the step is never recomputed: the point moves along `d` by `t`, an
 </figure>
 
 ## Around a vertex: discrete angles
+
+Here, and only here, a mesh does not lie flat: a vertex whose angles do not add up to 360°.
 
 Edges are easy: two faces, one angle `α`, the chart is exact. A **vertex** is different. Around it, several faces meet, each with an angle at the vertex, and these **angles add up to a total `Θ`**. On a flat sheet `Θ = 360°`. Then the faces round the vertex unfold into a full disc and nothing is wrong.
 

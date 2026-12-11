@@ -24,6 +24,15 @@ Deux triangles qui ont une arête commune se mettent dans un même plan en faisa
 
 Une **géodésique** du maillage est une ligne qui est droite sur le patron des triangles qu'elle traverse. La suivre revient à tracer une droite dans un plan.
 
+### Ce n'est pas un dépliage UV
+
+Si tu as l'habitude des UV, oublie le réflexe « on ne peut pas mettre une surface 3D à plat sans la déformer ». Il est vrai pour une carte UV, qui met **tout** un objet à plat d'un coup. Ici, c'est autre chose :
+
+- On ne déplie **que la bande de triangles que le trajet traverse**, un triangle à la fois, jamais l'objet entier.
+- Chaque rabattement (un triangle tourné autour de son arête commune avec le précédent) est une **rotation** : elle ne déforme rien, ni longueur ni angle. Le patron est **exact**, pas approché, et on n'optimise ni étirement ni distorsion.
+- La seule chose qui empêche de mettre un maillage entier à plat, c'est la courbure, et elle est dans les **sommets** (voir plus bas). Une bande de triangles qui évite de tourner autour d'un sommet se met à plat sans problème.
+- Le patron n'est pas conservé : on le recalcule à mesure que le trajet avance, et on n'en garde que le résultat, des points sur le maillage.
+
 ### Le pas à travers une arête
 
 Un pas a une **longueur** `L` à parcourir et une **direction** `d`, située dans le plan du triangle où l'on est. Dans un triangle, on avance en ligne droite. Arrivé à une arête, on continue dans le triangle suivant, avec la longueur qui reste : `L` moins ce qu'on a déjà parcouru. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). Quelques mots de notation. La **normale** `n` d'un triangle est le vecteur unitaire (de longueur 1) perpendiculaire à son plan. Le **produit vectoriel** `u × v` est le vecteur perpendiculaire à `u` et à `v`. Dans un triangle de normale `n`, avec `p` le point courant et `left` la longueur qui reste :
@@ -54,6 +63,8 @@ On ne recalcule donc jamais la longueur du pas : on avance de `t` le long de `d`
 </figure>
 
 ## Autour d'un sommet : des angles discrets
+
+C'est ici, et seulement ici, qu'un maillage ne se met pas à plat : un sommet dont les angles ne font pas 360°.
 
 Une arête, c'est simple : deux faces, un angle `α`, le patron est exact. Un **sommet** est différent. Plusieurs faces s'y rejoignent, chacune avec un angle au sommet, et la somme de ces angles est un **total `Θ`**. Sur une feuille plate, `Θ = 360°` : les faces se déplient en un disque complet et il n'y a pas de problème.
 
