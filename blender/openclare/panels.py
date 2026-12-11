@@ -6,7 +6,7 @@ project."""
 import bpy
 from bl_ui.utils import PresetPanel
 
-from . import draw, errors, experimental, job, live, live_state, loop_rows, loops, picker, poles, preview, shown
+from . import draw, errors, experimental, job, live_patches, loop_rows, loops, picker, poles, preview, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .icons import ICONS
 from .objects import is_source, models_of, object_to_remesh, poles_owner, source_of
@@ -47,15 +47,22 @@ def draw_remesh(layout, operator, icon, settings=None):
 def draw_buttons(layout, row, operator, icon, settings):
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
-        # The draft made again by itself after each change.
-        row.prop(bpy.context.window_manager, "openclare_live_draft", text="", icon="REC")
     row.operator(operator, icon=icon)
-    live_here = settings is not None and draft_first(settings)
-    if live_here and live.draw_busy(layout):
-        return
-    said = live.status_text() if live_here else None
+    if settings is not None:
+        draw_live_patches(layout)
+
+
+def draw_live_patches(layout):
+    """The toggle of Live Patches, what it says, and the button that makes
+    a mesh of the patches."""
+    row = layout.row(align=True)
+    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon="REC", toggle=True)
+    on = live_patches.is_on()
+    if on:
+        row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
+    said = live_patches.status_text()
     if said:
-        layout.label(text=said, icon="ERROR" if live_state.state.status == "failed" else "INFO")
+        layout.label(text=said, icon="ERROR" if live_patches.STATE["error"] else "INFO")
 
 
 def draw_progress(row, running):

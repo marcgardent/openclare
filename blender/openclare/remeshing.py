@@ -5,7 +5,7 @@ import time
 
 import bpy
 
-from . import engine, experimental, extend, live_state, loops, mirror, poles, shown
+from . import engine, experimental, extend, loops, mirror, poles, shown
 from .decimate import decimated
 from .job import STAGES
 from .legacy import adopt_preset, adopt_scene_settings
@@ -48,8 +48,6 @@ class Remeshing:
         adopt_scene_settings(context.scene)
         settings = original.openclare
         adopt_preset(settings)
-        # What the object is as it is read: what Live compares (`live_state.key_of`).
-        self.began_key = live_state.key_of(original)
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.
