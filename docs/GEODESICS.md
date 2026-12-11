@@ -16,51 +16,50 @@ A **geodesic** is the straightest path you can follow on a surface without leavi
 | Where is the surface not flat? | Only at the **vertices**, where the angles of the faces do not add up to 360°. The missing or extra angle is all the curvature there is. |
 | Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Curves on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
 
-## From 3D polygons to the Euclidean plane
+## From 3D polygons to the plane
 
-A triangle of the mesh is a piece of the plane, placed somewhere in 3D. In its own plane, the geometry is the simplest there is: ordinary Euclidean geometry, with its lengths, angles and straight lines. The whole method is to **bring the triangles into one plane** so that we can use it.
+A triangle of the mesh is a piece of plane, placed somewhere in space. In its plane, the geometry is the simplest there is: ordinary Euclidean geometry, with its lengths, angles and straight lines. The idea is to **lay end to end the triangles that the path crosses**, turning each about the edge it shares with the last until all lie in one plane. The path is a straight line there, and a **geodesic** is exactly a path that becomes a straight line once the triangles are unfolded this way.
 
-Two triangles that share an edge can be laid in one plane by turning one about the edge. This keeps every length and every angle inside each triangle, and the edge stays where it is. So the two triangles together are a piece of the Euclidean plane too. A strip of triangles, each turned onto the last, is a flat strip of paper: that is a **chart** of the mesh, and in a chart a straight line is just a straight line.
-
-A **geodesic** of the mesh is then: a line that is straight in the chart of the triangles it crosses. Walking it is a plane problem.
-
-### This is not a UV unwrap
-
-If you are used to UV maps, drop the reflex "a 3D surface cannot be flattened without distortion". It is true of a UV map, which flattens a **whole** object at once. Here it is something else:
-
-- We unfold **only the strip of triangles that the path crosses**, one triangle at a time, never the whole object.
-- Each fold-down (a triangle turned about the edge it shares with the last) is a **rotation**: it deforms nothing, neither length nor angle. The chart is **exact**, not approximate, and there is no stretch or distortion to optimise.
-- The one thing that stops a whole mesh from lying flat is curvature, and it sits in the **vertices** (see below). A strip of triangles that does not turn round a vertex lies flat with no trouble.
-- The chart is not kept: it is recomputed as the path goes on, and only the result is stored, points on the mesh.
+This is not a UV unwrap. The reflex "a 3D surface cannot be flattened without distortion" is true of a UV map, which flattens a whole object at once. Here only the strip crossed is unfolded, and each turn is a rotation: no length and no angle changes, the chart is exact. What stops a whole mesh from lying flat is curvature, and it sits in the vertices (below). The chart is not kept: it is recomputed as the path goes on.
 
 ### The step across an edge
 
-A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of the current triangle. Inside a triangle the walk is straight. At an edge it goes on in the next triangle, and the length already walked is subtracted from `L`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). A word on notation. The **normal** `n` of a triangle is the unit vector (of length 1) perpendicular to its plane. The **cross product** `u × v` is the vector perpendicular to both `u` and `v`. For one triangle with normal `n`, current point `p`, and `left` the length still to walk:
-
-1. **Which edge is hit.** For each edge from `a` to `b`, take its outward unit vector `o = (b − a) × n`, normalised. `o` points out of the triangle, perpendicular to the edge. The dot product `d · o` measures how fast we approach it: the walk goes out through it if `d · o > 0`, and it reaches the edge after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one hit.
-2. **Stop or cross.** If `t ≥ left`, the step ends inside the triangle: `p ← p + left · d`. Otherwise `p ← p + t · d`, `left ← left − t`, and the walk crosses.
-3. **Cross the edge.** Let `n'` be the normal of the next triangle and `e` the unit vector of the shared edge. The angle between the two triangles (the dihedral angle, the one of the fold) is `α = atan2((n × n') · e, n · n')`: `atan2` gives an angle from its sine and cosine, with the right sign. Turn `d` (and the frame carried with it) by `α` about `e`: this is turning the next triangle into the plane of the first. The position does not move, it is on the edge. Flatten `d` into the plane of the next triangle, and go back to 1.
-
-The length of the step is never recomputed: the point moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. On a flat part `α = 0` and nothing turns.
+A step has a **length** `L` to cover and a **direction** `d`, in the plane of the current triangle. We go straight on to an edge: the distance covered is `t`. Then we go into the next triangle and continue with what is left, `L − t`. The code is [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240).
 
 <figure class="plate">
-<svg viewBox="0 0 640 220" role="img" aria-label="The same two faces seen edge-on: bent walk on the left, straight walk after turning face 2 flat on the right">
-<text x="20" y="26" style="font-weight:700">edge-on: the walk bends</text>
-<path d="M30,170L190,170" stroke="currentColor" stroke-width="3"/><path d="M190,170L282,93" stroke="currentColor" stroke-width="3" opacity=".6"/>
-<polyline points="70,170 190,170 251,119" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
-<circle cx="190" cy="170" r="5" style="fill:var(--b)"/>
-<path d="M222,170A32,32 0 0 0 215,150" fill="none" stroke="currentColor"/><text x="228" y="158">α</text>
-<text x="80" y="196">face 1</text><text x="250" y="84">face 2</text><text x="170" y="196">edge</text>
-<text x="340" y="26" style="font-weight:700">face 2 flat: it is straight</text>
-<path d="M360,170L500,170" stroke="currentColor" stroke-width="3"/><path d="M500,170L620,170" stroke="currentColor" stroke-width="3" opacity=".6"/>
-<path d="M500,170L592,93" stroke="currentColor" stroke-dasharray="4 4" opacity=".5"/>
-<path d="M552,170A52,52 0 0 0 541,138" fill="none" stroke="currentColor" marker-end="none"/><text x="558" y="152">α</text>
-<polyline points="400,170 500,170 580,170" fill="none" style="stroke:var(--a)" stroke-width="4"/>
-<circle cx="500" cy="170" r="5" style="fill:var(--b)"/>
-<text x="400" y="196">face 1</text><text x="560" y="196">face 2</text><text x="480" y="196">edge</text>
-</svg>
-<figcaption>The same two faces and the same walk (orange), drawn twice and not four triangles. Left: seen edge-on, the faces meet at the edge with an angle α between them, so the walk bends there. Right: face 2 turned about the edge by α until it lies flat. The walk is now one straight line. Only its direction turned at the edge, by α.</figcaption>
+<svg viewBox="0 0 660 270" role="img" aria-label="A straight arrow drawn across four triangles of a folded patch in 3D, and the same four triangles unfolded flat, where the arrow is one straight line with the distance t from its start to the first edge">
+<text x="20" y="22" style="font-weight:700">on the mesh, in 3D</text><text x="350" y="22" style="font-weight:700">the crossed triangles unfolded flat</text>
+<polygon points="25.0,235.0 65.6,132.2 185.4,183.9" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="65.6,132.2 185.4,183.9 218.4,130.7" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polygon points="185.4,183.9 218.4,130.7 315.0,226.1" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="218.4,130.7 315.0,226.1 298.3,225.5" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polyline points="62.5,196.9 139.1,164.0 200.8,159.1 261.0,172.8 295.7,215.7" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="62.5" cy="196.9" r="5" style="fill:var(--a)"/><text x="48.5" y="212.9">p</text>
+<circle cx="139.1" cy="164.0" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="200.8" cy="159.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="261.0" cy="172.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<polygon points="295.7,215.7 292.0,203.3 284.2,209.5" style="fill:var(--a)"/>
+<polygon points="345.0,215.0 393.6,155.6 442.2,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="393.6,155.6 442.2,215.0 490.8,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polygon points="442.2,215.0 490.8,155.6 539.4,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="490.8,155.6 539.4,215.0 588.0,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polyline points="374.7,197.7 423.4,192.1" fill="none" style="stroke:var(--a)" stroke-width="5.5"/>
+<polyline points="423.4,192.1 464.9,187.3 512.2,181.8 561.0,176.1" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-dasharray="1 0"/>
+<polygon points="561.0,176.1 548.5,172.5 549.7,182.5" style="fill:var(--a)"/>
+<circle cx="374.7" cy="197.7" r="5" style="fill:var(--a)"/><text x="360.7" y="213.7">p</text>
+<circle cx="423.4" cy="192.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="464.9" cy="187.3" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="512.2" cy="181.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<text x="395.1" y="182.9" style="font-weight:700;fill:var(--a)">t</text>
+<text x="482.2" y="230.1">left = L − t</text>
+<text x="20" y="262" opacity=".8">○ : crossing of an edge</text></svg>
+<figcaption>Left, the path (the arrow) on the mesh in 3D, bending at the edges. Right, the same triangles unfolded flat: the path is one straight line. The rings are the edge crossings, <code>p</code> is the start, <code>t</code> the distance to the first edge.</figcaption>
 </figure>
+
+Two calculations are enough:
+
+1. **The distance `t` to the edge.** For each edge from `a` to `b`, take `o`, the unit vector perpendicular to the edge and pointing out of the triangle (`o = (b − a) × n`, normalised, where the normal `n` is the unit vector perpendicular to the triangle). We go out through this edge if `d · o > 0`, and reach it after `t = ((a − p) · o) / (d · o)`. The edge with the smallest `t` is the one. If `t ≥ left`, the step ends in this triangle: `p ← p + left · d`. Otherwise we advance by `t`, `left − t` remains, and we cross.
+2. **The angle of the fold.** Going flat into the next triangle means turning `d` about the edge by the angle `α` between the two triangles, that is between their normals `n` and `n'`: `α = atan2((n × n') · e, n · n')`, with `e` the unit vector of the edge (`atan2` gives an angle from its sine and cosine, with the right sign). The point does not move, it is on the edge. On a flat part `α = 0` and nothing turns.
 
 ## Around a vertex: discrete angles
 

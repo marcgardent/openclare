@@ -18,49 +18,48 @@ Une **géodésique** est le chemin le plus droit que l'on puisse suivre sur une 
 
 ## Des polygones 3D au plan
 
-Un triangle du maillage est un morceau de plan, placé quelque part dans l'espace. Dans son plan, la géométrie est la plus simple qui soit : la géométrie euclidienne ordinaire, avec ses longueurs, ses angles et ses droites. L'idée est donc de **mettre les triangles dans un seul plan**, pour y calculer avec elle.
+Un triangle du maillage est un morceau de plan, placé quelque part dans l'espace. Dans son plan, la géométrie est la plus simple qui soit : la géométrie euclidienne ordinaire, avec ses longueurs, ses angles et ses droites. L'idée est de **mettre bout à bout les triangles que le trajet traverse**, en faisant pivoter chacun autour de l'arête qu'il partage avec le précédent, jusqu'à ce que tous soient dans un même plan. Le trajet y est une droite, et une **géodésique** est justement un trajet qui devient une droite une fois les triangles dépliés ainsi.
 
-Deux triangles qui ont une arête commune se mettent dans un même plan en faisant pivoter l'un autour de cette arête. Les longueurs et les angles de chaque triangle ne changent pas, et l'arête reste en place. Les deux triangles forment alors un morceau de plan. Une bande de triangles, chacun rabattu sur le précédent, donne une bande de papier à plat : c'est le **patron** du maillage. Sur ce patron, une droite est une vraie droite.
-
-Une **géodésique** du maillage est une ligne qui est droite sur le patron des triangles qu'elle traverse. La suivre revient à tracer une droite dans un plan.
-
-### Ce n'est pas un dépliage UV
-
-Si tu as l'habitude des UV, oublie le réflexe « on ne peut pas mettre une surface 3D à plat sans la déformer ». Il est vrai pour une carte UV, qui met **tout** un objet à plat d'un coup. Ici, c'est autre chose :
-
-- On ne déplie **que la bande de triangles que le trajet traverse**, un triangle à la fois, jamais l'objet entier.
-- Chaque rabattement (un triangle tourné autour de son arête commune avec le précédent) est une **rotation** : elle ne déforme rien, ni longueur ni angle. Le patron est **exact**, pas approché, et on n'optimise ni étirement ni distorsion.
-- La seule chose qui empêche de mettre un maillage entier à plat, c'est la courbure, et elle est dans les **sommets** (voir plus bas). Une bande de triangles qui évite de tourner autour d'un sommet se met à plat sans problème.
-- Le patron n'est pas conservé : on le recalcule à mesure que le trajet avance, et on n'en garde que le résultat, des points sur le maillage.
+Ce n'est pas un dépliage UV. Le réflexe « une surface 3D ne se met pas à plat sans déformation » vaut pour une carte UV, qui aplatit tout l'objet d'un coup. Ici on ne déplie que la bande traversée, et chaque pivotement est une rotation : ni longueur ni angle ne changent, le patron est exact. Ce qui empêche de mettre un maillage entier à plat, c'est la courbure, et elle est dans les sommets (plus bas). Le patron n'est pas conservé : on le recalcule au fil du trajet.
 
 ### Le pas à travers une arête
 
-Un pas a une **longueur** `L` à parcourir et une **direction** `d`, située dans le plan du triangle où l'on est. Dans un triangle, on avance en ligne droite. Arrivé à une arête, on continue dans le triangle suivant, avec la longueur qui reste : `L` moins ce qu'on a déjà parcouru. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240). Quelques mots de notation. La **normale** `n` d'un triangle est le vecteur unitaire (de longueur 1) perpendiculaire à son plan. Le **produit vectoriel** `u × v` est le vecteur perpendiculaire à `u` et à `v`. Dans un triangle de normale `n`, avec `p` le point courant et `left` la longueur qui reste :
-
-1. **Quelle arête est atteinte ?** Pour chaque arête de `a` à `b`, on prend son vecteur unitaire dirigé vers l'extérieur, `o = (b − a) × n`, normalisé. `o` pointe hors du triangle, perpendiculairement à l'arête. Le produit scalaire `d · o` mesure à quelle vitesse on s'en approche : on sort par cette arête si `d · o > 0`, et on l'atteint après `t = ((a − p) · o) / (d · o)`. L'arête au plus petit `t` est la bonne.
-2. **S'arrêter ou traverser ?** Si `t ≥ left`, le pas finit dans ce triangle : `p ← p + left · d`. Sinon, on avance jusqu'à l'arête (`p ← p + t · d`), il reste `left ← left − t`, et on traverse.
-3. **Traverser.** Soit `n'` la normale du triangle suivant et `e` le vecteur unitaire de l'arête commune. L'angle entre les deux triangles (l'angle dièdre, celui du pli) est `α = atan2((n × n') · e, n · n')` : `atan2` donne l'angle à partir de son sinus et de son cosinus, avec le bon signe. On fait tourner `d` (et le repère transporté avec lui) de `α` autour de `e` : cela revient à rabattre le triangle suivant dans le plan du premier. Le point ne bouge pas, il est sur l'arête. On projette `d` dans le plan du nouveau triangle, et on recommence en 1.
-
-On ne recalcule donc jamais la longueur du pas : on avance de `t` le long de `d`, et à l'arête seule la **direction** tourne, de l'angle entre les deux faces. Sur une partie plate, `α = 0` et rien ne tourne.
+Un pas a une **longueur** `L` à parcourir et une **direction** `d`, dans le plan du triangle où l'on est. On avance en ligne droite jusqu'à une arête : la distance parcourue est `t`. On passe alors dans le triangle suivant et on continue avec ce qui reste, `L − t`. Le code est [trace()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/crates/openclare/src/surface.rs#L177-L240).
 
 <figure class="plate">
-<svg viewBox="0 0 640 220" role="img" aria-label="Les deux mêmes faces vues par la tranche : trajet plié à gauche, trajet droit à droite après avoir mis la face 2 à plat">
-<text x="20" y="26" style="font-weight:700">tranche : le trajet se plie</text>
-<path d="M30,170L190,170" stroke="currentColor" stroke-width="3"/><path d="M190,170L282,93" stroke="currentColor" stroke-width="3" opacity=".6"/>
-<polyline points="70,170 190,170 251,119" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
-<circle cx="190" cy="170" r="5" style="fill:var(--b)"/>
-<path d="M222,170A32,32 0 0 0 215,150" fill="none" stroke="currentColor"/><text x="228" y="158">α</text>
-<text x="80" y="196">face 1</text><text x="250" y="84">face 2</text><text x="170" y="196">arête</text>
-<text x="340" y="26" style="font-weight:700">face 2 à plat : elle est droite</text>
-<path d="M360,170L500,170" stroke="currentColor" stroke-width="3"/><path d="M500,170L620,170" stroke="currentColor" stroke-width="3" opacity=".6"/>
-<path d="M500,170L592,93" stroke="currentColor" stroke-dasharray="4 4" opacity=".5"/>
-<path d="M552,170A52,52 0 0 0 541,138" fill="none" stroke="currentColor" marker-end="none"/><text x="558" y="152">α</text>
-<polyline points="400,170 500,170 580,170" fill="none" style="stroke:var(--a)" stroke-width="4"/>
-<circle cx="500" cy="170" r="5" style="fill:var(--b)"/>
-<text x="400" y="196">face 1</text><text x="560" y="196">face 2</text><text x="480" y="196">arête</text>
-</svg>
-<figcaption>Les deux mêmes faces et le même trajet (en orange), dessinés deux fois : il n'y a pas quatre triangles. À gauche, vu par la tranche : les faces se rejoignent à l'arête en faisant un angle α, et le trajet se plie à cet endroit. À droite : on a tourné la face 2 de α autour de l'arête jusqu'à la mettre à plat. Le trajet est maintenant une seule droite. À l'arête, seule sa direction a tourné, de α.</figcaption>
+<svg viewBox="0 0 660 270" role="img" aria-label="Une flèche droite tracée sur quatre triangles d'un patch plié en 3D, et les mêmes quatre triangles dépliés à plat, où la flèche est une seule droite avec la distance t de son départ à la première arête">
+<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">les triangles traversés, dépliés à plat</text>
+<polygon points="25.0,235.0 65.6,132.2 185.4,183.9" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="65.6,132.2 185.4,183.9 218.4,130.7" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polygon points="185.4,183.9 218.4,130.7 315.0,226.1" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="218.4,130.7 315.0,226.1 298.3,225.5" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polyline points="62.5,196.9 139.1,164.0 200.8,159.1 261.0,172.8 295.7,215.7" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="62.5" cy="196.9" r="5" style="fill:var(--a)"/><text x="48.5" y="212.9">p</text>
+<circle cx="139.1" cy="164.0" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="200.8" cy="159.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="261.0" cy="172.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<polygon points="295.7,215.7 292.0,203.3 284.2,209.5" style="fill:var(--a)"/>
+<polygon points="345.0,215.0 393.6,155.6 442.2,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="393.6,155.6 442.2,215.0 490.8,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polygon points="442.2,215.0 490.8,155.6 539.4,215.0" style="fill:var(--b)" opacity="0.18" stroke="currentColor"/>
+<polygon points="490.8,155.6 539.4,215.0 588.0,155.6" style="fill:var(--b)" opacity="0.3" stroke="currentColor"/>
+<polyline points="374.7,197.7 423.4,192.1" fill="none" style="stroke:var(--a)" stroke-width="5.5"/>
+<polyline points="423.4,192.1 464.9,187.3 512.2,181.8 561.0,176.1" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-dasharray="1 0"/>
+<polygon points="561.0,176.1 548.5,172.5 549.7,182.5" style="fill:var(--a)"/>
+<circle cx="374.7" cy="197.7" r="5" style="fill:var(--a)"/><text x="360.7" y="213.7">p</text>
+<circle cx="423.4" cy="192.1" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="464.9" cy="187.3" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<circle cx="512.2" cy="181.8" r="5" fill="none" style="stroke:var(--b)" stroke-width="2"/>
+<text x="395.1" y="182.9" style="font-weight:700;fill:var(--a)">t</text>
+<text x="482.2" y="230.1">reste = L − t</text>
+<text x="20" y="262" opacity=".8">○ : passage d'une arête</text></svg>
+<figcaption>À gauche, le trajet (la flèche) sur le maillage en 3D, qui se plie aux arêtes. À droite, les mêmes triangles dépliés à plat : le trajet est une seule droite. Les ronds sont les passages d'arête, <code>p</code> le départ, <code>t</code> la distance jusqu'à la première arête.</figcaption>
 </figure>
+
+Deux calculs suffisent :
+
+1. **La distance `t` jusqu'à l'arête.** Pour chaque arête de `a` à `b`, on prend `o`, le vecteur unitaire perpendiculaire à l'arête et dirigé hors du triangle (`o = (b − a) × n`, normalisé, où la normale `n` est le vecteur unitaire perpendiculaire au triangle). On sort par cette arête si `d · o > 0`, et on l'atteint après `t = ((a − p) · o) / (d · o)`. L'arête au plus petit `t` est la bonne. Si `t ≥ left`, le pas finit dans ce triangle : `p ← p + left · d`. Sinon on avance de `t`, il reste `left − t`, et on traverse.
+2. **L'angle du pli.** Passer à plat dans le triangle suivant revient à tourner `d` autour de l'arête, de l'angle `α` entre les deux triangles, c'est-à-dire entre leurs normales `n` et `n'` : `α = atan2((n × n') · e, n · n')`, avec `e` le vecteur unitaire de l'arête (`atan2` donne l'angle à partir de son sinus et de son cosinus, avec le bon signe). Le point ne bouge pas, il est sur l'arête. Sur une partie plate, `α = 0` et rien ne tourne.
 
 ## Autour d'un sommet : des angles discrets
 
