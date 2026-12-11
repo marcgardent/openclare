@@ -4,8 +4,8 @@
 
 ## Résumé
 
-Ajouter aux données de courbes de Blender (`CurvesGeometry`, que partagent Grease Pencil v3 et les
-Curves des cheveux) deux choses, toutes deux rangées comme des attributs de point ordinaires :
+Ajouter aux données d'une courbe (une liste de points, chacun avec deux poignées) deux choses, toutes
+deux rangées comme des attributs de point ordinaires :
 
 1. **Un arrimage sur la surface par point**. Un arrimage est un repère défini par des coordonnées
    barycentriques situé sur une face d'un maillage (§1.2.1). Les positions suivent la surface quand elle se
@@ -14,10 +14,10 @@ Curves des cheveux) deux choses, toutes deux rangées comme des attributs de poi
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
    règle de connexion, P3).
 
-Nous appelons le résultat **DOM**, pour Draw On Mesh : les courbes de Grease Pencil v3, arrimées sur
+Nous appelons le résultat **DOM**, pour Draw On Mesh : des courbes ordinaires, arrimées sur
 une surface, épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe
-dont les régions sont des patchs, une base commune pour la retopologie, les masques, les Geometry
-Nodes et la peinture sans UV.
+dont les régions sont des patchs, une base commune pour la retopologie, les masques, les graphes
+procéduraux et la peinture sans UV.
 
 La proposition a deux parties : la **structure** (partie 1 : les données, leurs invariants, leur
 évaluation) et l'**interaction** (partie 2 : les gestes qui les dessinent et les éditent, au clavier
@@ -25,7 +25,7 @@ et au stylet, et ce que voit l'artiste).
 
 ## Motivation
 
-Dessiner sur un modèle est courant (Grease Pencil sur la surface, les cheveux, les outils de
+Dessiner sur un modèle est courant (des traits sur une surface, les cheveux, les outils de
 retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 
 - **Il ne suit pas le modèle.** Un trait projeté sur une surface est rangé en positions 3D ; sculptez
@@ -34,19 +34,18 @@ retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 - **Les courbes ne se tiennent pas.** Un bout dessiné sur une autre courbe, ou un croisement de deux
   courbes, ne l'est que par la géométrie ; bougez une courbe et la jonction casse. Les dessins en
   forme de graphe (mises en page, cages, bords de patchs) ne s'éditent pas comme des graphes.
-- **L'existant est partiel.** Les Curves des cheveux attachent les racines par une coordonnée UV
-  (`surface_uv_coordinate`, objet `surface`, nom de la carte UV) et suivent la déformation par
-  *Deform Curves on Surface* : il faut une carte UV, tout est perdu quand les UV changent, et seules
-  les racines sont tenues. Surface Deform lie des sommets à des faces par leur indice et se perd quand
-  les faces changent. Les Face Sets découpent une sculpture, mais le long des arêtes du maillage, en
-  escalier à la résolution du maillage.
+- **L'existant est partiel.** Les cheveux attachent leurs racines par une coordonnée UV (un objet
+  surface et un nom de carte UV) et suivent la déformation par elle : il faut une carte UV, tout est
+  perdu quand les UV changent, et seules les racines sont tenues. Lier des sommets à des faces par
+  leur indice se perd quand les faces changent. Les groupes de faces découpent une sculpture, mais le
+  long des arêtes du maillage, en escalier à la résolution du maillage.
 
 ## Applications
 
 - **Retopologie** : des traits comme bords de patchs, des régions remplies de quads (par motifs, ou par
   un remailleur quad global contraint par les traits).
 - **Masques et régions** : des régions fermées aux bords lisses, indépendants de la résolution du
-  maillage, changées en Face Sets ou en masques à la demande.
+  maillage, changées en groupes de faces ou en masques à la demande.
 - **Peinture et décalques sans UV**, guides de rigging et d'animation qui suivent le modèle.
 - Des racines de **cheveux** sans carte UV.
 
@@ -67,21 +66,20 @@ Un **miroir**, sa **coupe** et un **pin de miroir** sont définis par M1 et M3.
 
 ## 1.2 Modèle de données
 
-Tout sur le domaine des points de `CurvesGeometry`, pour que les calques, les dessins, les Geometry
-Nodes et l'API des attributs marchent sans changement :
+Tout sur le domaine des points des données de courbe, pour que les calques, les dessins, les graphes
+procéduraux et l'API des attributs marchent sans changement :
 
 | Attribut | Type | Sens |
 |---|---|---|
 | `position` | float3 | comme aujourd'hui ; pour un point arrimé, la dernière position évaluée depuis l'arrimage (gardée : elle réarrime le point quand les faces changent) |
 | `surface_face` | int | la face (ou le triangle, voir Q1) de la surface où se trouve le point ; −1 : pas arrimé |
 | `surface_bary` | float2 | coordonnées barycentriques dans ce triangle (la troisième vaut 1 − u − v) |
-| `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (la convention existante de l'attribut `id` des Geometry Nodes) |
+| `id` | int | un identifiant de point stable, unique dans le dessin, jamais réutilisé (un attribut `id` conventionnel) |
 | `pin_kind` | int8 | 0 aucun, 2 épinglé (1 reste libre) |
 | `pin_target` | int | l'`id` du point suivant de son pin, sur un cycle (A → B → A pour deux, A → B → C → A pour trois) |
 | `mirror_axis` | int8 | 0 aucun ; 1, 2, 3 : le point est tenu sur le plan du miroir en travers de X, Y, Z (un pin de miroir, M3) |
 
-La surface est l'objet `surface` déjà rangé sur les Curves des cheveux (un objet par dessin ou par
-calque pour Grease Pencil). Les poignées des points de Bézier, quand ils sont arrimés, sont lues dans le
+La surface est un objet rangé avec les courbes (un par dessin ou par calque). Les poignées des points de Bézier, quand ils sont arrimés, sont lues dans le
 repère de leur triangle pour tourner avec lui.
 
 **Les pins en attributs de point** gardent le changement sur un seul domaine. Un point tient au plus
@@ -224,14 +222,14 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 
 ## 1.5 Opérations
 
-- Outils de dessin : poser sur la surface *et* arrimer (aujourd'hui Grease Pencil projette puis
-  oublie) ; un trait se connecte là où il croise une autre courbe et là où un bout s'arrête sur une
+- Outils de dessin : poser sur la surface *et* arrimer (aujourd'hui un trait projeté sur une surface ne garde que
+  des positions et oublie où il se trouve) ; un trait se connecte là où il croise une autre courbe et là où un bout s'arrête sur une
   courbe, par la règle de connexion (P3), montrée sous la souris avant de relâcher.
 - Édition : déplacer un point épinglé déplace les autres points de son pin ; supprimer et dissoudre
   gardent les pins cohérents par `id`.
 - Opérateurs : Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
-- Geometry Nodes : lire les champs de l'arrimage ; un nœud qui donne le graphe d'un dessin (nœuds aux
-  pins et aux croisements, arêtes entre eux, régions fermées en face sets ou en masques).
+- Graphes procéduraux : lire les champs de l'arrimage ; un nœud qui donne le graphe d'un dessin (nœuds aux
+  pins et aux croisements, arêtes entre eux, régions fermées en groupes de faces ou en masques).
 
 ## 1.6 Cas limites
 
@@ -694,9 +692,9 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 - **Q2.** Maillage de surface original ou évalué ?
 - **Q3.** Les pins en attributs de point (un pin par point) ou un domaine de pins ?
 - **Q4.** Multires : cage de base ou niveau affiché ?
-- **Q5.** Une implémentation partagée par les Curves des cheveux et Grease Pencil, ou Grease Pencil
+- **Q5.** Une implémentation partagée par toutes les données de courbe, ou un seul type de courbe
   d'abord ?
-- **Q6.** Où vivent le graphe et les patchs : une fonction du cœur, les Geometry Nodes, ou des greffons
+- **Q6.** Où vivent le graphe et les patchs : une fonction du cœur, les graphes procéduraux, ou des greffons
   seulement ?
 - **Q7.** Un pin ne tient que des points (P2), donc un bout épinglé sur une courbe déplace un point de
   contrôle de cette courbe. Faut-il laisser plutôt un bout glisser le long de la courbe (un pin en T),

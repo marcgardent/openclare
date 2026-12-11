@@ -4,8 +4,8 @@
 
 ## Summary
 
-Add to Blender's curve data (`CurvesGeometry`, which Grease Pencil v3 and hair Curves share) two
-things, both stored as ordinary point attributes:
+Add to the data of a curve (a list of points, each with two handles) two things, both stored as
+ordinary point attributes:
 
 1. **A surface anchor per point**. An **anchor** is a reference point defined by barycentric
    coordinates on a face of a mesh (§1.2.1). Positions follow the surface when it deforms, without UVs, and are found
@@ -13,9 +13,9 @@ things, both stored as ordinary point attributes:
 2. **Pins between curves**: two or more points of different curves held as one place, kept when any
    of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).
 
-We call the result **DOM**, for Draw On Mesh: the curves of Grease Pencil v3, anchored on a surface,
+We call the result **DOM**, for Draw On Mesh: ordinary curves, anchored on a surface,
 pinned on each other. It turns a set of strokes drawn on a model into a graph whose regions are
-patches, a common base for retopology, masks, Geometry Nodes and painting without UVs.
+patches, a common base for retopology, masks, procedural graphs and painting without UVs.
 
 The proposal has two parts: the **structure** (part 1: the data, its invariants, how it is
 evaluated) and the **interaction** (part 2: the gestures that draw and edit it, at the keyboard and
@@ -23,7 +23,7 @@ with a pen, and what the artist sees).
 
 ## Motivation
 
-Drawing on a model is common (Grease Pencil on surface, hair, retopology tools), but what is drawn
+Drawing on a model is common (strokes on a surface, hair, retopology tools), but what is drawn
 is not *held* by the model:
 
 - **It does not follow the model.** A stroke projected on a surface is stored as 3D positions; sculpt
@@ -32,18 +32,17 @@ is not *held* by the model:
 - **Curves do not hold each other.** An end drawn onto another curve, or a crossing of two curves, is
   so only by geometry; move one curve and the junction breaks. Graph-shaped drawings (layouts,
   cages, patch borders) cannot be edited as graphs.
-- **What exists is partial.** Hair Curves attach roots by a UV coordinate (`surface_uv_coordinate`,
-  `surface` object, UV map name) and follow deformation through *Deform Curves on Surface*: it needs
-  a UV map and is lost when UVs change, and holds roots only. Surface Deform binds vertices to faces
-  by index and is lost when the faces change. Face Sets partition a sculpt, but along mesh edges, a
-  staircase at the mesh resolution.
+- **What exists is partial.** Hair attaches its roots by a UV coordinate (a surface object and a UV
+  map name) and follows deformation through it: it needs a UV map, is lost when UVs change, and
+  holds roots only. Binding vertices to faces by index is lost when the faces change. Face groups
+  partition a sculpt, but along mesh edges, a staircase at the mesh resolution.
 
 ## Applications
 
 - **Retopology**: strokes as patch borders, regions filled with quads (by patterns, or by a global
   quad remesher constrained by the strokes).
 - **Masks and regions**: closed regions as smooth borders independent of the mesh resolution, turned
-  into Face Sets or masks on demand.
+  into face groups or masks on demand.
 - **Painting and decals without UVs**, guides for rigging and animation that follow the model.
 - **Hair** roots without a UV map.
 
@@ -62,7 +61,7 @@ A **mirror**, its **cut** and a **mirror pin** are defined by M1 and M3.
 
 ## 1.2 Data model
 
-All on the point domain of `CurvesGeometry`, so layers, drawings, Geometry Nodes and the attribute
+All on the point domain of the curve data, so layers, drawings, procedural graphs and the attribute
 API keep working unchanged:
 
 | Attribute | Type | Meaning |
@@ -70,13 +69,12 @@ API keep working unchanged:
 | `position` | float3 | as now; for an anchored point, the last position evaluated from the anchor (kept: it re-anchors the point when the faces change) |
 | `surface_face` | int | the face (or triangle, see Q1) of the surface the point lies on; −1: not anchored |
 | `surface_bary` | float2 | barycentric coordinates in that triangle (the third is 1 − u − v) |
-| `id` | int | a stable point id, unique in the drawing, never reused (the existing `id` attribute convention of Geometry Nodes) |
+| `id` | int | a stable point id, unique in the drawing, never reused (a conventional `id` attribute) |
 | `pin_kind` | int8 | 0 none, 2 pinned (1 is kept free) |
 | `pin_target` | int | the `id` of the next point of its pin, round a cycle (A → B → A for two, A → B → C → A for three) |
 | `mirror_axis` | int8 | 0 none; 1, 2, 3: the point is held on the mirror plane across X, Y, Z (a mirror pin, M3) |
 
-The surface is the `surface` object already stored on hair Curves (an object per drawing or layer for
-Grease Pencil). Handles of Bezier points, when anchored, are read in the frame of their triangle so
+The surface is an object stored with the curves (one per drawing or layer). Handles of Bezier points, when anchored, are read in the frame of their triangle so
 they turn with it.
 
 **Pins as point attributes** keep the change to one domain. A point holds at most one pin; three
@@ -212,14 +210,14 @@ On a part that unfolds flat (`Θ = 360°` at every vertex inside), the result is
 
 ## 1.5 Operations
 
-- Drawing tools: place on surface *and* anchor (today Grease Pencil projects and forgets); a stroke
+- Drawing tools: place on surface *and* anchor (today a stroke projected on a surface keeps only positions and forgets where it lies); a stroke
   connects where it crosses another curve and where an end stops on one, by the connection rule (P3),
   shown under the mouse before the release.
 - Edit: moving a pinned point moves the other points of its pin; delete and dissolve keep pins
   consistent through `id`.
 - Operators: Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
-- Geometry Nodes: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
-  crossings, edges between them, closed regions as face sets or masks).
+- Procedural graphs: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
+  crossings, edges between them, closed regions as face groups or masks).
 
 ## 1.6 Edge cases
 
@@ -667,7 +665,7 @@ Settings a program needs per curve are its own and outside this proposal.
 - **Q2.** Original or evaluated surface mesh?
 - **Q3.** Pins as point attributes (one pin per point) or a pin domain?
 - **Q4.** Multires: base cage or displayed level?
-- **Q5.** One implementation shared by hair Curves and Grease Pencil, or Grease Pencil first?
-- **Q6.** Where the graph and patches live: a core feature, Geometry Nodes, or add-ons only?
+- **Q5.** One implementation shared by all curve data, or one kind of curve first?
+- **Q6.** Where the graph and patches live: a core feature, procedural graphs, or add-ons only?
 - **Q7.** A pin holds points only (P2), so an end pinned on a curve moves a control point of that
   curve. Should an end be allowed to slide along the curve instead (a T pin), as a mode of a pin?
