@@ -1,0 +1,85 @@
+/* The interactive figure of docs/CURVES_IN_MESH.md: a point of a triangle as a
+   weighted average of its corners, seen as areas or as vectors. Plain script,
+   no dependency; the words come from the figure's data-words. */
+(function(){
+var root=document.getElementById('demo'),words=JSON.parse(root.getAttribute('data-words')),svg=document.getElementById('bary'),$=function(i){return document.getElementById(i)};
+var NAMES=['A','B','C'],START=[[100,360],[420,360],[260,40]],W0=[.25,.5,.25];
+var V=START.map(function(v){return v.slice()}),w=W0.slice(),vec=true;
+var U=40; // pixels per unit
+function P(){return [0,1].map(function(k){return w[0]*V[0][k]+w[1]*V[1][k]+w[2]*V[2][k]})}
+function area(a,b,c){return Math.abs((b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]))/2}
+function pts(l){return l.map(function(q){return q[0].toFixed(1)+','+q[1].toFixed(1)}).join(' ')}
+function u(q){return '('+((q[0]-100)/U).toFixed(1)+','+((360-q[1])/U).toFixed(1)+')'}
+function u2(v){return '('+(v[0]/U).toFixed(1)+','+(-v[1]/U).toFixed(1)+')'}
+function f(x){return x.toFixed(2)}
+function render(){
+  var p=P(),A=V[0],B=V[1],C=V[2];
+  $('tA').setAttribute('points',pts([p,B,C]));$('tB').setAttribute('points',pts([p,C,A]));$('tC').setAttribute('points',pts([p,A,B]));
+  $('tri').setAttribute('points',pts(V));
+  $('spokes').setAttribute('d','M'+p+'L'+A+'M'+p+'L'+B+'M'+p+'L'+C);
+  var opp=[[p,B,C],[p,C,A],[p,A,B]],tot=area(A,B,C)/(U*U);
+  var cx=(A[0]+B[0]+C[0])/3,cy=(A[1]+B[1]+C[1])/3;
+  for(var i=0;i<3;i++){
+    var t=opp[i],g=[(t[0][0]+t[1][0]+t[2][0])/3,(t[0][1]+t[1][1]+t[2][1])/3];
+    var a=$('a'+NAMES[i]);a.setAttribute('x',g[0]);a.setAttribute('y',g[1]+4);
+    a.textContent=(area(t[0],t[1],t[2])/(U*U)).toFixed(1);
+    $('v'+NAMES[i]).setAttribute('transform','translate('+V[i]+')');
+    var dx=V[i][0]-cx,dy=V[i][1]-cy,d=Math.hypot(dx,dy)||1;
+    var lx=V[i][0]+dx/d*46,ly=V[i][1]+dy/d*46;
+    var l=$('l'+NAMES[i]);l.setAttribute('x',lx);l.setAttribute('y',ly-4);l.textContent=NAMES[i]+' '+u(V[i]);
+    var m=$('w'+NAMES[i]);m.setAttribute('x',lx);m.setAttribute('y',ly+15);m.textContent='w'+NAMES[i]+' = '+f(w[i]);
+    $('s'+NAMES[i]).value=w[i];$('n'+NAMES[i]).textContent=f(w[i]);
+  }
+  $('pp').setAttribute('transform','translate('+p+')');
+  var Q=[A[0]+w[1]*(B[0]-A[0]),A[1]+w[1]*(B[1]-A[1])];
+  $('fAB').setAttribute('d','M'+A+'L'+B);$('fAC').setAttribute('d','M'+A+'L'+C);
+  $('dAQ').setAttribute('d','M'+A+'L'+Q);$('dQP').setAttribute('d','M'+Q+'L'+p);
+  var mm=function(id,a,b,t){var e=$(id);e.setAttribute('x',(a[0]+b[0])/2+(id==='mB'?0:44));e.setAttribute('y',(a[1]+b[1])/2+(id==='mB'?22:4));e.textContent=t};
+  mm('mB',A,Q,'wB·AB');mm('mC',Q,p,'wC·AC');
+  var show=function(ids,on){ids.forEach(function(i){$(i).style.display=on?'':'none'})};
+  show(['tA','tB','tC','spokes','aA','aB','aC'],!vec);show(['vec'],vec);
+  var q=[p[0],p[1]];
+  var st=words.stored+': u = wB = '+f(w[1])+', v = wC = '+f(w[2])+'   (wA = 1 − u − v = '+f(1-w[1]-w[2])+')';
+  if(vec){
+    var AB=[B[0]-A[0],B[1]-A[1]],AC=[C[0]-A[0],C[1]-A[1]];
+    $('calc').textContent='AB = B − A = '+u2(AB)+'   AC = C − A = '+u2(AC)+'\n'
+     +'P = A + wB·AB + wC·AC\n'
+     +'  = '+u(A)+' + '+f(w[1])+'·'+u2(AB)+' + '+f(w[2])+'·'+u2(AC)+' = '+u(p)+'\n'
+     +'= wA·A + wB·B + wC·C  '+words.with+' wA = 1 − wB − wC = '+f(1-w[1]-w[2])+'\n'+st;
+  }else{
+    $('calc').textContent=words.areas+' '+['A','B','C'].map(function(n,i){return (area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1)}).join(', ')+'  ('+words.total+' '+tot.toFixed(1)+')\n'
+     +'P = '+f(w[0])+'·A + '+f(w[1])+'·B + '+f(w[2])+'·C = '+u(p)+'\n'+st;
+  }
+}
+function setWeight(i,val){
+  val=Math.min(1,Math.max(0,val));var rest=1-val,s=1-w[i],o=[0,1,2].filter(function(k){return k!==i});
+  if(s>1e-9){o.forEach(function(k){w[k]=w[k]/s*rest})}else{o.forEach(function(k){w[k]=rest/2})}
+  w[i]=val;
+}
+['A','B','C'].forEach(function(n,i){$('s'+n).addEventListener('input',function(e){setWeight(i,parseFloat(e.target.value));render()})});
+function local(e){var r=svg.getBoundingClientRect();return [(e.clientX-r.left)*520/r.width,(e.clientY-r.top)*450/r.height-30]}
+function bary(q){
+  var A=V[0],B=V[1],C=V[2],d=(B[1]-C[1])*(A[0]-C[0])+(C[0]-B[0])*(A[1]-C[1]);
+  if(Math.abs(d)<1e-9)return null;
+  var a=((B[1]-C[1])*(q[0]-C[0])+(C[0]-B[0])*(q[1]-C[1]))/d,b=((C[1]-A[1])*(q[0]-C[0])+(A[0]-C[0])*(q[1]-C[1]))/d;
+  var r=[a,b,1-a-b].map(function(x){return Math.max(0,x)}),s=r[0]+r[1]+r[2]||1;
+  return r.map(function(x){return x/s});
+}
+var drag=null;
+function mode(on){vec=on;$('mAreas').setAttribute('aria-pressed',!on);$('mVec').setAttribute('aria-pressed',on);$('mAreas').style.fontWeight=on?'400':'700';$('mVec').style.fontWeight=on?'700':'400';render()}
+$('mAreas').addEventListener('click',function(){mode(false)});$('mVec').addEventListener('click',function(){mode(true)});
+[['vA',0],['vB',1],['vC',2],['pp',3]].forEach(function(t){
+  var el=$(t[0]);el.style.touchAction='none';
+  el.addEventListener('pointerdown',function(e){drag=t[1];el.setPointerCapture(e.pointerId);e.preventDefault()});
+  el.addEventListener('pointermove',function(e){
+    if(drag!==t[1])return;var q=local(e);
+    if(drag<3){V[drag]=[Math.min(490,Math.max(30,q[0])),Math.min(350,Math.max(30,q[1]))]}
+    else{var r=bary(q);if(r)w=r}
+    render();
+  });
+  var end=function(){drag=null};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+});
+$('mVec').style.fontWeight='700';
+$('reset').addEventListener('click',function(){V=START.map(function(v){return v.slice()});w=W0.slice();render()});
+render();
+})();
