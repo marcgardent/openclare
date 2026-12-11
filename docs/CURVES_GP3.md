@@ -11,8 +11,8 @@
 | Are they the same kind of curve? | **Yes, in their data.** Both are lists of curves, each an ordered run of control points from a start to an end, or closed. A Bezier control point has a position and two handles, stored as points in space in both. |
 | Is the line between two points the same? | **No.** Grease Pencil draws the cubic in space. openclare rolls it on the mesh: the same four numbers, another line ([Curves on the mesh](CURVES_ROLLED.md)). |
 | Do they follow the mesh? | Grease Pencil keeps positions. openclare also keeps where each point sits on the mesh, a triangle and two weights ([Curves in mesh](CURVES_IN_MESH.md)), and follows a sculpt. |
-| Can a curve hold another? | Not in Grease Pencil: two strokes meet only by their positions. openclare **pins** points of different curves together. |
-| What happens when faces are deleted? | Nothing to a Grease Pencil stroke. An openclare curve is cut on the rim of the hole. |
+| Can two curves form a T? | Not in Grease Pencil: the end of a stroke laid on another holds there only by its position. openclare adds the **pin**: it glues the end of a curve onto another, which makes a T. T junctions are what close patches. |
+| Is a curve tied to a mesh? | Not in Grease Pencil: a stroke knows nothing of a mesh, so the question of deleted faces does not arise. An openclare curve is anchored on the mesh, and cut on the rim of a hole if faces disappear. |
 
 In one line: openclare's curves are Grease Pencil v3 curves in their shape, plus three things Grease Pencil does not have (the anchor, the pin, the line laid on the surface). No converter exists today in either direction; the tables below say what one would carry.
 

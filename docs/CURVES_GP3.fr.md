@@ -11,8 +11,8 @@
 | Est-ce le même genre de courbe ? | **Oui, dans leurs données.** Les deux sont des listes de courbes, chacune une suite ordonnée de points de contrôle d'un début à une fin, ou fermée. Un point de contrôle de Bezier a une position et deux poignées, rangées comme des points de l'espace des deux côtés. |
 | La ligne entre deux points est-elle la même ? | **Non.** Grease Pencil trace la cubique dans l'espace. openclare la roule sur le maillage : les mêmes quatre nombres, une autre ligne ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). |
 | Suivent-elles le maillage ? | Grease Pencil garde des positions. openclare garde aussi où chaque point se trouve sur le maillage, un triangle et deux poids ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)), et suit une sculpture. |
-| Une courbe peut-elle en tenir une autre ? | Pas dans Grease Pencil : deux traits ne se rejoignent que par leurs positions. openclare **épingle** des points de courbes différentes entre eux. |
-| Que se passe-t-il quand des faces sont supprimées ? | Rien pour un trait de Grease Pencil. Une courbe d'openclare est coupée au bord du trou. |
+| Peut-on faire un T entre deux courbes ? | Pas dans Grease Pencil : le bout d'un trait posé sur un autre n'y tient que par sa position. openclare ajoute l'**épingle** : elle colle le bout d'une courbe sur une autre, ce qui donne un T. Les T servent à fermer des patchs. |
+| Une courbe est-elle liée à un maillage ? | Pas dans Grease Pencil : un trait ne sait rien d'un maillage, donc la question des faces supprimées ne se pose pas. Une courbe d'openclare est ancrée sur le maillage, et coupée au bord d'un trou si des faces disparaissent. |
 
 En une ligne : les courbes d'openclare sont des courbes de Grease Pencil v3 par leur forme, plus trois choses que Grease Pencil n'a pas (l'ancre, l'épingle, la ligne posée sur la surface). Aucun convertisseur n'existe aujourd'hui, dans un sens ni dans l'autre ; les tableaux ci-dessous disent ce qu'un convertisseur emporterait.
 
