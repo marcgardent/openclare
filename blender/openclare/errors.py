@@ -21,10 +21,13 @@ import pkgutil
 import platform
 import sys
 import time
+import tomllib
 import traceback
 import urllib.parse
 
 import bpy
+
+from . import engine
 
 ISSUES = "https://github.com/marcgardent/openclare/issues/new"
 # The errors kept, for the popup: the oldest go past this.
@@ -268,12 +271,8 @@ def redraw():
 def versions():
     """The versions a report gives: the add-on's, the engine's, Blender's,
     the system's."""
-    from . import engine
-
     addon = "unknown"
     try:
-        import tomllib
-
         with open(os.path.join(os.path.dirname(__file__), "blender_manifest.toml"), "rb") as manifest:
             addon = tomllib.load(manifest).get("version", addon)
     except Exception:  # noqa: BLE001

@@ -1,12 +1,12 @@
 """Edges of a mesh given as pairs of vertices: found in the mesh, marked
 (sharp, seam, crease), and told apart by whether they lie along lines."""
 
+import numpy
+
 
 def marked_sharp(mesh):
     """The edges of `mesh` marked sharp, two vertices each, as unsigned 32-bit
     numbers; None if there are none."""
-    import numpy
-
     attribute = mesh.attributes.get("sharp_edge")
     if attribute is None or attribute.domain != "EDGE" or not len(mesh.edges):
         return None
@@ -22,8 +22,6 @@ def marked_sharp(mesh):
 def edge_keys(mesh, pairs):
     """One number per edge, whichever way round its two vertices are given:
     for the edges of `mesh`, and for those given as `pairs` of vertices."""
-    import numpy
-
     ends = numpy.empty(2 * len(mesh.edges), numpy.int64)
     mesh.edges.foreach_get("vertices", ends)
     ends = numpy.sort(ends.reshape(-1, 2), axis=1)
@@ -35,8 +33,6 @@ def edge_keys(mesh, pairs):
 def flag_edges(mesh, attribute, pairs):
     """Sets the boolean `attribute` of the edges of `mesh` on those given as
     `pairs` of vertices, off on the others."""
-    import numpy
-
     of_mesh, wanted = edge_keys(mesh, pairs)
     flags = numpy.isin(of_mesh, wanted)
     mesh.edges.foreach_set(attribute, flags)
@@ -46,8 +42,6 @@ def flag_edges(mesh, attribute, pairs):
 def crease_edges(mesh, pairs, weights):
     """Gives the edges of `mesh` given as `pairs` of vertices their crease
     `weights`, what a Subdivision Surface modifier reads; the others get 0."""
-    import numpy
-
     of_mesh, wanted = edge_keys(mesh, pairs)
     order = numpy.argsort(wanted)
     found = numpy.searchsorted(wanted[order], of_mesh)
@@ -66,8 +60,6 @@ def mark_curve_edges(mesh, curve_edges, marks, report):
     `curve_edges` as the engine gives them (the edges, and the index of the
     curve of each), `marks` the (sharp, seam) of each curve. They add to
     the marks there."""
-    import numpy
-
     pairs, which = curve_edges
     if not len(which):
         return
@@ -87,8 +79,6 @@ def mark_curve_edges(mesh, curve_edges, marks, report):
 def segments_of(mesh, pairs):
     """The edges of `mesh` given as `pairs` of vertices, as their two ends:
     an array of 64-bit floats, two points of three each per edge."""
-    import numpy
-
     positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
     mesh.vertices.foreach_get("co", positions)
     return positions.reshape(-1, 3).astype(numpy.float64)[pairs.astype(numpy.int64).reshape(-1, 2)]
@@ -100,8 +90,6 @@ def along_lines(edges, lines):
     length of the lines. The edges of a quad mesh along a line of the
     original have their ends on it; one that only meets it at a corner has
     its middle half its length off."""
-    import numpy
-
     found = numpy.zeros(len(edges), bool)
     if not len(edges) or lines is None or not len(lines):
         return found

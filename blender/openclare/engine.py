@@ -2,9 +2,14 @@
 add-on and called through its C interface (see crates/openclare-capi)."""
 
 import ctypes
+import hashlib
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
+
+import numpy
 
 # What the engine calls as each stage begins: the name of the stage and a
 # pointer it was given, back; 0 to go on, anything else to stop.
@@ -40,11 +45,6 @@ def _own_copy(path):
     that changes with the contents is never taken for another. (And the file
     in the add-on's folder is then never held open, which lets a system that
     locks what it has loaded replace it.)"""
-    import hashlib
-    import os
-    import shutil
-    import tempfile
-
     held = path.read_bytes()
     digest = hashlib.sha256(held).hexdigest()[:16]
     owner = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
@@ -333,8 +333,6 @@ def remesh(
 
     Returns a `Remeshed`.
     """
-    import numpy
-
     lib = library()
     lines = "".join(f"{key} = {value}\n" for key, value in settings.items())
     if density is not None and (density.dtype != numpy.float32 or len(density) != vertex_count):
@@ -459,8 +457,6 @@ def hard_edges(
     edges kept (sharper than the angle of the hard edges and still sharp at
     the size of the quads; open borders are not among them), and those
     sharper than the angle left out (the grain of a sculpt)."""
-    import numpy
-
     lib = library()
     lines = "".join(f"{key} = {value}\n" for key, value in settings.items())
     if density is not None and (density.dtype != numpy.float32 or len(density) != vertex_count):
@@ -474,8 +470,6 @@ def hard_edges(
 
 def _edges_of(lib, found):
     """The edges kept and left out of the handle `found`, which is freed."""
-    import numpy
-
     try:
         if not lib.openclare_hard_edges_ok(found):
             raise EngineError(lib.openclare_hard_edges_error(found).decode())
@@ -514,8 +508,6 @@ class HardEdgeFinder:
 
     def find(self, preset, settings, density=None):
         """What `hard_edges` gives for the mesh with these arguments."""
-        import numpy
-
         if density is not None and (density.dtype != numpy.float32 or len(density) != self.vertices):
             raise EngineError(f"{len(density)} weights of type {density.dtype} for {self.vertices} vertices")
         lines = "".join(f"{key} = {value}\n" for key, value in settings.items())
@@ -641,8 +633,6 @@ def bake_height(positions, normals, triangles, uvs, source_positions, source_tri
     floats from the bottom row up (not a number where no face lies), and
     what the engine says of the bake, as a dictionary.
     """
-    import numpy
-
     def flat(array, kind, per, count):
         array = numpy.ascontiguousarray(array, dtype=kind).reshape(-1)
         if len(array) != per * count:
@@ -703,8 +693,6 @@ def project_level(positions, quads, source_positions, source_triangles, crease_e
     byte each: 0 below the target, 1 another level helps, 2 more quads round
     it in the cage).
     """
-    import numpy
-
     def flat(array, kind, per):
         array = numpy.ascontiguousarray(array, dtype=kind).reshape(-1)
         if len(array) % per:
@@ -760,8 +748,6 @@ class Analysis:
         `triangles`: three unsigned 32-bit vertices per triangle; `settings`
         maps setting names to values, on top of the `preset`; `density` is
         None or one 32-bit float per vertex."""
-        import numpy
-
         self._lib = library()
         self._positions = numpy.ascontiguousarray(positions, dtype=numpy.float32).reshape(-1)
         self._triangles = numpy.ascontiguousarray(triangles, dtype=numpy.uint32).reshape(-1)
@@ -825,8 +811,6 @@ class Analysis:
         """For each vertex: the edge its quads would have (not a number where
         nothing could be measured), and whether its shape calls for smaller
         ones than the smallest. Two numpy arrays."""
-        import numpy
-
         sizes = numpy.empty(self.vertices, numpy.float32)
         coarser = numpy.empty(self.vertices, numpy.uint8)
         if not self._lib.openclare_analysis_vertices(
@@ -839,8 +823,6 @@ class Analysis:
         """For each vertex: the edge its quads would have with `quads` quads
         asked for, as a number and not as sizes (not a number where nothing
         could be measured). A numpy array."""
-        import numpy
-
         sizes = numpy.empty(self.vertices, numpy.float32)
         if not self._lib.openclare_analysis_vertices_for(self._handle, float(quads), sizes.ctypes.data):
             raise EngineError(f"{quads} quads cannot be sized")
@@ -885,8 +867,6 @@ def reflection_check(positions, sizes, corners, crease_edges=None, crease_weight
     per creased edge, or None. A tolerance below zero takes the engine's
     default (0.2 % of the radius off the plane, 1 degree, 0.15 of the mean
     triangle). Returns `Faults`."""
-    import numpy
-
     lib = library()
     positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
     sizes = numpy.ascontiguousarray(sizes, numpy.uint32).reshape(-1)
@@ -964,8 +944,6 @@ def reflection_repair(positions, sizes, corners, crease_edges=None, crease_weigh
     of a vertex as a share of its shortest edge, `crease_fold` the fold in
     degrees from which an edge may get a crease. A setting below zero takes
     the engine's default (0.1, 30 degrees). Returns `Repair`."""
-    import numpy
-
     lib = library()
     positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
     sizes = numpy.ascontiguousarray(sizes, numpy.uint32).reshape(-1)

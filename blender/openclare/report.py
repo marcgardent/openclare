@@ -1,6 +1,8 @@
 """What the engine says of a run, its report, and what the add-on says of
 it: in the Info log as the run ends, on the panel of the result after."""
 
+import re
+
 
 # The custom property of a result where what the engine said of it is kept.
 REPORT = "openclare_report"
@@ -30,8 +32,6 @@ def worth_a_line(message):
     """Whether a stage goes to the Info log as well as to the status bar. The
     stages of a model in a few pieces all do; of hundreds of pieces, only
     the start of one piece now and then, not to flood the log."""
-    import re
-
     piece = re.match(r"piece (\d+) of (\d+): (.*)", message)
     if piece is None:
         return True

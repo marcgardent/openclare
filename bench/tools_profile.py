@@ -105,7 +105,9 @@ def inside_blender(mesh, loop_count, addon, record_path):
     openclare = importlib.import_module("openclare")
     for module in ("loops", "draw", "edit"):
         importlib.import_module("openclare." + module)
-    from openclare import draw, edit, engine, loops, trace
+    from openclare import (
+        draw, edit, edit_session, engine, loop_rows, loops, mesh_surface, overlay, pixels, tool_state, trace,
+    )
 
     openclare.register()
     times = {}
@@ -170,29 +172,29 @@ def inside_blender(mesh, loop_count, addon, record_path):
     # The drawing functions read bpy.context: theirs is the stand-in.
     stand_in = types.SimpleNamespace(**{name: getattr(bpy, name) for name in ("types", "props", "ops", "data", "utils", "app")})
     stand_in.context = context
-    edit.bpy = loops.bpy = stand_in
+    edit.bpy = edit_session.bpy = loops.bpy = overlay.bpy = loop_rows.bpy = stand_in
     loops.owner_shown = lambda _context: owner
     tool = list(edit.IDS)[0]
-    draw.active_tool = lambda _context: types.SimpleNamespace(idname=tool)
+    tool_state.active_tool = lambda _context: types.SimpleNamespace(idname=tool)
 
     def project(point):
         return view3d_utils.location_3d_to_region_2d(context.region, context.region_data, owner.matrix_world @ Vector(point))
 
-    tree = timed("first stroke: BVH tree", lambda: draw.surface_tree(context, owner))
-    timed("first stroke: shape key, warm (each use)", lambda: draw.surface_tree(context, owner), 20)
-    timed("Ring Loop: positions and triangles", lambda: draw.cut_surface(context, owner))
-    timed("Ring Loop: spheres of the cuts", lambda: draw.cut_surface(context, owner).spheres())
+    tree = timed("first stroke: BVH tree", lambda: mesh_surface.surface_tree(context, owner))
+    timed("first stroke: shape key, warm (each use)", lambda: mesh_surface.surface_tree(context, owner), 20)
+    timed("Ring Loop: positions and triangles", lambda: mesh_surface.cut_surface(context, owner))
+    timed("Ring Loop: spheres of the cuts", lambda: mesh_surface.cut_surface(context, owner).spheres())
     engine.library()
-    timed("first stroke: engine surface", lambda: draw.paper_of(context, owner))
-    timed("Edge snap: hard edges", lambda: draw.hard_edges(context, owner))
+    timed("first stroke: engine surface", lambda: mesh_surface.paper_of(context, owner))
+    timed("Edge snap: hard edges", lambda: mesh_surface.hard_edges(context, owner))
 
     box = [Vector(corner) for corner in owner.bound_box]
     low, high = min(c.z for c in box), max(c.z for c in box)
-    surface, step = draw.cut_surface(context, owner), draw.step_of(owner)
+    surface, step = mesh_surface.cut_surface(context, owner), mesh_surface.step_of(owner)
     strokes = []
     for k in range(loop_count):
         z = low + (high - low) * (k + 0.5) / loop_count
-        found = [(points, closed) for points, closed in draw.cut_loops(surface, (0.0, 0.0, z), (0.0, 0.0, 1.0))
+        found = [(points, closed) for points, closed in mesh_surface.cut_loops(surface, (0.0, 0.0, z), (0.0, 0.0, 1.0))
                  if closed and len(points) > 10]
         if found:
             points = max(found, key=lambda one: len(one[0]))[0]
@@ -209,22 +211,22 @@ def inside_blender(mesh, loop_count, addon, record_path):
     owner.data.openclare_loops.active = middle_loop
 
     screen = [at for at in (project(point) for point in strokes[middle_loop]) if at is not None]
-    start = draw.hit(context, owner, tree, screen[0])
-    pixel = draw.pixel_at(context, owner, start)
+    start = pixels.hit(context, owner, tree, screen[0])
+    pixel = pixels.pixel_at(context, owner, start)
     stroke = trace.Trace(start, 5 * pixel, 15 * pixel, back=30 * pixel)
 
     def drawn():
         for at in screen[1:]:
-            point = draw.hit(context, owner, tree, at)
+            point = pixels.hit(context, owner, tree, at)
             if point is not None:
                 stroke.move(point)
 
     timed("Draw Loop: a stroke (each move of the mouse)", drawn)
     times["Draw Loop: a stroke (each move of the mouse)"] /= max(1, len(screen) - 1)
 
-    timed("each frame: the loops", loops.draw_loops, 10)
+    timed("each frame: the loops", overlay.draw_loops, 10)
     timed("each frame: the control points", edit.draw_controls, 10)
-    loops.quads_along(context, owner)
+    loop_rows.quads_along(context, owner)
 
     def moved_one():
         one = items[0]
@@ -236,11 +238,11 @@ def inside_blender(mesh, loop_count, addon, record_path):
         loops.set_curve(one, loops.curve_of(one), loops.points_of(one), one.closed)
         bpy.context.evaluated_depsgraph_get()
         edit.draw_controls()
-        loops.draw_loops()
+        overlay.draw_loops()
 
     timed("the frame after a tool wrote a loop", frame_after, 3)
     moved_one()
-    rows = timed("rows of quads after one loop moved", lambda: loops.quads_along(context, owner))
+    rows = timed("rows of quads after one loop moved", lambda: loop_rows.quads_along(context, owner))
     flat = []
     for row in rows:
         for one in ([row] + row["mirrors"]) if row else []:
@@ -248,20 +250,20 @@ def inside_blender(mesh, loop_count, addon, record_path):
     rows = numpy.concatenate(flat).tolist() if flat else []
 
     off = (0.9 * width, 0.9 * height)
-    timed("Edit Loop: hover, nothing near (each move)", lambda: edit.pick(context, owner, off, edit.TAKES["EDIT"]), 5)
+    timed("Edit Loop: hover, nothing near (each move)", lambda: pixels.pick(context, owner, off, edit.TAKES["EDIT"]), 5)
 
     loop = items[middle_loop]
-    control = next((n for n, c in enumerate(loop.controls) if edit.seen(context, owner, tree, c.co)), 0)
+    control = next((n for n, c in enumerate(loop.controls) if pixels.seen(context, owner, tree, c.co)), 0)
 
     def dragged(action, count=30):
-        session = edit.Session(context, owner, middle_loop)
+        session = edit_session.Session(context, owner, middle_loop)
         begin = project(tuple(loop.controls[control].co))
         toward = (Vector((width / 2.0, height / 2.0)) - begin).normalized()
         drag = edit.Drag(session, "POINT", control, tuple(loop.controls[control].co), action)
         moves = []
         for k in range(count):
             began = time.perf_counter()
-            place = draw.hit(context, owner, tree, (begin.x + 2.0 * k * toward.x, begin.y + 2.0 * k * toward.y))
+            place = pixels.hit(context, owner, tree, (begin.x + 2.0 * k * toward.x, begin.y + 2.0 * k * toward.y))
             if place is not None:
                 drag.to(place)
             moves.append(time.perf_counter() - began)

@@ -23,7 +23,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import bezier, column, draw, keyboard, pins  # noqa: E402
+from openclare import draw, pin_cycles, pins, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -62,7 +62,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -94,9 +94,9 @@ def items():
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        if column.filter_for(mode) != draw.select_filter(bpy.context):
-            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
-        _, buttons = column.layout(bpy.context, region)
+        if tool_state.filter_for(mode) != tool_state.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(mode))
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
@@ -117,12 +117,12 @@ def choose_inner():
 
 
 def draw_mode():
-    assert keyboard.chosen(owner()) == {0: {STATE["inner"]}}, keyboard.chosen(owner())
-    click(column_button(draw.MODES["DRAW"]))
+    assert selection.chosen(owner()) == {0: {STATE["inner"]}}, selection.chosen(owner())
+    click(column_button(tool_state.MODES["DRAW"]))
 
 
 def press_ctrl_x_in_draw_mode():
-    assert draw.loop_tool(bpy.context) == draw.MODES["DRAW"], draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["DRAW"], tool_state.loop_tool(bpy.context)
     ctrl_x(pixel((0.0, -1.0, 0.9)))
 
 
@@ -144,7 +144,7 @@ def pin_crossing():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         pins.pin_inside(bpy.context, owner(), {}, [0, 1], lambda place: True)
-    found = pins.by_id(owner().data.openclare_loops)
+    found = pin_cycles.by_id(owner().data.openclare_loops)
     pinned = {k: [n for n, c in enumerate(items()[k].controls) if c.pin_kind] for k in (0, 1)}
     assert pinned[0] and pinned[1], pinned
     STATE["pinned"] = pinned
@@ -154,12 +154,12 @@ def pin_crossing():
 
 
 def edit_mode():
-    click(column_button(draw.MODES["EDIT"]))
+    click(column_button(tool_state.MODES["EDIT"]))
 
 
 def choose_pinned():
-    assert draw.loop_tool(bpy.context) == draw.MODES["EDIT"], draw.loop_tool(bpy.context)
-    keyboard.choose(owner(), {1: {STATE["pinned"][1][0]}})
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["EDIT"], tool_state.loop_tool(bpy.context)
+    selection.choose(owner(), {1: {STATE["pinned"][1][0]}})
 
 
 def press_ctrl_x_in_edit_mode():
@@ -174,7 +174,7 @@ def check_pin_gone():
 
 
 def tool_settings():
-    return draw.active_tool(bpy.context).operator_properties("object.openclare_loop_edit")
+    return tool_state.active_tool(bpy.context).operator_properties("object.openclare_loop_edit")
 
 
 def longest():
@@ -184,12 +184,12 @@ def longest():
 def slide_mode():
     k = longest()
     STATE["k"], STATE["count"], STATE["loops"] = k, len(items()[k].controls), len(items())
-    keyboard.choose(owner(), {k: {STATE["count"] // 2}})
-    click(column_button(draw.MODES["SLIDE"]))
+    selection.choose(owner(), {k: {STATE["count"] // 2}})
+    click(column_button(tool_state.MODES["SLIDE"]))
 
 
 def press_x_in_slide_mode():
-    assert draw.loop_tool(bpy.context) == draw.MODES["SLIDE"], draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["SLIDE"], tool_state.loop_tool(bpy.context)
     key = pixel((0.0, -1.0, 0.9))
     event("MOUSEMOVE", "NOTHING", key)
     event("X", "PRESS", key)
@@ -207,11 +207,11 @@ def check_cut():
 
 
 def remove_mode():
-    click(column_button(draw.MODES["REMOVE"]))
+    click(column_button(tool_state.MODES["REMOVE"]))
 
 
 def click_dissolve():
-    assert draw.loop_tool(bpy.context) == draw.MODES["REMOVE"], draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["REMOVE"], tool_state.loop_tool(bpy.context)
     assert tool_settings().remove == "DISSOLVE", "Delete Point dissolves by default"
     k = longest()
     STATE["k"], STATE["count"], STATE["loops"] = k, len(items()[k].controls), len(items())

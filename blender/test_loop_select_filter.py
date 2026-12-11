@@ -20,7 +20,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, keyboard, loops, pins  # noqa: E402
+from openclare import draw, overlay, pins, selection, tool_state  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
@@ -63,7 +63,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -87,7 +87,7 @@ def point_of(k, pinned):
     """A control point of loop `k`, pinned or not, away from the others."""
     loop = owner().data.openclare_loops.items[k]
     for n, control in enumerate(loop.controls):
-        if keyboard.is_pinned(control) == pinned and (pinned or abs(control.co[0]) + abs(control.co[2]) > 0.3):
+        if selection.is_pinned(control) == pinned and (pinned or abs(control.co[0]) + abs(control.co[2]) > 0.3):
             return n, tuple(control.co)
     raise AssertionError(f"no {'pinned' if pinned else 'free'} point on loop {k}")
 
@@ -103,7 +103,7 @@ def orange():
     pixels = numpy.array(image.pixels[:], numpy.float32).reshape(-1, 4)[:, :3]
     bpy.data.images.remove(image)
     found = 0
-    for colour in (loops.SELECTED, loops.ACTIVE):
+    for colour in (overlay.SELECTED, overlay.ACTIVE):
         found += int((numpy.abs(pixels - numpy.array(colour[:3], numpy.float32)).max(axis=1) < 0.05).sum())
     return found
 
@@ -111,7 +111,7 @@ def orange():
 def column_modes():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        return [mode for mode, *_ in column.layout(bpy.context, region)[1]]
+        return [mode for mode, *_ in tool_state.column_layout(bpy.context, region)[1]]
 
 
 def warm():
@@ -119,13 +119,13 @@ def warm():
 
 
 def points_click():
-    assert draw.select_filter(bpy.context) == "POINTS"
+    assert tool_state.select_filter(bpy.context) == "POINTS"
     STATE["free"] = point_of(0, False)
     click(pixel(STATE["free"][1]))
 
 
 def check_points():
-    assert keyboard.chosen(owner()) == {0: {STATE["free"][0]}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: {STATE["free"][0]}}, selection.chosen(owner())
     STATE["orange_points"] = orange()
     print("FILTER: Points, a click took one point")
 
@@ -135,10 +135,10 @@ def press(kind):
 
 
 def check_curves():
-    assert draw.select_filter(bpy.context) == "CURVES"
+    assert tool_state.select_filter(bpy.context) == "CURVES"
     count = len(owner().data.openclare_loops.items[0].controls)
     # The point chosen kept as it was: the keys act on it (R12).
-    assert keyboard.chosen(owner()) == {0: {STATE["free"][0]}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: {STATE["free"][0]}}, selection.chosen(owner())
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring",
                               "openclare.loop_slide", "openclare.loop_simplify", "openclare.loop_delete"], column_modes()
     click(pixel(point_of(1, False)[1]))
@@ -146,7 +146,7 @@ def check_curves():
 
 def check_curve_click():
     count = len(owner().data.openclare_loops.items[1].controls)
-    assert keyboard.chosen(owner()) == {1: set(range(count))}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {1: set(range(count))}, selection.chosen(owner())
     STATE["orange_curves"] = orange()
     print(f"FILTER: Curves, a click took the curve whole; band of {STATE['orange_curves']} px "
           f"(none with a point: {STATE['orange_points']} px)")
@@ -158,24 +158,24 @@ def check_curve_click():
 
 
 def check_pins():
-    assert draw.select_filter(bpy.context) == "PINS"
-    assert draw.loop_tool(bpy.context) == draw.LOOPS, draw.loop_tool(bpy.context)
+    assert tool_state.select_filter(bpy.context) == "PINS"
+    assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS, tool_state.loop_tool(bpy.context)
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_pin", "openclare.loop_split"]
     # The curve chosen kept as it was.
-    assert keyboard.chosen(owner()) == {1: set(range(len(owner().data.openclare_loops.items[1].controls)))}
+    assert selection.chosen(owner()) == {1: set(range(len(owner().data.openclare_loops.items[1].controls)))}
     click(pixel(point_of(0, False)[1]))
 
 
 def check_pin_free():
-    assert keyboard.chosen(owner()) == {}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {}, selection.chosen(owner())
     STATE["pin"] = point_of(0, True)
     click(pixel(STATE["pin"][1]))
 
 
 def check_pin_click():
-    chosen = keyboard.chosen(owner())
+    chosen = selection.chosen(owner())
     items = owner().data.openclare_loops.items
-    assert len(chosen) == 1 and all(keyboard.is_pinned(items[k].controls[n]) for k, p in chosen.items() for n in p), chosen
+    assert len(chosen) == 1 and all(selection.is_pinned(items[k].controls[n]) for k, p in chosen.items() for n in p), chosen
     print("FILTER: Pins, a free point left, a pinned one taken; Edit gave way to Select")
 
 
@@ -197,7 +197,7 @@ def run():
         sys.stdout.flush()
         os._exit(1)
     if not STEPS:
-        assert draw.select_filter(bpy.context) == "POINTS"
+        assert tool_state.select_filter(bpy.context) == "POINTS"
         print("SELECT FILTER OK")
         sys.stdout.flush()
         os._exit(0)

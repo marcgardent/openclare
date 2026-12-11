@@ -22,7 +22,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, keyboard, pins  # noqa: E402
+from openclare import draw, pin_cycles, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -65,7 +65,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -95,9 +95,9 @@ def items():
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        if column.filter_for(mode) != draw.select_filter(bpy.context):
-            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
-        _, buttons = column.layout(bpy.context, region)
+        if tool_state.filter_for(mode) != tool_state.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(mode))
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
@@ -121,13 +121,13 @@ def add_second_end():
 
 
 def pin_mode():
-    assert keyboard.chosen(owner()) == {0: {len(items()[0].controls) - 1}, 1: {len(items()[1].controls) - 1}}, \
-        keyboard.chosen(owner())
-    click(column_button(keyboard.PIN))
+    assert selection.chosen(owner()) == {0: {len(items()[0].controls) - 1}, 1: {len(items()[1].controls) - 1}}, \
+        selection.chosen(owner())
+    click(column_button(tool_state.PIN))
 
 
 def press_f_in_pin_mode():
-    assert draw.loop_tool(bpy.context) == keyboard.PIN, draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.PIN, tool_state.loop_tool(bpy.context)
     key("F", pixel((0.0, -1.0, 0.6)))
 
 
@@ -139,12 +139,12 @@ def check_fused():
 
 
 def back_to_keys():
-    click(column_button(keyboard.PIN))
+    click(column_button(tool_state.PIN))
 
 
 def choose_end_and_inner():
     # The arc's end (now loop 2) and an inner point of the ring (now loop 1).
-    assert draw.loop_tool(bpy.context) == draw.LOOPS
+    assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS
     # Free points: the Points filter takes them, Pins would not (R12).
     bpy.ops.object.openclare_loops_filter(filter="POINTS")
     arc = items()[2]
@@ -162,12 +162,12 @@ def add_inner():
 
 
 def draw_mode():
-    assert sum(len(p) for p in keyboard.chosen(owner()).values()) == 2, keyboard.chosen(owner())
+    assert sum(len(p) for p in selection.chosen(owner()).values()) == 2, selection.chosen(owner())
     click(column_button("openclare.loop_draw"))
 
 
 def press_f_in_draw_mode():
-    assert draw.loop_tool(bpy.context) == "openclare.loop_draw", draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == "openclare.loop_draw", tool_state.loop_tool(bpy.context)
     key("F", pixel((0.0, -1.0, 0.6)))
 
 
@@ -183,7 +183,7 @@ def stroke_ahead():
 
 
 def check_ahead():
-    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    stroke = next(op for op in tool_state.DRAWING if hasattr(op, "stroke"))
     ahead = getattr(stroke, "ahead", [])
     assert any(abs(place[2] - on_sphere(0.0, -1.0, -0.3)[2]) < 0.05 and word == "Pin" for place, word in ahead), ahead
     if os.environ.get("OPENCLARE_SHOT"):
@@ -208,7 +208,7 @@ def stroke_to_ring():
 
 
 def check_under_mouse():
-    stroke = next(op for op in draw.DRAWING if hasattr(op, "stroke"))
+    stroke = next(op for op in tool_state.DRAWING if hasattr(op, "stroke"))
     head = stroke.stroke.points[-1]
     assert math.dist(head, STATE["target"]) > 0.03, "the head lags the mouse on the rope"
     lit = [(place, word) for place, word in stroke.ahead if math.dist(place, STATE["target"]) < 0.05]
@@ -219,10 +219,10 @@ def check_under_mouse():
 
 def check_released_on_ring():
     assert len(items()) == STATE["loops"] + 1, (len(items()), STATE["loops"])
-    found = pins.by_id(owner().data.openclare_loops)
+    found = pin_cycles.by_id(owner().data.openclare_loops)
     drawn = items()[-1]
     ends = [drawn.controls[0], drawn.controls[-1]]
-    pinned = [c for c in ends if c.pin_kind and any(found[one][0] == 1 for one in pins.group_of(found, c.id))]
+    pinned = [c for c in ends if c.pin_kind and any(found[one][0] == 1 for one in pin_cycles.group_of(found, c.id))]
     assert pinned and math.dist(pinned[0].co, STATE["target"]) < 0.05, [tuple(c.co) for c in ends]
     print("JOIN: released there, the stroke went on to the mouse and is pinned to the ring")
 
@@ -232,7 +232,7 @@ def check_pinned():
     assert len(arc.controls) == STATE["arc"] + 1, (len(arc.controls), STATE["arc"])
     new = arc.controls[-1]
     inner = ring.controls[STATE["inner"]]
-    assert new.pin_kind == pins.X and math.dist(new.co, inner.co) < 1e-5, (tuple(new.co), tuple(inner.co))
+    assert new.pin_kind == pin_cycles.X and math.dist(new.co, inner.co) < 1e-5, (tuple(new.co), tuple(inner.co))
     print("JOIN: F in the Draw mode completed the curve of the end and pinned it to the inner point")
 
 

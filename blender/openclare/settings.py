@@ -5,6 +5,7 @@ takes it, the sizes asked for, what comes out."""
 import math
 
 import bpy
+import numpy
 
 from . import experimental, shown
 from .objects import scale_of
@@ -54,8 +55,6 @@ def smallest_of(settings):
 def size_of_quads(owner, depsgraph=None):
     """The edge, in the scene, of as many equal squares as the Quads of
     `owner` covering its surface: the Largest when Sizes is first asked for."""
-    import numpy
-
     mesh = shown.evaluated(owner, depsgraph).data if depsgraph is not None else owner.data
     area = numpy.empty(len(mesh.polygons), numpy.float64)
     mesh.polygons.foreach_get("area", area)

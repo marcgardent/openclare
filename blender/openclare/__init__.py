@@ -20,8 +20,8 @@ import sys
 import bpy
 
 from . import (
-    anchor, density, draw, edit, errors, experimental, job, live, loops, mirror, operators, panels, picker, poles,
-    preview, reflection, settings, shown,
+    anchor, column, density, edit, errors, experimental, job, live, loop_rows, loops, mirror, operators, overlay,
+    panels, picker, poles, preview, reflection, settings, shown,
 )
 from .icons import free_icons, load_icons
 from .legacy import adopt_preset, adopt_scene_settings, after_loading
@@ -55,16 +55,17 @@ def register():
         bpy.utils.register_class(cls)
     picker.register()
     preview.register()
-    draw.register()
+    column.register()
     edit.register()
     mirror.register()
     poles.register()
     loops.register()
+    overlay.register()
     anchor.register()
     reflection.register()
     shown.register()
     live.register()
-    draw.tools(True)
+    column.tools(True)
     experimental.register(poles.tools)
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
     # Where files of 0.1 kept the settings: read once, then given to objects.
@@ -93,13 +94,15 @@ def unregister():
     if job.RUNNING is not None:
         job.RUNNING.stop.set()
     experimental.unregister()
-    draw.tools(False)
+    column.tools(False)
     preview.unregister()
     edit.unregister()
     mirror.unregister()
-    draw.unregister()
+    column.unregister()
     poles.unregister()
     anchor.unregister()
+    overlay.unregister()
+    loop_rows.unregister()
     loops.unregister()
     reflection.unregister()
     live.unregister()

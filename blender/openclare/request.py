@@ -1,6 +1,11 @@
 """What a run of the engine is given (`EngineInput`), read from Blender
 beforehand, and the run itself, which touches nothing of Blender."""
 
+import copy
+import ctypes
+
+import numpy
+
 from . import engine, experimental
 from .edges import marked_lines, marked_sharp
 from .objects import stretch_of
@@ -11,8 +16,6 @@ def weights_of(evaluated, mesh, name):
     """The weights of the vertex group `name` on `mesh`, the evaluated mesh
     of the object `evaluated`: one 32-bit float per vertex, 0 where the group
     has nothing."""
-    import numpy
-
     group = evaluated.vertex_groups.get(name)
     if group is None:
         raise engine.EngineError(f"the object has no vertex group named '{name}'")
@@ -29,8 +32,6 @@ def in_place(mesh):
     them: packed floats for the positions, packed integers for the corners.
     True of Blender since 4.0; checked here on a few values rather than
     assumed, since nothing promises it."""
-    import ctypes
-
     def at(pointer, kind, index):
         return ctypes.cast(pointer, ctypes.POINTER(kind))[index]
 
@@ -103,8 +104,6 @@ def engine_input(
     `asked` is what more the engine is to give, for an add-on that includes
     this one (see `extend`). `poles` are the poles placed by hand, as
     `poles.placed` gives them."""
-    import numpy
-
     source.calc_loop_triangles()
     vertices, corners, triangles = len(source.vertices), len(source.loops), len(source.loop_triangles)
     if triangles == 0:
@@ -174,8 +173,6 @@ def drafted(given):
     their sizes, early. Nor is the layout done again where its map folds
     or lets go of a line (`draft`): a shape whose map folds whatever is
     tried took minutes of tries before its draft came."""
-    import copy
-
     draft = copy.copy(given)
     draft.settings = {**given.settings, "close_loops": "false", "draft": "true"}
     return draft

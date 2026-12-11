@@ -16,7 +16,7 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw  # noqa: E402
+from openclare import column, draw, tool_state  # noqa: E402
 
 openclare.register()
 
@@ -45,11 +45,11 @@ def step():
     assert len(ball.data.polygons) > 0
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
         for mode in ("KEYBOARD", "EDIT", "SLIDE", "EXTRUDE", "SPLIT"):
             bpy.ops.object.openclare_loops_mode(mode=mode)
             for at in ((region.x + 100, region.y + 100), (region.x + 300, region.y + 200)):
-                draw.draw_cursor(at)
+                column.draw_cursor(at)
     print("HOVER NO TRIANGLE OK")
 
 

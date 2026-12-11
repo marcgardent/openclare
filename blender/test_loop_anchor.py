@@ -21,7 +21,7 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import anchor, draw, loops  # noqa: E402
+from openclare import anchor, draw, loops, mesh_surface  # noqa: E402
 
 openclare.register()
 
@@ -71,7 +71,7 @@ assert ring.anchored and ring.anchored == side.anchored, "the timer did not anch
 key = ring.anchored
 assert anchor.follow(bpy.context, ball) == 0, "a loop moved while the shape did not"
 # Anchoring lays the points on their places: those drawn off the surface are on it now.
-tree = draw.surface_tree(bpy.context, ball)
+tree = mesh_surface.surface_tree(bpy.context, ball)
 assert max(tree.find_nearest(tuple(point))[3] for point in loops.points_of(side)) < 1e-5
 
 before_points = {loop.name: loops.points_of(loop).astype(numpy.float64) for loop in (ring, side)}
@@ -86,7 +86,7 @@ mesh.update()
 looks()
 assert anchor.key_of(bpy.context, ball) == key, "the twist changed the topology key"
 
-tree = draw.surface_tree(bpy.context, ball)
+tree = mesh_surface.surface_tree(bpy.context, ball)
 for loop in (ring, side):
     now = loops.points_of(loop).astype(numpy.float64)
     expected = twisted(before_points[loop.name])
@@ -182,7 +182,7 @@ def ends_on_rim(loop, cut_ends):
 
 
 def on_surface(loop):
-    tree = draw.surface_tree(bpy.context, ball)
+    tree = mesh_surface.surface_tree(bpy.context, ball)
     return max(tree.find_nearest(tuple(point))[3] for point in loops.points_of(loop)) < 1e-5
 
 
@@ -199,7 +199,7 @@ assert not ring.closed, "the ring was not opened where its point went"
 assert len(ring.controls) == counts[0] + 1, f"the ring was not cut at the rim ({counts[0]} -> {len(ring.controls)})"
 assert min(numpy.linalg.norm(numpy.array(c.co) - control) for c in ring.controls) > 0.15
 edge_faces = open_edges()
-step = draw.step_of(ball)
+step = mesh_surface.step_of(ball)
 gaps = ends_on_rim(ring, (True, True))
 assert max(gaps) < 0.1 * step, f"the ring does not end on the rim of the hole ({gaps}, step {step})"
 pieces = [project.items[1], project.items[2]]
@@ -313,7 +313,7 @@ assert len(belt.controls) == controls + 2, f"the loop was not cut on the rim ({c
 mesh = edited.data
 edge_faces = open_edges()
 gaps = ends_on_rim(belt, (True, True))
-assert max(gaps) < 0.1 * draw.step_of(edited), f"the loop cut in Edit Mode does not end on the rim ({gaps})"
+assert max(gaps) < 0.1 * mesh_surface.step_of(edited), f"the loop cut in Edit Mode does not end on the rim ({gaps})"
 bpy.ops.object.mode_set(mode="OBJECT")
 looks()
 assert len(edited.data.openclare_loops.items[0].controls) == controls + 2, "the loop changed again in Object Mode"

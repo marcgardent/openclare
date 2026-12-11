@@ -2,9 +2,13 @@
 in (`Run`), and what the operators that remesh do while it goes
 (`Background`): a timer reads it, Esc stops it, its draft is shown first."""
 
+import queue
+import re
+import threading
+
 import bpy
 
-from . import engine, extend, live, shown
+from . import engine, extend, live_state, shown
 from .objects import select_only
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
@@ -27,8 +31,6 @@ def progress_of(stages):
     """How far a run is, from 0 to 1: the stages begun out of `STAGES` for
     each piece. The pieces are meshed at the same time, so the count, not
     the piece last heard of, says how far it is."""
-    import re
-
     if not stages:
         return 0.0
     piece = re.match(r"piece \d+ of (\d+): ", stages[-1])
@@ -50,9 +52,6 @@ class Run:
     Blender's main thread, the only one that may touch Blender."""
 
     def __init__(self, given, draft=False):
-        import queue
-        import threading
-
         self.given = given
         self.told = queue.SimpleQueue()
         self.stop = threading.Event()
@@ -81,8 +80,6 @@ class Run:
     def news(self):
         """The stages begun since last asked, in order; `stage` and `done`
         are brought up to date."""
-        import queue
-
         new = []
         while True:
             try:
@@ -212,7 +209,7 @@ class Background:
         """Takes the object `made` into `original` as its model `name`, shown;
         `original` is made the active object again. Returns the holder."""
         shown.adopt(original, made, name, keep_draft)
-        live.made_by_hand(original, getattr(self, "began_key", None))
+        live_state.made_by_hand(original, getattr(self, "began_key", None))
         select_only(context, original)
         return shown.holder(original, name)
 

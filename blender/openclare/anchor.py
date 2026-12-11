@@ -49,9 +49,12 @@ waiting for Object Mode. Nothing is read while an operator of Edit Mode runs
 
 import zlib
 
+import bmesh
 import bpy
+import mathutils
+import numpy
 
-from . import draw, errors, loops, pins, preview
+from . import bezier, edit_session, errors, generations, loops, mesh_surface, pin_cycles, point_edits
 from .fit import bezier as bezier_at
 
 # How often the timer looks, in seconds.
@@ -59,7 +62,7 @@ INTERVAL = 0.25
 # A loop moved less than this (in the space of the object) is not written.
 MOVED = 1e-7
 # A point anchored again on an open edge of the mesh (the rim of a hole),
-# further than this from it in steps of the object (`draw.step_of`), had its
+# further than this from it in steps of the object (`mesh_surface.step_of`), had its
 # faces deleted: it goes with them.
 ORPHAN = 2.0
 # The attribute of the faces that numbers them, hidden (a name that starts
@@ -87,8 +90,6 @@ STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "
 def topology_key(mesh):
     """What tells whether the faces of `mesh` are the same: its counts, and
     checksums of the vertices of its corners and of the sizes of its faces."""
-    import numpy
-
     corners = numpy.empty(len(mesh.loops), numpy.int32)
     mesh.loops.foreach_get("vertex_index", corners)
     sizes = numpy.empty(len(mesh.polygons), numpy.int32)
@@ -107,24 +108,24 @@ def sculpting(owner):
 def seen(context, owner):
     """The mesh of `owner` as it is seen: in Sculpt Mode the mesh itself,
     whose vertices the strokes move; in Edit Mode the mesh itself brought up
-    to date from the edit mesh; otherwise the evaluated one (`draw.seen_of`)."""
+    to date from the edit mesh; otherwise the evaluated one (`mesh_surface.seen_of`)."""
     if sculpting(owner):
         return owner.data
     if owner.mode == "EDIT" and STATE["synced"].get(owner.name) != generation_of(owner):
         # Once per shape. Blender tells this as a change of geometry: not
         # one of shape, or each look would see the shape still changing and
         # wait for ever.
-        preview.loops_written(owner.data)
+        generations.loops_written(owner.data)
         owner.update_from_editmode()
         STATE["synced"][owner.name] = generation_of(owner)
-    return draw.seen_of(owner, context.evaluated_depsgraph_get()).data
+    return mesh_surface.seen_of(owner, context.evaluated_depsgraph_get()).data
 
 
 def generation_of(owner):
     """What changes when the shape of `owner` as seen changes: the changes
     counted by the preview, those of Sculpt Mode, and the mode."""
     name = owner.name
-    return preview.generation_of(name), STATE["sculpted"].get(name, 0), owner.mode
+    return generations.generation_of(name), STATE["sculpted"].get(name, 0), owner.mode
 
 
 def editing(context):
@@ -161,8 +162,6 @@ def key_of(context, owner):
 def frame(a, b, c):
     """The frame of triangle (a, b, c): its two edges from a, and its normal
     scaled as they are."""
-    import numpy
-
     first, second = b - a, c - a
     normal = numpy.cross(first, second)
     area = numpy.linalg.norm(normal)
@@ -176,11 +175,8 @@ def places(context, owner, points):
     is seen: their vertices (n × 3), weights (n × 2) and the numbers of their
     faces (`FACE`, 0 where the faces have none); None if the surface has no
     place for one of them."""
-    import mathutils
-    import numpy
-
-    surface = draw.cut_surface(context, owner)
-    tree = draw.SURFACE["tree"]
+    surface = mesh_surface.cut_surface(context, owner)
+    tree = mesh_surface.SURFACE["tree"]
     polygons = surface.polygons
     points = numpy.asarray(points, numpy.float64).reshape(-1, 3)
     found = [tree.find_nearest(mathutils.Vector(point)) for point in points]
@@ -215,12 +211,8 @@ def places(context, owner, points):
 
 def face_numbers(mesh):
     """The numbers of the faces of `mesh` (`FACE`), or None if it has none."""
-    import numpy
-
     if mesh.is_editmode:
         # In Edit Mode the attributes are those of the edit mesh.
-        import bmesh
-
         edited = bmesh.from_edit_mesh(mesh)
         layer = edited.faces.layers.int.get(FACE)
         if layer is None:
@@ -237,8 +229,6 @@ def face_numbers(mesh):
 def faces_facing(mesh):
     """The numbers of the faces of `mesh` in order, and the way each faces
     (its normal), in the same order; empty arrays if they have no numbers."""
-    import numpy
-
     numbers = face_numbers(mesh)
     if numbers is None:
         return numpy.zeros(0, numpy.int32), numpy.zeros((0, 3), numpy.float32)
@@ -252,8 +242,6 @@ def number_faces(owner):
     none (all of them the first time): the faces cut from one keep its
     number. Only in Object Mode, where the mesh is its own to write. Whether
     it wrote."""
-    import numpy
-
     mesh = owner.data
     numbers = face_numbers(mesh)
     if numbers is not None and (numbers > 0).all():
@@ -265,8 +253,8 @@ def number_faces(owner):
         numbers = numpy.zeros(len(mesh.polygons), numpy.int32)
     new = numbers <= 0
     numbers[new] = numbers.max(initial=0) + 1 + numpy.arange(int(new.sum()), dtype=numpy.int32)
-    # Not a change of shape: the surface read stays (`preview.loops_written`).
-    preview.loops_written(mesh)
+    # Not a change of shape: the surface read stays (`generations.loops_written`).
+    generations.loops_written(mesh)
     mesh.attributes[FACE].data.foreach_set("value", numbers)
     mesh.update()
     return True
@@ -275,8 +263,6 @@ def number_faces(owner):
 def barycentrics(points, a, b, c):
     """The weights on b and on c of each of `points` in the plane of its
     triangle (a, b, c), rows of the arrays; 0 for a flat triangle."""
-    import numpy
-
     first, second, offset = b - a, c - a, points - a
     d00 = (first * first).sum(1)
     d01 = (first * second).sum(1)
@@ -299,8 +285,6 @@ def located(vertices, weights, positions):
 
 
 def read(collection, name, width, kind):
-    import numpy
-
     flat = numpy.empty(width * len(collection), kind)
     collection.foreach_get(name, flat)
     return flat.reshape(-1, width)
@@ -309,8 +293,6 @@ def read(collection, name, width, kind):
 def anchor(context, owner, loop):
     """Anchors `loop` on `owner` as it is seen now; leaves it unanchored if
     one of its points has no place."""
-    import numpy
-
     points = loops.points_of(loop).astype(numpy.float64)
     found = places(context, owner, points)
     controls = [numpy.array(control.co, numpy.float64) for control in loop.controls]
@@ -318,7 +300,7 @@ def anchor(context, owner, loop):
     if found is None or at_controls is None:
         loop.anchored = ""
         return
-    positions = draw.cut_surface(context, owner).positions
+    positions = mesh_surface.cut_surface(context, owner).positions
     # On their places: a point drawn off the surface is laid on it, as the
     # engine would lay it. Written with nothing tagged (`loops.put`).
     loops.put_points(loop, {"co": located(*found[:2], positions).astype(numpy.float32), "anchor_vertices": found[0],
@@ -341,8 +323,6 @@ def rim(context, owner):
     """Whether a place on face `polygon` of `owner` as it is seen lies on
     one of its open edges (an edge of a single face, the rim of a hole):
     on_rim(place, polygon)."""
-    import numpy
-
     mesh = seen(context, owner)
     edges = read(mesh.edges, "vertices", 2, numpy.int32)
     corners = numpy.empty(len(mesh.loops), numpy.int32)
@@ -353,7 +333,7 @@ def rim(context, owner):
     sizes = numpy.empty(len(mesh.polygons), numpy.int32)
     mesh.polygons.foreach_get("loop_total", sizes)
     positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
-    near = 1e-4 * draw.step_of(owner)
+    near = 1e-4 * mesh_surface.step_of(owner)
 
     def on_rim(place, polygon):
         if not open_edges.any() or not 0 <= polygon < len(starts):
@@ -395,20 +375,16 @@ def reanchor(context, owner, index, before=None):
     only one of the numbers of the faces it merges). The loop is cut on the
     rim of what is left, where its line leaves it: a control point is put
     there, the segment split in two (de Casteljau). Each piece left of two
-    points or more is a loop, the first keeping `index` (`keyboard.rebuilt`).
+    points or more is a loop, the first keeping `index` (`point_edits.rebuilt`).
     `before`, (key, numbers, normals) of the faces before the change
     (`faces_facing`), tells which way a face deleted faced: a point drawn on
     it is looked for on the surface left facing that way only, so that a
     point of the top of a thin plate does not fall on its bottom. Returns how
     many control points or points went, and whether the loop went (no piece
     left). Anchored by the timer a moment later."""
-    import numpy
-
-    from . import bezier, edit, keyboard
-
     loop = owner.data.openclare_loops.items[index]
-    tree = draw.surface_tree(context, owner)
-    step = draw.step_of(owner)
+    tree = mesh_surface.surface_tree(context, owner)
+    step = mesh_surface.step_of(owner)
     far, near, reach = ORPHAN * step, CLIP * step, REACH * step
     numbers = face_numbers(seen(context, owner))
     left = set(numbers.tolist()) if numbers is not None else None
@@ -486,7 +462,7 @@ def reanchor(context, owner, index, before=None):
         for piece in pieces[1:]:
             loops.add(owner.data, piece, False, loops.marks_of(loop))
             made, loop = owner.data.openclare_loops.items[-1], owner.data.openclare_loops.items[index]
-            for name in keyboard.SETTINGS:
+            for name in point_edits.SETTINGS:
                 loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, pieces[0], False)
         return len(dead), False
@@ -561,14 +537,14 @@ def reanchor(context, owner, index, before=None):
     if runs == [list(range(len(curve)))]:
         # Nothing cut: the curve laid again where its points are, each
         # keeping its id and its pin (`pins`).
-        laid, _ = draw.laying(context, owner, step, 0.25 * step)(moved, closed)
+        laid, _ = mesh_surface.laying(context, owner, step, 0.25 * step)(moved, closed)
         if len(laid) < 2:
             return len(old), True
         loops.set_curve(loop, moved, laid, closed, origin)
         return 0, False
-    session = edit.Session(context, owner, index)
+    session = edit_session.Session(context, owner, index)
     session.curve = moved
-    if not keyboard.rebuilt(context, owner, index, session, runs, origin):
+    if not point_edits.rebuilt(context, owner, index, session, runs, origin):
         return len(old), True
     return went, False
 
@@ -577,10 +553,6 @@ def parameter_on(curve, closed, point, segments=None, samples=32, rounds=24):
     """The segment of `curve` and the parameter along it of the place of the
     curve nearest `point`, among `segments` (all by default): the nearest of
     a few samples, then by thirds."""
-    import numpy
-
-    from . import bezier
-
     point = numpy.asarray(point, numpy.float64)
     best = (0, 0.0, numpy.inf)
     for index, (start, end) in enumerate(bezier.pairs(curve, closed)):
@@ -612,8 +584,6 @@ def clip_run(line, run, closed, loose, placed):
     """The points of the run `run` of `line` (a loop kept as points), laid
     on the surface, its ends that hang over the hole taken away and the
     place where the line leaves the surface put at each end instead."""
-    import numpy
-
     count = len(line)
     points = [line[n] for n in run]
     ends = []
@@ -646,8 +616,6 @@ def clip_run(line, run, closed, loose, placed):
 def follow(context, owner):
     """Moves the loops of `owner` anchored on its faces as they are now to
     their anchors. Returns how many moved."""
-    import numpy
-
     key = key_of(context, owner)
     mesh = seen(context, owner)
     positions = None
@@ -681,7 +649,7 @@ def follow(context, owner):
 def remove(owner, index):
     """Loop `index` of `owner` taken away, the list keeping its place."""
     project = owner.data.openclare_loops
-    pins.forget_loop(project, index)
+    pin_cycles.forget_loop(project, index)
     project.items.remove(index)
     if project.active > index or project.active >= len(project.items):
         loops.put(project, "active", project.active - 1)
@@ -720,7 +688,7 @@ def step(context):
             STATE["writes"][name] = writes
             continue  # a tool is writing the loops: anchor them once it stops
         if owner.mode not in {"OBJECT", "EDIT"}:
-            # In Sculpt Mode the surface the tools read (`draw.cut_surface`)
+            # In Sculpt Mode the surface the tools read (`mesh_surface.cut_surface`)
             # is the evaluated mesh, from before the strokes: a loop is
             # anchored once back in Object Mode. In Edit Mode it is the mesh
             # brought up to date from the edit mesh (`seen`): the loops are
@@ -757,7 +725,7 @@ def step(context):
             # The pins put right on the loops moved by the shape: after the
             # points are found again, the pins are imposed again (docs/DOM.md).
             STATE["settle"].discard(name)
-            pins.impose(context, owner, set(), settle=True)
+            edit_session.impose(context, owner, set(), settle=True)
         if any(lost):
             print(f"openclare: {owner.name}: faces gone under the loops: {lost[0]} of their points and "
                   f"{lost[1]} loops went with them")

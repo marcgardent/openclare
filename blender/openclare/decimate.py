@@ -1,6 +1,9 @@
 """Triangles by Blender's Decimate (Collapse), which keeps closest to the
 shape: what Output Triangles For Shape asks for, in place of the engine."""
 
+import time
+
+import bmesh
 import bpy
 
 from . import shown
@@ -12,8 +15,6 @@ def decimated(context, original):
     its symmetry, and its painted density kept denser (a weight of 1 is
     kept, 0 goes first: Decimate reads them the other way round); and the
     report of the run, said as the engine's is."""
-    import time
-
     settings = original.openclare
     started = time.perf_counter()
     # Its own shape, with all its modifiers.
@@ -37,8 +38,6 @@ def decimated(context, original):
         bpy.data.objects.remove(work)
         bpy.data.meshes.remove(mesh)
     # Faces of more than three sides that Collapse left are cut too.
-    import bmesh
-
     cut = bmesh.new()
     cut.from_mesh(made)
     bmesh.ops.triangulate(cut, faces=[face for face in cut.faces if len(face.verts) > 3])

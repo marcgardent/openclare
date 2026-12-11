@@ -19,7 +19,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, keyboard  # noqa: E402
+from openclare import draw, selection, tool_state  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
@@ -61,7 +61,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -106,7 +106,7 @@ def whole(k):
 
 
 def chosen():
-    return keyboard.chosen(owner())
+    return selection.chosen(owner())
 
 
 def warm():
@@ -114,7 +114,7 @@ def warm():
 
 
 def points_click():
-    assert draw.select_filter(bpy.context) == "POINTS"
+    assert tool_state.select_filter(bpy.context) == "POINTS"
     n, at = control(0)
     STATE["n0"] = n
     event("MOUSEMOVE", "NOTHING", at)
@@ -159,8 +159,8 @@ def check_kept():
 
 
 def curves_drag():
-    assert draw.select_filter(bpy.context) == "CURVES"
-    keyboard.choose(owner(), {1: {0}})
+    assert tool_state.select_filter(bpy.context) == "CURVES"
+    selection.choose(owner(), {1: {0}})
     drag(control(0)[1])
 
 
@@ -170,7 +170,7 @@ def check_curves_point():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.object.openclare_loops_mode(mode="EDIT")
-    assert draw.loop_tool(bpy.context) == "openclare.loop_edit", draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == "openclare.loop_edit", tool_state.loop_tool(bpy.context)
 
 
 def edit_drag():
