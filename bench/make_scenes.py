@@ -14,7 +14,7 @@ Here the object is a plain mesh, named after the model:
   in triangles, all in one mesh, into bench/corpus-large/scenes/<model>.blend.
   Neither is tracked: mind the licence of the asset (see CREDITS.md).
 
-The settings: the object, 3000 quads, the shape `hard-surface` (openclare.SHAPES) for the
+The settings: the object, 3000 quads, the shape `hard-surface` (openclare.settings.SHAPES) for the
 models `MODELS` of run.py says have hard edges, `organic` for the others.
 A scene that is there and newer than its file is left alone, unless
 `--refresh` is given. The scenes made by hand (`AUTHORED` in run.py) are not
@@ -77,7 +77,7 @@ def make(model, sharp):
     activate(made)
     settings = made.openclare
     shape = "hard-surface" if sharp else "organic"
-    for name, value in openclare.SHAPES[shape].items():
+    for name, value in openclare.settings.SHAPES[shape].items():
         setattr(settings, name, value)
     settings.quads = DEFAULT_TARGET
     settings.adaptive_size = ADAPTIVE_SIZE

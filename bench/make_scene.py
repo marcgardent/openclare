@@ -69,7 +69,7 @@ if options.get("density"):
         sys.exit(f"{options['object']} has no vertex group {options['density']}")
     settings.density_group = options["density"]
     settings.density_factor = float(options.get("factor", 4.0))
-for name, value in openclare.SHAPES[options.get("preset", "organic")].items():
+for name, value in openclare.settings.SHAPES[options.get("preset", "organic")].items():
     setattr(settings, name, value)
 settings.quads = int(options.get("quads", 3000))
 if "adaptive" in options:
