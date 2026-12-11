@@ -3,7 +3,7 @@
 use openclare::TriMesh;
 use openclare::mesh::{obj, primitives};
 
-use crate::parse;
+use crate::arguments::parse;
 
 pub(crate) fn primitive(args: &[String]) -> Result<(), String> {
     let (shape, output, detail) = match args {

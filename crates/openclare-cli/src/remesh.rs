@@ -8,7 +8,7 @@ use openclare::mesh::obj;
 use openclare::quantization;
 use openclare::{Error, GuideCurve, Guides, ImposedPole, Method, PolyMesh, Report, TriMesh};
 
-use crate::parse;
+use crate::arguments::{Arguments, parse, unknown};
 
 /// The options that set one setting of the configuration, with the name of
 /// that setting in a configuration file.
@@ -86,6 +86,13 @@ struct Options {
     notes: bool,
 }
 
+/// The options that only set a setting: each with the line it writes.
+const SWITCHES: &[(&str, &str, &str)] = &[
+    ("--no-close-loops", "close_loops", "false"),
+    ("--draft", "draft", "true"),
+    ("--merge-singularities", "merge_singularities", "true"),
+];
+
 impl Options {
     fn parse(args: &[String]) -> Result<Self, String> {
         let mut options = Options {
@@ -103,38 +110,59 @@ impl Options {
             notes: false,
         };
         let mut settings = SettingLines::from_environment();
-        let mut args = args.iter();
-        while let Some(arg) = args.next() {
-            let mut value = || args.next().cloned().ok_or(format!("{arg} expects a value"));
-            if let Some(&(_, key)) = SETTING_OPTIONS.iter().find(|(option, _)| option == arg) {
-                settings.push(arg, key, &value()?)?;
-                continue;
-            }
-            match arg.as_str() {
-                "--config" | "--preset" => drop(value()?),
-                "--save-config" => options.save_config = Some(value()?),
-                "--density" => options.density = Some(value()?),
-                "--curves" => options.curves = Some(value()?),
-                "--groups" => options.groups = Some(value()?),
-                "--poles" => options.poles = Some(value()?),
-                "--poles-out" => options.poles_out = Some(value()?),
-                "--creases-out" => options.creases_out = Some(value()?),
-                "--record" => options.record = Some(value()?),
-                "--record-still" => options.record_still = Some(value()?),
-                "--notes" => options.notes = true,
-                "--no-close-loops" => settings.push(arg, "close_loops", "false")?,
-                "--draft" => settings.push(arg, "draft", "true")?,
-                "--merge-singularities" => settings.push(arg, "merge_singularities", "true")?,
-                "--closing-work" => {
-                    let millions: f64 = parse(arg, &value()?)?;
-                    settings.push(arg, "closing_work", &((millions.max(0.0) * 1e6) as u64).to_string())?;
-                }
-                flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-                path => options.paths.push(path.to_string()),
-            }
+        let mut rest = Arguments::new(args);
+        while let Some(arg) = rest.next() {
+            options.take(arg, &mut rest, &mut settings)?;
         }
         settings.lay_over(&mut options.config)?;
         Ok(options)
+    }
+
+    /// Takes `arg`, an option or a path, and the value it takes from
+    /// `rest`; an option that sets a setting goes to `settings`.
+    fn take(&mut self, arg: &str, rest: &mut Arguments, settings: &mut SettingLines) -> Result<(), String> {
+        if let Some(&(_, key)) = SETTING_OPTIONS.iter().find(|(option, _)| *option == arg) {
+            return settings.push(arg, key, rest.value(arg)?);
+        }
+        if let Some(&(_, key, value)) = SWITCHES.iter().find(|(option, ..)| *option == arg) {
+            return settings.push(arg, key, value);
+        }
+        if let Some(path) = self.file_named(arg) {
+            *path = Some(rest.owned(arg)?);
+            return Ok(());
+        }
+        match arg {
+            "--config" | "--preset" => rest.value(arg).map(drop),
+            "--notes" => {
+                self.notes = true;
+                Ok(())
+            }
+            "--closing-work" => {
+                let millions: f64 = rest.parsed(arg)?;
+                settings.push(arg, "closing_work", &((millions.max(0.0) * 1e6) as u64).to_string())
+            }
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path.to_string());
+                Ok(())
+            }
+        }
+    }
+
+    /// Where the path given to `option` goes, if that option names a file.
+    fn file_named(&mut self, option: &str) -> Option<&mut Option<String>> {
+        match option {
+            "--save-config" => Some(&mut self.save_config),
+            "--density" => Some(&mut self.density),
+            "--curves" => Some(&mut self.curves),
+            "--groups" => Some(&mut self.groups),
+            "--poles" => Some(&mut self.poles),
+            "--poles-out" => Some(&mut self.poles_out),
+            "--creases-out" => Some(&mut self.creases_out),
+            "--record" => Some(&mut self.record),
+            "--record-still" => Some(&mut self.record_still),
+            _ => None,
+        }
     }
 }
 

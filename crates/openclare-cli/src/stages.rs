@@ -1,50 +1,71 @@
 //! One stage of the chain at a time: `preprocess`, `field`, `parametrize`, `tmesh` and `quantize`.
 
-use openclare::PolyMesh;
-use openclare::crossfield;
+use openclare::crossfield::{self, CrossField, FaceFrames};
 use openclare::math::{Vec3, tangent_frame};
 use openclare::mesh::{Topology, obj};
 use openclare::metrics::measure;
 use openclare::parametrization;
-use openclare::preprocess;
+use openclare::preprocess::{self, WorkMesh};
 use openclare::quantization;
 use openclare::singularity;
-use openclare::tmesh::TMesh;
+use openclare::tmesh::{NodeKind, Patch, TMesh};
+use openclare::{PolyMesh, TriMesh};
 
-use crate::parse;
+use crate::arguments::{Arguments, CommandLine, unknown};
 
-pub(crate) fn preprocess_command(args: &[String]) -> Result<(), String> {
-    let mut request = preprocess::Request::default();
-    let mut kind = preprocess::Kind::Isotropic;
-    let mut paths = Vec::new();
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().ok_or(format!("{name} expects a value"));
-        match arg.as_str() {
-            "--kind" => kind = value(arg)?.parse().map_err(|e: openclare::Error| e.to_string())?,
-            "--triangles" => request.triangles = parse(arg, value(arg)?)?,
-            "--crease-angle" => request.crease_angle = Some(parse(arg, value(arg)?)?),
-            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-            path => paths.push(path),
+/// What the command line asks of `preprocess`.
+struct PreprocessOptions<'a> {
+    request: preprocess::Request<'static>,
+    kind: preprocess::Kind,
+    paths: Vec<&'a str>,
+}
+
+impl Default for PreprocessOptions<'_> {
+    fn default() -> Self {
+        Self { request: Default::default(), kind: preprocess::Kind::Isotropic, paths: Vec::new() }
+    }
+}
+
+impl<'a> CommandLine<'a> for PreprocessOptions<'a> {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        match arg {
+            "--kind" => rest.kind(arg).map(|kind| self.kind = kind),
+            "--triangles" => rest.parsed(arg).map(|n| self.request.triangles = n),
+            "--crease-angle" => rest.parsed(arg).map(|angle| self.request.crease_angle = Some(angle)),
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path);
+                Ok(())
+            }
         }
     }
-    let [input, output] = paths[..] else {
+}
+
+pub(crate) fn preprocess_command(args: &[String]) -> Result<(), String> {
+    let options = PreprocessOptions::read(args)?;
+    let [input, output] = options.paths[..] else {
         return Err("preprocess takes an input and an output path".into());
     };
 
     let source = obj::read_obj(input).map_err(|e| format!("{input}: {e}"))?;
     let before = preprocess::quality(&source);
     let start = std::time::Instant::now();
-    let work = preprocess::create(kind).preprocess(&source, &request).map_err(|e| e.to_string())?;
+    let work = preprocess::create(options.kind).preprocess(&source, &options.request).map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
     obj::write_obj_tri(output, &work.mesh).map_err(|e| format!("{output}: {e}"))?;
+    print_preprocessed(&source, &work, &before, seconds);
+    Ok(())
+}
 
+/// The work mesh against its source: shape of the triangles, topology,
+/// distance, features.
+fn print_preprocessed(source: &TriMesh, work: &WorkMesh, before: &preprocess::Quality, seconds: f64) {
     let after = preprocess::quality(&work.mesh);
     let as_polygons = PolyMesh {
         positions: work.mesh.positions.clone(),
         faces: work.mesh.triangles.iter().map(|t| t.to_vec()).collect(),
     };
-    let m = measure(&source, &as_polygons, None);
+    let m = measure(source, &as_polygons, None);
     println!("triangles    {} -> {}", source.triangles.len(), work.mesh.triangles.len());
     println!(
         "min angle    mean {:.1} -> {:.1} deg, 1st percentile {:.1} -> {:.1} deg",
@@ -63,91 +84,143 @@ pub(crate) fn preprocess_command(args: &[String]) -> Result<(), String> {
         100.0 * confident as f64 / work.confidence.len().max(1) as f64,
     );
     println!("seconds      {seconds:.3}");
-    Ok(())
+}
+
+/// What the command line asks of `field`.
+struct FieldOptions<'a> {
+    work: preprocess::Request<'static>,
+    field: crossfield::Request,
+    kind: crossfield::Kind,
+    crosses: Option<&'a str>,
+    quads: Option<usize>,
+    simplify: Option<f64>,
+    tolerance: f64,
+    paths: Vec<&'a str>,
+}
+
+impl Default for FieldOptions<'_> {
+    fn default() -> Self {
+        Self {
+            work: preprocess::Request { triangles: 50_000, ..Default::default() },
+            field: crossfield::Request::default(),
+            kind: crossfield::Kind::Power,
+            crosses: None,
+            quads: None,
+            simplify: None,
+            tolerance: singularity::Request::default().tolerance,
+            paths: Vec::new(),
+        }
+    }
+}
+
+impl<'a> CommandLine<'a> for FieldOptions<'a> {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        match arg {
+            "--kind" => rest.kind(arg).map(|kind| self.kind = kind),
+            "--triangles" => rest.parsed(arg).map(|n| self.work.triangles = n),
+            "--alignment" => rest.parsed(arg).map(|weight| self.field.alignment = weight),
+            "--scale" => rest.parsed(arg).map(|scale| self.work.curvature_scale = Some(scale)),
+            "--quads" => rest.parsed(arg).map(|n| self.quads = Some(n)),
+            "--crease-angle" => rest.parsed(arg).map(|angle| self.work.crease_angle = Some(angle)),
+            "--crosses" => rest.value(arg).map(|path| self.crosses = Some(path)),
+            "--simplify" => rest.parsed(arg).map(|edges| self.simplify = Some(edges)),
+            "--tolerance" => rest.parsed(arg).map(|tolerance| self.tolerance = tolerance),
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path);
+                Ok(())
+            }
+        }
+    }
+}
+
+/// What cancelling pairs of singularities did: the report, the alignment
+/// before, and the seconds it took.
+struct Simplification {
+    report: singularity::Report,
+    alignment_before: Option<f64>,
+    seconds: f64,
 }
 
 pub(crate) fn field_command(args: &[String]) -> Result<(), String> {
-    let mut work_request = preprocess::Request { triangles: 50_000, ..Default::default() };
-    let mut request = crossfield::Request::default();
-    let mut kind = crossfield::Kind::Power;
-    let (mut crosses, mut quads, mut paths) = (None, None::<usize>, Vec::new());
-    let (mut simplify, mut tolerance) = (None::<f64>, singularity::Request::default().tolerance);
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().ok_or(format!("{name} expects a value"));
-        match arg.as_str() {
-            "--kind" => kind = value(arg)?.parse().map_err(|e: openclare::Error| e.to_string())?,
-            "--triangles" => work_request.triangles = parse(arg, value(arg)?)?,
-            "--alignment" => request.alignment = parse(arg, value(arg)?)?,
-            "--scale" => work_request.curvature_scale = Some(parse(arg, value(arg)?)?),
-            "--quads" => quads = Some(parse(arg, value(arg)?)?),
-            "--crease-angle" => work_request.crease_angle = Some(parse(arg, value(arg)?)?),
-            "--crosses" => crosses = Some(value(arg)?.clone()),
-            "--simplify" => simplify = Some(parse(arg, value(arg)?)?),
-            "--tolerance" => tolerance = parse(arg, value(arg)?)?,
-            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-            path => paths.push(path),
-        }
-    }
-    let [input] = paths[..] else {
+    let mut options = FieldOptions::read(args)?;
+    let [input] = options.paths[..] else {
         return Err("field takes one input path".into());
     };
 
     let source = obj::read_obj(input).map_err(|e| format!("{input}: {e}"))?;
-    if let Some(quads) = quads.filter(|&n| n > 0) {
-        work_request.curvature_scale = Some((source.surface_area() / quads as f64).sqrt());
+    if let Some(quads) = options.quads.filter(|&n| n > 0) {
+        options.work.curvature_scale = Some((source.surface_area() / quads as f64).sqrt());
     }
     let work = preprocess::create(preprocess::Kind::Isotropic)
-        .preprocess(&source, &work_request)
+        .preprocess(&source, &options.work)
         .map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
-    let mut field = crossfield::create(kind).solve(&work, &request).map_err(|e| e.to_string())?;
+    let mut field = crossfield::create(options.kind).solve(&work, &options.field).map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
+    let simplification = match options.simplify {
+        Some(quad_edges) => Some(simplify(&work, &mut field, &options, quad_edges)?),
+        None => None,
+    };
 
-    let mut simplification = None;
-    if let Some(quad_edges) = simplify {
-        let quad_edge = work_request.curvature_scale.ok_or("--simplify needs --quads or --scale")?;
-        let optimizer = singularity::create(singularity::Kind::PairCancellation);
-        let options = singularity::Request {
-            alignment: request.alignment,
-            tolerance,
-            reach: Some(quad_edges * quad_edge),
-            ..Default::default()
-        };
-        let start = std::time::Instant::now();
-        let (simplified, report) = optimizer.optimize(&work, &field, &options).map_err(|e| e.to_string())?;
-        let frames = crossfield::FaceFrames::build(&work.mesh, &Topology::build(&work.mesh));
-        let before = crossfield::alignment_error(&work, &frames, &field);
-        simplification = Some((report, before, start.elapsed().as_secs_f64()));
-        field = simplified;
+    let frames = FaceFrames::build(&work.mesh, &Topology::build(&work.mesh));
+    print_field(&work, &frames, &field, seconds);
+    if let Some(simplification) = simplification {
+        print_simplification(&simplification);
     }
+    if let Some(path) = options.crosses {
+        obj::write_obj_poly(path, &field_as_crosses(&work, &frames, &field)).map_err(|e| format!("{path}: {e}"))?;
+    }
+    Ok(())
+}
 
-    let frames = crossfield::FaceFrames::build(&work.mesh, &Topology::build(&work.mesh));
+/// Cancels the pairs of singularities of `field` closer than `quad_edges`
+/// quad edges.
+fn simplify(
+    work: &WorkMesh,
+    field: &mut CrossField,
+    options: &FieldOptions,
+    quad_edges: f64,
+) -> Result<Simplification, String> {
+    let quad_edge = options.work.curvature_scale.ok_or("--simplify needs --quads or --scale")?;
+    let optimizer = singularity::create(singularity::Kind::PairCancellation);
+    let request = singularity::Request {
+        alignment: options.field.alignment,
+        tolerance: options.tolerance,
+        reach: Some(quad_edges * quad_edge),
+        ..Default::default()
+    };
+    let start = std::time::Instant::now();
+    let (simplified, report) = optimizer.optimize(work, field, &request).map_err(|e| e.to_string())?;
+    let frames = FaceFrames::build(&work.mesh, &Topology::build(&work.mesh));
+    let alignment_before = crossfield::alignment_error(work, &frames, field);
+    *field = simplified;
+    Ok(Simplification { report, alignment_before, seconds: start.elapsed().as_secs_f64() })
+}
+
+fn print_field(work: &WorkMesh, frames: &FaceFrames, field: &CrossField, seconds: f64) {
     let (positive, negative, other) = field.singularities();
     println!("work mesh      {} triangles, {} feature edges", work.mesh.triangles.len(), work.feature_edges.len());
     println!("singularities  {} (+1/4: {positive}, -1/4: {negative}, other: {other})", positive + negative + other);
     println!("total index    {} quarter turns", field.total_index());
-    match crossfield::alignment_error(&work, &frames, &field) {
+    match crossfield::alignment_error(work, frames, field) {
         Some(error) => println!("alignment      {error:.2} deg (0 perfect, 22.5 random)"),
         None => println!("alignment      n/a"),
     }
     println!("seconds        {seconds:.3}");
-    if let Some((report, alignment_before, seconds)) = simplification {
-        println!(
-            "simplified     {} -> {} singularities ({} pairs cancelled of {} tried, {} split), alignment was {}, {seconds:.3} s",
-            report.singularities_before,
-            report.singularities_after,
-            report.cancelled,
-            report.tried,
-            report.split,
-            alignment_before.map_or("n/a".into(), |a| format!("{a:.2} deg")),
-        );
-    }
+}
 
-    if let Some(path) = crosses {
-        obj::write_obj_poly(&path, &field_as_crosses(&work, &frames, &field)).map_err(|e| format!("{path}: {e}"))?;
-    }
-    Ok(())
+fn print_simplification(simplification: &Simplification) {
+    let Simplification { report, alignment_before, seconds } = simplification;
+    println!(
+        "simplified     {} -> {} singularities ({} pairs cancelled of {} tried, {} split), alignment was {}, {seconds:.3} s",
+        report.singularities_before,
+        report.singularities_after,
+        report.cancelled,
+        report.tried,
+        report.split,
+        alignment_before.map_or("n/a".into(), |a| format!("{a:.2} deg")),
+    );
 }
 
 /// The field drawn as geometry, for a viewer: a small cross on a sample of
@@ -196,55 +269,117 @@ fn field_as_crosses(
     out
 }
 
-pub(crate) fn parametrize_command(args: &[String]) -> Result<(), String> {
-    let mut work_request = preprocess::Request { triangles: 50_000, ..Default::default() };
-    let mut field_request = crossfield::Request::default();
-    let (mut quads, mut simplify, mut rounds, mut paths) = (None::<usize>, None::<f64>, 40usize, Vec::new());
-    let mut kind = parametrization::Kind::Seamless;
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let mut value = |name: &str| args.next().ok_or(format!("{name} expects a value"));
-        match arg.as_str() {
-            "--quads" => quads = Some(parse(arg, value(arg)?)?),
-            "--triangles" => work_request.triangles = parse(arg, value(arg)?)?,
-            "--alignment" => field_request.alignment = parse(arg, value(arg)?)?,
-            "--simplify" => simplify = Some(parse(arg, value(arg)?)?),
-            "--crease-angle" => work_request.crease_angle = Some(parse(arg, value(arg)?)?),
-            "--rounds" => rounds = parse(arg, value(arg)?)?,
-            "--kind" => kind = value(arg)?.parse().map_err(|e: openclare::Error| e.to_string())?,
-            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-            path => paths.push(path),
+/// The options of the stages up to the map, which `parametrize`, `tmesh`
+/// and `quantize` share.
+struct ChainOptions {
+    quads: Option<usize>,
+    work: preprocess::Request<'static>,
+    field: crossfield::Request,
+    simplify: Option<f64>,
+    rounds: usize,
+}
+
+impl Default for ChainOptions {
+    fn default() -> Self {
+        Self {
+            quads: None,
+            work: preprocess::Request { triangles: 50_000, ..Default::default() },
+            field: crossfield::Request::default(),
+            simplify: None,
+            rounds: 40,
         }
     }
-    let [input] = paths[..] else {
+}
+
+impl ChainOptions {
+    /// Takes `arg` if it is one of these options. Returns whether it was.
+    fn take(&mut self, arg: &str, rest: &mut Arguments) -> Result<bool, String> {
+        let taken = match arg {
+            "--quads" => rest.parsed(arg).map(|n| self.quads = Some(n)),
+            "--triangles" => rest.parsed(arg).map(|n| self.work.triangles = n),
+            "--alignment" => rest.parsed(arg).map(|weight| self.field.alignment = weight),
+            "--simplify" => rest.parsed(arg).map(|edges| self.simplify = Some(edges)),
+            "--crease-angle" => rest.parsed(arg).map(|angle| self.work.crease_angle = Some(angle)),
+            "--rounds" => rest.parsed(arg).map(|rounds| self.rounds = rounds),
+            _ => return Ok(false),
+        };
+        taken.map(|()| true)
+    }
+
+    /// The work mesh of `source` and its cross field for quads of
+    /// `edge_length`, the pairs of singularities closer than `--simplify`
+    /// quad edges cancelled.
+    fn field(&mut self, source: &TriMesh, edge_length: f64) -> Result<(WorkMesh, CrossField), String> {
+        self.work.curvature_scale = Some(edge_length);
+        let work = preprocess::create(preprocess::Kind::Isotropic)
+            .preprocess(source, &self.work)
+            .map_err(|e| e.to_string())?;
+        let mut field =
+            crossfield::create(crossfield::Kind::Power).solve(&work, &self.field).map_err(|e| e.to_string())?;
+        if let Some(quad_edges) = self.simplify {
+            let options = singularity::Request {
+                alignment: self.field.alignment,
+                reach: Some(quad_edges * edge_length),
+                ..Default::default()
+            };
+            field = singularity::create(singularity::Kind::PairCancellation)
+                .optimize(&work, &field, &options)
+                .map_err(|e| e.to_string())?
+                .0;
+        }
+        Ok((work, field))
+    }
+
+    /// The request of the map, for quads of `edge_length`.
+    fn map_request(&self, edge_length: f64) -> parametrization::Request {
+        parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false }
+    }
+}
+
+/// What the command line asks of `parametrize`.
+struct ParametrizeOptions<'a> {
+    chain: ChainOptions,
+    kind: parametrization::Kind,
+    paths: Vec<&'a str>,
+}
+
+impl Default for ParametrizeOptions<'_> {
+    fn default() -> Self {
+        Self { chain: ChainOptions::default(), kind: parametrization::Kind::Seamless, paths: Vec::new() }
+    }
+}
+
+impl<'a> CommandLine<'a> for ParametrizeOptions<'a> {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        if self.chain.take(arg, rest)? {
+            return Ok(());
+        }
+        match arg {
+            "--kind" => rest.kind(arg).map(|kind| self.kind = kind),
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path);
+                Ok(())
+            }
+        }
+    }
+}
+
+pub(crate) fn parametrize_command(args: &[String]) -> Result<(), String> {
+    let mut options = ParametrizeOptions::read(args)?;
+    let [input] = options.paths[..] else {
         return Err("parametrize takes one input path".into());
     };
-    let quads = quads.filter(|&n| n > 0).ok_or("parametrize needs --quads")?;
+    let quads = options.chain.quads.filter(|&n| n > 0).ok_or("parametrize needs --quads")?;
 
     let source = obj::read_obj(input).map_err(|e| format!("{input}: {e}"))?;
     let edge_length = (source.surface_area() / quads as f64).sqrt();
-    work_request.curvature_scale = Some(edge_length);
-    let work = preprocess::create(preprocess::Kind::Isotropic)
-        .preprocess(&source, &work_request)
-        .map_err(|e| e.to_string())?;
-    let mut field =
-        crossfield::create(crossfield::Kind::Power).solve(&work, &field_request).map_err(|e| e.to_string())?;
-    if let Some(quad_edges) = simplify {
-        let options = singularity::Request {
-            alignment: field_request.alignment,
-            reach: Some(quad_edges * edge_length),
-            ..Default::default()
-        };
-        field = singularity::create(singularity::Kind::PairCancellation)
-            .optimize(&work, &field, &options)
-            .map_err(|e| e.to_string())?
-            .0;
-    }
+    let (work, field) = options.chain.field(&source, edge_length)?;
     let (positive, negative, other) = field.singularities();
 
     let start = std::time::Instant::now();
-    let request = parametrization::Request { edge_length, stiffening_rounds: rounds, draft: false };
-    let map = parametrization::create(kind).parametrize(&work, &field, &request).map_err(|e| e.to_string())?;
+    let request = options.chain.map_request(edge_length);
+    let map = parametrization::create(options.kind).parametrize(&work, &field, &request).map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
 
     let report = &map.report;
@@ -261,37 +396,20 @@ pub(crate) fn parametrize_command(args: &[String]) -> Result<(), String> {
 }
 
 /// What the stages up to the T-mesh are run with.
+#[derive(Default)]
 struct LayoutOptions {
     input: Option<String>,
-    quads: Option<usize>,
-    work: preprocess::Request<'static>,
-    field: crossfield::Request,
-    simplify: Option<f64>,
-    rounds: usize,
+    chain: ChainOptions,
 }
 
 impl LayoutOptions {
-    fn new() -> Self {
-        Self {
-            input: None,
-            quads: None,
-            work: preprocess::Request { triangles: 50_000, ..Default::default() },
-            field: crossfield::Request::default(),
-            simplify: None,
-            rounds: 40,
+    /// Takes `arg` if it is one of these options or the input path.
+    /// Returns whether it was.
+    fn take(&mut self, arg: &str, rest: &mut Arguments) -> Result<bool, String> {
+        if self.chain.take(arg, rest)? {
+            return Ok(true);
         }
-    }
-
-    /// Takes `arg` if it is one of these options. Returns whether it was.
-    fn take(&mut self, arg: &str, args: &mut std::slice::Iter<String>) -> Result<bool, String> {
-        let mut value = || args.next().ok_or(format!("{arg} expects a value"));
         match arg {
-            "--quads" => self.quads = Some(parse(arg, value()?)?),
-            "--triangles" => self.work.triangles = parse(arg, value()?)?,
-            "--alignment" => self.field.alignment = parse(arg, value()?)?,
-            "--simplify" => self.simplify = Some(parse(arg, value()?)?),
-            "--crease-angle" => self.work.crease_angle = Some(parse(arg, value()?)?),
-            "--rounds" => self.rounds = parse(arg, value()?)?,
             flag if flag.starts_with("--") => return Ok(false),
             path if self.input.is_none() => self.input = Some(path.to_string()),
             _ => return Err("expected a single input path".into()),
@@ -304,29 +422,12 @@ impl LayoutOptions {
     /// number of quads asked for, and the seconds the tracing took.
     fn build(mut self) -> Result<Layout, String> {
         let input = self.input.ok_or("expected an input path")?;
-        let quads = self.quads.filter(|&n| n > 0).ok_or("--quads is required")?;
+        let quads = self.chain.quads.filter(|&n| n > 0).ok_or("--quads is required")?;
         let source = obj::read_obj(&input).map_err(|e| format!("{input}: {e}"))?;
         let edge_length = (source.surface_area() / quads as f64).sqrt();
-        self.work.curvature_scale = Some(edge_length);
-        let work = preprocess::create(preprocess::Kind::Isotropic)
-            .preprocess(&source, &self.work)
-            .map_err(|e| e.to_string())?;
-        let mut field =
-            crossfield::create(crossfield::Kind::Power).solve(&work, &self.field).map_err(|e| e.to_string())?;
-        if let Some(quad_edges) = self.simplify {
-            let options = singularity::Request {
-                alignment: self.field.alignment,
-                reach: Some(quad_edges * edge_length),
-                ..Default::default()
-            };
-            field = singularity::create(singularity::Kind::PairCancellation)
-                .optimize(&work, &field, &options)
-                .map_err(|e| e.to_string())?
-                .0;
-        }
-        let request = parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false };
+        let (work, field) = self.chain.field(&source, edge_length)?;
         let map = parametrization::create(parametrization::Kind::Seamless)
-            .parametrize(&work, &field, &request)
+            .parametrize(&work, &field, &self.chain.map_request(edge_length))
             .map_err(|e| e.to_string())?;
 
         let start = std::time::Instant::now();
@@ -349,195 +450,247 @@ struct Layout {
     seconds: f64,
 }
 
-pub(crate) fn tmesh_command(args: &[String]) -> Result<(), String> {
-    let mut options = LayoutOptions::new();
-    let (mut traces_path, mut json) = (None, false);
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        if options.take(arg, &mut args)? {
-            continue;
-        }
-        match arg.as_str() {
-            "--traces" => traces_path = Some(args.next().ok_or("--traces expects a value")?.clone()),
-            "--json" => json = true,
-            flag => return Err(format!("unknown option '{flag}'")),
-        }
-    }
-    let Layout { tmesh, triangles, features_off_grid, seconds, .. } = options.build()?;
+/// What the command line asks of `tmesh`.
+#[derive(Default)]
+struct TMeshOptions {
+    layout: LayoutOptions,
+    traces: Option<String>,
+    json: bool,
+}
 
-    let report = &tmesh.report;
-    if json {
-        println!(
-            "{{\"triangles\": {}, \"map_inversions\": {}, \"features_off_grid\": {}, \"off_grid_edges\": {}, \
-             \"singularities\": {}, \"traces\": {}, \"lost_traces\": {}, \"overlaps\": {}, \"nodes\": {}, \
-             \"t_junctions\": {}, \"arcs\": {}, \"patches\": {}, \"rectangles\": {}, \"side_mismatch\": {:e}, \
-             \"area_error\": {:e}, \"euler\": {}, \"surface_euler\": {}, \"longest_trace\": {}, \
-             \"short_arcs\": {}, \"thin_patches\": {}, \"valid\": {}, \"seconds\": {}}}",
-            triangles,
-            report.map_inversions,
-            features_off_grid,
-            report.off_grid_edges,
-            report.singularities,
-            report.traces,
-            report.lost_traces,
-            report.overlaps,
-            report.nodes,
-            report.t_junctions,
-            report.arcs,
-            report.patches,
-            report.rectangles,
-            report.side_mismatch,
-            report.area_error,
-            report.euler,
-            report.surface_euler,
-            report.longest_trace,
-            report.short_arcs,
-            report.thin_patches,
-            report.is_valid(),
-            seconds
-        );
-    } else {
-        println!(
-            "work mesh      {} triangles, {} inverted in the map, {} border or hard edges off the grid lines",
-            triangles, report.map_inversions, report.off_grid_edges
-        );
-        println!(
-            "traces         {} from {} singularities, {} lost, {} overlapping, longest {:.1} quad edges",
-            report.traces, report.singularities, report.lost_traces, report.overlaps, report.longest_trace
-        );
-        println!("graph          {} nodes ({} T-junctions), {} arcs", report.nodes, report.t_junctions, report.arcs);
-        println!(
-            "patches        {} of which {} rectangles; opposite sides differ by {:.2e} at most",
-            report.patches, report.rectangles, report.side_mismatch
-        );
-        println!(
-            "checks         area off by {:.2e}; nodes - arcs + patches = {} (surface: {}); {}",
-            report.area_error,
-            report.euler,
-            report.surface_euler,
-            if report.is_valid() { "valid" } else { "NOT VALID" }
-        );
-        println!(
-            "to quantize    {} arcs and {} patches under half a quad edge",
-            report.short_arcs, report.thin_patches
-        );
-        // What is wrong with the patches that are no rectangles: the angles
-        // round their rim, in quarter turns, the kind of node at each, and a
-        // star where the rim runs along a border or a hard edge.
-        for patch in tmesh.patches.iter().filter(|patch| patch.sides.is_none()).take(5) {
-            let rim: Vec<String> = patch
-                .boundary
-                .iter()
-                .zip(&patch.angles)
-                .map(|(&half, angle)| {
-                    let arc = &tmesh.arcs[half as usize / 2];
-                    let kind = match tmesh.nodes[arc.nodes[1 - half as usize % 2] as usize].kind {
-                        openclare::tmesh::NodeKind::Singularity { .. } => "s",
-                        openclare::tmesh::NodeKind::Corner => "c",
-                        openclare::tmesh::NodeKind::Junction => "j",
-                    };
-                    format!("{angle}{kind}{}", if arc.feature { "*" } else { "" })
-                })
-                .collect();
-            println!("not a rectangle {}", rim.join(" "));
+impl<'a> CommandLine<'a> for TMeshOptions {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        if self.layout.take(arg, rest)? {
+            return Ok(());
         }
-        println!("seconds        {seconds:.3}");
-    }
-
-    if let Some(path) = traces_path {
-        let mut text = String::new();
-        let mut count = 0;
-        for trace in tmesh.traces.iter().map(|trace| &trace.points) {
-            for p in trace {
-                text.push_str(&format!("v {} {} {}\n", p.x, p.y, p.z));
+        match arg {
+            "--traces" => rest.owned(arg).map(|path| self.traces = Some(path)),
+            "--json" => {
+                self.json = true;
+                Ok(())
             }
-            let indices: Vec<String> = (count + 1..=count + trace.len()).map(|i| i.to_string()).collect();
-            text.push_str(&format!("l {}\n", indices.join(" ")));
-            count += trace.len();
+            flag => unknown(flag),
         }
-        std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))?;
+    }
+}
+
+pub(crate) fn tmesh_command(args: &[String]) -> Result<(), String> {
+    let options = TMeshOptions::read(args)?;
+    let layout = options.layout.build()?;
+    if options.json {
+        print_tmesh_json(&layout);
+    } else {
+        print_tmesh_text(&layout);
+    }
+    if let Some(path) = options.traces {
+        write_traces(&path, &layout.tmesh)?;
     }
     Ok(())
 }
 
-pub(crate) fn quantize_command(args: &[String]) -> Result<(), String> {
-    let mut options = LayoutOptions::new();
-    let experiment = quantization::Experiment::from_env().map_err(|e| e.to_string())?;
-    let mut request = quantization::Request { experiment, ..Default::default() };
-    let (mut json, mut exact_scale) = (false, false);
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        if options.take(arg, &mut args)? {
-            continue;
+fn print_tmesh_json(layout: &Layout) {
+    let report = &layout.tmesh.report;
+    println!(
+        "{{\"triangles\": {}, \"map_inversions\": {}, \"features_off_grid\": {}, \"off_grid_edges\": {}, \
+         \"singularities\": {}, \"traces\": {}, \"lost_traces\": {}, \"overlaps\": {}, \"nodes\": {}, \
+         \"t_junctions\": {}, \"arcs\": {}, \"patches\": {}, \"rectangles\": {}, \"side_mismatch\": {:e}, \
+         \"area_error\": {:e}, \"euler\": {}, \"surface_euler\": {}, \"longest_trace\": {}, \
+         \"short_arcs\": {}, \"thin_patches\": {}, \"valid\": {}, \"seconds\": {}}}",
+        layout.triangles,
+        report.map_inversions,
+        layout.features_off_grid,
+        report.off_grid_edges,
+        report.singularities,
+        report.traces,
+        report.lost_traces,
+        report.overlaps,
+        report.nodes,
+        report.t_junctions,
+        report.arcs,
+        report.patches,
+        report.rectangles,
+        report.side_mismatch,
+        report.area_error,
+        report.euler,
+        report.surface_euler,
+        report.longest_trace,
+        report.short_arcs,
+        report.thin_patches,
+        report.is_valid(),
+        layout.seconds
+    );
+}
+
+fn print_tmesh_text(layout: &Layout) {
+    let report = &layout.tmesh.report;
+    println!(
+        "work mesh      {} triangles, {} inverted in the map, {} border or hard edges off the grid lines",
+        layout.triangles, report.map_inversions, report.off_grid_edges
+    );
+    println!(
+        "traces         {} from {} singularities, {} lost, {} overlapping, longest {:.1} quad edges",
+        report.traces, report.singularities, report.lost_traces, report.overlaps, report.longest_trace
+    );
+    println!("graph          {} nodes ({} T-junctions), {} arcs", report.nodes, report.t_junctions, report.arcs);
+    println!(
+        "patches        {} of which {} rectangles; opposite sides differ by {:.2e} at most",
+        report.patches, report.rectangles, report.side_mismatch
+    );
+    println!(
+        "checks         area off by {:.2e}; nodes - arcs + patches = {} (surface: {}); {}",
+        report.area_error,
+        report.euler,
+        report.surface_euler,
+        if report.is_valid() { "valid" } else { "NOT VALID" }
+    );
+    println!("to quantize    {} arcs and {} patches under half a quad edge", report.short_arcs, report.thin_patches);
+    for patch in layout.tmesh.patches.iter().filter(|patch| patch.sides.is_none()).take(5) {
+        println!("not a rectangle {}", rim(&layout.tmesh, patch));
+    }
+    println!("seconds        {:.3}", layout.seconds);
+}
+
+/// What is wrong with a patch that is no rectangle: the angles round its
+/// rim, in quarter turns, the kind of node at each, and a star where the
+/// rim runs along a border or a hard edge.
+fn rim(tmesh: &TMesh, patch: &Patch) -> String {
+    let corners: Vec<String> = patch
+        .boundary
+        .iter()
+        .zip(&patch.angles)
+        .map(|(&half, angle)| {
+            let arc = &tmesh.arcs[half as usize / 2];
+            let kind = match tmesh.nodes[arc.nodes[1 - half as usize % 2] as usize].kind {
+                NodeKind::Singularity { .. } => "s",
+                NodeKind::Corner => "c",
+                NodeKind::Junction => "j",
+            };
+            format!("{angle}{kind}{}", if arc.feature { "*" } else { "" })
+        })
+        .collect();
+    corners.join(" ")
+}
+
+/// Writes the traces as OBJ lines.
+fn write_traces(path: &str, tmesh: &TMesh) -> Result<(), String> {
+    let mut text = String::new();
+    let mut count = 0;
+    for trace in tmesh.traces.iter().map(|trace| &trace.points) {
+        for p in trace {
+            text.push_str(&format!("v {} {} {}\n", p.x, p.y, p.z));
         }
-        match arg.as_str() {
-            "--tolerance" => request.tolerance = parse(arg, args.next().ok_or("--tolerance expects a value")?)?,
-            "--keep-scale" => exact_scale = true,
-            "--merge-singularities" => request.merge_singularities = true,
-            "--json" => json = true,
-            flag => return Err(format!("unknown option '{flag}'")),
+        let indices: Vec<String> = (count + 1..=count + trace.len()).map(|i| i.to_string()).collect();
+        text.push_str(&format!("l {}\n", indices.join(" ")));
+        count += trace.len();
+    }
+    std::fs::write(path, text).map_err(|e| format!("{path}: {e}"))
+}
+
+/// What the command line asks of `quantize`.
+#[derive(Default)]
+struct QuantizeOptions {
+    layout: LayoutOptions,
+    request: quantization::Request,
+    json: bool,
+    exact_scale: bool,
+}
+
+impl<'a> CommandLine<'a> for QuantizeOptions {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        if self.layout.take(arg, rest)? {
+            return Ok(());
+        }
+        match arg {
+            "--tolerance" => rest.parsed(arg).map(|tolerance| self.request.tolerance = tolerance),
+            "--keep-scale" => {
+                self.exact_scale = true;
+                Ok(())
+            }
+            "--merge-singularities" => {
+                self.request.merge_singularities = true;
+                Ok(())
+            }
+            "--json" => {
+                self.json = true;
+                Ok(())
+            }
+            flag => unknown(flag),
         }
     }
-    let Layout { tmesh, quads, .. } = options.build()?;
+}
+
+pub(crate) fn quantize_command(args: &[String]) -> Result<(), String> {
+    let experiment = quantization::Experiment::from_env().map_err(|e| e.to_string())?;
+    let mut options = QuantizeOptions::read(args)?;
+    options.request.experiment = experiment;
+    let Layout { tmesh, quads, .. } = options.layout.build()?;
     if !tmesh.report.is_valid() {
         return Err("the T-mesh is not a valid partition into rectangles".into());
     }
-    request.quads = (!exact_scale).then_some(quads);
+    options.request.quads = (!options.exact_scale).then_some(quads);
 
     let start = std::time::Instant::now();
     let quantized = quantization::create(quantization::Kind::WalkCancelling)
-        .quantize(&tmesh, &request)
+        .quantize(&tmesh, &options.request)
         .map_err(|e| e.to_string())?;
     let seconds = start.elapsed().as_secs_f64();
 
     let report = &quantized.report;
-    if json {
-        println!(
-            "{{\"arcs\": {}, \"patches\": {}, \"target\": {}, \"quads\": {}, \"budget_error\": {}, \"scale\": {}, \
-             \"zero_arcs\": {}, \"collapsed_patches\": {}, \"held_arcs\": {}, \"deviation_mean\": {}, \
-             \"deviation_max\": {}, \"balanced\": {}, \"separated\": {}, \"moves\": {}, \"seconds\": {}}}",
-            report.arcs,
-            tmesh.patches.len(),
-            quads,
-            report.quads,
-            report.budget_error.map_or("null".to_string(), |error| error.to_string()),
-            report.scale,
-            report.zero_arcs,
-            report.collapsed_patches,
-            report.held_arcs,
-            report.deviation_mean,
-            report.deviation_max,
-            report.balanced,
-            report.separated,
-            report.moves,
-            seconds
-        );
+    if options.json {
+        print_quantized_json(report, tmesh.patches.len(), quads, seconds);
     } else {
-        println!("t-mesh         {} arcs, {} patches", report.arcs, tmesh.patches.len());
-        match report.budget_error {
-            Some(error) => println!(
-                "quads          {} for {} asked ({:+.1} %), real lengths scaled by {:.3}",
-                report.quads,
-                quads,
-                100.0 * error * if report.quads < quads { -1.0 } else { 1.0 },
-                report.scale
-            ),
-            None => println!("quads          {} at the scale of the T-mesh ({} asked)", report.quads, quads),
-        }
-        println!(
-            "closed up      {} arcs of length zero, {} patches without area; {} arcs held open",
-            report.zero_arcs, report.collapsed_patches, report.held_arcs
-        );
-        println!(
-            "deviation      mean {:.3}, worst {:.2} quad edges from the scaled real lengths",
-            report.deviation_mean, report.deviation_max
-        );
-        println!(
-            "checks         opposite sides {}; structure {}",
-            if report.balanced { "equal" } else { "NOT EQUAL" },
-            if report.separated { "intact" } else { "NOT INTACT" }
-        );
-        println!("seconds        {seconds:.3} ({} improving moves)", report.moves);
+        print_quantized_text(report, tmesh.patches.len(), quads, seconds);
     }
     Ok(())
+}
+
+fn print_quantized_json(report: &quantization::Report, patches: usize, quads: usize, seconds: f64) {
+    println!(
+        "{{\"arcs\": {}, \"patches\": {}, \"target\": {}, \"quads\": {}, \"budget_error\": {}, \"scale\": {}, \
+         \"zero_arcs\": {}, \"collapsed_patches\": {}, \"held_arcs\": {}, \"deviation_mean\": {}, \
+         \"deviation_max\": {}, \"balanced\": {}, \"separated\": {}, \"moves\": {}, \"seconds\": {}}}",
+        report.arcs,
+        patches,
+        quads,
+        report.quads,
+        report.budget_error.map_or("null".to_string(), |error| error.to_string()),
+        report.scale,
+        report.zero_arcs,
+        report.collapsed_patches,
+        report.held_arcs,
+        report.deviation_mean,
+        report.deviation_max,
+        report.balanced,
+        report.separated,
+        report.moves,
+        seconds
+    );
+}
+
+fn print_quantized_text(report: &quantization::Report, patches: usize, quads: usize, seconds: f64) {
+    println!("t-mesh         {} arcs, {} patches", report.arcs, patches);
+    match report.budget_error {
+        Some(error) => println!(
+            "quads          {} for {} asked ({:+.1} %), real lengths scaled by {:.3}",
+            report.quads,
+            quads,
+            100.0 * error * if report.quads < quads { -1.0 } else { 1.0 },
+            report.scale
+        ),
+        None => println!("quads          {} at the scale of the T-mesh ({} asked)", report.quads, quads),
+    }
+    println!(
+        "closed up      {} arcs of length zero, {} patches without area; {} arcs held open",
+        report.zero_arcs, report.collapsed_patches, report.held_arcs
+    );
+    println!(
+        "deviation      mean {:.3}, worst {:.2} quad edges from the scaled real lengths",
+        report.deviation_mean, report.deviation_max
+    );
+    println!(
+        "checks         opposite sides {}; structure {}",
+        if report.balanced { "equal" } else { "NOT EQUAL" },
+        if report.separated { "intact" } else { "NOT INTACT" }
+    );
+    println!("seconds        {seconds:.3} ({} improving moves)", report.moves);
 }

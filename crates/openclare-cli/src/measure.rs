@@ -1,9 +1,10 @@
 //! `openclare measure`, `detail` and `layout`: measures of a quad mesh.
 
 use openclare::mesh::obj;
-use openclare::metrics::{DETAIL_SAMPLES, LoopKind, layout, level_detail, measure_with_creases};
+use openclare::metrics::{DETAIL_SAMPLES, LoopKind, Metrics, layout, level_detail, measure_with_creases};
 
-use crate::{parse, print_reflection, read_creases};
+use crate::arguments::{Arguments, CommandLine, unknown};
+use crate::{print_reflection, read_creases};
 
 pub(crate) fn layout_command(args: &[String]) -> Result<(), String> {
     let [quads] = args else {
@@ -33,34 +34,54 @@ pub(crate) fn layout_command(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn measure_command(args: &[String]) -> Result<(), String> {
-    let (mut target, mut json, mut paths) = (None, false, Vec::new());
-    let mut creases = None::<&String>;
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--target" => target = Some(parse(arg, args.next().ok_or("--target expects a value")?)?),
-            "--creases" => creases = Some(args.next().ok_or("--creases expects a value")?),
-            "--json" => json = true,
-            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-            path => paths.push(path),
+/// What the command line asks of `measure`.
+#[derive(Default)]
+struct MeasureOptions<'a> {
+    target: Option<usize>,
+    creases: Option<&'a str>,
+    json: bool,
+    paths: Vec<&'a str>,
+}
+
+impl<'a> CommandLine<'a> for MeasureOptions<'a> {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        match arg {
+            "--target" => rest.parsed(arg).map(|target| self.target = Some(target)),
+            "--creases" => rest.value(arg).map(|path| self.creases = Some(path)),
+            "--json" => {
+                self.json = true;
+                Ok(())
+            }
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path);
+                Ok(())
+            }
         }
     }
-    let [source, quads] = paths[..] else {
+}
+
+pub(crate) fn measure_command(args: &[String]) -> Result<(), String> {
+    let options = MeasureOptions::read(args)?;
+    let [source, quads] = options.paths[..] else {
         return Err("measure takes the source mesh and the mesh to measure".into());
     };
     let source = obj::read_obj(source).map_err(|e| format!("{source}: {e}"))?;
     let mesh = obj::read_obj_poly(quads).map_err(|e| format!("{quads}: {e}"))?;
-    let creases = match creases {
+    let creases = match options.creases {
         Some(path) => Some(read_creases(path, mesh.positions.len()).map_err(|e| format!("{path}: {e}"))?),
         None => None,
     };
-    let m = measure_with_creases(&source, &mesh, target, creases.as_deref());
-    if json {
+    let m = measure_with_creases(&source, &mesh, options.target, creases.as_deref());
+    if options.json {
         println!("{}", m.to_json());
-        return Ok(());
+    } else {
+        print_measures(&m);
     }
+    Ok(())
+}
 
+fn print_measures(m: &Metrics) {
     let optional = |value: Option<String>| value.unwrap_or_else(|| "n/a".into());
     println!("validity     {}", if m.is_valid() { "ok" } else { "FAILED" });
     println!(
@@ -107,29 +128,49 @@ pub(crate) fn measure_command(args: &[String]) -> Result<(), String> {
     );
     println!("budget       {}", optional(m.budget_error.map(|e| format!("{:.1} % off target", 100.0 * e))));
     print_reflection(&m.reflection);
-    Ok(())
+}
+
+/// What the command line asks of `detail`.
+struct DetailOptions<'a> {
+    samples: usize,
+    seed: u64,
+    json: bool,
+    paths: Vec<&'a str>,
+}
+
+impl Default for DetailOptions<'_> {
+    fn default() -> Self {
+        Self { samples: DETAIL_SAMPLES, seed: 1, json: false, paths: Vec::new() }
+    }
+}
+
+impl<'a> CommandLine<'a> for DetailOptions<'a> {
+    fn take(&mut self, arg: &'a str, rest: &mut Arguments<'a>) -> Result<(), String> {
+        match arg {
+            "--samples" => rest.parsed(arg).map(|samples| self.samples = samples),
+            "--seed" => rest.parsed(arg).map(|seed| self.seed = seed),
+            "--json" => {
+                self.json = true;
+                Ok(())
+            }
+            flag if flag.starts_with("--") => unknown(flag),
+            path => {
+                self.paths.push(path);
+                Ok(())
+            }
+        }
+    }
 }
 
 pub(crate) fn detail_command(args: &[String]) -> Result<(), String> {
-    let (mut samples, mut seed, mut json, mut paths) = (DETAIL_SAMPLES, 1u64, false, Vec::new());
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or(format!("{arg} expects a value"));
-        match arg.as_str() {
-            "--samples" => samples = parse(arg, value()?)?,
-            "--seed" => seed = parse(arg, value()?)?,
-            "--json" => json = true,
-            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
-            path => paths.push(path),
-        }
-    }
-    let [source, level] = paths[..] else {
+    let options = DetailOptions::read(args)?;
+    let [source, level] = options.paths[..] else {
         return Err("detail takes the source mesh and the level to measure".into());
     };
     let source = obj::read_obj(source).map_err(|e| format!("{source}: {e}"))?;
     let mesh = obj::read_obj_poly(level).map_err(|e| format!("{level}: {e}"))?;
-    let detail = level_detail(&source, &mesh, samples, seed);
-    if json {
+    let detail = level_detail(&source, &mesh, options.samples, options.seed);
+    if options.json {
         println!("{}", detail.to_json());
         return Ok(());
     }
