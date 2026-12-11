@@ -16,13 +16,16 @@ deleted) is anchored again from where its points are, at the end of the
 action in Edit Mode, or once back in Object Mode from Sculpt Mode
 (`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
 nearest place of the surface. Only faces deleted take points away (Marc, 4
-December 2026): a point hanging over a hole, whose nearest place is on an
-open edge of the mesh and far from it, goes with its faces, and the curve is
-cut there (Marc, 6 December 2026), as Delete cuts it at its points, a
-segment that ran over the hole cut too, each piece ending on the rim of the
-hole, where its line leaves the surface (Marc, 10 December 2026); a new
-topology (Subdivide, Knife, a remesh) moves points without taking any away, for it opens no edge on a closed
-surface. A loop left with fewer than two points goes.
+December 2026): what is drawn on a face goes with it, as a drawing goes
+with a piece cut out of a sheet (Marc, 11 December 2026). Each face carries
+a hidden number (`FACE`), which Blender copies to the faces cut from it,
+and each point keeps the number of its face; a point whose number is gone
+went with its face, unless a face merged in its place lies under it (a
+Dissolve). The curve is cut there, as Delete cuts it at its points (Marc,
+6 December 2026), each piece ending on the rim of what is left, where its
+line leaves it (Marc, 10 December 2026). Faces cut (Subdivide, Knife) keep
+their numbers and take no point away. A loop left with fewer than two
+points goes.
 
 The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
@@ -58,6 +61,14 @@ MOVED = 1e-7
 # further than this from it in steps of the object (`draw.step_of`), had its
 # faces deleted: it goes with them.
 ORPHAN = 2.0
+# The attribute of the faces that numbers them, hidden (a name that starts
+# with a dot): Blender copies it to the faces a face is cut into (Subdivide,
+# Knife, Extrude) and it goes with a face deleted, so that a point knows
+# whether the face it was drawn on is still there (Marc, 11 December 2026).
+FACE = ".openclare_face"
+# How far from a point whose face is no longer the mesh's a face merged in
+# its place may lie (a dissolve lays a curved region flat), in steps.
+REACH = 10.0
 # A line cut at a hole ends where it is no further than this from the
 # surface, in steps of the object: on the rim.
 CLIP = 0.25
@@ -65,7 +76,7 @@ CLIP = 0.25
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
 # times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set()}
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {}}
 
 
 def topology_key(mesh):
@@ -155,8 +166,9 @@ def frame(a, b, c):
 
 def places(context, owner, points):
     """The anchors of `points` (in the space of the object) on `owner` as it
-    is seen: their vertices (n × 3) and weights (n × 2); None if the surface
-    has no place for one of them."""
+    is seen: their vertices (n × 3), weights (n × 2) and the numbers of their
+    faces (`FACE`, 0 where the faces have none); None if the surface has no
+    place for one of them."""
     import mathutils
     import numpy
 
@@ -168,7 +180,7 @@ def places(context, owner, points):
     if any(hit[0] is None for hit in found):
         return None
     if not len(points):
-        return numpy.zeros((0, 3), numpy.int32), numpy.zeros((0, 2), numpy.float32)
+        return numpy.zeros((0, 3), numpy.int32), numpy.zeros((0, 2), numpy.float32), numpy.zeros(0, numpy.int32)
     places = numpy.array([tuple(hit[0]) for hit in found], numpy.float64)
     faces = numpy.array([hit[2] for hit in found], numpy.int64)
     # The triangles of each face: the one each place is most inside, all
@@ -189,7 +201,68 @@ def places(context, owner, points):
         best[better] = inside[better]
         vertices[better] = corners[better]
         weights[better] = numpy.stack([u, v], axis=1)[better]
-    return vertices, weights.astype(numpy.float32)
+    numbers = face_numbers(seen(context, owner))
+    on = numbers[faces] if numbers is not None and len(numbers) else numpy.zeros(len(points), numpy.int32)
+    return vertices, weights.astype(numpy.float32), on.astype(numpy.int32)
+
+
+def face_numbers(mesh):
+    """The numbers of the faces of `mesh` (`FACE`), or None if it has none."""
+    import numpy
+
+    if mesh.is_editmode:
+        # In Edit Mode the attributes are those of the edit mesh.
+        import bmesh
+
+        edited = bmesh.from_edit_mesh(mesh)
+        layer = edited.faces.layers.int.get(FACE)
+        if layer is None:
+            return None
+        return numpy.fromiter((face[layer] for face in edited.faces), numpy.int32, len(edited.faces))
+    attribute = mesh.attributes.get(FACE)
+    if attribute is None or attribute.domain != "FACE" or attribute.data_type != "INT":
+        return None
+    numbers = numpy.empty(len(mesh.polygons), numpy.int32)
+    attribute.data.foreach_get("value", numbers)
+    return numbers
+
+
+def faces_facing(mesh):
+    """The numbers of the faces of `mesh` in order, and the way each faces
+    (its normal), in the same order; empty arrays if they have no numbers."""
+    import numpy
+
+    numbers = face_numbers(mesh)
+    if numbers is None:
+        return numpy.zeros(0, numpy.int32), numpy.zeros((0, 3), numpy.float32)
+    normals = read(mesh.polygons, "normal", 3, numpy.float32)
+    order = numpy.argsort(numbers, kind="stable")
+    return numbers[order], normals[order]
+
+
+def number_faces(owner):
+    """Gives a number of its own to each face of the mesh of `owner` that has
+    none (all of them the first time): the faces cut from one keep its
+    number. Only in Object Mode, where the mesh is its own to write. Whether
+    it wrote."""
+    import numpy
+
+    mesh = owner.data
+    numbers = face_numbers(mesh)
+    if numbers is not None and (numbers > 0).all():
+        return False
+    if numbers is None:
+        if mesh.attributes.get(FACE) is not None:
+            mesh.attributes.remove(mesh.attributes[FACE])
+        mesh.attributes.new(FACE, "INT", "FACE")
+        numbers = numpy.zeros(len(mesh.polygons), numpy.int32)
+    new = numbers <= 0
+    numbers[new] = numbers.max(initial=0) + 1 + numpy.arange(int(new.sum()), dtype=numpy.int32)
+    # Not a change of shape: the surface read stays (`preview.loops_written`).
+    preview.loops_written(mesh)
+    mesh.attributes[FACE].data.foreach_set("value", numbers)
+    mesh.update()
+    return True
 
 
 def barycentrics(points, a, b, c):
@@ -234,18 +307,19 @@ def anchor(context, owner, loop):
     points = loops.points_of(loop).astype(numpy.float64)
     found = places(context, owner, points)
     controls = [numpy.array(control.co, numpy.float64) for control in loop.controls]
-    at_controls = places(context, owner, controls) if controls else (numpy.zeros((0, 3), numpy.int32), None)
+    at_controls = places(context, owner, controls) if controls else (numpy.zeros((0, 3), numpy.int32), None, None)
     if found is None or at_controls is None:
         loop.anchored = ""
         return
     positions = draw.cut_surface(context, owner).positions
     # On their places: a point drawn off the surface is laid on it, as the
     # engine would lay it. Written with nothing tagged (`loops.put`).
-    loops.put_points(loop, {"co": located(*found, positions).astype(numpy.float32), "anchor_vertices": found[0],
-                            "anchor_weights": found[1]})
+    loops.put_points(loop, {"co": located(*found[:2], positions).astype(numpy.float32), "anchor_vertices": found[0],
+                            "anchor_weights": found[1], "anchor_face": found[2]})
     if controls:
-        for control, vertices, weights in zip(loop.controls, *at_controls):
+        for control, vertices, weights, face in zip(loop.controls, *at_controls):
             control.anchor_vertices, control.anchor_weights = vertices.tolist(), weights.tolist()
+            control.anchor_face = int(face)
             axes = frame(*(positions[vertex] for vertex in vertices))
             co = located(vertices[None], weights[None], positions)[0]
             handles = [numpy.array(getattr(control, side), numpy.float64) - numpy.array(control.co) for side in ("left", "right")]
@@ -304,46 +378,101 @@ def clipped_at(at, kept, gone, loose, rounds=24):
     return kept
 
 
-def reanchor(context, owner, index):
+def reanchor(context, owner, index, before=None):
     """Loop `index`, anchored on faces that are no longer the mesh's, laid
     again from where its points are: each on the nearest place of the
-    surface. Where faces were deleted under it, the loop is cut there
-    (docs/DOM.md 1.4, Marc, 10 December 2026): what ran over the faces
-    deleted goes, and each piece left ends on the rim of the hole, where its
-    line left the surface: a control point is put there, the segment split
-    in two (de Casteljau). Each piece left of two points or more is a loop,
-    the first keeping `index` (`keyboard.rebuilt`). Returns how many control
-    points or points went, and whether the loop went (no piece left).
-    Anchored by the timer a moment later."""
+    surface. What was drawn on faces deleted goes with them, as a drawing
+    on a sheet goes with a piece cut out of it (docs/DOM.md 1.4, Marc, 11
+    December 2026): a point goes if the number of its face (`FACE`) is no
+    longer the mesh's and no face is left where it was (a dissolve keeps
+    only one of the numbers of the faces it merges). The loop is cut on the
+    rim of what is left, where its line leaves it: a control point is put
+    there, the segment split in two (de Casteljau). Each piece left of two
+    points or more is a loop, the first keeping `index` (`keyboard.rebuilt`).
+    `before`, (key, numbers, normals) of the faces before the change
+    (`faces_facing`), tells which way a face deleted faced: a point drawn on
+    it is looked for on the surface left facing that way only, so that a
+    point of the top of a thin plate does not fall on its bottom. Returns how
+    many control points or points went, and whether the loop went (no piece
+    left). Anchored by the timer a moment later."""
     import numpy
 
-    from . import bezier, edit, fit, keyboard
+    from . import bezier, edit, keyboard
 
     loop = owner.data.openclare_loops.items[index]
     tree = draw.surface_tree(context, owner)
     step = draw.step_of(owner)
-    far, near = ORPHAN * step, CLIP * step
-    on_rim = rim(context, owner)
+    far, near, reach = ORPHAN * step, CLIP * step, REACH * step
+    numbers = face_numbers(seen(context, owner))
+    left = set(numbers.tolist()) if numbers is not None else None
+    on_rim = None
+    known, normals = (before[1], before[2]) if before is not None else (numpy.zeros(0, numpy.int32), None)
+
+    def facing(face):
+        """The way the face numbered `face` faced before the change, or None."""
+        at = int(numpy.searchsorted(known, face))
+        return tuple(map(float, normals[at])) if at < len(known) and known[at] == face else None
 
     def placed(point):
+        place = tree.find_nearest(tuple(point))[0]
+        return None if place is None else tuple(place)
+
+    def gone(point, face):
+        """Whether a point at `point`, drawn on the face numbered `face`,
+        went with its face."""
+        nonlocal on_rim
         place, _, polygon, gap = tree.find_nearest(tuple(point))
-        if place is None or (gap > far and on_rim(place, polygon)):
-            return None
-        return tuple(place)
+        if place is None:
+            return True
+        if on_rim is None:
+            on_rim = rim(context, owner)
+        if face > 0 and left is not None:
+            if face in left or gap <= near:
+                return False
+            # Its face is not the mesh's: deleted, or merged into another (a
+            # dissolve keeps one number of the faces it merges, and lays a
+            # curved region flat). It went if no surface facing as its face
+            # did is within reach, or if the nearest ends there (the rim of a
+            # hole); a face merged lies under it, a little off.
+            way = facing(face)
+            if way is None:
+                return gap > far or on_rim(place, polygon)
+            facing_way = [hit for hit in tree.find_nearest_range(tuple(point), reach)
+                          if hit[1].dot(way) >= -0.2]
+            if not facing_way:
+                return True
+            place, _, polygon, gap = min(facing_way, key=lambda hit: hit[3])
+            return on_rim(place, polygon)
+        # A point anchored before the faces were numbered, or a mesh that
+        # lost their numbers (a remesh): it went if it hangs over a hole.
+        return gap > far and on_rim(place, polygon)
+
+    def facing_place(point, way):
+        """The nearest place of the surface to `point` that faces `way`, and
+        its normal; the nearest whichever way it faces without a way or
+        within reach."""
+        if way is not None:
+            hits = [hit for hit in tree.find_nearest_range(tuple(point), far) if hit[1].dot(way) >= -0.2]
+            if hits:
+                place, normal, _, _ = min(hits, key=lambda hit: hit[3])
+                return tuple(place), tuple(normal)
+        place, normal, _, _ = tree.find_nearest(tuple(point))
+        return (tuple(point), (0.0, 0.0, 1.0)) if place is None else (tuple(place), tuple(normal))
 
     def loose(point):
-        """Whether `point` hangs over a hole, however little."""
-        place, _, polygon, gap = tree.find_nearest(tuple(point))
-        return place is None or (gap > near and on_rim(place, polygon))
+        """Whether `point` is off what is left of the surface."""
+        place, _, _, gap = tree.find_nearest(tuple(point))
+        return place is None or gap > near
 
     closed = loop.closed and len(loop.points) > 2
     line = loops.points_of(loop).astype(numpy.float64)
-    orphans = [n for n, point in enumerate(line) if placed(point) is None]
+    faces = read(loop.points, "anchor_face", 1, numpy.int32)[:, 0]
+    dead = {n for n, (point, face) in enumerate(zip(line, faces)) if gone(point, int(face))}
     if not len(loop.controls):
-        runs = bezier.cut_runs(len(line), closed, orphans, ())
+        runs = bezier.cut_runs(len(line), closed, dead, ())
         if not runs:
             return len(line), True
-        if not orphans:
+        if not dead:
             loops.set_points(loop, [placed(point) for point in line], closed)
             return 0, False
         pieces = [clip_run(line, run, closed, loose, placed) for run in runs]
@@ -353,58 +482,63 @@ def reanchor(context, owner, index):
             for name in keyboard.SETTINGS:
                 loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, pieces[0], False)
-        return len(orphans), False
+        return len(dead), False
     old = loops.curve_of(loop)
-    # Where the line of each segment leaves the surface or comes back to
-    # it: a control point put there, on the rim of the hole.
-    samples = 32
+    dead_controls = {n for n, control in enumerate(loop.controls) if gone(control.co, control.anchor_face)}
+    # Where the line leaves what is left of the surface, or comes back to
+    # it: between a point of the line left and its neighbour gone, by halves;
+    # a control point put there, on the curve.
+    count = len(line)
     clips = {}
-    for segment_index, (start, end) in enumerate(bezier.pairs(old, closed)):
-        segment = (start[0], start[2], end[1], end[0])
+    for n in range(count if closed else count - 1):
+        m = (n + 1) % count
+        if (n in dead) == (m in dead):
+            continue
+        kept, lost = (line[m], line[n]) if n in dead else (line[n], line[m])
+        # The way the face of the point kept faces: the rim is looked for
+        # on that side only (the top of a thin plate, not its bottom).
+        way = facing(int(faces[m if n in dead else n]))
 
-        def at(t, segment=segment):
-            return fit.bezier(segment, t)
+        def at(t, kept=kept, lost=lost):
+            return kept + t * (lost - kept)
 
-        over = [placed(at(k / samples)) is None for k in range(samples + 1)]
-        for k in range(samples):
-            if over[k] == over[k + 1]:
-                continue
-            kept, gone = ((k + 1) / samples, k / samples) if over[k] else (k / samples, (k + 1) / samples)
-            t = clipped_at(at, kept, gone, loose)
-            if 1e-3 < t < 1.0 - 1e-3:
-                clips.setdefault(segment_index, []).append(t)
-    surface = draw.surface_of(tree)
+        rim_point = at(clipped_at(at, 0.0, 1.0, loose))
+        segment_index, t = parameter_on(old, closed, rim_point)
+        if 1e-3 < t < 1.0 - 1e-3:
+            clips.setdefault(segment_index, []).append((t, way))
     curve, origin = list(old), list(range(len(old)))
     for segment_index in sorted(clips, reverse=True):
         # From the last cut of the segment back: its first part is still
         # segment `segment_index`, from 0 to the cut before.
         upper = 1.0
-        for t in sorted(clips[segment_index], reverse=True):
-            curve = bezier.added(curve, closed, segment_index, t / upper, surface)
+        for t, way in sorted(clips[segment_index], key=lambda clip: clip[0], reverse=True):
+            curve = bezier.added(curve, closed, segment_index, t / upper,
+                                 lambda point, way=way: facing_place(point, way))
             origin.insert(segment_index + 1, None)
             upper = t
-    count = len(curve)
-    moved, gone = [], set()
-    for n, (co, left, right, corner) in enumerate(curve):
-        place = placed(co)
-        if place is None:
-            gone.add(n)
-            moved.append((co, left, right, corner))
+    moved, lost = [], set()
+    for n, (co, left_handle, right_handle, corner) in enumerate(curve):
+        if origin[n] is not None and origin[n] in dead_controls:
+            lost.add(n)
+            moved.append((co, left_handle, right_handle, corner))
             continue
-        shift = bezier.sub(place, co)
-        moved.append((place, bezier.add(left, shift), bezier.add(right, shift), corner))
-    # The segments that run over the hole between two points left (the
-    # points put on its rim, or a hole under a segment only).
+        shift = bezier.sub(placed(co) or co, co)
+        moved.append((bezier.add(co, shift), bezier.add(left_handle, shift), bezier.add(right_handle, shift), corner))
+    # The segments between two points left that ran over faces gone: their
+    # middle is nearest a point of the line gone.
     cuts = set()
     for n, (start, end) in enumerate(bezier.pairs(curve, closed)):
         segment = (start[0], start[2], end[1], end[0])
-        if any(placed(fit.bezier(segment, t)) is None for t in (0.25, 0.5, 0.75)):
-            cuts.add(n)
-    lost = len({origin[n] for n in gone if origin[n] is not None})
-    runs = bezier.cut_runs(count, closed, gone, cuts)
+        for t in (0.25, 0.5, 0.75):
+            nearest = int(numpy.argmin(numpy.linalg.norm(line - numpy.array(fit_bezier(segment, t)), axis=1)))
+            if nearest in dead:
+                cuts.add(n)
+                break
+    went = len({origin[n] for n in lost})
+    runs = bezier.cut_runs(len(curve), closed, lost, cuts)
     if not runs:
         return len(old), True
-    if runs == [list(range(count))]:
+    if runs == [list(range(len(curve)))]:
         # Nothing cut: the curve laid again where its points are, each
         # keeping its id and its pin (`pins`).
         laid, _ = draw.laying(context, owner, step, 0.25 * step)(moved, closed)
@@ -416,7 +550,45 @@ def reanchor(context, owner, index):
     session.curve = moved
     if not keyboard.rebuilt(context, owner, index, session, runs, origin):
         return len(old), True
-    return lost, False
+    return went, False
+
+
+def fit_bezier(segment, t):
+    from .fit import bezier
+
+    return bezier(segment, t)
+
+
+def parameter_on(curve, closed, point, samples=32, rounds=24):
+    """The segment of `curve` and the parameter along it of the place of the
+    curve nearest `point`: the nearest of a few samples, then by thirds."""
+    import numpy
+
+    from . import bezier
+
+    point = numpy.asarray(point, numpy.float64)
+    best = (0, 0.0, numpy.inf)
+    for index, (start, end) in enumerate(bezier.pairs(curve, closed)):
+        segment = (start[0], start[2], end[1], end[0])
+        for k in range(samples + 1):
+            gap = numpy.linalg.norm(numpy.array(fit_bezier(segment, k / samples)) - point)
+            if gap < best[2]:
+                best = (index, k / samples, gap)
+    index, t, _ = best
+    start, end = bezier.pairs(curve, closed)[index]
+    segment = (start[0], start[2], end[1], end[0])
+    low, high = max(t - 1.0 / samples, 0.0), min(t + 1.0 / samples, 1.0)
+
+    def gap(t):
+        return numpy.linalg.norm(numpy.array(fit_bezier(segment, t)) - point)
+
+    for _ in range(rounds):
+        a, b = low + (high - low) / 3.0, high - (high - low) / 3.0
+        if gap(a) < gap(b):
+            high = b
+        else:
+            low = a
+    return index, 0.5 * (low + high)
 
 
 def clip_run(line, run, closed, loose, placed):
@@ -470,11 +642,12 @@ def follow(context, owner):
             positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
         vertices = read(loop.points, "anchor_vertices", 3, numpy.int32)
         weights = read(loop.points, "anchor_weights", 2, numpy.float32)
+        faces = read(loop.points, "anchor_face", 1, numpy.int32)[:, 0]
         points = located(vertices, weights, positions)
         if numpy.abs(points - loops.points_of(loop)).max() < MOVED:
             continue
         loops.put_points(loop, {"co": points.astype(numpy.float32), "anchor_vertices": vertices,
-                                "anchor_weights": weights})
+                                "anchor_weights": weights, "anchor_face": faces})
         for control in loop.controls:
             vertices = numpy.array(control.anchor_vertices, numpy.int32)
             co = located(vertices[None], numpy.array([control.anchor_weights], numpy.float32), positions)[0]
@@ -536,6 +709,11 @@ def step(context):
             # brought up to date from the edit mesh (`seen`): the loops are
             # cut at the end of each action there (Marc, 10 December 2026).
             continue
+        if owner.mode == "OBJECT" and number_faces(owner):
+            # The faces numbered: each loop anchored again, its points then
+            # knowing their faces.
+            for loop in owner.data.openclare_loops.items:
+                loops.put(loop, "anchored", "")
         key = key_of(context, owner)
         items = owner.data.openclare_loops.items
         lost = [0, 0]
@@ -546,12 +724,16 @@ def step(context):
             if not loop.anchored:
                 anchor(context, owner, loop)
             elif loop.anchored != key:
-                gone, whole = reanchor(context, owner, index)
+                gone, whole = reanchor(context, owner, index, STATE["faces"].get(name))
                 STATE["settle"].add(name)
                 lost[0] += gone
                 if whole:
                     remove(owner, index)
                     lost[1] += 1
+        if STATE["faces"].get(name, (None,))[0] != key:
+            # The faces as they are now: the way each faces, by its number,
+            # for the next change to know where its faces deleted were.
+            STATE["faces"][name] = (key, *faces_facing(seen(context, owner)))
         if name in STATE["settle"]:
             # The pins put right on the loops moved by the shape: after the
             # points are found again, the pins are imposed again (docs/DOM.md).
@@ -573,7 +755,7 @@ def tick():
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={})
 
 
 def register():
@@ -590,4 +772,4 @@ def unregister():
         bpy.app.handlers.load_post.remove(file_loaded)
     if sculpted in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sculpted)
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set())
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={})

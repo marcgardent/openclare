@@ -1055,14 +1055,15 @@ Blender's Object Mode):
 
 - 1a. The faces change (a cut, a dissolve, a subdivide). 2. SYSTEM, at the end of the action in
   Edit Mode, lays each point on the nearest place of the surface; no point goes.
-- 1b. USER deletes faces under a loop, however (Delete Faces, Vertices or Edges). 2. SYSTEM, at
-  the end of the action, still in Edit Mode, takes away what of the loop ran over the faces deleted, and cuts the loop on the rim of the hole, where its line left the
-  surface: a control point is put there, at the end of each piece left, the shape of the line
-  kept up to it. A closed loop opens; an open one falls in pieces, each a loop with the settings
-  of the first; a loop all over the faces deleted goes, and so does a piece with fewer than two
-  points. A control point left keeps its pins; a pin on a point that went goes with it. A point
-  that hangs over the hole by less than two hundredths of the object's size is laid on the rim
-  instead. SYSTEM says how many points and loops went in the console only.
+- 1b. USER deletes faces under a loop, however (Delete Faces, Vertices or Edges, a whole part,
+  one face or two). 2. SYSTEM, at the end of the action, still in Edit Mode, takes away what of
+  the loop was drawn on the faces deleted, as a drawing goes with a piece cut out of a sheet, and
+  cuts the loop on the rim of what is left, where its line leaves it: a control point is put
+  there, at the end of each piece left, the shape of the line kept up to it. A closed loop opens;
+  an open one falls in pieces, each a loop with the settings of the first; a loop all on the faces
+  deleted goes, and so does a piece with fewer than two points. A control point left keeps its
+  pins; a pin on a point that went goes with it. Faces cut (Subdivide, Knife) or merged (Dissolve)
+  take nothing away. SYSTEM says how many points and loops went in the console only.
 
 ### LOOPS-MIRROR · Draw with a mirror
 

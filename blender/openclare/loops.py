@@ -76,6 +76,9 @@ class OpenclareLoopPoint(bpy.types.PropertyGroup):
     # triangle, and its weights on the second and third.
     anchor_vertices: bpy.props.IntVectorProperty(options={"HIDDEN"}, size=3)
     anchor_weights: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=2)
+    # The number of its face (`anchor.FACE`), which it goes with if the face
+    # is deleted; 0 for none known.
+    anchor_face: bpy.props.IntProperty(options={"HIDDEN"})
 
 
 class OpenclareLoopControl(bpy.types.PropertyGroup):
@@ -89,6 +92,9 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     # that it turns with it (`anchor`).
     anchor_vertices: bpy.props.IntVectorProperty(options={"HIDDEN"}, size=3)
     anchor_weights: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=2)
+    # The number of its face (`anchor.FACE`), which it goes with if the face
+    # is deleted; 0 for none known.
+    anchor_face: bpy.props.IntProperty(options={"HIDDEN"})
     left_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     right_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     # A number of its own in the mesh, never given again, that a pin names it
@@ -238,6 +244,8 @@ def put_points(loop, columns):
 
     names = list(columns)
     arrays = [numpy.ascontiguousarray(columns[name]) for name in names]
+    # A column of one number a point (its face) given as numbers, not rows.
+    arrays = [array.tolist() if array.ndim == 1 else array for array in arrays]
     loop["points"] = [dict(zip(names, rows)) for rows in zip(*arrays)] if names else []
 
 
