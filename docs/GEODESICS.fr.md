@@ -120,43 +120,41 @@ Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur 
 
 ### Quand le trajet tombe sur un sommet
 
-Un trajet qui arrive **exactement** sur un sommet pose une question : dans quel triangle continue-t-il ? Si l'on déplie l'éventail de triangles autour du sommet, la réponse dépend du côté d'où l'on déplie. Ici l'angle total est 300° (cinq triangles de 60° se rejoignent au sommet). On ne dessine que les triangles utiles, quatre sur cinq, jamais l'objet entier. « Tout droit » en partant d'un côté de la ligne d'arrivée place la sortie à 200°, en partant de l'autre côté à 140° : deux triangles différents. Quand `Θ ≠ 360°`, « tout droit » n'a pas un sens unique.
+Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Déplier les triangles autour du sommet n'aide pas : quand l'angle total `Θ` n'est pas 360°, « tout droit » dépend du côté d'où l'on déplie. On utilise donc la **normale du sommet** `n`, calculée une fois pour le maillage : la somme des normales des triangles qui se rejoignent au sommet, chacune pondérée par son angle au sommet, puis normalisée. Elle définit le **plan tangent** au sommet, perpendiculaire à `n`.
+
+1. **Tout droit, dans le plan tangent.** La direction `d` d'arrivée du trajet est aplatie dans ce plan : `d' = d − (d · n) n`, normalisée. C'est la direction « tout droit » au sommet.
+2. **Quel triangle.** On projette sur le plan tangent les arêtes qui partent du sommet (`e − (e · n) n`). Le triangle de sortie est celui dont les deux arêtes projetées encadrent `d'`.
+3. **On repart.** On aplatit `d'` dans le plan de ce triangle, comme à chaque arête, et on parcourt la longueur qui reste.
 
 <figure class="plate">
-<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="Une ligne qui arrive à un sommet d'un solide fermé en 3D, et les triangles utiles autour de ce sommet, dépliés à plat : tout droit depuis un côté ou l'autre donne deux directions différentes, le partage égal choisit le bon triangle">
-<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">les triangles utiles, dépliés</text>
-<polygon points="176.0,68.3 98.9,220.2 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 284.4,209.6 98.9,220.2" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 20.0,140.8 98.9,220.2" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 284.4,209.6 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 98.9,220.2 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 320.0,123.5 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 156.6,81.0 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 320.0,123.5 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 20.0,140.8 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 156.6,81.0 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polyline points="265.3,109.7 176.0,68.3 86.5,202.3" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="86.5,202.3 97.3,195.1 89.0,189.6" style="fill:var(--a)"/>
-<circle cx="265.3" cy="109.7" r="5" style="fill:var(--a)"/><text x="271.3" y="101.7">A</text>
-<circle cx="176.0" cy="68.3" r="5" fill="currentColor"/><text x="184.0" y="60.3">sommet</text>
-<polygon points="480.0,165.0 605.0,165.0 542.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,165.0 542.5,56.7 417.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,165.0 417.5,56.7 355.0,165.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
-<polygon points="480.0,165.0 355.0,165.0 417.5,273.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<line x1="480" y1="165" x2="371.9" y2="204.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="319.9" y="218.3" opacity=".85">tout droit, vu d'un côté</text>
-<line x1="480" y1="165" x2="391.9" y2="91.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="391.9" y="85.1" opacity=".85">depuis l'autre côté</text>
-<polyline points="585.7,126.5 480.0,165.0 369.2,145.5" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="369.2,145.5 380.2,152.5 381.9,142.6" style="fill:var(--a)"/>
-<circle cx="585.7" cy="126.5" r="5" style="fill:var(--a)"/><text x="591.7" y="120.5">A</text><circle cx="480" cy="165" r="5" fill="currentColor"/>
-<text x="347.2" y="133.5" style="font-weight:700;fill:var(--a)">partage égal : celui-ci</text></svg>
-<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur un solide fermé en 3D. À droite : seulement les triangles utiles autour du sommet, dépliés à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
+<svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="Un solide fermé en 3D avec une ligne qui arrive à un sommet ; la normale du sommet et le plan tangent sont dessinés, la direction tout droit dans ce plan, et la ligne qui continue dans le triangle vers lequel cette direction pointe">
+<polygon points="346.0,95.0 269.2,223.5 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 454.0,218.0 269.2,223.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 190.5,182.7 269.2,223.5" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 269.2,223.5 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 454.0,218.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 489.5,173.8 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 326.7,152.0 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 489.5,173.8 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 190.5,182.7 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 326.7,152.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="302.7,72.5 287.2,74.7 273.5,77.5 262.1,80.8 253.1,84.5 247.0,88.6 243.9,92.8 243.9,97.2 247.0,101.4 253.1,105.5 262.1,109.2 273.5,112.5 287.2,115.3 302.7,117.5 319.5,118.9 337.0,119.7 354.9,119.7 372.5,118.9 389.3,117.5 404.7,115.3 418.4,112.5 429.9,109.2 438.8,105.5 444.9,101.4 448.0,97.2 448.0,92.8 444.9,88.6 438.8,84.5 429.9,80.8 418.4,77.5 404.7,74.7 389.3,72.5 372.5,71.1 354.9,70.3 337.0,70.3 319.5,71.1" fill="none" stroke="currentColor" stroke-dasharray="4 3" opacity=".7"/>
+<line x1="346.0" y1="95.0" x2="346.0" y2="13.7" stroke="currentColor" stroke-width="2"/>
+<polygon points="346.0,13.7 341.0,25.7 351.0,25.7" fill="currentColor"/>
+<text x="354.0" y="17.7">normale du sommet n</text>
+<text x="306.7" y="68.5" opacity=".85">plan tangent</text>
+<line x1="346.0" y1="95.0" x2="278.1" y2="113.6" stroke="currentColor" stroke-width="2.5"/><polygon points="278.1,113.6 291.0,115.2 288.3,105.6" fill="currentColor"/>
+<text x="128.1" y="105.6">tout droit dans le plan</text>
+<polyline points="435.0,167.9 346.0,95.0 274.0,211.2" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
+<circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
+<circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">sommet</text></svg>
+<figcaption>Une ligne arrive au sommet du haut d'un solide fermé (cinq triangles s'y rejoignent). On voit la normale du sommet n et le plan tangent ; d' est la direction tout droit dans le plan tangent. Le trajet continue dans le triangle en foncé, celui qu'encadre d' une fois les arêtes projetées sur le plan. Par symétrie de ce sommet, le résultat est le même qu'en partageant l'angle total (300°) en deux parts égales.</figcaption>
 </figure>
 
-La règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) lève le doute : on **partage l'angle total `Θ` en deux parts égales** de chaque côté du trajet. Ici chaque côté reçoit `Θ / 2 = 150°`, le trajet repart donc à 20° + 150° = 170°, et le triangle qui contient cette direction dans l'éventail à plat est celui où il continue. Sur un sommet plat (`Θ = 360°`), on retrouve la droite ordinaire, à 180°.
+Pas de dépliage : une normale et deux projections suffisent. C'est une approximation, car projeter sur le plan tangent déforme les angles entre les arêtes quand le sommet est très pointu ou très en selle. Sur un sommet plat (`Θ = 360°`), c'est la droite ordinaire. Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) donnent la règle de référence, qui partage `Θ` en deux parts égales de chaque côté.
 
-C'est la règle publiée, pas ce que fait `trace()` : il n'a pas de cas particulier, et un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
+C'est une proposition, pas ce que fait `trace()` aujourd'hui : il n'a pas de cas particulier, et un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
 
 ## Géodésique ou plus court chemin
 
@@ -186,7 +184,7 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 ## Ce qui n'est pas vérifié ici
 
-- Le partage égal de `Θ` à un sommet est la règle publiée, pas ce que fait `trace()`, qui ne traite pas ce cas.
+- La règle de la normale du sommet est une proposition, pas dans `trace()`. Qu'elle donne la même chose que le partage égal de `Θ` n'est vérifié que pour le sommet symétrique de la figure ; ailleurs c'est une approximation.
 - La figure montre **un seul** sommet, avec des rayons de 1 et 1,2. Elle montre le secteur et le trajet plié, pas un parcours sur un maillage où de nombreux sommets se suivent.
 - Le compte de Gauss–Bonnet (720° pour un cube) est un résultat classique de géométrie discrète, pas une mesure faite sur openclare.
 - Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.

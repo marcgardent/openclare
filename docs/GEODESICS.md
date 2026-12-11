@@ -120,43 +120,41 @@ On a wedge of less than 180° between A and B, the straight line stays inside th
 
 ### When the path lands on a vertex
 
-A path that arrives **exactly** on a vertex raises a question: which triangle does it go on in? Unfold the fan of triangles round the vertex and the answer depends on the side you unfold from. Here the total angle is 300° (five triangles of 60° meet at the vertex). We draw only the triangles that matter, four of the five, never the whole object. Going "straight on" from one side of the incoming line puts the exit at 200°, from the other side at 140°: two different triangles. With `Θ ≠ 360°`, "straight on" has no single meaning.
+A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. Unfolding the triangles round the vertex does not help: when the total angle `Θ` is not 360°, "straight on" depends on the side we unfold from. Instead we use the **vertex normal** `n`, computed once for the mesh: the sum of the normals of the triangles that meet at the vertex, each weighted by its angle at the vertex, then normalised. It defines the **tangent plane** at the vertex, perpendicular to `n`.
+
+1. **Straight on, in the tangent plane.** The heading `d` of the path on arrival is flattened into that plane: `d' = d − (d · n) n`, normalised. This is the direction straight on at the vertex.
+2. **Which triangle.** Project the edges that leave the vertex onto the tangent plane (`e − (e · n) n`). The exit triangle is the one whose two projected edges frame `d'`.
+3. **Go on.** Flatten `d'` into the plane of that triangle, as at every edge, and walk the length that is left.
 
 <figure class="plate">
-<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="A line arriving at a vertex of a closed solid in 3D, and the triangles round that vertex that matter, unfolded flat: straight on from either side gives two different directions, the equal split picks the right triangle">
-<text x="20" y="22" style="font-weight:700">on the mesh, in 3D</text><text x="350" y="22" style="font-weight:700">the useful triangles, unfolded</text>
-<polygon points="176.0,68.3 98.9,220.2 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 284.4,209.6 98.9,220.2" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 20.0,140.8 98.9,220.2" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 284.4,209.6 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 98.9,220.2 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 320.0,123.5 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 156.6,81.0 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,68.3 320.0,123.5 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 20.0,140.8 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="176.0,241.7 156.6,81.0 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polyline points="265.3,109.7 176.0,68.3 86.5,202.3" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="86.5,202.3 97.3,195.1 89.0,189.6" style="fill:var(--a)"/>
-<circle cx="265.3" cy="109.7" r="5" style="fill:var(--a)"/><text x="271.3" y="101.7">A</text>
-<circle cx="176.0" cy="68.3" r="5" fill="currentColor"/><text x="184.0" y="60.3">vertex</text>
-<polygon points="480.0,165.0 605.0,165.0 542.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,165.0 542.5,56.7 417.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,165.0 417.5,56.7 355.0,165.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
-<polygon points="480.0,165.0 355.0,165.0 417.5,273.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<line x1="480" y1="165" x2="371.9" y2="204.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="319.9" y="218.3" opacity=".85">straight on, seen from one side</text>
-<line x1="480" y1="165" x2="391.9" y2="91.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="391.9" y="85.1" opacity=".85">from the other side</text>
-<polyline points="585.7,126.5 480.0,165.0 369.2,145.5" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="369.2,145.5 380.2,152.5 381.9,142.6" style="fill:var(--a)"/>
-<circle cx="585.7" cy="126.5" r="5" style="fill:var(--a)"/><text x="591.7" y="120.5">A</text><circle cx="480" cy="165" r="5" fill="currentColor"/>
-<text x="347.2" y="133.5" style="font-weight:700;fill:var(--a)">equal split: this one</text></svg>
-<figcaption>A line arrives at a vertex where five equilateral triangles meet (total angle 300°). Left: the line on a closed solid in 3D. Right: only the triangles round the vertex that matter, unfolded flat. Straight on from one side lands at 200°, from the other side at 140°. The equal split puts the exit at 170°, in the highlighted triangle, and that is the triangle the path goes on in.</figcaption>
+<svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="A closed solid in 3D with a line arriving at a vertex; the vertex normal and the tangent plane at the vertex are drawn, the direction straight on in that plane, and the line going on in the triangle that this direction points into">
+<polygon points="346.0,95.0 269.2,223.5 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 454.0,218.0 269.2,223.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 190.5,182.7 269.2,223.5" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 269.2,223.5 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 454.0,218.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 489.5,173.8 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 326.7,152.0 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,95.0 489.5,173.8 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 190.5,182.7 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="346.0,285.0 326.7,152.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="302.7,72.5 287.2,74.7 273.5,77.5 262.1,80.8 253.1,84.5 247.0,88.6 243.9,92.8 243.9,97.2 247.0,101.4 253.1,105.5 262.1,109.2 273.5,112.5 287.2,115.3 302.7,117.5 319.5,118.9 337.0,119.7 354.9,119.7 372.5,118.9 389.3,117.5 404.7,115.3 418.4,112.5 429.9,109.2 438.8,105.5 444.9,101.4 448.0,97.2 448.0,92.8 444.9,88.6 438.8,84.5 429.9,80.8 418.4,77.5 404.7,74.7 389.3,72.5 372.5,71.1 354.9,70.3 337.0,70.3 319.5,71.1" fill="none" stroke="currentColor" stroke-dasharray="4 3" opacity=".7"/>
+<line x1="346.0" y1="95.0" x2="346.0" y2="13.7" stroke="currentColor" stroke-width="2"/>
+<polygon points="346.0,13.7 341.0,25.7 351.0,25.7" fill="currentColor"/>
+<text x="354.0" y="17.7">vertex normal n</text>
+<text x="306.7" y="68.5" opacity=".85">tangent plane</text>
+<line x1="346.0" y1="95.0" x2="278.1" y2="113.6" stroke="currentColor" stroke-width="2.5"/><polygon points="278.1,113.6 291.0,115.2 288.3,105.6" fill="currentColor"/>
+<text x="128.1" y="105.6">straight on in the plane</text>
+<polyline points="435.0,167.9 346.0,95.0 274.0,211.2" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
+<circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
+<circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">vertex</text></svg>
+<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). The vertex normal n and the tangent plane are drawn; d' is the direction straight on in the tangent plane. The path goes on in the highlighted triangle, the one framed by d' once the edges are projected on the plane. By the symmetry of this vertex the result is the same as splitting the total angle (300°) equally on both sides.</figcaption>
 </figure>
 
-The rule of Polthier and Schmies (researchers in discrete geometry, named in the code header) removes the doubt: the **total angle `Θ` is split equally on both sides** of the path. Here each side gets `Θ / 2 = 150°`, so the path leaves at 20° + 150° = 170°, and the triangle that contains this direction in the flat fan is the one it continues in. On a flat vertex (`Θ = 360°`) this is the ordinary straight line, at 180°.
+No unfolding is needed, only a normal and two projections. It is an approximation, because projecting on the tangent plane distorts the angles between the edges when the vertex is very pointed or very saddle-shaped. At a flat vertex (`Θ = 360°`) it is the ordinary straight line. Polthier and Schmies (researchers in discrete geometry, named in the code header) give the reference rule, which splits `Θ` equally on both sides.
 
-This is the published rule, not what `trace()` does: it has no special case, and a walk that reaches a vertex leaves by the first edge it meets.
+This is a proposal, not what `trace()` does today: it has no special case, and a walk that reaches a vertex leaves by the first edge it meets.
 
 ## Geodesic and shortest path
 
@@ -186,7 +184,7 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 ## Not checked here
 
-- The equal split of `Θ` at a vertex is the published rule, not something in `trace()`, which has no such case.
+- The vertex-normal rule is a proposal, not in `trace()`. That it agrees with the equal split of `Θ` is checked only for the symmetric vertex of the figure; elsewhere it is an approximation.
 - The figure shows **one** vertex, with radii 1 and 1.2. It shows the wedge and the bent path, not a walk over a mesh where many vertices follow one another.
 - The Gauss–Bonnet count (720° for a cube) is a classical result of discrete geometry, not a measurement of openclare.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
