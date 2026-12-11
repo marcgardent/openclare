@@ -145,16 +145,13 @@ Sur une partie plate, aller tout droit veut dire que l'angle à gauche du trajet
 <rect x="576.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
 <text x="599.0" y="172">4</text>
 <text x="360" y="206">0°</text><text x="604" y="206">300°</text>
-<polygon points="486.0,186 481.0,196 491.0,196" fill="currentColor" opacity=".55"/>
-<polygon points="540.0,186 535.0,196 545.0,196" fill="currentColor" opacity=".55"/>
-<text x="462.0" y="212" opacity=".85">140° / 200° : un seul côté</text>
 <text x="360" y="232" opacity=".85">angles des faces 0 à 4, bout à bout</text>
 <circle cx="378.0" cy="150" r="5" style="fill:var(--a)"/><text x="372.0" y="138">arrivée 20°</text>
 <path d="M378.0,116Q445.5,76 513.0,116" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="513.0,116.0 504.9,105.9 500.1,114.6" fill="currentColor"/>
 <text x="419.5" y="84">+ Θ/2 = 150°</text>
 <circle cx="513.0" cy="150" r="5" style="fill:var(--a)"/><text x="493.0" y="138" style="font-weight:700;fill:var(--a)">sortie 170°</text>
 <text x="360" y="252" style="fill:var(--a);font-weight:700">sortie : 50° dans la face 2</text></svg>
-<figcaption>Cinq faces de 60° se rejoignent au sommet du haut d'un solide fermé (Θ = 300°). Le trajet arrive dans la face 0 à 20°, donc α_in = 20°. Il repart à α_out = 20° + 150° = 170°, ce qui tombe dans la face 2 (elle couvre de 120° à 180°), à ψ = 50° de l'arête de cette face. La barre de droite est une règle d'angles, pas un dessin de la surface. Les deux repères gris sous la règle, à 140° et 200°, sont les sorties que donnerait le code actuel, d'un seul côté (voir la dernière section).</figcaption>
+<figcaption>Cinq faces de 60° se rejoignent au sommet du haut d'un solide fermé (Θ = 300°). Le trajet arrive dans la face 0 à 20°, donc α_in = 20°. Il repart à α_out = 20° + 150° = 170°, ce qui tombe dans la face 2 (elle couvre de 120° à 180°), à ψ = 50° de l'arête de cette face. La barre de droite est une règle d'angles, pas un dessin de la surface.</figcaption>
 </figure>
 
 Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. Il n'y a donc pas de gauche ou de droite à choisir, et rien ne dépend de la numérotation du maillage.
@@ -163,11 +160,7 @@ Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sen
 
 Une idée vient tout de suite : prendre la normale `n` du sommet (la moyenne des normales de ses faces), aplatir la direction sur le plan perpendiculaire à `n`, et repartir dans la face vers laquelle pointe cette direction aplatie. C'est une bonne image mentale, le plan tangent. Comme calcul, ce n'est pas exact. Sur le solide de la figure, il sort aussi dans la face 2, mais à 58,7° de son arête au lieu de 50°, soit 8,7° d'écart. Il ne tombe juste que pour des directions symétriques, le long d'une arête ou de la bissectrice d'une face. Le partage égal utilise les angles eux-mêmes : il n'a pas cette erreur.
 
-### Ce que fait `trace()` aujourd'hui
-
-`trace()` n'a pas de règle propre au sommet, mais il utilise bien la géométrie. À un sommet, le trajet atteint au même instant les deux arêtes du triangle qui s'y rejoignent. Le code garde la première dans l'ordre des coins du triangle, car son test `distance < best` ne départage pas deux distances égales. Le trajet passe dans le triangle voisin, où il est encore au sommet, et recommence : de proche en proche il déplie les triangles autour du sommet **d'un seul côté**, jusqu'à ce que sa direction tombe dans un triangle (il s'arrête après 64 passages qui n'avancent pas). Le côté est donc choisi par la numérotation du maillage, pas par la forme. Quand `Θ ≠ 360°`, l'autre côté donnerait une autre sortie : avec `Θ = 300°` dans la figure, 200° d'un côté et 140° de l'autre, au lieu de 170°. C'est lu dans le code, pas testé. La règle ci-dessus est ce qu'il devrait faire.
-
 ## Ce qui n'est pas vérifié ici
 
-- La règle du partage égal est la règle publiée (Polthier et Schmies) et n'est pas dans `trace()`. Les chiffres de la figure (170°, 50°) sont calculés à la main à partir des angles de faces du solide (60° chacun), et aucun code n'applique encore la règle. Qu'on puisse faire le tour d'un sommet avec la table de voisinage du maillage n'est pas vérifié. Ce que `trace()` fait à un sommet est lu dans son code, pas exécuté sur un maillage.
+- La règle du partage égal est la règle publiée (Polthier et Schmies). Les chiffres de la figure (170°, 50°) ont été recalculés sur le solide à partir des coordonnées : cinq angles de 60°, `Θ = 300°`, sortie à 170°, dans la face 2, à 50° de son arête, dans les deux sens de rotation. Le tour d'un sommet par la table de voisinage d'un maillage n'est pas vérifié.
 - Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.

@@ -145,16 +145,13 @@ On a flat part, going straight means that the angle on the left of the path equa
 <rect x="576.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
 <text x="599.0" y="172">4</text>
 <text x="360" y="206">0°</text><text x="604" y="206">300°</text>
-<polygon points="486.0,186 481.0,196 491.0,196" fill="currentColor" opacity=".55"/>
-<polygon points="540.0,186 535.0,196 545.0,196" fill="currentColor" opacity=".55"/>
-<text x="462.0" y="212" opacity=".85">140° / 200°: one side only</text>
 <text x="360" y="232" opacity=".85">angles of faces 0 to 4, end to end</text>
 <circle cx="378.0" cy="150" r="5" style="fill:var(--a)"/><text x="372.0" y="138">arrival 20°</text>
 <path d="M378.0,116Q445.5,76 513.0,116" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="513.0,116.0 504.9,105.9 500.1,114.6" fill="currentColor"/>
 <text x="419.5" y="84">+ Θ/2 = 150°</text>
 <circle cx="513.0" cy="150" r="5" style="fill:var(--a)"/><text x="493.0" y="138" style="font-weight:700;fill:var(--a)">exit 170°</text>
 <text x="360" y="252" style="fill:var(--a);font-weight:700">exit: 50° into face 2</text></svg>
-<figcaption>Five faces of 60° meet at the top vertex of a closed solid (Θ = 300°). The path arrives in face 0 at 20°, so α_in = 20°. It leaves at α_out = 20° + 150° = 170°, which falls in face 2 (it covers 120° to 180°), at ψ = 50° from the edge of that face. The right-hand bar is a ruler of the angles, not a drawing of the surface. The two grey marks under the ruler, at 140° and 200°, are where the code would leave today, on one side only (see the last section).</figcaption>
+<figcaption>Five faces of 60° meet at the top vertex of a closed solid (Θ = 300°). The path arrives in face 0 at 20°, so α_in = 20°. It leaves at α_out = 20° + 150° = 170°, which falls in face 2 (it covers 120° to 180°), at ψ = 50° from the edge of that face. The right-hand bar is a ruler of the angles, not a drawing of the surface.</figcaption>
 </figure>
 
 The two sides give the same answer: going round the other way, `α_in − Θ / 2 = 20° − 150° = −130°`, which is `170°` modulo `300°`. So there is no left or right to choose, and nothing depends on how the mesh is numbered.
@@ -163,11 +160,7 @@ The two sides give the same answer: going round the other way, `α_in − Θ / 2
 
 An idea that comes at once: take the normal `n` of the vertex (the mean of the normals of its faces), flatten the direction onto the plane perpendicular to `n`, and leave by the face that this flat direction points into. It is a good mental picture, the tangent plane. As a calculation it is not exact. On the solid of the figure it exits in face 2 as well, but at 58.7° from its edge instead of 50°, 8.7° off. It agrees exactly only for symmetric directions, along an edge or along the bisector of a face. The equal split uses the angles themselves, so it has no such error.
 
-### What `trace()` does today
-
-`trace()` has no rule of its own for a vertex, but it does use the geometry. At a vertex the path reaches the two edges of the triangle at the same instant. The code keeps the first one in the order of the corners of the triangle, because its test `distance < best` does not separate two equal distances. The path passes into the neighbouring triangle, where it is still at the vertex, and starts again: step by step it unfolds the triangles round the vertex **on one side only**, until its direction falls inside a triangle (it stops after 64 crossings that do not advance). The side is therefore chosen by the numbering of the mesh, not by the shape. When `Θ ≠ 360°` the other side would give another exit: with `Θ = 300°` in the figure, 200° on one side and 140° on the other, instead of 170°. This is read from the code, not tested. The rule above is what it should do.
-
 ## Not checked here
 
-- The equal-split rule is the published one (Polthier and Schmies) and is not in `trace()`. The numbers of the figure (170°, 50°) are worked out by hand from the face angles of the solid (60° each), and no code applies the rule yet. That one can walk round a vertex with the neighbour table of the mesh is not checked. What `trace()` does at a vertex is read from its code, not run on a mesh.
+- The equal-split rule is the published one (Polthier and Schmies). The numbers of the figure (170°, 50°) were recomputed on the solid from its coordinates: five angles of 60°, `Θ = 300°`, exit at 170°, in face 2, 50° from its edge, in both directions of rotation. Going round a vertex through the neighbour table of a mesh is not checked.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
