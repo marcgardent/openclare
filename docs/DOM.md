@@ -154,7 +154,7 @@ Hence the connection rule of P3: an end on an inner point is exactly a T, so it 
   second "projected" mode.
 - **What is drawn on faces deleted goes with them**, as a drawing goes with
   a piece cut out of a sheet, at the end of the editing action. Each face carries a hidden
-  number (the face attribute `.openclare_face`), which Blender copies to the faces cut from it and
+  number (a per-face integer), which the mesh editing tools copy to the faces cut from it and
   which goes with it; each anchored point keeps the number of its face. A point whose face number
   is no longer the mesh's went with its face, unless a face facing as its face did lies under it
   within a tenth of the object's size, not ending there (a Dissolve keeps one number of the faces it
