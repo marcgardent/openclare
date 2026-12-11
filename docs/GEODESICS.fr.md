@@ -112,7 +112,45 @@ Pour mettre un sommet à plat, on **ouvre les faces le long d'une arête** (une 
 
 Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur : c'est une géodésique, et le plus court chemin de ce côté. S'il fait plus de 180°, la droite sortirait du secteur. Il n'y a donc pas de droite de ce côté : le plus court chemin se plie et passe par le sommet, et ce trajet plié n'est pas une géodésique. Essaie un total de 300° en bougeant le second curseur, puis 420° avec 210° pour voir les deux côtés pliés.
 
-Un trajet qui tombe **exactement** sur un sommet pose le même problème : quand `Θ ≠ 360°`, « tout droit » ne veut plus rien dire de précis. Pour ce cas, Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) proposent de partager `Θ` en deux parts égales de chaque côté. `trace()` ne traite pas ce cas : d'après le code, un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
+### Quand le trajet tombe sur un sommet
+
+Un trajet qui arrive **exactement** sur un sommet pose une question : dans quel triangle continue-t-il ? Si l'on déplie l'éventail de triangles autour du sommet, la réponse dépend du côté d'où l'on déplie. Ici l'angle total est 300° : l'éventail à plat a donc un vide. « Tout droit » en partant d'un côté de la ligne d'arrivée place la sortie à 200°, en partant de l'autre côté à 140° : deux triangles différents. Quand `Θ ≠ 360°`, « tout droit » n'a pas un sens unique.
+
+<figure class="plate">
+<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="Une ligne qui arrive à un sommet d'un éventail de cinq triangles en 3D, et l'éventail déplié à plat avec un vide : continuer tout droit depuis un côté ou depuis l'autre donne deux directions différentes, le partage égal de l'angle total choisit le bon triangle">
+<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">l'éventail déplié à plat</text>
+<polygon points="175.8,110.2 101.3,265.0 280.5,252.4" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="175.8,110.2 25.0,171.1 101.3,265.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
+<polygon points="175.8,110.2 280.5,252.4 315.0,150.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="175.8,110.2 157.1,100.5 25.0,171.1" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="175.8,110.2 315.0,150.7 157.1,100.5" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polyline points="264.0,134.3 175.8,110.2 87.4,247.4" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="87.4,247.4 98.1,240.0 89.7,234.6" style="fill:var(--a)"/>
+<circle cx="264.0" cy="134.3" r="5" style="fill:var(--a)"/><text x="258.0" y="124.3">A</text>
+<circle cx="175.8" cy="110.2" r="5" fill="currentColor"/><text x="183.8" y="102.2">sommet</text>
+<polygon points="480.0,160.0 605.0,160.0 542.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,160.0 542.5,51.7 417.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,160.0 417.5,51.7 355.0,160.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
+<polygon points="480.0,160.0 355.0,160.0 417.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,160.0 417.5,268.3 542.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<path d="M480,160L508.1,208.7A56,56 0 0 0 536.2,160.0Z" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".5"/>
+<text x="547.1" y="198.8" opacity=".8">vide</text>
+<line x1="480" y1="160" x2="371.9" y2="199.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="319.9" y="213.3" opacity=".85">tout droit, vu d'un côté</text>
+<line x1="480" y1="160" x2="391.9" y2="86.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="391.9" y="80.1" opacity=".85">depuis l'autre côté</text>
+<polyline points="588.1,120.7 480.0,160.0 366.7,140.0" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="366.7,140.0 377.7,147.0 379.4,137.2" style="fill:var(--a)"/>
+<circle cx="588.1" cy="120.7" r="5" style="fill:var(--a)"/><text x="594.1" y="114.7">A</text>
+<circle cx="480" cy="160" r="5" fill="currentColor"/>
+<text x="344.7" y="128.0" style="font-weight:700;fill:var(--a)">partage égal : celui-ci</text>
+</svg>
+<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur le maillage en 3D. À droite : l'éventail déplié à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
+</figure>
+
+La règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) lève le doute : on **partage l'angle total `Θ` en deux parts égales** de chaque côté du trajet. Ici chaque côté reçoit `Θ / 2 = 150°`, le trajet repart donc à 20° + 150° = 170°, et le triangle qui contient cette direction dans l'éventail à plat est celui où il continue. Sur un sommet plat (`Θ = 360°`), on retrouve la droite ordinaire, à 180°.
+
+C'est la règle publiée, pas ce que fait `trace()` : il n'a pas de cas particulier, et un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
 
 ## Géodésique ou plus court chemin
 
