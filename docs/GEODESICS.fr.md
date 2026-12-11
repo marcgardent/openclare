@@ -169,6 +169,59 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 <figcaption>Le segment de Bezier n'est pas une géodésique, mais ses pas le sont. La courbe grise est la Bezier du patron plat, la ligne orange les pas. Chaque morceau droit est posé sur le maillage en dépliant les triangles qu'il traverse.</figcaption>
 </figure>
 
+## Autour d'un sommet : des angles discrets
+
+C'est ici, et seulement ici, qu'un maillage ne se met pas à plat : un sommet dont les angles ne font pas 360°.
+
+Une arête, c'est simple : deux faces, un angle `α`, le patron est exact. Un **sommet** est différent. Plusieurs faces s'y rejoignent, chacune avec un angle au sommet, et la somme de ces angles est un **total `Θ`**. Sur une feuille plate, `Θ = 360°` : les faces se déplient en un disque complet et il n'y a pas de problème.
+
+Sur un maillage, `Θ` est souvent différent de 360° :
+
+- `Θ < 360°` : sommet **convexe** (le coin d'un cube : trois angles droits, `Θ = 270°`). On ne peut pas mettre les faces à plat tout autour : il reste un vide.
+- `Θ > 360°` : sommet **en selle**. À plat, les faces se chevauchent : il y en a trop.
+
+La différence `360° − Θ` est le **défaut angulaire** du sommet. Toute la courbure du maillage est là, dans les sommets, en degrés qu'on lit directement sur les faces. Il n'y en a aucune à l'intérieur d'une face ni à travers une arête. Un cube a huit coins de 90° de défaut, soit 720° au total : c'est ce que dit le théorème de Gauss–Bonnet : sur toute surface fermée de la forme d'une sphère, les défauts angulaires font 720° en tout, quelle que soit la forme. Pas besoin d'une sphère parfaite : le compte se fait sur les polygones.
+
+Pour mettre un sommet à plat, on **ouvre les faces le long d'une arête** (une couture) : elles forment un **secteur** du plan, d'angle `Θ`. Entre deux points A et B, il y a deux trajets autour du sommet, un de chaque côté de la couture, chacun dans un secteur. La figure montre les deux.
+
+<figure id="geo" class="plate" data-words='{"side":"trajet","side1":"trajet 1, d un côté du sommet","side2":"trajet 2, de l autre côté","angle":"secteur","straight":"une géodésique","bent":"pas de droite : le trajet se plie au sommet","length":"longueur","geodesics":"géodésiques entre A et B","longer":"deux droites de longueurs différentes : la plus longue est une géodésique, mais pas le plus court chemin","none":"le plus court chemin passe par le sommet","total":"angle total autour du sommet","sphere":"moins d un tour : sommet convexe","saddle":"plus d un tour : sommet de selle","flat":"un tour : plat"}'>
+<div class="roll-views">
+<svg viewBox="0 0 300 260" role="img" aria-label="Premier trajet autour du sommet, déplié en secteur du plan, avec la droite de A à B ou le trajet plié au sommet">
+<path id="pW" style="fill:var(--b)" opacity=".16" stroke="currentColor"/>
+<text id="t_side1" x="10" y="20" style="font-weight:700"></text>
+<polyline id="pOff" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/>
+<polyline id="pPath" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="150" cy="130" r="4" fill="currentColor"/>
+<text id="pAng" font-size="13">0</text>
+<g id="pA"><circle r="6" style="fill:var(--a)"/><text x="-4" y="20">A</text></g>
+<g id="pB"><circle r="6" style="fill:var(--a)"/><text x="8" y="-8">B</text></g>
+<text id="pShort" x="10" y="248">plus court</text>
+</svg>
+<svg viewBox="0 0 300 260" role="img" aria-label="Second trajet autour du sommet, déplié en secteur du plan, avec la droite de A à B ou le trajet plié au sommet">
+<path id="qW" style="fill:var(--b)" opacity=".16" stroke="currentColor"/>
+<text id="t_side2" x="10" y="20" style="font-weight:700"></text>
+<polyline id="qOff" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/>
+<polyline id="qPath" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="150" cy="130" r="4" fill="currentColor"/>
+<text id="qAng" font-size="13">0</text>
+<g id="qA"><circle r="6" style="fill:var(--a)"/><text x="-4" y="20">A</text></g>
+<g id="qB"><circle r="6" style="fill:var(--a)"/><text x="8" y="-8">B</text></g>
+<text id="qShort" x="10" y="248">plus court</text>
+</svg>
+</div>
+<div class="roll-controls">
+<label for="inTotal">angle total</label><input id="inTotal" type="range" min="200" max="420" step="1"><span id="gTotal"></span>
+<label for="inPhi">A à B, trajet 1</label><input id="inPhi" type="range" min="20" max="280" step="1"><span id="gPhi"></span>
+</div>
+<div id="gOut" class="roll-out"></div>
+<button id="gReset" type="button" style="margin-top:8px">Réinitialiser</button>
+<figcaption>Un sommet du maillage, avec deux points A et B de part et d'autre. On ouvre les faces le long d'une couture et on les met à plat. Le premier curseur règle l'angle total autour du sommet (la somme des angles des faces). Le second règle la part de cet angle qui se trouve entre A et B d'un côté ; le reste est de l'autre côté. Chaque côté est un secteur du plan. Tant qu'un secteur fait moins de 180°, la droite de A à B (en orange) reste dedans : c'est une géodésique. Au-delà de 180°, la droite (en pointillés) sort du patron, et le trajet (en orange) se plie au sommet. Essaie un total de 300° (sommet convexe) en bougeant le second curseur : sur une partie de la course les deux côtés sont droits, et le plus court des deux est le plus court chemin. Au-delà d'un tour complet, le secteur est dessiné enroulé.</figcaption>
+</figure>
+
+Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur : c'est une géodésique, et le plus court chemin de ce côté. S'il fait plus de 180°, la droite sortirait du secteur. Il n'y a donc pas de droite de ce côté : le plus court chemin se plie et passe par le sommet, et ce trajet plié n'est pas une géodésique. Essaie un total de 300° en bougeant le second curseur, puis 420° avec 210° pour voir les deux côtés pliés.
+
+Ce qui se passe quand un trajet tombe pile sur un sommet est renvoyé au dernier chapitre, le plus difficile.
+
 ## Ce qui n'est pas vérifié ici
 
 - La règle du partage égal est la règle publiée (Polthier et Schmies) et n'est pas dans `trace()`. Les chiffres de la figure (170°, 50°) sont calculés à la main à partir des angles de faces du solide (60° chacun), et aucun code n'applique encore la règle. Qu'on puisse faire le tour d'un sommet avec la table de voisinage du maillage n'est pas vérifié. Ce que `trace()` fait à un sommet est lu dans son code, pas exécuté sur un maillage.

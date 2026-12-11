@@ -169,6 +169,59 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 <figcaption>The Bezier segment is not a geodesic, its steps are. The grey curve is the Bezier of the sheet, the orange line the steps. Each straight piece is laid on the mesh by unfolding the triangles it crosses.</figcaption>
 </figure>
 
+## Around a vertex: discrete angles
+
+Here, and only here, a mesh does not lie flat: a vertex whose angles do not add up to 360°.
+
+Edges are easy: two faces, one angle `α`, the chart is exact. A **vertex** is different. Around it, several faces meet, each with an angle at the vertex, and these **angles add up to a total `Θ`**. On a flat sheet `Θ = 360°`. Then the faces round the vertex unfold into a full disc and nothing is wrong.
+
+On a mesh `Θ` is usually not 360°:
+
+- `Θ < 360°`: a **convex** vertex (the corner of a cube: three right angles, `Θ = 270°`). The faces cannot be laid flat all round: there is a gap.
+- `Θ > 360°`: a **saddle** vertex. The faces overlap if laid flat: there is too much.
+
+The difference `360° − Θ` is the **angle deficit** of the vertex, and all the curvature of the mesh is there, in the vertices, in whole degrees that you can read off the faces. There is no curvature inside a face or across an edge. A cube has eight corners of 90° deficit: 720° in total, which is what the Gauss–Bonnet theorem says: on any closed surface shaped like a sphere, the angle deficits add up to 720°, whatever the shape. We do not need a perfect sphere: the count is made on the polygons.
+
+To chart a vertex we **cut the faces open along one edge** (a seam) and lay them flat: they form a **wedge** of the plane of angle `Θ`. Between two points A and B there are two ways round the vertex, one on each side of the seam, each a wedge. The figure shows both.
+
+<figure id="geo" class="plate" data-words='{"side":"way","side1":"way 1, one side of the vertex","side2":"way 2, the other side","angle":"wedge","straight":"a geodesic","bent":"no straight line: bends at the vertex","length":"length","geodesics":"geodesics between A and B","longer":"two straight ones, different lengths: the longer is a geodesic and not the shortest","none":"the shortest path goes through the vertex","total":"total angle round the vertex","sphere":"less than a turn: convex vertex","saddle":"more than a turn: saddle vertex","flat":"one turn: flat"}'>
+<div class="roll-views">
+<svg viewBox="0 0 300 260" role="img" aria-label="The first way round the vertex, unfolded as a wedge of the plane, with the straight line from A to B or the bent path through the vertex">
+<path id="pW" style="fill:var(--b)" opacity=".16" stroke="currentColor"/>
+<text id="t_side1" x="10" y="20" style="font-weight:700"></text>
+<polyline id="pOff" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/>
+<polyline id="pPath" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="150" cy="130" r="4" fill="currentColor"/>
+<text id="pAng" font-size="13">0</text>
+<g id="pA"><circle r="6" style="fill:var(--a)"/><text x="-4" y="20">A</text></g>
+<g id="pB"><circle r="6" style="fill:var(--a)"/><text x="8" y="-8">B</text></g>
+<text id="pShort" x="10" y="248">shortest way</text>
+</svg>
+<svg viewBox="0 0 300 260" role="img" aria-label="The second way round the vertex, unfolded as a wedge of the plane, with the straight line from A to B or the bent path through the vertex">
+<path id="qW" style="fill:var(--b)" opacity=".16" stroke="currentColor"/>
+<text id="t_side2" x="10" y="20" style="font-weight:700"></text>
+<polyline id="qOff" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 4" opacity=".6"/>
+<polyline id="qPath" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<circle cx="150" cy="130" r="4" fill="currentColor"/>
+<text id="qAng" font-size="13">0</text>
+<g id="qA"><circle r="6" style="fill:var(--a)"/><text x="-4" y="20">A</text></g>
+<g id="qB"><circle r="6" style="fill:var(--a)"/><text x="8" y="-8">B</text></g>
+<text id="qShort" x="10" y="248">shortest way</text>
+</svg>
+</div>
+<div class="roll-controls">
+<label for="inTotal">total angle</label><input id="inTotal" type="range" min="200" max="420" step="1"><span id="gTotal"></span>
+<label for="inPhi">A to B, way 1</label><input id="inPhi" type="range" min="20" max="280" step="1"><span id="gPhi"></span>
+</div>
+<div id="gOut" class="roll-out"></div>
+<button id="gReset" type="button" style="margin-top:8px">Reset</button>
+<figcaption>A vertex of a mesh with two points A and B on either side, cut open along a seam and laid flat. The angles of all the faces round the vertex add up to the total of the first slider; the second slider says how much of it lies between A and B on the first way, and the rest lies on the second. Each way is a wedge of the plane. While a wedge is less than 180° the straight line from A to B (orange) stays inside it and is a geodesic. Past 180° the straight line (dotted) leaves the sheet, and the path (orange) bends at the vertex. Set the total to 300° (a convex vertex) and move the second slider: for part of the range both ways are straight, and the shorter of the two is the shortest path. The wedge is drawn wrapped once past a full turn.</figcaption>
+</figure>
+
+On a wedge of less than 180° between A and B, the straight line stays inside the wedge: it is a geodesic and the shortest way on that side. On more than 180°, the straight line would leave the wedge. There is no straight line on that side: the shortest path bends and goes through the vertex, and that bent path is not a geodesic. Try the total at 300° and slide the second control, then at 420° and 210° for both sides bent.
+
+What happens when a path lands exactly on a vertex is left to the last chapter, the hardest one.
+
 ## Not checked here
 
 - The equal-split rule is the published one (Polthier and Schmies) and is not in `trace()`. The numbers of the figure (170°, 50°) are worked out by hand from the face angles of the solid (60° each), and no code applies the rule yet. That one can walk round a vertex with the neighbour table of the mesh is not checked. What `trace()` does at a vertex is read from its code, not run on a mesh.
