@@ -120,11 +120,13 @@ Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur 
 
 ### Quand le trajet tombe sur un sommet
 
-Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Déplier les triangles autour du sommet n'aide pas : quand l'angle total `Θ` n'est pas 360°, « tout droit » dépend du côté d'où l'on déplie. On utilise donc la **normale du sommet** `n`, calculée une fois pour le maillage : la somme des normales des triangles qui se rejoignent au sommet, chacune pondérée par son angle au sommet, puis normalisée. Elle définit le **plan tangent** au sommet, perpendiculaire à `n`.
+Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on ne sait plus dans quel triangle il continue. Déplier les triangles autour du sommet ne tranche pas : quand l'angle total `Θ` n'est pas 360°, « tout droit » dépend du côté d'où l'on déplie. L'algorithme ci-dessous n'a pas besoin de déplier. Il utilise la **normale du sommet** `n`, calculée une fois pour le maillage : la somme des normales des triangles qui se rejoignent au sommet, chacune pondérée par son angle au sommet, puis normalisée.
 
-1. **Tout droit, dans le plan tangent.** La direction `d` d'arrivée du trajet est aplatie dans ce plan : `d' = d − (d · n) n`, normalisée. C'est la direction « tout droit » au sommet.
-2. **Quel triangle.** On projette sur le plan tangent les arêtes qui partent du sommet (`e − (e · n) n`). Le triangle de sortie est celui dont les deux arêtes projetées encadrent `d'`.
+1. **Tout droit.** On prend la direction `d` d'arrivée du trajet et on retire sa part le long de `n` : `d' = d − (d · n) n`, puis on normalise. C'est la direction « tout droit » au sommet.
+2. **Quel triangle.** Pour chaque arête `e` qui part du sommet, on retire aussi sa part le long de `n` : `e' = e − (e · n) n`. Le triangle de sortie est celui dont les deux arêtes `e'₁`, `e'₂` vérifient `d' = x e'₁ + y e'₂` avec `x ≥ 0` et `y ≥ 0` : `d'` est entre les deux.
 3. **On repart.** On aplatit `d'` dans le plan de ce triangle, comme à chaque arête, et on parcourt la longueur qui reste.
+
+Pour se le représenter : la normale du sommet sort du sommet comme un mât ; le plan perpendiculaire est le plan tangent ; les étapes 1 et 2 regardent le sommet d'en haut, le long du mât, et vont tout droit dans cette vue.
 
 <figure class="plate">
 <svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="Un solide fermé en 3D avec une ligne qui arrive à un sommet ; la normale du sommet et le plan tangent sont dessinés, la direction tout droit dans ce plan, et la ligne qui continue dans le triangle vers lequel cette direction pointe">
@@ -149,12 +151,12 @@ Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête : on
 <polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
 <circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
 <circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">sommet</text></svg>
-<figcaption>Une ligne arrive au sommet du haut d'un solide fermé (cinq triangles s'y rejoignent). On voit la normale du sommet n et le plan tangent ; d' est la direction tout droit dans le plan tangent. Le trajet continue dans le triangle en foncé, celui qu'encadre d' une fois les arêtes projetées sur le plan. Par symétrie de ce sommet, le résultat est le même qu'en partageant l'angle total (300°) en deux parts égales.</figcaption>
+<figcaption>Une ligne arrive au sommet du haut d'un solide fermé (cinq triangles s'y rejoignent). Pour se représenter l'algorithme : la normale du sommet <code>n</code>, et le plan perpendiculaire (le plan tangent) ; <code>d'</code> est la direction tout droit dans ce plan. Le trajet continue dans le triangle en foncé, celui qu'encadre <code>d'</code> une fois les arêtes projetées sur le plan. Par symétrie de ce sommet, le résultat est le même qu'en partageant l'angle total (300°) en deux parts égales.</figcaption>
 </figure>
 
-Pas de dépliage : une normale et deux projections suffisent. C'est une approximation, car projeter sur le plan tangent déforme les angles entre les arêtes quand le sommet est très pointu ou très en selle. Sur un sommet plat (`Θ = 360°`), c'est la droite ordinaire. Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) donnent la règle de référence, qui partage `Θ` en deux parts égales de chaque côté.
+C'est une approximation, car regarder le long de `n` déforme les angles entre les arêtes quand le sommet est très pointu ou très en selle. Sur un sommet plat (`Θ = 360°`), c'est la droite ordinaire. Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) donnent la règle de référence, qui partage `Θ` en deux parts égales de chaque côté.
 
-C'est une proposition, pas ce que fait `trace()` aujourd'hui : il n'a pas de cas particulier, et un trajet qui atteint un sommet repart par la première arête qu'il rencontre.
+**Ce que fait `trace()` aujourd'hui.** Il n'a pas de règle propre au sommet, mais il utilise bien la géométrie. À un sommet, le trajet atteint au même instant les deux arêtes du triangle qui s'y rejoignent. Le code garde la première dans l'ordre des coins du triangle, car son test `distance < best` ne départage pas deux distances égales. Le trajet passe dans le triangle voisin, où il est encore au sommet, et recommence : de proche en proche il déplie les triangles autour du sommet **d'un seul côté**, jusqu'à ce que sa direction tombe dans un triangle (il s'arrête après 64 passages qui n'avancent pas). Le côté est donc choisi par la numérotation du maillage, pas par la forme. Quand `Θ ≠ 360°`, l'autre côté donnerait une autre sortie : avec `Θ = 300°` dans la figure, 200° d'un côté et 140° de l'autre, au lieu de 170°. C'est lu dans le code, pas testé. La normale du sommet est une proposition pour le remplacer.
 
 ## Géodésique ou plus court chemin
 
@@ -184,7 +186,7 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 ## Ce qui n'est pas vérifié ici
 
-- La règle de la normale du sommet est une proposition, pas dans `trace()`. Qu'elle donne la même chose que le partage égal de `Θ` n'est vérifié que pour le sommet symétrique de la figure ; ailleurs c'est une approximation.
+- La règle de la normale du sommet est une proposition, pas dans `trace()`. Qu'elle donne la même chose que le partage égal de `Θ` n'est vérifié que pour le sommet symétrique de la figure ; ailleurs c'est une approximation. Ce que `trace()` fait à un sommet est lu dans son code, pas exécuté sur un maillage.
 - La figure montre **un seul** sommet, avec des rayons de 1 et 1,2. Elle montre le secteur et le trajet plié, pas un parcours sur un maillage où de nombreux sommets se suivent.
 - Le compte de Gauss–Bonnet (720° pour un cube) est un résultat classique de géométrie discrète, pas une mesure faite sur openclare.
 - Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.

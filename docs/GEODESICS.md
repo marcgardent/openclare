@@ -120,11 +120,13 @@ On a wedge of less than 180° between A and B, the straight line stays inside th
 
 ### When the path lands on a vertex
 
-A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. Unfolding the triangles round the vertex does not help: when the total angle `Θ` is not 360°, "straight on" depends on the side we unfold from. Instead we use the **vertex normal** `n`, computed once for the mesh: the sum of the normals of the triangles that meet at the vertex, each weighted by its angle at the vertex, then normalised. It defines the **tangent plane** at the vertex, perpendicular to `n`.
+A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. Unfolding the triangles round the vertex does not settle it: when the total angle `Θ` is not 360°, "straight on" depends on the side we unfold from. The algorithm below needs no unfolding. It uses the **vertex normal** `n`, computed once for the mesh: the sum of the normals of the triangles that meet at the vertex, each weighted by its angle at the vertex, then normalised.
 
-1. **Straight on, in the tangent plane.** The heading `d` of the path on arrival is flattened into that plane: `d' = d − (d · n) n`, normalised. This is the direction straight on at the vertex.
-2. **Which triangle.** Project the edges that leave the vertex onto the tangent plane (`e − (e · n) n`). The exit triangle is the one whose two projected edges frame `d'`.
+1. **Straight on.** Take the heading `d` of the path on arrival and remove its part along `n`: `d' = d − (d · n) n`, then normalise. This is the direction straight on at the vertex.
+2. **Which triangle.** For each edge `e` that leaves the vertex, remove its part along `n` too: `e' = e − (e · n) n`. The exit triangle is the one whose two edges `e'₁`, `e'₂` satisfy `d' = x e'₁ + y e'₂` with `x ≥ 0` and `y ≥ 0`: `d'` lies between them.
 3. **Go on.** Flatten `d'` into the plane of that triangle, as at every edge, and walk the length that is left.
+
+To picture it: the vertex normal points out of the vertex like a pole; the plane perpendicular to it is the tangent plane; steps 1 and 2 look at the vertex from above, along the pole, and go straight on in that view.
 
 <figure class="plate">
 <svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="A closed solid in 3D with a line arriving at a vertex; the vertex normal and the tangent plane at the vertex are drawn, the direction straight on in that plane, and the line going on in the triangle that this direction points into">
@@ -149,12 +151,12 @@ A path that arrives **exactly** on a vertex crosses no edge, so we no longer kno
 <polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
 <circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
 <circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">vertex</text></svg>
-<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). The vertex normal n and the tangent plane are drawn; d' is the direction straight on in the tangent plane. The path goes on in the highlighted triangle, the one framed by d' once the edges are projected on the plane. By the symmetry of this vertex the result is the same as splitting the total angle (300°) equally on both sides.</figcaption>
+<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). To picture the algorithm: the vertex normal <code>n</code>, and the plane perpendicular to it (the tangent plane); <code>d'</code> is the direction straight on in that plane. The path goes on in the highlighted triangle, the one framed by <code>d'</code> once the edges are projected on the plane. By the symmetry of this vertex the result is the same as splitting the total angle (300°) equally on both sides.</figcaption>
 </figure>
 
-No unfolding is needed, only a normal and two projections. It is an approximation, because projecting on the tangent plane distorts the angles between the edges when the vertex is very pointed or very saddle-shaped. At a flat vertex (`Θ = 360°`) it is the ordinary straight line. Polthier and Schmies (researchers in discrete geometry, named in the code header) give the reference rule, which splits `Θ` equally on both sides.
+It is an approximation, because looking along `n` distorts the angles between the edges when the vertex is very pointed or very saddle-shaped. At a flat vertex (`Θ = 360°`) it is the ordinary straight line. Polthier and Schmies (researchers in discrete geometry, named in the code header) give the reference rule, which splits `Θ` equally on both sides.
 
-This is a proposal, not what `trace()` does today: it has no special case, and a walk that reaches a vertex leaves by the first edge it meets.
+**What `trace()` does today.** It has no rule of its own for a vertex, but it does use the geometry. At a vertex the walk reaches the two edges of the triangle that meet there at the same instant. The code keeps the first one in the triangle's order of corners, because its test `distance < best` does not choose between two equal distances. The walk crosses into the neighbouring triangle, where it is still at the vertex, and starts again: step by step it unfolds the triangles round the vertex **on one side only**, until its direction falls inside a triangle (it stops after 64 crossings that do not advance). So the side is chosen by the numbering of the mesh, not by the shape. When `Θ ≠ 360°` the other side would give another exit: with `Θ = 300°` in the figure, 200° on one side and 140° on the other, instead of 170°. This is read from the code, not tested. The vertex normal is a proposal to replace it.
 
 ## Geodesic and shortest path
 
@@ -184,7 +186,7 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 ## Not checked here
 
-- The vertex-normal rule is a proposal, not in `trace()`. That it agrees with the equal split of `Θ` is checked only for the symmetric vertex of the figure; elsewhere it is an approximation.
+- The vertex-normal rule is a proposal, not in `trace()`. That it agrees with the equal split of `Θ` is checked only for the symmetric vertex of the figure; elsewhere it is an approximation. What `trace()` does at a vertex is read from its code, not run on a mesh.
 - The figure shows **one** vertex, with radii 1 and 1.2. It shows the wedge and the bent path, not a walk over a mesh where many vertices follow one another.
 - The Gauss–Bonnet count (720° for a cube) is a classical result of discrete geometry, not a measurement of openclare.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
