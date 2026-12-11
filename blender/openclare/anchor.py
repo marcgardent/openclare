@@ -52,6 +52,7 @@ import zlib
 import bpy
 
 from . import draw, errors, loops, pins, preview
+from .fit import bezier as bezier_at
 
 # How often the timer looks, in seconds.
 INTERVAL = 0.25
@@ -75,8 +76,12 @@ CLIP = 0.25
 
 # The generation of each object at the last tick, and the one its loops last
 # followed; the topology key of each object as seen, by generation; how many
-# times its loops had been written at the last tick.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {}}
+# times its loops had been written at the last tick; the faces of each object
+# by number and the way they face, by topology key (`faces_facing`); the
+# generation its mesh was last brought up to date from the edit mesh, and the
+# one its faces were last numbered at.
+STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {},
+         "synced": {}, "numbered": {}}
 
 
 def topology_key(mesh):
@@ -105,11 +110,13 @@ def seen(context, owner):
     to date from the edit mesh; otherwise the evaluated one (`draw.seen_of`)."""
     if sculpting(owner):
         return owner.data
-    if owner.mode == "EDIT":
-        # Blender tells this as a change of geometry: not one of shape, or
-        # each look would see the shape still changing and wait for ever.
+    if owner.mode == "EDIT" and STATE["synced"].get(owner.name) != generation_of(owner):
+        # Once per shape. Blender tells this as a change of geometry: not
+        # one of shape, or each look would see the shape still changing and
+        # wait for ever.
         preview.loops_written(owner.data)
         owner.update_from_editmode()
+        STATE["synced"][owner.name] = generation_of(owner)
     return draw.seen_of(owner, context.evaluated_depsgraph_get()).data
 
 
@@ -424,11 +431,11 @@ def reanchor(context, owner, index, before=None):
         place, _, polygon, gap = tree.find_nearest(tuple(point))
         if place is None:
             return True
+        if face > 0 and left is not None and (face in left or gap <= near):
+            return False
         if on_rim is None:
             on_rim = rim(context, owner)
         if face > 0 and left is not None:
-            if face in left or gap <= near:
-                return False
             # Its face is not the mesh's: deleted, or merged into another (a
             # dissolve keeps one number of the faces it merges, and lays a
             # curved region flat). It went if no surface facing as its face
@@ -489,6 +496,19 @@ def reanchor(context, owner, index, before=None):
     # it: between a point of the line left and its neighbour gone, by halves;
     # a control point put there, on the curve.
     count = len(line)
+    # The segment each point of the line is on: from the control point
+    # nearest before it (its nearest point of the line) to the next.
+    on_line = [int(numpy.argmin(numpy.linalg.norm(line - numpy.array(co), axis=1))) for co, *_ in old]
+    order = sorted(range(len(old)), key=lambda n: on_line[n])
+
+    def near_segments(point):
+        """The segment the point `point` of the line is on, and those on
+        either side of it: where to look for a place of the curve near it."""
+        before = [n for n in order if on_line[n] <= point]
+        segment = before[-1] if before else order[-1]
+        segments = len(old) if closed else len(old) - 1
+        return {k % len(old) for k in (segment - 1, segment, segment + 1) if closed or 0 <= k < segments}
+
     clips = {}
     for n in range(count if closed else count - 1):
         m = (n + 1) % count
@@ -503,7 +523,7 @@ def reanchor(context, owner, index, before=None):
             return kept + t * (lost - kept)
 
         rim_point = at(clipped_at(at, 0.0, 1.0, loose))
-        segment_index, t = parameter_on(old, closed, rim_point)
+        segment_index, t = parameter_on(old, closed, rim_point, near_segments(n))
         if 1e-3 < t < 1.0 - 1e-3:
             clips.setdefault(segment_index, []).append((t, way))
     curve, origin = list(old), list(range(len(old)))
@@ -530,7 +550,7 @@ def reanchor(context, owner, index, before=None):
     for n, (start, end) in enumerate(bezier.pairs(curve, closed)):
         segment = (start[0], start[2], end[1], end[0])
         for t in (0.25, 0.5, 0.75):
-            nearest = int(numpy.argmin(numpy.linalg.norm(line - numpy.array(fit_bezier(segment, t)), axis=1)))
+            nearest = int(numpy.argmin(numpy.linalg.norm(line - numpy.array(bezier_at(segment, t)), axis=1)))
             if nearest in dead:
                 cuts.add(n)
                 break
@@ -553,15 +573,10 @@ def reanchor(context, owner, index, before=None):
     return went, False
 
 
-def fit_bezier(segment, t):
-    from .fit import bezier
-
-    return bezier(segment, t)
-
-
-def parameter_on(curve, closed, point, samples=32, rounds=24):
+def parameter_on(curve, closed, point, segments=None, samples=32, rounds=24):
     """The segment of `curve` and the parameter along it of the place of the
-    curve nearest `point`: the nearest of a few samples, then by thirds."""
+    curve nearest `point`, among `segments` (all by default): the nearest of
+    a few samples, then by thirds."""
     import numpy
 
     from . import bezier
@@ -569,9 +584,11 @@ def parameter_on(curve, closed, point, samples=32, rounds=24):
     point = numpy.asarray(point, numpy.float64)
     best = (0, 0.0, numpy.inf)
     for index, (start, end) in enumerate(bezier.pairs(curve, closed)):
+        if segments is not None and index not in segments:
+            continue
         segment = (start[0], start[2], end[1], end[0])
         for k in range(samples + 1):
-            gap = numpy.linalg.norm(numpy.array(fit_bezier(segment, k / samples)) - point)
+            gap = numpy.linalg.norm(numpy.array(bezier_at(segment, k / samples)) - point)
             if gap < best[2]:
                 best = (index, k / samples, gap)
     index, t, _ = best
@@ -580,7 +597,7 @@ def parameter_on(curve, closed, point, samples=32, rounds=24):
     low, high = max(t - 1.0 / samples, 0.0), min(t + 1.0 / samples, 1.0)
 
     def gap(t):
-        return numpy.linalg.norm(numpy.array(fit_bezier(segment, t)) - point)
+        return numpy.linalg.norm(numpy.array(bezier_at(segment, t)) - point)
 
     for _ in range(rounds):
         a, b = low + (high - low) / 3.0, high - (high - low) / 3.0
@@ -709,11 +726,13 @@ def step(context):
             # brought up to date from the edit mesh (`seen`): the loops are
             # cut at the end of each action there (Marc, 10 December 2026).
             continue
-        if owner.mode == "OBJECT" and number_faces(owner):
+        if owner.mode == "OBJECT" and STATE["numbered"].get(name) != generation and number_faces(owner):
             # The faces numbered: each loop anchored again, its points then
             # knowing their faces.
             for loop in owner.data.openclare_loops.items:
                 loops.put(loop, "anchored", "")
+        if owner.mode == "OBJECT":
+            STATE["numbered"][name] = generation
         key = key_of(context, owner)
         items = owner.data.openclare_loops.items
         lost = [0, 0]
@@ -755,7 +774,7 @@ def tick():
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={}, synced={}, numbered={})
 
 
 def register():
@@ -772,4 +791,4 @@ def unregister():
         bpy.app.handlers.load_post.remove(file_loaded)
     if sculpted in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sculpted)
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={})
+    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={}, synced={}, numbered={})
