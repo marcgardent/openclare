@@ -147,11 +147,21 @@ mous ne sont pas rangés.
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réancré à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
-- **Les faces supprimées coupent les courbes.** Un point dont la face a été supprimée (l'endroit le
-  plus proche plus loin qu'une tolérance) est retiré avec ses deux segments, et un segment dont la
-  ligne passait sur des faces supprimées est coupé, comme Delete coupe une courbe à ses points
-  (DOM-15) : une courbe fermée s'ouvre là, une ouverte tombe en morceaux, chaque morceau une courbe à
-  part ; un morceau sous deux points est retiré. Les points restants gardent leurs pins.
+- **Ce qui est dessiné sur des faces supprimées part avec elles** (Marc, 11 décembre 2026), comme un
+  dessin part avec le morceau découpé d'une feuille, dès la fin de l'action en Edit Mode. Chaque face
+  porte un numéro caché (l'attribut de face `.openclare_face`), que Blender recopie aux faces
+  découpées dans elle et qui part avec elle ; chaque point ancré garde le numéro de sa face. Un point
+  dont le numéro de face n'est plus dans le maillage est parti avec sa face, sauf si une face tournée
+  du même côté que la sienne est sous lui à moins d'un dixième de la taille de l'objet, sans s'y
+  arrêter (un Dissolve garde un seul numéro des faces qu'il fusionne, et aplatit une région courbe).
+  Quelle que soit la façon de supprimer, et la taille du trou : une partie entière, ou le dessus
+  d'une plaque mince. La courbe est coupée sur le bord de ce qui reste, là où sa ligne le quitte : un
+  point de contrôle y est mis (le segment coupé par de Casteljau, sa forme gardée), du côté où la
+  face était tournée. Comme Delete coupe une courbe à ses points (DOM-15), une courbe fermée s'ouvre
+  là, une ouverte tombe en morceaux, chaque morceau une courbe à part ; une courbe toute sur les faces
+  supprimées, ou un morceau sous deux points, est retiré. Les points restants gardent leurs pins. Un
+  maillage qui a perdu les numéros se rabat sur le bord : un point part s'il
+  pend au-dessus d'un trou.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 

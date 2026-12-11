@@ -553,16 +553,19 @@ def dissolve_points(context, owner, k, points, session):
 SETTINGS = ("sharp", "seam", "locked", "use", "mirror", "hide")
 
 
-def rebuilt(context, owner, k, session, runs):
+def rebuilt(context, owner, k, session, runs, origin=None):
     """Loop `k` made the pieces `runs` of its curve, lists of indices of
     its control points in order, each an open loop: the first stays loop
     `k`, the others are new loops after the last, with its settings. A point
     keeps its id and pins in the first piece it is in; one also in a later
-    piece (where a loop is split) is a new point there. Whether loop `k`
-    stays."""
+    piece (where a loop is split) is a new point there. `origin`, if given,
+    says which control point of the loop each point of the curve was (an
+    index, or None for one put in since); by default, the same index.
+    Whether loop `k` stays."""
     curve = session.curve
+    origin = list(range(len(curve))) if origin is None else origin
     project = owner.data.openclare_loops
-    claimed = set(runs[0])
+    claimed = {origin[n] for n in runs[0] if origin[n] is not None}
     for run in runs[1:]:
         piece = [curve[n] for n in run]
         # Adding to the collection moves its items: each looked up again.
@@ -577,19 +580,20 @@ def rebuilt(context, owner, k, session, runs):
                 continue
         made, old = project.items[index], project.items[k]
         for n, control in zip(run, made.controls):
-            if n in claimed:
+            was = origin[n]
+            if was is None or was in claimed:
                 continue
-            claimed.add(n)
+            claimed.add(was)
             for name in loops.KEPT:
-                setattr(control, name, getattr(old.controls[n], name))
+                setattr(control, name, getattr(old.controls[was], name))
             # The id and its pin are the new loop's now: not gone from `k`.
-            old.controls[n].id = 0
-            pins.unpin(old.controls[n])
+            old.controls[was].id = 0
+            pins.unpin(old.controls[was])
     session.loop, session.closed = project.items[k], False
     first, seen = runs[0], set()
     kept = []
     for n in first:
-        kept.append(None if n in seen else n)
+        kept.append(None if n in seen else origin[n])
         seen.add(n)
     return session.take([curve[n] for n in first], kept=kept)
 
