@@ -120,43 +120,53 @@ On a wedge of less than 180° between A and B, the straight line stays inside th
 
 ### When the path lands on a vertex
 
-A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. Unfolding the triangles round the vertex does not settle it: when the total angle `Θ` is not 360°, "straight on" depends on the side we unfold from. The algorithm below needs no unfolding. It uses the **vertex normal** `n`, computed once for the mesh: the sum of the normals of the triangles that meet at the vertex, each weighted by its angle at the vertex, then normalised.
+A path that arrives **exactly** on a vertex crosses no edge, so we no longer know which triangle it goes on in. One rule answers it, the **straightest path**: leave the vertex so that the angle on the left of the path equals the angle on the right. The faces round a vertex add up to a total `Θ` (360° on a flat vertex, more or less otherwise), so each side gets `Θ / 2`. There is no unfolding and no drawing: it is a calculation on the angles of the faces.
 
-1. **Straight on.** Take the heading `d` of the path on arrival and remove its part along `n`: `d' = d − (d · n) n`, then normalise. This is the direction straight on at the vertex.
-2. **Which triangle.** For each edge `e` that leaves the vertex, remove its part along `n` too: `e' = e − (e · n) n`. The exit triangle is the one whose two edges `e'₁`, `e'₂` satisfy `d' = x e'₁ + y e'₂` with `x ≥ 0` and `y ≥ 0`: `d'` lies between them.
-3. **Go on.** Flatten `d'` into the plane of that triangle, as at every edge, and walk the length that is left.
-
-To picture it: the vertex normal points out of the vertex like a pole; the plane perpendicular to it is the tangent plane; steps 1 and 2 look at the vertex from above, along the pole, and go straight on in that view.
+1. **The angles of the faces.** Go round the vertex over the faces that meet there, in order. For face `i`, with `uᵢ` and `uᵢ₊₁` the unit vectors of its two edges leaving the vertex, the angle at the vertex is `θᵢ = acos(uᵢ · uᵢ₊₁)`. The total is `Θ = Σ θᵢ`.
+2. **Where the path arrives.** It arrives in face `a`, and the ray back towards where it came from makes the angle `φ` with the edge `uₐ`. Its position round the vertex is `α_in = θ₀ + … + θₐ₋₁ + φ`.
+3. **Where it leaves.** `α_out = α_in + Θ / 2`, modulo `Θ`. The exit face `m` is the one with `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, and `ψ = α_out − (θ₀ + … + θₘ₋₁)` is the angle inside it.
+4. **The direction.** In face `m`, turn the edge `uₘ` by `ψ` towards the next edge, inside the plane of the face: `d_out = cos ψ · uₘ + sin ψ · wₘ`, where `wₘ` is the unit vector of that plane perpendicular to `uₘ` and pointing into the face. Walk the length that is left along `d_out`.
 
 <figure class="plate">
-<svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="A closed solid in 3D with a line arriving at a vertex; the vertex normal and the tangent plane at the vertex are drawn, the direction straight on in that plane, and the line going on in the triangle that this direction points into">
-<polygon points="346.0,95.0 269.2,223.5 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,285.0 454.0,218.0 269.2,223.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,95.0 190.5,182.7 269.2,223.5" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,285.0 269.2,223.5 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,95.0 454.0,218.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,285.0 489.5,173.8 454.0,218.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,95.0 326.7,152.0 190.5,182.7" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,95.0 489.5,173.8 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,285.0 190.5,182.7 326.7,152.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="346.0,285.0 326.7,152.0 489.5,173.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
-<polygon points="302.7,72.5 287.2,74.7 273.5,77.5 262.1,80.8 253.1,84.5 247.0,88.6 243.9,92.8 243.9,97.2 247.0,101.4 253.1,105.5 262.1,109.2 273.5,112.5 287.2,115.3 302.7,117.5 319.5,118.9 337.0,119.7 354.9,119.7 372.5,118.9 389.3,117.5 404.7,115.3 418.4,112.5 429.9,109.2 438.8,105.5 444.9,101.4 448.0,97.2 448.0,92.8 444.9,88.6 438.8,84.5 429.9,80.8 418.4,77.5 404.7,74.7 389.3,72.5 372.5,71.1 354.9,70.3 337.0,70.3 319.5,71.1" fill="none" stroke="currentColor" stroke-dasharray="4 3" opacity=".7"/>
-<line x1="346.0" y1="95.0" x2="346.0" y2="13.7" stroke="currentColor" stroke-width="2"/>
-<polygon points="346.0,13.7 341.0,25.7 351.0,25.7" fill="currentColor"/>
-<text x="354.0" y="17.7">vertex normal n</text>
-<text x="306.7" y="68.5" opacity=".85">tangent plane</text>
-<line x1="346.0" y1="95.0" x2="278.1" y2="113.6" stroke="currentColor" stroke-width="2.5"/><polygon points="278.1,113.6 291.0,115.2 288.3,105.6" fill="currentColor"/>
-<text x="128.1" y="105.6">straight on in the plane</text>
-<polyline points="435.0,167.9 346.0,95.0 274.0,211.2" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
-<circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
-<circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">vertex</text></svg>
-<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). To picture the algorithm: the vertex normal <code>n</code>, and the plane perpendicular to it (the tangent plane); <code>d'</code> is the direction straight on in that plane. The path goes on in the highlighted triangle, the one framed by <code>d'</code> once the edges are projected on the plane. Here the exit is at 58.7° from the edge of that triangle, where splitting the total angle (300°) equally on both sides gives 50°: same triangle, 8.7° apart.</figcaption>
+<svg viewBox="0 0 660 300" font-size="13" role="img" aria-label="A closed solid in 3D with a line arriving at a vertex and leaving into another triangle, and a ruler of the angles round the vertex: five faces of 60° add up to 300°, the line arrives at 20° and leaves at 20° plus half the total, 170°, which falls in the third face">
+<text x="20" y="22" style="font-weight:700">on the mesh, in 3D</text><text x="350" y="22" style="font-weight:700">the angles round the vertex</text>
+<polygon points="176.2,65.4 96.6,222.4 288.2,211.4" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,244.6 288.2,211.4 96.6,222.4" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,65.4 15.0,140.3 96.6,222.4" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,65.4 288.2,211.4 325.0,122.4" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,244.6 96.6,222.4 15.0,140.3" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,244.6 325.0,122.4 288.2,211.4" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,65.4 156.2,78.5 15.0,140.3" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,65.4 325.0,122.4 156.2,78.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,244.6 15.0,140.3 156.2,78.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.2,244.6 156.2,78.5 325.0,122.4" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polyline points="268.5,108.1 176.2,65.4 83.7,203.9" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="83.7,203.9 94.5,196.7 86.2,191.2" style="fill:var(--a)"/>
+<circle cx="268.5" cy="108.1" r="5" style="fill:var(--a)"/><text x="274.5" y="100.1">A</text>
+<circle cx="176.2" cy="65.4" r="5" fill="currentColor"/><text x="186.2" y="57.4">vertex</text>
+<rect x="360.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<text x="379.0" y="172">face 0</text>
+<rect x="414.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<text x="433.0" y="172">face 1</text>
+<rect x="468.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
+<text x="487.0" y="172">face 2</text>
+<rect x="522.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<text x="541.0" y="172">face 3</text>
+<rect x="576.0" y="150" width="54.0" height="34" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<text x="595.0" y="172">face 4</text>
+<text x="360" y="206">0°</text><text x="604" y="206">300°</text>
+<text x="360" y="226" opacity=".85">the five angles of the faces at the vertex, end to end</text>
+<circle cx="378.0" cy="150" r="5" style="fill:var(--a)"/><text x="372.0" y="138">arrival 20°</text>
+<path d="M378.0,116Q445.5,76 513.0,116" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="513.0,116.0 504.9,105.9 500.1,114.6" fill="currentColor"/>
+<text x="419.5" y="84">+ Θ/2 = 150°</text>
+<circle cx="513.0" cy="150" r="5" style="fill:var(--a)"/><text x="493.0" y="138" style="font-weight:700;fill:var(--a)">exit 170°</text>
+<text x="360" y="246" style="fill:var(--a);font-weight:700">exit: 50° into face 2</text></svg>
+<figcaption>Five faces of 60° meet at the top vertex of a closed solid (Θ = 300°). The path arrives in face 0 at 20°, so α_in = 20°. It leaves at α_out = 20° + 150° = 170°, which falls in face 2 (it covers 120° to 180°), at ψ = 50° from the edge of that face. The right-hand bar is a ruler of the angles, not a drawing of the surface.</figcaption>
 </figure>
 
-It is an approximation, because looking along `n` distorts the angles between the edges when the vertex is very pointed or very saddle-shaped. At a flat vertex (`Θ = 360°`) it is the ordinary straight line. Polthier and Schmies (researchers in discrete geometry, named in the code header) give the reference rule, which splits `Θ` equally on both sides.
+The two sides give the same answer: going round the other way, `α_in − Θ / 2 = 20° − 150° = −130°`, which is `170°` modulo `300°`. That is the point of the rule, and what "straight" has to mean at a vertex. On a flat vertex (`Θ = 360°`) it gives the ordinary straight line, `α_out = α_in + 180°`. The rule is the one of Polthier and Schmies (researchers in discrete geometry, named in the code header).
 
-**What `trace()` does today.** It has no rule of its own for a vertex, but it does use the geometry. At a vertex the walk reaches the two edges of the triangle that meet there at the same instant. The code keeps the first one in the triangle's order of corners, because its test `distance < best` does not choose between two equal distances. The walk crosses into the neighbouring triangle, where it is still at the vertex, and starts again: step by step it unfolds the triangles round the vertex **on one side only**, until its direction falls inside a triangle (it stops after 64 crossings that do not advance). So the side is chosen by the numbering of the mesh, not by the shape. When `Θ ≠ 360°` the other side would give another exit: with `Θ = 300°` in the figure, 200° on one side and 140° on the other, instead of 170°. This is read from the code, not tested. The vertex normal is a proposal to replace it.
+**What `trace()` does today.** It has no rule of its own for a vertex, but it does use the geometry. At a vertex the walk reaches the two edges of the triangle that meet there at the same instant. The code keeps the first one in the triangle's order of corners, because its test `distance < best` does not choose between two equal distances. The walk crosses into the neighbouring triangle, where it is still at the vertex, and starts again: step by step it unfolds the triangles round the vertex **on one side only**, until its direction falls inside a triangle (it stops after 64 crossings that do not advance). So the side is chosen by the numbering of the mesh, not by the shape. When `Θ ≠ 360°` the other side would give another exit: with `Θ = 300°` in the figure, 200° on one side and 140° on the other, instead of 170°. This is read from the code, not tested. The rule above is what it should do.
 
 ## Geodesic and shortest path
 
@@ -186,7 +196,7 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 ## Not checked here
 
-- The vertex-normal rule is a proposal, not in `trace()`. On the vertex of the figure it picks the same triangle as the equal split of `Θ` but not the same direction (58.7° against 50° from the edge, computed); the two agree exactly only for symmetric directions, such as along an edge or along the bisector of a triangle. What `trace()` does at a vertex is read from its code, not run on a mesh.
+- The equal-split rule is the published one (Polthier and Schmies) and is not in `trace()`. The numbers of the figure (170°, 50°) are worked out by hand from the face angles of the solid (60° each), and no code applies the rule yet. That one can walk round a vertex with the neighbour table of the mesh is not checked. What `trace()` does at a vertex is read from its code, not run on a mesh.
 - The figure shows **one** vertex, with radii 1 and 1.2. It shows the wedge and the bent path, not a walk over a mesh where many vertices follow one another.
 - The Gauss–Bonnet count (720° for a cube) is a classical result of discrete geometry, not a measurement of openclare.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
