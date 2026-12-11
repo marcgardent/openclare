@@ -155,15 +155,15 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
 
 ## 1.4 Évaluation
 
-- **La surface se déforme, faces inchangées** (sculpture sans Dyntopo, shape keys, armature) : chaque
+- **La surface se déforme, faces inchangées** (une déformation qui garde les faces : sculpture, blend shapes (morph targets), animation par squelette) : chaque
   point arrimé est évalué depuis son triangle ; les segments de Bézier sont posés sur la surface entre
   les points de contrôle arrimés (la cubique plane roulée sur le maillage à travers ses triangles).
-- **Les faces changent** (Edit Mode, Dyntopo, remaillage), ce que détecte une clé de la topologie
+- **Les faces changent** (outils de régénération du maillage, comme le remaillage et la subdivision), ce que détecte une clé de la topologie
   (les comptes et une somme de contrôle des sommets des coins) : chaque point est réarrimé à l'endroit
   le plus proche de sa `position` rangée, puis sa face et ses coordonnées barycentriques sont
   recalculées. Il n'y a qu'une voie, pas de second mode « projeté ».
 - **Ce qui est dessiné sur des faces supprimées part avec elles**, comme un
-  dessin part avec le morceau découpé d'une feuille, dès la fin de l'action en Edit Mode. Chaque face
+  dessin part avec le morceau découpé d'une feuille, dès la fin de l'action d'édition. Chaque face
   porte un numéro caché (l'attribut de face `.openclare_face`), que Blender recopie aux faces
   découpées dans elle et qui part avec elle ; chaque point arrimé garde le numéro de sa face. Un point
   dont le numéro de face n'est plus dans le maillage est parti avec sa face, sauf si une face tournée
@@ -231,11 +231,11 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 ## 1.6 Cas limites
 
 - **Annuler** : arrimages et pins sont des attributs des courbes, restaurés avec elles ; le maillage de
-  surface est un autre data-block, donc annuler un trait de sculpture sans les courbes les laisse
+  surface est un autre objet, donc annuler une déformation de la surface sans les courbes les laisse
   réévaluées, ce qui est idempotent.
-- **Modificateurs sur la surface** : arrimer sur le maillage évalué (ce que voit l'artiste) ou
-  l'original (ce que changent Sculpt et Edit Mode) ? Voir Q2.
-- **Multires** : changer de niveau change les faces ; arrimer sur la cage de base l'éviterait (Q4).
+- **Changements procéduraux de la surface** : arrimer sur le maillage évalué (ce que voit l'artiste)
+  ou sur l'original dont il est fait (ce que change l'édition) ? Voir Q2.
+- **Niveaux de subdivision** : changer de niveau change les faces ; arrimer sur le maillage de base l'éviterait (Q4).
 - **Maillages de surface partagés ou liés** : une table d'arrimages par dessin ; plusieurs dessins
   peuvent s'arrimer sur un même maillage.
 - **Coût** : tant que les faces restent les mêmes, rien ne tourne au-delà de l'évaluation des points
@@ -688,7 +688,7 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
   indices de sommets du triangle garde l'arrimage indépendant de la triangulation.
 - **Q2.** Maillage de surface original ou évalué ?
 - **Q3.** Les pins en attributs de point (un pin par point) ou un domaine de pins ?
-- **Q4.** Multires : cage de base ou niveau affiché ?
+- **Q4.** Niveaux de subdivision : maillage de base ou niveau affiché ?
 - **Q5.** Une implémentation partagée par toutes les données de courbe, ou un seul type de courbe
   d'abord ?
 - **Q6.** Où vivent le graphe et les patchs : une fonction du cœur, les graphes procéduraux, ou des greffons

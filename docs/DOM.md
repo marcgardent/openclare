@@ -145,15 +145,15 @@ Hence the connection rule of P3: an end on an inner point is exactly a T, so it 
 
 ## 1.4 Evaluation
 
-- **The surface deforms, faces unchanged** (sculpt without Dyntopo, shape keys, armature): each
+- **The surface deforms, faces unchanged** (a deformation that keeps the faces: sculpting, blend shapes (morph targets), skeletal animation): each
   anchored point is evaluated from its triangle; Bezier segments are laid on the surface between
   anchored controls (the planar cubic rolled on the mesh across its triangles).
-- **The faces change** (Edit Mode, Dyntopo, remesh), detected by a key of the topology (counts and a
+- **The faces change** (mesh regeneration tools, such as remeshing and subdivision), detected by a key of the topology (counts and a
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
 - **What is drawn on faces deleted goes with them**, as a drawing goes with
-  a piece cut out of a sheet, at the end of the action in Edit Mode. Each face carries a hidden
+  a piece cut out of a sheet, at the end of the editing action. Each face carries a hidden
   number (the face attribute `.openclare_face`), which Blender copies to the faces cut from it and
   which goes with it; each anchored point keeps the number of its face. A point whose face number
   is no longer the mesh's went with its face, unless a face facing as its face did lies under it
@@ -219,11 +219,11 @@ On a part that unfolds flat (`Θ = 360°` at every vertex inside), the result is
 ## 1.6 Edge cases
 
 - **Undo**: anchors and pins are attributes of the curves, restored with them; the surface mesh is
-  another data-block, so undoing a sculpt stroke without the curves leaves them re-evaluated, which is
+  another object, so undoing a deformation of the surface without the curves leaves them re-evaluated, which is
   idempotent.
-- **Modifiers on the surface**: anchor on the evaluated mesh (what the artist sees) or the original
-  (what Sculpt and Edit Mode change)? See Q2.
-- **Multires**: changing the level changes the faces; anchoring on the base cage would avoid it (Q4).
+- **Procedural changes of the surface**: anchor on the mesh as evaluated (what the artist sees) or on
+  the original it is made from (what editing changes)? See Q2.
+- **Subdivision levels**: changing the level changes the faces; anchoring on the base mesh would avoid it (Q4).
 - **Shared or linked surface meshes**: one anchor table per drawing; several drawings may anchor on
   one mesh.
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
@@ -661,7 +661,7 @@ Settings a program needs per curve are its own and outside this proposal.
   indices of the triangle keeps the anchor independent of the tessellation.
 - **Q2.** Original or evaluated surface mesh?
 - **Q3.** Pins as point attributes (one pin per point) or a pin domain?
-- **Q4.** Multires: base cage or displayed level?
+- **Q4.** Subdivision levels: base mesh or displayed level?
 - **Q5.** One implementation shared by all curve data, or one kind of curve first?
 - **Q6.** Where the graph and patches live: a core feature, procedural graphs, or add-ons only?
 - **Q7.** A pin holds points only (P2), so an end pinned on a curve moves a control point of that
