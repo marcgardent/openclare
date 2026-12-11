@@ -100,8 +100,9 @@ before(async () => {
       if (message.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: !staying }).catch(() => {}); // the page may be gone
       // Workers are followed too: what they ask for is told as what the page asks for.
       if (message.method === "Target.attachedToTarget" && session) {
-        send("Network.enable", {}, message.params.sessionId);
-        send("Runtime.runIfWaitingForDebugger", {}, message.params.sessionId);
+        // A worker may be gone before it is answered: that is no failure of the page.
+        send("Network.enable", {}, message.params.sessionId).catch(() => {});
+        send("Runtime.runIfWaitingForDebugger", {}, message.params.sessionId).catch(() => {});
       }
     }
   };
