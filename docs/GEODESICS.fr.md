@@ -31,23 +31,22 @@ Un pas est une **longueur** `L` à marcher, dans une **direction** `d` située d
 La longueur du pas n'est donc jamais recalculée : le point avance seulement le long de `d` de `t`, et à l'arête seule la **direction** tourne, de l'angle entre les faces. Tourner le triangle suivant de `α` le met dans le plan du premier, donc `d` garde le même angle avec l'arête des deux côtés : c'est une droite sur la feuille. Sur une partie plate `α = 0` et rien ne tourne.
 
 <figure class="plate">
-<svg viewBox="0 0 580 240" role="img" aria-label="Deux triangles articulés le long d'une arête, pliés puis dépliés ; la marche est pliée dans la vue pliée et droite dans la vue dépliée">
-<text x="20" y="26" style="font-weight:700">sur le maillage : deux triangles en angle</text>
-<polygon points="40,190 190,190 150,110" style="fill:var(--b)" opacity=".18" stroke="currentColor"/>
-<polygon points="190,190 150,110 290,140" style="fill:var(--b)" opacity=".32" stroke="currentColor"/>
-<path d="M190,190L150,110" stroke="currentColor" stroke-width="2.5"/>
-<polyline points="85,172 172,150 250,140" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
-<circle cx="172" cy="150" r="5" fill="none" style="stroke:var(--a)" stroke-width="2"/>
-<text x="46" y="214">triangle 1</text><text x="206" y="214">triangle 2</text><text x="162" y="100">arête commune</text>
-<text x="320" y="26" style="font-weight:700">déplié autour de l'arête commune</text>
-<polygon points="330,190 480,190 440,110" style="fill:var(--b)" opacity=".18" stroke="currentColor"/>
-<polygon points="480,190 440,110 560,100" style="fill:var(--b)" opacity=".32" stroke="currentColor"/>
-<path d="M480,190L440,110" stroke="currentColor" stroke-width="2.5"/>
-<path d="M372,176L555,118" fill="none" style="stroke:var(--a)" stroke-width="4"/>
-<circle cx="459" cy="149" r="5" fill="none" style="stroke:var(--a)" stroke-width="2"/>
-<text x="336" y="214">triangle 1</text><text x="494" y="214">triangle 2</text>
+<svg viewBox="0 0 640 220" role="img" aria-label="Les deux mêmes faces vues par la tranche : marche pliée à gauche, marche droite après avoir mis la face 2 à plat à droite">
+<text x="20" y="26" style="font-weight:700">tranche : la marche se plie</text>
+<path d="M30,170L190,170" stroke="currentColor" stroke-width="3"/><path d="M190,170L282,93" stroke="currentColor" stroke-width="3" opacity=".6"/>
+<polyline points="70,170 190,170 251,119" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="190" cy="170" r="5" style="fill:var(--b)"/>
+<path d="M222,170A32,32 0 0 0 215,150" fill="none" stroke="currentColor"/><text x="228" y="158">α</text>
+<text x="80" y="196">face 1</text><text x="250" y="84">face 2</text><text x="170" y="196">arête</text>
+<text x="340" y="26" style="font-weight:700">face 2 à plat : elle est droite</text>
+<path d="M360,170L500,170" stroke="currentColor" stroke-width="3"/><path d="M500,170L620,170" stroke="currentColor" stroke-width="3" opacity=".6"/>
+<path d="M500,170L592,93" stroke="currentColor" stroke-dasharray="4 4" opacity=".5"/>
+<path d="M552,170A52,52 0 0 0 541,138" fill="none" stroke="currentColor" marker-end="none"/><text x="558" y="152">α</text>
+<polyline points="400,170 500,170 580,170" fill="none" style="stroke:var(--a)" stroke-width="4"/>
+<circle cx="500" cy="170" r="5" style="fill:var(--b)"/>
+<text x="400" y="196">face 1</text><text x="560" y="196">face 2</text><text x="480" y="196">arête</text>
 </svg>
-<figcaption>La même marche, en orange. À gauche : vue sur le maillage, elle se plie en traversant l'arête, parce que les deux triangles ne sont pas dans un même plan. À droite : le second triangle tourné autour de l'arête commune. La marche est une seule droite, et l'anneau marque la traversée. La ligne est droite sur la feuille, donc droite sur la surface.</figcaption>
+<figcaption>Les deux mêmes faces et la même marche (orange), dessinées deux fois, pas quatre triangles. À gauche : vue par la tranche, les faces se rejoignent à l'arête avec un angle α entre elles, donc la marche s'y plie. À droite : la face 2 tournée autour de l'arête de α jusqu'à être à plat. La marche est maintenant une seule droite. Seule sa direction a tourné à l'arête, de α.</figcaption>
 </figure>
 
 ## Plus court chemin ou ligne droite

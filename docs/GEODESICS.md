@@ -31,23 +31,22 @@ A step is a **length** `L` to walk, in a **direction** `d` lying in the plane of
 So the step length is never recomputed: the point only moves along `d` by `t`, and at the edge only the **direction** turns, by the angle between the faces. Turning the next triangle by `α` is what lays it in the plane of the first, so `d` keeps the same angle to the edge on both sides: it is straight in the sheet. On a flat part `α = 0` and nothing turns.
 
 <figure class="plate">
-<svg viewBox="0 0 580 240" role="img" aria-label="Two triangles hinged along an edge, folded and then unfolded; the walk is bent in the folded view and straight in the unfolded one">
-<text x="20" y="26" style="font-weight:700">on the mesh: two triangles at an angle</text>
-<polygon points="40,190 190,190 150,110" style="fill:var(--b)" opacity=".18" stroke="currentColor"/>
-<polygon points="190,190 150,110 290,140" style="fill:var(--b)" opacity=".32" stroke="currentColor"/>
-<path d="M190,190L150,110" stroke="currentColor" stroke-width="2.5"/>
-<polyline points="85,172 172,150 250,140" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
-<circle cx="172" cy="150" r="5" fill="none" style="stroke:var(--a)" stroke-width="2"/>
-<text x="46" y="214">triangle 1</text><text x="206" y="214">triangle 2</text><text x="162" y="100">shared edge</text>
-<text x="320" y="26" style="font-weight:700">unfolded about the shared edge</text>
-<polygon points="330,190 480,190 440,110" style="fill:var(--b)" opacity=".18" stroke="currentColor"/>
-<polygon points="480,190 440,110 560,100" style="fill:var(--b)" opacity=".32" stroke="currentColor"/>
-<path d="M480,190L440,110" stroke="currentColor" stroke-width="2.5"/>
-<path d="M372,176L555,118" fill="none" style="stroke:var(--a)" stroke-width="4"/>
-<circle cx="459" cy="149" r="5" fill="none" style="stroke:var(--a)" stroke-width="2"/>
-<text x="336" y="214">triangle 1</text><text x="494" y="214">triangle 2</text>
+<svg viewBox="0 0 640 220" role="img" aria-label="The same two faces seen edge-on: bent walk on the left, straight walk after turning face 2 flat on the right">
+<text x="20" y="26" style="font-weight:700">edge-on: the walk bends</text>
+<path d="M30,170L190,170" stroke="currentColor" stroke-width="3"/><path d="M190,170L282,93" stroke="currentColor" stroke-width="3" opacity=".6"/>
+<polyline points="70,170 190,170 251,119" fill="none" style="stroke:var(--a)" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="190" cy="170" r="5" style="fill:var(--b)"/>
+<path d="M222,170A32,32 0 0 0 215,150" fill="none" stroke="currentColor"/><text x="228" y="158">α</text>
+<text x="80" y="196">face 1</text><text x="250" y="84">face 2</text><text x="170" y="196">edge</text>
+<text x="340" y="26" style="font-weight:700">face 2 flat: it is straight</text>
+<path d="M360,170L500,170" stroke="currentColor" stroke-width="3"/><path d="M500,170L620,170" stroke="currentColor" stroke-width="3" opacity=".6"/>
+<path d="M500,170L592,93" stroke="currentColor" stroke-dasharray="4 4" opacity=".5"/>
+<path d="M552,170A52,52 0 0 0 541,138" fill="none" stroke="currentColor" marker-end="none"/><text x="558" y="152">α</text>
+<polyline points="400,170 500,170 580,170" fill="none" style="stroke:var(--a)" stroke-width="4"/>
+<circle cx="500" cy="170" r="5" style="fill:var(--b)"/>
+<text x="400" y="196">face 1</text><text x="560" y="196">face 2</text><text x="480" y="196">edge</text>
 </svg>
-<figcaption>The same walk, in orange. Left: seen on the mesh it bends where it crosses the edge, because the two triangles are not in one plane. Right: the second triangle turned about the shared edge. The walk is one straight line, and the ring marks the crossing. The line is straight in the sheet, so it is straight on the surface.</figcaption>
+<figcaption>The same two faces and the same walk (orange), drawn twice and not four triangles. Left: seen edge-on, the faces meet at the edge with an angle α between them, so the walk bends there. Right: face 2 turned about the edge by α until it lies flat. The walk is now one straight line. Only its direction turned at the edge, by α.</figcaption>
 </figure>
 
 ## Shortest path or straight line
