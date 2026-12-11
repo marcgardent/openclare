@@ -2,9 +2,6 @@
 
 *[Version française](DOM.fr.md)*
 
-**State: draft proposal, 5 December 2026, for discussion with Blender developers (Modeling and Grease
-Pencil modules).** Author: Marc Gardent.
-
 ## Summary
 
 Add to Blender's curve data (`CurvesGeometry`, which Grease Pencil v3 and hair Curves share) two

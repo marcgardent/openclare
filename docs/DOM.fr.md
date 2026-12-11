@@ -2,9 +2,6 @@
 
 *[English version](DOM.md)*
 
-**État : proposition en brouillon, 5 décembre 2026, à discuter avec les développeurs de Blender
-(modules Modeling et Grease Pencil).** Auteur : Marc Gardent.
-
 ## Résumé
 
 Ajouter aux données de courbes de Blender (`CurvesGeometry`, que partagent Grease Pencil v3 et les
