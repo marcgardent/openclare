@@ -16,8 +16,10 @@ const STOP: f64 = 0.15;
 /// Two segments meeting at an angle whose sine is under this run alongside
 /// each other and do not cross.
 const GRAZING: f64 = 0.1;
-/// Slack on the share of a segment where a crossing may fall.
-const SLACK: f64 = 1e-9;
+/// Slack on the share of a segment where a crossing may fall: one at a
+/// point both curves pass through is found on two segments, not on none,
+/// and the two are made one node.
+const SLACK: f64 = 1e-3;
 
 /// A run of curve between two nodes, as laid on the surface, its first and
 /// last points at its nodes.
@@ -137,23 +139,27 @@ impl Cells {
     }
 }
 
-/// Where segments `p0 p1` and `q0 q1` cross: the share of each, and the
-/// place; none where they run alongside, miss each other or meet past an
-/// end.
-fn crossing(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3) -> Option<(f64, f64, Vec3)> {
-    let (d1, d2, r) = (p1 - p0, q1 - q0, p0 - q0);
-    let (a, b, e) = (d1.dot(d1), d1.dot(d2), d2.dot(d2));
-    let denominator = a * e - b * b;
-    if a == 0.0 || e == 0.0 || denominator < GRAZING * GRAZING * a * e {
+/// Where segments `p0 p1` and `q0 q1` cross, seen along the normal of
+/// the surface there: the share of each, and the place; none where they
+/// run alongside, meet past an end, or pass further from each other than
+/// the longer is long (on two sheets of the surface).
+fn crossing(p0: Vec3, p1: Vec3, q0: Vec3, q1: Vec3, normal: Vec3) -> Option<(f64, f64, Vec3)> {
+    let normal = if normal.length_squared() > 0.0 { normal } else { (p1 - p0).cross(q1 - q0).normalize_or_zero() };
+    let flat = |v: Vec3| v - normal * v.dot(normal);
+    let (d1, d2, w) = (flat(p1 - p0), flat(q1 - q0), flat(q0 - p0));
+    let across = normal.dot(d1.cross(d2));
+    if across.abs() <= GRAZING * d1.length() * d2.length() || across == 0.0 {
         return None;
     }
-    let (c, f) = (d1.dot(r), d2.dot(r));
-    let (t, s) = ((b * f - c * e) / denominator, (a * f - b * c) / denominator);
+    let (t, s) = (normal.dot(w.cross(d2)) / across, normal.dot(w.cross(d1)) / across);
     let inside = |share: f64| (-SLACK..=1.0 + SLACK).contains(&share);
-    let (on_p, on_q) = (p0 + d1 * t, q0 + d2 * s);
-    let miss = 0.5 * a.max(e).sqrt();
-    (inside(t) && inside(s) && on_p.distance(on_q) <= miss)
-        .then(|| (t.clamp(0.0, 1.0), s.clamp(0.0, 1.0), 0.5 * (on_p + on_q)))
+    if !inside(t) || !inside(s) {
+        return None;
+    }
+    let (t, s) = (t.clamp(0.0, 1.0), s.clamp(0.0, 1.0));
+    let (on_p, on_q) = (p0.lerp(p1, t), q0.lerp(q1, s));
+    let reach = p0.distance(p1).max(q0.distance(q1));
+    (on_p.distance(on_q) <= reach).then(|| (t, s, 0.5 * (on_p + on_q)))
 }
 
 /// The nearest point to `point` on segment `a b`, and its share of it.
@@ -267,7 +273,8 @@ fn crossings(lines: &[Line<'_>], cells: &Cells, cuts: &mut Cuts) {
         }
         let (p0, p1) = (first.point(i as usize), first.point(i as usize + 1));
         let (q0, q1) = (second.point(j as usize), second.point(j as usize + 1));
-        if let Some((t, s, place)) = crossing(p0, p1, q0, q1) {
+        let normal = (first.normals[i as usize] + second.normals[j as usize]).normalize_or_zero();
+        if let Some((t, s, place)) = crossing(p0, p1, q0, q1, normal) {
             cuts.add(place, &[(k as usize, i as f64 + t), (l as usize, j as f64 + s)]);
         }
     }

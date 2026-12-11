@@ -201,3 +201,24 @@ fn a_trapezoid_gets_as_many_quads_on_its_short_side_as_on_its_long_one() {
     assert_eq!(patches.quads.len(), 12 * 9);
     assert_one_mesh(&patches);
 }
+
+#[test]
+fn curves_that_cross_at_a_point_both_pass_through_still_meet() {
+    // Every point on a tenth of the grid: each crossing is a point of both
+    // curves, the end of one segment and the start of the next.
+    let patcher = Patcher::new(&plane(8));
+    let stroke = |across: bool, at: i32| Curve {
+        points: (-9..=9)
+            .map(|k| {
+                let (a, b) = (k as f64 / 10.0, at as f64 / 10.0);
+                if across { v(a, b, 0.0) } else { v(b, a, 0.0) }
+            })
+            .collect(),
+        closed: false,
+    };
+    let curves = [stroke(true, -3), stroke(true, 3), stroke(false, -3), stroke(false, 3)];
+    let patches = patcher.fill(&curves, 0.1);
+    assert_eq!(patches.patches.len(), 1);
+    assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (4, None));
+    assert_eq!(patches.quads.len(), 36);
+}
