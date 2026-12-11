@@ -90,6 +90,21 @@ jamais épinglé à une courbe elle-même : un point de contrôle est posé sur 
 points sont épinglés. Si c'est trop étroit, un domaine de pins à part est l'autre voie (Q3). Les pins
 mous ne sont pas rangés.
 
+### 1.2.1 L'ancre barycentrique
+
+Un point ancré est une place dans un **triangle**, écrite avec **trois poids**, un par coin : `P = wA·A + wB·B + wC·C`, avec `wA + wB + wC = 1`. Chaque poids est l'aire du petit triangle en face de son coin (P relié aux deux autres coins), divisée par l'aire totale : un point sur un coin a le poids 1 là et 0 ailleurs, un point au milieu a trois poids positifs. Seuls deux poids sont stockés, `u = wB` et `v = wC`, car `wA = 1 − u − v` (le même point est `A + u·AB + v·AC`). Exemple : dans le triangle A(0,0), B(4,0), C(0,3), le point P(1,1) a `wA = 0,42`, `wB = 0,25`, `wC = 0,33`, dont la somme fait 1. Un point hors du triangle a un poids négatif (Q(5,1) donne `wA = −0,58`, `wB = 1,25`, `wC = 0,33`) : c'est ainsi qu'on sait qu'il est dehors.
+
+Les poids appartiennent aux coins, pas à la position : un point suit son triangle. Si les coins bougent ou se déforment, `P` est recalculé avec les mêmes poids, sans aucune recherche. C'est ce qui permet aux positions de suivre une sculpture sans UV.
+
+**Ancrer une position.** Le dessin donne une position, pas des poids :
+
+1. Une recherche du point le plus proche sur la surface donne la place la plus proche de la position, et la **face** où elle se trouve.
+2. Une face de plus de trois côtés est déjà découpée en triangles par le maillage (un quad convexe selon la diagonale entre ses sommets 0 et 2, un quad concave en un sommet selon la diagonale passant par ce sommet, un n-gone en plusieurs triangles ; comme Blender les découpe). Chaque triangle de cette face est essayé : le point est projeté sur le plan du triangle et ses trois poids sont calculés.
+3. Le triangle gardé est celui où le **plus petit des trois poids est le plus grand**, c'est-à-dire où le point est le plus à l'intérieur. Sur un quad, un point à l'intérieur d'un triangle a un poids négatif dans l'autre, donc le premier gagne (exemple : avec le sommet 0 en (0,0) et le sommet 2 en (4,4), le point (3,1) a les poids 0,25, 0,50 et 0,25 dans le triangle (0,1,2), et un poids de −0,50 dans le triangle (0,2,3)).
+4. Le point est remis sur ce triangle, `P = wA·A + wB·B + wC·C`, si bien que ce qui est stocké est exactement dessus. Les poids ne sont pas bornés à [0, 1] ensuite. Un triangle dégénéré (plat) reçoit des poids 0.
+
+Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ordre que donne le maillage. Le numéro de face gardé à côté (§1.4, faces supprimées) sert seulement à savoir si la face a été supprimée.
+
 ## 1.3 Invariants
 
 - **P1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.

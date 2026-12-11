@@ -84,6 +84,21 @@ curves through one point are pinned as one cycle (A → B → C → A). A point 
 to the curve itself: a control point is put on the curve there, and the two points are pinned. If
 that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins are not stored.
 
+### 1.2.1 The barycentric anchor
+
+An anchored point is a place in a **triangle**, written with **three weights**, one per corner: `P = wA·A + wB·B + wC·C`, with `wA + wB + wC = 1`. Each weight is the area of the small triangle opposite its corner (P joined to the two other corners), divided by the whole area, so a point at a corner has weight 1 there and 0 elsewhere, and a point in the middle has three positive weights. Only two weights are stored, `u = wB` and `v = wC`, because `wA = 1 − u − v` (the same point is `A + u·AB + v·AC`). Example: in the triangle A(0,0), B(4,0), C(0,3), the point P(1,1) has `wA = 0.42`, `wB = 0.25`, `wC = 0.33`, which add up to 1. A point outside the triangle has a negative weight (Q(5,1) gives `wA = −0.58`, `wB = 1.25`, `wC = 0.33`): that is how a point is known to be out.
+
+Because the weights belong to the corners, not to the position, a point follows its triangle: move or deform the corners and `P` is recomputed from the same weights, with no search. This is what lets positions follow a sculpt without UVs.
+
+**Anchoring a position.** Drawing gives a position, not weights:
+
+1. A nearest-point search on the surface gives the closest place to the position, and the **face** it is on.
+2. A face with more than three sides is already split into triangles by the mesh (a convex quad along the diagonal between its vertices 0 and 2, a quad concave at a vertex along the diagonal through that vertex, an n-gon into several triangles; as Blender splits them). Every triangle of that face is tried: the point is projected on the plane of the triangle and its three weights are computed.
+3. The triangle kept is the one where the **smallest of the three weights is the largest**, that is, where the point is the most inside. On a quad, a point inside one triangle has a negative weight in the other, so the first wins (example: with vertex 0 at (0,0) and vertex 2 at (4,4), the point (3,1) has weights 0.25, 0.50 and 0.25 in triangle (0,1,2), and one weight of −0.50 in triangle (0,2,3)).
+4. The point is put back on that triangle, `P = wA·A + wB·B + wC·C`, so what is stored lies exactly on it. Weights are not clamped to [0, 1] after that. A degenerate (flat) triangle gets weights 0.
+
+No corner is chosen: A, B, C are the corners of the winning triangle, in the order the mesh gives them. The face number kept beside them (§1.4, deleted faces) is only used to know whether the face has been deleted.
+
 ## 1.3 Invariants
 
 - **P1.** A pin holds two points or more, never two points of one curve.
