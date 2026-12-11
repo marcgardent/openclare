@@ -108,11 +108,21 @@ def shape_key(owner, mesh):
     return owner.name, count, len(mesh.polygons), preview.generation_of(owner.name), sample
 
 
+def seen_of(owner, depsgraph):
+    """What the loops of `owner` lie on: in Edit Mode its own mesh, brought
+    up to date from the edit mesh by whoever reads it then (`anchor.seen`),
+    for the evaluated one keeps the shape from before the edit; otherwise
+    its shape as it is seen (`shown.evaluated`)."""
+    if owner.mode == "EDIT":
+        return owner
+    return shown.evaluated(owner, depsgraph)
+
+
 def surface_tree(context, owner):
     """The BVH tree of `owner` as it is seen, in its own space; built again
     only when its shape changed."""
     depsgraph = context.evaluated_depsgraph_get()
-    seen = shown.evaluated(owner, depsgraph)
+    seen = seen_of(owner, depsgraph)
     key = shape_key(owner, seen.data)
     if SURFACE["key"] != key or SURFACE["tree"] is None:
         # While a model of its remesh is shown, the object's own mesh.
@@ -161,7 +171,7 @@ def cut_surface(context, owner):
 
     surface_tree(context, owner)
     if SURFACE["cut"] is None:
-        mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
+        mesh = seen_of(owner, context.evaluated_depsgraph_get()).data
         positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
         mesh.vertices.foreach_get("co", positions)
         mesh.calc_loop_triangles()
