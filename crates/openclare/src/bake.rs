@@ -15,6 +15,8 @@
 //! is only taken if it faces the way the target does there, which the far
 //! side of a thin part never does.
 
+use std::collections::HashMap;
+
 use crate::error::{Error, Result};
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
@@ -79,6 +81,21 @@ pub fn height_map(
     reach: f64,
     padding: usize,
 ) -> Result<HeightMap> {
+    check(target, source, width, height, reach)?;
+    let texture = Texture { width, height };
+    let (mut places, taken) = texture.under_faces(target);
+    let inside = places.len();
+    if padding > 0 {
+        places.extend(texture.padding(target, &taken, padding as f64));
+    }
+    let surface = Bvh::build(source);
+    let measured = Probe { target, surface: &surface, reach }.measure_all(&places);
+    Ok(HeightMap::of(texture, &places, &measured, inside))
+}
+
+/// An error if the texture has no size, the reach is not positive, or the
+/// target is not whole.
+fn check(target: &Target, source: &TriMesh, width: usize, height: usize, reach: f64) -> Result<()> {
     if width == 0 || height == 0 {
         return Err(Error::InvalidParams("a texture of no size".into()));
     }
@@ -97,27 +114,80 @@ pub fn height_map(
     if target.triangles.iter().flatten().any(|&v| v as usize >= target.positions.len()) {
         return Err(Error::InvalidMesh("a triangle of the target names a vertex it does not have".into()));
     }
-    source.validate()?;
+    source.validate()
+}
 
-    // Which face each texel is under: its centre is what counts.
-    let mut places: Vec<Place> = Vec::new();
-    let mut taken = vec![false; width * height];
-    for (triangle, corners) in target.uvs.iter().enumerate() {
-        let [a, b, c] = corners.map(|[u, v]| [u * width as f64, v * height as f64]);
+/// The size of the texture, in texels.
+#[derive(Clone, Copy)]
+struct Texture {
+    width: usize,
+    height: usize,
+}
+
+/// A triangle of the target laid in the texture, measured in texels.
+struct Laid {
+    corners: [[f64; 2]; 3],
+    /// Twice its signed area.
+    area: f64,
+}
+
+impl Laid {
+    /// `None` for a triangle of no area in the texture.
+    fn new(uvs: &[[f64; 2]; 3], texture: Texture) -> Option<Self> {
+        let corners = uvs.map(|[u, v]| [u * texture.width as f64, v * texture.height as f64]);
+        let [a, b, c] = corners;
         let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-        if !area.is_finite() || area.abs() < 1e-12 {
-            continue;
-        }
-        let low = [a[0].min(b[0]).min(c[0]), a[1].min(b[1]).min(c[1])];
-        let high = [a[0].max(b[0]).max(c[0]), a[1].max(b[1]).max(c[1])];
-        let columns = (low[0].floor().max(0.0) as usize)..(high[0].ceil().min(width as f64) as usize);
-        let rows = (low[1].floor().max(0.0) as usize)..(high[1].ceil().min(height as f64) as usize);
-        for row in rows {
-            for column in columns.clone() {
-                let p = [column as f64 + 0.5, row as f64 + 0.5];
-                let of_a = ((b[0] - p[0]) * (c[1] - p[1]) - (b[1] - p[1]) * (c[0] - p[0])) / area;
-                let of_b = ((c[0] - p[0]) * (a[1] - p[1]) - (c[1] - p[1]) * (a[0] - p[0])) / area;
-                let texel = row * width + column;
+        (area.is_finite() && area.abs() >= 1e-12).then_some(Self { corners, area })
+    }
+
+    /// How much of each of the first two corners the point `q` is made of.
+    fn shares(&self, q: [f64; 2]) -> [f64; 2] {
+        let [a, b, c] = self.corners;
+        let of_a = ((b[0] - q[0]) * (c[1] - q[1]) - (b[1] - q[1]) * (c[0] - q[0])) / self.area;
+        let of_b = ((c[0] - q[0]) * (a[1] - q[1]) - (c[1] - q[1]) * (a[0] - q[0])) / self.area;
+        [of_a, of_b]
+    }
+
+    /// The texels of its bounds, `margin` texels wider all round, within
+    /// the texture: their numbers and centres.
+    fn texels(&self, margin: f64, texture: Texture) -> impl Iterator<Item = (usize, [f64; 2])> {
+        let [a, b, c] = self.corners;
+        let low = [a[0].min(b[0]).min(c[0]) - margin, a[1].min(b[1]).min(c[1]) - margin];
+        let high = [a[0].max(b[0]).max(c[0]) + margin, a[1].max(b[1]).max(c[1]) + margin];
+        let columns = (low[0].floor().max(0.0) as usize)..(high[0].ceil().min(texture.width as f64) as usize);
+        let rows = (low[1].floor().max(0.0) as usize)..(high[1].ceil().min(texture.height as f64) as usize);
+        rows.flat_map(move |row| {
+            columns.clone().map(move |column| (row * texture.width + column, [column as f64 + 0.5, row as f64 + 0.5]))
+        })
+    }
+
+    /// How far `p` is from the outline, and the point of the outline
+    /// nearest to it.
+    fn nearest_on_outline(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
+        let [a, b, c] = self.corners;
+        [(a, b), (b, c), (c, a)]
+            .into_iter()
+            .map(|(from, to)| {
+                let (along, to_p) = ([to[0] - from[0], to[1] - from[1]], [p[0] - from[0], p[1] - from[1]]);
+                let length = along[0] * along[0] + along[1] * along[1];
+                let t = ((to_p[0] * along[0] + to_p[1] * along[1]) / length.max(1e-300)).clamp(0.0, 1.0);
+                let nearest = [from[0] + t * along[0], from[1] + t * along[1]];
+                ((p[0] - nearest[0]).hypot(p[1] - nearest[1]), nearest)
+            })
+            .fold((f64::INFINITY, p), |best, found| if found.0 < best.0 { found } else { best })
+    }
+}
+
+impl Texture {
+    /// Which face each texel is under, its centre being what counts; and
+    /// the texels so taken.
+    fn under_faces(self, target: &Target) -> (Vec<Place>, Vec<bool>) {
+        let mut places: Vec<Place> = Vec::new();
+        let mut taken = vec![false; self.width * self.height];
+        for (triangle, uvs) in target.uvs.iter().enumerate() {
+            let Some(laid) = Laid::new(uvs, self) else { continue };
+            for (texel, p) in laid.texels(0.0, self) {
+                let [of_a, of_b] = laid.shares(p);
                 // A texel on a shared edge belongs to whichever face comes
                 // first: both would give it the same point.
                 if of_a >= -1e-9 && of_b >= -1e-9 && of_a + of_b <= 1.0 + 1e-9 && !taken[texel] {
@@ -126,76 +196,83 @@ pub fn height_map(
                 }
             }
         }
+        (places, taken)
     }
 
-    // Round the faces, the texels within `padding` of one go on from it. A
-    // renderer reads a texture between its texels: on the edge of an island,
-    // between one inside and one outside, and the two islands that meet
-    // along a seam must both give there the height of the edge they share,
-    // or the surface cracks. So a texel past an edge is given what makes
-    // that so: the height at the nearest point of the edge, which is on the
-    // surface and the same seen from either island, and from it as much
-    // again as the height changes over the same way back inside the face.
-    // (Not the height where the face would be if it went on past its edge:
-    // where the surface bends that is nowhere near it, and what is found
-    // from there belongs to another part of the sculpt.)
-    let inside = places.len();
-    if padding > 0 {
-        let reach_in_texels = padding as f64;
-        let mut beyond: std::collections::HashMap<usize, (f64, Place)> = std::collections::HashMap::new();
-        for (triangle, corners) in target.uvs.iter().enumerate() {
-            let [a, b, c] = corners.map(|[u, v]| [u * width as f64, v * height as f64]);
-            let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-            if !area.is_finite() || area.abs() < 1e-12 {
-                continue;
-            }
-            let low = [a[0].min(b[0]).min(c[0]) - reach_in_texels, a[1].min(b[1]).min(c[1]) - reach_in_texels];
-            let high = [a[0].max(b[0]).max(c[0]) + reach_in_texels, a[1].max(b[1]).max(c[1]) + reach_in_texels];
-            let columns = (low[0].floor().max(0.0) as usize)..(high[0].ceil().min(width as f64) as usize);
-            let rows = (low[1].floor().max(0.0) as usize)..(high[1].ceil().min(height as f64) as usize);
-            for row in rows {
-                for column in columns.clone() {
-                    let texel = row * width + column;
-                    if taken[texel] {
-                        continue;
-                    }
-                    let p = [column as f64 + 0.5, row as f64 + 0.5];
-                    // The nearest point of the outline of the triangle.
-                    let (away, on_edge) = [(a, b), (b, c), (c, a)]
-                        .into_iter()
-                        .map(|(from, to)| {
-                            let (along, to_p) = ([to[0] - from[0], to[1] - from[1]], [p[0] - from[0], p[1] - from[1]]);
-                            let length = along[0] * along[0] + along[1] * along[1];
-                            let t = ((to_p[0] * along[0] + to_p[1] * along[1]) / length.max(1e-300)).clamp(0.0, 1.0);
-                            let nearest = [from[0] + t * along[0], from[1] + t * along[1]];
-                            ((p[0] - nearest[0]).hypot(p[1] - nearest[1]), nearest)
-                        })
-                        .fold((f64::INFINITY, p), |best, found| if found.0 < best.0 { found } else { best });
-                    if away > reach_in_texels || beyond.get(&texel).is_some_and(|&(nearest, _)| nearest <= away) {
-                        continue;
-                    }
-                    let shares = |q: [f64; 2]| {
-                        let of_a = ((b[0] - q[0]) * (c[1] - q[1]) - (b[1] - q[1]) * (c[0] - q[0])) / area;
-                        let of_b = ((c[0] - q[0]) * (a[1] - q[1]) - (c[1] - q[1]) * (a[0] - q[0])) / area;
-                        [of_a, of_b]
-                    };
-                    let place = Place {
-                        texel,
-                        triangle: triangle as u32,
-                        weights: shares(p),
-                        past: Some((shares(on_edge), away)),
-                    };
-                    beyond.insert(texel, (away, place));
+    /// Round the faces, the texels within `padding` of one, not `taken`,
+    /// go on from the nearest. A renderer reads a texture between its
+    /// texels: on the edge of an island, between one inside and one
+    /// outside, and the two islands that meet along a seam must both give
+    /// there the height of the edge they share, or the surface cracks. So a
+    /// texel past an edge is given what makes that so: the height at the
+    /// nearest point of the edge, which is on the surface and the same seen
+    /// from either island, and from it as much again as the height changes
+    /// over the same way back inside the face. (Not the height where the
+    /// face would be if it went on past its edge: where the surface bends
+    /// that is nowhere near it, and what is found from there belongs to
+    /// another part of the sculpt.)
+    fn padding(self, target: &Target, taken: &[bool], padding: f64) -> Vec<Place> {
+        let mut beyond: HashMap<usize, (f64, Place)> = HashMap::new();
+        for (triangle, uvs) in target.uvs.iter().enumerate() {
+            let Some(laid) = Laid::new(uvs, self) else { continue };
+            for (texel, p) in laid.texels(padding, self).filter(|&(texel, _)| !taken[texel]) {
+                let (away, on_edge) = laid.nearest_on_outline(p);
+                if away > padding || beyond.get(&texel).is_some_and(|&(nearest, _)| nearest <= away) {
+                    continue;
                 }
+                let past = Some((laid.shares(on_edge), away));
+                beyond.insert(texel, (away, Place { texel, triangle: triangle as u32, weights: laid.shares(p), past }));
             }
         }
         let mut beyond: Vec<Place> = beyond.into_values().map(|(_, place)| place).collect();
         beyond.sort_by_key(|place| place.texel);
-        places.extend(beyond);
+        beyond
+    }
+}
+
+/// What finds the source from the target.
+struct Probe<'a> {
+    target: &'a Target<'a>,
+    surface: &'a Bvh,
+    reach: f64,
+}
+
+impl Probe<'_> {
+    /// The height at each place, and whether it went astray. The texels are
+    /// measured several at a time: they do not depend on one another.
+    fn measure_all(&self, places: &[Place]) -> Vec<(f32, bool)> {
+        let threads = crate::remesher::threads().min(places.len().max(1));
+        let share = places.len().div_ceil(threads).max(1);
+        let mut measured: Vec<(f32, bool)> = Vec::with_capacity(places.len());
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = places
+                .chunks(share)
+                .map(|chunk| scope.spawn(|| chunk.iter().map(|place| self.measure(place)).collect::<Vec<_>>()))
+                .collect();
+            for worker in workers {
+                measured.extend(worker.join().expect("a texel measured without a panic"));
+            }
+        });
+        measured
     }
 
-    let surface = Bvh::build(source);
-    let at = |triangle: u32, [of_a, of_b]: [f64; 2]| -> (f32, bool) {
+    fn measure(&self, place: &Place) -> (f32, bool) {
+        let Some((on_edge, away)) = place.past else { return self.at(place.triangle, place.weights) };
+        // As far back inside the face as the texel is past its edge, a
+        // texel at most.
+        let back = away.min(1.0) / away.max(1e-12);
+        let inside = [0, 1].map(|k| on_edge[k] + (on_edge[k] - place.weights[k]) * back);
+        let ((edge, lost), (within, _)) = (self.at(place.triangle, on_edge), self.at(place.triangle, inside));
+        // Farther out than a texel the height goes on no more: nothing
+        // reads there but a filter, and a slope carried on over several
+        // texels stretches the range of the whole map.
+        (edge + (edge - within), lost)
+    }
+
+    /// The height at the point of `triangle` made of `of_a` and `of_b` of
+    /// its first two corners, and whether it went astray.
+    fn at(&self, triangle: u32, [of_a, of_b]: [f64; 2]) -> (f32, bool) {
+        let target = self.target;
         let [a, b, c] = target.triangles[triangle as usize].map(|v| v as usize);
         let of_c = 1.0 - of_a - of_b;
         let point = target.positions[a] * of_a + target.positions[b] * of_b + target.positions[c] * of_c;
@@ -204,62 +281,48 @@ pub fn height_map(
         if normal == Vec3::ZERO {
             return (0.0, true);
         }
-        // Out through the back of a face of the source that looks the way
-        // the target does, or in through the front of one: never the far
-        // side of a thin part, which looks the other way.
-        let above = surface.first_hit(point, normal, reach, |_, front| !front).map(|(distance, _)| distance);
-        let below = surface.first_hit(point, -normal, reach, |_, front| front).map(|(distance, _)| -distance);
+        self.along(point, normal)
+    }
+
+    /// The height of the source above `point` along `normal`: out through
+    /// the back of a face of the source that looks the way the target does,
+    /// or in through the front of one, never the far side of a thin part,
+    /// which looks the other way; the nearest point of the source, within
+    /// the reach, if there is neither.
+    fn along(&self, point: Vec3, normal: Vec3) -> (f32, bool) {
+        let reach = self.reach;
+        let above = self.surface.first_hit(point, normal, reach, |_, front| !front).map(|(distance, _)| distance);
+        let below = self.surface.first_hit(point, -normal, reach, |_, front| front).map(|(distance, _)| -distance);
         match (above, below) {
             (Some(up), Some(down)) => (if up <= -down { up } else { down } as f32, false),
             (Some(found), None) | (None, Some(found)) => (found as f32, false),
             (None, None) => {
-                let nearest = surface.closest_point(point).map_or(0.0, |hit| (hit.point - point).dot(normal));
+                let nearest = self.surface.closest_point(point).map_or(0.0, |hit| (hit.point - point).dot(normal));
                 (nearest.clamp(-reach, reach) as f32, true)
             }
         }
-    };
+    }
+}
 
-    let measure = |place: &Place| -> (f32, bool) {
-        let Some((on_edge, away)) = place.past else { return at(place.triangle, place.weights) };
-        // As far back inside the face as the texel is past its edge, a
-        // texel at most.
-        let back = away.min(1.0) / away.max(1e-12);
-        let inside = [0, 1].map(|k| on_edge[k] + (on_edge[k] - place.weights[k]) * back);
-        let ((edge, lost), (within, _)) = (at(place.triangle, on_edge), at(place.triangle, inside));
-        // Farther out than a texel the height goes on no more: nothing
-        // reads there but a filter, and a slope carried on over several
-        // texels stretches the range of the whole map.
-        (edge + (edge - within), lost)
-    };
-
-    // The texels are measured several at a time: they do not depend on one
-    // another.
-    let threads = crate::remesher::threads().min(places.len().max(1));
-    let share = places.len().div_ceil(threads).max(1);
-    let mut measured: Vec<(f32, bool)> = Vec::with_capacity(places.len());
-    std::thread::scope(|scope| {
-        let workers: Vec<_> =
-            places.chunks(share).map(|chunk| scope.spawn(|| chunk.iter().map(&measure).collect::<Vec<_>>())).collect();
-        for worker in workers {
-            measured.extend(worker.join().expect("a texel measured without a panic"));
+impl HeightMap {
+    /// The map of the heights `measured` at `places`, of which the first
+    /// `inside` are under the faces.
+    fn of(texture: Texture, places: &[Place], measured: &[(f32, bool)], inside: usize) -> Self {
+        let mut heights = vec![f32::NAN; texture.width * texture.height];
+        let (mut low, mut high, mut astray) = (f32::INFINITY, f32::NEG_INFINITY, 0);
+        for (index, (place, &(found, lost))) in places.iter().zip(measured).enumerate() {
+            heights[place.texel] = found;
+            // The least and the greatest are of every texel written, for an
+            // image scaled on them to hold them all; what went astray is
+            // counted under the faces only.
+            (low, high) = (low.min(found), high.max(found));
+            astray += (lost && index < inside) as usize;
         }
-    });
-
-    let mut heights = vec![f32::NAN; width * height];
-    let (mut low, mut high, mut astray) = (f32::INFINITY, f32::NEG_INFINITY, 0);
-    for (index, (place, &(found, lost))) in places.iter().zip(&measured).enumerate() {
-        heights[place.texel] = found;
-        // The least and the greatest are of every texel written, for an
-        // image scaled on them to hold them all; what went astray is
-        // counted under the faces only.
-        (low, high) = (low.min(found), high.max(found));
-        astray += (lost && index < inside) as usize;
+        if places.is_empty() {
+            (low, high) = (0.0, 0.0);
+        }
+        Self { width: texture.width, height: texture.height, heights, covered: inside, astray, low, high }
     }
-    if places.is_empty() {
-        (low, high) = (0.0, 0.0);
-    }
-
-    Ok(HeightMap { width, height, heights, covered: inside, astray, low, high })
 }
 
 #[cfg(test)]

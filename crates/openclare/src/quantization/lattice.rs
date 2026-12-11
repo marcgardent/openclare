@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::tmesh::{NodeKind, TMesh};
+use crate::tmesh::{NodeKind, Patch, TMesh};
 
 /// Where a vertex of the quad mesh comes from in the T-mesh.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,95 +63,140 @@ pub(super) struct Built {
 }
 
 pub(super) fn build(tmesh: &TMesh, x: &[i64]) -> Built {
-    let nodes = tmesh.nodes.len();
-    // Points: the nodes, then those strictly inside each arc, then those
-    // strictly inside each patch.
-    let mut first_in_arc = Vec::with_capacity(x.len());
-    let mut points = nodes as u32;
-    for &length in x {
-        first_in_arc.push(points);
-        points += (length - 1).max(0) as u32;
-    }
-    let along = |half: u32, step: i64| {
-        let arc = half as usize / 2;
-        let step = if half.is_multiple_of(2) { step } else { x[arc] - step };
-        if step == 0 {
-            tmesh.arcs[arc].nodes[0]
-        } else if step == x[arc] {
-            tmesh.arcs[arc].nodes[1]
-        } else {
-            first_in_arc[arc] + step as u32 - 1
-        }
-    };
-
-    let mut sources: Vec<Source> = (0..nodes as u32).map(Source::Node).collect();
-    for (arc, &length) in x.iter().enumerate() {
-        sources.extend((1..length).map(|step| Source::Arc { arc: arc as u32, step: step as u32 }));
-    }
-    let mut merges = Vec::new();
-    for (arc, data) in tmesh.arcs.iter().enumerate() {
-        if x[arc] == 0 {
-            merges.push(Merge { points: data.nodes, arc, size: data.length });
-        }
-    }
-
-    let mut quads = Vec::new();
-    let mut clashes = Vec::new();
+    let mut points = Points::on_arcs(tmesh, x);
     for (index, patch) in tmesh.patches.iter().enumerate() {
-        let (Some(side_of), Some(real)) = (patch.side_of_each(), patch.sides) else { continue };
-        // The points along each side, corner to corner, and the arc of each
-        // pair of opposite sides that is cheapest to lengthen.
-        let mut sides: [Vec<u32>; 4] = Default::default();
-        let mut longest: [Option<usize>; 2] = [None; 2];
-        // Whether each side still has some length of border or hard edge.
-        let mut walled = [false; 4];
+        points.add_patch(index as u32, patch);
+    }
+    points.merged()
+}
+
+/// The points of the quad mesh before merging, numbered as they are added:
+/// the nodes, then those strictly inside each arc, then those strictly
+/// inside each patch; and the quads and merges between them.
+struct Points<'a> {
+    tmesh: &'a TMesh,
+    x: &'a [i64],
+    first_in_arc: Vec<u32>,
+    count: u32,
+    sources: Vec<Source>,
+    quads: Vec<[u32; 4]>,
+    merges: Vec<Merge>,
+    clashes: Vec<usize>,
+}
+
+/// The rim of a rectangle, as its lengths make it.
+struct Rim {
+    /// The points along each side, corner to corner.
+    sides: [Vec<u32>; 4],
+    /// The arc of each pair of opposite sides that is cheapest to lengthen.
+    longest: [Option<usize>; 2],
+    /// Whether each side still has some length of border or hard edge.
+    walled: [bool; 4],
+    /// The real lengths of the sides.
+    real: [f64; 4],
+}
+
+impl<'a> Points<'a> {
+    /// The points of the nodes and arcs, and the merges of the arcs of no
+    /// length.
+    fn on_arcs(tmesh: &'a TMesh, x: &'a [i64]) -> Self {
+        let nodes = tmesh.nodes.len();
+        let mut first_in_arc = Vec::with_capacity(x.len());
+        let mut count = nodes as u32;
+        for &length in x {
+            first_in_arc.push(count);
+            count += (length - 1).max(0) as u32;
+        }
+        let mut sources: Vec<Source> = (0..nodes as u32).map(Source::Node).collect();
+        for (arc, &length) in x.iter().enumerate() {
+            sources.extend((1..length).map(|step| Source::Arc { arc: arc as u32, step: step as u32 }));
+        }
+        let merges = (tmesh.arcs.iter().enumerate())
+            .filter(|&(arc, _)| x[arc] == 0)
+            .map(|(arc, data)| Merge { points: data.nodes, arc, size: data.length })
+            .collect();
+        Self { tmesh, x, first_in_arc, count, sources, quads: Vec::new(), merges, clashes: Vec::new() }
+    }
+
+    /// The point `step` edges along the half-arc `half`.
+    fn along(&self, half: u32, step: i64) -> u32 {
+        let arc = half as usize / 2;
+        let step = if half.is_multiple_of(2) { step } else { self.x[arc] - step };
+        if step == 0 {
+            self.tmesh.arcs[arc].nodes[0]
+        } else if step == self.x[arc] {
+            self.tmesh.arcs[arc].nodes[1]
+        } else {
+            self.first_in_arc[arc] + step as u32 - 1
+        }
+    }
+
+    /// The quads of a rectangle, or the merges of one with no area.
+    fn add_patch(&mut self, index: u32, patch: &Patch) {
+        let Some(rim) = self.rim(patch) else { return };
+        let (w, h) = (rim.sides[0].len() - 1, rim.sides[1].len() - 1);
+        if rim.sides[2].len() != w + 1 || rim.sides[3].len() != h + 1 {
+            return;
+        }
+        if w == 0 || h == 0 {
+            self.fold_shut(&rim, w == 0);
+        } else {
+            self.add_grid(index, &rim.sides, w, h);
+        }
+    }
+
+    /// The rim of `patch`, if it is a rectangle with an arc on each side
+    /// (a side left without any cannot be: the rim has four corners).
+    fn rim(&self, patch: &Patch) -> Option<Rim> {
+        let (Some(side_of), Some(real)) = (patch.side_of_each(), patch.sides) else { return None };
+        let mut rim = Rim { sides: Default::default(), longest: [None; 2], walled: [false; 4], real };
         // Round the rim from the first corner, so that each side is met in
         // one piece.
         let count = patch.boundary.len();
         let start = (0..count).find(|&at| side_of[at] == 0 && side_of[(at + count - 1) % count] == 3).unwrap_or(0);
         for at in (0..count).map(|step| (start + step) % count) {
-            let (half, side) = (patch.boundary[at], side_of[at]);
+            let (half, side) = (patch.boundary[at], side_of[at] as usize);
             let arc = half as usize / 2;
-            let along_side = &mut sides[side as usize];
+            let along_side = &mut rim.sides[side];
             if along_side.is_empty() {
-                along_side.push(along(half, 0));
+                along_side.push(self.along(half, 0));
             }
-            along_side.extend((1..=x[arc]).map(|step| along(half, step)));
-            walled[side as usize] |= tmesh.arcs[arc].feature && x[arc] > 0;
-            let kept = &mut longest[side as usize % 2];
-            if kept.is_none_or(|other| tmesh.arcs[arc].length > tmesh.arcs[other].length) {
+            along_side.extend((1..=self.x[arc]).map(|step| self.along(half, step)));
+            let data = &self.tmesh.arcs[arc];
+            rim.walled[side] |= data.feature && self.x[arc] > 0;
+            let kept = &mut rim.longest[side % 2];
+            if kept.is_none_or(|other| data.length > self.tmesh.arcs[other].length) {
                 *kept = Some(arc);
             }
         }
-        // A side left without any arc cannot be: the rim has four corners.
-        if sides.iter().any(Vec::is_empty) {
-            continue;
+        (!rim.sides.iter().any(Vec::is_empty)).then_some(rim)
+    }
+
+    /// A rectangle of no area, of no width if `thin_first` (its first and
+    /// third sides have no length): the two sides that still have length
+    /// fold onto each other, running opposite ways round the rim.
+    fn fold_shut(&mut self, rim: &Rim, thin_first: bool) {
+        let (a, b, across) = if thin_first { (1, 3, 0) } else { (0, 2, 1) };
+        let Some(arc) = rim.longest[across] else { return };
+        if rim.walled[a] && rim.walled[b] {
+            self.clashes.push(arc);
         }
-        let (w, h) = (sides[0].len() - 1, sides[1].len() - 1);
-        if sides[2].len() != w + 1 || sides[3].len() != h + 1 {
-            continue;
+        for (step, &point) in rim.sides[a].iter().enumerate() {
+            let facing = rim.sides[b][rim.sides[b].len() - 1 - step];
+            self.merges.push(Merge { points: [point, facing], arc, size: rim.real[across] });
         }
-        if w == 0 || h == 0 {
-            // No area: the two sides that still have length fold onto each
-            // other, running opposite ways round the rim.
-            let (a, b, across) = if w == 0 { (1, 3, 0) } else { (0, 2, 1) };
-            let Some(arc) = longest[across] else { continue };
-            if walled[a] && walled[b] {
-                clashes.push(arc);
-            }
-            for (step, &point) in sides[a].iter().enumerate() {
-                let facing = sides[b][sides[b].len() - 1 - step];
-                merges.push(Merge { points: [point, facing], arc, size: real[across] });
-            }
-            continue;
-        }
-        let first_inside = points;
+    }
+
+    /// The points strictly inside a rectangle of `w` by `h` with these
+    /// `sides`, and its quads.
+    fn add_grid(&mut self, patch: u32, sides: &[Vec<u32>; 4], w: usize, h: usize) {
+        let first_inside = self.count;
         for j in 1..h {
             for i in 1..w {
-                sources.push(Source::Patch { patch: index as u32, i: i as u32, j: j as u32 });
+                self.sources.push(Source::Patch { patch, i: i as u32, j: j as u32 });
             }
         }
-        points += ((w - 1) * (h - 1)) as u32;
+        self.count += ((w - 1) * (h - 1)) as u32;
         let at = |i: usize, j: usize| {
             if j == 0 {
                 sides[0][i]
@@ -167,37 +212,39 @@ pub(super) fn build(tmesh: &TMesh, x: &[i64]) -> Built {
         };
         for j in 0..h {
             for i in 0..w {
-                quads.push([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+                self.quads.push([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
             }
         }
     }
 
-    let mut classes = Classes::new(points as usize);
-    for merge in &merges {
-        classes.union(merge.points[0], merge.points[1]);
-    }
-    // Number the classes in order of their first point.
-    let mut vertex_of = vec![u32::MAX; points as usize];
-    let mut kept_sources = Vec::new();
-    for point in 0..points {
-        let root = classes.find(point) as usize;
-        if vertex_of[root] == u32::MAX {
-            vertex_of[root] = kept_sources.len() as u32;
-            kept_sources.push(sources[root]);
+    /// The lattice once the merges are made: the classes of points numbered
+    /// in order of their first point.
+    fn merged(self) -> Built {
+        let points = self.count;
+        let mut classes = Classes::new(points as usize);
+        for merge in &self.merges {
+            classes.union(merge.points[0], merge.points[1]);
         }
-        vertex_of[point as usize] = vertex_of[root];
+        let mut vertex_of = vec![u32::MAX; points as usize];
+        let mut kept_sources = Vec::new();
+        for point in 0..points {
+            let root = classes.find(point) as usize;
+            if vertex_of[root] == u32::MAX {
+                vertex_of[root] = kept_sources.len() as u32;
+                kept_sources.push(self.sources[root]);
+            }
+            vertex_of[point as usize] = vertex_of[root];
+        }
+        let quads = self.quads.into_iter().map(|quad| quad.map(|point| vertex_of[point as usize])).collect();
+        let lattice = Lattice {
+            sources: kept_sources,
+            quads,
+            node_vertex: vertex_of[..self.tmesh.nodes.len()].to_vec(),
+            points: self.sources,
+            point_vertex: vertex_of.clone(),
+        };
+        Built { lattice, vertex_of, merges: self.merges, clashes: self.clashes }
     }
-    for quad in &mut quads {
-        *quad = quad.map(|point| vertex_of[point as usize]);
-    }
-    let lattice = Lattice {
-        sources: kept_sources,
-        quads,
-        node_vertex: vertex_of[..nodes].to_vec(),
-        points: sources,
-        point_vertex: vertex_of.clone(),
-    };
-    Built { lattice, vertex_of, merges, clashes }
 }
 
 /// Largest valence a vertex inside the surface may have. The singularity
