@@ -7,8 +7,9 @@
 Ajouter aux données de courbes de Blender (`CurvesGeometry`, que partagent Grease Pencil v3 et les
 Curves des cheveux) deux choses, toutes deux rangées comme des attributs de point ordinaires :
 
-1. **Une ancre sur la surface par point** : la face d'un maillage de surface où le point se trouve et
-   ses coordonnées barycentriques dans cette face. Les positions suivent la surface quand elle se
+1. **Une ancre sur la surface par point**. Une **ancre** est un point enregistré comme une face d'un
+   maillage de surface plus ses coordonnées barycentriques dans cette face (sa position écrite
+   comme des poids des coins de la face, §1.2.1). Les positions suivent la surface quand elle se
    déforme, sans UV, et se retrouvent quand ses faces changent.
 2. **Des pins entre courbes** : deux points ou plus de courbes différentes tenus en un seul endroit,
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
@@ -123,7 +124,7 @@ Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ord
   Une courbe prise par un geste (un lasso qui la traverse, un lâcher ou une extrusion sur sa ligne,
   un croisement) reçoit d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 - **P4.** Un pin dur est gardé dans le fichier et tient à travers les éditions, les sculptures et le
-  réancrage. Un pin mou est montré, pas gardé.
+  le recalcul des ancres. Un pin mou est montré, pas gardé.
 - **P5.** Un ensemble de points mis en contact d'un coup (un lasso, P, F sur plus de deux points) se
   résout dans un seul ordre, quel que soit l'ordre de ses points et de ses courbes :
   1. un point par courbe est gardé, le plus proche du milieu des points pris (P1), sauf les deux
@@ -182,7 +183,7 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
   supprimées, ou un morceau sous deux points, est retiré. Les points restants gardent leurs pins. Un
   maillage qui a perdu les numéros se rabat sur le bord : un point part s'il
   pend au-dessus d'un trou.
-- **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
+- **Les pins sont imposés après la pose des ancres** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
 ### 1.4.1 Les segments de Bezier roulés
