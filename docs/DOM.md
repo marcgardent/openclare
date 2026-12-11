@@ -150,9 +150,28 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 
-### 1.4.1 Geodesic steps
+### 1.4.1 Rolled Bezier segments
 
-A Bezier segment between two anchored points is laid on the surface in many short steps (rolled, §1.4). Each step is a **geodesic**: the straightest line a surface allows, going neither left nor right *on the surface*. The curve is not a geodesic, only its steps are.
+A segment between two anchored control points is not projected and not interpolated between anchors. It is a Bezier curve drawn on a **flat sheet**, and the sheet is **rolled** over the mesh without slipping, like a wheel on a road. On a part of the mesh that unfolds flat (two faces of a cube), the result is exactly the Bezier of the unfolded faces. On a curved mesh it is the closest the surface allows. Projecting onto the nearest faces the Bezier of the same four points in space would not do this: across the edge of a box that curve goes through the air, and its neighbouring samples can land on faces far apart.
+
+**What a segment is made of.** Two control points, each with a place on the mesh (§1.2), two handles and a flag, *corner*. The handles are stored as points in space and read as vectors from the control point, then **flattened into the plane of that control point's triangle**, so they are tangent vectors. With the flag off, the two handles of a point stay opposite. The four points of a cubic are then the start, the start plus its right handle, the end plus its left handle, and the end.
+
+**Rolling.**
+
+1. *Sheet.* Take a frame in the plane of the start's triangle and write the four points in it: the start at the origin, the handle flattened, and a first guess for the end and the far handle (the chord laid in the plane).
+2. *Steps.* Cut the planar cubic into short steps. Each one is walked on the mesh as a geodesic step (§1.4.2), from where the last ended, in the direction it has in the frame carried along with the walk. At each edge crossed, the next triangle is turned about the shared edge and the frame turns with it.
+3. *Shooting.* The walk usually misses the end control point. The miss, read in the frame carried to the end, is added to the planar end, and the segment is rolled again, until it ends on its control point and arrives along its handle. The best round is kept.
+4. *What is left.* A vertex whose angles do not add up to 360° (every vertex of a sphere) makes the walk jump a little, so a small rest remains; it is spread along the segment.
+
+A flat mesh needs no shooting. On a hinge between two faces the rolled curve is the planar curve folded.
+
+**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points, or when a border stopped the walk). There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the loop stays as it was.
+
+**The curve is not a geodesic.** Each step is; the curve is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two.
+
+### 1.4.2 Geodesic steps
+
+A Bezier segment between two anchored points is laid on the surface in many short steps (rolled, §1.4.1). Each step is a **geodesic**: the straightest line a surface allows, going neither left nor right *on the surface*. The curve is not a geodesic, only its steps are.
 
 **On a triangle mesh.** A triangle is a piece of plane, so inside it the geometry is ordinary: straight lines, lengths, angles. A step has a length `L` and a direction `d` in the plane of the current triangle. It goes straight to the first edge, at distance `t`. The next triangle is then turned about that shared edge until it lies in the plane of the first, and the step goes on in the same direction for `L − t`. A geodesic is exactly a path that is one straight line once the triangles it crosses are unfolded this way. Only the strip crossed is unfolded, by rotations: no length or angle changes. This is not a UV unwrap, and no part of the mesh outside the strip is ever flattened.
 

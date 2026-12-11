@@ -162,9 +162,28 @@ mous ne sont pas rangés.
 - **Les pins sont imposés après l'ancrage** : les points d'un pin sont déplacés ensemble, et chaque
   point épinglé sur la coupe y est remis. Un pin part avec tout point qu'il lie.
 
-### 1.4.1 Les pas géodésiques
+### 1.4.1 Les segments de Bezier roulés
 
-Un segment de Bezier entre deux points ancrés est posé sur la surface en beaucoup de petits pas (roulé, §1.4). Chaque pas est une **géodésique** : la ligne la plus droite que permet une surface, sans tourner ni à gauche ni à droite *sur la surface*. La courbe n'est pas une géodésique, seuls ses pas le sont.
+Un segment entre deux points de contrôle ancrés n'est ni projeté, ni interpolé entre des ancres. C'est une courbe de Bezier dessinée sur une **feuille plane**, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat (deux faces d'un cube), le résultat est exactement la Bezier des faces dépliées. Sur un maillage courbe, c'est ce que la surface permet de plus proche. Projeter sur les faces les plus proches la Bezier des quatre mêmes points dans l'espace ne ferait pas la même chose : à travers l'arête d'une boîte, cette courbe passe dans l'air et ses échantillons voisins peuvent tomber sur des faces éloignées.
+
+**De quoi est fait un segment.** Deux points de contrôle, chacun avec une place sur le maillage (§1.2), deux poignées et un drapeau, *angle*. Les poignées sont stockées comme des points de l'espace et lues comme des vecteurs partant du point de contrôle, puis **aplaties dans le plan du triangle de ce point de contrôle** : ce sont des vecteurs tangents. Drapeau éteint, les deux poignées d'un point restent opposées. Les quatre points d'une cubique sont alors le départ, le départ plus sa poignée droite, l'arrivée plus sa poignée gauche, et l'arrivée.
+
+**Rouler.**
+
+1. *Feuille.* On prend un repère dans le plan du triangle de départ et on y écrit les quatre points : le départ à l'origine, la poignée aplatie, et une première estimation de l'arrivée et de la poignée lointaine (la corde posée dans le plan).
+2. *Pas.* On découpe la cubique plane en petits pas. Chacun est marché sur le maillage comme un pas géodésique (§1.4.2), depuis l'endroit où le précédent s'est arrêté, dans la direction qu'il a dans le repère porté avec la marche. À chaque arête franchie, le triangle suivant est tourné autour de l'arête commune et le repère tourne avec lui.
+3. *Tir.* La marche manque en général le point de contrôle d'arrivée. L'écart, lu dans le repère porté jusqu'à l'arrivée, est ajouté à l'arrivée plane, et le segment est roulé de nouveau, jusqu'à finir sur son point de contrôle et à y arriver le long de sa poignée. On garde le meilleur tour.
+4. *Ce qui reste.* Un sommet dont les angles ne font pas 360° (tous ceux d'une sphère) fait sauter un peu la marche : un petit reste demeure, réparti le long du segment.
+
+Un maillage plat n'a pas besoin de tir. Sur une charnière entre deux faces, la courbe roulée est la courbe plane pliée.
+
+**Là où la marche rencontre un bord.** Si une poignée emporte la courbe au-delà d'un bord du maillage, les poignées sont rentrées (divisées par deux, jusqu'à 8 fois) jusqu'à ce que la courbe reste sur le maillage. Un bord rencontré par la courbe elle-même, un trou du maillage, ou un second morceau séparé sur le chemin, déchire toujours le segment (si l'écart reste au-dessus de 1 % de la distance entre ses deux points de contrôle, ou si un bord a arrêté la marche). Il n'existe pas de seconde façon de poser une ligne : un segment déchiré n'est pas refait à partir de la courbe dans l'espace. La modification qui l'a produit est refusée, et la boucle reste comme elle était.
+
+**La courbe n'est pas une géodésique.** Chaque pas l'est ; la courbe est la Bezier de la feuille roulée sur le maillage. Plus il y a de pas, plus les deux se rapprochent.
+
+### 1.4.2 Les pas géodésiques
+
+Un segment de Bezier entre deux points ancrés est posé sur la surface en beaucoup de petits pas (roulé, §1.4.1). Chaque pas est une **géodésique** : la ligne la plus droite que permet une surface, sans tourner ni à gauche ni à droite *sur la surface*. La courbe n'est pas une géodésique, seuls ses pas le sont.
 
 **Sur un maillage de triangles.** Un triangle est un morceau de plan : à l'intérieur, la géométrie est ordinaire, avec ses droites, ses longueurs et ses angles. Un pas a une longueur `L` et une direction `d` dans le plan du triangle courant. Il va tout droit jusqu'à la première arête, à la distance `t`. On tourne alors le triangle suivant autour de cette arête commune jusqu'à ce qu'il soit dans le plan du premier, et le pas continue dans la même direction sur `L − t`. Une géodésique est exactement un trajet qui devient une droite quand on déplie ainsi les triangles qu'il traverse. Seule la bande traversée est dépliée, par des rotations : aucune longueur ni aucun angle ne change. Ce n'est pas un dépliage UV, et rien du maillage hors de la bande n'est jamais mis à plat.
 
