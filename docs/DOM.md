@@ -2,23 +2,20 @@
 
 *[Version française](DOM.fr.md)*
 
-**State: draft proposal, 5 December 2026, for discussion with Blender developers (Modeling and Grease
-Pencil modules).** Author: Marc Gardent.
-
 ## Summary
 
-Add to Blender's curve data (`CurvesGeometry`, which Grease Pencil v3 and hair Curves share) two
-things, both stored as ordinary point attributes:
+Add to the data of a curve (a list of points, each with two handles) two things, both stored as
+ordinary point attributes:
 
-1. **A surface anchor per point**: the face of a surface mesh the point lies on and its barycentric
-   coordinates there. Positions follow the surface when it deforms, without UVs, and are found
+1. **A surface anchor per point**. An **anchor** is a reference point defined by barycentric
+   coordinates on a face of a mesh (§1.2.1). Positions follow the surface when it deforms, without UVs, and are found
    again when its faces change.
 2. **Pins between curves**: two or more points of different curves held as one place, kept when any
    of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).
 
-We call the result **DOM**, for Draw On Mesh: the curves of Grease Pencil v3, anchored on a surface,
+We call the result **DOM**, for Draw On Mesh: ordinary curves, anchored on a surface,
 pinned on each other. It turns a set of strokes drawn on a model into a graph whose regions are
-patches, a common base for retopology, masks, Geometry Nodes and painting without UVs.
+patches, a common base for retopology, masks, procedural graphs and painting without UVs.
 
 The proposal has two parts: the **structure** (part 1: the data, its invariants, how it is
 evaluated) and the **interaction** (part 2: the gestures that draw and edit it, at the keyboard and
@@ -26,7 +23,7 @@ with a pen, and what the artist sees).
 
 ## Motivation
 
-Drawing on a model is common (Grease Pencil on surface, hair, retopology tools), but what is drawn
+Drawing on a model is common (strokes on a surface, retopology tools), but what is drawn
 is not *held* by the model:
 
 - **It does not follow the model.** A stroke projected on a surface is stored as 3D positions; sculpt
@@ -35,20 +32,16 @@ is not *held* by the model:
 - **Curves do not hold each other.** An end drawn onto another curve, or a crossing of two curves, is
   so only by geometry; move one curve and the junction breaks. Graph-shaped drawings (layouts,
   cages, patch borders) cannot be edited as graphs.
-- **What exists is partial.** Hair Curves attach roots by a UV coordinate (`surface_uv_coordinate`,
-  `surface` object, UV map name) and follow deformation through *Deform Curves on Surface*: it needs
-  a UV map and is lost when UVs change, and holds roots only. Surface Deform binds vertices to faces
-  by index and is lost when the faces change. Face Sets partition a sculpt, but along mesh edges, a
-  staircase at the mesh resolution.
+- **What exists is partial.** Binding vertices to faces by index is lost when the faces change. Face
+  groups partition a sculpt, but along mesh edges, a staircase at the mesh resolution.
 
 ## Applications
 
 - **Retopology**: strokes as patch borders, regions filled with quads (by patterns, or by a global
   quad remesher constrained by the strokes).
 - **Masks and regions**: closed regions as smooth borders independent of the mesh resolution, turned
-  into Face Sets or masks on demand.
+  into face groups or masks on demand.
 - **Painting and decals without UVs**, guides for rigging and animation that follow the model.
-- **Hair** roots without a UV map.
 
 # Part 1 · Structure
 
@@ -65,7 +58,7 @@ A **mirror**, its **cut** and a **mirror pin** are defined by M1 and M3.
 
 ## 1.2 Data model
 
-All on the point domain of `CurvesGeometry`, so layers, drawings, Geometry Nodes and the attribute
+All on the point domain of the curve data, so layers, drawings, procedural graphs and the attribute
 API keep working unchanged:
 
 | Attribute | Type | Meaning |
@@ -73,19 +66,33 @@ API keep working unchanged:
 | `position` | float3 | as now; for an anchored point, the last position evaluated from the anchor (kept: it re-anchors the point when the faces change) |
 | `surface_face` | int | the face (or triangle, see Q1) of the surface the point lies on; −1: not anchored |
 | `surface_bary` | float2 | barycentric coordinates in that triangle (the third is 1 − u − v) |
-| `id` | int | a stable point id, unique in the drawing, never reused (the existing `id` attribute convention of Geometry Nodes) |
+| `id` | int | a stable point id, unique in the drawing, never reused (a conventional `id` attribute) |
 | `pin_kind` | int8 | 0 none, 2 pinned (1 is kept free) |
 | `pin_target` | int | the `id` of the next point of its pin, round a cycle (A → B → A for two, A → B → C → A for three) |
 | `mirror_axis` | int8 | 0 none; 1, 2, 3: the point is held on the mirror plane across X, Y, Z (a mirror pin, M3) |
 
-The surface is the `surface` object already stored on hair Curves (an object per drawing or layer for
-Grease Pencil). Handles of Bezier points, when anchored, are read in the frame of their triangle so
+The surface is an object stored with the curves (one per drawing or layer). Handles of Bezier points, when anchored, are read in the frame of their triangle so
 they turn with it.
 
 **Pins as point attributes** keep the change to one domain. A point holds at most one pin; three
 curves through one point are pinned as one cycle (A → B → C → A). A point on a curve is never pinned
 to the curve itself: a control point is put on the curve there, and the two points are pinned. If
 that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins are not stored.
+
+### 1.2.1 The barycentric anchor
+
+An anchored point is a place in a **triangle**, written with **three weights**, one per corner: `P = wA·A + wB·B + wC·C`, with `wA + wB + wC = 1`. Each weight is the area of the small triangle opposite its corner (P joined to the two other corners), divided by the whole area, so a point at a corner has weight 1 there and 0 elsewhere, and a point in the middle has three positive weights. Only two weights are stored, `u = wB` and `v = wC`, because `wA = 1 − u − v` (the same point is `A + u·AB + v·AC`). Example: in the triangle A(0,0), B(4,0), C(0,3), the point P(1,1) has `wA = 0.42`, `wB = 0.25`, `wC = 0.33`, which add up to 1. A point outside the triangle has a negative weight (Q(5,1) gives `wA = −0.58`, `wB = 1.25`, `wC = 0.33`): that is how a point is known to be out.
+
+Because the weights belong to the corners, not to the position, a point follows its triangle: move or deform the corners and `P` is recomputed from the same weights, with no search. This is what lets positions follow a sculpt without UVs.
+
+**Anchoring a position.** Drawing gives a position, not weights:
+
+1. A nearest-point search on the surface gives the closest place to the position, and the **face** it is on.
+2. A face with more than three sides is already split into triangles by the mesh (a convex quad along the diagonal between its vertices 0 and 2, a quad concave at a vertex along the diagonal through that vertex, an n-gon into several triangles; as Blender splits them). Every triangle of that face is tried: the point is projected on the plane of the triangle and its three weights are computed.
+3. The triangle kept is the one where the **smallest of the three weights is the largest**, that is, where the point is the most inside. On a quad, a point inside one triangle has a negative weight in the other, so the first wins (example: with vertex 0 at (0,0) and vertex 2 at (4,4), the point (3,1) has weights 0.25, 0.50 and 0.25 in triangle (0,1,2), and one weight of −0.50 in triangle (0,2,3)).
+4. The point is put back on that triangle, `P = wA·A + wB·B + wC·C`, so what is stored lies exactly on it. Weights are not clamped to [0, 1] after that. A degenerate (flat) triangle gets weights 0.
+
+No corner is chosen: A, B, C are the corners of the winning triangle, in the order the mesh gives them. The face number kept beside them (§1.4, deleted faces) is only used to know whether the face has been deleted.
 
 ## 1.3 Invariants
 
@@ -128,18 +135,26 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
   holding a point on the cut is held there as a whole. Unpin (DOM-20) takes a mirror pin away. With
   the mirror off, mirror pins are kept, not imposed, and hold again when it is turned on.
 
+### 1.3.1 Pins, T junctions and patches
+
+A pin exists to make **T junctions**. In a T, the end of one curve rests on the inside of another, like the stem of a T on its bar. The two curves are then not joined by position only: the end is **pinned** to a point of the other curve (P2 puts a point there if the bar has none), so moving the bar moves the stem's end, and moving the end along the surface moves that point of the bar. A crossing of two curves, an X, is held the same way by a pin between one point of each.
+
+Why it matters: a **patch** is a region of the surface closed by curves, and the curves that bound it are not all drawn from corner to corner. A curve starting from the side of another is how a region is split into two, or how a border is added in the middle of a big one. Without T junctions, every border would have to be one curve running from one corner of its patch to the next, and cutting a patch would mean redrawing curves. With them, a drawing is a **graph**: its nodes are the pins (T and X) and the free ends, its edges are the pieces of curve between nodes, and its closed regions are the patches. Because the junctions are held by pins, not by positions, the graph stays closed while curves are moved, sculpted or re-anchored (P4), and a patch is still a patch afterwards.
+
+Hence the connection rule of P3: an end on an inner point is exactly a T, so it is a pin and not a fusion; two ends meeting are the continuation of one curve, so they fuse.
+
 ## 1.4 Evaluation
 
-- **The surface deforms, faces unchanged** (sculpt without Dyntopo, shape keys, armature): each
+- **The surface deforms, faces unchanged** (a deformation that keeps the faces: sculpting, blend shapes (morph targets), skeletal animation): each
   anchored point is evaluated from its triangle; Bezier segments are laid on the surface between
   anchored controls (the planar cubic rolled on the mesh across its triangles).
-- **The faces change** (Edit Mode, Dyntopo, remesh), detected by a key of the topology (counts and a
+- **The faces change** (mesh regeneration tools, such as remeshing and subdivision), detected by a key of the topology (counts and a
   checksum of the corner vertices): each point is re-anchored at the nearest place to its stored
   `position`, then its face and barycentric coordinates are computed again. There is one way, no
   second "projected" mode.
-- **What is drawn on faces deleted goes with them** (Marc, 11 December 2026), as a drawing goes with
-  a piece cut out of a sheet, at the end of the action in Edit Mode. Each face carries a hidden
-  number (the face attribute `.openclare_face`), which Blender copies to the faces cut from it and
+- **What is drawn on faces deleted goes with them**, as a drawing goes with
+  a piece cut out of a sheet, at the end of the editing action. Each face carries a hidden
+  number (a per-face integer), which the mesh editing tools copy to the faces cut from it and
   which goes with it; each anchored point keeps the number of its face. A point whose face number
   is no longer the mesh's went with its face, unless a face facing as its face did lies under it
   within a tenth of the object's size, not ending there (a Dissolve keeps one number of the faces it
@@ -153,25 +168,62 @@ that proves too narrow, a separate pin domain is the alternative (Q3). Soft pins
 - **Pins are imposed after anchoring**: the points of a pin are moved together, and each point
   pinned on the cut is put back on it. A pin goes with any point it ties.
 
+### 1.4.1 Rolled Bezier segments
+
+A segment between two anchored control points is not projected and not interpolated between anchors. It is a Bezier curve drawn on a **flat sheet**, and the sheet is **rolled** over the mesh without slipping, like a wheel on a road. On a part of the mesh that unfolds flat (two faces of a cube), the result is exactly the Bezier of the unfolded faces. On a curved mesh it is the closest the surface allows. Projecting onto the nearest faces the Bezier of the same four points in space would not do this: across the edge of a box that curve goes through the air, and its neighbouring samples can land on faces far apart.
+
+**What a segment is made of.** Two control points, each with a place on the mesh (§1.2), two handles and a flag, *corner*. The handles are stored as points in space and read as vectors from the control point, then **flattened into the plane of that control point's triangle**, so they are tangent vectors. With the flag off, the two handles of a point stay opposite. The four points of a cubic are then the start, the start plus its right handle, the end plus its left handle, and the end.
+
+**Rolling.**
+
+1. *Sheet.* Take a frame in the plane of the start's triangle and write the four points in it: the start at the origin, the handle flattened, and a first guess for the end and the far handle (the chord laid in the plane).
+2. *Steps.* Cut the planar cubic into short steps. Each one is walked on the mesh as a geodesic step (§1.4.2), from where the last ended, in the direction it has in the frame carried along with the walk. At each edge crossed, the next triangle is turned about the shared edge and the frame turns with it.
+3. *Shooting.* The walk usually misses the end control point. The miss, read in the frame carried to the end, is added to the planar end, and the segment is rolled again, until it ends on its control point and arrives along its handle. The best round is kept.
+4. *What is left.* A vertex whose angles do not add up to 360° (every vertex of a sphere) makes the walk jump a little, so a small rest remains; it is spread along the segment.
+
+A flat mesh needs no shooting. On a hinge between two faces the rolled curve is the planar curve folded.
+
+**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points, or when a border stopped the walk). There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the loop stays as it was.
+
+**The curve is not a geodesic.** Each step is; the curve is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two.
+
+### 1.4.2 Geodesic steps
+
+A Bezier segment between two anchored points is laid on the surface in many short steps (rolled, §1.4.1). Each step is a **geodesic**: the straightest line a surface allows, going neither left nor right *on the surface*. The curve is not a geodesic, only its steps are.
+
+**On a triangle mesh.** A triangle is a piece of plane, so inside it the geometry is ordinary: straight lines, lengths, angles. A step has a length `L` and a direction `d` in the plane of the current triangle. It goes straight to the first edge, at distance `t`. The next triangle is then turned about that shared edge until it lies in the plane of the first, and the step goes on in the same direction for `L − t`. A geodesic is exactly a path that is one straight line once the triangles it crosses are unfolded this way. Only the strip crossed is unfolded, by rotations: no length or angle changes. This is not a UV unwrap, and no part of the mesh outside the strip is ever flattened.
+
+**At a vertex.** A step that ends exactly on a vertex crosses no edge, and several faces meet there. Go round the vertex over its faces. Each has a corner angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, where `uᵢ` and `uᵢ₊₁` are the unit vectors of its two edges leaving the vertex. Their sum is the total angle `Θ`: 360° on a flat part, 270° at the corner of a cube, more than 360° at a saddle. On a flat part, "straight on" means the angle on the left of the path equals the angle on the right, 180° each. At a vertex the same sentence is kept: each side gets `Θ / 2` (the *straightest path* of Polthier and Schmies). Then:
+
+1. The step arrives in face `a`; the ray back to where it came from makes the angle `φ` with the edge `uₐ`. Its position round the vertex is `α_in = θ₀ + … + θₐ₋₁ + φ`.
+2. It leaves at `α_out = α_in + Θ / 2`, modulo `Θ`. The exit face `m` is the one with `θ₀ + … + θₘ₋₁ ≤ α_out < θ₀ + … + θₘ`, and `ψ = α_out − (θ₀ + … + θₘ₋₁)` is the angle inside it.
+3. The new direction, in the plane of face `m`, is `cos ψ · uₘ + sin ψ · wₘ`, where `wₘ` is the unit vector of that plane perpendicular to `uₘ`, pointing into the face. The step goes on along it for the length it has left.
+
+Worked case: five faces of 60° meet at a vertex, so `Θ = 300°`. A step arrives in face 0 at `φ = 20°`, so `α_in = 20°`. It leaves at `α_out = 20° + 150° = 170°`. Face 2 covers 120° to 180°, so it exits into face 2, `ψ = 50°` from its edge. Going round the other way gives `20° − 150° = −130°`, which is also 170° modulo 300°: nothing depends on how the mesh is numbered or which side is called left.
+
+The normal of the vertex is not used. Flattening the direction onto the plane perpendicular to the mean normal exits in the same face in this case but at 58.7° instead of 50°; it is exact only for symmetric directions.
+
+On a part that unfolds flat (`Θ = 360°` at every vertex inside), the result is exactly the Bezier of the unfolded sheet. Near a vertex where `Θ ≠ 360°` no flat sheet is exact, so the walk is corrected afterwards and leaves a small rest.
+
 ## 1.5 Operations
 
-- Drawing tools: place on surface *and* anchor (today Grease Pencil projects and forgets); a stroke
+- Drawing tools: place on surface *and* anchor (today a stroke projected on a surface keeps only positions and forgets where it lies); a stroke
   connects where it crosses another curve and where an end stops on one, by the connection rule (P3),
   shown under the mouse before the release.
 - Edit: moving a pinned point moves the other points of its pin; delete and dissolve keep pins
   consistent through `id`.
 - Operators: Anchor to Surface, Re-anchor, Clear Anchors, Pin, Unpin.
-- Geometry Nodes: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
-  crossings, edges between them, closed regions as face sets or masks).
+- Procedural graphs: read the anchor fields; a node that gives the graph of a drawing (nodes at pins and
+  crossings, edges between them, closed regions as face groups or masks).
 
 ## 1.6 Edge cases
 
 - **Undo**: anchors and pins are attributes of the curves, restored with them; the surface mesh is
-  another data-block, so undoing a sculpt stroke without the curves leaves them re-evaluated, which is
+  another object, so undoing a deformation of the surface without the curves leaves them re-evaluated, which is
   idempotent.
-- **Modifiers on the surface**: anchor on the evaluated mesh (what the artist sees) or the original
-  (what Sculpt and Edit Mode change)? See Q2.
-- **Multires**: changing the level changes the faces; anchoring on the base cage would avoid it (Q4).
+- **Procedural changes of the surface**: anchor on the mesh as evaluated (what the artist sees) or on
+  the original it is made from (what editing changes)? See Q2.
+- **Subdivision levels**: changing the level changes the faces; anchoring on the base mesh would avoid it (Q4).
 - **Shared or linked surface meshes**: one anchor table per drawing; several drawings may anchor on
   one mesh.
 - **Cost**: nothing runs while the faces stay the same beyond evaluating anchored points; after a
@@ -609,8 +661,8 @@ Settings a program needs per curve are its own and outside this proposal.
   indices of the triangle keeps the anchor independent of the tessellation.
 - **Q2.** Original or evaluated surface mesh?
 - **Q3.** Pins as point attributes (one pin per point) or a pin domain?
-- **Q4.** Multires: base cage or displayed level?
-- **Q5.** One implementation shared by hair Curves and Grease Pencil, or Grease Pencil first?
-- **Q6.** Where the graph and patches live: a core feature, Geometry Nodes, or add-ons only?
+- **Q4.** Subdivision levels: base mesh or displayed level?
+- **Q5.** One implementation shared by all curve data, or one kind of curve first?
+- **Q6.** Where the graph and patches live: a core feature, procedural graphs, or add-ons only?
 - **Q7.** A pin holds points only (P2), so an end pinned on a curve moves a control point of that
   curve. Should an end be allowed to slide along the curve instead (a T pin), as a mode of a pin?
