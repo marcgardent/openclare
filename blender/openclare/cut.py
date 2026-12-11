@@ -51,7 +51,12 @@ def bounds(positions, triangles, size=1024, chunk=1 << 20):
     of their centres, so that each group of `size` is a small part of the
     surface."""
     positions = numpy.asarray(positions, numpy.float32)
-    triangles = numpy.asarray(triangles)
+    triangles = numpy.asarray(triangles).reshape(-1, 3)
+    if len(triangles) == 0:
+        # A mesh with no face (an empty object, only vertices or edges): no
+        # triangle to sort, and no group, so that nothing is ever crossed.
+        none = numpy.empty((0, 3), numpy.float32)
+        return Bounds(triangles, none, numpy.empty(0, numpy.float32), none, numpy.empty(0, numpy.float32), size)
     centres = numpy.empty((len(triangles), 3), numpy.float32)
     radii = numpy.empty(len(triangles), numpy.float32)
     for first in range(0, len(triangles), chunk):

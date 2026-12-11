@@ -1300,6 +1300,8 @@ class Remeshing:
         adopt_scene_settings(context.scene)
         settings = original.openclare
         adopt_preset(settings)
+        # What the object is as it is read: what Live compares (`live.key_of`).
+        self.began_key = live.key_of(original)
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.
@@ -1705,6 +1707,7 @@ class Background:
         """Takes the object `made` into `original` as its model `name`, shown;
         `original` is made the active object again. Returns the holder."""
         shown.adopt(original, made, name, keep_draft)
+        live.made_by_hand(original, getattr(self, "began_key", None))
         for other in context.selected_objects:
             other.select_set(False)
         original.select_set(True)
@@ -1759,7 +1762,10 @@ def draw_remesh(layout, operator, icon, settings=None):
             # The draft made again by itself after each change.
             row.prop(bpy.context.window_manager, "openclare_live_draft", text="", icon="REC")
         row.operator(operator, icon=icon)
-        said = live.status_text() if settings is not None and draft_first(settings) else None
+        live_here = settings is not None and draft_first(settings)
+        if live_here and live.draw_busy(layout):
+            return
+        said = live.status_text() if live_here else None
         if said:
             layout.label(text=said, icon="ERROR" if live.state.status == "failed" else "INFO")
         return
@@ -2064,6 +2070,43 @@ class OPENCLARE_OT_select_original(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OPENCLARE_OT_show_model(bpy.types.Operator):
+    """Show this model of the remesh in the object: its source, the draft or the refined mesh"""
+
+    bl_idname = "object.openclare_show_model"
+    bl_label = "Show Model"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    model: bpy.props.EnumProperty(items=[(name, name, "") for name in shown.CHOICES])
+
+    @classmethod
+    def poll(cls, context):
+        return object_to_remesh(context) is not None
+
+    def execute(self, context):
+        owner = object_to_remesh(context)
+        if self.model != "Source" and shown.holder(owner, self.model) is None:
+            return {"CANCELLED"}
+        if shown.modifier_of(owner) is None:
+            # Never remeshed: its source is what it shows.
+            return {"FINISHED"}
+        shown.modifier_of(owner).show_viewport = True
+        shown.choose(owner, self.model)
+        return {"FINISHED"}
+
+
+def draw_models(layout, owner):
+    """Source | Draft | Refined side by side, the one shown pressed; those
+    the object does not hold greyed out."""
+    row = layout.row(align=True)
+    current = shown.choice(owner)
+    for name, icon in (("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")):
+        button = row.row(align=True)
+        button.enabled = name == "Source" or shown.holder(owner, name) is not None
+        button.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
+                        depress=current == name).model = name
+
+
 class OPENCLARE_OT_shape_preset_add(AddPresetBase, bpy.types.Operator):
     """Save the settings of the shape as a preset, or remove a preset that was saved"""
 
@@ -2247,6 +2290,9 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
 
     def draw(self, context):
         owner = object_to_remesh(context)
+        if owner is not None:
+            # Which model of the remesh the object shows.
+            draw_models(self.layout, owner)
         told = owner.get(REPORT) if owner is not None and models_of(owner) else None
         if told:
             # How the models shown in the Modifiers panel were made.
@@ -2393,6 +2439,7 @@ CLASSES = (
     OPENCLARE_OT_remesh_again,
     OPENCLARE_OT_stop,
     OPENCLARE_OT_select_original,
+    OPENCLARE_OT_show_model,
     OPENCLARE_OT_shape_preset_add,
     OPENCLARE_PT_shape_presets,
     OPENCLARE_PT_panel,

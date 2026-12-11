@@ -116,4 +116,10 @@ print("CROSSED the same loops from a few of the triangles")
 
 # A plane that misses the mesh: nothing.
 assert cut.plane_loops(positions, triangles, (0.0, 0.0, 10.0), (0.0, 0.0, 1.0)) == []
+# A mesh with no face (an empty object, or only vertices and edges): its
+# spheres are made all the same, and nothing is crossed.
+for no_triangles in (numpy.empty((0, 3), numpy.int32), numpy.empty(0, numpy.int32), []):
+    near = cut.crossed(cut.bounds(positions, no_triangles), point, normal)
+    assert len(near) == 0 and cut.plane_loops(positions, near, point, normal) == []
+print("EMPTY a mesh with no triangle is cut into nothing")
 print("CUT all checks passed")
