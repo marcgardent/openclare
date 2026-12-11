@@ -151,7 +151,7 @@ To picture it: the vertex normal points out of the vertex like a pole; the plane
 <polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
 <circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
 <circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">vertex</text></svg>
-<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). To picture the algorithm: the vertex normal <code>n</code>, and the plane perpendicular to it (the tangent plane); <code>d'</code> is the direction straight on in that plane. The path goes on in the highlighted triangle, the one framed by <code>d'</code> once the edges are projected on the plane. By the symmetry of this vertex the result is the same as splitting the total angle (300°) equally on both sides.</figcaption>
+<figcaption>A line arrives at the top vertex of a closed solid (five triangles meet there). To picture the algorithm: the vertex normal <code>n</code>, and the plane perpendicular to it (the tangent plane); <code>d'</code> is the direction straight on in that plane. The path goes on in the highlighted triangle, the one framed by <code>d'</code> once the edges are projected on the plane. Here the exit is at 58.7° from the edge of that triangle, where splitting the total angle (300°) equally on both sides gives 50°: same triangle, 8.7° apart.</figcaption>
 </figure>
 
 It is an approximation, because looking along `n` distorts the angles between the edges when the vertex is very pointed or very saddle-shaped. At a flat vertex (`Θ = 360°`) it is the ordinary straight line. Polthier and Schmies (researchers in discrete geometry, named in the code header) give the reference rule, which splits `Θ` equally on both sides.
@@ -186,7 +186,7 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 ## Not checked here
 
-- The vertex-normal rule is a proposal, not in `trace()`. That it agrees with the equal split of `Θ` is checked only for the symmetric vertex of the figure; elsewhere it is an approximation. What `trace()` does at a vertex is read from its code, not run on a mesh.
+- The vertex-normal rule is a proposal, not in `trace()`. On the vertex of the figure it picks the same triangle as the equal split of `Θ` but not the same direction (58.7° against 50° from the edge, computed); the two agree exactly only for symmetric directions, such as along an edge or along the bisector of a triangle. What `trace()` does at a vertex is read from its code, not run on a mesh.
 - The figure shows **one** vertex, with radii 1 and 1.2. It shows the wedge and the bent path, not a walk over a mesh where many vertices follow one another.
 - The Gauss–Bonnet count (720° for a cube) is a classical result of discrete geometry, not a measurement of openclare.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.

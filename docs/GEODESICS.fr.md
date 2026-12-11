@@ -151,7 +151,7 @@ Pour se le représenter : la normale du sommet sort du sommet comme un mât ; le
 <polygon points="274.0,211.2 284.6,203.6 276.1,198.4" style="fill:var(--a)"/>
 <circle cx="435.0" cy="167.9" r="5" style="fill:var(--a)"/><text x="441.0" y="159.9">A</text>
 <circle cx="346.0" cy="95.0" r="5" fill="currentColor"/><text x="286.0" y="111.0">sommet</text></svg>
-<figcaption>Une ligne arrive au sommet du haut d'un solide fermé (cinq triangles s'y rejoignent). Pour se représenter l'algorithme : la normale du sommet <code>n</code>, et le plan perpendiculaire (le plan tangent) ; <code>d'</code> est la direction tout droit dans ce plan. Le trajet continue dans le triangle en foncé, celui qu'encadre <code>d'</code> une fois les arêtes projetées sur le plan. Par symétrie de ce sommet, le résultat est le même qu'en partageant l'angle total (300°) en deux parts égales.</figcaption>
+<figcaption>Une ligne arrive au sommet du haut d'un solide fermé (cinq triangles s'y rejoignent). Pour se représenter l'algorithme : la normale du sommet <code>n</code>, et le plan perpendiculaire (le plan tangent) ; <code>d'</code> est la direction tout droit dans ce plan. Le trajet continue dans le triangle en foncé, celui qu'encadre <code>d'</code> une fois les arêtes projetées sur le plan. Ici la sortie est à 58,7° de l'arête de ce triangle, là où le partage égal de l'angle total (300°) donne 50° : même triangle, 8,7° d'écart.</figcaption>
 </figure>
 
 C'est une approximation, car regarder le long de `n` déforme les angles entre les arêtes quand le sommet est très pointu ou très en selle. Sur un sommet plat (`Θ = 360°`), c'est la droite ordinaire. Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) donnent la règle de référence, qui partage `Θ` en deux parts égales de chaque côté.
@@ -186,7 +186,7 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 ## Ce qui n'est pas vérifié ici
 
-- La règle de la normale du sommet est une proposition, pas dans `trace()`. Qu'elle donne la même chose que le partage égal de `Θ` n'est vérifié que pour le sommet symétrique de la figure ; ailleurs c'est une approximation. Ce que `trace()` fait à un sommet est lu dans son code, pas exécuté sur un maillage.
+- La règle de la normale du sommet est une proposition, pas dans `trace()`. Sur le sommet de la figure elle choisit le même triangle que le partage égal de `Θ`, mais pas la même direction (58,7° contre 50° depuis l'arête, calculé) ; les deux ne coïncident exactement que pour des directions symétriques, comme le long d'une arête ou de la bissectrice d'un triangle. Ce que `trace()` fait à un sommet est lu dans son code, pas exécuté sur un maillage.
 - La figure montre **un seul** sommet, avec des rayons de 1 et 1,2. Elle montre le secteur et le trajet plié, pas un parcours sur un maillage où de nombreux sommets se suivent.
 - Le compte de Gauss–Bonnet (720° pour un cube) est un résultat classique de géométrie discrète, pas une mesure faite sur openclare.
 - Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.
