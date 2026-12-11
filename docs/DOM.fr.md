@@ -165,7 +165,7 @@ D'où la règle de connexion de P3 : une extrémité sur un point intérieur est
 - **Ce qui est dessiné sur des faces supprimées part avec elles**, comme un
   dessin part avec le morceau découpé d'une feuille, dès la fin de l'action d'édition. Chaque face
   porte un numéro caché (un entier par face), que les outils d'édition du maillage recopient aux faces
-  découpées dans elle et qui part avec elle ; chaque point arrimé garde le numéro de sa face. Un point
+  issues de sa découpe, et qui part avec elle ; chaque point arrimé garde le numéro de sa face. Un point
   dont le numéro de face n'est plus dans le maillage est parti avec sa face, sauf si une face tournée
   du même côté que la sienne est sous lui à moins d'un dixième de la taille de l'objet, sans s'y
   arrêter (un Dissolve garde un seul numéro des faces qu'il fusionne, et aplatit une région courbe).
