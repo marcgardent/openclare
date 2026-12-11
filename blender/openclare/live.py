@@ -70,7 +70,7 @@ class Reader:
 
 
 def reader_class():
-    from . import Remeshing
+    from .remeshing import Remeshing
 
     return type("LiveReader", (Reader, Remeshing), {})
 
@@ -87,7 +87,8 @@ def key_of(owner):
     """What the draft of `owner` depends on and is cheap to look at: which
     object, the changes of its shape, its settings, its loops and poles, its
     scale."""
-    from . import experimental, poles, preview, stretch_of
+    from . import experimental, poles, preview
+    from .objects import stretch_of
 
     settings = owner.openclare
     values = tuple(
@@ -122,13 +123,14 @@ def fingerprint(given):
 def step(now):
     """One look at the active object, at time `now` (in seconds). Returns
     when to look again, or None once Live is off."""
-    from . import RUNNING, draft_first, preview
+    from . import job, preview
+    from .settings import draft_first
 
     if not is_on():
         stop_job()
         state.key, state.status = None, "idle"
         return None
-    if RUNNING is not None:
+    if job.RUNNING is not None:
         # Remesh to Quads goes first: its result is what is shown, and up to
         # date with the object as it was when it began.
         stop_job()
@@ -182,7 +184,8 @@ def step(now):
 def start(owner):
     """Reads `owner` as Remesh to Quads does and has the engine make its draft
     in a thread of its own, unless it was given the same for the draft shown."""
-    from . import Run, shown
+    from . import shown
+    from .job import Run
 
     reader = reader_class()()
     # Shown again once the object is read: its source only the time to read
@@ -213,7 +216,8 @@ def start(owner):
 
 def show(owner, job):
     """Puts the draft `job` made into `owner`, and shows it."""
-    from . import last_report, shown
+    from . import shown
+    from .report import last_report
 
     last_report.pop("draft", None)
     context = bpy.context

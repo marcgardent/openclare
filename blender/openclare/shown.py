@@ -172,7 +172,8 @@ def adopt(owner, made, name, keep_draft=True):
     `owner`, and the model shown; `made` goes. A draft alone drops the
     refined mesh, made with other settings; a refined mesh without its own
     draft (`keep_draft` false) drops the draft."""
-    from . import REPORT, preview
+    from . import preview
+    from .report import REPORT
 
     preview.models_written(owner)
     mesh = made.data

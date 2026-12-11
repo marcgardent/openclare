@@ -116,7 +116,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | The object shown in the Properties editor is a mesh |
 | Result | The panel *openclare* is shown, above *Animation* and *Custom Properties* |
 | Undo | none |
-| Code | `__init__.py`: `OPENCLARE_PT_panel` and its sub-panels |
+| Code | `panels.py`: `OPENCLARE_PT_panel` and its sub-panels |
 
 **Main scenario**
 
@@ -156,7 +156,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | Object Mode; the object is a mesh, not a result; no run under way |
 | Result | A new object, `<name>.quads` (`.tris`, `.ngons`), next to the object, in its collections, selected and active; the object is unchanged; the poles of the result are kept on the object |
 | Undo | one step |
-| Code | `__init__.py`: `OPENCLARE_OT_remesh`, `Background`, `Remeshing.finish` |
+| Code | `operators.py`: `OPENCLARE_OT_remesh`; `job.py`: `Background`; `remeshing.py`: `Remeshing.finish` |
 
 **Main scenario**
 
@@ -198,7 +198,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | A run of REMESH-RUN or REMESH-AGAIN under way |
 | Result | Nothing made; the object unchanged |
 | Undo | none |
-| Code | `__init__.py`: `OPENCLARE_OT_stop`, `Background.modal` |
+| Code | `operators.py`: `OPENCLARE_OT_stop`; `job.py`: `Background.modal` |
 
 **Main scenario**
 
@@ -220,7 +220,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | Object Mode; the object shown is a result whose original still exists; no run under way |
 | Result | The result keeps its name, place and everything else, with the new mesh in place of its old one; the old mesh is removed if nothing else uses it |
 | Undo | one step |
-| Code | `__init__.py`: `OPENCLARE_OT_remesh_again` |
+| Code | `operators.py`: `OPENCLARE_OT_remesh_again` |
 
 **Main scenario**
 
@@ -245,7 +245,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | Object Mode; the original is in the view layer |
 | Result | The original is shown (unhidden), the only one selected, and active |
 | Undo | one step |
-| Code | `__init__.py`: `OPENCLARE_OT_select_original` |
+| Code | `operators.py`: `OPENCLARE_OT_select_original` |
 
 **Main scenario**
 
@@ -261,7 +261,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | The object is not a result |
 | Result | The settings of the object changed; nothing remeshed |
 | Undo | Blender's, one step per change |
-| Code | `__init__.py`: `OPENCLARE_PT_output`, `draw_sizes`, `OpenclareSettings` |
+| Code | `panels.py`: `OPENCLARE_PT_output`, `draw_sizes`; `settings.py`: `OpenclareSettings` |
 
 **Main scenario**
 
@@ -295,7 +295,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | The object is not a result |
 | Result | Applied: the settings of the shape set from the preset. Saved: a preset file in Blender's user folder, `presets/openclare_shape` |
 | Undo | Blender's |
-| Code | `__init__.py`: `OPENCLARE_PT_shape_presets`, `OPENCLARE_OT_shape_preset_add`, `SHAPE_NAMES` |
+| Code | `panels.py`: `OPENCLARE_PT_shape_presets`; `operators.py`: `OPENCLARE_OT_shape_preset_add`; `settings.py`: `SHAPE_NAMES` |
 
 **Main scenario**
 
@@ -320,7 +320,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | The active object is a mesh, not a result |
 | Result | Lines drawn over the object; nothing written into the mesh or the file |
 | Undo | none (the toggle is not saved) |
-| Code | `preview.py`; `__init__.py`: `OPENCLARE_PT_input` |
+| Code | `preview.py`; `panels.py`: `OPENCLARE_PT_input` |
 
 **Main scenario**
 
@@ -350,7 +350,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 | Preconditions | Experimental features shown; the object is a mesh, not a result, not in Edit Mode |
 | Result | A vertex group of the density the shape calls for, made the *Density*; *Adaptive Size* and *Quads per Turn* switched off |
 | Undo | one step |
-| Code | `__init__.py`: `OPENCLARE_OT_density_from_shape` |
+| Code | `density.py`: `OPENCLARE_OT_density_from_shape` |
 
 **Main scenario**
 
@@ -1114,7 +1114,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 | Preconditions | The object has loops |
 | Result | As the gesture says; the loop chosen shows its handles in the viewport and its *Loop* panel |
 | Undo | Blender's |
-| Code | `__init__.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`, `row_text` |
+| Code | `panels.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`, `row_text` |
 
 **Main scenario**
 
@@ -1142,7 +1142,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 | Preconditions | A loop chosen in the list |
 | Result | The loop's settings changed; the next remesh reads them |
 | Undo | Blender's |
-| Code | `__init__.py`: `OPENCLARE_PT_loop`; `loops.py`: `OpenclareLoop`, `mirrors` |
+| Code | `panels.py`: `OPENCLARE_PT_loop`; `loops.py`: `OpenclareLoop`, `mirrors` |
 
 **Main scenario**
 
@@ -1305,7 +1305,7 @@ The tool *Poles (openclare)* works on the active result.
 | Preconditions | Experimental features shown; a result is shown |
 | Result | As the button says |
 | Undo | one step |
-| Code | `__init__.py`: `OPENCLARE_PT_poles`; `poles.py` |
+| Code | `panels.py`: `OPENCLARE_PT_poles`; `poles.py` |
 
 **Main scenario**
 

@@ -1,0 +1,181 @@
+"""What a run of the engine is given (`EngineInput`), read from Blender
+beforehand, and the run itself, which touches nothing of Blender."""
+
+from . import engine, experimental
+from .edges import marked_lines, marked_sharp
+from .objects import stretch_of
+from .settings import shape_of, smallest_of
+
+
+def weights_of(evaluated, mesh, name):
+    """The weights of the vertex group `name` on `mesh`, the evaluated mesh
+    of the object `evaluated`: one 32-bit float per vertex, 0 where the group
+    has nothing."""
+    import numpy
+
+    group = evaluated.vertex_groups.get(name)
+    if group is None:
+        raise engine.EngineError(f"the object has no vertex group named '{name}'")
+    weights = numpy.zeros(len(mesh.vertices), numpy.float32)
+    for vertex in mesh.vertices:
+        for membership in vertex.groups:
+            if membership.group == group.index:
+                weights[vertex.index] = membership.weight
+    return weights
+
+
+def in_place(mesh):
+    """Whether the arrays of `mesh` sit in memory the way the engine reads
+    them: packed floats for the positions, packed integers for the corners.
+    True of Blender since 4.0; checked here on a few values rather than
+    assumed, since nothing promises it."""
+    import ctypes
+
+    def at(pointer, kind, index):
+        return ctypes.cast(pointer, ctypes.POINTER(kind))[index]
+
+    last = len(mesh.vertices) - 1
+    positions = mesh.vertices[0].as_pointer()
+    for index in {0, last // 2, last}:
+        if any(at(positions, ctypes.c_float, 3 * index + k) != mesh.vertices[index].co[k] for k in range(3)):
+            return False
+    corner_vertices = mesh.loops[0].as_pointer()
+    last = len(mesh.loops) - 1
+    if any(at(corner_vertices, ctypes.c_int32, i) != mesh.loops[i].vertex_index for i in {0, last // 2, last}):
+        return False
+    triangles = mesh.loop_triangles[0].as_pointer()
+    last = len(mesh.loop_triangles) - 1
+    return all(
+        at(triangles, ctypes.c_int32, 3 * i + k) == mesh.loop_triangles[i].loops[k]
+        for i in {0, last // 2, last}
+        for k in range(3)
+    )
+
+
+def engine_settings_of(original, evaluated, source):
+    """What the engine is given for the object `original` with its settings:
+    the settings on top of `BASE_PRESET`, and the weights of the density
+    painted, if any, on `source`, the mesh of `evaluated`, `original` as it
+    is seen. Sizes asked for with no largest are the number of quads: no size
+    is made up for them."""
+    settings = experimental.effective(original.openclare)
+    engine_settings = {"quads": settings.quads, **shape_of(settings)}
+    if settings.target == "SIZE" and settings.largest_quad > 0.0:
+        # Lengths of the scene, where the engine is given the mesh as the
+        # object holds it: before its scale, when the same along all axes.
+        largest, smallest = settings.largest_quad, smallest_of(settings)
+        # A scale that differs along the axes is applied to the mesh itself.
+        uniform = stretch_of(original) is None
+        scale = sum(abs(factor) for factor in original.matrix_world.to_scale()) / 3.0 if uniform else 1.0
+        scale = scale or 1.0
+        del engine_settings["quads"]
+        engine_settings["largest_quad"] = largest / scale
+        engine_settings["smallest_quad"] = smallest / scale
+    if settings.symmetry != "NONE":
+        engine_settings["symmetry"] = settings.symmetry.lower()
+    if settings.output == "TRIANGLES":
+        engine_settings["method"] = "triangles"
+    if settings.output == "NGONS":
+        engine_settings["faces"] = "ngons"
+    density = None
+    if settings.density_group:
+        density = weights_of(evaluated, source, settings.density_group)
+        engine_settings["density_contrast"] = settings.density_factor
+    return engine_settings, density
+
+
+class EngineInput:
+    """What a run of the engine is given, read from Blender beforehand: the
+    run itself touches nothing of Blender, and can go on in a thread of its
+    own when the arrays are copies."""
+
+
+def engine_input(
+    source, preset, settings, density=None, materials=False, copy=False, sharp=False, stretch=None, curves=(),
+    sharp_edges=False, creases=False, asked=None, curve_marks=(), poles=(),
+):
+    """The `EngineInput` of `quads_of`. With `copy`, the arrays of `source`
+    are copied out, so that the run does not depend on `source` living as
+    long as it does; otherwise they are read in place where they can be.
+    `sharp` gives the engine the edges marked sharp, kept as hard edges;
+    `stretch`, if given, the three factors the positions are multiplied by
+    (see `stretch_of`), which copies them, and the curves with them.
+    `asked` is what more the engine is to give, for an add-on that includes
+    this one (see `extend`). `poles` are the poles placed by hand, as
+    `poles.placed` gives them."""
+    import numpy
+
+    source.calc_loop_triangles()
+    vertices, corners, triangles = len(source.vertices), len(source.loops), len(source.loop_triangles)
+    if triangles == 0:
+        raise engine.EngineError("the object has no faces")
+    if not copy and stretch is None and in_place(source):
+        # Blender's own arrays, read where they are: nothing is copied here.
+        addresses = (
+            source.vertices[0].as_pointer(), source.loop_triangles[0].as_pointer(), source.loops[0].as_pointer()
+        )
+        kept = None
+    else:
+        # A Blender that lays its meshes out otherwise: copy them out the
+        # documented way.
+        kept = (
+            numpy.empty(3 * vertices, numpy.float32),
+            numpy.empty(3 * triangles, numpy.int32),
+            numpy.empty(corners, numpy.int32),
+        )
+        source.vertices.foreach_get("co", kept[0])
+        source.loop_triangles.foreach_get("loops", kept[1])
+        source.loops.foreach_get("vertex_index", kept[2])
+        if stretch is not None:
+            kept[0].reshape(-1, 3)[:] *= stretch
+        addresses = tuple(array.ctypes.data for array in kept)
+    groups = None
+    if materials and len(source.materials) > 1:
+        # The material of each triangle; an object all of one is left alone.
+        groups = numpy.empty(triangles, numpy.int32)
+        source.loop_triangles.foreach_get("material_index", groups)
+        groups = groups.astype(numpy.uint32) if groups.min() != groups.max() else None
+    given = EngineInput()
+    given.counts = (vertices, triangles, corners)
+    given.addresses, given.kept, given.groups = addresses, kept, groups
+    given.preset, given.settings, given.density, given.curves = preset, settings, density, list(curves)
+    given.curve_marks, given.poles = list(curve_marks), list(poles)
+    given.sharp_edges, given.creases, given.asked = sharp_edges, creases, dict(asked or {})
+    given.edges = marked_sharp(source) if sharp else None
+    # The edges the user marked sharp, the only ones whose sharp mark the
+    # result carries (with the sharp curves): those found by their angle are
+    # followed, not marked.
+    given.marked_lines = marked_lines(source) if sharp_edges else None
+    given.stretch = stretch
+    if stretch is not None:
+        given.curves = [(curve[0] * numpy.float32(stretch), *curve[1:]) for curve in curves]
+    # The materials the faces of the result take, kept as references.
+    given.materials = list(source.materials)
+    return given
+
+
+def engine_run(given, on_stage=None):
+    """Runs the engine on an `EngineInput`; `on_stage` as in `quads_of`.
+    Nothing of Blender is touched: with copied arrays, this can run in a
+    thread of its own."""
+    vertices, triangles, corners = given.counts
+    return engine.remesh(
+        given.addresses[0], vertices, given.addresses[1], triangles, given.addresses[2], corners, given.preset,
+        given.settings, given.density, on_stage, hard_edges=given.sharp_edges, creases=given.creases,
+        curves=given.curves, groups=given.groups, edges=given.edges, curve_edges=bool(given.curve_marks),
+        poles=given.poles, **given.asked,
+    )
+
+
+def drafted(given):
+    """`given`, as the draft is run: the same, its loops left as the lengths
+    make them. Closing them is most of the time a run takes, and all it
+    changes is helices into rings: the draft shows the rest, the quads and
+    their sizes, early. Nor is the layout done again where its map folds
+    or lets go of a line (`draft`): a shape whose map folds whatever is
+    tried took minutes of tries before its draft came."""
+    import copy
+
+    draft = copy.copy(given)
+    draft.settings = {**given.settings, "close_loops": "false", "draft": "true"}
+    return draft

@@ -40,6 +40,10 @@ RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
 # Grey, for a loop the remesh does without.
 UNUSED = (0.5, 0.5, 0.5, 0.6)
+# The colour a loop takes in the viewport, by the marks it gives the edges
+# along it: a seam, else sharp, else none (a line of edges and nothing
+# more).
+CURVE_COLOURS = {"seam": (1.0, 0.35, 0.2, 1.0), "hard": (0.6, 0.25, 1.0, 1.0), "line": (0.0, 0.85, 1.0, 1.0)}
 # A loop chosen whole (docs/DOM.md R12), drawn under its line, wider, in
 # the colours Blender gives edges selected and the active one.
 SELECTED = (1.0, 0.55, 0.1, 1.0)
@@ -48,6 +52,10 @@ SELECTED_WIDTH = 4.0 * LINE_WIDTH
 # How many times the loops of each mesh were written (`set_points`), by the
 # address of the mesh: a tool still writing them is not interrupted.
 WRITES = {}
+
+
+def curve_colour(sharp, seam):
+    return CURVE_COLOURS["seam" if seam else "hard" if sharp else "line"]
 
 
 def redraw_views(_settings=None, _context=None):
@@ -464,7 +472,7 @@ class SizeField:
 
         import numpy
 
-        from . import scale_of
+        from .objects import scale_of
 
         settings = owner.openclare
         from . import shown
@@ -692,7 +700,7 @@ def draw_loops():
     from gpu_extras.batch import batch_for_shader
     from mathutils import Vector
 
-    from . import curve_colour, mirror
+    from . import mirror
 
     context = bpy.context
     owner = owner_shown(context)
@@ -772,8 +780,6 @@ def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
     open end."""
     import gpu
     from gpu_extras.batch import batch_for_shader
-
-    from . import curve_colour
 
     flat = gpu.shader.from_builtin("UNIFORM_COLOR")
     dots = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
@@ -904,13 +910,13 @@ class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        from . import object_to_remesh
+        from .objects import object_to_remesh
 
         owner = object_to_remesh(context)
         return owner is not None and owner.type == "MESH" and bool(old_curves(owner))
 
     def execute(self, context):
-        from . import object_to_remesh
+        from .objects import object_to_remesh
 
         owner = object_to_remesh(context)
         curves, marks = old_curves_of(owner)

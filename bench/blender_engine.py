@@ -88,7 +88,7 @@ def curves_of(collection, target, sharp=False, but=()):
 
 
 def run(given, uv_layers=(), hard_edges=False, creases=False, curves=()):
-    """Runs the engine on `given`, an `openclare.EngineInput`, asking for
+    """Runs the engine on `given`, an `openclare.request.EngineInput`, asking for
     what the add-on does not: the UV layers named ("grid", "atlas", the
     seams with the atlas), the hard edges, the crease weights, the curves
     as `curves_of` gives them. Returns what `engine.remesh` does."""
@@ -108,9 +108,9 @@ def remesh(original):
     evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
     source = evaluated.to_mesh()
     try:
-        engine_settings, density = openclare.engine_settings_of(original, evaluated, source)
-        given = openclare.engine_input(
-            source, openclare.BASE_PRESET, engine_settings, density, settings.export_materials
+        engine_settings, density = openclare.request.engine_settings_of(original, evaluated, source)
+        given = openclare.request.engine_input(
+            source, openclare.settings.BASE_PRESET, engine_settings, density, settings.export_materials
         )
         layers = [name for name in ("grid", "atlas") if setting(settings, f"export_{name}_uv")]
         # A curve put in both collections by hand is a sharp one.
@@ -122,7 +122,7 @@ def remesh(original):
         )
     finally:
         evaluated.to_mesh_clear()
-    return openclare.mesh_of(made, given)
+    return openclare.result.mesh_of(made, given)
 
 
 def crease_edges(mesh, pairs, weights):

@@ -84,6 +84,10 @@ CORNER_CUT = 6.0
 # How far a loop of Ring Loop may pass from the surface under the line, as
 # a share of the diagonal of the box of the object.
 STEP_SHARE = 0.01
+# How far a loop drawn may stray from the stroke it is fitted on, in steps
+# of the stroke (a few pixels of the viewport each, where it was drawn): the
+# loop keeps as few control points as that allows.
+FIT_STEPS = 1.0
 # The width of the ribbon, in pixels, and of the dots at its ends.
 RIBBON_WIDTH = 8.0
 END_SIZE = 10.0
@@ -684,7 +688,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D"
 
     def invoke(self, context, event):
-        from . import curve_colour, mirror
+        from . import mirror
+        from .loops import curve_colour
 
         if other_mode(context, event, STROKE_TOOLS):
             return {"PASS_THROUGH"}
@@ -817,7 +822,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         across the cut from that loop (docs/DOM.md DOM-24): the stroke
         does not go on with a loop it could only stop on the cut. Whether it
         was."""
-        from . import curve_colour, mirror
+        from . import mirror
+        from .loops import curve_colour
 
         if self.from_cut is None or self.taken is None or point is None:
             return False
@@ -1184,7 +1190,8 @@ def draw_cursor_hover(mouse):
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
     the circle of the brush for Move, Push and Smooth; the loop that would go, in
     red, for Delete."""
-    from . import curve_colour, edit
+    from . import edit
+    from .loops import curve_colour
 
     from . import column
 
@@ -1579,7 +1586,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         return OPENCLARE_OT_draw_loop.poll(context)
 
     def invoke(self, context, event):
-        from . import curve_colour
+        from .loops import curve_colour
 
         if other_mode(context, event, {OPENCLARE_TL_loop_ring.bl_idname}):
             return {"PASS_THROUGH"}
@@ -1662,8 +1669,6 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         context.region.tag_redraw()
 
     def make(self, context):
-        from . import FIT_STEPS
-
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = STEP_PIXELS * pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
