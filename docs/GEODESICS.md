@@ -93,19 +93,17 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 <figcaption>The Bezier segment is not a geodesic, its steps are. The grey curve is the Bezier of the sheet, the orange line the steps. Each straight piece is laid on the mesh by unfolding the triangles it crosses.</figcaption>
 </figure>
 
-## Around a vertex: discrete angles
-
-To cross a vertex (last chapter), we first need to know what there is around it: the angles of the faces.
-
-Go round the vertex over the faces that meet there, in order. Each face has a corner at the vertex, with an angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, where `uᵢ` and `uᵢ₊₁` are the unit vectors of its two edges leaving the vertex. Their sum is the **total angle** `Θ = Σ θᵢ`.
-
-On a flat part, `Θ = 360°`.
-
 ## Crossing a vertex
 
 A path that arrives **exactly** on a vertex crosses no edge. Several faces meet there, and nothing says in advance which one the path leaves into, or in which direction. This chapter gives the rule we settled on, with the numbers of one worked case.
 
-The angles `θᵢ` and their total `Θ` are those of the previous chapter. On a flat part, `Θ = 360°`; at the corner of a cube, `Θ = 270°`.
+Go round the vertex over the faces that meet there, in order. Each face has a corner at the vertex, with an angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, where `uᵢ` and `uᵢ₊₁` are the unit vectors of its two edges leaving the vertex. Their sum is the **total angle** `Θ = Σ θᵢ`.
+
+- On a flat part, `Θ = 360°`.
+- At the corner of a cube, three right angles: `Θ = 270°`.
+- At a saddle, `Θ > 360°`.
+
+Nothing else is needed. The faces are not drawn flat: only these angles are used.
 
 ### "Straight on" at a vertex
 

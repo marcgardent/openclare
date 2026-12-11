@@ -93,19 +93,17 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 <figcaption>Le segment de Bezier n'est pas une géodésique, mais ses pas le sont. La courbe grise est la Bezier du patron plat, la ligne orange les pas. Chaque morceau droit est posé sur le maillage en dépliant les triangles qu'il traverse.</figcaption>
 </figure>
 
-## Autour d'un sommet : des angles discrets
-
-Pour traverser un sommet (dernier chapitre), il faut d'abord savoir ce qu'il y a autour : les angles des faces.
-
-On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
-
-Sur une partie plate, `Θ = 360°`.
-
 ## Traverser un sommet
 
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête. Plusieurs faces s'y rejoignent, et rien ne dit d'avance dans laquelle il repart, ni dans quelle direction. Ce chapitre donne la règle sur laquelle on s'est mis d'accord, avec les chiffres d'un cas travaillé.
 
-Les angles `θᵢ` et leur total `Θ` sont ceux du chapitre précédent. Sur une partie plate, `Θ = 360°` ; au coin d'un cube, `Θ = 270°`.
+On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
+
+- Sur une partie plate, `Θ = 360°`.
+- Au coin d'un cube, trois angles droits : `Θ = 270°`.
+- Sur une selle, `Θ > 360°`.
+
+Il n'en faut pas plus. On ne met pas les faces à plat : on n'utilise que ces angles.
 
 ### « Tout droit » à un sommet
 
