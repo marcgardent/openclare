@@ -8,7 +8,7 @@
 
 | L'idée | Ce que fait le code |
 |---|---|
-| Une géodésique ? | Seulement les **pas**. Chaque petit pas de la courbe est la ligne la plus droite possible à travers les triangles. La courbe elle-même n'est pas une géodésique : seul un segment droit en serait une. |
+| Une [géodésique](GEODESICS.fr.md) ? | Seulement les **pas**. Chaque petit pas de la courbe est la ligne la plus droite possible à travers les triangles. La courbe elle-même n'est pas une géodésique : seul un segment droit en serait une. |
 | La Bezier 3D, projetée sur la surface ? | **Non.** Rien n'est déposé sur un point le plus proche. C'est l'ancienne méthode, gardée en secours (plus bas). |
 | Une interpolation dans l'espace des ancres (faces et poids) ? | **Non.** Une ancre dit seulement où se trouve un point de contrôle. Rien n'est interpolé entre deux ancres. |
 | Échantillonnée, puis reprojetée ? | La courbe plane est découpée en pas, mais chaque pas est **marché** sur le maillage, depuis l'endroit où le précédent s'est arrêté. |
