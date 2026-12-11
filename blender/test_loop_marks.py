@@ -13,7 +13,7 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, keyboard, loops  # noqa: E402
+from openclare import draw, keyboard, selection  # noqa: E402
 
 openclare.register()
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
@@ -35,11 +35,11 @@ def mark(kind, clear=False):
 
 
 # Nothing chosen: nothing marked.
-keyboard.choose(ball, {})
+selection.choose(ball, {})
 assert mark("SHARP") == {"CANCELLED"} and marks() == [(False, False)] * 3
 
 # A point of the first loop and two of the last: those two loops marked whole.
-keyboard.choose(ball, {0: {1}, 2: {0, 2}})
+selection.choose(ball, {0: {1}, 2: {0, 2}})
 assert mark("SHARP") == {"FINISHED"}
 assert marks() == [(True, False), (False, False), (True, False)], marks()
 assert mark("SEAM") == {"FINISHED"}

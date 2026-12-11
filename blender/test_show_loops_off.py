@@ -16,7 +16,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, edit, pins  # noqa: E402
+from openclare import draw, overlay, pins, tool_state  # noqa: E402
 
 openclare.register()
 # No splash over the viewport read off the screen.
@@ -53,13 +53,13 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
     area.spaces.active.overlay.show_overlays = True
     STATE["pinned"] = sum(bool(control.pin_kind) for loop in ball.data.openclare_loops.items for control in loop.controls)
 
 
 def blue_pixels():
-    """The pixels of the colour of the pins (edit.PINNED) on the screen."""
+    """The pixels of the colour of the pins (overlay.PINNED) on the screen."""
     import numpy
 
     window, area, region = view()
@@ -68,7 +68,7 @@ def blue_pixels():
     image = bpy.data.images.load(str(SHOT))
     pixels = numpy.array(image.pixels[:], numpy.float32).reshape(-1, 4)[:, :3]
     bpy.data.images.remove(image)
-    target = numpy.array(edit.PINNED[:3], numpy.float32)
+    target = numpy.array(overlay.PINNED[:3], numpy.float32)
     return int((numpy.abs(pixels - target).max(axis=1) < 0.06).sum())
 
 

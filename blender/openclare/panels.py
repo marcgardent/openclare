@@ -6,7 +6,7 @@ project."""
 import bpy
 from bl_ui.utils import PresetPanel
 
-from . import draw, errors, experimental, job, live, loops, picker, poles, preview, shown
+from . import draw, errors, experimental, job, live, live_state, loop_rows, loops, picker, poles, preview, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .icons import ICONS
 from .objects import is_source, models_of, object_to_remesh, poles_owner, source_of
@@ -55,7 +55,7 @@ def draw_buttons(layout, row, operator, icon, settings):
         return
     said = live.status_text() if live_here else None
     if said:
-        layout.label(text=said, icon="ERROR" if live.state.status == "failed" else "INFO")
+        layout.label(text=said, icon="ERROR" if live_state.state.status == "failed" else "INFO")
 
 
 def draw_progress(row, running):
@@ -349,7 +349,7 @@ class OPENCLARE_UL_loops(bpy.types.UIList):
     the loop chosen is in the panel below (`OPENCLARE_PT_loop`)."""
 
     # The quads along each loop, in the order of the loops, as the panel last
-    # had them (`loops.quads_shown`): set before the list is drawn.
+    # had them (`loop_rows.quads_shown`): set before the list is drawn.
     rows = []
 
     def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
@@ -358,8 +358,8 @@ class OPENCLARE_UL_loops(bpy.types.UIList):
         row.prop(loop, "use", text="")
         name = row.row(align=True)
         name.active = loop.use
-        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if loops.red(quads) else "CURVE_PATH")
-        name.label(text=loops.row_text(quads) if loop.use else "left out")
+        name.prop(loop, "name", text="", emboss=False, icon="ERROR" if loop_rows.red(quads) else "CURVE_PATH")
+        name.label(text=loop_rows.row_text(quads) if loop.use else "left out")
         if any(loop.mirror):
             name.label(text="", icon="MOD_MIRROR")
         row.prop(loop, "hide", text="", icon="HIDE_ON" if loop.hide else "HIDE_OFF", emboss=False)
@@ -386,9 +386,9 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             layout.label(text="Draw with the Draw Loop tool (T)", icon="INFO")
         else:
             layout.label(text=loops.summary(project))
-            OPENCLARE_UL_loops.rows = loops.quads_shown(owner) or []
-            if loops.QUADS["field"] is not None and loops.QUADS["field_key"] == loops.field_key(owner):
-                layout.label(text=loops.QUADS["field"].said())
+            OPENCLARE_UL_loops.rows = loop_rows.quads_shown(owner) or []
+            if loop_rows.QUADS["field"] is not None and loop_rows.QUADS["field_key"] == loop_rows.field_key(owner):
+                layout.label(text=loop_rows.QUADS["field"].said())
             row = layout.row()
             row.template_list(
                 "OPENCLARE_UL_loops", "", project, "items", project, "active", rows=min(max(len(project.items), 3), 10)

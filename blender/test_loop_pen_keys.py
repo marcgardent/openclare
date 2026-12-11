@@ -19,7 +19,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, keyboard  # noqa: E402
+from openclare import draw, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -58,7 +58,7 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
 
 
 def event(kind, value, at, **keys):
@@ -90,9 +90,9 @@ def items():
 def column_button(mode):
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
-        if column.filter_for(mode) != draw.select_filter(bpy.context):
-            bpy.ops.object.openclare_loops_filter(filter=column.filter_for(mode))
-        _, buttons = column.layout(bpy.context, region)
+        if tool_state.filter_for(mode) != tool_state.select_filter(bpy.context):
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(mode))
+        _, buttons = tool_state.column_layout(bpy.context, region)
     _, left, bottom, side = next(button for button in buttons if button[0] == mode)
     return region.x + int(left + side / 2), region.y + int(bottom + side / 2)
 
@@ -116,7 +116,7 @@ def key(kind, at=None, **keys):
 
 
 def settings():
-    return draw.active_tool(bpy.context).operator_properties("object.openclare_loops_select")
+    return tool_state.active_tool(bpy.context).operator_properties("object.openclare_loops_select")
 
 
 def wave_point(n):
@@ -133,23 +133,23 @@ def extend_second():
 
 
 def check_extended():
-    assert keyboard.chosen(owner()) == {0: {1, 3}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: {1, 3}}, selection.chosen(owner())
     settings().pen_mode = "SUBTRACT"
     click(wave_point(1))
 
 
 def check_subtracted():
-    assert keyboard.chosen(owner()) == {0: {3}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: {3}}, selection.chosen(owner())
     settings().pen_mode = "SET"
     print("PEN: Extend and Subtract in the header, taps add and take away")
     key("I", ctrl=True)
 
 
 def check_inverted():
-    found = keyboard.chosen(owner())
+    found = selection.chosen(owner())
     assert 3 not in found.get(0, set()) and 1 in found[0] and found.get(1), found
     print("KEYS: Ctrl I inverted the choice")
-    keyboard.choose(owner(), {})
+    selection.choose(owner(), {})
     upright = items()[1]
     middle = tuple(upright.points[len(upright.points) // 2].co)
     STATE["line"] = pixel(middle)
@@ -157,33 +157,33 @@ def check_inverted():
 
 
 def check_l():
-    assert keyboard.chosen(owner()) == {1: set(range(len(items()[1].controls)))}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {1: set(range(len(items()[1].controls)))}, selection.chosen(owner())
     key("L", STATE["line"], shift=True)
 
 
 def check_shift_l():
-    assert keyboard.chosen(owner()) == {}, keyboard.chosen(owner())
-    keyboard.choose(owner(), {0: {2}})
+    assert selection.chosen(owner()) == {}, selection.chosen(owner())
+    selection.choose(owner(), {0: {2}})
     key("L", ctrl=True)
 
 
 def check_ctrl_l():
-    assert keyboard.chosen(owner()) == {0: set(range(len(items()[0].controls)))}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {0: set(range(len(items()[0].controls)))}, selection.chosen(owner())
     print("KEYS: L, Shift L and Ctrl L chose and took away whole loops")
-    keyboard.choose(owner(), {0: {2}})
+    selection.choose(owner(), {0: {2}})
     key("C", alt=True)
 
 
 def check_closed():
     assert items()[0].closed, "Alt C closed the loop"
-    keyboard.choose(owner(), {0: {2}})
+    selection.choose(owner(), {0: {2}})
     key("C", alt=True)
 
 
 def check_opened():
     assert not items()[0].closed, "Alt C opened it again"
     print("KEYS: Alt C closed the loop, then opened it")
-    keyboard.choose(owner(), {0: {0, 1, 2, 3}})
+    selection.choose(owner(), {0: {0, 1, 2, 3}})
     STATE["before"] = [tuple(items()[0].controls[n].co) for n in range(4)]
     window, area, _ = view()
     header = next(region for region in area.regions if region.type == "HEADER")
@@ -207,19 +207,19 @@ def check_turned():
     after = [tuple(items()[0].controls[n].co) for n in range(4)]
     assert max(math.dist(a, b) for a, b in zip(after, STATE["before"])) > 0.02, "the points turned"
     print("PEN: the Rotate button of the header turned the points chosen, a tap kept it")
-    keyboard.choose(owner(), {})
-    click(column_button(draw.MODES["EXTRUDE"]))
+    selection.choose(owner(), {})
+    click(column_button(tool_state.MODES["EXTRUDE"]))
 
 
 def tap_end():
-    assert draw.loop_tool(bpy.context) == draw.MODES["EXTRUDE"], draw.loop_tool(bpy.context)
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["EXTRUDE"], tool_state.loop_tool(bpy.context)
     upright = items()[1]
     STATE["count"] = len(upright.controls)
     click(pixel(tuple(upright.controls[-1].co)))
 
 
 def tap_beyond():
-    assert keyboard.chosen(owner()) == {1: {STATE["count"] - 1}}, keyboard.chosen(owner())
+    assert selection.chosen(owner()) == {1: {STATE["count"] - 1}}, selection.chosen(owner())
     click(pixel(on_sphere(0.45, -0.75, 0.75)))
 
 

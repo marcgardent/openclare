@@ -18,7 +18,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
     importlib.import_module("openclare." + module)
-from openclare import bezier, draw, edit, keyboard, loops  # noqa: E402
+from openclare import (  # noqa: E402
+    bezier, draw, edit, edit_session, generations, keyboard, loops, mesh_surface, pixels, point_edits, selection,
+)
 
 loops.register()
 
@@ -34,7 +36,7 @@ def latitude(height, count=360):
 
 
 def on_surface(owner, loop):
-    tree = draw.surface_tree(bpy.context, owner)
+    tree = mesh_surface.surface_tree(bpy.context, owner)
     points = [tuple(map(float, point)) for point in loops.points_of(loop)]
     stretches = list(zip(points, points[1:] + (points[:1] if loop.closed else [])))
     return max((tree.find_nearest(bezier.scale(bezier.add(a, b), 0.5))[3]) for a, b in stretches)
@@ -62,7 +64,7 @@ draw.kept(bpy.context, ball, latitude(-0.3), True, marks, 1, 0.02)
 assert len(project.items) == 2 and arc.closed and loops.marks_of(arc) == (False, True)
 # The curve is read back as it was stored.
 assert [len(c) for c in loops.curve_of(arc)] == [4] * len(arc.controls)
-line, torn = draw.paper_of(bpy.context, ball).lay(loops.curve_of(arc), True, 0.04)
+line, torn = mesh_surface.paper_of(bpy.context, ball).lay(loops.curve_of(arc), True, 0.04)
 assert not torn and bezier.off_line(line, [tuple(map(float, p)) for p in loops.points_of(arc)], True) < 1e-3
 
 # Points set by hand have no curve; a stroke that cannot be laid is kept as drawn.
@@ -83,14 +85,14 @@ assert loops.curve_of(bpy.data.objects["Icosphere"].data.openclare_loops.items[0
 plate = owner_of(bpy.ops.mesh.primitive_cube_add)
 plate.scale = (1.0, 1.0, 0.02)
 bpy.ops.object.transform_apply(scale=True)
-surface = draw.surface_of(draw.surface_tree(bpy.context, plate))
+surface = mesh_surface.surface_of(mesh_surface.surface_tree(bpy.context, plate))
 place, facing = surface((0.1, 0.1, -0.015), (0.0, 0.0, 1.0))
 assert facing[2] > 0.9 and place[2] > 0.0, (place, facing)
 assert surface((0.1, 0.1, -0.015))[1][2] < -0.9
 
 # Where the mesh is cut to join a line, its surface is read.
 cube = owner_of(bpy.ops.mesh.primitive_cube_add)
-way = draw.bridge_of(bpy.context, cube)(((1.0, 0.1, 0.9), (1.0, 0.0, 0.0)), ((-1.0, 0.1, 0.9), (-1.0, 0.0, 0.0)))
+way = mesh_surface.bridge_of(bpy.context, cube)(((1.0, 0.1, 0.9), (1.0, 0.0, 0.0)), ((-1.0, 0.1, 0.9), (-1.0, 0.0, 0.0)))
 assert way and min(point[2] for point in way) > 0.8
 
 # The tools that edit a loop, as their mouse drives them.
@@ -110,7 +112,7 @@ def unit(point):
 
 
 first = state()
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 # A control point goes under the mouse; put back, the loop is as it was.
 drag = edit.Drag(session, "POINT", 0, session.curve[0][0], "EDIT")
 goal = unit(bezier.add(session.curve[0][0], (0.0, 0.0, 0.3)))
@@ -134,14 +136,14 @@ assert drag.to(goal)
 assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state()[1]] == [c[0] for c in first[1]]
 session.put_back()
 # The handles end on the model, and one dragged ends under the mouse there.
-tree = draw.surface_tree(bpy.context, ball)
-for left, right in edit.handle_ends(bpy.context, ball, loop):
+tree = mesh_surface.surface_tree(bpy.context, ball)
+for left, right in pixels.handle_ends(bpy.context, ball, loop):
     assert tree.find_nearest(left)[3] < 1e-5 and tree.find_nearest(right)[3] < 1e-5
-end = edit.handle_ends(bpy.context, ball, loop)[0][1]
+end = pixels.handle_ends(bpy.context, ball, loop)[0][1]
 drag = edit.Drag(session, "RIGHT", 0, end, "EDIT")
 goal = unit(bezier.add(end, (0.0, 0.0, 0.2)))
 assert drag.to(goal) and state()[1] != first[1]
-assert bezier.norm(bezier.sub(edit.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
+assert bezier.norm(bezier.sub(pixels.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
 session.put_back()
 # The whole loop slides up, all of it.
 drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")
@@ -156,33 +158,33 @@ assert state() == first
 # of the mesh), the curve in space is laid on the nearest places instead.
 sheet = owner_of(bpy.ops.mesh.primitive_grid_add, x_subdivisions=8, y_subdivisions=8, size=2.0)
 off = [((0.8, 0.0, 0.0), (0.8, 0.0, 0.0), (1.8, 0.0, 0.0), True), ((0.8, 0.5, 0.0), (1.8, 0.5, 0.0), (0.8, 0.5, 0.0), True)]
-assert draw.paper_of(bpy.context, sheet).lay(off, False, 0.02)[1] == [0]
-line, torn = draw.laying(bpy.context, sheet, 0.02, 0.005)(off, False)
+assert mesh_surface.paper_of(bpy.context, sheet).lay(off, False, 0.02)[1] == [0]
+line, torn = mesh_surface.laying(bpy.context, sheet, 0.02, 0.005)(off, False)
 assert not torn and len(line) > 10
 # A place where the line is torn: the loop stays as it was, and is not lost.
-apart = edit.Session(bpy.context, ball, 0)
+apart = edit_session.Session(bpy.context, ball, 0)
 kept_before = state()
 apart.lay = lambda curve, closed: ([], [0])
 assert not apart.take(apart.curve) and state() == kept_before
 bpy.context.view_layer.objects.active = ball
 # Add, delete, simplify.
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 count = len(loop.controls)
 assert edit.clicked(session, "ADD", -1, middle) and len(loop.controls) == count + 1
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 # On a control point there is one already.
 assert not edit.clicked(session, "ADD", -1, session.curve[0][0]) and len(loop.controls) == count + 1
-assert keyboard.dissolve_points(bpy.context, ball, 0, {0}, session) and len(loop.controls) == count
+assert point_edits.dissolve_points(bpy.context, ball, 0, {0}, session) and len(loop.controls) == count
 for _ in range(4):
-    session = edit.Session(bpy.context, ball, 0)
+    session = edit_session.Session(bpy.context, ball, 0)
     assert edit.clicked(session, "ADD", -1, loops.points_of(loop)[5 + 9 * _])
 many = len(loop.controls)
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 assert edit.clicked(session, "SIMPLIFY", -1, None) and 2 <= len(loop.controls) < many
 assert on_surface(ball, loop) < 0.03
 # A loop with no curve is fitted when it is edited.
 loops.set_points(loop, latitude(0.0), True)
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 assert 2 <= len(session.curve) <= 8 and not loop.controls
 assert session.take(session.curve) and len(loop.controls) == len(session.curve)
 # Each tool has one press of the mouse and no key of its own (docs/DOM.md
@@ -196,19 +198,17 @@ assert [entry[1]["type"] for entry in edit.OPENCLARE_TL_loop_edit.bl_keymap] == 
 # of it, `loops.put`): what was read of the surface is kept. A change of
 # the mesh, even of a vertex the key of the shape does not sample, reads it
 # again.
-from openclare import preview  # noqa: E402
-
-bpy.app.handlers.depsgraph_update_post.append(preview.shape_changed)
+bpy.app.handlers.depsgraph_update_post.append(generations.shape_changed)
 bpy.context.view_layer.update()
-tree, paper = draw.surface_tree(bpy.context, ball), draw.paper_of(bpy.context, ball)
+tree, paper = mesh_surface.surface_tree(bpy.context, ball), mesh_surface.paper_of(bpy.context, ball)
 loops.set_points(loop, latitude(0.1), True)
 bpy.context.view_layer.update()
-assert draw.surface_tree(bpy.context, ball) is tree and draw.paper_of(bpy.context, ball) is paper
+assert mesh_surface.surface_tree(bpy.context, ball) is tree and mesh_surface.paper_of(bpy.context, ball) is paper
 ball.data.vertices[1].co.z += 0.01
 ball.data.update()
 bpy.context.view_layer.update()
-assert draw.surface_tree(bpy.context, ball) is not tree
-bpy.app.handlers.depsgraph_update_post.remove(preview.shape_changed)
+assert mesh_surface.surface_tree(bpy.context, ball) is not tree
+bpy.app.handlers.depsgraph_update_post.remove(generations.shape_changed)
 
 # What a press takes, the places put on the screen all at once: as each one
 # is put there by Blender, and the nearest seen of the first kind near.
@@ -228,21 +228,21 @@ class Region:
 
 
 seen_from = type("Context", (), {"region": Region(), "region_data": View(), "evaluated_depsgraph_get": bpy.context.evaluated_depsgraph_get})()
-session = edit.Session(bpy.context, ball, 0)
+session = edit_session.Session(bpy.context, ball, 0)
 assert session.take(session.curve)
 places = loops.points_of(loop)
-screen = edit.screen_of(seen_from, ball, places)
+screen = pixels.screen_of(seen_from, ball, places)
 for place, at in zip(places, screen):
     blender = view3d_utils.location_3d_to_region_2d(Region(), View(), ball.matrix_world @ Vector(place))
     assert (blender is None) == (at[0] == float("inf")) and (blender is None or (blender - Vector(at)).length < 1e-3)
 front = min(range(len(loop.controls)), key=lambda n: loop.controls[n].co.x)
-mouse = tuple(edit.screen_of(seen_from, ball, [loop.controls[front].co])[0])
-assert edit.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
-assert edit.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
+mouse = tuple(pixels.screen_of(seen_from, ball, [loop.controls[front].co])[0])
+assert pixels.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
+assert pixels.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
 nearest = min(range(len(places)), key=lambda k: places[k][0])
 mouse = tuple(screen[nearest])
-assert edit.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
-assert edit.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
+assert pixels.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
+assert pixels.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
 
 # The keyboard mode of the Loops tool (keyboard.py): the screen moves of G,
 # R and S; a point put after an end; the points chosen, kept while they are,
@@ -266,18 +266,18 @@ bpy.context.view_layer.objects.active = ball
 project = ball.data.openclare_loops
 count = len(project.items)
 assert bpy.ops.object.openclare_loops_select_all(action="SELECT") == {"FINISHED"}
-assert set(keyboard.chosen(ball)) == {k for k in range(count) if loops.visible(project.items[k]) and project.items[k].controls}
+assert set(selection.chosen(ball)) == {k for k in range(count) if loops.visible(project.items[k]) and project.items[k].controls}
 bpy.ops.object.openclare_loops_select_all(action="DESELECT")
-assert keyboard.chosen(ball) == {}
-session = edit.Session(bpy.context, ball, 0)
+assert selection.chosen(ball) == {}
+session = edit_session.Session(bpy.context, ball, 0)
 assert session.take(bezier.added(session.curve, session.closed, 0, 0.5, session.surface))
 points = len(project.items[0].controls)
 assert points >= 3
-keyboard.choose(ball, {0: {0}, 99: {1}})
-assert keyboard.chosen(ball) == {0: {0}}, "a loop that is no more is not chosen"
+selection.choose(ball, {0: {0}, 99: {1}})
+assert selection.chosen(ball) == {0: {0}}, "a loop that is no more is not chosen"
 assert bpy.ops.object.openclare_loops_delete() == {"FINISHED"}
-assert len(project.items) == count and len(project.items[0].controls) == points - 1 and keyboard.chosen(ball) == {}
-keyboard.choose(ball, {0: set(range(len(project.items[0].controls)))})
+assert len(project.items) == count and len(project.items[0].controls) == points - 1 and selection.chosen(ball) == {}
+selection.choose(ball, {0: set(range(len(project.items[0].controls)))})
 assert bpy.ops.object.openclare_loops_delete() == {"FINISHED"} and len(project.items) == count - 1
 keyboard.unregister()
 

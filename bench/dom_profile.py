@@ -113,7 +113,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # (which holds an openclare package), to compare two of them.
 sys.path.insert(0, os.environ.get("OPENCLARE_ADDON") or str(ROOT / "blender"))
 import openclare  # noqa: E402
-from openclare import draw, keyboard, trace  # noqa: E402
+from openclare import draw, mesh_surface, selection, tool_state, trace  # noqa: E402
 
 arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUADS = int(arguments[0]) if arguments else 3000
@@ -181,17 +181,17 @@ def setup():
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
         bpy.ops.view3d.view_selected()
-        bpy.ops.wm.tool_set_by_id(name=draw.LOOPS)
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
     area.spaces.active.region_3d.view_perspective = "PERSP"
     began = time.perf_counter()
-    surface, step = draw.cut_surface(bpy.context, target), draw.step_of(target)
+    surface, step = mesh_surface.cut_surface(bpy.context, target), mesh_surface.step_of(target)
     box = [Vector(corner) for corner in target.bound_box]
     low, high = min(c.z for c in box), max(c.z for c in box)
     xs = [c.x for c in box]
     rings = []
     for k in range(LOOPS):
         z = low + (high - low) * (k + 0.5) / LOOPS
-        found = [(points, closed) for points, closed in draw.cut_loops(surface, (0.0, 0.0, z), (0.0, 0.0, 1.0))
+        found = [(points, closed) for points, closed in mesh_surface.cut_loops(surface, (0.0, 0.0, z), (0.0, 0.0, 1.0))
                  if closed and len(points) > 10]
         if found:
             points = max(found, key=lambda one: len(one[0]))[0]
@@ -199,7 +199,7 @@ def setup():
     # One curve round the object through its middle, up the front and down
     # the back, crossing the rings: what pins hold.
     middle = 0.5 * (min(xs) + max(xs))
-    found = [points for points, closed in draw.cut_loops(surface, (middle, 0.0, 0.0), (1.0, 0.0, 0.0))
+    found = [points for points, closed in mesh_surface.cut_loops(surface, (middle, 0.0, 0.0), (1.0, 0.0, 0.0))
              if len(points) > 10]
     for ring in rings:
         draw.kept(bpy.context, target, ring, True, (False, False), None, 0.5 * step)
@@ -225,14 +225,14 @@ def seen_place(tree, region, view_3d, point):
     origin = into @ view3d_utils.region_2d_to_origin_3d(region, view_3d, at)
     toward = (into.to_3x3() @ view3d_utils.region_2d_to_vector_3d(region, view_3d, at)).normalized()
     hit = tree.ray_cast(origin, toward)[0]
-    return hit is not None and (hit - Vector(point)).length < 2.0 * draw.step_of(owner())
+    return hit is not None and (hit - Vector(point)).length < 2.0 * mesh_surface.step_of(owner())
 
 
 def seen_control():
     """A control point of a curve in the middle, seen, far from the borders."""
     project = owner().data.openclare_loops
     _, _, region = view()
-    tree = draw.surface_tree(bpy.context, owner())
+    tree = mesh_surface.surface_tree(bpy.context, owner())
     best = None
     for k, loop in enumerate(project.items):
         for n, control in enumerate(loop.controls):
@@ -330,7 +330,7 @@ def click():
 
 def select_all():
     end()
-    assert keyboard.chosen(owner()), "the click selected nothing"
+    assert selection.chosen(owner()), "the click selected nothing"
     begin("A selects all")
     event("A", "PRESS", STATE["target"][2])
     event("A", "RELEASE", STATE["target"][2])
@@ -372,7 +372,7 @@ def pin():
     ring = k if k != front else 0
     from openclare import pins
     places = pins.soft_pins(owner())
-    tree = draw.surface_tree(bpy.context, owner())
+    tree = mesh_surface.surface_tree(bpy.context, owner())
     _, area, region = view()
     shown = [p for p in places if seen_place(tree, region, area.spaces.active.region_3d, p)]
     place = min(shown, key=lambda p: math.dist(pixel(p), at)) if shown else project.items[ring].controls[0].co

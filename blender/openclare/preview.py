@@ -20,11 +20,19 @@ full and the panel says how many. A result that comes back for a change
 older than the latest is dropped.
 """
 
+import threading
 import time
 
+import blf
 import bpy
+import gpu
+import numpy
+from gpu_extras.batch import batch_for_shader
 
-from . import errors, experimental
+from . import engine, errors, experimental, generations, shown
+from .objects import source_of, stretch_of
+from .request import engine_input, engine_settings_of
+from .settings import BASE_PRESET
 
 # Blender's own colour for the edges marked sharp, a cyan that stands out on
 # the default grey of the solid view, for the edges kept; and an orange red
@@ -108,8 +116,6 @@ class Job:
     the thread makes it."""
 
     def __init__(self, generation, name, shape_key, shape, given, settings, density, marked):
-        import threading
-
         self.generation, self.name, self.shape_key = generation, name, shape_key
         self.shape, self.given = shape, given
         self.settings, self.density, self.with_marked = settings, density, marked
@@ -117,9 +123,6 @@ class Job:
         self.thread = threading.Thread(target=self.work, name="openclare hard edges", daemon=True)
 
     def work(self):
-        from . import engine
-        from .settings import BASE_PRESET
-
         try:
             if self.shape is None:
                 given = self.given
@@ -144,8 +147,6 @@ class Job:
 def with_marked(kept, left_out, marked):
     """The edges kept and left out once those `marked` sharp are kept too:
     all as two vertices per edge."""
-    import numpy
-
     def keys(edges):
         pairs = numpy.sort(edges.reshape(-1, 2).astype(numpy.int64), axis=1)
         return pairs[:, 0] << 32 | pairs[:, 1]
@@ -174,20 +175,6 @@ class State:
         # Since when the preview is busy, waiting or computing.
         self.busy_since = None
         self.error = None
-        # How many times the shape of each object, by name, has changed.
-        self.generations = {}
-        # The meshes (by address) whose loops or poles the add-on wrote since
-        # Blender last told its updates (`loops_written`).
-        self.loops_written = set()
-        # The objects (by name) whose model shown the add-on changed since
-        # (`models_written`).
-        self.models_written = set()
-        # The model each object (by name) was last seen to show (see
-        # `shape_changed`).
-        self.choices = {}
-        # The objects (by name) in Edit Mode: what their mesh was and how
-        # many times it had changed when they went in (see `shape_changed`).
-        self.edited = {}
 
 
 state = State()
@@ -201,8 +188,6 @@ def is_on(context=None):
 def watched_object():
     """The object the preview is about: the active one, if it is a mesh to
     remesh (not a result of the add-on)."""
-    from .objects import source_of
-
     view_layer = getattr(bpy.context, "view_layer", None)
     owner = view_layer.objects.active if view_layer is not None else None
     if owner is None or owner.type != "MESH" or source_of(owner) is not None:
@@ -213,10 +198,8 @@ def watched_object():
 def shape_key_of(owner):
     """Which object, and which of its shapes: a scale that differs along the
     axes is applied to the mesh the engine is given, and makes another."""
-    from .objects import stretch_of
-
     stretch = stretch_of(owner)
-    shape = state.generations.get(owner.name, 0), None if stretch is None else tuple(stretch)
+    shape = generations.generation_of(owner.name), None if stretch is None else tuple(stretch)
     return owner.name, owner.as_pointer(), shape
 
 
@@ -321,17 +304,10 @@ def start(owner, key, now):
     """Has the engine find the edges of `owner` in a thread of its own: on the
     shape it was given already if that is still the object's; otherwise on the
     object with its modifiers, read as the remesh reads it."""
-    from . import engine
-    from .objects import stretch_of
-    from .request import engine_input, engine_settings_of
-    from .settings import BASE_PRESET
-
     shape = state.shape if state.shape is not None and state.shape.key == key[:3] else None
     if shape is None:
         # The shape before is of no more use: its memory goes.
         state.shape = None
-    from . import shown
-
     evaluated = shown.evaluated(owner, bpy.context.evaluated_depsgraph_get())
     # The mesh is read for a new shape, or for the weights of the density
     # painted on it.
@@ -468,8 +444,6 @@ def draw():
 def draw_text():
     """Says in a corner of the 3D viewport being drawn that the edges drawn
     are being computed again."""
-    import blf
-
     region = bpy.context.region
     if region is None:
         return
@@ -505,9 +479,6 @@ def draw_lines(shown, matrix_world, viewport_size, view_distance, stale=False):
     eye is `view_distance` from the point it turns round: hidden behind the
     surface, brought a little towards the eye not to sink into it; dimmed if
     `stale`."""
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     if shown.batches is None:
         # Left out first, kept over them.
@@ -543,120 +514,17 @@ def draw_lines(shown, matrix_world, viewport_size, view_distance, stale=False):
     gpu.state.depth_test_set("NONE")
 
 
-def loops_written(mesh):
-    """A property of the loops of `mesh` was set as an attribute (the
-    panel, an operator: `loops.written`). They are properties of the mesh,
-    and Blender takes a change of them for one of its geometry: the update
-    that follows is not counted as a change of shape, so that what was read
-    of the surface (its trees, the engine's surface, the hard edges) is not
-    read again. Called only where Blender was told: a mark that no update
-    clears would take the next true change of shape for a write of loops.
-    The tools write the loops with nothing told (`loops.put`)."""
-    state.loops_written.add(mesh.as_pointer())
-
-
-def models_written(owner):
-    """The add-on changed which model of its remesh `owner` shows (see
-    `shown`): the update that follows is no change of its shape."""
-    state.models_written.add(owner.name)
-
-
-@bpy.app.handlers.persistent
-@errors.guarded
-def shape_changed(scene, depsgraph):
-    """Counts the changes of shape of each object: an edit, a modifier. An
-    update of an object whose mesh only had its loops written is none; the
-    loops written are forgotten once Blender has told its updates, so that a
-    change that comes after counts. Nor is another model of its remesh
-    shown, by the add-on or chosen by hand in the menu of its modifier: the
-    source is the same (Apply, which takes the modifier away, is one)."""
-    from . import shown
-
-    written, state.loops_written = state.loops_written, set()
-    models, state.models_written = state.models_written, set()
-    for update in depsgraph.updates:
-        if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
-            owner = getattr(update.id, "original", update.id)
-            name = owner.name
-            choice = shown.choice(owner)
-            seen, state.choices[name] = state.choices.get(name), choice
-            if written and loops_only(owner, written):
-                continue
-            if name in models:
-                continue
-            if seen is not None and seen != choice and shown.modifier_of(owner) is not None:
-                continue
-            entered = state.edited.get(name)
-            if owner.mode == "EDIT" and entered is None:
-                state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(name, 0))
-            state.generations[name] = state.generations.get(name, 0) + 1
-            if owner.mode != "EDIT" and entered is not None:
-                del state.edited[name]
-                if mesh_signature(owner.data) == entered[0]:
-                    # Out of Edit Mode with nothing edited: the same shape.
-                    state.generations[name] = entered[1]
-
-
-def mesh_signature(mesh):
-    """What tells `mesh` is the same, for what the engine reads of it: its
-    positions, its edges and faces, the marks of its edges and faces and
-    the weights of its vertex groups. Read when an object goes into Edit
-    Mode and when it comes out, where Blender tells updates of its geometry
-    whether it was edited or not. Read through the vertices, edges and
-    faces, which in Edit Mode are still the mesh as it was (its attributes
-    are those being edited), and with nothing made or removed: this runs in
-    a handler of the depsgraph, where a datablock added or freed may be
-    left dangling."""
-    import zlib
-
-    import numpy
-
-    if not isinstance(mesh, bpy.types.Mesh):
-        return None
-    signature = [(len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))]
-    for collection, prop, dtype, width in ((mesh.vertices, "co", numpy.float32, 3),
-                                           (mesh.edges, "vertices", numpy.int32, 2),
-                                           (mesh.edges, "use_edge_sharp", numpy.bool_, 1),
-                                           (mesh.edges, "use_seam", numpy.bool_, 1),
-                                           (mesh.polygons, "loop_total", numpy.int32, 1),
-                                           (mesh.polygons, "use_smooth", numpy.bool_, 1),
-                                           (mesh.polygons, "material_index", numpy.int32, 1),
-                                           (mesh.loops, "vertex_index", numpy.int32, 1)):
-        data = numpy.empty(len(collection) * width, dtype)
-        collection.foreach_get(prop, data)
-        signature.append(zlib.crc32(data.tobytes()))
-    signature.append(hash(tuple((vertex.index, tuple((g.group, round(g.weight, 6)) for g in vertex.groups))
-                                for vertex in mesh.vertices if len(vertex.groups))))
-    return tuple(signature)
-
-
-def loops_only(owner, written):
-    """Whether the update of `owner` is that of the loops written to its mesh."""
-    data = getattr(owner.original, "data", None)
-    return isinstance(data, bpy.types.Mesh) and data.as_pointer() in written
-
-
-def generation_of(name):
-    """How many times the shape of the object `name` changed, as counted
-    above: what it was read from is still it while this stays the same."""
-    return state.generations.get(name, 0)
-
-
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
     """Another file: what was drawn was of the objects of the one before."""
     clear()
-    state.generations = {}
-    state.loops_written = set()
-    state.models_written = set()
-    state.choices = {}
-    state.edited = {}
+    generations.forget()
     if is_on() and not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
 
 
-HANDLERS = ((bpy.app.handlers.depsgraph_update_post, shape_changed), (bpy.app.handlers.load_post, file_loaded))
+HANDLERS = ((bpy.app.handlers.depsgraph_update_post, generations.shape_changed), (bpy.app.handlers.load_post, file_loaded))
 
 
 def register():

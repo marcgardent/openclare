@@ -6,7 +6,7 @@ being made stops it: only the draft of the latest change is shown.
 Read as Remesh to Quads reads the object: its source is shown the time it is
 read, then the model it showed again while the draft is made, then the new
 draft. Another model chosen in the menu of its modifier is no change (see
-`preview.shape_changed`), nor what Remesh to Quads or Draft made: what they
+`generations.shape_changed`), nor what Remesh to Quads or Draft made: what they
 made is up to date with what the object was when they began. What the
 engine is given is kept by its fingerprint: a change that gives the same
 makes nothing again. The toggle belongs to the window manager,
@@ -18,8 +18,17 @@ import time
 import zlib
 
 import bpy
+import gpu
+from bpy_extras.view3d_utils import location_3d_to_region_2d
+from gpu_extras.batch import batch_for_shader
+from mathutils import Vector
 
-from . import errors
+from . import errors, job, preview, shown
+from .job import Run
+from .live_state import key_of, state
+from .remeshing import Remeshing
+from .report import last_report
+from .settings import draft_first
 
 # How long the object stays as it is before its draft is made again, in
 # seconds: a stroke, a drag of a point or a setting typed is over by then.
@@ -30,25 +39,6 @@ TICK = 0.2
 # it takes to go round.
 SPIN_TICK = 0.05
 SPIN_TURN = 1.0
-
-
-class State:
-    def __init__(self):
-        self.key, self.changed_at, self.pending = None, 0.0, False
-        self.job = self.owner = self.given = None
-        # The fingerprint of what the engine was given for the draft shown.
-        self.shown = None
-        # What the panel says: idle, waiting, computing, or the error.
-        self.status, self.error = "idle", None
-        # What the object was when Remesh to Quads began, while it runs.
-        self.running = False
-        # For each object (by name), what it was when its draft shown was
-        # made: what it is again (selected again, out of Edit Mode with
-        # nothing edited) makes nothing.
-        self.done = {}
-
-
-state = State()
 
 
 def is_on(context=None):
@@ -70,44 +60,7 @@ class Reader:
 
 
 def reader_class():
-    from .remeshing import Remeshing
-
     return type("LiveReader", (Reader, Remeshing), {})
-
-
-def curves_key(owner):
-    """The loops of `owner` as the engine is given them."""
-    from . import loops, mirror
-
-    curves, marks = loops.loops_of(owner.data, mirror.axis_of(owner))
-    return tuple((curve[0].tobytes(), *curve[1:]) if len(curve) else () for curve in curves), tuple(marks)
-
-
-def key_of(owner):
-    """What the draft of `owner` depends on and is cheap to look at: which
-    object, the changes of its shape, its settings, its loops and poles, its
-    scale."""
-    from . import experimental, poles, preview
-    from .objects import stretch_of
-
-    settings = owner.openclare
-    values = tuple(
-        repr(getattr(settings, prop.identifier)) for prop in settings.bl_rna.properties
-        if prop.identifier not in {"rna_type", "name"}
-    )
-    placed = poles.placed(owner.data, stretch_of(owner)) if experimental.shown() else []
-    return (owner.name, owner.as_pointer(), preview.generation_of(owner.name), values, curves_key(owner), frozen(placed),
-            tuple(round(x, 6) for x in owner.matrix_world.to_scale()))
-
-
-def frozen(value):
-    """`value` (numbers, arrays, and lists or tuples of them, such as the
-    poles placed: a point and a valence each) as a tuple that compares."""
-    if hasattr(value, "tobytes"):
-        return (value.dtype.str, value.shape, value.tobytes())
-    if isinstance(value, (list, tuple)):
-        return tuple(frozen(item) for item in value)
-    return value
 
 
 def fingerprint(given):
@@ -123,9 +76,6 @@ def fingerprint(given):
 def step(now):
     """One look at the active object, at time `now` (in seconds). Returns
     when to look again, or None once Live is off."""
-    from . import job, preview
-    from .settings import draft_first
-
     if not is_on():
         stop_job()
         state.key, state.status = None, "idle"
@@ -162,15 +112,15 @@ def step(now):
         else:
             state.changed_at, state.pending, state.status = now, True, "waiting"
         redraw()
-    job = state.job
-    if job is not None and not job.thread.is_alive():
+    run = state.job
+    if run is not None and not run.thread.is_alive():
         state.job = None
-        if job.error is not None:
-            if not job.stop.is_set():
-                state.status, state.error = "failed", str(job.error)
+        if run.error is not None:
+            if not run.stop.is_set():
+                state.status, state.error = "failed", str(run.error)
                 redraw()
         elif state.owner == owner.name and not state.pending:
-            show(owner, job)
+            show(owner, run)
     if state.pending and state.job is None and now - state.changed_at >= QUIET:
         state.pending = False
         start(owner)
@@ -184,9 +134,6 @@ def step(now):
 def start(owner):
     """Reads `owner` as Remesh to Quads does and has the engine make its draft
     in a thread of its own, unless it was given the same for the draft shown."""
-    from . import shown
-    from .job import Run
-
     reader = reader_class()()
     # Shown again once the object is read: its source only the time to read
     # it, the model chosen stays until the new draft is in.
@@ -216,9 +163,6 @@ def start(owner):
 
 def show(owner, job):
     """Puts the draft `job` made into `owner`, and shows it."""
-    from . import shown
-    from .report import last_report
-
     last_report.pop("draft", None)
     context = bpy.context
     selected = list(context.selected_objects)
@@ -256,14 +200,6 @@ def status_text():
     if state.status == "failed":
         return f"Live: {state.error}"
     return "Live: the draft is up to date"
-
-
-def made_by_hand(owner, key):
-    """Remesh to Quads or Draft put models into `owner`, read when it was as
-    `key` says (`key_of`): Live, on or turned on later, makes nothing again
-    while it stays so."""
-    if key is not None:
-        state.done[owner.name] = key
 
 
 def draw_busy(layout, text="Live: making the draft"):
@@ -312,11 +248,6 @@ def draw_viewport_ring():
     region, view = context.region, context.region_data
     if owner is None or region is None or view is None:
         return
-    import gpu
-    from bpy_extras.view3d_utils import location_3d_to_region_2d
-    from gpu_extras.batch import batch_for_shader
-    from mathutils import Vector
-
     centre = owner.matrix_world @ (sum((Vector(corner) for corner in owner.bound_box), Vector()) / 8.0)
     centre = location_3d_to_region_2d(region, view, centre)
     if centre is None:

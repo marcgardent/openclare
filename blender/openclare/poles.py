@@ -13,9 +13,16 @@ drawn on the object change the next remesh, and with it its poles, so none
 is drawn on the object itself.
 """
 
-import bpy
+import math
 
-from . import errors, experimental, glyphs
+import bpy
+import gpu
+import numpy
+from bpy_extras import view3d_utils
+from gpu_extras.batch import batch_for_shader
+from mathutils import Vector
+
+from . import errors, experimental, glyphs, mesh_surface, pixels, shown, tool_state
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
 # one has a light ring round it. A pole of the result is drawn as its own
@@ -74,8 +81,6 @@ class OpenclarePoles(bpy.types.PropertyGroup):
 def placed(mesh, stretch=None):
     """The touched poles of `mesh`, as the engine takes them: the point
     (stretched as the positions are, see `stretch_of`) and the valence."""
-    import numpy
-
     poles = []
     for pole in mesh.openclare_poles.items:
         if pole.touched:
@@ -88,8 +93,6 @@ def refresh(mesh, made, stretch=None):
     """The poles of `mesh` after a run that `made` its result: the touched
     ones kept as they are, the free ones those of the result. Returns how
     many of the touched ones the result answers."""
-    import numpy
-
     items = mesh.openclare_poles.items
     for index in reversed(range(len(items))):
         if not items[index].touched:
@@ -125,8 +128,6 @@ def result_shown(context):
     poles: the holder of the draft or the refined mesh the active object
     shows (see `shown`), or the active object if it is a result of an
     earlier version; None otherwise."""
-    from . import shown
-
     active = context.active_object
     if active is None or active.type != "MESH":
         return None
@@ -153,8 +154,6 @@ def spokes(result, project):
     position and the far ends of its spokes, in the space of the mesh:
     `SPOKE_SHARE` of the way along each of its edges; None where the result
     has no vertex of its valence there (a pole moved or added by hand)."""
-    import numpy
-
     mesh = result.data
     key = (mesh.as_pointer(), len(mesh.vertices), len(mesh.edges),
            tuple((tuple(pole.position), pole.valence) for pole in project.items))
@@ -189,8 +188,6 @@ def star(valence, radius, spokes=True):
     """A pole's mark, in pixels round its centre: the segments of a circle of
     `radius` and, with `spokes`, `valence` spokes from the centre, the first
     upwards. Pairs of (x, y) points, as LINES take them."""
-    import math
-
     turns = [2.0 * math.pi * k / CIRCLE_SIDES for k in range(CIRCLE_SIDES)]
     corners = [(radius * math.sin(turn), radius * math.cos(turn)) for turn in turns]
     lines = [point for k in range(CIRCLE_SIDES) for point in (corners[k], corners[(k + 1) % CIRCLE_SIDES])]
@@ -204,9 +201,7 @@ def star(valence, radius, spokes=True):
 def hidden_by_tool(context):
     """Whether a tool of the curves (Draw on Mesh, docs/DOM.md) is active:
     the poles are not drawn then, so that they are not taken for its points."""
-    from . import draw
-
-    return draw.loop_tool(context) is not None
+    return tool_state.loop_tool(context) is not None
 
 
 @errors.guarded
@@ -215,9 +210,6 @@ def draw_poles():
     the viewer so that its surface does not hide them: each pole of the
     result as its own edges, each moved or added by hand as a circle with as
     many spokes as its valence; none while a tool of the curves is active."""
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     context = bpy.context
     result = result_shown(context)
     # A holder is in no scene: the object that shows it is what is seen.
@@ -227,8 +219,6 @@ def draw_poles():
     view, region = context.region_data, context.region
     if not project.show or view is None or region is None or hidden_by_tool(context):
         return
-    from mathutils import Vector
-
     inverse = view.view_matrix.inverted()
     eye = inverse.translation
     right = inverse.to_3x3() @ Vector((1.0, 0.0, 0.0))
@@ -336,13 +326,8 @@ def under_mouse(context, result, mouse):
     on, or None: among those drawn within `PICK_PIXELS` of it, the nearest
     to the point of the surface under it, so that one on the far side is not
     taken through the object."""
-    from bpy_extras import view3d_utils
-    from mathutils import Vector
-
-    from . import draw
-
     region, view = context.region, context.region_data
-    hit = draw.hit(context, result, draw.surface_tree(context, result), mouse)
+    hit = pixels.hit(context, result, mesh_surface.surface_tree(context, result), mouse)
     near = []
     for index, pole in enumerate(project_of(result).items):
         at = view3d_utils.location_3d_to_region_2d(region, view, result.matrix_world @ Vector(pole.position))
@@ -369,24 +354,20 @@ class OPENCLARE_OT_pole_move(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
-        from . import draw
-
         self.result = result_shown(context)
         self.index = under_mouse(context, self.result, mouse_of(event))
         if self.index is None:
             return {"CANCELLED", "PASS_THROUGH"}
         pole = project_of(self.result).items[self.index]
         self.before = (tuple(pole.position), pole.touched)
-        self.tree = draw.surface_tree(context, self.result)
+        self.tree = mesh_surface.surface_tree(context, self.result)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
-        from . import draw
-
         pole = project_of(self.result).items[self.index]
         if event.type == "MOUSEMOVE":
-            point = draw.hit(context, self.result, self.tree, mouse_of(event))
+            point = pixels.hit(context, self.result, self.tree, mouse_of(event))
             if point is not None:
                 pole.position, pole.touched = point, True
                 context.region.tag_redraw()
@@ -415,13 +396,11 @@ class OPENCLARE_OT_pole_add(bpy.types.Operator):
         return context.area is not None and context.area.type == "VIEW_3D" and result_shown(context) is not None
 
     def invoke(self, context, event):
-        from . import draw
-
         if self.valence not in (3, 5):
             self.report({"ERROR"}, "openclare: a pole has a valence of 3 or 5")
             return {"CANCELLED"}
         result = result_shown(context)
-        point = draw.hit(context, result, draw.surface_tree(context, result), mouse_of(event))
+        point = pixels.hit(context, result, mesh_surface.surface_tree(context, result), mouse_of(event))
         if point is None:
             return {"CANCELLED"}
         pole = project_of(result).items.add()

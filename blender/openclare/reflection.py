@@ -75,7 +75,13 @@ from math import cos, pi, radians, sin
 
 import bmesh
 import bpy
+import gpu
+import numpy
 from bpy.app.handlers import persistent
+from bpy_extras.view3d_utils import location_3d_to_region_2d
+from gpu_extras.batch import batch_for_shader
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 from . import engine, errors, experimental
 
@@ -162,8 +168,6 @@ class Report:
     reading and checking it took, in seconds."""
 
     def __init__(self, faults, arrays, tolerances, seconds):
-        import numpy
-
         self.faults, self.arrays, self.tolerances, self.seconds = faults, arrays, tolerances, seconds
         self.generation = _generation
         positions, sizes, corners = arrays[:3]
@@ -179,8 +183,6 @@ class Report:
 
     def same_cage(self, arrays):
         """Whether `arrays` read the cage this report was found on."""
-        import numpy
-
         def same(a, b):
             if a is None or b is None:
                 return a is None and b is None
@@ -191,8 +193,6 @@ class Report:
     def hide(self, hidden):
         """Takes which faces are hidden in Edit Mode (`hidden_faces`).
         Returns whether that changed what hides a point."""
-        import numpy
-
         same = (hidden is None and self.hidden is None) or (
             hidden is not None and self.hidden is not None and numpy.array_equal(hidden, self.hidden)
         )
@@ -206,8 +206,6 @@ class Report:
         left out, in the space of the object. Made once per cage read, from
         the arrays, without a word to Blender. None when no face can hide."""
         if self._tree is None:
-            from mathutils.bvhtree import BVHTree
-
             faces = [
                 self.corners[self.starts[f]:self.starts[f + 1]].tolist()
                 for f in range(len(self.starts) - 1)
@@ -281,8 +279,6 @@ def cage_arrays(owner, creases=True):
     What is read is tested before it is given: ValueError when the edit mesh
     is not to be read now, when a corner is not a vertex of it, or when a
     vertex is not at a finite place. The engine is never given such a cage."""
-    import numpy
-
     bm = edit_mesh(owner)
     # The indices of the edit mesh, written into it and nowhere else: what
     # Blender itself does before reading it.
@@ -324,8 +320,6 @@ def edit_mesh(owner):
 def hidden_faces(owner):
     """One flag per face of the cage of `owner`, set on those hidden in Edit
     Mode, or None when none is: a hidden face hides nothing."""
-    import numpy
-
     bm = edit_mesh(owner)
     hidden = numpy.fromiter((f.hide for f in bm.faces), numpy.bool_, len(bm.faces))
     return hidden if hidden.any() else None
@@ -500,8 +494,6 @@ def repair(owner, settings, bound, set_creases, crease_fold):
     the creases it proposes if `set_creases`, and keeps the summary. `bound`
     is a share of the shortest edge of a vertex, `crease_fold` an angle in
     radians. Returns the `RepairSummary`."""
-    import numpy
-
     arrays = cage_arrays(owner, uses_creases(owner))
     positions = arrays[0].reshape(-1, 3)
     bm = edit_mesh(owner)
@@ -1020,8 +1012,6 @@ def draw_repair(layout, owner, settings):
 def dashes(a, b, colour, region, view):
     """The segment from `a` to `b` cut in dashes about DASH_PX pixels long
     on screen (ten of them where it cannot be projected)."""
-    from bpy_extras.view3d_utils import location_3d_to_region_2d
-
     pa = location_3d_to_region_2d(region, view, a) if region is not None else None
     pb = location_3d_to_region_2d(region, view, b) if region is not None else None
     px = (pb - pa).length if pa is not None and pb is not None else 20 * DASH_PX
@@ -1031,8 +1021,6 @@ def dashes(a, b, colour, region, view):
 
 
 def circle(centre, normal, radius, colour):
-    from mathutils import Vector
-
     normal = Vector(normal)
     if normal.length < 1e-12:
         return []
@@ -1082,8 +1070,6 @@ class Visibility:
         return self.known[key]
 
     def _sees(self, owner, co):
-        from bpy_extras.view3d_utils import location_3d_to_region_2d
-
         p = owner.matrix_world @ co
         p2 = location_3d_to_region_2d(self.region, self.view, p)
         if p2 is None:
@@ -1129,8 +1115,6 @@ def overlay(owner, report, worst, seen=None, region=None, view=None):
     and points at the centres of faces, all in world space. `seen` tells
     whether a point of the cage is seen (`SeeAll` by default); `region` and
     `view` size the dashes."""
-    from mathutils import Vector
-
     seen = seen or SeeAll()
     faults = report.faults
     matrix = owner.matrix_world
@@ -1228,9 +1212,6 @@ def _view_settled():
 
 
 def _batches(segments):
-    import gpu
-    from gpu_extras.batch import batch_for_shader
-
     lines, vertices, centres = segments
     out = []
     if lines:
@@ -1265,8 +1246,6 @@ def draw_view():
 
 def _draw(context):
     global _view_timer_set
-    import gpu
-
     if not active(context.scene):
         return
     space = context.space_data

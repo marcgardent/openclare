@@ -1,6 +1,8 @@
 """The objects the add-on works on: the one the panel is about, the original
 of a result, and how the scale of an object bears on what is asked for."""
 
+import numpy
+
 
 def shown_object(context):
     """The object the panel and its buttons are about: the one the
@@ -53,8 +55,6 @@ def stretch_of(owner):
     square in the scene, and divided by after. None when the scale is the same
     along all three, which only changes the sizes asked for (see
     `engine_settings_of`)."""
-    import numpy
-
     scale = [abs(factor) for factor in owner.matrix_world.to_scale()]
     if max(scale) - min(scale) <= 1e-6 * max(scale):
         return None

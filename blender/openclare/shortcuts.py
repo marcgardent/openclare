@@ -4,13 +4,14 @@ key configuration, so a key changed in the Preferences shows as it is; only
 what each one does is written here."""
 
 import bpy
+from bl_ui.space_toolsystem_common import keymap_from_id
 
-from . import draw, keyboard
+from . import keyboard, tool_state
 
 GROUPS = ("Choose", "Move", "Edit", "Pins")
 
 # What each key of the keyboard mode does, by the signature of its event in
-# `keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap` (column.signature). Keys
+# `keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap` (tool_state.signature). Keys
 # with the same words share a row. A key missing here goes to the group of
 # its operator (GROUP_OF) with the operator's name, or under "Other"; one here
 # and not in the keymap does not show.
@@ -72,9 +73,7 @@ GROUP_OF = {
 
 def tool_keymap(context):
     """The keymap of the Loops tool as the user has it, or None."""
-    from bl_ui.space_toolsystem_common import keymap_from_id
-
-    name = keymap_from_id(context, "VIEW_3D", draw.LOOPS)
+    name = keymap_from_id(context, "VIEW_3D", tool_state.LOOPS)
     if not name:
         return None
     configs = context.window_manager.keyconfigs
@@ -90,16 +89,14 @@ def items_by_signature(keymap):
     signature of that key in the mode's own keymap. A key goes to the mode
     through `object.openclare_loops_key`, its signature its property; a plain
     left press or click is in the tool's keymap itself."""
-    from .column import MODIFIERS, OPENCLARE_OT_loops_key, signature
-
-    plain = {(idname, event["value"]): signature(event)
+    plain = {(idname, event["value"]): tool_state.signature(event)
              for idname, event, _ in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
-             if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in MODIFIERS)}
+             if event["type"] == "LEFTMOUSE" and not any(event.get(key) for key in tool_state.MODIFIERS)}
     found = {}
     for item in keymap.keymap_items if keymap is not None else ():
         if not item.active:
             continue
-        if item.idname == OPENCLARE_OT_loops_key.bl_idname:
+        if item.idname == keyboard.OPENCLARE_OT_loops_key.bl_idname:
             key = item.properties.key
         else:
             key = plain.get((item.idname, item.value))
@@ -119,12 +116,10 @@ def operator_name(idname):
 def rows(keymap):
     """[(group, words, [keymap items], [signatures])], in the order of the
     groups, then of the mode's keymap; keys with the same words in one row."""
-    from .column import signature
-
     items = items_by_signature(keymap)
     found = {}
     for idname, event, _ in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap:
-        key = signature(event)
+        key = tool_state.signature(event)
         group, words = WORDS.get(key, (GROUP_OF.get(idname, "Other"), operator_name(idname)))
         row = found.setdefault((group, words), ([], []))
         row[0].extend(items.get(key, ()))
