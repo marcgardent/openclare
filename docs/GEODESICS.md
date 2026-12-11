@@ -120,38 +120,38 @@ On a wedge of less than 180° between A and B, the straight line stays inside th
 
 ### When the path lands on a vertex
 
-A path that arrives **exactly** on a vertex raises a question: which triangle does it go on in? Unfold the fan of triangles round the vertex and the answer depends on the side you unfold from. Here the total angle is 300°, so the flat fan has a gap. Going "straight on" from one side of the incoming line puts the exit at 200°, from the other side at 140°: two different triangles. With `Θ ≠ 360°`, "straight on" has no single meaning.
+A path that arrives **exactly** on a vertex raises a question: which triangle does it go on in? Unfold the fan of triangles round the vertex and the answer depends on the side you unfold from. Here the total angle is 300° (five triangles of 60° meet at the vertex). We draw only the triangles that matter, four of the five, never the whole object. Going "straight on" from one side of the incoming line puts the exit at 200°, from the other side at 140°: two different triangles. With `Θ ≠ 360°`, "straight on" has no single meaning.
 
 <figure class="plate">
-<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="A line arriving at a vertex of a 3D fan of five triangles, and the fan unfolded flat with a gap: continuing straight from either side gives two different directions, the equal split of the total angle picks the right triangle">
-<text x="20" y="22" style="font-weight:700">on the mesh, in 3D</text><text x="350" y="22" style="font-weight:700">the fan unfolded flat</text>
-<polygon points="175.8,110.2 101.3,265.0 280.5,252.4" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 25.0,171.1 101.3,265.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
-<polygon points="175.8,110.2 280.5,252.4 315.0,150.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 157.1,100.5 25.0,171.1" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 315.0,150.7 157.1,100.5" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polyline points="264.0,134.3 175.8,110.2 87.4,247.4" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="87.4,247.4 98.1,240.0 89.7,234.6" style="fill:var(--a)"/>
-<circle cx="264.0" cy="134.3" r="5" style="fill:var(--a)"/><text x="258.0" y="124.3">A</text>
-<circle cx="175.8" cy="110.2" r="5" fill="currentColor"/><text x="183.8" y="102.2">vertex</text>
-<polygon points="480.0,160.0 605.0,160.0 542.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 542.5,51.7 417.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 417.5,51.7 355.0,160.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
-<polygon points="480.0,160.0 355.0,160.0 417.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 417.5,268.3 542.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<path d="M480,160L508.1,208.7A56,56 0 0 0 536.2,160.0Z" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".5"/>
-<text x="547.1" y="198.8" opacity=".8">gap</text>
-<line x1="480" y1="160" x2="371.9" y2="199.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="319.9" y="213.3" opacity=".85">straight on, seen from one side</text>
-<line x1="480" y1="160" x2="391.9" y2="86.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="391.9" y="80.1" opacity=".85">from the other side</text>
-<polyline points="588.1,120.7 480.0,160.0 366.7,140.0" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="366.7,140.0 377.7,147.0 379.4,137.2" style="fill:var(--a)"/>
-<circle cx="588.1" cy="120.7" r="5" style="fill:var(--a)"/><text x="594.1" y="114.7">A</text>
-<circle cx="480" cy="160" r="5" fill="currentColor"/>
-<text x="344.7" y="128.0" style="font-weight:700;fill:var(--a)">equal split: this one</text>
-</svg>
-<figcaption>A line arrives at a vertex where five equilateral triangles meet (total angle 300°). Left: the line on a closed solid in 3D. Right: the fan of triangles round the vertex, unfolded flat. Straight on from one side lands at 200°, from the other side at 140°. The equal split puts the exit at 170°, in the highlighted triangle, and that is the triangle the path goes on in.</figcaption>
+<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="A line arriving at a vertex of a closed solid in 3D, and the triangles round that vertex that matter, unfolded flat: straight on from either side gives two different directions, the equal split picks the right triangle">
+<text x="20" y="22" style="font-weight:700">on the mesh, in 3D</text><text x="350" y="22" style="font-weight:700">the useful triangles, unfolded</text>
+<polygon points="176.0,68.3 98.9,220.2 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 284.4,209.6 98.9,220.2" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 20.0,140.8 98.9,220.2" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 284.4,209.6 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 98.9,220.2 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 320.0,123.5 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 156.6,81.0 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 320.0,123.5 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 20.0,140.8 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 156.6,81.0 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polyline points="265.3,109.7 176.0,68.3 86.5,202.3" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="86.5,202.3 97.3,195.1 89.0,189.6" style="fill:var(--a)"/>
+<circle cx="265.3" cy="109.7" r="5" style="fill:var(--a)"/><text x="271.3" y="101.7">A</text>
+<circle cx="176.0" cy="68.3" r="5" fill="currentColor"/><text x="184.0" y="60.3">vertex</text>
+<polygon points="480.0,165.0 605.0,165.0 542.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,165.0 542.5,56.7 417.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,165.0 417.5,56.7 355.0,165.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
+<polygon points="480.0,165.0 355.0,165.0 417.5,273.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<line x1="480" y1="165" x2="371.9" y2="204.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="319.9" y="218.3" opacity=".85">straight on, seen from one side</text>
+<line x1="480" y1="165" x2="391.9" y2="91.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="391.9" y="85.1" opacity=".85">from the other side</text>
+<polyline points="585.7,126.5 480.0,165.0 369.2,145.5" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="369.2,145.5 380.2,152.5 381.9,142.6" style="fill:var(--a)"/>
+<circle cx="585.7" cy="126.5" r="5" style="fill:var(--a)"/><text x="591.7" y="120.5">A</text><circle cx="480" cy="165" r="5" fill="currentColor"/>
+<text x="347.2" y="133.5" style="font-weight:700;fill:var(--a)">equal split: this one</text></svg>
+<figcaption>A line arrives at a vertex where five equilateral triangles meet (total angle 300°). Left: the line on a closed solid in 3D. Right: only the triangles round the vertex that matter, unfolded flat. Straight on from one side lands at 200°, from the other side at 140°. The equal split puts the exit at 170°, in the highlighted triangle, and that is the triangle the path goes on in.</figcaption>
 </figure>
 
 The rule of Polthier and Schmies (researchers in discrete geometry, named in the code header) removes the doubt: the **total angle `Θ` is split equally on both sides** of the path. Here each side gets `Θ / 2 = 150°`, so the path leaves at 20° + 150° = 170°, and the triangle that contains this direction in the flat fan is the one it continues in. On a flat vertex (`Θ = 360°`) this is the ordinary straight line, at 180°.

@@ -120,38 +120,38 @@ Si le secteur entre A et B fait moins de 180°, la droite reste dans le secteur 
 
 ### Quand le trajet tombe sur un sommet
 
-Un trajet qui arrive **exactement** sur un sommet pose une question : dans quel triangle continue-t-il ? Si l'on déplie l'éventail de triangles autour du sommet, la réponse dépend du côté d'où l'on déplie. Ici l'angle total est 300° : l'éventail à plat a donc un vide. « Tout droit » en partant d'un côté de la ligne d'arrivée place la sortie à 200°, en partant de l'autre côté à 140° : deux triangles différents. Quand `Θ ≠ 360°`, « tout droit » n'a pas un sens unique.
+Un trajet qui arrive **exactement** sur un sommet pose une question : dans quel triangle continue-t-il ? Si l'on déplie l'éventail de triangles autour du sommet, la réponse dépend du côté d'où l'on déplie. Ici l'angle total est 300° (cinq triangles de 60° se rejoignent au sommet). On ne dessine que les triangles utiles, quatre sur cinq, jamais l'objet entier. « Tout droit » en partant d'un côté de la ligne d'arrivée place la sortie à 200°, en partant de l'autre côté à 140° : deux triangles différents. Quand `Θ ≠ 360°`, « tout droit » n'a pas un sens unique.
 
 <figure class="plate">
-<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="Une ligne qui arrive à un sommet d'un éventail de cinq triangles en 3D, et l'éventail déplié à plat avec un vide : continuer tout droit depuis un côté ou depuis l'autre donne deux directions différentes, le partage égal de l'angle total choisit le bon triangle">
-<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">l'éventail déplié à plat</text>
-<polygon points="175.8,110.2 101.3,265.0 280.5,252.4" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 25.0,171.1 101.3,265.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
-<polygon points="175.8,110.2 280.5,252.4 315.0,150.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 157.1,100.5 25.0,171.1" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="175.8,110.2 315.0,150.7 157.1,100.5" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polyline points="264.0,134.3 175.8,110.2 87.4,247.4" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="87.4,247.4 98.1,240.0 89.7,234.6" style="fill:var(--a)"/>
-<circle cx="264.0" cy="134.3" r="5" style="fill:var(--a)"/><text x="258.0" y="124.3">A</text>
-<circle cx="175.8" cy="110.2" r="5" fill="currentColor"/><text x="183.8" y="102.2">sommet</text>
-<polygon points="480.0,160.0 605.0,160.0 542.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 542.5,51.7 417.5,51.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 417.5,51.7 355.0,160.0" style="fill:var(--b)" opacity="0.36" stroke="currentColor"/>
-<polygon points="480.0,160.0 355.0,160.0 417.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<polygon points="480.0,160.0 417.5,268.3 542.5,268.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
-<path d="M480,160L508.1,208.7A56,56 0 0 0 536.2,160.0Z" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity=".5"/>
-<text x="547.1" y="198.8" opacity=".8">vide</text>
-<line x1="480" y1="160" x2="371.9" y2="199.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="319.9" y="213.3" opacity=".85">tout droit, vu d'un côté</text>
-<line x1="480" y1="160" x2="391.9" y2="86.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
-<text x="391.9" y="80.1" opacity=".85">depuis l'autre côté</text>
-<polyline points="588.1,120.7 480.0,160.0 366.7,140.0" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
-<polygon points="366.7,140.0 377.7,147.0 379.4,137.2" style="fill:var(--a)"/>
-<circle cx="588.1" cy="120.7" r="5" style="fill:var(--a)"/><text x="594.1" y="114.7">A</text>
-<circle cx="480" cy="160" r="5" fill="currentColor"/>
-<text x="344.7" y="128.0" style="font-weight:700;fill:var(--a)">partage égal : celui-ci</text>
-</svg>
-<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur un solide fermé en 3D. À droite : l'éventail de triangles autour du sommet, déplié à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
+<svg viewBox="0 0 660 290" font-size="13" role="img" aria-label="Une ligne qui arrive à un sommet d'un solide fermé en 3D, et les triangles utiles autour de ce sommet, dépliés à plat : tout droit depuis un côté ou l'autre donne deux directions différentes, le partage égal choisit le bon triangle">
+<text x="20" y="22" style="font-weight:700">sur le maillage, en 3D</text><text x="350" y="22" style="font-weight:700">les triangles utiles, dépliés</text>
+<polygon points="176.0,68.3 98.9,220.2 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 284.4,209.6 98.9,220.2" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 20.0,140.8 98.9,220.2" style="fill:var(--b)" opacity="0.38" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 284.4,209.6 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 98.9,220.2 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 320.0,123.5 284.4,209.6" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 156.6,81.0 20.0,140.8" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,68.3 320.0,123.5 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 20.0,140.8 156.6,81.0" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polygon points="176.0,241.7 156.6,81.0 320.0,123.5" style="fill:var(--b)" opacity="0.13" stroke="currentColor" stroke-width="1"/>
+<polyline points="265.3,109.7 176.0,68.3 86.5,202.3" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="86.5,202.3 97.3,195.1 89.0,189.6" style="fill:var(--a)"/>
+<circle cx="265.3" cy="109.7" r="5" style="fill:var(--a)"/><text x="271.3" y="101.7">A</text>
+<circle cx="176.0" cy="68.3" r="5" fill="currentColor"/><text x="184.0" y="60.3">sommet</text>
+<polygon points="480.0,165.0 605.0,165.0 542.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,165.0 542.5,56.7 417.5,56.7" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<polygon points="480.0,165.0 417.5,56.7 355.0,165.0" style="fill:var(--b)" opacity="0.38" stroke="currentColor"/>
+<polygon points="480.0,165.0 355.0,165.0 417.5,273.3" style="fill:var(--b)" opacity="0.16" stroke="currentColor"/>
+<line x1="480" y1="165" x2="371.9" y2="204.3" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="319.9" y="218.3" opacity=".85">tout droit, vu d'un côté</text>
+<line x1="480" y1="165" x2="391.9" y2="91.1" stroke="currentColor" stroke-dasharray="5 4" opacity=".6"/>
+<text x="391.9" y="85.1" opacity=".85">depuis l'autre côté</text>
+<polyline points="585.7,126.5 480.0,165.0 369.2,145.5" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-linejoin="round"/>
+<polygon points="369.2,145.5 380.2,152.5 381.9,142.6" style="fill:var(--a)"/>
+<circle cx="585.7" cy="126.5" r="5" style="fill:var(--a)"/><text x="591.7" y="120.5">A</text><circle cx="480" cy="165" r="5" fill="currentColor"/>
+<text x="347.2" y="133.5" style="font-weight:700;fill:var(--a)">partage égal : celui-ci</text></svg>
+<figcaption>Une ligne arrive à un sommet où se rejoignent cinq triangles équilatéraux (angle total 300°). À gauche : la ligne sur un solide fermé en 3D. À droite : seulement les triangles utiles autour du sommet, dépliés à plat. Tout droit depuis un côté tombe à 200°, depuis l'autre à 140°. Le partage égal place la sortie à 170°, dans le triangle en foncé, et c'est dans celui-là que le trajet continue.</figcaption>
 </figure>
 
 La règle de Polthier et Schmies (des chercheurs en géométrie discrète, cités dans l'en-tête du code) lève le doute : on **partage l'angle total `Θ` en deux parts égales** de chaque côté du trajet. Ici chaque côté reçoit `Θ / 2 = 150°`, le trajet repart donc à 20° + 150° = 170°, et le triangle qui contient cette direction dans l'éventail à plat est celui où il continue. Sur un sommet plat (`Θ = 360°`), on retrouve la droite ordinaire, à 180°.
