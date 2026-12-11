@@ -2,48 +2,120 @@
 
 *[English version](CURVES_CUT.md)*
 
-<p class="subtitle">Une courbe dessinée sur un maillage est arrimée aux faces qui la portent. Quand une édition retire des faces, ce qui était dessiné dessus part avec elles, comme le dessin d'un morceau découpé dans une feuille. Cette page décrit la méthode, indépendamment de tout logiciel.</p>
+<p class="subtitle">Spécification pour qui l'implémente. Une courbe dessinée sur un maillage est arrimée aux faces qui la portent ; quand une édition retire des faces, ce qui était dessiné dessus part avec elles. La méthode ne dépend d'aucun logiciel.</p>
 
-## Ce que la méthode demande au maillage
+## Contrat
 
-- **Une identité par face**, qui survit aux éditions : une face coupée la transmet à ses morceaux, une face retirée l'emporte, des faces fusionnées n'en gardent qu'une.
-- **L'identité de sa face** dans l'arrimage de chaque point de la courbe.
-- **Le sens de chaque face d'avant** (sa normale), pour qu'un point du dessus d'une plaque mince ne tombe pas sur le dessous.
+**Déclencheur.** Après chaque édition terminée (pas pendant un geste), si la topologie a changé : nombre de sommets, de faces, ou somme de contrôle des sommets des coins.
 
-Comment le maillage tient ces identités sort du sujet. Les distances se comptent en **pas** : un centième de la diagonale de l'objet.
+**Entrées.**
+
+| Donnée | Contenu |
+|---|---|
+| Surface restante | Les faces après l'édition, chacune avec son **identité** (entier ; 0 = inconnue). Une requête *plus proche* qui rend, pour un point, la place la plus proche, sa normale, sa face et la distance ; et une requête *dans un rayon* qui rend toutes celles à moins d'une distance donnée. |
+| Bord | Les arêtes qui ne bordent qu'une face. |
+| Faces d'avant | Pour chaque identité d'avant l'édition, la normale de la face. Gardée d'une édition à la suivante, triée par identité. |
+| Courbe | Ses points de contrôle (position, poignée gauche, poignée droite, angle ou non, identité de leur face, id, épingle) ; fermée ou ouverte ; sa **ligne** : la courbe posée sur la surface, échantillonnée, chaque échantillon avec sa position et l'identité de sa face. |
+
+Les identités survivent aux éditions : une face coupée transmet la sienne à ses morceaux, une face retirée l'emporte, des faces fusionnées n'en gardent qu'une. Comment le maillage les tient sort de cette page.
+
+**Sortie.** Aucune, une ou plusieurs courbes ouvertes à la place de la courbe (ou la courbe elle-même, arrimée de nouveau), et le nombre de points partis.
+
+**Constantes.** *h*, le pas, vaut un centième de la diagonale de la boîte englobante de l'objet.
+
+| Nom | Valeur | Rôle |
+|---|---|---|
+| `NEAR` | 0,25 *h* | Un point à moins de cette distance de la surface est dessus. |
+| `REACH` | 10 *h* | Rayon où chercher la face qui a remplacé la sienne. |
+| `FAR` | 2 *h* | Repli sans identités : un point plus loin pend au-dessus d'un trou. |
+| `FACING` | −0,2 | Produit scalaire minimal des normales : 101,5° au plus. |
+| `ON_RIM` | 10⁻⁴ *h* | Une place à moins de cette distance d'une arête du bord est sur le bord. |
+| `HALVES` | 24 | Dichotomies pour trouver le bord : 1/16 777 216 de l'intervalle. |
+| `T_MIN` | 0,001 | Une coupe plus près d'un bout de segment est ignorée. |
 
 ## 1. Quels points partent
 
-La question est posée à chaque point de contrôle et à chaque point de la ligne de la courbe, échantillonnée sur la surface.
+`gone(p, f)` est posée à chaque point de contrôle et à chaque échantillon de la ligne, de position *p* et d'identité de face *f*.
 
-1. Sa face existe encore : **il reste**.
-2. Sinon, la surface restante passe à moins d'un quart de pas : **il reste**. Sa face a été refaite ou fusionnée à sa place.
-3. Sinon, on cherche à moins de 10 pas la place la plus proche de la surface restante **tournée comme sa face** (normales à moins de 101,5° l'une de l'autre).
-   - Aucune : **il part**.
-   - Elle est sur le bord d'un trou (une arête qui ne borde qu'une face) : **il part**, il pend au-dessus du vide.
-   - Sinon : **il reste**. Une face fusionnée s'étend sous lui, un peu décalée, car une fusion aplatit une région courbe.
+```text
+gone(p, f):
+  (q, face, d) = nearest(p)
+  if q is none: return true
+  if f > 0 and f in identities_after: return false
+  if f > 0 and d <= NEAR: return false
+  if f == 0:                    # identities lost (a remesh)
+    return d > FAR and on_rim(q, face)
+  way = normal_before(f)
+  if way is none:
+    return d > FAR or on_rim(q, face)
+  hits = within(p, REACH)
+  hits = [h in hits if dot(h.normal, way) >= FACING]
+  if hits is empty: return true
+  h = nearest of hits
+  return on_rim(h.place, h.face)
+```
 
-Sans identité de face (un maillage qui les a perdues), un point part s'il pend au-dessus d'un trou : à plus de 2 pas de la surface, et sa place la plus proche sur un bord.
+Une face d'avant qui n'existe plus n'implique pas que le point parte : une fusion garde une seule identité des faces qu'elle réunit et aplatit une région courbe, si bien que la face qui l'a remplacée passe sous le point, un peu à côté. C'est pourquoi on cherche dans `REACH`, et qu'un point ne part que si la place trouvée est sur le bord d'un trou.
 
-## 2. Où la courbe quitte la surface
+## 2. Couper aux bords
 
-Entre deux points voisins de la ligne, l'un gardé et l'autre parti, la courbe franchit le bord du trou. Le passage est cherché par moitiés, 24 fois : l'écart restant est 1/16 777 216 de l'intervalle. Le point trouvé donne le paramètre *t* de la courbe à cet endroit.
+Le statut des échantillons de la ligne dit où la courbe franchit un bord ; la coupe se fait sur la courbe elle-même.
 
-Le segment est coupé en *t* par **de Casteljau** : deux segments qui redessinent exactement l'ancien, et un nouveau point de contrôle sur le bord, posé sur la surface restante du côté où sa face était tournée.
+```text
+for each pair (i, i+1) of the line (wrapping if closed):
+  if gone[i] == gone[i+1]: continue
+  (k, g) = the kept sample, the gone sample
+  off(x) = distance(x, surface) > NEAR
+  s = last parameter on the chord k→g not off,
+      by HALVES bisections of [0, 1]
+  R = k + s·(g − k)             # the rim, seen from the line
+  (seg, t) = parameter_on(curve, R, segments near i)
+  if T_MIN < t < 1 − T_MIN:
+    way = normal_before(face of k)
+    cuts[seg] += (t, way)
+```
 
-## 3. Ce qui part
+`parameter_on` cherche la place de la courbe la plus proche de *R*, seulement dans le segment de l'échantillon *i* et ses deux voisins : 32 échantillons par segment, puis 24 réductions par tiers autour du meilleur. Sur une surface courbe, chercher dans toute la courbe trouverait un autre passage au même endroit de l'espace.
 
-- **Les points de contrôle partis**, avec les deux segments qui les touchent.
-- **Un segment entre deux points gardés qui passe au-dessus d'un trou**, au quart, à la moitié ou aux trois quarts : la courbe traversait le trou d'un bord à l'autre.
+Les coupes s'insèrent **segment par segment, du dernier au premier**, et dans un segment **du plus grand *t* au plus petit**, chaque *t* divisé par le *t* de la coupe précédente : les indices et les paramètres qui restent à traiter ne bougent pas.
+
+**De Casteljau.** Un segment (P0, P1, P2, P3) coupé en *t* :
+
+```text
+a = lerp(P0, P1, t)   b = lerp(P1, P2, t)
+c = lerp(P2, P3, t)   d = lerp(a, b, t)
+e = lerp(b, c, t)     M = lerp(d, e, t)
+left = (P0, a, d, M)  right = (M, e, c, P3)
+```
+
+Les deux moitiés redessinent exactement l'ancien segment. *M* devient un point de contrôle, poignées *d* et *e*. Il est porté sur la surface à la place la plus proche **tournée comme la face du point gardé** (le filtre `FACING`), et ses poignées sont décalées du même vecteur.
+
+## 3. Poser, retirer
+
+1. Chaque point de contrôle gardé est porté à la place la plus proche de la surface, ses poignées décalées du même vecteur.
+2. Les points de contrôle partis sont marqués **retirés**.
+3. Un segment est **coupé** si la courbe, en *t* = ¼, ½ ou ¾, est plus proche d'un échantillon parti que d'un gardé : il traversait un trou d'un bord à l'autre, comme entre deux coupes.
 
 ## 4. Les morceaux
 
-- Une courbe **ouverte** tombe en morceaux, chacun une courbe à part, avec les réglages de la courbe d'origine.
-- Une courbe **fermée** s'ouvre à son premier point parti, ou après son premier segment retiré. Un seul trou la laisse d'un tenant.
-- Un morceau de moins de deux points est retiré, tout comme une courbe entièrement posée sur des faces retirées.
-- Le premier morceau garde l'identité de la courbe. Les points gardés gardent la leur et leurs épingles ; une épingle qui tenait un point parti part avec lui.
+```text
+pieces(count, closed, removed, cut):
+  if removed and cut are empty: return [all points]
+  if closed: start = min(removed) if removed else min(cut)
+             order = start+1, start+2, …, start   (wrapping)
+  else:      order = 0, 1, …, count−1
+  walk order:
+    a removed point ends the piece, without itself;
+    a point before a cut segment ends it, with itself
+  keep the pieces of two points or more
+```
 
-Enfin, chaque point restant est arrimé de nouveau à la surface restante. Une courbe que rien n'a coupée est seulement arrimée de nouveau.
+- **Rien de coupé** : la courbe est posée de nouveau, chaque point gardant son id et son épingle. Si la ligne posée a moins de deux points, la courbe est retirée.
+- **Aucun morceau** : la courbe est retirée.
+- Sinon le **premier morceau** garde l'identité de la courbe ; chaque autre devient une courbe ouverte à part, avec les réglages de celle d'origine. Un morceau que la surface ne peut pas porter est abandonné.
+- **Épingles.** Un point garde son id et son épingle dans le morceau où il se trouve. Un cycle d'épingle contourne les points partis (A → B → C → A sans B devient A → C → A) ; une épingle réduite à un point disparaît. Les épingles sont ensuite imposées de nouveau, une fois tous les points arrimés.
+
+**Courbe sans points de contrôle** (une simple ligne) : les mêmes morceaux, calculés sur les échantillons. À chaque bout d'un morceau, les échantillons qui pendent au-dessus du trou (plus loin que `NEAR`) sont ôtés, puis le point du bord trouvé par dichotomie est ajouté.
 
 <figure class="plate">
 <!-- figure:open -->
@@ -330,5 +402,19 @@ Enfin, chaque point restant est arrimé de nouveau à la surface restante. Une c
 <!-- /figure:closed -->
 <figcaption>Une courbe fermée au-dessus d'un trou. P0 est sur une face retirée : il part. La courbe est coupée en t = 0,156 sur P0–P1 et en t = 0,844 sur P3–P0. Elle s'ouvre là : il reste une seule courbe, ouverte, de cinq points.</figcaption>
 </figure>
+
+## Difficultés
+
+| Piège | Solution |
+|---|---|
+| Le dessus d'une plaque mince tombe sur le dessous quand le dessus est retiré | On ne cherche que les places tournées comme la face d'avant (`FACING`). |
+| Une fusion efface l'identité d'une face sans rien retirer | Le point reste si une face tournée pareil passe sous lui dans `REACH` sans que ce soit le bord. |
+| Ramener le point du bord à un *t* de la courbe sur une surface courbe | Recherche locale, sur le segment de l'échantillon et ses deux voisins. |
+| Plusieurs coupes dans un segment | Insérées du plus grand *t* au plus petit, *t* renormalisé. |
+| Une coupe tombe sur un point de contrôle | Ignorée (`T_MIN`) : le statut du point décide seul. |
+| Un segment traverse un trou sans qu'aucun point de contrôle parte | Test en ¼, ½, ¾ du segment contre les échantillons partis. |
+| Une courbe fermée | Ouverte au premier point retiré, ou après le premier segment coupé. |
+| Les identités perdues (un remaillage) | Repli : part ce qui est plus loin que `FAR` et dont la place la plus proche est sur le bord. |
+| Une face d'avant dont la normale est inconnue | Part si plus loin que `FAR`, ou si sa place la plus proche est sur le bord. |
 
 Les figures et leurs nombres sont calculés par `scripts/curves_cut_figures.py`.
