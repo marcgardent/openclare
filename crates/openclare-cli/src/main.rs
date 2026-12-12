@@ -1,4 +1,5 @@
 mod analyse;
+mod arguments;
 mod level;
 mod measure;
 mod primitive;
@@ -201,37 +202,47 @@ fn main() -> ExitCode {
     }
 }
 
+/// A subcommand: what follows its name on the command line, to run.
+type Command = fn(&[String]) -> Result<(), String>;
+
+/// The subcommands, by name.
+const COMMANDS: &[(&str, Command)] = &[
+    ("remesh", remesh::run),
+    ("presets", presets_command),
+    ("measure", measure::measure_command),
+    ("detail", measure::detail_command),
+    ("level", level::level_command),
+    ("layout", measure::layout_command),
+    ("repair", repair::repair_command),
+    ("analyse", analyse::analyse_command),
+    ("preprocess", stages::preprocess_command),
+    ("field", stages::field_command),
+    ("parametrize", stages::parametrize_command),
+    ("tmesh", stages::tmesh_command),
+    ("quantize", stages::quantize_command),
+    ("primitive", primitive::primitive),
+    ("-h", help_command),
+    ("--help", help_command),
+];
+
 fn run(args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("remesh") => remesh::run(&args[1..]),
-        Some("presets") => {
-            for preset in PRESETS {
-                println!("{:14} {}", preset.name, preset.summary);
-            }
-            Ok(())
-        }
-        Some("measure") => measure::measure_command(&args[1..]),
-        Some("detail") => measure::detail_command(&args[1..]),
-        Some("level") => level::level_command(&args[1..]),
-        Some("layout") => measure::layout_command(&args[1..]),
-        Some("repair") => repair::repair_command(&args[1..]),
-        Some("analyse") => analyse::analyse_command(&args[1..]),
-        Some("preprocess") => stages::preprocess_command(&args[1..]),
-        Some("field") => stages::field_command(&args[1..]),
-        Some("parametrize") => stages::parametrize_command(&args[1..]),
-        Some("tmesh") => stages::tmesh_command(&args[1..]),
-        Some("quantize") => stages::quantize_command(&args[1..]),
-        Some("primitive") => primitive::primitive(&args[1..]),
-        Some("-h" | "--help") => {
-            print!("{USAGE}");
-            Ok(())
-        }
-        _ => Err("expected a subcommand".into()),
+    let name = args.first().map(String::as_str);
+    match COMMANDS.iter().find(|&&(command, _)| Some(command) == name) {
+        Some((_, command)) => command(&args[1..]),
+        None => Err("expected a subcommand".into()),
     }
 }
 
-pub(crate) fn parse<T: std::str::FromStr>(name: &str, text: &str) -> Result<T, String> {
-    text.parse().map_err(|_| format!("invalid value '{text}' for {name}"))
+fn presets_command(_: &[String]) -> Result<(), String> {
+    for preset in PRESETS {
+        println!("{:14} {}", preset.name, preset.summary);
+    }
+    Ok(())
+}
+
+fn help_command(_: &[String]) -> Result<(), String> {
+    print!("{USAGE}");
+    Ok(())
 }
 
 /// The reflection check of `measure`, kind by kind.
