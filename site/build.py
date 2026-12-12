@@ -123,6 +123,7 @@ WORDS = {
         "curves": "Curves in mesh",
         "rolled": "Curves on the mesh",
         "geodesics": "Geodesics",
+        "lost": "Lost anchors",
         "roadmap": "Roadmap",
         "results": "Results",
         "research": "Research",
@@ -179,6 +180,7 @@ WORDS = {
         "curves": "Les courbes dans le maillage",
         "rolled": "Les courbes sur le maillage",
         "geodesics": "Les géodésiques",
+        "lost": "Les arrimages disparus",
         "roadmap": "Feuille de route",
         "results": "Résultats",
         "research": "Recherche",
@@ -251,6 +253,7 @@ DOCUMENTATION = {
     "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
     "geodesics": ("docs/GEODESICS.md", "docs/GEODESICS.fr.md"),
+    "lost": ("docs/LOST_ANCHORS.md", "docs/LOST_ANCHORS.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
 # The articles, by category, as tiles on the articles page; each has a banner,
