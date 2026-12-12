@@ -537,7 +537,7 @@ def reanchor(context, owner, index, before=None):
     if runs == [list(range(len(curve)))]:
         # Nothing cut: the curve laid again where its points are, each
         # keeping its id and its pin (`pins`).
-        laid, _ = mesh_surface.laying(context, owner, step, 0.25 * step)(moved, closed)
+        laid, _ = mesh_surface.laying(context, owner, step)(moved, closed)
         if len(laid) < 2:
             return len(old), True
         loops.set_curve(loop, moved, laid, closed, origin)

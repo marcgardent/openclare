@@ -1,17 +1,12 @@
 """A loop as a Bezier curve on a surface: a few control points (point, left
 handle, right handle, corner), those of `fit`, and the line they make laid on
-the surface (`lay`), which is what is drawn and what the engine takes.
+the surface (laid by the engine, `mesh_surface.laying`), which is what is
+drawn and what the engine takes.
 
 The surface is a function `surface(point, facing=None)` that gives the nearest
 point of it and the way it faces there, as two tuples; with `facing`, only of
 what does not face away from it, so that a line on one side of a thin part
 does not fall on the other side. Nothing here knows Blender.
-
-Nearest points taken one by one tear a line: where it passes through the
-volume, near the edge of a box, two neighbours can land on two faces, far
-apart. `lay` walks along the curve from each control point, facing what the
-point before faced, and closes every gap by halves over the surface; where
-halving does not close it, it says the line is torn instead of making one up.
 
 A control point moved takes its handles with it, turned as the surface turns
 between the two places. A move goes by short steps in the plane the surface
@@ -23,16 +18,10 @@ import math
 
 import numpy
 
-from . import cut
 from .fit import add, bezier, chord_parameters, dot, fit, handles, norm, placed_again, scale, sub, unit
 
 # A walk of a move goes by steps of this part of the size of the object.
 WALK = 0.02
-DEPTH = 10
-# Cuts of the mesh a line may take: each costs milliseconds on a sculpt, and
-# the line is laid again at each move of the mouse.
-BRIDGES = 4
-AXES = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 
 
 def cross(a, b):
@@ -60,124 +49,6 @@ def pairs(curve, closed):
     return list(zip(curve, curve[1:] + (curve[:1] if closed else [])))
 
 
-def onto(point, before, surface, near):
-    """The place of the surface under `point`, coming from the place `before`:
-    the nearest one if the point is within `near` of it (on the surface, a
-    tight fold may face the other way at once), else the nearest that does
-    not face away from `before`."""
-    free = surface(point)
-    if norm(sub(free[0], point)) <= near:
-        return free
-    return surface(point, before[1])
-
-
-def filled(a, b, surface, tolerance, gap, depth=DEPTH):
-    """The points of the surface between two places of it, (point, facing):
-    put in by halves where the stretch leaves the surface by more than
-    `tolerance` or is longer than `gap`. None if halving does not make the
-    stretch shorter: the line is torn there."""
-    length = norm(sub(b[0], a[0]))
-    middle = scale(add(a[0], b[0]), 0.5)
-    facing = add(a[1], b[1])
-    on = onto(middle, (a[0], unit(facing) if norm(facing) > 1e-6 else a[1]), surface, 4.0 * tolerance)
-    long = length > gap
-    if not long and norm(sub(on[0], middle)) <= tolerance:
-        return []
-    longest = max(norm(sub(on[0], a[0])), norm(sub(b[0], on[0])))
-    if depth == 0 or longest >= 0.95 * length:
-        # A short stretch that stays a little off the surface is kept as it is.
-        return None if long or norm(sub(on[0], middle)) > 4.0 * tolerance else []
-    before = filled(a, on, surface, tolerance, gap, depth - 1)
-    after = filled(on, b, surface, tolerance, gap, depth - 1)
-    return None if before is None or after is None else before + [on] + after
-
-
-def section(positions, bounds, longest=4.0):
-    """The way over the mesh between two places of it: `bridge` of `lay`. The
-    mesh is cut by the plane through both and the way it faces there (or,
-    if that finds no way, faces at the one or the other, or
-    along an axis, as between two opposite faces), and the shorter
-    side of the cut that holds both is taken. None if no cut holds both, or
-    if the way is over `longest` times as long as the straight one."""
-
-    def ways(a, b, upward):
-        normal = cross(sub(b[0], a[0]), upward)
-        if norm(normal) < 1e-9 * norm(sub(b[0], a[0])):
-            return
-        normal = numpy.asarray(unit(normal))
-        triangles = cut.crossed(bounds, a[0], normal)
-        for points, closed in cut.plane_loops(positions, triangles, a[0], normal):
-            span = numpy.linalg.norm(points - numpy.asarray(a[0]), axis=1), numpy.linalg.norm(points - numpy.asarray(b[0]), axis=1)
-            start, end = int(span[0].argmin()), int(span[1].argmin())
-            # The nearest points of the cut are on the edges of the mesh: the
-            # places are between two of them.
-            reach = numpy.linalg.norm(numpy.diff(points, axis=0), axis=1).max() if len(points) > 1 else 0.0
-            if span[0][start] > reach + 1e-9 or span[1][end] > reach + 1e-9:
-                continue
-            low, high = sorted((start, end))
-            sides = [points[low:high + 1]]
-            if closed:
-                sides.append(numpy.concatenate([points[high:], points[:low + 1]])[::-1])
-            for side in sides:
-                yield (side if start == low else side[::-1])
-
-    def bridge(a, b):
-        straight = norm(sub(b[0], a[0]))
-        best, length = None, longest * straight
-        for group in ((add(a[1], b[1]),), (a[1], b[1]), AXES):
-            for upward in group:
-                for way in ways(a, b, upward):
-                    whole = numpy.concatenate([[a[0]], way, [b[0]]])
-                    size = numpy.linalg.norm(numpy.diff(whole, axis=0), axis=1).sum()
-                    if size < length:
-                        best, length = way, size
-            if best is not None:
-                return [tuple(map(float, point)) for point in best]
-        return None
-
-    return bridge
-
-
-def lay(curve, closed, surface, step, tolerance, bridge=None):
-    """The line of the curve on the surface, as points about `step` apart,
-    and the indices of the segments it is torn in (empty if none). The points
-    of a closed line do not repeat the first. `bridge`, if given, is the way
-    over the surface between two places that halving could not join
-    (`section`)."""
-    line, torn, bridges = [], [], BRIDGES
-    for index, (start, end) in enumerate(pairs(curve, closed)):
-        segment = (start[0], start[2], end[1], end[0])
-        length = sum(norm(sub(b, a)) for a, b in zip(segment, segment[1:]))
-        count = min(max(math.ceil(length / step), 4), 128)
-        at = surface(segment[0])
-        walked = [at]
-        for k in range(1, count + 1):
-            at = onto(bezier(segment, k / count), at, surface, 4.0 * tolerance)
-            walked.append(at)
-        # The walk must end where the next one starts.
-        target = surface(segment[3])
-        if norm(sub(walked[-1][0], target[0])) > step:
-            walked.append(target)
-        gap = 2.0 * max(length / count, 1e-12)
-        ok = True
-        line.append(walked[0][0])
-        for a, b in zip(walked, walked[1:]):
-            between = filled(a, b, surface, tolerance, gap)
-            between = None if between is None else [place[0] for place in between]
-            if between is None and bridge is not None and bridges > 0:
-                bridges -= 1
-                between = bridge(a, b)
-            ok = ok and between is not None
-            line.extend(between or [])
-            line.append(b[0])
-        line.pop()
-        if not ok:
-            torn.append(index)
-    if not closed and curve:
-        line.append(surface(curve[-1][0])[0])
-    return line, torn
-
-
 def off_line(points, line, closed):
     """The largest distance from one of `points` to the line."""
     points, a = numpy.asarray(points, float), numpy.asarray(line, float)
@@ -192,18 +63,18 @@ def off_line(points, line, closed):
     return math.sqrt(worst)
 
 
-def fit_on(points, closed, surface, step, tolerance, bridge=None, tries=5, laid=None):
+def fit_on(points, closed, surface, tolerance, laid, tries=5):
     """The curve of a stroke on the surface: `fit`, whose tolerance is halved
     until the line laid holds every point of the stroke within `tolerance`
-    and is whole. The best curve found, and how far its line is. `laid`, if
-    given, lays a curve instead of `lay`: laid(curve, closed) gives (line,
-    torn), as the engine lays it on the surface as on a sheet of paper."""
+    and is whole. The best curve found, and how far its line is. laid(curve,
+    closed) gives (line, torn): how the engine lays a curve on the surface as
+    on a sheet of paper (`mesh_surface.laying`)."""
     best, gap = None, math.inf
     asked = tolerance
     for _ in range(tries):
         # `fit` smooths the stroke, so its control points are near the surface.
         curve = [carried(control, surface(control[0]), surface) for control in fit(points, closed, asked)]
-        line, torn = laid(curve, closed) if laid else lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
+        line, torn = laid(curve, closed)
         off = math.inf if torn or len(line) < 2 else off_line(points, line, closed)
         if best is None or off < gap:
             best, gap = curve, off
@@ -510,13 +381,10 @@ def dissolved(curve, closed, indices, samples=16, rounds=40):
     return [tuple(out[index]) for index in kept]
 
 
-def simplified(curve, closed, surface, step, tolerance, farthest, bridge=None, laid=None):
+def simplified(curve, closed, surface, tolerance, farthest, laid):
     """A curve of fewer control points along the line of `curve`: the first
     found as the tolerance grows from `tolerance` to `farthest`; None if
     there is none. `laid` as for `fit_on`."""
-    if laid is None:
-        def laid(curve, closed):
-            return lay(curve, closed, surface, step, 0.25 * tolerance, bridge)
     line, torn = laid(curve, closed)
     asked = tolerance
     while not torn and asked <= farthest:

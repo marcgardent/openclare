@@ -16,7 +16,6 @@ package = types.ModuleType("openclare")
 package.__path__ = [str(pathlib.Path(__file__).resolve().parent / "openclare")]
 sys.modules["openclare"] = package
 bezier = importlib.import_module("openclare.bezier")
-cut = importlib.import_module("openclare.cut")
 add, sub, norm, scale = bezier.add, bezier.sub, bezier.norm, bezier.scale
 
 STEP, TOLERANCE, SIZE = 0.04, 0.02, 2.0
@@ -46,9 +45,83 @@ def box(half):
 cube = box((1.0, 1.0, 1.0))
 
 
-def whole(name, curve, closed, surface, bridge=None):
+# A line laid by the nearest places of an analytic surface, halved where it
+# leaves it: what the gestures here are checked against. The add-on lays its
+# lines with the engine (`mesh_surface.laying`).
+def onto(point, before, surface, near):
+    """The place of the surface under `point`, coming from the place `before`:
+    the nearest one if the point is within `near` of it (on the surface, a
+    tight fold may face the other way at once), else the nearest that does
+    not face away from `before`."""
+    free = surface(point)
+    if norm(sub(free[0], point)) <= near:
+        return free
+    return surface(point, before[1])
+
+
+def filled(a, b, surface, tolerance, gap, depth=10):
+    """The points of the surface between two places of it, (point, facing):
+    put in by halves where the stretch leaves the surface by more than
+    `tolerance` or is longer than `gap`. None if halving does not make the
+    stretch shorter: the line is torn there."""
+    length = norm(sub(b[0], a[0]))
+    middle = scale(add(a[0], b[0]), 0.5)
+    facing = add(a[1], b[1])
+    on = onto(middle, (a[0], bezier.unit(facing) if norm(facing) > 1e-6 else a[1]), surface, 4.0 * tolerance)
+    long = length > gap
+    if not long and norm(sub(on[0], middle)) <= tolerance:
+        return []
+    longest = max(norm(sub(on[0], a[0])), norm(sub(b[0], on[0])))
+    if depth == 0 or longest >= 0.95 * length:
+        # A short stretch that stays a little off the surface is kept as it is.
+        return None if long or norm(sub(on[0], middle)) > 4.0 * tolerance else []
+    before = filled(a, on, surface, tolerance, gap, depth - 1)
+    after = filled(on, b, surface, tolerance, gap, depth - 1)
+    return None if before is None or after is None else before + [on] + after
+
+
+def lay(curve, closed, surface, step, tolerance):
+    """The line of the curve on the surface, as points about `step` apart,
+    and the indices of the segments it is torn in (empty if none). The points
+    of a closed line do not repeat the first."""
+    line, torn = [], []
+    for index, (start, end) in enumerate(bezier.pairs(curve, closed)):
+        segment = (start[0], start[2], end[1], end[0])
+        length = sum(norm(sub(b, a)) for a, b in zip(segment, segment[1:]))
+        count = min(max(math.ceil(length / step), 4), 128)
+        at = surface(segment[0])
+        walked = [at]
+        for k in range(1, count + 1):
+            at = onto(bezier.bezier(segment, k / count), at, surface, 4.0 * tolerance)
+            walked.append(at)
+        # The walk must end where the next one starts.
+        target = surface(segment[3])
+        if norm(sub(walked[-1][0], target[0])) > step:
+            walked.append(target)
+        gap = 2.0 * max(length / count, 1e-12)
+        ok = True
+        line.append(walked[0][0])
+        for a, b in zip(walked, walked[1:]):
+            between = filled(a, b, surface, tolerance, gap)
+            between = None if between is None else [place[0] for place in between]
+            ok = ok and between is not None
+            line.extend(between or [])
+            line.append(b[0])
+        line.pop()
+        if not ok:
+            torn.append(index)
+    if not closed and curve:
+        line.append(surface(curve[-1][0])[0])
+    return line, torn
+
+
+def laid_on(surface):
+    return lambda curve, closed: lay(curve, closed, surface, STEP, 0.25 * TOLERANCE)
+
+
+def whole(name, curve, closed, surface):
     """The line laid: checked to be whole and on the surface all along."""
-    line, torn = bezier.lay(curve, closed, surface, STEP, 0.25 * TOLERANCE, bridge)
+    line, torn = lay(curve, closed, surface, STEP, 0.25 * TOLERANCE)
     assert not torn, (name, torn)
     stretches = list(zip(line, line[1:] + (line[:1] if closed else [])))
     gap = max(norm(sub(a, b)) for a, b in stretches)
@@ -66,7 +139,7 @@ surfaces = {"SPHERE": sphere, "CUBE": cube}
 rings = {}
 for name, surface in surfaces.items():
     stroke = ring(surface)
-    curve, gap = bezier.fit_on(stroke, True, surface, STEP, TOLERANCE)
+    curve, gap = bezier.fit_on(stroke, True, surface, TOLERANCE, laid_on(surface))
     print(f"{name}: {len(stroke)} points, {len(curve)} control points, farthest {gap:.4f}")
     assert gap <= TOLERANCE and len(curve) <= 12, (name, gap, len(curve))
     whole(name, curve, True, surface)
@@ -99,7 +172,7 @@ for name, curve in rings.items():
 
 # A slide round the sphere keeps a ring in its plane, and shrinks it as it goes up.
 equator = [(math.cos(a), math.sin(a), 0.0) for a in (2 * math.pi * k / 200 for k in range(200))]
-curve, _ = bezier.fit_on(equator, True, sphere, STEP, TOLERANCE)
+curve, _ = bezier.fit_on(equator, True, sphere, TOLERANCE, laid_on(sphere))
 up = bezier.slid(curve, True, (0.0, 0.0, 0.5), sphere, SIZE)
 heights = [point[2] for point in whole("UP", up, True, sphere)]
 assert max(heights) - min(heights) < TOLERANCE and min(heights) > 0.4, (min(heights), max(heights))
@@ -109,7 +182,7 @@ assert max(heights) - min(heights) < TOLERANCE and min(heights) > 0.4, (min(heig
 assert abs(abs(bezier.axis_of(curve, True, sphere)[2]) - 1.0) < 1e-6
 assert bezier.axis_of(curve, False, sphere) is None
 cap = bezier.fit_on([sphere((0.3 * math.cos(a), 0.3 * math.sin(a), 1.0))[0] for a in (2 * math.pi * k / 100 for k in range(100))],
-                    True, sphere, STEP, TOLERANCE)[0]
+                    True, sphere, TOLERANCE, laid_on(sphere))[0]
 assert bezier.axis_of(cap, True, sphere) is None
 
 # Moving a control point there and back gives the curve back: nothing drifts.
@@ -121,7 +194,7 @@ for a, b in zip(curve, back):
 
 # A control point of the sphere moved keeps its handles in the plane there, as
 # long as its segments; pulled, so do the handles on either side of a segment.
-circle = bezier.fit_on(ring(sphere), True, sphere, STEP, TOLERANCE)[0]
+circle = bezier.fit_on(ring(sphere), True, sphere, TOLERANCE, laid_on(sphere))[0]
 for k in range(len(circle)):
     place = sphere(add(circle[k][0], (0.2, 0.1, 0.2)))[0]
     after = bezier.moved(circle, True, k, place, sphere)
@@ -146,48 +219,8 @@ assert norm(sub(place, (1.0, 0.99, 0.0))) < 1e-9 and facing == (1.0, 0.0, 0.0), 
 plate = box((1.0, 1.0, 0.02))
 dips = [((-0.5, 0.0, 0.02), (-0.5, 0.0, 0.02), (-0.2, 0.0, -0.1), True),
         ((0.5, 0.0, 0.02), (0.2, 0.0, -0.1), (0.5, 0.0, 0.02), True)]
-line, torn = bezier.lay(dips, False, plate, STEP, 0.25 * 0.004)
+line, torn = lay(dips, False, plate, STEP, 0.25 * 0.004)
 assert not torn and min(point[2] for point in line) > 0.0, min(point[2] for point in line)
-
-# Where halving cannot close a line, it is said torn; the cut of the mesh joins it.
-corners = numpy.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
-quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
-triangles = numpy.array([t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))])
-bridge = bezier.section(corners, cut.bounds(corners, triangles))
-way = bridge(((1.0, 0.1, 0.9), (1.0, 0.0, 0.0)), ((-1.0, 0.1, 0.9), (-1.0, 0.0, 0.0)))
-assert way is not None and all(norm(sub(cube(point)[0], point)) < 1e-9 for point in way)
-# It goes over the near side (z = 1), not the long way round under the cube.
-assert min(point[2] for point in way) > 0.8, way
-
-
-def two_sheets(point, facing=None):
-    """Two planes a unit apart, which no line joins."""
-    z = 0.0 if point[2] < 0.5 else 1.0
-    return (point[0], point[1], z), (0.0, 0.0, 1.0)
-
-
-apart = [((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.3, 0.0, 0.3), True), ((1.0, 0.0, 1.0), (0.7, 0.0, 0.7), (1.0, 0.0, 1.0), True)]
-line, torn = bezier.lay(apart, False, two_sheets, STEP, 0.25 * TOLERANCE)
-assert torn == [0] and len(line) < 2000, (torn, len(line))
-
-
-
-def slot(point, facing=None):
-    """Two walls facing up, 0.07 apart, with nothing between them."""
-    x = 0.0 if point[0] < 0.035 else 0.07
-    return (x, point[1], point[2]), (0.0, 0.0, 1.0)
-
-
-across = [((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.02, 0.16, 0.0), True), ((0.07, 0.5, 0.0), (0.05, 0.33, 0.0), (0.07, 0.5, 0.0), True)]
-line, torn = bezier.lay(across, False, slot, STEP, 0.25 * TOLERANCE)
-assert torn == [0], torn
-
-# The cuts of one line are bounded.
-asked = []
-many = [((float(k % 2), 0.1 * k, 0.0),) * 3 + (True,) for k in range(20)]
-bezier.lay(many, False, lambda p, f=None: ((0.0 if p[0] < 0.5 else 1.0, p[1], p[2]), (0.0, 0.0, 1.0)),
-           STEP, 0.25 * TOLERANCE, lambda a, b: asked.append(1))
-assert len(asked) == bezier.BRIDGES, len(asked)
 
 # A control point put in changes nothing of the line; taken out again, the
 # line comes back (dissolved). Fewer than two are never left.
@@ -204,12 +237,12 @@ for name, curve in rings.items():
         assert gap < (TOLERANCE if name == "SPHERE" else 0.05), (name, gap)
 assert bezier.dissolved(rings["SPHERE"][:2], True, {0}) is None
 arc = bezier.fit_on([sphere((math.cos(a), math.sin(a), 0.2))[0] for a in (0.02 * k for k in range(100))], False, sphere,
-                    STEP, TOLERANCE)[0]
+                    TOLERANCE, laid_on(sphere))[0]
 arc = bezier.added(arc, False, 0, 0.5, sphere)
 assert len(bezier.dissolved(arc, False, {0})) == len(arc) - 1
 
 # A handle dragged: in the plane of the surface, the other one in line and as long.
-curve = bezier.fit_on(ring(sphere, tilt=0.0), True, sphere, STEP, TOLERANCE)[0]
+curve = bezier.fit_on(ring(sphere, tilt=0.0), True, sphere, TOLERANCE, laid_on(sphere))[0]
 after = bezier.handle_moved(curve, True, 0, 2, add(curve[0][2], (0.1, 0.2, 0.3)), sphere)
 normal = sphere(curve[0][0])[1]
 right, left = sub(after[0][2], after[0][0]), sub(after[0][1], after[0][0])
@@ -226,10 +259,10 @@ index, t, gap = bezier.nearest_on(curve, True, sphere(bezier.bezier((curve[0][0]
 assert index == 0 and abs(t - 0.5) < 0.05 and gap < 0.02
 
 # Simplified: fewer points, on the surface, the line not far.
-rich = bezier.fit_on(ring(sphere, tilt=0.4), True, sphere, STEP, 1e-5)[0]
-poor = bezier.simplified(rich, True, sphere, STEP, 1e-4, 0.2)
+rich = bezier.fit_on(ring(sphere, tilt=0.4), True, sphere, 1e-5, laid_on(sphere))[0]
+poor = bezier.simplified(rich, True, sphere, 1e-4, 0.2, laid_on(sphere))
 assert poor is not None and 2 <= len(poor) < len(rich), (len(rich), poor and len(poor))
-assert bezier.off_line(whole("SIMPLIFIED", poor, True, sphere), bezier.lay(rich, True, sphere, STEP, 0.005)[0], True) < 0.05
+assert bezier.off_line(whole("SIMPLIFIED", poor, True, sphere), lay(rich, True, sphere, STEP, 0.005)[0], True) < 0.05
 
 # The types of the handles, as Blender's V: a bent open curve of three
 # points, its middle one set each way.

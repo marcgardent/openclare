@@ -8,14 +8,10 @@ the points pinned with those of the loop follow it, each moved only through
 its own loop's curve, laid again (docs/DOM.md, docs/PINS.md)."""
 
 import math
-import time
 
 import bpy
 
 from . import bezier, loops, mesh_surface, mirror, pin_cycles
-
-# How long the cuts of the mesh may take at one move of the mouse, seconds.
-PATIENCE = 0.03
 
 
 class Session:
@@ -29,10 +25,8 @@ class Session:
         self.surface = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))
         self.step = mesh_surface.step_of(owner)
         self.tolerance = 0.25 * self.step
-        self.bridge = mesh_surface.bridge_of(context, owner)
         self.paper = mesh_surface.paper_of(context, owner)
-        self.lay = mesh_surface.laying(context, owner, self.step, self.tolerance)
-        self.spent, self.hurried = 0.0, False
+        self.lay = mesh_surface.laying(context, owner, self.step)
         self.before = [tuple(map(float, point)) for point in loops.points_of(self.loop)], loops.curve_of(self.loop)
         self.curve = self.before[1]
         if not self.curve:
@@ -45,20 +39,11 @@ class Session:
             self.curve = found[0] if found is not None else []
         self.start = self.curve
 
-    def cut(self, a, b):
-        if self.hurried and self.spent > PATIENCE:
-            return None
-        began = time.perf_counter()
-        way = self.bridge(a, b)
-        self.spent += time.perf_counter() - began
-        return way
-
     def take(self, curve, hurried=False, kept=None):
         """`curve` made that of the loop, if it can be laid whole: whether it
         was. `hurried` while the mouse moves; `kept` as for `loops.set_curve`."""
         if not curve:
             return False
-        self.spent, self.hurried = 0.0, hurried
         # Clipped at the cut of the mirror, the points beyond it held there.
         curve, held, axis = mirror.clipped(self, curve)
         line, torn = self.lay(curve, self.closed)

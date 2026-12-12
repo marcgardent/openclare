@@ -121,8 +121,7 @@ def clicked(session, action, control, place):
     if action == "ADD":
         index, t, _ = bezier.nearest_on(curve, closed, place, surface)
         return 0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))
-    fewer = bezier.simplified(curve, closed, surface, session.step, session.tolerance, 20.0 * session.step, session.cut,
-                              laid=session.lay)
+    fewer = bezier.simplified(curve, closed, surface, session.tolerance, 20.0 * session.step, session.lay)
     return session.take(fewer)
 
 

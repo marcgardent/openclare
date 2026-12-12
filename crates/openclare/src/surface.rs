@@ -28,6 +28,8 @@ use crate::spatial::Bvh;
 const ROUNDS: usize = 40;
 /// A segment ends this near its control point, as a part of its length.
 const CLOSED: f64 = 1e-9;
+/// How many times the handles of a segment that runs off the mesh are halved.
+const HANDLE_HALVINGS: usize = 8;
 /// Triangles a single trace may cross before it gives up.
 const CROSSINGS: usize = 1 << 16;
 
@@ -339,8 +341,29 @@ impl Surface {
     }
 
     /// The segment from control `a` to control `b`, rolled, by steps about
-    /// `step` long.
+    /// `step` long. Where a handle carries the curve past a border of the
+    /// mesh, the handles are drawn in (halved, again and again) until the
+    /// curve stays on it: a border met by the curve itself, with the handles
+    /// all in, tears the segment.
     pub fn segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
+        let mut segment = self.roll_segment(a, b, step);
+        let mut share = 1.0;
+        for _ in 0..HANDLE_HALVINGS {
+            if !segment.torn {
+                break;
+            }
+            share *= 0.5;
+            let (a, b) = (Control { right: a.right * share, ..*a }, Control { left: b.left * share, ..*b });
+            let drawn = self.roll_segment(&a, &b, step);
+            if !drawn.torn {
+                return drawn;
+            }
+        }
+        segment
+    }
+
+    /// `segment`, the handles as they are.
+    fn roll_segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
         let normal = self.normal(a.point.face);
         let (e1, e2) = tangent_frame(normal);
         let frame = [e1, e2];
@@ -575,6 +598,21 @@ mod tests {
         assert_eq!(surface.along(&still, false, Vec3::new(0.5, 0.5, 0.0), step), None);
         let (segment, _) = surface.along(&curve, true, Vec3::new(0.5, 0.52, 0.0), step).unwrap();
         assert_eq!(segment, 2, "closed: the segment back to the start");
+    }
+
+    /// Handles that carry the curve past the border of the mesh are drawn
+    /// in: the segment is laid, on the mesh, ending on its points.
+    #[test]
+    fn handles_past_the_border_are_drawn_in() {
+        let surface = Surface::new(&grid());
+        let mut curve = straight(&surface, &[[0.8, 0.2], [0.8, 0.7]]);
+        curve[0].right = Vec3::new(0.9, 0.0, 0.0);
+        curve[1].left = Vec3::new(0.9, 0.0, 0.0);
+        let segment = surface.segment(&curve[0], &curve[1], 0.01);
+        assert!(!segment.torn, "miss {}", segment.miss);
+        assert!(segment.points.iter().all(|p| p.position.x <= 1.0 + 1e-9 && p.position.x >= -1e-9));
+        let last = segment.points.last().unwrap();
+        assert!(last.position.distance(Vec3::new(0.8, 0.7, 0.0)) < 1e-9);
     }
 
     #[test]

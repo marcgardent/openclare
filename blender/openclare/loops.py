@@ -322,10 +322,8 @@ def fitted(context, owner, points, closed, tolerance):
     laid whole, or within twice the tolerance."""
     surface = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))
     step = 2.0 * tolerance
-    bridge = mesh_surface.bridge_of(context, owner)
-    lay = mesh_surface.laying(context, owner, step, 0.25 * tolerance)
-    curve, gap = bezier.fit_on([tuple(map(float, point)) for point in points], closed, surface, step, tolerance, bridge,
-                               laid=lay)
+    lay = mesh_surface.laying(context, owner, step)
+    curve, gap = bezier.fit_on([tuple(map(float, point)) for point in points], closed, surface, tolerance, lay)
     if not curve or gap > 2.0 * tolerance:
         return None
     line, torn = lay(curve, closed)
