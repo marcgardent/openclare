@@ -1,11 +1,13 @@
 """The figures of docs/CURVES_CUT.md and docs/CURVES_CUT.fr.md: a curve
-drawn on a flat grid of faces, some faces removed, and the curve cut as the
-page says. Every number of the figures and of their captions is computed
-here: run with --write to put the figures in the two pages, between their
+drawn on a flat grid of faces, some faces removed, and the curve cut as
+openclare cuts it (blender/openclare/anchor.py, reanchor()). Every number of
+the figures and of their captions is computed here: run to print them, with
+--write to put the figures in the two pages, between their
 `<!-- figure:NAME -->` and `<!-- /figure:NAME -->` markers.
 
-The surface is flat, so the curve is its own line on it: a point is on the
-surface if it lies in a face left."""
+The surface is flat, so its nearest place is easy to find: a point is on
+the surface if it lies in a face left, and its distance to the surface is
+its distance to the nearest face left."""
 
 import argparse
 import math
@@ -14,10 +16,19 @@ import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES = {"en": ROOT / "docs" / "CURVES_CUT.md", "fr": ROOT / "docs" / "CURVES_CUT.fr.md"}
-UNIT = 40  # pixels per face
-MARGIN = 20
-SAMPLES = 64  # samples per segment, to find where the line changes side
-HALVINGS = 24  # halvings to find the rim between two samples
+LINE = 8  # points of the line per segment of the curve, the line laid on the surface
+CLIP = 0.02  # closer than this to the surface is on it (a quarter of a step; a face is 1)
+HALVINGS = 24  # halvings to find the rim on the chord (clipped_at)
+SAMPLES, ROUNDS = 32, 24  # the search of the parameter of the rim on the curve (parameter_on)
+END = 1e-3  # a cut nearer an end of its segment is ignored
+
+
+def lerp(p, q, t):
+    return tuple(a + t * (b - a) for a, b in zip(p, q))
+
+
+def gap(p, q):
+    return math.dist(p, q)
 
 
 def bezier(segment, t):
@@ -25,10 +36,6 @@ def bezier(segment, t):
     s = 1.0 - t
     return tuple(s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + t * t * t * d
                  for a, b, c, d in zip(p0, p1, p2, p3))
-
-
-def lerp(p, q, t):
-    return tuple(a + t * (b - a) for a, b in zip(p, q))
 
 
 def segments(curve, closed):
@@ -39,14 +46,20 @@ def segments(curve, closed):
             for n in range(count if closed else count - 1)]
 
 
+def casteljau(segment, t):
+    """The points of de Casteljau's construction of `segment` at `t`."""
+    p0, p1, p2, p3 = segment
+    a, b, c = lerp(p0, p1, t), lerp(p1, p2, t), lerp(p2, p3, t)
+    d, e = lerp(a, b, t), lerp(b, c, t)
+    return a, b, c, d, e, lerp(d, e, t)
+
+
 def split(curve, closed, index, t):
     """The curve with a control point put in segment `index` at `t`, the
-    shape kept (de Casteljau)."""
+    shape kept (de Casteljau, bezier.added())."""
     n = (index + 1) % len(curve)
     start, end = curve[index], curve[n]
-    a, b, c = lerp(start[0], start[2], t), lerp(start[2], end[1], t), lerp(end[1], end[0], t)
-    d, e = lerp(a, b, t), lerp(b, c, t)
-    middle = lerp(d, e, t)
+    a, _, c, d, e, middle = casteljau(segments(curve, closed)[index], t)
     out = list(curve)
     out[index] = (start[0], start[1], a)
     out[n] = (end[0], c, end[2])
@@ -73,54 +86,130 @@ class Sheet:
     def __init__(self, width, height, removed):
         self.width, self.height, self.removed = width, height, set(removed)
 
-    def on(self, point):
+    def distance(self, point):
+        """The distance from `point` to the nearest face left."""
         x, y = point
-        if not (0 <= x <= self.width and 0 <= y <= self.height):
-            return False
-        cells = {(min(int(math.floor(x + dx)), self.width - 1), min(int(math.floor(y + dy)), self.height - 1))
-                 for dx in (-1e-9, 1e-9) for dy in (-1e-9, 1e-9)}
-        return any(cell not in self.removed for cell in cells)
+        best = math.inf
+        for i in range(self.width):
+            for j in range(self.height):
+                if (i, j) in self.removed:
+                    continue
+                dx, dy = max(i - x, 0.0, x - i - 1), max(j - y, 0.0, y - j - 1)
+                best = min(best, math.hypot(dx, dy))
+        return best
+
+    def loose(self, point):
+        return self.distance(point) > CLIP
+
+    def on_removed(self, point):
+        """Whether `point` was drawn on a face removed: in one, not on a face left."""
+        x, y = point
+        cell = (min(int(x), self.width - 1), min(int(y), self.height - 1))
+        return cell in self.removed and self.loose(point)
+
+
+def line_of(curve, closed):
+    """The line of the curve: LINE points per segment, and the segment each is on."""
+    points, owner = [], []
+    for index, segment in enumerate(segments(curve, closed)):
+        for k in range(LINE):
+            points.append(bezier(segment, k / LINE))
+            owner.append(index)
+    if not closed:
+        points.append(curve[-1][0])
+        owner.append(len(curve) - 2)
+    return points, owner
+
+
+def clipped_at(kept, lost, sheet):
+    """Where the chord from `kept` to `lost` leaves the surface: the last
+    parameter on it found by halves, and each middle tried."""
+    low, high, tried = 0.0, 1.0, []
+    for _ in range(HALVINGS):
+        middle = 0.5 * (low + high)
+        point = lerp(kept, lost, middle)
+        off = sheet.loose(point)
+        tried.append((point, off))
+        if off:
+            high = middle
+        else:
+            low = middle
+    return low, tried
+
+
+def parameter_on(curve, closed, point, near):
+    """The segment and parameter of the place of the curve nearest `point`,
+    among the segments `near`: the best of SAMPLES samples, then ROUNDS
+    reductions by thirds."""
+    best = (0, 0.0, math.inf)
+    for index, segment in enumerate(segments(curve, closed)):
+        if index not in near:
+            continue
+        for k in range(SAMPLES + 1):
+            g = gap(bezier(segment, k / SAMPLES), point)
+            if g < best[2]:
+                best = (index, k / SAMPLES, g)
+    index, t, _ = best
+    segment = segments(curve, closed)[index]
+    low, high = max(t - 1.0 / SAMPLES, 0.0), min(t + 1.0 / SAMPLES, 1.0)
+    for _ in range(ROUNDS):
+        a, b = low + (high - low) / 3.0, high - (high - low) / 3.0
+        if gap(bezier(segment, a), point) < gap(bezier(segment, b), point):
+            high = b
+        else:
+            low = a
+    return index, 0.5 * (low + high)
 
 
 def cut(sheet, curve, closed):
-    """The page's four steps. Returns the curve with its new points, which
-    points went, which segments went, the pieces (lists of indices), and the
-    parameters of the cuts (segment of the original curve, t)."""
-    gone_before = {n for n, control in enumerate(curve) if not sheet.on(control[0])}
-    # Step 2: where the line leaves the surface, or comes back to it.
+    """openclare's steps on a flat sheet. Returns a dictionary of all the
+    figures need."""
+    count = len(curve)
+    segs = len(segments(curve, closed))
+    line, owner = line_of(curve, closed)
+    dead = {n for n, point in enumerate(line) if sheet.on_removed(point)}
+    dead_controls = {n for n, control in enumerate(curve) if sheet.on_removed(control[0])}
     crossings = []
-    for index, segment in enumerate(segments(curve, closed)):
-        for k in range(SAMPLES):
-            low, high = k / SAMPLES, (k + 1) / SAMPLES
-            inside = sheet.on(bezier(segment, low))
-            if inside == sheet.on(bezier(segment, high)):
-                continue
-            for _ in range(HALVINGS):
-                middle = 0.5 * (low + high)
-                if sheet.on(bezier(segment, middle)) == inside:
-                    low = middle
-                else:
-                    high = middle
-            crossings.append((index, low if inside else high))
-    out, origin = list(curve), list(range(len(curve)))
-    for index in sorted({index for index, _ in crossings}, reverse=True):
+    for n in range(len(line) if closed else len(line) - 1):
+        m = (n + 1) % len(line)
+        if (n in dead) == (m in dead):
+            continue
+        kept, lost = (line[m], line[n]) if n in dead else (line[n], line[m])
+        s, tried = clipped_at(kept, lost, sheet)
+        rim = lerp(kept, lost, s)
+        near = {k % count for k in (owner[n] - 1, owner[n], owner[n] + 1) if closed or 0 <= k < segs}
+        index, t = parameter_on(curve, closed, rim, near)
+        crossings.append({"pair": (n, m), "kept": kept, "lost": lost, "rim": rim, "tried": tried,
+                          "segment": index, "t": t, "on_curve": bezier(segments(curve, closed)[index], t),
+                          "used": END < t < 1.0 - END})
+    out, origin = list(curve), list(range(count))
+    for index in sorted({c["segment"] for c in crossings if c["used"]}, reverse=True):
         upper = 1.0
-        for t in sorted((t for i, t in crossings if i == index), reverse=True):
+        for t in sorted((c["t"] for c in crossings if c["used"] and c["segment"] == index), reverse=True):
             out = split(out, closed, index, t / upper)
             origin.insert(index + 1, None)
             upper = t
-    gone = {n for n in range(len(out)) if origin[n] is not None and origin[n] in gone_before}
-    # Step 3: a segment between two points left that runs over the hole.
-    cuts = {n for n, segment in enumerate(segments(out, closed))
-            if n not in gone and (n + 1) % len(out) not in gone
-            and any(not sheet.on(bezier(segment, t)) for t in (0.25, 0.5, 0.75))}
-    return out, origin, gone, cuts, runs(len(out), closed, gone, cuts), sorted(crossings)
+    gone = {n for n in range(len(out)) if origin[n] is not None and origin[n] in dead_controls}
+    # A segment that ran over a hole: its quarter, half or three quarters
+    # nearest a point of the line gone.
+    cuts = set()
+    for n, segment in enumerate(segments(out, closed)):
+        for t in (0.25, 0.5, 0.75):
+            point = bezier(segment, t)
+            nearest = min(range(len(line)), key=lambda k: gap(line[k], point))
+            if nearest in dead:
+                cuts.add(n)
+                break
+    return {"curve": curve, "closed": closed, "line": line, "dead": dead, "crossings": crossings,
+            "out": out, "origin": origin, "gone": gone, "cuts": cuts,
+            "pieces": runs(len(out), closed, gone, cuts)}
 
 
 def runs(count, closed, gone, cuts):
-    """Step 4: the pieces left, each an open curve; a piece under two
-    points goes. A closed curve opens at its first point gone, or after its
-    first segment cut."""
+    """The pieces left (bezier.cut_runs()): a removed point ends a piece
+    without itself, a point before a cut segment ends it with itself; a
+    piece under two points goes. A closed curve opens at its first point
+    gone, or after its first segment cut."""
     if not gone and not cuts:
         return [list(range(count))]
     if closed:
@@ -142,95 +231,241 @@ def runs(count, closed, gone, cuts):
     return [piece for piece in pieces if len(piece) >= 2]
 
 
-def px(point, dx=0.0):
-    return f"{MARGIN + dx + UNIT * point[0]:.1f},{MARGIN + 24 + UNIT * point[1]:.1f}"
+class View:
+    """A window (x0, y0)–(x1, y1) of the sheet drawn `scale` pixels a face,
+    under a title line."""
+
+    def __init__(self, x0, y0, x1, y1, scale, top=30, left=20):
+        self.x0, self.y0, self.x1, self.y1, self.scale, self.top, self.left = x0, y0, x1, y1, scale, top, left
+        self.width = 2 * left + scale * (x1 - x0)
+        self.height = top + scale * (y1 - y0) + 10
+
+    def xy(self, point):
+        return self.left + self.scale * (point[0] - self.x0), self.top + self.scale * (point[1] - self.y0)
+
+    def p(self, point):
+        x, y = self.xy(point)
+        return f"{x:.1f},{y:.1f}"
+
+    def path(self, curve, closed, indices=None):
+        indices = list(range(len(curve))) if indices is None else indices
+        d = f"M{self.p(curve[indices[0]][0])}"
+        pairs = list(zip(indices, indices[1:])) + ([(indices[-1], indices[0])] if closed else [])
+        for a, b in pairs:
+            d += f"C{self.p(curve[a][2])} {self.p(curve[b][1])} {self.p(curve[b][0])}"
+        return d
+
+    def grid(self, sheet, removed="shaded"):
+        out = [f'<clipPath id="clip{id(self)}"><rect x="{self.left}" y="{self.top}" '
+               f'width="{self.scale * (self.x1 - self.x0):.1f}" height="{self.scale * (self.y1 - self.y0):.1f}"/></clipPath>',
+               f'<g clip-path="url(#clip{id(self)})">']
+        for i in range(sheet.width):
+            for j in range(sheet.height):
+                if i + 1 <= self.x0 or i >= self.x1 or j + 1 <= self.y0 or j >= self.y1:
+                    continue
+                x, y = self.xy((i, j))
+                if (i, j) not in sheet.removed:
+                    style = 'style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"'
+                elif removed == "shaded":
+                    style = 'style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"'
+                else:
+                    style = 'fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"'
+                out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{self.scale}" height="{self.scale}" {style}/>')
+        out.append("</g>")
+        return out
+
+    def mark(self, point, kind, size=5):
+        x, y = self.xy(point)
+        if kind == "kept":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size}" fill="currentColor"/>'
+        if kind == "new":
+            s = size + 0.5
+            return (f'<rect x="{x - s:.1f}" y="{y - s:.1f}" width="{2 * s}" height="{2 * s}" style="fill:var(--c)" '
+                    f'transform="rotate(45 {x:.1f} {y:.1f})"/>')
+        if kind == "dot-kept":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size}" style="fill:var(--b)"/>'
+        if kind == "dot-gone":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size}" style="fill:var(--a)"/>'
+        if kind == "ring":
+            return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size}" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+        return (f'<path d="M{x - size:.1f},{y - size:.1f}L{x + size:.1f},{y + size:.1f}M{x - size:.1f},{y + size:.1f}'
+                f'L{x + size:.1f},{y - size:.1f}" style="stroke:var(--a)" stroke-width="2.5"/>')
+
+    def label(self, point, text, dx=-8, dy=-12, anchor="end", size=13):
+        x, y = self.xy(point)
+        return f'<text x="{x + dx:.1f}" y="{y + dy:.1f}" font-size="{size}" text-anchor="{anchor}">{text}</text>'
+
+    def title(self, text, y=0):
+        return f'<text x="{self.left}" y="{y + 18}" style="font-weight:700">{text}</text>'
 
 
-def path(curve, closed, indices=None):
-    indices = list(range(len(curve))) if indices is None else indices
-    d = f"M{px(curve[indices[0]][0], 0)}"
-    pairs = list(zip(indices, indices[1:])) + ([(indices[-1], indices[0])] if closed else [])
-    for a, b in pairs:
-        d += f"C{px(curve[a][2])} {px(curve[b][1])} {px(curve[b][0])}"
-    return d
+def svg(width, height, body, alt):
+    return (f'<svg viewBox="0 0 {width:.0f} {height:.0f}" font-size="13" role="img" aria-label="{alt}">\n'
+            + "\n".join(body) + "\n</svg>")
 
 
-def grid(sheet, removed_style):
-    out = []
-    for x in range(sheet.width):
-        for y in range(sheet.height):
-            corner = px((x, y))
-            if (x, y) in sheet.removed:
-                out.append(f'<rect x="{corner.split(",")[0]}" y="{corner.split(",")[1]}" width="{UNIT}" height="{UNIT}" {removed_style}/>')
-            else:
-                out.append(f'<rect x="{corner.split(",")[0]}" y="{corner.split(",")[1]}" width="{UNIT}" height="{UNIT}" '
-                           f'style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>')
-    return out
+def legend(items, x, y, width):
+    """Rows of marks and words from (x, y), wrapped within `width`: (kind,
+    text) pairs; kind "piece" draws a stroke, "pair" a broad band. Returns
+    the drawing and the y of the row after."""
+    out, start = [], x
+    for kind, text in items:
+        size = 20 + 6 + 8.2 * len(text)
+        if x > start and x + size > width - 10:
+            x, y = start, y + 24
+        if kind == "piece":
+            out.append(f'<path d="M{x - 6:.1f},{y}h20" style="stroke:var(--b)" stroke-width="3.5"/>')
+            x += 20
+        elif kind == "pair":
+            out.append(f'<path d="M{x - 6:.1f},{y}h20" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>')
+            x += 20
+        else:
+            view = View(0, 0, 1, 1, 1, top=0, left=0)
+            out.append(view.mark((x, y), kind))
+            x += 6
+        out.append(f'<text x="{x + 6:.1f}" y="{y + 4.5:.1f}" font-size="13">{text}</text>')
+        x += 30 + 8.2 * len(text)
+    return out, y + 24
 
 
-def point_mark(point, kind):
-    x, y = (float(v) for v in px(point).split(","))
-    if kind == "kept":
-        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="currentColor"/>'
-    if kind == "new":
-        return f'<rect x="{x - 5.5:.1f}" y="{y - 5.5:.1f}" width="11" height="11" style="fill:var(--c)" transform="rotate(45 {x:.1f} {y:.1f})"/>'
-    return (f'<path d="M{x - 5:.1f},{y - 5:.1f}L{x + 5:.1f},{y + 5:.1f}M{x - 5:.1f},{y + 5:.1f}L{x + 5:.1f},{y - 5:.1f}" '
-            f'style="stroke:var(--a)" stroke-width="2.5"/>')
-
-
-def label(point, text, dx=-8, dy=-12):
-    x, y = (float(v) for v in px(point).split(","))
-    return f'<text x="{x + dx:.1f}" y="{y + dy:.1f}" font-size="13" text-anchor="end">{text}</text>'
-
-
-def panel(sheet, curve, closed, words, result):
-    """Two drawings of one sheet, one above the other: before, and after."""
-    out, origin, gone, cuts, pieces, _ = result
-    height = UNIT * sheet.height + 24
-    before, after = [], []
-    before.append(f'<text x="{MARGIN}" y="{MARGIN + 14}" style="font-weight:700">{words["before"]}</text>')
-    before += grid(sheet, 'style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"')
-    before.append(f'<path d="{path(curve, closed)}" fill="none" stroke="currentColor" stroke-width="2.5"/>')
+def figure_overview(case, words):
+    """Before and after, one above the other."""
+    sheet, curve, closed = case()
+    result = cut(sheet, curve, closed)
+    out, origin, gone = result["out"], result["origin"], result["gone"]
+    top = View(0, 0, sheet.width, sheet.height, 40)
+    body = [top.title(words["before"])] + top.grid(sheet, "shaded")
+    body.append(f'<path d="{top.path(curve, closed)}" fill="none" stroke="currentColor" stroke-width="2.5"/>')
     for n, control in enumerate(curve):
-        before.append(point_mark(control[0], "kept"))
-        before.append(label(control[0], f"P{n}"))
-    after.append(f'<text x="{MARGIN}" y="{MARGIN + 14}" style="font-weight:700">{words["after"]}</text>')
-    after += grid(sheet, 'fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"')
-    after.append(f'<path d="{path(out, closed)}" fill="none" style="stroke:var(--a)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>')
-    for piece in pieces:
-        after.append(f'<path d="{path(out, False, piece)}" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>')
+        body += [top.mark(control[0], "kept"), top.label(control[0], f"P{n}")]
+    shift = top.height + 6
+    body.append(f'<g transform="translate(0 {shift:.0f})">')
+    body.append(top.title(words["after"]))
+    body += top.grid(sheet, "dashed")
+    body.append(f'<path d="{top.path(out, closed)}" fill="none" style="stroke:var(--a)" stroke-width="2" '
+                f'stroke-dasharray="5 4" opacity=".7"/>')
+    for piece in result["pieces"]:
+        body.append(f'<path d="{top.path(out, False, piece)}" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>')
     for n, control in enumerate(out):
         kind = "gone" if n in gone else ("new" if origin[n] is None else "kept")
-        after.append(point_mark(control[0], kind))
+        body.append(top.mark(control[0], kind))
         if origin[n] is not None:
-            after.append(label(control[0], f"P{origin[n]}"))
-    shift = height + 16
-    body = before + [f'<g transform="translate(0 {shift})">'] + after + ["</g>"]
-    width = 2 * MARGIN + UNIT * sheet.width
-    return width, 2 * height + 16 + MARGIN, body
+            body.append(top.label(control[0], f"P{origin[n]}"))
+    body.append("</g>")
+    y = shift + top.height + 8
+    rows, y = legend([("kept", words["kept"]), ("new", words["new"]), ("gone", words["gone"]),
+                      ("piece", words["piece"])], 26, y, top.width)
+    return svg(top.width, y, body + rows, words["alt_overview"]), result
 
 
-def legend(words, y):
-    items = [("kept", words["kept"]), ("new", words["new"]), ("gone", words["gone"])]
-    out, x = [], MARGIN
-    for kind, text in items:
-        mark = point_mark(((x - MARGIN) / UNIT, (y - MARGIN - 24) / UNIT), kind)
-        out.append(mark)
-        out.append(f'<text x="{x + 12}" y="{y + 4.5}" font-size="13">{text}</text>')
-        x += 30 + 8 * len(text)
-    x, y = MARGIN - 6, y + 22
-    out.append(f'<path d="M{x},{y}h20" style="stroke:var(--b)" stroke-width="3.5"/>')
-    out.append(f'<text x="{x + 26}" y="{y + 4.5}" font-size="13">{words["piece"]}</text>')
-    return out
+def figure_detect(case, words):
+    """The line of the curve, each point kept or gone, and the pairs where
+    the status changes."""
+    sheet, curve, closed = case()
+    result = cut(sheet, curve, closed)
+    view = View(0, 0.5, sheet.width, sheet.height - 0.5, 40)
+    body = [view.title(words["detect"])] + view.grid(sheet, "dashed")
+    body.append(f'<path d="{view.path(curve, closed)}" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/>')
+    for crossing in result["crossings"]:
+        a, b = view.xy(crossing["kept"]), view.xy(crossing["lost"])
+        body.append(f'<path d="M{a[0]:.1f},{a[1]:.1f}L{b[0]:.1f},{b[1]:.1f}" style="stroke:var(--c)" stroke-width="9" '
+                    f'stroke-linecap="round" opacity=".35"/>')
+    for n, point in enumerate(result["line"]):
+        body.append(view.mark(point, "dot-gone" if n in result["dead"] else "dot-kept", 3.5))
+    y = view.height + 6
+    rows, y = legend([("dot-kept", words["dot_kept"]), ("dot-gone", words["dot_gone"]), ("pair", words["pair"])],
+                     26, y, view.width)
+    return svg(view.width, y, body + rows, words["alt_detect"]), result
+
+
+def figure_rim(case, words, which=0):
+    """A close view of one crossing: the chord between the point kept and
+    the point gone, the first halvings, the rim and its place on the curve."""
+    sheet, curve, closed = case()
+    result = cut(sheet, curve, closed)
+    crossing = result["crossings"][which]
+    k, g = crossing["kept"], crossing["lost"]
+    cx, cy = 0.5 * (k[0] + g[0]), 0.5 * (k[1] + g[1])
+    view = View(cx - 0.36, cy - 0.2, cx + 0.36, cy + 0.2, 560)
+    body = [view.title(words["rim"])] + view.grid(sheet, "dashed")
+    body.append(f'<g clip-path="url(#clip{id(view)})"><path d="{view.path(curve, closed)}" fill="none" '
+                f'stroke="currentColor" stroke-width="7" opacity=".18"/></g>')
+    a, b = view.xy(k), view.xy(g)
+    body.append(f'<path d="M{a[0]:.1f},{a[1]:.1f}L{b[0]:.1f},{b[1]:.1f}" style="stroke:var(--c)" stroke-width="2"/>')
+    body += [view.mark(k, "dot-kept", 6), view.label(k, "k", 0, 24, "middle"),
+             view.mark(g, "dot-gone", 6), view.label(g, "g", 0, 24, "middle")]
+    for n, (point, off) in enumerate(crossing["tried"][:3], start=1):
+        body.append(view.mark(point, "ring", 4))
+        body.append(view.label(point, str(n), 0, 22, "middle", 12))
+    body.append(view.mark(crossing["rim"], "new", 6))
+    body.append(view.label(crossing["rim"], "R", -4, -14, "end"))
+    rows, y = legend([("pair", words["chord"]), ("piece", words["curve_band"])], 26, view.height + 6, view.width)
+    rows[2] = rows[2].replace("stroke:var(--b)", "stroke:currentColor").replace('stroke-width="3.5"', 'stroke-width="7" opacity=".18"')
+    return svg(view.width, y, body + rows, words["alt_rim"]), crossing
+
+
+def figure_casteljau(case, words, which=0):
+    """De Casteljau's construction on the segment of one crossing."""
+    sheet, curve, closed = case()
+    result = cut(sheet, curve, closed)
+    crossing = result["crossings"][which]
+    segment = segments(curve, closed)[crossing["segment"]]
+    t = crossing["t"]
+    a, b, c, d, e, m = casteljau(segment, t)
+    xs = [p[0] for p in segment]
+    ys = [p[1] for p in segment]
+    view = View(min(xs) - 0.35, min(ys) - 0.45, max(xs) + 0.6, max(ys) + 0.35, 120)
+    body = [view.title(words["casteljau"].format(t=fmt(t, words)))] + view.grid(sheet, "dashed")
+    poly = " ".join(view.p(p) for p in segment)
+    body.append(f'<polyline points="{poly}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="4 3"/>')
+    body.append(f'<polyline points="{view.p(a)} {view.p(b)} {view.p(c)}" fill="none" stroke="currentColor" stroke-opacity=".6"/>')
+    body.append(f'<polyline points="{view.p(d)} {view.p(e)}" fill="none" style="stroke:var(--c)" stroke-width="1.5"/>')
+    left = [(segment[0], segment[0], segment[0]), (m, d, e)]
+    right = [(m, d, e), (segment[3], segment[3], segment[3])]
+    body.append(f'<path d="M{view.p(segment[0])}C{view.p(a)} {view.p(d)} {view.p(m)}" fill="none" '
+                f'style="stroke:var(--b)" stroke-width="3.5"/>')
+    body.append(f'<path d="M{view.p(m)}C{view.p(e)} {view.p(c)} {view.p(segment[3])}" fill="none" '
+                f'style="stroke:var(--a)" stroke-width="3.5" stroke-dasharray="6 4"/>')
+    del left, right
+    names = [(segment[0], "P0", "kept"), (segment[1], "", "ring"), (segment[2], "", "ring"), (segment[3], "P1", "kept"),
+             (a, "a", "ring"), (b, "b", "ring"), (c, "c", "ring"), (d, "d", "ring"), (e, "e", "ring")]
+    for point, name, kind in names:
+        body.append(view.mark(point, kind, 4 if kind == "ring" else 5))
+        if name:
+            body.append(view.label(point, name, -8, -8))
+    body.append(view.mark(m, "new", 6))
+    body.append(view.label(m, "M", 12, 18, "start"))
+    return svg(view.width, view.height + 8, body, words["alt_casteljau"]), (t, segment, (a, b, c, d, e, m))
+
+
+def fmt(value, words, digits=3):
+    text = f"{value:.{digits}f}"
+    return text.replace(".", ",") if words["comma"] else text
 
 
 WORDS = {
     "en": {"before": "before: the faces to remove, shaded", "after": "after: the faces removed, dashed",
            "kept": "point kept", "new": "point put on the rim", "gone": "point gone", "piece": "a piece, a curve of its own",
-           "open": "An open curve over two holes", "closed": "A closed curve over one hole"},
+           "detect": "the line of the curve, point by point", "dot_kept": "on a face left", "dot_gone": "on a face removed",
+           "pair": "a rim between these two points",
+           "rim": "between the two points: the chord, halved", "chord": "the chord k→g", "curve_band": "the curve",
+           "casteljau": "segment P0–P1 split at t = {t}",
+           "alt_overview": "An open curve over two holes, before and after: three pieces are left",
+           "alt_detect": "The points of the line of the curve, kept or gone, and the four pairs where the status changes",
+           "alt_rim": "A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve",
+           "alt_casteljau": "De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve",
+           "comma": False},
     "fr": {"before": "avant : les faces à retirer, en grisé", "after": "après : les faces retirées, en pointillé",
            "kept": "point gardé", "new": "point posé sur le bord", "gone": "point parti", "piece": "un morceau, une courbe à part",
-           "open": "Une courbe ouverte au-dessus de deux trous", "closed": "Une courbe fermée au-dessus d'un trou"},
+           "detect": "la ligne de la courbe, point par point", "dot_kept": "sur une face restante", "dot_gone": "sur une face retirée",
+           "pair": "un bord entre ces deux points",
+           "rim": "entre les deux points : la corde, coupée en deux", "chord": "la corde k→g", "curve_band": "la courbe",
+           "casteljau": "segment P0–P1 coupé en t = {t}",
+           "alt_overview": "Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux",
+           "alt_detect": "Les points de la ligne de la courbe, gardés ou partis, et les quatre paires où le statut change",
+           "alt_rim": "Vue rapprochée d'un passage : la corde du point gardé au point parti, cinq dichotomies, le bord R et la place la plus proche sur la courbe",
+           "alt_casteljau": "Construction de de Casteljau : a, b, c sur le polygone de contrôle, d, e entre eux, M sur la courbe",
+           "comma": True},
 }
 
 
@@ -253,46 +488,50 @@ def closed_case():
     return sheet, curve, True
 
 
-def figure(name, case, lang):
-    sheet, curve, closed = case()
-    words = WORDS[lang]
-    result = cut(sheet, curve, closed)
-    width, height, body = panel(sheet, curve, closed, words, result)
-    body += legend(words, height + 4)
-    out, origin, gone, cuts, pieces, crossings = result
-    alt = f'{words[name]}: {len(gone)} / {len(pieces)}'
-    svg = (f'<svg viewBox="0 0 {width} {height + 42}" font-size="13" role="img" aria-label="{alt}">\n'
-           + "\n".join(body) + "\n</svg>")
-    return svg, result
+FIGURES = {
+    "open": lambda words: figure_overview(open_case, words)[0],
+    "detect": lambda words: figure_detect(open_case, words)[0],
+    "rim": lambda words: figure_rim(open_case, words)[0],
+    "casteljau": lambda words: figure_casteljau(open_case, words)[0],
+    "closed": lambda words: figure_overview(closed_case, words)[0],
+}
 
 
-def facts(result):
+def facts():
     """The numbers the captions give."""
-    out, origin, gone, cuts, pieces, crossings = result
-    return {
-        "crossings": [(index, round(t, 3)) for index, t in crossings],
-        "gone": sorted(origin[n] for n in gone),
-        "segments_cut": len(cuts),
-        "pieces": [[f"P{origin[n]}" if origin[n] is not None else "new" for n in piece] for piece in pieces],
-    }
+    words = WORDS["en"]
+    for name, case in (("open", open_case), ("closed", closed_case)):
+        result = cut(*case())
+        print(name, "line points:", len(result["line"]), "gone:", len(result["dead"]))
+        for c in result["crossings"]:
+            print("  crossing segment", c["segment"], "t =", round(c["t"], 3), "pair", c["pair"],
+                  "rim to curve:", f'{gap(c["rim"], c["on_curve"]):.2e}', "used" if c["used"] else "ignored")
+        origin = result["origin"]
+        print("  controls gone:", sorted(origin[n] for n in result["gone"]), "segments cut:", sorted(result["cuts"]),
+              "pieces:", [[f"P{origin[n]}" if origin[n] is not None else "new" for n in p] for p in result["pieces"]])
+    crossing = figure_rim(open_case, words)[1]
+    print("rim figure: chord", f'{gap(crossing["kept"], crossing["lost"]):.3f}', "faces long; after", HALVINGS,
+          "halvings the gap is", f'{gap(crossing["kept"], crossing["lost"]) / 2 ** HALVINGS:.1e}', "; 2^24 =", 2 ** HALVINGS)
+    t, segment, _ = figure_casteljau(open_case, words)[1]
+    left = (segment[0], *casteljau(segment, t)[0:1], casteljau(segment, t)[3], casteljau(segment, t)[5])
+    worst = max(gap(bezier(segment, t * u), bezier(left, u)) for u in (k / 50 for k in range(51)))
+    print("casteljau: t =", round(t, 3), "left half off the old segment by at most", f"{worst:.1e}")
+    print("facing threshold: a dot of -0.2 is", round(math.degrees(math.acos(-0.2)), 1), "degrees")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="put the figures in the two pages")
     args = parser.parse_args()
-    print("facing threshold: a dot of -0.2 is an angle of", round(math.degrees(math.acos(-0.2)), 1), "degrees")
-    for name, case in (("open", open_case), ("closed", closed_case)):
-        svg, result = figure(name, case, "en")
-        print(name, facts(result))
+    facts()
     if not args.write:
         return
     for lang, page in PAGES.items():
         text = page.read_text()
-        for name, case in (("open", open_case), ("closed", closed_case)):
-            svg, _ = figure(name, case, lang)
+        for name, make in FIGURES.items():
+            figure = make(WORDS[lang])
             text, count = re.subn(rf"(<!-- figure:{name} -->\n)(?:.*?\n)?(<!-- /figure:{name} -->)",
-                                  lambda m: m.group(1) + svg + "\n" + m.group(2), text, flags=re.S)
+                                  lambda m: m.group(1) + figure + "\n" + m.group(2), text, flags=re.S)
             if count != 1:
                 raise SystemExit(f"{page}: no marker for figure {name}")
         page.write_text(text)

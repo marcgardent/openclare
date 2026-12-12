@@ -2,421 +2,545 @@
 
 *[Version française](CURVES_CUT.fr.md)*
 
-<p class="subtitle">How openclare cuts a curve drawn on the mesh when faces vanish under it (Delete, Dissolve, Knife…): what was drawn on them goes with them. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
-
-## When and with what
-
-**Trigger.** A timer ([tick()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L734), every 0.25 s) calls [step()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L671-L731). In Edit Mode it acts at the end of each action, never while an operator runs; in Sculpt Mode, once back in Object Mode. A curve is taken up again by [reanchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L368-L549) when the topology key of the object ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90): number of vertices, of faces, checksum of the corner vertices) is no longer the one the curve kept.
-
-**Inputs.**
-
-| Data | In openclare |
-|---|---|
-| Surface left | The mesh as it is seen; in Edit Mode, brought up to date from the edit mesh. A BVH tree ([surface_tree()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L47)) answers `find_nearest` (place, normal, face, distance) and `find_nearest_range` (all places within a radius). |
-| Face identity | The hidden face attribute `.openclare_face`, an integer (0 = unknown), given by [number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240) in Object Mode. Blender copies it to the faces cut from a face (Subdivide, Knife); Delete takes it away; Dissolve keeps only one of the faces it joins. |
-| Rim | [rim()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L322-L352): the edges of a single face. |
-| Faces before | [faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237): the identities sorted and the normal of each face, kept for the object after each pass. |
-| Curve | A loop of `openclare_loops`: its `controls` (`co`, `left`, `right`, `corner`, `anchor_face`, `id`, `pin_kind`, `pin_target`), `closed`, and its `points`, the line laid on the surface, each with `co` and `anchor_face`. |
-
-**Output.** reanchor() returns the number of points gone and whether the curve went; step() then removes the curve and writes the total to the console.
-
-**Constants.** Distances are counted in steps *h* ([step_of()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_surface.py#L188)): a hundredth of the largest distance between two corners of the bounding box.
-
-| Name | Value | Role |
-|---|---|---|
-| `CLIP` | 0.25 *h* | A point closer than this to the surface is on it. |
-| `REACH` | 10 *h* | Radius to look for the face that replaced its own. |
-| `ORPHAN` | 2 *h* | Fallback without identities: a point further hangs over a hole. |
-| facing | −0.2 | Least dot product of the normals: 101.5° at most. |
-| rim | 10⁻⁴ *h* | A place closer than this to a rim edge is on the rim. |
-| `rounds` | 24 | Bisections to find the rim: 1/16,777,216 of the interval. |
-| end | 0.001 | A cut closer to an end of its segment is ignored. |
-
-## 1. Which points go
-
-[gone(p, f)](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431), an inner function of reanchor(), is asked of each control point and of each point of the line, at position *p*, with face identity *f*.
-
-```text
-gone(p, f):
-  (q, face, d) = tree.find_nearest(p)
-  if q is none: return true
-  if f > 0 and f in identities_after: return false
-  if f > 0 and d <= CLIP: return false
-  if f == 0:                 # no identities (a remesh)
-    return d > ORPHAN and on_rim(q, face)
-  way = normal_before(f)
-  if way is none:
-    return d > ORPHAN or on_rim(q, face)
-  hits = tree.find_nearest_range(p, REACH)
-  hits = [h in hits if dot(h.normal, way) >= -0.2]
-  if hits is empty: return true
-  h = nearest of hits
-  return on_rim(h.place, h.face)
-```
-
-An identity that no longer exists does not mean the point goes: Dissolve keeps a single identity of the faces it joins and lays a curved region flat, so the face that replaced it lies under the point, a little off. Hence the search within `REACH`, and a point goes only if the place found is on the rim of a hole.
-
-## 2. Cutting at the rims
-
-The status of the points of the line tells where the curve crosses a rim; the cut is made on the curve itself ([reanchor(), lines 488–513](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L488-L513)).
-
-```text
-for each pair (i, i+1) of the line (wrapping if closed):
-  if gone[i] == gone[i+1]: continue
-  (k, g) = the point kept, the point gone
-  loose(x) = distance(x, surface) > CLIP
-  s = clipped_at(chord k→g, loose)   # 24 halvings
-  R = k + s·(g − k)            # the rim, seen from the line
-  (seg, t) = parameter_on(curve, R, segments near i)
-  if 0.001 < t < 0.999:
-    way = normal_before(face of k)
-    cuts[seg] += (t, way)
-```
-
-[parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580) looks for the place of the curve nearest *R* only in the segment of point *i* and its two neighbours: 32 samples per segment, then 24 reductions by thirds around the best. On a curved surface, a search over the whole curve would find another passage at the same place in space.
-
-The cuts are put in **segment by segment, from the last to the first**, and within a segment **from the largest *t* to the smallest**, each *t* divided by the *t* of the cut before: the indices and parameters still to process do not move.
-
-**De Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)). A segment (P0, P1, P2, P3) split at *t*:
-
-```text
-a = lerp(P0, P1, t)   b = lerp(P1, P2, t)
-c = lerp(P2, P3, t)   d = lerp(a, b, t)
-e = lerp(b, c, t)     M = lerp(d, e, t)
-left = (P0, a, d, M)  right = (M, e, c, P3)
-```
-
-The two halves draw exactly the old segment. *M* becomes a control point, with handles *d* and *e*. It is carried to the nearest place of the surface **facing as the face of the kept point did** (dot product ≥ −0.2), and its handles are moved by the same vector.
-
-## 3. Laying, removing
-
-[reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534):
-
-1. Each control point kept is carried to the nearest place of the surface, its handles moved by the same vector.
-2. The control points gone are marked **removed**.
-3. A segment is **cut** if the curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept: it crossed a hole from rim to rim, as between two cuts.
-
-## 4. The pieces
-
-[bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456):
-
-```text
-cut_runs(count, closed, removed, cut):
-  if removed and cut are empty: return [all points]
-  if closed: start = min(removed) if removed else min(cut)
-             order = start+1, start+2, …, start (wrapping)
-  else:      order = 0, 1, …, count−1
-  walk order:
-    a removed point ends the piece, without itself;
-    a point before a cut segment ends it, with itself
-  keep the pieces of two points or more
-```
-
-- **Nothing cut**: the curve is laid again, each point keeping its id and its pin. If the line laid has fewer than two points, the curve is removed.
-- **No piece**: the curve is removed.
-- Otherwise ([point_edits.rebuilt()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/point_edits.py#L51-L93)) the **first piece** stays the loop it came from; each other becomes an open loop of its own, with its settings. A piece the surface cannot carry is dropped.
-- **Pins** ([loops.set_curve()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/loops.py#L279-L302), [pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)). A point keeps its id and its pin in the piece it is in. A pin cycle goes round the points gone (A → B → C → A without B becomes A → C → A); a pin left with one point goes. step() then imposes every pin of the object again.
-
-**A loop without control points** (a plain line, [clip_run()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L583-L613)): the same pieces, computed on the points of the line. At each end of a piece, the points that hang over the hole (further than `CLIP`) are taken off, then the rim point found by bisection is added.
+<p class="subtitle">How openclare remakes a curve drawn on the mesh when faces vanish under it: seeing that it passes over faces removed, finding the point of the rim, recomputing the curve. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
 <figure class="plate">
 <!-- figure:open -->
-<svg viewBox="0 0 440 526" font-size="13" role="img" aria-label="An open curve over two holes: 1 / 3">
-<text x="20" y="34" style="font-weight:700">before: the faces to remove, shaded</text>
-<rect x="20.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="84.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="124.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="84.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="124.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="124.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="164.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<path d="M44.0,196.0C66.7,184.0 144.0,125.3 180.0,124.0C216.0,122.7 224.0,184.0 260.0,188.0C296.0,192.0 373.3,154.7 396.0,148.0" fill="none" stroke="currentColor" stroke-width="2.5"/>
-<circle cx="44.0" cy="196.0" r="5" fill="currentColor"/>
-<text x="36.0" y="184.0" font-size="13" text-anchor="end">P0</text>
-<circle cx="180.0" cy="124.0" r="5" fill="currentColor"/>
-<text x="172.0" y="112.0" font-size="13" text-anchor="end">P1</text>
-<circle cx="260.0" cy="188.0" r="5" fill="currentColor"/>
-<text x="252.0" y="176.0" font-size="13" text-anchor="end">P2</text>
-<circle cx="396.0" cy="148.0" r="5" fill="currentColor"/>
-<text x="388.0" y="136.0" font-size="13" text-anchor="end">P3</text>
-<g transform="translate(0 240)">
-<text x="20" y="34" style="font-weight:700">after: the faces removed, dashed</text>
-<rect x="20.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="84.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="140.0" y="124.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="140.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="84.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="180.0" y="124.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="180.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="124.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="300.0" y="164.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="300.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<path d="M44.0,196.0C60.0,187.5 103.3,155.8 140.0,137.4C155.3,129.7 169.4,124.4 180.0,124.0C198.0,123.3 209.0,138.3 220.0,154.0C231.0,169.7 242.0,186.0 260.0,188.0C270.6,189.2 284.7,186.8 300.0,182.6C313.0,179.1 326.8,174.3 340.0,169.4C364.0,160.5 385.7,151.0 396.0,148.0" fill="none" style="stroke:var(--a)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>
-<path d="M44.0,196.0C60.0,187.5 103.3,155.8 140.0,137.4" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
-<path d="M220.0,154.0C231.0,169.7 242.0,186.0 260.0,188.0C270.6,189.2 284.7,186.8 300.0,182.6" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
-<path d="M340.0,169.4C364.0,160.5 385.7,151.0 396.0,148.0" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
-<circle cx="44.0" cy="196.0" r="5" fill="currentColor"/>
-<text x="36.0" y="184.0" font-size="13" text-anchor="end">P0</text>
-<rect x="134.5" y="131.9" width="11" height="11" style="fill:var(--c)" transform="rotate(45 140.0 137.4)"/>
-<path d="M175.0,119.0L185.0,129.0M175.0,129.0L185.0,119.0" style="stroke:var(--a)" stroke-width="2.5"/>
-<text x="172.0" y="112.0" font-size="13" text-anchor="end">P1</text>
-<rect x="214.5" y="148.5" width="11" height="11" style="fill:var(--c)" transform="rotate(45 220.0 154.0)"/>
-<circle cx="260.0" cy="188.0" r="5" fill="currentColor"/>
-<text x="252.0" y="176.0" font-size="13" text-anchor="end">P2</text>
-<rect x="294.5" y="177.1" width="11" height="11" style="fill:var(--c)" transform="rotate(45 300.0 182.6)"/>
-<rect x="334.5" y="163.9" width="11" height="11" style="fill:var(--c)" transform="rotate(45 340.0 169.4)"/>
-<circle cx="396.0" cy="148.0" r="5" fill="currentColor"/>
-<text x="388.0" y="136.0" font-size="13" text-anchor="end">P3</text>
+<svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
+<text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
+<clipPath id="clip130672341298192"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip130672341298192)">
+<rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="70.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="110.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="70.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="110.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="110.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="150.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 </g>
-<circle cx="20.0" cy="488.0" r="5" fill="currentColor"/>
-<text x="32" y="492.5" font-size="13">point kept</text>
-<rect x="124.5" y="482.5" width="11" height="11" style="fill:var(--c)" transform="rotate(45 130.0 488.0)"/>
-<text x="142" y="492.5" font-size="13">point put on the rim</text>
-<path d="M315.0,483.0L325.0,493.0M315.0,493.0L325.0,483.0" style="stroke:var(--a)" stroke-width="2.5"/>
-<text x="332" y="492.5" font-size="13">point gone</text>
-<path d="M14,510h20" style="stroke:var(--b)" stroke-width="3.5"/>
-<text x="40" y="514.5" font-size="13">a piece, a curve of its own</text>
+<path d="M44.0,182.0C66.7,170.0 144.0,111.3 180.0,110.0C216.0,108.7 224.0,170.0 260.0,174.0C296.0,178.0 373.3,140.7 396.0,134.0" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<circle cx="44.0" cy="182.0" r="5" fill="currentColor"/>
+<text x="36.0" y="170.0" font-size="13" text-anchor="end">P0</text>
+<circle cx="180.0" cy="110.0" r="5" fill="currentColor"/>
+<text x="172.0" y="98.0" font-size="13" text-anchor="end">P1</text>
+<circle cx="260.0" cy="174.0" r="5" fill="currentColor"/>
+<text x="252.0" y="162.0" font-size="13" text-anchor="end">P2</text>
+<circle cx="396.0" cy="134.0" r="5" fill="currentColor"/>
+<text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
+<g transform="translate(0 246)">
+<text x="20" y="18" style="font-weight:700">after: the faces removed, dashed</text>
+<clipPath id="clip130672341298192"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip130672341298192)">
+<rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="70.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="140.0" y="110.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="140.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="70.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="180.0" y="110.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="180.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="110.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="300.0" y="150.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="300.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+</g>
+<path d="M44.0,182.0C60.1,173.5 103.8,141.4 140.7,123.0C155.7,115.6 169.6,110.4 180.0,110.0C197.6,109.3 208.5,123.6 219.2,138.9C230.5,154.9 241.6,172.0 260.0,174.0C270.8,175.2 285.2,172.7 300.8,168.4C313.4,165.0 326.6,160.4 339.2,155.7C363.5,146.7 385.6,137.1 396.0,134.0" fill="none" style="stroke:var(--a)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>
+<path d="M44.0,182.0C60.1,173.5 103.8,141.4 140.7,123.0" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
+<path d="M219.2,138.9C230.5,154.9 241.6,172.0 260.0,174.0C270.8,175.2 285.2,172.7 300.8,168.4" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
+<path d="M339.2,155.7C363.5,146.7 385.6,137.1 396.0,134.0" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
+<circle cx="44.0" cy="182.0" r="5" fill="currentColor"/>
+<text x="36.0" y="170.0" font-size="13" text-anchor="end">P0</text>
+<rect x="135.2" y="117.5" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 140.7 123.0)"/>
+<path d="M175.0,105.0L185.0,115.0M175.0,115.0L185.0,105.0" style="stroke:var(--a)" stroke-width="2.5"/>
+<text x="172.0" y="98.0" font-size="13" text-anchor="end">P1</text>
+<rect x="213.7" y="133.4" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 219.2 138.9)"/>
+<circle cx="260.0" cy="174.0" r="5" fill="currentColor"/>
+<text x="252.0" y="162.0" font-size="13" text-anchor="end">P2</text>
+<rect x="295.3" y="162.9" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 300.8 168.4)"/>
+<rect x="333.7" y="150.2" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 339.2 155.7)"/>
+<circle cx="396.0" cy="134.0" r="5" fill="currentColor"/>
+<text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
+</g>
+<circle cx="26.0" cy="494.0" r="5" fill="currentColor"/>
+<text x="38.0" y="498.5" font-size="13">point kept</text>
+<rect x="138.5" y="488.5" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 144.0 494.0)"/>
+<text x="156.0" y="498.5" font-size="13">point put on the rim</text>
+<path d="M21.0,513.0L31.0,523.0M21.0,523.0L31.0,513.0" style="stroke:var(--a)" stroke-width="2.5"/>
+<text x="38.0" y="522.5" font-size="13">point gone</text>
+<path d="M138.0,518h20" style="stroke:var(--b)" stroke-width="3.5"/>
+<text x="170.0" y="522.5" font-size="13">a piece, a curve of its own</text>
 </svg>
 <!-- /figure:open -->
-<figcaption>An open curve over two holes. P1 lies on a removed face: it goes. The curve crosses a rim four times: segment P0–P1 at t = 0.706; P1–P2 at t = 0.5; P2–P3 at t = 0.294, then 0.544. Between these last two cuts the segment passes over the second hole: it goes. Three curves are left.</figcaption>
+<figcaption>The result. P1 lay on a face removed: it goes. The curve crosses a rim four times, and a control point is put at each crossing. The segment between the last two passes over the second hole: it goes. Three curves are left.</figcaption>
 </figure>
+
+## What the curve knows of its surface
+
+- A curve is a chain of cubic Bezier segments. It is laid on the mesh in small steps ([Curves on the mesh](CURVES_ROLLED.md)): that is its **line**, a chain of points on the surface.
+- Each control point and each point of the line keeps the **number of its face**. The number follows the face: the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
+- Before each edit, the **normal** of each face is kept, by number.
+
+Distances are counted in **steps** *h*: a hundredth of the diagonal of the object.
+
+## 1. Seeing that the curve passes over faces removed
+
+The edges are not looked at. Each point of the line is asked whether it **went** ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)):
+
+1. Its face number still exists: it stays.
+2. Otherwise, the surface passes within 0.25 *h* of it: it stays (its face was remade in its place).
+3. Otherwise, the nearest place of the surface **facing as its face did** (normals within 101.5°) is looked for within 10 *h*. If there is none, it goes. If it lies on the rim of a hole, it goes too, since it hangs over nothing. Otherwise it stays: this is a merge, which lays a curved region flat and leaves its face a little off.
+
+The facing filter keeps the top of a thin plate from falling on its bottom. The line becomes a chain of statuses, and **where the status changes between two neighbouring points, the curve crosses a rim**.
+
+<figure class="plate">
+<!-- figure:detect -->
+<svg viewBox="0 0 440 254" font-size="13" role="img" aria-label="The points of the line of the curve, kept or gone, and the four pairs where the status changes">
+<text x="20" y="18" style="font-weight:700">the line of the curve, point by point</text>
+<clipPath id="clip130672342398864"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
+<g clip-path="url(#clip130672342398864)">
+<rect x="20.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="50.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="140.0" y="90.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="140.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="50.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="180.0" y="90.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="180.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="90.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="300.0" y="130.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="300.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="130.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="170.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+</g>
+<path d="M44.0,162.0C66.7,150.0 144.0,91.3 180.0,90.0C216.0,88.7 224.0,150.0 260.0,154.0C296.0,158.0 373.3,120.7 396.0,114.0" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/>
+<path d="M127.1,110.2L146.8,100.1" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<path d="M220.0,120.0L211.6,108.6" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<path d="M293.2,150.4L312.9,144.9" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<path d="M352.5,130.6L333.0,138.0" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<circle cx="44.0" cy="162.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="54.9" cy="155.5" r="3.5" style="fill:var(--b)"/>
+<circle cx="69.8" cy="145.9" r="3.5" style="fill:var(--b)"/>
+<circle cx="87.5" cy="134.3" r="3.5" style="fill:var(--b)"/>
+<circle cx="107.0" cy="122.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="127.1" cy="110.2" r="3.5" style="fill:var(--b)"/>
+<circle cx="146.8" cy="100.1" r="3.5" style="fill:var(--a)"/>
+<circle cx="164.8" cy="93.0" r="3.5" style="fill:var(--a)"/>
+<circle cx="180.0" cy="90.0" r="3.5" style="fill:var(--a)"/>
+<circle cx="192.3" cy="92.2" r="3.5" style="fill:var(--a)"/>
+<circle cx="202.6" cy="98.9" r="3.5" style="fill:var(--a)"/>
+<circle cx="211.6" cy="108.6" r="3.5" style="fill:var(--a)"/>
+<circle cx="220.0" cy="120.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="228.4" cy="131.6" r="3.5" style="fill:var(--b)"/>
+<circle cx="237.4" cy="142.1" r="3.5" style="fill:var(--b)"/>
+<circle cx="247.7" cy="150.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="260.0" cy="154.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="275.2" cy="153.7" r="3.5" style="fill:var(--b)"/>
+<circle cx="293.2" cy="150.4" r="3.5" style="fill:var(--b)"/>
+<circle cx="312.9" cy="144.9" r="3.5" style="fill:var(--a)"/>
+<circle cx="333.0" cy="138.0" r="3.5" style="fill:var(--a)"/>
+<circle cx="352.5" cy="130.6" r="3.5" style="fill:var(--b)"/>
+<circle cx="370.3" cy="123.6" r="3.5" style="fill:var(--b)"/>
+<circle cx="385.1" cy="117.8" r="3.5" style="fill:var(--b)"/>
+<circle cx="396.0" cy="114.0" r="3.5" style="fill:var(--b)"/>
+<circle cx="26.0" cy="206.0" r="5" style="fill:var(--b)"/>
+<text x="38.0" y="210.5" font-size="13">on a face left</text>
+<circle cx="176.8" cy="206.0" r="5" style="fill:var(--a)"/>
+<text x="188.8" y="210.5" font-size="13">on a face removed</text>
+<path d="M20.0,230.0h20" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<text x="52.0" y="234.5" font-size="13">a rim between these two points</text>
+</svg>
+<!-- /figure:detect -->
+<figcaption>The 25 points of the line: 8 lie on a face removed. The status changes four times, so there are four rims to find. Segment P2–P3 crosses a hole though no control point goes: only the line sees it.</figcaption>
+</figure>
+
+## 2. Finding the point of the rim
+
+Between the point kept *k* and the point gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). The middle is taken: if it lies further than 0.25 *h* from the surface, it becomes *g*, otherwise *k*. After 24 rounds the gap left is 1/16,777,216 of the chord. The point found, *R*, is on the rim.
+
+<figure class="plate">
+<!-- figure:rim -->
+<svg viewBox="0 0 443 294" font-size="13" role="img" aria-label="A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve">
+<text x="20" y="18" style="font-weight:700">between the two points: the chord, halved</text>
+<clipPath id="clip130672342200656"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
+<g clip-path="url(#clip130672342200656)">
+<rect x="-295.5" y="-70.3" width="560" height="560" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="264.5" y="-70.3" width="560" height="560" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+</g>
+<g clip-path="url(#clip130672342200656)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
+<path d="M84.2,212.5L359.0,71.5" style="stroke:var(--c)" stroke-width="2"/>
+<circle cx="84.2" cy="212.5" r="6" style="fill:var(--b)"/>
+<text x="84.2" y="236.5" font-size="13" text-anchor="middle">k</text>
+<circle cx="359.0" cy="71.5" r="6" style="fill:var(--a)"/>
+<text x="359.0" y="95.5" font-size="13" text-anchor="middle">g</text>
+<circle cx="221.6" cy="142.0" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="221.6" y="164.0" font-size="12" text-anchor="middle">1</text>
+<circle cx="290.3" cy="106.7" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="290.3" y="128.7" font-size="12" text-anchor="middle">2</text>
+<circle cx="255.9" cy="124.4" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="255.9" y="146.4" font-size="12" text-anchor="middle">3</text>
+<rect x="269.2" y="107.7" width="13.0" height="13.0" style="fill:var(--c)" transform="rotate(45 275.7 114.2)"/>
+<text x="271.7" y="100.2" font-size="13" text-anchor="end">R</text>
+<path d="M20.0,270.0000000000002h20" style="stroke:var(--c)" stroke-width="9" stroke-linecap="round" opacity=".35"/>
+<text x="52.0" y="274.5" font-size="13">the chord k→g</text>
+<path d="M176.6,270.0000000000002h20" style="stroke:currentColor" stroke-width="7" opacity=".18"/>
+<text x="208.6" y="274.5" font-size="13">the curve</text>
+</svg>
+<!-- /figure:rim -->
+<figcaption>The first crossing of the top figure, seen close. The chord is 0.552 face long; the first three middles are numbered. The rim R lies 0.004 face off the curve, because the chord cuts across the curve.</figcaption>
+</figure>
+
+*R* is on the chord, not on the curve, so it is brought back to the curve: the parameter *t* of the place of the curve nearest *R* is looked for ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)), first among 32 samples per segment, then by 24 reductions of the interval by thirds around the best. The search is limited to the segment of point *k* and its two neighbours: on a curved surface, a search over the whole curve could find another passage of the curve at the same place in space. A cut within 0.001 of an end of its segment is ignored, and the status of the control point alone decides.
+
+## 3. Recomputing the curve
+
+The segment is split at *t* by **de Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)): three interpolations at *t* on the sides of the control polygon, two on the segments they give, a last one that falls on the curve.
+
+```text
+a = lerp(P0, P1, t)   b = lerp(P1, P2, t)   c = lerp(P2, P3, t)
+d = lerp(a, b, t)     e = lerp(b, c, t)     M = lerp(d, e, t)
+left = (P0, a, d, M)          right = (M, e, c, P3)
+```
+
+<figure class="plate">
+<!-- figure:casteljau -->
+<svg viewBox="0 0 562 360" font-size="13" role="img" aria-label="De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve">
+<text x="20" y="18" style="font-weight:700">segment P0–P1 split at t = 0.711</text>
+<clipPath id="clip130672341825920"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
+<g clip-path="url(#clip130672341825920)">
+<rect x="-10.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="-10.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="-10.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="-10.0" y="324.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="110.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="110.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="110.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="110.0" y="324.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="230.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="230.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="230.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="230.0" y="324.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="350.0" y="-36.0" width="120" height="120" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="350.0" y="84.0" width="120" height="120" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="350.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="350.0" y="324.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="470.0" y="-36.0" width="120" height="120" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="470.0" y="84.0" width="120" height="120" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="470.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="470.0" y="324.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+</g>
+<polyline points="62.0,300.0 130.0,264.0 362.0,88.0 470.0,84.0" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="4 3"/>
+<polyline points="110.3,274.4 294.9,138.9 438.8,85.2" fill="none" stroke="currentColor" stroke-opacity=".6"/>
+<polyline points="241.5,178.1 397.2,100.7" fill="none" style="stroke:var(--c)" stroke-width="1.5"/>
+<path d="M62.0,300.0C110.3,274.4 241.5,178.1 352.2,123.1" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
+<path d="M352.2,123.1C397.2,100.7 438.8,85.2 470.0,84.0" fill="none" style="stroke:var(--a)" stroke-width="3.5" stroke-dasharray="6 4"/>
+<circle cx="62.0" cy="300.0" r="5" fill="currentColor"/>
+<text x="54.0" y="292.0" font-size="13" text-anchor="end">P0</text>
+<circle cx="130.0" cy="264.0" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="362.0" cy="88.0" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="470.0" cy="84.0" r="5" fill="currentColor"/>
+<text x="462.0" y="76.0" font-size="13" text-anchor="end">P1</text>
+<circle cx="110.3" cy="274.4" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="102.3" y="266.4" font-size="13" text-anchor="end">a</text>
+<circle cx="294.9" cy="138.9" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="286.9" y="130.9" font-size="13" text-anchor="end">b</text>
+<circle cx="438.8" cy="85.2" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="430.8" y="77.2" font-size="13" text-anchor="end">c</text>
+<circle cx="241.5" cy="178.1" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="233.5" y="170.1" font-size="13" text-anchor="end">d</text>
+<circle cx="397.2" cy="100.7" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="389.2" y="92.7" font-size="13" text-anchor="end">e</text>
+<rect x="345.7" y="116.6" width="13.0" height="13.0" style="fill:var(--c)" transform="rotate(45 352.2 123.1)"/>
+<text x="364.2" y="141.1" font-size="13" text-anchor="start">M</text>
+</svg>
+<!-- /figure:casteljau -->
+<figcaption>Segment P0–P1 split at the first crossing. The two halves draw the old segment again: the left one is off it by 2·10⁻¹⁵ at most, the precision of the computation. M becomes a control point, with d and e for handles. The right half, over the hole, will go.</figcaption>
+</figure>
+
+*M* is then put on the nearest place of the surface facing as the face of *k* did, and its handles are moved by the same vector. If a segment is cut several times, it is cut from the largest *t* to the smallest, each *t* divided by the one before; and the segments are processed from the last to the first. What is still to cut thus does not move.
+
+What lies over the holes is then removed ([reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)):
+
+- the control points gone, with their two segments;
+- any segment whose curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept. That is the segment stretched between two rims of one hole.
+
+What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). A removed point ends a piece without itself; a point followed by a removed segment ends it with itself. A piece under two points is removed. The first piece keeps the curve, and each other becomes an open curve of its own. A closed curve opens at its first point removed. The points kept keep their pins; a pin goes round a point gone, and it goes if only one point is left to it ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
 
 <figure class="plate">
 <!-- figure:closed -->
-<svg viewBox="0 0 440 526" font-size="13" role="img" aria-label="A closed curve over one hole: 1 / 1">
-<text x="20" y="34" style="font-weight:700">before: the faces to remove, shaded</text>
-<rect x="20.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="124.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="124.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<path d="M300.0,144.0C300.0,99.8 264.2,64.0 220.0,64.0C175.8,64.0 140.0,99.8 140.0,144.0C140.0,188.2 175.8,224.0 220.0,224.0C264.2,224.0 300.0,188.2 300.0,144.0" fill="none" stroke="currentColor" stroke-width="2.5"/>
-<circle cx="300.0" cy="144.0" r="5" fill="currentColor"/>
-<text x="292.0" y="132.0" font-size="13" text-anchor="end">P0</text>
-<circle cx="220.0" cy="64.0" r="5" fill="currentColor"/>
-<text x="212.0" y="52.0" font-size="13" text-anchor="end">P1</text>
-<circle cx="140.0" cy="144.0" r="5" fill="currentColor"/>
-<text x="132.0" y="132.0" font-size="13" text-anchor="end">P2</text>
-<circle cx="220.0" cy="224.0" r="5" fill="currentColor"/>
-<text x="212.0" y="212.0" font-size="13" text-anchor="end">P3</text>
-<g transform="translate(0 240)">
-<text x="20" y="34" style="font-weight:700">after: the faces removed, dashed</text>
-<rect x="20.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="20.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="60.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="100.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="140.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="180.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="220.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="124.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="260.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="260.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="124.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
-<rect x="300.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="300.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="340.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="44.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="84.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="124.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="164.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<rect x="380.0" y="204.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
-<path d="M300.0,144.0C300.0,137.1 299.1,130.4 297.5,124.0C288.6,89.5 257.3,64.0 220.0,64.0C175.8,64.0 140.0,99.8 140.0,144.0C140.0,188.2 175.8,224.0 220.0,224.0C257.3,224.0 288.6,198.5 297.5,164.0C299.1,157.6 300.0,150.9 300.0,144.0" fill="none" style="stroke:var(--a)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>
-<path d="M297.5,124.0C288.6,89.5 257.3,64.0 220.0,64.0C175.8,64.0 140.0,99.8 140.0,144.0C140.0,188.2 175.8,224.0 220.0,224.0C257.3,224.0 288.6,198.5 297.5,164.0" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
-<path d="M295.0,139.0L305.0,149.0M295.0,149.0L305.0,139.0" style="stroke:var(--a)" stroke-width="2.5"/>
-<text x="292.0" y="132.0" font-size="13" text-anchor="end">P0</text>
-<rect x="292.0" y="118.5" width="11" height="11" style="fill:var(--c)" transform="rotate(45 297.5 124.0)"/>
-<circle cx="220.0" cy="64.0" r="5" fill="currentColor"/>
-<text x="212.0" y="52.0" font-size="13" text-anchor="end">P1</text>
-<circle cx="140.0" cy="144.0" r="5" fill="currentColor"/>
-<text x="132.0" y="132.0" font-size="13" text-anchor="end">P2</text>
-<circle cx="220.0" cy="224.0" r="5" fill="currentColor"/>
-<text x="212.0" y="212.0" font-size="13" text-anchor="end">P3</text>
-<rect x="292.0" y="158.5" width="11" height="11" style="fill:var(--c)" transform="rotate(45 297.5 164.0)"/>
+<svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
+<text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
+<clipPath id="clip130672341825920"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip130672341825920)">
+<rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="110.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="110.0" width="40" height="40" style="fill:var(--a)" fill-opacity=".22" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 </g>
-<circle cx="20.0" cy="488.0" r="5" fill="currentColor"/>
-<text x="32" y="492.5" font-size="13">point kept</text>
-<rect x="124.5" y="482.5" width="11" height="11" style="fill:var(--c)" transform="rotate(45 130.0 488.0)"/>
-<text x="142" y="492.5" font-size="13">point put on the rim</text>
-<path d="M315.0,483.0L325.0,493.0M315.0,493.0L325.0,483.0" style="stroke:var(--a)" stroke-width="2.5"/>
-<text x="332" y="492.5" font-size="13">point gone</text>
-<path d="M14,510h20" style="stroke:var(--b)" stroke-width="3.5"/>
-<text x="40" y="514.5" font-size="13">a piece, a curve of its own</text>
+<path d="M300.0,130.0C300.0,85.8 264.2,50.0 220.0,50.0C175.8,50.0 140.0,85.8 140.0,130.0C140.0,174.2 175.8,210.0 220.0,210.0C264.2,210.0 300.0,174.2 300.0,130.0" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<circle cx="300.0" cy="130.0" r="5" fill="currentColor"/>
+<text x="292.0" y="118.0" font-size="13" text-anchor="end">P0</text>
+<circle cx="220.0" cy="50.0" r="5" fill="currentColor"/>
+<text x="212.0" y="38.0" font-size="13" text-anchor="end">P1</text>
+<circle cx="140.0" cy="130.0" r="5" fill="currentColor"/>
+<text x="132.0" y="118.0" font-size="13" text-anchor="end">P2</text>
+<circle cx="220.0" cy="210.0" r="5" fill="currentColor"/>
+<text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
+<g transform="translate(0 246)">
+<text x="20" y="18" style="font-weight:700">after: the faces removed, dashed</text>
+<clipPath id="clip130672341825920"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip130672341825920)">
+<rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="20.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="60.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="100.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="140.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="180.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="220.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="110.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="260.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="260.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="110.0" width="40" height="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
+<rect x="300.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="300.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="340.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="150.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+<rect x="380.0" y="190.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
+</g>
+<path d="M300.0,130.0C300.0,123.4 299.2,116.9 297.7,110.7C289.0,75.9 257.5,50.0 220.0,50.0C175.8,50.0 140.0,85.8 140.0,130.0C140.0,174.2 175.8,210.0 220.0,210.0C257.5,210.0 289.0,184.1 297.7,149.3C299.2,143.1 300.0,136.6 300.0,130.0" fill="none" style="stroke:var(--a)" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>
+<path d="M297.7,110.7C289.0,75.9 257.5,50.0 220.0,50.0C175.8,50.0 140.0,85.8 140.0,130.0C140.0,174.2 175.8,210.0 220.0,210.0C257.5,210.0 289.0,184.1 297.7,149.3" fill="none" style="stroke:var(--b)" stroke-width="3.5"/>
+<path d="M295.0,125.0L305.0,135.0M295.0,135.0L305.0,125.0" style="stroke:var(--a)" stroke-width="2.5"/>
+<text x="292.0" y="118.0" font-size="13" text-anchor="end">P0</text>
+<rect x="292.2" y="105.2" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 297.7 110.7)"/>
+<circle cx="220.0" cy="50.0" r="5" fill="currentColor"/>
+<text x="212.0" y="38.0" font-size="13" text-anchor="end">P1</text>
+<circle cx="140.0" cy="130.0" r="5" fill="currentColor"/>
+<text x="132.0" y="118.0" font-size="13" text-anchor="end">P2</text>
+<circle cx="220.0" cy="210.0" r="5" fill="currentColor"/>
+<text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
+<rect x="292.2" y="143.8" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 297.7 149.3)"/>
+</g>
+<circle cx="26.0" cy="494.0" r="5" fill="currentColor"/>
+<text x="38.0" y="498.5" font-size="13">point kept</text>
+<rect x="138.5" y="488.5" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 144.0 494.0)"/>
+<text x="156.0" y="498.5" font-size="13">point put on the rim</text>
+<path d="M21.0,513.0L31.0,523.0M21.0,523.0L31.0,513.0" style="stroke:var(--a)" stroke-width="2.5"/>
+<text x="38.0" y="522.5" font-size="13">point gone</text>
+<path d="M138.0,518h20" style="stroke:var(--b)" stroke-width="3.5"/>
+<text x="170.0" y="522.5" font-size="13">a piece, a curve of its own</text>
 </svg>
 <!-- /figure:closed -->
-<figcaption>A closed curve over one hole. P0 lies on a removed face: it goes. The curve is cut at t = 0.156 on P0–P1 and at t = 0.844 on P3–P0. It opens there: one curve is left, open, of five points.</figcaption>
+<figcaption>A closed curve over one hole. P0 goes; the curve is cut at t = 0.15 on P0–P1 and at t = 0.85 on P3–P0. It opens there: one curve is left, open, of five points.</figcaption>
 </figure>
 
 ## Difficulties
 
 | Pitfall | Solution |
 |---|---|
-| The top of a thin plate falls on its bottom when the top is deleted | Only places facing as the face of before are looked for (dot product ≥ −0.2). |
-| Dissolve erases a face's identity without removing anything | The point stays if a face facing the same way lies under it within `REACH`, other than the rim. |
-| Bringing the rim point back to a *t* of the curve on a curved surface | A local search, on the segment of the point of the line and its two neighbours. |
-| Several cuts in one segment | Put in from the largest *t* to the smallest, *t* renormalised. |
-| A cut falls on a control point | Ignored (end): the status of the point alone decides. |
-| A segment crosses a hole though no control point goes | Test at ¼, ½, ¾ of the segment against the points of the line gone. |
-| A closed curve | Opened at the first point removed, or after the first segment cut. |
-| No identities (a remesh, a file from before the numbering) | Fallback: what is further than `ORPHAN` and whose nearest place is on the rim goes. |
-| A face of before whose normal is unknown | Goes if further than `ORPHAN`, or if its nearest place is on the rim. |
+| The top of a thin plate falls on its bottom | Only places facing as the face of before are looked for. |
+| A merge erases a number without removing anything | The point stays if a face facing the same way lies under it, elsewhere than on the rim. |
+| The chord is not the curve | *R* is brought back to the *t* of the nearest place on the curve. |
+| On a curved surface, the curve passes near *R* elsewhere | The search for *t* is limited to three segments. |
+| A cut falls on a control point | It is ignored, and the status of the point decides. |
+| A segment crosses a hole without losing a control point | The line sees it; the test at ¼, ½, ¾ removes it. |
+| Several cuts in one segment | Cut from the largest *t* to the smallest, *t* renormalised. |
+| A mesh without numbers (a remesh) | Fallback: a point goes if it lies further than 2 *h* from the surface and its nearest place is on a rim. |
 
 The figures and their numbers are computed by `scripts/curves_cut_figures.py`.
