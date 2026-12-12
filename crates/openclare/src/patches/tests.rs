@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
+use super::faces::{Faces, Verdict};
 use super::{Curve, Patcher, Patches, Unfilled};
 use crate::math::Vec3;
-use crate::mesh::primitives::{cube, icosphere, plane};
+use crate::mesh::primitives::{cube, cylinder, icosphere, plane};
 
 /// The points from `a` to `b`, `a` included and `b` not, every `step`.
 fn run(a: Vec3, b: Vec3, step: f64) -> Vec<Vec3> {
@@ -221,4 +222,184 @@ fn curves_that_cross_at_a_point_both_pass_through_still_meet() {
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (4, None));
     assert_eq!(patches.quads.len(), 36);
+}
+
+/// A circle of `radius` round `centre` in the plane z = 0, of 96 points.
+fn circle(centre: Vec3, radius: f64) -> Curve {
+    let points = (0..96)
+        .map(|k| {
+            let angle = std::f64::consts::TAU * k as f64 / 96.0;
+            centre + v(radius * angle.cos(), radius * angle.sin(), 0.0)
+        })
+        .collect();
+    Curve { points, closed: true }
+}
+
+/// The walks of the curves, gathered by region and judged.
+fn judged(patcher: &Patcher, curves: &[Curve], size: f64) -> Faces {
+    let graph = super::graph::Graph::build(curves, size, patcher);
+    let mut found = Faces::find(&graph, patcher, size);
+    found.judge(&super::regions::Regions::find(&patcher.mesh, &patcher.bvh, &graph, &found));
+    found
+}
+
+/// Each region: its number of borders, the sum of their turns, in turns,
+/// and its verdict, sorted.
+fn verdicts(faces: &Faces) -> Vec<(usize, i64, Verdict)> {
+    let mut all: Vec<(usize, i64, Verdict)> = faces
+        .regions
+        .iter()
+        .map(|region| {
+            let turns: f64 = region.walks.iter().map(|&w| faces.faces[w as usize].turning).sum();
+            (region.walks.len(), (100.0 * turns / std::f64::consts::TAU).round() as i64, region.verdict)
+        })
+        .collect();
+    all.sort_by_key(|&(borders, turns, _)| (borders, turns));
+    all
+}
+
+/// The area the quads cover.
+fn area(patches: &Patches) -> f64 {
+    patches
+        .quads
+        .iter()
+        .map(|quad| {
+            let [a, b, c, d] = quad.map(|v| patches.positions[v as usize]);
+            0.5 * ((b - a).cross(c - a).length() + (c - a).cross(d - a).length())
+        })
+        .sum()
+}
+
+#[test]
+fn two_concentric_circles_make_a_disk_and_a_ring_with_no_quad_covered_twice() {
+    // The regression of the issue: the walk inside the big loop turns by a
+    // full turn, but it bounds a ring with the walk outside the small one.
+    let patcher = Patcher::new(&plane(8));
+    let curves = [circle(Vec3::ZERO, 0.3), circle(Vec3::ZERO, 0.8)];
+    assert_eq!(
+        verdicts(&judged(&patcher, &curves, 0.1)),
+        [(1, -100, Verdict::Open), (1, 100, Verdict::Disk), (2, 0, Verdict::Ring)]
+    );
+    let patches = patcher.fill(&curves, 0.1);
+    assert_eq!(patches.patches.len(), 2);
+    assert!(patches.patches.iter().all(|patch| patch.unfilled.is_none()));
+    let ring = patches.patches.iter().position(|patch| patch.borders.len() == 2).expect("a ring");
+    // 18.8 h round the small loop and 50.3 h round the big one: 34 quads
+    // round, the mean made even for the disk inside, by 5 rows.
+    assert_eq!(patches.quad_patch.iter().filter(|&&p| p as usize == ring).count(), 34 * 5);
+    assert_one_mesh(&patches);
+    // The quads cover the big disk once, not the small one twice.
+    let disk = std::f64::consts::PI * 0.8 * 0.8;
+    assert!((area(&patches) - disk).abs() < 0.03 * disk, "{} for {disk}", area(&patches));
+    // The ring and the disk share the small loop: every edge on it is used
+    // by two quads.
+    let inner =
+        patches.quads.iter().flatten().filter(|&&v| (patches.positions[v as usize].length() - 0.3).abs() < 1e-6);
+    assert!(inner.count() > 0);
+}
+
+#[test]
+fn a_face_and_its_two_eyes_leave_the_face_red() {
+    let patcher = Patcher::new(&plane(8));
+    let curves = [circle(Vec3::ZERO, 0.8), circle(v(-0.35, 0.1, 0.0), 0.2), circle(v(0.35, 0.1, 0.0), 0.2)];
+    assert_eq!(
+        verdicts(&judged(&patcher, &curves, 0.1)),
+        [(1, -100, Verdict::Open), (1, 100, Verdict::Disk), (1, 100, Verdict::Disk), (3, -100, Verdict::Borders)]
+    );
+    let patches = patcher.fill(&curves, 0.1);
+    let red: Vec<_> = patches.patches.iter().filter(|patch| patch.unfilled.is_some()).collect();
+    assert_eq!(red.len(), 1);
+    assert_eq!((red[0].unfilled, red[0].borders.len()), (Some(Unfilled::Borders(3)), 3));
+    // The eyes are filled, the face between them not.
+    assert_eq!(patches.patches.iter().filter(|patch| patch.unfilled.is_none()).count(), 2);
+    assert_one_mesh(&patches);
+}
+
+#[test]
+fn two_parallels_of_a_sphere_make_a_cap_a_ring_and_the_rest_of_the_model() {
+    // Radius 1, the parallels 30 and 60 degrees from the pole: the cap
+    // turns by cos 30 = 0.87, the ring by 0.5 - 0.87, the rest by -0.5.
+    let patcher = Patcher::new(&icosphere(5));
+    let parallel = |degrees: f64| {
+        let (height, radius) = (degrees.to_radians().cos(), degrees.to_radians().sin());
+        let points = (0..160)
+            .map(|k| {
+                let angle = std::f64::consts::TAU * k as f64 / 160.0;
+                patcher.onto(v(radius * angle.cos(), radius * angle.sin(), height))
+            })
+            .collect();
+        Curve { points, closed: true }
+    };
+    let found = judged(&patcher, &[parallel(30.0), parallel(60.0)], 0.1);
+    assert_eq!(verdicts(&found), [(1, -50, Verdict::Rest), (1, 87, Verdict::Disk), (2, -37, Verdict::Ring)]);
+}
+
+#[test]
+fn two_rings_round_an_arm_close_a_ring_between_them() {
+    // Round a cylinder, each ring turns by nothing: between them a ring of
+    // no curvature; past each, a cap with the half turn of its rim.
+    let patcher = Patcher::new(&cylinder(16));
+    let round = |z: f64| {
+        let points = (0..128)
+            .map(|k| {
+                let angle = std::f64::consts::TAU * k as f64 / 128.0;
+                patcher.onto(v(angle.cos(), angle.sin(), z))
+            })
+            .collect();
+        Curve { points, closed: true }
+    };
+    let found = judged(&patcher, &[round(-0.4), round(0.4)], 0.1);
+    assert_eq!(verdicts(&found), [(1, 0, Verdict::Rest), (1, 0, Verdict::Rest), (2, 0, Verdict::Ring)]);
+    let patches = patcher.fill(&[round(-0.4), round(0.4)], 0.1);
+    assert_eq!(patches.patches.len(), 1);
+    assert_eq!((patches.patches[0].borders.len(), patches.patches[0].unfilled), (2, None));
+    assert_one_mesh(&patches);
+}
+
+#[test]
+fn a_loop_inside_one_triangle_is_a_region_of_its_own() {
+    // A mesh of 8 by 8 squares of 0.25: a loop of radius 0.04 fits in a
+    // triangle. Its inside is a disk; its outside takes the region of the
+    // triangle, open.
+    let patcher = Patcher::new(&plane(8));
+    let found = judged(&patcher, &[circle(v(0.06, 0.18, 0.0), 0.04)], 0.01);
+    assert_eq!(verdicts(&found), [(1, -100, Verdict::Open), (1, 100, Verdict::Disk)]);
+}
+
+#[test]
+fn two_loops_closer_than_an_edge_still_bound_a_ring() {
+    // Both loops cross the same edges of the mesh, of 0.25, between two of
+    // their vertices: the pieces of edge between the two cuts make the ring.
+    let patcher = Patcher::new(&plane(8));
+    let found = judged(&patcher, &[circle(Vec3::ZERO, 0.52), circle(Vec3::ZERO, 0.6)], 0.02);
+    assert_eq!(verdicts(&found), [(1, -100, Verdict::Open), (1, 100, Verdict::Disk), (2, 0, Verdict::Ring)]);
+}
+
+#[test]
+#[ignore = "a measure, not a check: cargo test --release -p openclare regions_cost -- --ignored --nocapture"]
+fn regions_cost_on_a_mesh_of_a_million_faces() {
+    let mesh = plane(708);
+    let built = std::time::Instant::now();
+    let patcher = Patcher::new(&mesh);
+    let build = built.elapsed();
+    let curves = [circle(Vec3::ZERO, 0.3), circle(Vec3::ZERO, 0.8)];
+    let graph = super::graph::Graph::build(&curves, 0.1, &patcher);
+    let found = Faces::find(&graph, &patcher, 0.1);
+    let mut best = std::time::Duration::MAX;
+    for _ in 0..5 {
+        let start = std::time::Instant::now();
+        let regions = super::regions::Regions::find(&patcher.mesh, &patcher.bvh, &graph, &found);
+        best = best.min(start.elapsed());
+        assert_eq!(regions.walks.len(), 3);
+    }
+    let filled = std::time::Instant::now();
+    let patches = patcher.fill(&curves, 0.1);
+    eprintln!(
+        "{} triangles: patcher built in {:.0} ms; regions in {:.1} ms (best of 5); whole fill in {:.1} ms, {} quads",
+        mesh.triangles.len(),
+        build.as_secs_f64() * 1e3,
+        best.as_secs_f64() * 1e3,
+        filled.elapsed().as_secs_f64() * 1e3,
+        patches.quads.len()
+    );
 }

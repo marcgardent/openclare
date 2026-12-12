@@ -1516,16 +1516,19 @@ fn three_rings_round_a_cube_come_back_as_eight_patches_of_quads() {
         assert_eq!((openclare_patches_vertex_count(patches), openclare_patches_quad_count(patches)), (98, 96));
         let mut states = [9u8; 8];
         let mut sides = [0u32; 8];
+        let mut border_counts = [0u32; 8];
+        assert_eq!(openclare_patches_border_count(patches), 8, "one border for each three-sided disk");
         let mut border_sizes = [0u32; 8];
         let mut border = vec![0f32; 3 * openclare_patches_border_point_count(patches)];
         openclare_patches_copy_patches(
             patches,
             states.as_mut_ptr(),
             sides.as_mut_ptr(),
+            border_counts.as_mut_ptr(),
             border_sizes.as_mut_ptr(),
             border.as_mut_ptr(),
         );
-        assert_eq!((states, sides), ([OPENCLARE_PATCH_FILLED; 8], [3; 8]));
+        assert_eq!((states, sides, border_counts), ([OPENCLARE_PATCH_FILLED; 8], [3; 8], [1; 8]));
         assert_eq!(border_sizes.iter().sum::<u32>() as usize * 3, border.len());
         let mut quads = vec![0u32; 4 * 96];
         let mut quad_patches = vec![u32::MAX; 96];

@@ -5,12 +5,14 @@
 //! a grid, its inner vertices first placed by the Coons patch of its four
 //! sides; three, five and six sides are quads round a pole at the middle,
 //! each corner's quad a grid between two sides and two spokes; two sides or
-//! fewer, a grid on four corners put along the border. The inner vertices
-//! are then smoothed on the surface.
+//! fewer, a grid on four corners put along the border. A ring is filled by
+//! rows between its two borders, cut into as many steps and paired from
+//! their nearest pair of points. The inner vertices are then smoothed on
+//! the surface.
 
 use std::collections::HashMap;
 
-use super::faces::{Face, Faces, points_of, ring_of};
+use super::faces::{Face, Faces, Verdict, points_of, ring_of};
 use super::graph::Graph;
 use super::{Patch, Patcher, Patches, Unfilled};
 use crate::math::Vec3;
@@ -20,6 +22,7 @@ pub(super) struct Filler<'a> {
     graph: &'a Graph,
     faces: &'a Faces,
     numbers: &'a [u32],
+    size: f64,
     out: Patches,
     /// Whether each vertex lies on an edge of the drawing.
     fixed: Vec<bool>,
@@ -92,12 +95,13 @@ fn verdict(numbers: &[u32]) -> Option<Unfilled> {
 }
 
 impl<'a> Filler<'a> {
-    pub fn new(surface: &'a Patcher, graph: &'a Graph, faces: &'a Faces, numbers: &'a [u32]) -> Self {
+    pub fn new(surface: &'a Patcher, graph: &'a Graph, faces: &'a Faces, numbers: &'a [u32], size: f64) -> Self {
         Self {
             surface,
             graph,
             faces,
             numbers,
+            size,
             out: Patches::default(),
             fixed: Vec::new(),
             node_vertex: HashMap::new(),
@@ -106,25 +110,98 @@ impl<'a> Filler<'a> {
     }
 
     pub fn run(mut self, rounds: usize) -> Patches {
-        for face in self.faces.faces.iter().filter(|face| face.patch) {
-            let numbers: Vec<u32> = face
-                .sides()
-                .iter()
-                .map(|side| side.iter().map(|&half| self.numbers[(half / 2) as usize]).sum())
-                .collect();
-            let unfilled = verdict(&numbers);
+        let faces = self.faces;
+        for region in &faces.regions {
+            let walks: Vec<&Face> = region.walks.iter().map(|&w| &faces.faces[w as usize]).collect();
+            let borders = walks.iter().map(|face| ring_of(self.graph, &face.half_edges)).collect();
             let index = self.out.patches.len() as u32;
-            self.out.patches.push(Patch {
-                border: ring_of(self.graph, &face.half_edges),
-                sides: face.corners.len(),
-                unfilled,
-            });
-            if unfilled.is_none() {
-                self.fill(face, &numbers, index);
+            match region.verdict {
+                Verdict::Open | Verdict::Rest => continue,
+                Verdict::Disk => {
+                    let face = walks[0];
+                    let numbers: Vec<u32> = face
+                        .sides()
+                        .iter()
+                        .map(|side| side.iter().map(|&half| self.numbers[(half / 2) as usize]).sum())
+                        .collect();
+                    let unfilled = verdict(&numbers);
+                    self.out.patches.push(Patch { borders, sides: face.corners.len(), unfilled });
+                    if unfilled.is_none() {
+                        self.fill(face, &numbers, index);
+                    }
+                }
+                Verdict::Ring => {
+                    let round =
+                        |face: &Face| face.half_edges.iter().map(|&half| self.numbers[(half / 2) as usize]).sum();
+                    let (outer, inner): (u32, u32) = (round(walks[0]), round(walks[1]));
+                    let unfilled = if outer != inner {
+                        Some(Unfilled::Opposite)
+                    } else if outer < 3 {
+                        Some(Unfilled::Uneven)
+                    } else {
+                        None
+                    };
+                    self.out.patches.push(Patch { borders, sides: 0, unfilled });
+                    if unfilled.is_none() {
+                        self.rows(walks[0], walks[1], index);
+                    }
+                }
+                Verdict::Twice => {
+                    let sides = walks[0].corners.len();
+                    self.out.patches.push(Patch { borders, sides, unfilled: Some(Unfilled::Twice) });
+                }
+                Verdict::Borders => {
+                    let unfilled = Some(Unfilled::Borders(walks.len()));
+                    self.out.patches.push(Patch { borders, sides: 0, unfilled });
+                }
             }
         }
         self.relax(rounds);
         self.out
+    }
+
+    /// A ring filled by rows between its borders `first` and `second`: the
+    /// second taken the other way round, so that both go the same way, and
+    /// paired with the first from their nearest pair of points, so that the
+    /// spokes do not twist; as many rows as the mean gap over the size.
+    fn rows(&mut self, first: &Face, second: &Face, patch: u32) {
+        let (bottom, _) = self.ring(first);
+        let (mut top, _) = self.ring(second);
+        top.reverse();
+        let count = bottom.len();
+        let at = |v: u32| self.out.positions[v as usize];
+        let (mut nearest, mut shift) = (f64::INFINITY, 0);
+        for (i, &a) in bottom.iter().enumerate() {
+            for (j, &b) in top.iter().enumerate() {
+                let distance = at(a).distance_squared(at(b));
+                if distance < nearest {
+                    (nearest, shift) = (distance, (j + count - i) % count);
+                }
+            }
+        }
+        let paired = |i: usize| top[(i + shift) % count];
+        let gap = (0..count).map(|i| at(bottom[i]).distance(at(paired(i)))).sum::<f64>() / count as f64;
+        let rows = ((gap / self.size).round() as usize).max(1);
+        let ends: Vec<(Vec3, Vec3)> = (0..count).map(|i| (at(bottom[i]), at(paired(i)))).collect();
+        let mut ids: Vec<Vec<u32>> = vec![bottom.clone()];
+        for r in 1..rows {
+            let row = ends
+                .iter()
+                .map(|&(from, to)| {
+                    let onto = self.surface.onto(from.lerp(to, r as f64 / rows as f64));
+                    self.vertex(onto, false)
+                })
+                .collect();
+            ids.push(row);
+        }
+        ids.push((0..count).map(paired).collect());
+        for r in 0..rows {
+            for i in 0..count {
+                let next = (i + 1) % count;
+                self.out.quads.push([ids[r][i], ids[r][next], ids[r + 1][next], ids[r + 1][i]]);
+                self.out.quad_patch.push(patch);
+            }
+        }
     }
 
     fn vertex(&mut self, position: Vec3, fixed: bool) -> u32 {
