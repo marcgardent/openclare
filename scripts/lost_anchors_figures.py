@@ -444,7 +444,7 @@ def fmt(value, words, digits=3):
 
 
 WORDS = {
-    "en": {"before": "case 1, Delete: the faces to delete, shaded", "after": "after: the faces deleted, dashed",
+    "en": {"before": "case 1, surface deleted: the faces to delete, shaded", "after": "after: the faces deleted, dashed",
            "kept": "point kept", "new": "point put on the rim", "gone": "point gone", "piece": "a piece, a curve of its own",
            "detect": "the line of the curve, point by point", "dot_kept": "on a face left", "dot_gone": "on a face removed",
            "pair": "a rim between these two points",
@@ -454,11 +454,11 @@ WORDS = {
            "alt_detect": "The points of the line of the curve, kept or gone, and the four pairs where the status changes",
            "alt_rim": "A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve",
            "alt_casteljau": "De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve",
-           "dissolve": "case 2, Dissolve, in section: faces 4 to 7 merged", "merged_face": "one face, number 4",
+           "dissolve": "case 2, surface remade (here a Dissolve), in section", "merged_face": "one face, number 4",
            "number_kept": "its face number left", "number_lost": "its face number gone", "projected": "projected again",
            "alt_dissolve": "A strip of faces in section: faces 4 to 7 dissolved into one flat face; the points that were on them are projected onto it",
            "comma": False},
-    "fr": {"before": "cas 1, Delete : les faces à supprimer, en grisé", "after": "après : les faces supprimées, en pointillé",
+    "fr": {"before": "cas 1, surface supprimée : les faces à supprimer", "after": "après : les faces supprimées, en pointillé",
            "kept": "point gardé", "new": "point posé sur le bord", "gone": "point parti", "piece": "un morceau, une courbe à part",
            "detect": "la ligne de la courbe, point par point", "dot_kept": "sur une face restante", "dot_gone": "sur une face retirée",
            "pair": "un bord entre ces deux points",
@@ -468,7 +468,7 @@ WORDS = {
            "alt_detect": "Les points de la ligne de la courbe, gardés ou partis, et les quatre paires où le statut change",
            "alt_rim": "Vue rapprochée d'un passage : la corde du point gardé au point parti, cinq dichotomies, le bord R et la place la plus proche sur la courbe",
            "alt_casteljau": "Construction de de Casteljau : a, b, c sur le polygone de contrôle, d, e entre eux, M sur la courbe",
-           "dissolve": "cas 2, Dissolve, en coupe : faces 4 à 7 fondues", "merged_face": "une face, numéro 4",
+           "dissolve": "cas 2, surface refaite (ici un Dissolve), en coupe", "merged_face": "une face, numéro 4",
            "number_kept": "numéro de face présent", "number_lost": "numéro de face disparu", "projected": "reprojeté",
            "alt_dissolve": "Une bande de faces en coupe : les faces 4 à 7 fondues en une face plate ; les points qui étaient dessus sont reprojetés sur elle",
            "comma": True},

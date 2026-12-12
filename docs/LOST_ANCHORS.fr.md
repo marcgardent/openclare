@@ -11,9 +11,9 @@ Une édition qui change les faces laisse deux cas : la surface sous la courbe es
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux">
-<text x="20" y="18" style="font-weight:700">cas 1, Delete : les faces à supprimer, en grisé</text>
-<clipPath id="clip139447054284464"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip139447054284464)">
+<text x="20" y="18" style="font-weight:700">cas 1, surface supprimée : les faces à supprimer</text>
+<clipPath id="clip137986610902704"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip137986610902704)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -76,8 +76,8 @@ Une édition qui change les faces laisse deux cas : la surface sous la courbe es
 <text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">après : les faces supprimées, en pointillé</text>
-<clipPath id="clip139447054284464"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip139447054284464)">
+<clipPath id="clip137986610902704"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip137986610902704)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -162,7 +162,7 @@ Une édition qui change les faces laisse deux cas : la surface sous la courbe es
 <figure class="plate">
 <!-- figure:dissolve -->
 <svg viewBox="0 0 587 244" font-size="13" role="img" aria-label="Une bande de faces en coupe : les faces 4 à 7 fondues en une face plate ; les points qui étaient dessus sont reprojetés sur elle">
-<text x="20" y="18" style="font-weight:700">cas 2, Dissolve, en coupe : faces 4 à 7 fondues</text>
+<text x="20" y="18" style="font-weight:700">cas 2, surface refaite (ici un Dissolve), en coupe</text>
 <clipPath id="dissolve"><rect x="20" y="30" width="547.2" height="176.4"/></clipPath>
 <g clip-path="url(#dissolve)">
 <polyline points="-66.4,300.0 5.6,233.3 77.6,173.0 149.6,125.3 221.6,94.6 293.6,84.0 365.6,94.6 437.6,125.3 509.6,173.0 581.6,233.3 653.6,300.0" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="4 3"/>
@@ -228,7 +228,7 @@ Une édition qui change les faces laisse deux cas : la surface sous la courbe es
 <text x="470.8" y="224.9" font-size="13">reprojeté</text>
 </svg>
 <!-- /figure:dissolve -->
-<figcaption>Cas 2 : la surface est refaite, la courbe est reprojetée. Les faces 4 à 7 sont fondues en une face plate, qui garde le numéro 4 ; les numéros 5, 6 et 7 disparaissent. Les 6 points arrimés sur ces faces ont perdu leur numéro, mais une face tournée pareil passe sous eux (à 0,536 face au plus, normales à 23° au plus), loin d'un bord : ils sont reprojetés, comme les 2 points de la face 4. Rien n'est coupé.</figcaption>
+<figcaption>Cas 2 : la surface est refaite, la courbe est reprojetée. L'exemple est un Dissolve, le plus délicat : Subdivide, Knife et les autres découpent les faces, qui gardent leur numéro, alors qu'un Dissolve en fait disparaître. Les faces 4 à 7 sont fondues en une face plate, qui garde le numéro 4 ; les numéros 5, 6 et 7 disparaissent. Les 6 points arrimés sur ces faces ont perdu leur numéro, mais une face tournée pareil passe sous eux (à 0,536 face au plus, normales à 23° au plus), loin d'un bord : ils sont reprojetés, comme les 2 points de la face 4. Rien n'est coupé.</figcaption>
 </figure>
 
 ## 1. Observer le changement
@@ -247,7 +247,7 @@ Chaque point de la ligne et chaque point de contrôle, de position *p* et de num
 
 1. **Son numéro existe encore** : la surface a été refaite.
 2. Sinon, **la surface passe à moins de 0,25 *h*** de lui : refaite.
-3. Sinon, on cherche à moins de 10 *h* la place la plus proche **tournée comme sa face** (normales à moins de 101,5°). S'il n'y en a pas, la surface a été **supprimée**. Si elle est sur le bord d'un trou, aussi : le point pend au-dessus du vide. Sinon, c'est une fusion (Dissolve) qui a aplati la région et n'a gardé qu'un numéro : refaite.
+3. Sinon, on cherche à moins de 10 *h* la place la plus proche **tournée comme sa face** (normales à moins de 101,5°). S'il n'y en a pas, la surface a été **supprimée**. Si elle est sur le bord d'un trou, aussi : le point pend au-dessus du vide. Sinon, c'est une fusion (Dissolve, Merge…) qui a aplati la région et n'a gardé qu'un numéro : refaite.
 
 Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessous. Un maillage sans numéros (un remesh) se rabat sur le bord : un point est sur une surface supprimée s'il est à plus de 2 *h* de la surface et que sa place la plus proche est sur un bord.
 
@@ -257,8 +257,8 @@ Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessou
 <!-- figure:detect -->
 <svg viewBox="0 0 440 254" font-size="13" role="img" aria-label="Les points de la ligne de la courbe, gardés ou partis, et les quatre paires où le statut change">
 <text x="20" y="18" style="font-weight:700">la ligne de la courbe, point par point</text>
-<clipPath id="clip139447054284784"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
-<g clip-path="url(#clip139447054284784)">
+<clipPath id="clip137986610903024"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
+<g clip-path="url(#clip137986610903024)">
 <rect x="20.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -361,12 +361,12 @@ Entre un point gardé *k* et son voisin parti *g*, le bord est cherché **par di
 <!-- figure:rim -->
 <svg viewBox="0 0 443 294" font-size="13" role="img" aria-label="Vue rapprochée d'un passage : la corde du point gardé au point parti, cinq dichotomies, le bord R et la place la plus proche sur la courbe">
 <text x="20" y="18" style="font-weight:700">entre les deux points : la corde, coupée en deux</text>
-<clipPath id="clip139447054284784"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
-<g clip-path="url(#clip139447054284784)">
+<clipPath id="clip137986610903024"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
+<g clip-path="url(#clip137986610903024)">
 <rect x="-295.5" y="-70.3" width="560" height="560" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="264.5" y="-70.3" width="560" height="560" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
 </g>
-<g clip-path="url(#clip139447054284784)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
+<g clip-path="url(#clip137986610903024)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
 <path d="M84.2,212.5L359.0,71.5" style="stroke:var(--c)" stroke-width="2"/>
 <circle cx="84.2" cy="212.5" r="6" style="fill:var(--b)"/>
 <text x="84.2" y="236.5" font-size="13" text-anchor="middle">k</text>
@@ -405,8 +405,8 @@ gauche = (P0, a, d, M)        droite = (M, e, c, P3)
 <!-- figure:casteljau -->
 <svg viewBox="0 0 562 360" font-size="13" role="img" aria-label="Construction de de Casteljau : a, b, c sur le polygone de contrôle, d, e entre eux, M sur la courbe">
 <text x="20" y="18" style="font-weight:700">segment P0–P1 coupé en t = 0,711</text>
-<clipPath id="clip139447054284784"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
-<g clip-path="url(#clip139447054284784)">
+<clipPath id="clip137986610903024"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
+<g clip-path="url(#clip137986610903024)">
 <rect x="-10.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -467,9 +467,9 @@ Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgard
 <figure class="plate">
 <!-- figure:closed -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux">
-<text x="20" y="18" style="font-weight:700">cas 1, Delete : les faces à supprimer, en grisé</text>
-<clipPath id="clip139447054285424"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip139447054285424)">
+<text x="20" y="18" style="font-weight:700">cas 1, surface supprimée : les faces à supprimer</text>
+<clipPath id="clip137986610903664"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip137986610903664)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -532,8 +532,8 @@ Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgard
 <text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">après : les faces supprimées, en pointillé</text>
-<clipPath id="clip139447054285424"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip139447054285424)">
+<clipPath id="clip137986610903664"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip137986610903664)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
