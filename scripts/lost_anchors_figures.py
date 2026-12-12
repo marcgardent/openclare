@@ -444,7 +444,7 @@ def fmt(value, words, digits=3):
 
 
 WORDS = {
-    "en": {"before": "before: the faces to remove, shaded", "after": "after: the faces deleted, dashed",
+    "en": {"before": "case 1, Delete: the faces to delete, shaded", "after": "after: the faces deleted, dashed",
            "kept": "point kept", "new": "point put on the rim", "gone": "point gone", "piece": "a piece, a curve of its own",
            "detect": "the line of the curve, point by point", "dot_kept": "on a face left", "dot_gone": "on a face removed",
            "pair": "a rim between these two points",
@@ -454,8 +454,11 @@ WORDS = {
            "alt_detect": "The points of the line of the curve, kept or gone, and the four pairs where the status changes",
            "alt_rim": "A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve",
            "alt_casteljau": "De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve",
+           "dissolve": "case 2, Dissolve, in section: faces 4 to 7 merged", "merged_face": "one face, number 4",
+           "number_kept": "its face number left", "number_lost": "its face number gone", "projected": "projected again",
+           "alt_dissolve": "A strip of faces in section: faces 4 to 7 dissolved into one flat face; the points that were on them are projected onto it",
            "comma": False},
-    "fr": {"before": "avant : les faces à retirer, en grisé", "after": "après : les faces retirées, en pointillé",
+    "fr": {"before": "cas 1, Delete : les faces à supprimer, en grisé", "after": "après : les faces supprimées, en pointillé",
            "kept": "point gardé", "new": "point posé sur le bord", "gone": "point parti", "piece": "un morceau, une courbe à part",
            "detect": "la ligne de la courbe, point par point", "dot_kept": "sur une face restante", "dot_gone": "sur une face retirée",
            "pair": "un bord entre ces deux points",
@@ -465,6 +468,9 @@ WORDS = {
            "alt_detect": "Les points de la ligne de la courbe, gardés ou partis, et les quatre paires où le statut change",
            "alt_rim": "Vue rapprochée d'un passage : la corde du point gardé au point parti, cinq dichotomies, le bord R et la place la plus proche sur la courbe",
            "alt_casteljau": "Construction de de Casteljau : a, b, c sur le polygone de contrôle, d, e entre eux, M sur la courbe",
+           "dissolve": "cas 2, Dissolve, en coupe : faces 4 à 7 fondues", "merged_face": "une face, numéro 4",
+           "number_kept": "numéro de face présent", "number_lost": "numéro de face disparu", "projected": "reprojeté",
+           "alt_dissolve": "Une bande de faces en coupe : les faces 4 à 7 fondues en une face plate ; les points qui étaient dessus sont reprojetés sur elle",
            "comma": True},
 }
 
@@ -488,8 +494,118 @@ def closed_case():
     return sheet, curve, True
 
 
+STEP = 4 * CLIP  # a hundredth of the object, in faces
+REACH = 10 * STEP  # how far a face merged in its place is looked for
+FACING = -0.2  # least dot product of the normals
+
+
+class Profile:
+    """A strip of faces seen in section: vertex n at (n, height(n)); face n
+    runs from vertex n - 1 to vertex n, numbered n. `merged` = (first, last)
+    faces dissolved into one, which keeps the number `first`."""
+
+    def __init__(self, count, merged=None):
+        self.count, self.merged = count, merged
+        self.vertices = [(float(n), 3.0 - 3.0 * math.sin(math.pi * n / count)) for n in range(count + 1)]
+
+    def faces(self):
+        """(number, a, b) of each face, a and b its two ends."""
+        out, n = [], 1
+        while n <= self.count:
+            if self.merged and n == self.merged[0]:
+                out.append((n, self.vertices[n - 1], self.vertices[self.merged[1]]))
+                n = self.merged[1] + 1
+                continue
+            out.append((n, self.vertices[n - 1], self.vertices[n]))
+            n += 1
+        return out
+
+    @staticmethod
+    def normal(a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy)
+        return (dy / length, -dx / length)
+
+    def nearest(self, point):
+        """(place, number, distance, normal) of the nearest place of the strip."""
+        best = None
+        for number, a, b in self.faces():
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            t = max(0.0, min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+            place = (a[0] + t * dx, a[1] + t * dy)
+            d = gap(place, point)
+            if best is None or d < best[2]:
+                best = (place, number, d, self.normal(a, b))
+        return best
+
+    def face_of(self, point):
+        return self.nearest(point)[1]
+
+
+def dissolve_case():
+    """Points of a curve on a strip of 10 faces, faces 4 to 7 dissolved."""
+    before, after = Profile(10), Profile(10, (4, 7))
+    points = []
+    for k in range(20):
+        x = 0.25 + 0.5 * k
+        n = min(int(x), 9)
+        a, b = before.vertices[n], before.vertices[n + 1]
+        points.append(lerp(a, b, x - n))
+    result = []
+    numbers = {number for number, _, _ in after.faces()}
+    normals = {number: before.normal(a, b) for number, a, b in before.faces()}
+    for point in points:
+        f = before.face_of(point)
+        place, number, d, normal = after.nearest(point)
+        if f in numbers:
+            verdict = "kept"
+        elif d <= CLIP:
+            verdict = "near"
+        else:
+            facing = normal[0] * normals[f][0] + normal[1] * normals[f][1]
+            verdict = "merged" if d <= REACH and facing >= FACING else "deleted"
+        result.append({"point": point, "face": f, "place": place, "distance": d, "verdict": verdict,
+                       "dot": normal[0] * normals[f][0] + normal[1] * normals[f][1]})
+    return before, after, result
+
+
+def figure_dissolve(words):
+    """Case 2: a Dissolve seen in section, the points projected again."""
+    before, after, result = dissolve_case()
+    view = View(1.2, -0.75, 8.8, 1.7, 72)
+    body = [view.title(words["dissolve"]),
+            f'<clipPath id="dissolve"><rect x="{view.left}" y="{view.top}" width="{view.scale * (view.x1 - view.x0):.1f}" '
+            f'height="{view.scale * (view.y1 - view.y0):.1f}"/></clipPath>', '<g clip-path="url(#dissolve)">']
+
+    def strip(profile, style):
+        return f'<polyline points="{" ".join(view.p(v) for v in profile.vertices)}" fill="none" {style}/>'
+
+    body.append(strip(before, 'stroke="currentColor" stroke-opacity=".4" stroke-dasharray="4 3"'))
+    pts = [after.faces()[0][1]] + [b for _, _, b in after.faces()]
+    body.append(f'<polyline points="{" ".join(view.p(v) for v in pts)}" fill="none" style="stroke:var(--b)" stroke-width="3"/>')
+    for v in before.vertices:
+        body.append(view.mark(v, "ring", 2.5))
+    for number, a, b in before.faces():
+        if number in range(4, 8):
+            middle = lerp(a, b, 0.5)
+            body.append(view.label(middle, str(number), 0, -10, "middle", 11))
+    a, b = after.vertices[3], after.vertices[7]
+    body.append(view.label(lerp(a, b, 0.5), words["merged_face"], 0, 22, "middle", 12))
+    for r in result:
+        if r["distance"] > 1e-3:
+            p0, p1 = view.xy(r["point"]), view.xy(r["place"])
+            body.append(f'<path d="M{p0[0]:.1f},{p0[1]:.1f}L{p1[0]:.1f},{p1[1]:.1f}" style="stroke:var(--c)" stroke-width="1.5"/>')
+            body.append(view.mark(r["place"], "new", 3.5))
+        body.append(view.mark(r["point"], "dot-gone" if r["verdict"] == "merged" else "dot-kept", 3.5))
+    body.append("</g>")
+    rows, y = legend([("dot-kept", words["number_kept"]), ("dot-gone", words["number_lost"]), ("new", words["projected"])],
+                     26, view.height + 4, view.width)
+    return svg(view.width, y, body + rows, words["alt_dissolve"]), result
+
+
 FIGURES = {
     "open": lambda words: figure_overview(open_case, words)[0],
+    "dissolve": lambda words: figure_dissolve(words)[0],
     "detect": lambda words: figure_detect(open_case, words)[0],
     "rim": lambda words: figure_rim(open_case, words)[0],
     "casteljau": lambda words: figure_casteljau(open_case, words)[0],
@@ -516,6 +632,14 @@ def facts():
     left = (segment[0], *casteljau(segment, t)[0:1], casteljau(segment, t)[3], casteljau(segment, t)[5])
     worst = max(gap(bezier(segment, t * u), bezier(left, u)) for u in (k / 50 for k in range(51)))
     print("casteljau: t =", round(t, 3), "left half off the old segment by at most", f"{worst:.1e}")
+    _, _, result = dissolve_case()
+    moved = [r for r in result if r["verdict"] == "merged"]
+    print("dissolve: points moved", sum(r["distance"] > 1e-3 for r in result), "of which number kept",
+          sum(r["distance"] > 1e-3 and r["verdict"] == "kept" for r in result))
+    print("dissolve: points", len(result), "verdicts", {v: sum(r["verdict"] == v for r in result) for v in ("kept", "near", "merged", "deleted")},
+          "largest move", f'{max(r["distance"] for r in moved):.3f}', "faces; reach", REACH,
+          "; least dot", f'{min(r["dot"] for r in moved):.3f}',
+          f'({math.degrees(math.acos(min(r["dot"] for r in moved))):.0f} degrees)', "; faces lost", sorted({r["face"] for r in moved}))
     print("facing threshold: a dot of -0.2 is", round(math.degrees(math.acos(-0.2)), 1), "degrees")
 
 

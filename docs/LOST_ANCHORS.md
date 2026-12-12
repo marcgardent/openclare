@@ -6,12 +6,14 @@
 
 > **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh, with the **number** of that polygon. The three weights give the point from the three corners of the triangle; the number tells which polygon it belongs to. Details: [Curves in mesh](CURVES_IN_MESH.md).
 
+An edit that changes the faces leaves two cases: the surface under the curve is **deleted** (Delete), and the curve is cut; or it is **remade** with new faces (Dissolve, Subdivide, Knife…), and the curve is projected again. Both may happen on one curve.
+
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
-<text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
-<clipPath id="clip129748510190608"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip129748510190608)">
+<text x="20" y="18" style="font-weight:700">case 1, Delete: the faces to delete, shaded</text>
+<clipPath id="clip139447057378320"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip139447057378320)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -74,8 +76,8 @@
 <text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">after: the faces deleted, dashed</text>
-<clipPath id="clip129748510190608"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip129748510190608)">
+<clipPath id="clip139447057378320"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip139447057378320)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -154,7 +156,79 @@
 <text x="170.0" y="522.5" font-size="13">a piece, a curve of its own</text>
 </svg>
 <!-- /figure:open -->
-<figcaption>The result. P1 lay on a face deleted: it goes. The curve crosses a rim four times, and a control point is put at each crossing. The segment between the last two passes over the second hole: it goes. Three curves are left, projected again on the surface.</figcaption>
+<figcaption>Case 1: the surface is deleted, the curve is cut. P1 lay on a face deleted: it goes. The curve crosses a rim four times, and a control point is put at each crossing. The segment between the last two passes over the second hole: it goes. Three curves are left, projected again on the surface.</figcaption>
+</figure>
+
+<figure class="plate">
+<!-- figure:dissolve -->
+<svg viewBox="0 0 587 244" font-size="13" role="img" aria-label="A strip of faces in section: faces 4 to 7 dissolved into one flat face; the points that were on them are projected onto it">
+<text x="20" y="18" style="font-weight:700">case 2, Dissolve, in section: faces 4 to 7 merged</text>
+<clipPath id="dissolve"><rect x="20" y="30" width="547.2" height="176.4"/></clipPath>
+<g clip-path="url(#dissolve)">
+<polyline points="-66.4,300.0 5.6,233.3 77.6,173.0 149.6,125.3 221.6,94.6 293.6,84.0 365.6,94.6 437.6,125.3 509.6,173.0 581.6,233.3 653.6,300.0" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="4 3"/>
+<polyline points="-66.4,300.0 5.6,233.3 77.6,173.0 149.6,125.3 437.6,125.3 509.6,173.0 581.6,233.3 653.6,300.0" fill="none" style="stroke:var(--b)" stroke-width="3"/>
+<circle cx="-66.4" cy="300.0" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="5.6" cy="233.3" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="77.6" cy="173.0" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="149.6" cy="125.3" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="221.6" cy="94.6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="293.6" cy="84.0" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="365.6" cy="94.6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="437.6" cy="125.3" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="509.6" cy="173.0" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="581.6" cy="233.3" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<circle cx="653.6" cy="300.0" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+<text x="185.6" y="99.9" font-size="11" text-anchor="middle">4</text>
+<text x="257.6" y="79.3" font-size="11" text-anchor="middle">5</text>
+<text x="329.6" y="79.3" font-size="11" text-anchor="middle">6</text>
+<text x="401.6" y="99.9" font-size="11" text-anchor="middle">7</text>
+<text x="293.6" y="147.3" font-size="12" text-anchor="middle">one face, number 4</text>
+<circle cx="-48.4" cy="283.3" r="3.5" style="fill:var(--b)"/>
+<circle cx="-12.4" cy="249.9" r="3.5" style="fill:var(--b)"/>
+<circle cx="23.6" cy="218.2" r="3.5" style="fill:var(--b)"/>
+<circle cx="59.6" cy="188.1" r="3.5" style="fill:var(--b)"/>
+<circle cx="95.6" cy="161.1" r="3.5" style="fill:var(--b)"/>
+<circle cx="131.6" cy="137.2" r="3.5" style="fill:var(--b)"/>
+<path d="M167.6,117.6L167.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="163.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 167.6 125.3)"/>
+<circle cx="167.6" cy="117.6" r="3.5" style="fill:var(--b)"/>
+<path d="M203.6,102.2L203.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="199.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 203.6 125.3)"/>
+<circle cx="203.6" cy="102.2" r="3.5" style="fill:var(--b)"/>
+<path d="M239.6,91.9L239.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="235.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 239.6 125.3)"/>
+<circle cx="239.6" cy="91.9" r="3.5" style="fill:var(--a)"/>
+<path d="M275.6,86.6L275.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="271.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 275.6 125.3)"/>
+<circle cx="275.6" cy="86.6" r="3.5" style="fill:var(--a)"/>
+<path d="M311.6,86.6L311.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="307.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 311.6 125.3)"/>
+<circle cx="311.6" cy="86.6" r="3.5" style="fill:var(--a)"/>
+<path d="M347.6,91.9L347.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="343.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 347.6 125.3)"/>
+<circle cx="347.6" cy="91.9" r="3.5" style="fill:var(--a)"/>
+<path d="M383.6,102.2L383.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="379.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 383.6 125.3)"/>
+<circle cx="383.6" cy="102.2" r="3.5" style="fill:var(--a)"/>
+<path d="M419.6,117.6L419.6,125.3" style="stroke:var(--c)" stroke-width="1.5"/>
+<rect x="415.6" y="121.3" width="8.0" height="8.0" style="fill:var(--c)" transform="rotate(45 419.6 125.3)"/>
+<circle cx="419.6" cy="117.6" r="3.5" style="fill:var(--a)"/>
+<circle cx="455.6" cy="137.2" r="3.5" style="fill:var(--b)"/>
+<circle cx="491.6" cy="161.1" r="3.5" style="fill:var(--b)"/>
+<circle cx="527.6" cy="188.1" r="3.5" style="fill:var(--b)"/>
+<circle cx="563.6" cy="218.2" r="3.5" style="fill:var(--b)"/>
+<circle cx="599.6" cy="249.9" r="3.5" style="fill:var(--b)"/>
+<circle cx="635.6" cy="283.3" r="3.5" style="fill:var(--b)"/>
+</g>
+<circle cx="26.0" cy="220.4" r="5" style="fill:var(--b)"/>
+<text x="38.0" y="224.9" font-size="13">its face number left</text>
+<circle cx="226.0" cy="220.4" r="5" style="fill:var(--a)"/>
+<text x="238.0" y="224.9" font-size="13">its face number gone</text>
+<rect x="420.5" y="214.9" width="11.0" height="11.0" style="fill:var(--c)" transform="rotate(45 426.0 220.4)"/>
+<text x="438.0" y="224.9" font-size="13">projected again</text>
+</svg>
+<!-- /figure:dissolve -->
+<figcaption>Case 2: the surface is remade, the curve is projected again. Faces 4 to 7 are merged into one flat face, which keeps number 4; numbers 5, 6 and 7 are gone. The 6 points anchored on these faces lost their number, but a face facing the same way lies under them (0.536 face away at most, normals within 23°), away from any rim: they are projected again, as are the 2 points of face 4. Nothing is cut.</figcaption>
 </figure>
 
 ## 1. Observing the change
@@ -183,8 +257,8 @@ The facing filter keeps the top of a thin plate from falling on its bottom. A me
 <!-- figure:detect -->
 <svg viewBox="0 0 440 254" font-size="13" role="img" aria-label="The points of the line of the curve, kept or gone, and the four pairs where the status changes">
 <text x="20" y="18" style="font-weight:700">the line of the curve, point by point</text>
-<clipPath id="clip129748511291280"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
-<g clip-path="url(#clip129748511291280)">
+<clipPath id="clip139447058873184"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
+<g clip-path="url(#clip139447058873184)">
 <rect x="20.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -287,12 +361,12 @@ Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by 
 <!-- figure:rim -->
 <svg viewBox="0 0 443 294" font-size="13" role="img" aria-label="A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve">
 <text x="20" y="18" style="font-weight:700">between the two points: the chord, halved</text>
-<clipPath id="clip129748511093072"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
-<g clip-path="url(#clip129748511093072)">
+<clipPath id="clip139447054994576"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
+<g clip-path="url(#clip139447054994576)">
 <rect x="-295.5" y="-70.3" width="560" height="560" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="264.5" y="-70.3" width="560" height="560" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
 </g>
-<g clip-path="url(#clip129748511093072)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
+<g clip-path="url(#clip139447054994576)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
 <path d="M84.2,212.5L359.0,71.5" style="stroke:var(--c)" stroke-width="2"/>
 <circle cx="84.2" cy="212.5" r="6" style="fill:var(--b)"/>
 <text x="84.2" y="236.5" font-size="13" text-anchor="middle">k</text>
@@ -331,8 +405,8 @@ left = (P0, a, d, M)          right = (M, e, c, P3)
 <!-- figure:casteljau -->
 <svg viewBox="0 0 562 360" font-size="13" role="img" aria-label="De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve">
 <text x="20" y="18" style="font-weight:700">segment P0–P1 split at t = 0.711</text>
-<clipPath id="clip129748510718336"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
-<g clip-path="url(#clip129748510718336)">
+<clipPath id="clip139447054643472"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
+<g clip-path="url(#clip139447054643472)">
 <rect x="-10.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -393,9 +467,9 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 <figure class="plate">
 <!-- figure:closed -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
-<text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
-<clipPath id="clip129748510718336"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip129748510718336)">
+<text x="20" y="18" style="font-weight:700">case 1, Delete: the faces to delete, shaded</text>
+<clipPath id="clip139447054796752"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip139447054796752)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -458,8 +532,8 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 <text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">after: the faces deleted, dashed</text>
-<clipPath id="clip129748510718336"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip129748510718336)">
+<clipPath id="clip139447054796752"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip139447054796752)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
