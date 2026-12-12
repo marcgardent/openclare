@@ -26,7 +26,7 @@ import math
 import bpy
 import numpy
 
-from . import bezier, loops, mesh_surface, tool_state
+from . import bezier, loops, mesh_surface, pixels, tool_state
 
 # The colours of the cut, by axis: those of Blender's axes.
 COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9))
@@ -296,8 +296,8 @@ def drawn(context, owner, points, closed, reach):
     return found
 
 
-def near_cut(context, owner, mouse, pixels):
-    """Whether the cut of the mirror passes within `pixels` of `mouse` on the
+def near_cut(context, owner, mouse, radius):
+    """Whether the cut of the mirror passes within `radius` pixels of `mouse` on the
     screen, where it is seen."""
     axis = axis_of(owner)
     if axis is None:
@@ -306,7 +306,7 @@ def near_cut(context, owner, mouse, pixels):
     for points, _ in cut_lines(context, owner, axis):
         at = pixels.screen_of(context, owner, points)
         gap = numpy.hypot(at[:, 0] - mouse[0], at[:, 1] - mouse[1])
-        for index in numpy.flatnonzero(gap <= pixels):
+        for index in numpy.flatnonzero(gap <= radius):
             if pixels.seen(context, owner, tree, tuple(map(float, points[index]))):
                 return True
     return False
