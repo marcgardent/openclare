@@ -1,15 +1,15 @@
-# Couper une courbe où les faces ont disparu
+# Les arrimages disparus
 
-*[English version](CURVES_CUT.md)*
+*[English version](LOST_ANCHORS.md)*
 
-<p class="subtitle">Comment openclare refait une courbe dessinée sur le maillage quand des faces disparaissent sous elle : voir qu'elle passe sur des faces retirées, trouver le point du bord, recalculer la courbe. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
+<p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux">
 <text x="20" y="18" style="font-weight:700">avant : les faces à retirer, en grisé</text>
-<clipPath id="clip130672338748816"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672338748816)">
+<clipPath id="clip129748507641232"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748507641232)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -72,8 +72,8 @@
 <text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">après : les faces retirées, en pointillé</text>
-<clipPath id="clip130672338748816"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672338748816)">
+<clipPath id="clip129748507641232"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748507641232)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -152,33 +152,37 @@
 <text x="178.2" y="522.5" font-size="13">un morceau, une courbe à part</text>
 </svg>
 <!-- /figure:open -->
-<figcaption>Le résultat. P1 était sur une face retirée : il part. La courbe franchit un bord quatre fois, et un point de contrôle est posé à chaque passage. Le segment entre les deux derniers passe au-dessus du second trou : il part. Il reste trois courbes.</figcaption>
+<figcaption>Le résultat. P1 était sur une face supprimée : il part. La courbe franchit un bord quatre fois, et un point de contrôle est posé à chaque passage. Le segment entre les deux derniers passe au-dessus du second trou : il part. Il reste trois courbes, reprojetées sur la surface.</figcaption>
 </figure>
 
-## Ce que la courbe sait de sa surface
+## 1. Observer le changement
 
-- Une courbe est une suite de segments de Bézier cubiques. Elle est posée sur le maillage en petits pas ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)) : c'est sa **ligne**, une suite de points sur la surface.
-- Chaque point de contrôle et chaque point de la ligne garde le **numéro de sa face**. Le numéro suit la face : les faces découpées dans une face le reçoivent, une face supprimée l'emporte, une fusion n'en garde qu'un.
-- Avant chaque édition, on garde la **normale** de chaque face, rangée par numéro.
+Une courbe est une suite de segments de Bézier cubiques, posée sur le maillage en petits pas : sa **ligne** ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque point de contrôle et chaque point de la ligne est **arrimé** : un triangle et deux poids ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)), plus le **numéro de sa face**.
+
+- Le numéro suit la face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240)) : les faces découpées dans une face le reçoivent, une face supprimée l'emporte, une fusion n'en garde qu'un.
+- Avant chaque édition, on garde la **normale** de chaque face, rangée par numéro ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237)).
+- Après l'édition, une **clé de topologie** ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90) : nombre de sommets, de faces, somme de contrôle des sommets des coins) est comparée à celle de l'arrimage. Si elle est la même, les faces n'ont pas changé : chaque point suit son triangle. Sinon, les arrimages ont disparu, et chaque point est jugé.
 
 Les distances se comptent en **pas** *h* : un centième de la diagonale de l'objet.
 
-## 1. Voir que la courbe passe sur des faces retirées
+## 2. Décider : surface supprimée ou refaite ?
 
-On ne regarde pas les arêtes. On demande à chaque point de la ligne s'il est **parti** ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)) :
+Chaque point de la ligne et chaque point de contrôle, de position *p* et de numéro de face *f*, reçoit un verdict ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)). La recherche simple des numéros disparus fait l'essentiel ; il ne reste qu'à reconnaître une fusion.
 
-1. Son numéro de face existe encore : il reste.
-2. Sinon, la surface passe à moins de 0,25 *h* de lui : il reste (sa face a été refaite à sa place).
-3. Sinon, on cherche à moins de 10 *h* la place la plus proche de la surface **tournée comme sa face** (normales à moins de 101,5°). S'il n'y en a pas, il part. Si elle est sur le bord d'un trou, il part aussi, puisqu'il pend au-dessus du vide. Sinon il reste : c'est une fusion, qui aplatit une région courbe et laisse sa face un peu à côté.
+1. **Son numéro existe encore** : la surface a été refaite.
+2. Sinon, **la surface passe à moins de 0,25 *h*** de lui : refaite.
+3. Sinon, on cherche à moins de 10 *h* la place la plus proche **tournée comme sa face** (normales à moins de 101,5°). S'il n'y en a pas, la surface a été **supprimée**. Si elle est sur le bord d'un trou, aussi : le point pend au-dessus du vide. Sinon, c'est une fusion (Dissolve) qui a aplati la région et n'a gardé qu'un numéro : refaite.
 
-Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessous. La ligne devient une suite de statuts, et **là où le statut change entre deux points voisins, la courbe franchit un bord**.
+Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessous. Un maillage sans numéros (un remesh) se rabat sur le bord : un point est sur une surface supprimée s'il est à plus de 2 *h* de la surface et que sa place la plus proche est sur un bord.
+
+**Aucun point sur une surface supprimée** : action 2 seule. **Sinon** : action 1, puis action 2 sur ce qui reste.
 
 <figure class="plate">
 <!-- figure:detect -->
 <svg viewBox="0 0 440 254" font-size="13" role="img" aria-label="Les points de la ligne de la courbe, gardés ou partis, et les quatre paires où le statut change">
 <text x="20" y="18" style="font-weight:700">la ligne de la courbe, point par point</text>
-<clipPath id="clip130672341464272"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
-<g clip-path="url(#clip130672341464272)">
+<clipPath id="clip129748510356688"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
+<g clip-path="url(#clip129748510356688)">
 <rect x="20.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -268,23 +272,25 @@ Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessou
 <text x="52.0" y="234.5" font-size="13">un bord entre ces deux points</text>
 </svg>
 <!-- /figure:detect -->
-<figcaption>Les 25 points de la ligne : 8 sont sur une face retirée. Le statut change quatre fois, donc il y a quatre bords à trouver. Le segment P2–P3 traverse un trou sans qu'aucun point de contrôle parte : seule la ligne le voit.</figcaption>
+<figcaption>Les 25 points de la ligne : 8 sont sur une face supprimée. Le verdict change quatre fois, donc il y a quatre bords à trouver. Le segment P2–P3 traverse un trou sans qu'aucun point de contrôle parte : seule la ligne le voit.</figcaption>
 </figure>
 
-## 2. Trouver le point du bord
+## 3. Action 1 : couper la courbe
 
-Entre le point gardé *k* et le point parti *g*, le bord est cherché **par dichotomie sur la corde** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). On prend le milieu : s'il est à plus de 0,25 *h* de la surface, il devient *g*, sinon il devient *k*. Après 24 tours, l'écart restant vaut 1/16 777 216 de la corde. Le point trouvé, *R*, est sur le bord.
+### Trouver le point du bord
+
+Entre un point gardé *k* et son voisin parti *g*, le bord est cherché **par dichotomie sur la corde** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). Si le milieu est à plus de 0,25 *h* de la surface, il devient *g* ; sinon, il devient *k*. Après 24 tours, l'écart restant vaut 1/16 777 216 de la corde, et le point trouvé, *R*, est sur le bord.
 
 <figure class="plate">
 <!-- figure:rim -->
 <svg viewBox="0 0 443 294" font-size="13" role="img" aria-label="Vue rapprochée d'un passage : la corde du point gardé au point parti, cinq dichotomies, le bord R et la place la plus proche sur la courbe">
 <text x="20" y="18" style="font-weight:700">entre les deux points : la corde, coupée en deux</text>
-<clipPath id="clip130672341464272"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
-<g clip-path="url(#clip130672341464272)">
+<clipPath id="clip129748510356688"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
+<g clip-path="url(#clip129748510356688)">
 <rect x="-295.5" y="-70.3" width="560" height="560" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="264.5" y="-70.3" width="560" height="560" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
 </g>
-<g clip-path="url(#clip130672341464272)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
+<g clip-path="url(#clip129748510356688)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
 <path d="M84.2,212.5L359.0,71.5" style="stroke:var(--c)" stroke-width="2"/>
 <circle cx="84.2" cy="212.5" r="6" style="fill:var(--b)"/>
 <text x="84.2" y="236.5" font-size="13" text-anchor="middle">k</text>
@@ -307,9 +313,9 @@ Entre le point gardé *k* et le point parti *g*, le bord est cherché **par dich
 <figcaption>Le premier passage de la figure du haut, vu de près. La corde mesure 0,552 face ; les trois premiers milieux sont numérotés. Le bord R est à 0,004 face de la courbe, parce que la corde coupe à travers la courbe.</figcaption>
 </figure>
 
-*R* est sur la corde, pas sur la courbe. On le ramène donc à la courbe : on cherche le paramètre *t* de la place de la courbe la plus proche de *R* ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)). La recherche se fait sur 32 échantillons par segment, puis par 24 réductions de l'intervalle en tiers autour du meilleur. Elle se limite au segment du point *k* et à ses deux voisins : sur une surface courbe, chercher dans toute la courbe pourrait trouver un autre passage de la courbe au même endroit de l'espace. Une coupe à moins de 0,001 d'un bout de segment est ignorée, et le statut du point de contrôle décide seul.
+*R* est sur la corde, pas sur la courbe : on le ramène au paramètre *t* de la place de la courbe la plus proche ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)). La recherche prend d'abord le meilleur de 32 échantillons par segment, puis réduit l'intervalle par tiers 24 fois autour de lui. Elle se limite au segment de *k* et à ses deux voisins : sur une surface courbe, la courbe peut repasser ailleurs au même endroit de l'espace. Une coupe à moins de 0,001 d'un bout de segment est ignorée, et le verdict du point de contrôle décide seul.
 
-## 3. Recalculer la courbe
+### Couper le segment
 
 Le segment est coupé en *t* par **de Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)) : trois interpolations en *t* sur les côtés du polygone de contrôle, deux sur les segments qu'elles donnent, une dernière qui tombe sur la courbe.
 
@@ -323,8 +329,8 @@ gauche = (P0, a, d, M)        droite = (M, e, c, P3)
 <!-- figure:casteljau -->
 <svg viewBox="0 0 562 360" font-size="13" role="img" aria-label="Construction de de Casteljau : a, b, c sur le polygone de contrôle, d, e entre eux, M sur la courbe">
 <text x="20" y="18" style="font-weight:700">segment P0–P1 coupé en t = 0,711</text>
-<clipPath id="clip130672341464272"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
-<g clip-path="url(#clip130672341464272)">
+<clipPath id="clip129748510356688"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
+<g clip-path="url(#clip129748510356688)">
 <rect x="-10.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -374,21 +380,20 @@ gauche = (P0, a, d, M)        droite = (M, e, c, P3)
 <figcaption>Le segment P0–P1 coupé au premier passage. Les deux moitiés redessinent l'ancien segment : la gauche s'en écarte au plus de 2·10⁻¹⁵, la précision du calcul. M devient un point de contrôle, avec d et e pour poignées. La moitié droite, au-dessus du trou, partira.</figcaption>
 </figure>
 
-*M* est ensuite posé sur la place la plus proche de la surface tournée comme la face de *k*, et ses poignées sont décalées du même vecteur. Si un segment est coupé plusieurs fois, on coupe du plus grand *t* au plus petit, en divisant chaque *t* par le précédent ; et les segments se traitent du dernier au premier. Ainsi, ce qui reste à couper ne bouge pas.
+Si un segment est coupé plusieurs fois, on coupe du plus grand *t* au plus petit, en divisant chaque *t* par le précédent ; les segments, eux, se traitent du dernier au premier. Ce qui reste à couper ne bouge donc pas.
 
-Il reste à retirer ce qui est au-dessus des trous ([reanchor(), lignes 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)) :
+### Retirer, former les morceaux
 
-- les points de contrôle partis, avec leurs deux segments ;
-- tout segment dont la courbe, en *t* = ¼, ½ ou ¾, est plus proche d'un point parti de la ligne que d'un point gardé. C'est le segment tendu entre deux bords d'un même trou.
+On retire ce qui est au-dessus des trous ([reanchor(), lignes 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)) : les points de contrôle partis, avec leurs deux segments, et tout segment dont la courbe, en *t* = ¼, ½ ou ¾, est plus proche d'un point parti de la ligne que d'un point gardé. C'est le cas du segment tendu entre deux bords d'un même trou.
 
-Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). Un point retiré termine un morceau sans lui ; un point suivi d'un segment retiré le termine avec lui. Un morceau de moins de deux points est retiré. Le premier morceau garde la courbe, et chaque autre devient une courbe ouverte à part. Une courbe fermée s'ouvre à son premier point retiré. Les points gardés gardent leurs épingles ; une épingle contourne un point parti, et elle disparaît s'il ne lui reste qu'un point ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
+Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). Un point retiré termine un morceau sans lui ; un point suivi d'un segment retiré le termine avec lui. Un morceau de moins de deux points est retiré. Le premier morceau garde la courbe, et chaque autre devient une courbe ouverte à part. Une courbe fermée s'ouvre à son premier point retiré. Une épingle contourne un point parti, et disparaît s'il ne lui reste qu'un point ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
 
 <figure class="plate">
 <!-- figure:closed -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux">
 <text x="20" y="18" style="font-weight:700">avant : les faces à retirer, en grisé</text>
-<clipPath id="clip130672341465072"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341465072)">
+<clipPath id="clip129748510357488"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510357488)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -451,8 +456,8 @@ Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgard
 <text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
 <text x="20" y="18" style="font-weight:700">après : les faces retirées, en pointillé</text>
-<clipPath id="clip130672341465072"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341465072)">
+<clipPath id="clip129748510357488"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510357488)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -530,17 +535,22 @@ Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgard
 <figcaption>Une courbe fermée au-dessus d'un trou. P0 part ; la courbe est coupée en t = 0,15 sur P0–P1 et en t = 0,85 sur P3–P0. Elle s'ouvre là : il en reste une seule, ouverte, de cinq points.</figcaption>
 </figure>
 
+## 4. Action 2 : reprojeter sur la surface proche
+
+Chaque point gardé part de la **position 3D de son arrimage**, la dernière place qu'il avait sur la surface. On le porte à la place la plus proche de la surface nouvelle, et un point de contrôle emmène ses poignées du même vecteur. Les points posés sur un bord par l'action 1 cherchent, eux, la place la plus proche tournée comme la face de *k*. La ligne est ensuite reposée entre les points de contrôle, puis chaque point est **arrimé de nouveau** : face, triangle et poids sont recalculés ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). Les points gardent leur identité et leurs épingles, et les épingles sont imposées de nouveau. Une courbe dont la ligne reposée a moins de deux points est retirée.
+
 ## Difficultés
 
 | Piège | Solution |
 |---|---|
+| Une fusion efface un numéro sans rien supprimer | Le point est reprojeté si une face tournée pareil passe sous lui, ailleurs que sur le bord. |
 | Le dessus d'une plaque mince tombe sur le dessous | On ne cherche que les places tournées comme la face d'avant. |
-| Une fusion efface un numéro sans rien retirer | Le point reste si une face tournée pareil passe sous lui, ailleurs que sur le bord. |
+| Un segment traverse un trou sans perdre de point de contrôle | La ligne le voit ; le test en ¼, ½, ¾ le retire. |
 | La corde n'est pas la courbe | *R* est ramené au *t* de la place la plus proche sur la courbe. |
 | Sur une surface courbe, la courbe repasse près de *R* ailleurs | La recherche de *t* se limite à trois segments. |
-| Une coupe tombe sur un point de contrôle | Elle est ignorée, et le statut du point décide. |
-| Un segment traverse un trou sans perdre de point de contrôle | La ligne le voit ; le test en ¼, ½, ¾ le retire. |
+| Une coupe tombe sur un point de contrôle | Elle est ignorée, et le verdict du point décide. |
 | Plusieurs coupes dans un segment | On coupe du plus grand *t* au plus petit, *t* renormalisé. |
-| Un maillage sans numéros (un remesh) | Repli : un point part s'il est à plus de 2 *h* de la surface et que sa place la plus proche est sur un bord. |
+| Un maillage sans numéros (un remesh) | Repli sur le bord : plus de 2 *h* de la surface et une place la plus proche sur un bord. |
+| Une reprojection sur une partie mince peut sauter sur l'autre face | Limite connue : seuls les points posés sur un bord filtrent par le sens, les autres prennent la place la plus proche. |
 
-Les figures et leurs nombres sont calculés par `scripts/curves_cut_figures.py`.
+Les figures et leurs nombres sont calculés par `scripts/lost_anchors_figures.py`.

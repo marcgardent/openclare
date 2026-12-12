@@ -1,15 +1,15 @@
-# Cutting a curve where faces are gone
+# Lost anchors
 
-*[Version française](CURVES_CUT.fr.md)*
+*[Version française](LOST_ANCHORS.fr.md)*
 
-<p class="subtitle">How openclare remakes a curve drawn on the mesh when faces vanish under it: seeing that it passes over faces removed, finding the point of the rim, recomputing the curve. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
+<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
 <text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
-<clipPath id="clip130672341298192"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341298192)">
+<clipPath id="clip129748510190608"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510190608)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -71,9 +71,9 @@
 <circle cx="396.0" cy="134.0" r="5" fill="currentColor"/>
 <text x="388.0" y="122.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
-<text x="20" y="18" style="font-weight:700">after: the faces removed, dashed</text>
-<clipPath id="clip130672341298192"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341298192)">
+<text x="20" y="18" style="font-weight:700">after: the faces deleted, dashed</text>
+<clipPath id="clip129748510190608"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510190608)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -152,33 +152,37 @@
 <text x="170.0" y="522.5" font-size="13">a piece, a curve of its own</text>
 </svg>
 <!-- /figure:open -->
-<figcaption>The result. P1 lay on a face removed: it goes. The curve crosses a rim four times, and a control point is put at each crossing. The segment between the last two passes over the second hole: it goes. Three curves are left.</figcaption>
+<figcaption>The result. P1 lay on a face deleted: it goes. The curve crosses a rim four times, and a control point is put at each crossing. The segment between the last two passes over the second hole: it goes. Three curves are left, projected again on the surface.</figcaption>
 </figure>
 
-## What the curve knows of its surface
+## 1. Observing the change
 
-- A curve is a chain of cubic Bezier segments. It is laid on the mesh in small steps ([Curves on the mesh](CURVES_ROLLED.md)): that is its **line**, a chain of points on the surface.
-- Each control point and each point of the line keeps the **number of its face**. The number follows the face: the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
-- Before each edit, the **normal** of each face is kept, by number.
+A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Curves on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line is **anchored**: a triangle and two weights ([Curves in mesh](CURVES_IN_MESH.md)), and the **number of its face**.
+
+- The number follows the face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240)): the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
+- Before each edit, the **normal** of each face is kept, by number ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237)).
+- After the edit, a **topology key** ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90): number of vertices, of faces, checksum of the corner vertices) is compared with the anchor's. If it is the same, the faces did not change: each point follows its triangle. Otherwise the anchors are lost, and each point is judged.
 
 Distances are counted in **steps** *h*: a hundredth of the diagonal of the object.
 
-## 1. Seeing that the curve passes over faces removed
+## 2. Deciding: surface deleted or remade?
 
-The edges are not looked at. Each point of the line is asked whether it **went** ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)):
+Each point of the line and each control point, at position *p* with face number *f*, gets a verdict ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)). The plain search for the numbers gone does most of it; what is left is to recognise a merge.
 
-1. Its face number still exists: it stays.
-2. Otherwise, the surface passes within 0.25 *h* of it: it stays (its face was remade in its place).
-3. Otherwise, the nearest place of the surface **facing as its face did** (normals within 101.5°) is looked for within 10 *h*. If there is none, it goes. If it lies on the rim of a hole, it goes too, since it hangs over nothing. Otherwise it stays: this is a merge, which lays a curved region flat and leaves its face a little off.
+1. **Its number still exists**: the surface was remade.
+2. Otherwise, **the surface passes within 0.25 *h*** of it: remade.
+3. Otherwise, the nearest place **facing as its face did** (normals within 101.5°) is looked for within 10 *h*. If there is none, the surface was **deleted**. If it lies on the rim of a hole, too: the point hangs over nothing. Otherwise, a merge (Dissolve) laid the region flat and kept one number: remade.
 
-The facing filter keeps the top of a thin plate from falling on its bottom. The line becomes a chain of statuses, and **where the status changes between two neighbouring points, the curve crosses a rim**.
+The facing filter keeps the top of a thin plate from falling on its bottom. A mesh without numbers (a remesh) falls back on the rim: a point is on a surface deleted if it lies further than 2 *h* from the surface and its nearest place is on a rim.
+
+**No point on a surface deleted**: action 2 alone. **Otherwise**: action 1, then action 2 on what is left.
 
 <figure class="plate">
 <!-- figure:detect -->
 <svg viewBox="0 0 440 254" font-size="13" role="img" aria-label="The points of the line of the curve, kept or gone, and the four pairs where the status changes">
 <text x="20" y="18" style="font-weight:700">the line of the curve, point by point</text>
-<clipPath id="clip130672342398864"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
-<g clip-path="url(#clip130672342398864)">
+<clipPath id="clip129748511291280"><rect x="20" y="30" width="400.0" height="160.0"/></clipPath>
+<g clip-path="url(#clip129748511291280)">
 <rect x="20.0" y="10.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="50.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="90.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -268,23 +272,25 @@ The facing filter keeps the top of a thin plate from falling on its bottom. The 
 <text x="52.0" y="234.5" font-size="13">a rim between these two points</text>
 </svg>
 <!-- /figure:detect -->
-<figcaption>The 25 points of the line: 8 lie on a face removed. The status changes four times, so there are four rims to find. Segment P2–P3 crosses a hole though no control point goes: only the line sees it.</figcaption>
+<figcaption>The 25 points of the line: 8 lie on a face deleted. The verdict changes four times, so there are four rims to find. Segment P2–P3 crosses a hole though no control point goes: only the line sees it.</figcaption>
 </figure>
 
-## 2. Finding the point of the rim
+## 3. Action 1: cutting the curve
 
-Between the point kept *k* and the point gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). The middle is taken: if it lies further than 0.25 *h* from the surface, it becomes *g*, otherwise *k*. After 24 rounds the gap left is 1/16,777,216 of the chord. The point found, *R*, is on the rim.
+### Finding the point of the rim
+
+Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). If the middle lies further than 0.25 *h* from the surface, it becomes *g*; otherwise it becomes *k*. After 24 rounds the gap left is 1/16,777,216 of the chord, and the point found, *R*, is on the rim.
 
 <figure class="plate">
 <!-- figure:rim -->
 <svg viewBox="0 0 443 294" font-size="13" role="img" aria-label="A close view of one crossing: the chord from the point kept to the point gone, five halvings, the rim R and the nearest place of the curve">
 <text x="20" y="18" style="font-weight:700">between the two points: the chord, halved</text>
-<clipPath id="clip130672342200656"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
-<g clip-path="url(#clip130672342200656)">
+<clipPath id="clip129748511093072"><rect x="20" y="30" width="403.2" height="224.0"/></clipPath>
+<g clip-path="url(#clip129748511093072)">
 <rect x="-295.5" y="-70.3" width="560" height="560" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="264.5" y="-70.3" width="560" height="560" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 3"/>
 </g>
-<g clip-path="url(#clip130672342200656)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
+<g clip-path="url(#clip129748511093072)"><path d="M-1079.5,937.7C-762.2,769.7 320.5,-51.6 824.5,-70.3C1328.5,-89.0 1440.5,769.7 1944.5,825.7C2448.5,881.7 3531.1,359.0 3848.5,265.7" fill="none" stroke="currentColor" stroke-width="7" opacity=".18"/></g>
 <path d="M84.2,212.5L359.0,71.5" style="stroke:var(--c)" stroke-width="2"/>
 <circle cx="84.2" cy="212.5" r="6" style="fill:var(--b)"/>
 <text x="84.2" y="236.5" font-size="13" text-anchor="middle">k</text>
@@ -307,9 +313,9 @@ Between the point kept *k* and the point gone *g*, the rim is looked for **by bi
 <figcaption>The first crossing of the top figure, seen close. The chord is 0.552 face long; the first three middles are numbered. The rim R lies 0.004 face off the curve, because the chord cuts across the curve.</figcaption>
 </figure>
 
-*R* is on the chord, not on the curve, so it is brought back to the curve: the parameter *t* of the place of the curve nearest *R* is looked for ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)), first among 32 samples per segment, then by 24 reductions of the interval by thirds around the best. The search is limited to the segment of point *k* and its two neighbours: on a curved surface, a search over the whole curve could find another passage of the curve at the same place in space. A cut within 0.001 of an end of its segment is ignored, and the status of the control point alone decides.
+*R* is on the chord, not on the curve: it is brought back to the parameter *t* of the nearest place of the curve ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)). The search first takes the best of 32 samples per segment, then reduces the interval by thirds 24 times around it. It is limited to the segment of *k* and its two neighbours: on a curved surface, the curve may pass again at the same place in space. A cut within 0.001 of an end of its segment is ignored, and the verdict of the control point alone decides.
 
-## 3. Recomputing the curve
+### Splitting the segment
 
 The segment is split at *t* by **de Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)): three interpolations at *t* on the sides of the control polygon, two on the segments they give, a last one that falls on the curve.
 
@@ -323,8 +329,8 @@ left = (P0, a, d, M)          right = (M, e, c, P3)
 <!-- figure:casteljau -->
 <svg viewBox="0 0 562 360" font-size="13" role="img" aria-label="De Casteljau's construction: a, b, c on the control polygon, d, e between them, M on the curve">
 <text x="20" y="18" style="font-weight:700">segment P0–P1 split at t = 0.711</text>
-<clipPath id="clip130672341825920"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
-<g clip-path="url(#clip130672341825920)">
+<clipPath id="clip129748510718336"><rect x="20" y="30" width="522.0" height="312.0"/></clipPath>
+<g clip-path="url(#clip129748510718336)">
 <rect x="-10.0" y="-36.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="84.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="-10.0" y="204.0" width="120" height="120" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -374,21 +380,20 @@ left = (P0, a, d, M)          right = (M, e, c, P3)
 <figcaption>Segment P0–P1 split at the first crossing. The two halves draw the old segment again: the left one is off it by 2·10⁻¹⁵ at most, the precision of the computation. M becomes a control point, with d and e for handles. The right half, over the hole, will go.</figcaption>
 </figure>
 
-*M* is then put on the nearest place of the surface facing as the face of *k* did, and its handles are moved by the same vector. If a segment is cut several times, it is cut from the largest *t* to the smallest, each *t* divided by the one before; and the segments are processed from the last to the first. What is still to cut thus does not move.
+If a segment is cut several times, it is cut from the largest *t* to the smallest, each *t* divided by the one before; the segments are processed from the last to the first. What is still to cut thus does not move.
 
-What lies over the holes is then removed ([reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)):
+### Removing, making the pieces
 
-- the control points gone, with their two segments;
-- any segment whose curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept. That is the segment stretched between two rims of one hole.
+What lies over the holes is removed ([reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)): the control points gone, with their two segments, and any segment whose curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept. That is the segment stretched between two rims of one hole.
 
-What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). A removed point ends a piece without itself; a point followed by a removed segment ends it with itself. A piece under two points is removed. The first piece keeps the curve, and each other becomes an open curve of its own. A closed curve opens at its first point removed. The points kept keep their pins; a pin goes round a point gone, and it goes if only one point is left to it ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
+What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). A removed point ends a piece without itself; a point followed by a removed segment ends it with itself. A piece under two points is removed. The first piece keeps the curve, and each other becomes an open curve of its own. A closed curve opens at its first point removed. A pin goes round a point gone, and goes if only one point is left to it ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
 
 <figure class="plate">
 <!-- figure:closed -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
 <text x="20" y="18" style="font-weight:700">before: the faces to remove, shaded</text>
-<clipPath id="clip130672341825920"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341825920)">
+<clipPath id="clip129748510718336"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510718336)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -450,9 +455,9 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 <circle cx="220.0" cy="210.0" r="5" fill="currentColor"/>
 <text x="212.0" y="198.0" font-size="13" text-anchor="end">P3</text>
 <g transform="translate(0 246)">
-<text x="20" y="18" style="font-weight:700">after: the faces removed, dashed</text>
-<clipPath id="clip130672341825920"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
-<g clip-path="url(#clip130672341825920)">
+<text x="20" y="18" style="font-weight:700">after: the faces deleted, dashed</text>
+<clipPath id="clip129748510718336"><rect x="20" y="30" width="400.0" height="200.0"/></clipPath>
+<g clip-path="url(#clip129748510718336)">
 <rect x="20.0" y="30.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="70.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
 <rect x="20.0" y="110.0" width="40" height="40" style="fill:var(--b)" fill-opacity=".08" stroke="currentColor" stroke-opacity=".35"/>
@@ -530,17 +535,22 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 <figcaption>A closed curve over one hole. P0 goes; the curve is cut at t = 0.15 on P0–P1 and at t = 0.85 on P3–P0. It opens there: one curve is left, open, of five points.</figcaption>
 </figure>
 
+## 4. Action 2: projecting again on the surface near
+
+Each point kept starts from the **3D position of its anchor**, the last place it had on the surface. It is carried to the nearest place of the new surface, and a control point takes its handles along by the same vector. The points put on a rim by action 1 look instead for the nearest place facing as the face of *k* did. The line is then laid again between the control points, and each point is **anchored again**: face, triangle and weights are computed anew ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). The points keep their identity and their pins, and the pins are imposed again. A curve whose line laid again has fewer than two points is removed.
+
 ## Difficulties
 
 | Pitfall | Solution |
 |---|---|
+| A merge erases a number without deleting anything | The point is projected again if a face facing the same way lies under it, elsewhere than on the rim. |
 | The top of a thin plate falls on its bottom | Only places facing as the face of before are looked for. |
-| A merge erases a number without removing anything | The point stays if a face facing the same way lies under it, elsewhere than on the rim. |
+| A segment crosses a hole without losing a control point | The line sees it; the test at ¼, ½, ¾ removes it. |
 | The chord is not the curve | *R* is brought back to the *t* of the nearest place on the curve. |
 | On a curved surface, the curve passes near *R* elsewhere | The search for *t* is limited to three segments. |
-| A cut falls on a control point | It is ignored, and the status of the point decides. |
-| A segment crosses a hole without losing a control point | The line sees it; the test at ¼, ½, ¾ removes it. |
+| A cut falls on a control point | It is ignored, and the verdict of the point decides. |
 | Several cuts in one segment | Cut from the largest *t* to the smallest, *t* renormalised. |
-| A mesh without numbers (a remesh) | Fallback: a point goes if it lies further than 2 *h* from the surface and its nearest place is on a rim. |
+| A mesh without numbers (a remesh) | Fallback on the rim: further than 2 *h* from the surface and a nearest place on a rim. |
+| A projection on a thin part may jump to the other side | Known limit: only the points put on a rim filter by facing; the others take the nearest place. |
 
-The figures and their numbers are computed by `scripts/curves_cut_figures.py`.
+The figures and their numbers are computed by `scripts/lost_anchors_figures.py`.

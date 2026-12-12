@@ -1,4 +1,4 @@
-"""The figures of docs/CURVES_CUT.md and docs/CURVES_CUT.fr.md: a curve
+"""The figures of docs/LOST_ANCHORS.md and docs/LOST_ANCHORS.fr.md: a curve
 drawn on a flat grid of faces, some faces removed, and the curve cut as
 openclare cuts it (blender/openclare/anchor.py, reanchor()). Every number of
 the figures and of their captions is computed here: run to print them, with
@@ -15,7 +15,7 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PAGES = {"en": ROOT / "docs" / "CURVES_CUT.md", "fr": ROOT / "docs" / "CURVES_CUT.fr.md"}
+PAGES = {"en": ROOT / "docs" / "LOST_ANCHORS.md", "fr": ROOT / "docs" / "LOST_ANCHORS.fr.md"}
 LINE = 8  # points of the line per segment of the curve, the line laid on the surface
 CLIP = 0.02  # closer than this to the surface is on it (a quarter of a step; a face is 1)
 HALVINGS = 24  # halvings to find the rim on the chord (clipped_at)
@@ -444,7 +444,7 @@ def fmt(value, words, digits=3):
 
 
 WORDS = {
-    "en": {"before": "before: the faces to remove, shaded", "after": "after: the faces removed, dashed",
+    "en": {"before": "before: the faces to remove, shaded", "after": "after: the faces deleted, dashed",
            "kept": "point kept", "new": "point put on the rim", "gone": "point gone", "piece": "a piece, a curve of its own",
            "detect": "the line of the curve, point by point", "dot_kept": "on a face left", "dot_gone": "on a face removed",
            "pair": "a rim between these two points",
