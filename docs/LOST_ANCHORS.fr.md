@@ -4,6 +4,8 @@
 
 <p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
+> **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage, avec le **numéro** de ce polygone. Les trois poids donnent le point à partir des trois coins du triangle ; le numéro dit à quel polygone il appartient. Détails : [Les courbes dans le maillage](CURVES_IN_MESH.fr.md).
+
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="Une courbe ouverte au-dessus de deux trous, avant et après : il reste trois morceaux">
@@ -157,7 +159,7 @@
 
 ## 1. Observer le changement
 
-Une courbe est une suite de segments de Bézier cubiques, posée sur le maillage en petits pas : sa **ligne** ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque point de contrôle et chaque point de la ligne est **arrimé** : un triangle et deux poids ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)), plus le **numéro de sa face**.
+Une courbe est une suite de segments de Bézier cubiques, posée sur le maillage en petits pas : sa **ligne** ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque point de contrôle et chaque point de la ligne a son arrimage.
 
 - Le numéro suit la face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240)) : les faces découpées dans une face le reçoivent, une face supprimée l'emporte, une fusion n'en garde qu'un.
 - Avant chaque édition, on garde la **normale** de chaque face, rangée par numéro ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237)).

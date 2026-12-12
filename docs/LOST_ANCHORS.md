@@ -4,6 +4,8 @@
 
 <p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
+> **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh, with the **number** of that polygon. The three weights give the point from the three corners of the triangle; the number tells which polygon it belongs to. Details: [Curves in mesh](CURVES_IN_MESH.md).
+
 <figure class="plate">
 <!-- figure:open -->
 <svg viewBox="0 0 440 542" font-size="13" role="img" aria-label="An open curve over two holes, before and after: three pieces are left">
@@ -157,7 +159,7 @@
 
 ## 1. Observing the change
 
-A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Curves on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line is **anchored**: a triangle and two weights ([Curves in mesh](CURVES_IN_MESH.md)), and the **number of its face**.
+A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Curves on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line has its anchor.
 
 - The number follows the face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240)): the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
 - Before each edit, the **normal** of each face is kept, by number ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237)).
