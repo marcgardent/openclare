@@ -27,6 +27,9 @@ class State:
         # The objects (by name) in Edit Mode: what their mesh was and how
         # many times it had changed when they went in (see `shape_changed`).
         self.edited = {}
+        # The mode each object (by name) was last seen in: an update that
+        # finds it in Edit Mode after another mode is its going in.
+        self.modes = {}
 
 
 state = State()
@@ -36,6 +39,7 @@ def forget():
     """Another file: the counts were of the objects of the one before."""
     state.__init__()
     shown.written_models()
+    state.modes = {owner.name: owner.mode for owner in bpy.data.objects}
 
 
 def loops_written(mesh):
@@ -58,13 +62,16 @@ def shape_changed(scene, depsgraph):
     loops written are forgotten once Blender has told its updates, so that a
     change that comes after counts. Nor is another model of its remesh
     shown, by the add-on or chosen by hand in the menu of its modifier: the
-    source is the same (Apply, which takes the modifier away, is one)."""
+    source is the same (Apply, which takes the modifier away, is one). Nor
+    is going into Edit Mode, which Blender tells as an update of geometry:
+    the mesh is still as it was; nor coming out of it with nothing edited."""
     written, state.loops_written = state.loops_written, set()
     models = shown.written_models()
     for update in depsgraph.updates:
         if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
             owner = getattr(update.id, "original", update.id)
             name = owner.name
+            before, state.modes[name] = state.modes.get(name), owner.mode
             choice = shown.choice(owner)
             seen, state.choices[name] = state.choices.get(name), choice
             if written and loops_only(owner, written):
@@ -76,6 +83,10 @@ def shape_changed(scene, depsgraph):
             entered = state.edited.get(name)
             if owner.mode == "EDIT" and entered is None:
                 state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(name, 0))
+                if before is not None and before != "EDIT":
+                    # Going into Edit Mode. An object not seen before may
+                    # have been in it already, and this be an edit: counted.
+                    continue
             state.generations[name] = state.generations.get(name, 0) + 1
             if owner.mode != "EDIT" and entered is not None:
                 del state.edited[name]
