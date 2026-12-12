@@ -698,10 +698,10 @@ def figure_cases(words):
 
 
 WORDS = {
-    "en": {"comma": False, "today": "today", "rule": "with the rule", "twice": "covered twice", "disk": "disk",
-           "ring": "ring", "outer_disk": "the big disk, taken whole", "inner_disk": "the small disk",
+    "en": {"comma": False, "today": "walk c taken alone", "rule": "the regions", "twice": "covered again", "disk": "disk",
+           "ring": "ring", "outer_disk": "the full disk of walk c alone", "inner_disk": "the small disk",
            "ring_name": "the ring between the loops",
-           "alt_concentric": "Two concentric loops: today the big loop is read as a full disk over the small one; with the rule, a disk and a ring",
+           "alt_concentric": "Two concentric loops: walk c taken alone closes a full disk over the small one; the regions are a disk and a ring",
            "graph": "the graph of a drawing", "cross": "crossing", "stop": "T: an end stops on a curve",
            "corner": "corner", "pruned": "leads nowhere: taken away",
            "alt_graph": "A frame crossed by a stroke, a stem stopping on it and a free end: the nodes and the edges",
@@ -715,10 +715,10 @@ WORDS = {
            "case_disk": "one border: a disk", "case_ring": "two borders: a ring", "case_eyes": "three borders: red",
            "case_net": "a network", "v_disk": "disk patch", "v_ring": "ring", "v_red": "red: cannot be filled",
            "alt_cases": "Four drawings and the verdict of each region"},
-    "fr": {"comma": True, "today": "aujourd'hui", "rule": "avec la règle", "twice": "couvert deux fois", "disk": "disque",
-           "ring": "anneau", "outer_disk": "le grand disque, pris en entier", "inner_disk": "le petit disque",
+    "fr": {"comma": True, "today": "le tour c pris seul", "rule": "les régions", "twice": "recouvert", "disk": "disque",
+           "ring": "anneau", "outer_disk": "le disque plein de c seul", "inner_disk": "le petit disque",
            "ring_name": "l'anneau entre les boucles",
-           "alt_concentric": "Deux boucles concentriques : aujourd'hui la grande boucle est lue comme un disque plein par-dessus la petite ; avec la règle, un disque et un anneau",
+           "alt_concentric": "Deux boucles concentriques : le tour c pris seul ferme un disque plein par-dessus la petite boucle ; les régions sont un disque et un anneau",
            "graph": "le graphe d'un dessin", "cross": "croisement", "stop": "T : un bout s'arrête sur une courbe",
            "corner": "coin", "pruned": "ne mène nulle part : retiré",
            "alt_graph": "Un cadre traversé par un trait, une tige qui s'arrête dessus et un bout libre : les nœuds et les arêtes",
