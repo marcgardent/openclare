@@ -4,7 +4,7 @@
 
 <p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
-> **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh, with the **number** of that polygon. The three weights give the point from the three corners of the triangle; the number tells which polygon it belongs to. Details: [Curves in mesh](CURVES_IN_MESH.md).
+> **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Curves in mesh](CURVES_IN_MESH.md).
 
 An edit that changes the faces leaves two cases: the surface under the curve is **deleted** (Delete), and the curve is cut; or it is **remade** with new faces (Dissolve, Subdivide, Knife…), and the curve is projected again. Both may happen on one curve.
 
@@ -613,7 +613,7 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 
 ## 4. Action 2: projecting again on the surface near
 
-Each point kept starts from the **3D position of its anchor**, the last place it had on the surface. It is carried to the nearest place of the new surface, and a control point takes its handles along by the same vector. The points put on a rim by action 1 look instead for the nearest place facing as the face of *k* did. The line is then laid again between the control points, and each point is **anchored again**: face, triangle and weights are computed anew ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). The points keep their identity and their pins, and the pins are imposed again. A curve whose line laid again has fewer than two points is removed.
+Each point kept starts from its **3D position**, the last place it had on the surface. It is carried to the nearest place of the new surface, and a control point takes its handles along by the same vector. The points put on a rim by action 1 look instead for the nearest place facing as the face of *k* did. The line is then laid again between the control points, and each point is **anchored again**: face, triangle and weights are computed anew ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). The points keep their identity and their pins, and the pins are imposed again. A curve whose line laid again has fewer than two points is removed.
 
 ## Difficulties
 

@@ -4,7 +4,7 @@
 
 <p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
-> **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage, avec le **numéro** de ce polygone. Les trois poids donnent le point à partir des trois coins du triangle ; le numéro dit à quel polygone il appartient. Détails : [Les courbes dans le maillage](CURVES_IN_MESH.fr.md).
+> **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage. Il tient en **3 index de sommets** (les coins du triangle), **2 poids** (le troisième s'en déduit) et le **numéro du polygone** : rien que de la topologie. À côté, chaque point garde sa **position 3D**, recalculée depuis l'arrimage tant que les faces ne changent pas. Quand elles changent, les index ne désignent plus les mêmes sommets et l'arrimage est perdu ; seule la position 3D reste, et tout repart d'elle. Détails : [Les courbes dans le maillage](CURVES_IN_MESH.fr.md).
 
 Une édition qui change les faces laisse deux cas : la surface sous la courbe est **supprimée** (Delete), et la courbe est coupée ; ou elle est **refaite** avec de nouvelles faces (Dissolve, Subdivide, Knife…), et la courbe est reprojetée. Les deux peuvent se produire sur une même courbe.
 
@@ -613,7 +613,7 @@ Ce qui reste forme des morceaux ([bezier.cut_runs()](https://github.com/marcgard
 
 ## 4. Action 2 : reprojeter sur la surface proche
 
-Chaque point gardé part de la **position 3D de son arrimage**, la dernière place qu'il avait sur la surface. On le porte à la place la plus proche de la surface nouvelle, et un point de contrôle emmène ses poignées du même vecteur. Les points posés sur un bord par l'action 1 cherchent, eux, la place la plus proche tournée comme la face de *k*. La ligne est ensuite reposée entre les points de contrôle, puis chaque point est **arrimé de nouveau** : face, triangle et poids sont recalculés ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). Les points gardent leur identité et leurs épingles, et les épingles sont imposées de nouveau. Une courbe dont la ligne reposée a moins de deux points est retirée.
+Chaque point gardé part de sa **position 3D**, la dernière place qu'il avait sur la surface. On le porte à la place la plus proche de la surface nouvelle, et un point de contrôle emmène ses poignées du même vecteur. Les points posés sur un bord par l'action 1 cherchent, eux, la place la plus proche tournée comme la face de *k*. La ligne est ensuite reposée entre les points de contrôle, puis chaque point est **arrimé de nouveau** : face, triangle et poids sont recalculés ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). Les points gardent leur identité et leurs épingles, et les épingles sont imposées de nouveau. Une courbe dont la ligne reposée a moins de deux points est retirée.
 
 ## Difficultés
 
