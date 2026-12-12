@@ -162,5 +162,6 @@ An idea that comes at once: take the normal `n` of the vertex (the mean of the n
 
 ## Not checked here
 
-- The equal-split rule is the published one (Polthier and Schmies). The numbers of the figure (170°, 50°) were recomputed on the solid from its coordinates: five angles of 60°, `Θ = 300°`, exit at 170°, in face 2, 50° from its edge, in both directions of rotation. Going round a vertex through the neighbour table of a mesh is not checked.
+- The equal-split rule is the published one (Polthier and Schmies). The numbers of the figure (170°, 50°) were recomputed on the solid from its coordinates: five angles of 60°, `Θ = 300°`, exit at 170°, in face 2, 50° from its edge, in both directions of rotation. `trace()` goes round the vertex through the neighbour table of the mesh, and its tests walk the case of the figure with the faces numbered both ways round (`a_step_through_a_vertex_leaves_at_half_the_total_angle` in `surface.rs`).
+- At a vertex of the border the faces do not go all the way round, and half of `Θ` means nothing. There `trace()` goes on 180° from the way in, on the side that stays on the surface, as on a flat part, and stops if neither does. This is a choice of openclare, not a rule of the paper.
 - That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.

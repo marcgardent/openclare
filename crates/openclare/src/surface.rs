@@ -16,8 +16,15 @@
 //! is on the mesh by construction; nothing is projected from the volume;
 //! where the mesh unfolds flat (the faces of a box) the segment is exactly
 //! the Bezier drawn on the unfolded sheet.
+//!
+//! A step that runs exactly through a vertex crosses no edge: it goes on
+//! into the face that leaves as much angle round the vertex on its left as
+//! on its right, half the total angle Θ each (the straightest line of
+//! Polthier and Schmies, docs/GEODESICS.md).
 
-use glam::{DQuat, DVec2};
+use std::f64::consts::TAU;
+
+use glam::{DMat3, DQuat, DVec2};
 
 use crate::math::{INVALID, Vec3, tangent_frame};
 use crate::mesh::TriMesh;
@@ -32,6 +39,9 @@ const CLOSED: f64 = 1e-9;
 const HANDLE_HALVINGS: usize = 8;
 /// Triangles a single trace may cross before it gives up.
 const CROSSINGS: usize = 1 << 16;
+/// A walk this near a corner, as a part of the edge it crosses, goes through
+/// the vertex.
+const AT_CORNER: f64 = 1e-9;
 
 /// A place of the surface: a triangle, the barycentric coordinates of its
 /// second and third corners (the first is what is left of 1), and the
@@ -54,14 +64,45 @@ pub struct Control {
     pub corner: bool,
 }
 
-/// A walk along the surface: the places where it crossed an edge, where it
-/// ended, the frame it carried there, and whether a border stopped it.
+/// A walk along the surface: the places where it crossed an edge or went
+/// through a vertex, where it ended, the frame it carried there, the way it
+/// was going there (in the plane of the end's triangle), and whether a
+/// border stopped it.
 #[derive(Clone, Debug)]
 pub struct Trace {
     pub crossings: Vec<SurfacePoint>,
     pub end: SurfacePoint,
     pub frame: [Vec3; 2],
+    pub way: Vec3,
     pub stopped: bool,
+}
+
+/// A corner of a triangle at a vertex, in the fan of the triangles round
+/// that vertex: the triangle, which of its corners it is, the unit vector
+/// of its first edge leaving the vertex (the second is the next corner's
+/// first, counter-clockwise about the normal), its angle, and the sum of
+/// the angles of the corners before it in the fan.
+#[derive(Clone, Copy, Debug)]
+struct Corner {
+    face: u32,
+    corner: usize,
+    edge: Vec3,
+    angle: f64,
+    start: f64,
+}
+
+/// The triangles round a vertex, counter-clockwise; closed when they go all
+/// the way round (an inner vertex), else from a border edge to the other.
+struct Fan {
+    corners: Vec<Corner>,
+    closed: bool,
+}
+
+impl Fan {
+    /// The total angle Θ round the vertex.
+    fn total(&self) -> f64 {
+        self.corners.last().map_or(0.0, |c| c.start + c.angle)
+    }
 }
 
 /// A segment rolled: its places from its start to its end (both included),
@@ -177,6 +218,15 @@ impl Surface {
     /// the straightest line across the triangles. `frame` is carried along:
     /// each vector turned as the triangles are unfolded one onto the next.
     pub fn trace(&self, start: &SurfacePoint, direction: Vec3, length: f64, frame: [Vec3; 2]) -> Trace {
+        self.walk(start, None, direction, length, frame)
+    }
+
+    /// `trace`, going on from a walk that arrived at `start` along `came`
+    /// (in the plane of the start's triangle). It changes something only
+    /// where `start` is on a vertex: the way on is then read against the way
+    /// in, as a step through the vertex is, instead of against the start's
+    /// triangle alone.
+    fn walk(&self, start: &SurfacePoint, came: Option<Vec3>, direction: Vec3, length: f64, frame: [Vec3; 2]) -> Trace {
         let mut face = start.face;
         let mut position = start.position;
         let mut way = self.flat(direction, face).normalize_or_zero();
@@ -185,8 +235,25 @@ impl Surface {
         let mut crossings = Vec::new();
         let mut stopped = false;
         let mut stuck = 0;
+        // The corner of `face` the walk leaves from, when it is on one: the
+        // edge across from it is then its only way out.
+        let mut leaving = None;
+        if left > 0.0
+            && way != Vec3::ZERO
+            && let Some(corner) = self.corner_at(face, position)
+        {
+            let back = came.map(|came| -self.flat(came, face).normalize_or_zero()).filter(|b| *b != Vec3::ZERO);
+            match self.through_vertex(face, corner, back, way) {
+                Some((next, corner, out)) => {
+                    frame = turn_frame(frame, (way, self.normal(face)), (out, self.normal(next)));
+                    (face, way, leaving) = (next, out, Some(corner));
+                    position = self.mesh.corners(face as usize)[corner];
+                }
+                None => stopped = true,
+            }
+        }
         for _ in 0..CROSSINGS {
-            if left <= 0.0 || way == Vec3::ZERO {
+            if stopped || left <= 0.0 || way == Vec3::ZERO {
                 break;
             }
             let normal = self.normal(face);
@@ -195,6 +262,9 @@ impl Surface {
             // it goes out through.
             let mut exit: Option<(usize, f64)> = None;
             for k in 0..3 {
+                if leaving.is_some_and(|corner| k != (corner + 1) % 3) {
+                    continue;
+                }
                 let (a, b) = (corners[k], corners[(k + 1) % 3]);
                 let outward = (b - a).cross(normal);
                 let size = outward.length();
@@ -211,6 +281,7 @@ impl Surface {
                     exit = Some((k, distance));
                 }
             }
+            leaving = None;
             let Some((edge, distance)) = exit else { break };
             if distance >= left {
                 position += left * way;
@@ -219,6 +290,28 @@ impl Surface {
             position += distance * way;
             left -= distance;
             stuck = if distance <= 1e-12 { stuck + 1 } else { 0 };
+            // Through a vertex: no edge is crossed, the fan round it says
+            // where the walk goes on.
+            let (a, b) = (corners[edge], corners[(edge + 1) % 3]);
+            let along = (position - a).dot(b - a) / (b - a).length_squared().max(1e-300);
+            let vertex = if along <= AT_CORNER {
+                Some(edge)
+            } else if along >= 1.0 - AT_CORNER {
+                Some((edge + 1) % 3)
+            } else {
+                None
+            };
+            if let Some(corner) = vertex {
+                let Some((next, corner, out)) = self.through_vertex(face, corner, Some(-way), way) else {
+                    stopped = true;
+                    break;
+                };
+                frame = turn_frame(frame, (way, normal), (out, self.normal(next)));
+                (face, way, leaving) = (next, out, Some(corner));
+                position = self.mesh.corners(face as usize)[corner];
+                crossings.push(self.place(face, position));
+                continue;
+            }
             let twin = self.opposite[3 * face as usize + edge];
             if twin == INVALID || stuck > 64 {
                 stopped = true;
@@ -227,7 +320,7 @@ impl Surface {
             let next = twin / 3;
             // Unfold: turn about the shared edge by the angle between the two
             // triangles.
-            let axis = (corners[(edge + 1) % 3] - corners[edge]).normalize();
+            let axis = (b - a).normalize();
             let after = self.normal(next);
             let angle = normal.cross(after).dot(axis).atan2(normal.dot(after));
             let turn = DQuat::from_axis_angle(axis, angle);
@@ -241,7 +334,113 @@ impl Surface {
         let normal = self.normal(face);
         let first = (frame[0] - normal * frame[0].dot(normal)).normalize_or_zero();
         let frame = [first, normal.cross(first)];
-        Trace { crossings, end: self.place(face, position), frame, stopped }
+        Trace { crossings, end: self.place(face, position), frame, way, stopped }
+    }
+
+    /// The corner of `face` that `position` is on, if any.
+    fn corner_at(&self, face: u32, position: Vec3) -> Option<usize> {
+        let [v, w] = self.place(face, position).barycentric;
+        [1.0 - v - w, v, w].iter().position(|&share| share >= 1.0 - AT_CORNER)
+    }
+
+    /// The triangles round corner `corner` of `face`, counter-clockwise
+    /// about their normals; None if they do not go round in order (a
+    /// vertex where the mesh is not a surface).
+    fn fan(&self, face: u32, corner: usize) -> Option<Fan> {
+        let limit = self.mesh.triangles.len();
+        // Clockwise to a border, or all the way round.
+        let (mut first, mut closed) = ((face, corner), false);
+        for _ in 0..=limit {
+            let twin = self.opposite[3 * first.0 as usize + first.1];
+            if twin == INVALID {
+                break;
+            }
+            first = (twin / 3, (twin as usize % 3 + 1) % 3);
+            if first == (face, corner) {
+                closed = true;
+                break;
+            }
+        }
+        let mut corners = Vec::new();
+        let mut at = first;
+        let mut start = 0.0;
+        for _ in 0..=limit {
+            let p = self.mesh.corners(at.0 as usize);
+            let vertex = p[at.1];
+            let edge = (p[(at.1 + 1) % 3] - vertex).normalize_or_zero();
+            let other = (p[(at.1 + 2) % 3] - vertex).normalize_or_zero();
+            let angle = edge.cross(other).length().atan2(edge.dot(other));
+            corners.push(Corner { face: at.0, corner: at.1, edge, angle, start });
+            start += angle;
+            let twin = self.opposite[3 * at.0 as usize + (at.1 + 2) % 3];
+            if twin == INVALID {
+                return (!closed).then_some(Fan { corners, closed });
+            }
+            at = (twin / 3, twin as usize % 3);
+            if at == first {
+                return closed.then_some(Fan { corners, closed });
+            }
+        }
+        None
+    }
+
+    /// Where a walk on corner `corner` of `face`, going along `way` (in the
+    /// plane of `face`), goes on: the triangle, its corner at the vertex and
+    /// the way in its plane. `back` is the way back to where the walk came
+    /// from, in the plane of `face`, if it came through the vertex.
+    ///
+    /// Positions round the vertex are angles from the first edge of the fan,
+    /// 0 to Θ. A walk that came from position α_in and turned by γ in the
+    /// plane of its triangle (γ = π for straight on) leaves at
+    /// α_in + γ Θ / 2π: straight on is half the total angle on each side.
+    /// Without a way in, a way in the start's triangle stays there, and one
+    /// out of it is spread over the rest of the fan in proportion.
+    /// Round a vertex of the border, where the angles round it do not make
+    /// a sheet with no edge, the walk turns by γ as on a flat part, the way
+    /// it stays on the surface (if both, the one nearer the middle of the
+    /// fan); None if it leaves the surface either way.
+    fn through_vertex(&self, face: u32, corner: usize, back: Option<Vec3>, way: Vec3) -> Option<(u32, usize, Vec3)> {
+        let fan = self.fan(face, corner)?;
+        let total = fan.total();
+        let here = *fan.corners.iter().find(|c| c.face == face && c.corner == corner)?;
+        if total <= 0.0 {
+            return None;
+        }
+        let normal = self.normal(face);
+        let angle_from = |from: Vec3, to: Vec3| from.cross(to).dot(normal).atan2(from.dot(to));
+        // The way in, and the turn from it, both as angles of the fan.
+        let (at, turn) = match back {
+            Some(back) => {
+                let at = here.start + angle_from(here.edge, back).clamp(0.0, here.angle);
+                (at, angle_from(back, way).rem_euclid(TAU))
+            }
+            None => {
+                let inside = angle_from(here.edge, way);
+                if (-AT_CORNER..=here.angle + AT_CORNER).contains(&inside) {
+                    return Some((face, corner, way));
+                }
+                (here.start + here.angle, (inside - here.angle).rem_euclid(TAU))
+            }
+        };
+        let out = if fan.closed {
+            match back {
+                Some(_) => at + turn * total / TAU,
+                None => at + turn * (total - here.angle) / (TAU - here.angle),
+            }
+            .rem_euclid(total)
+        } else {
+            let after = if back.is_some() { turn } else { turn + here.angle };
+            let base = if back.is_some() { at } else { here.start };
+            let ways = [base + after, base + after - TAU];
+            let on = |a: &f64| (-AT_CORNER..=total + AT_CORNER).contains(a);
+            ways.into_iter().filter(on).min_by(|a, b| (a - 0.5 * total).abs().total_cmp(&(b - 0.5 * total).abs()))?
+        };
+        let out = out.clamp(0.0, total);
+        let next = fan.corners[fan.corners.partition_point(|c| c.start <= out).saturating_sub(1)];
+        let psi = (out - next.start).clamp(0.0, next.angle);
+        let normal = self.normal(next.face);
+        let side = normal.cross(next.edge).normalize_or_zero();
+        Some((next.face, next.corner, (psi.cos() * next.edge + psi.sin() * side).normalize_or_zero()))
     }
 
     /// The end of a handle on the surface: the place reached by walking the
@@ -320,7 +519,7 @@ impl Surface {
         count: usize,
     ) -> (Vec<SurfacePoint>, Trace) {
         let mut points = vec![*start];
-        let mut last = Trace { crossings: Vec::new(), end: *start, frame, stopped: false };
+        let mut last = Trace { crossings: Vec::new(), end: *start, frame, way: Vec3::ZERO, stopped: false };
         let mut before = controls[0];
         for k in 1..=count {
             let now = cubic(controls, k as f64 / count as f64);
@@ -331,7 +530,10 @@ impl Surface {
                 continue;
             }
             let way = last.frame[0] * step.x + last.frame[1] * step.y;
-            let trace = self.trace(&last.end, way, length, last.frame);
+            // A step from where the last ended: through a vertex, it goes on
+            // from the way the last came in.
+            let came = Some(last.way).filter(|way| *way != Vec3::ZERO);
+            let trace = self.walk(&last.end, came, way, length, last.frame);
             points.extend_from_slice(&trace.crossings);
             points.push(trace.end);
             let stopped = last.stopped || trace.stopped;
@@ -346,7 +548,7 @@ impl Surface {
     /// curve stays on it: a border met by the curve itself, with the handles
     /// all in, tears the segment.
     pub fn segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
-        let mut segment = self.roll_segment(a, b, step);
+        let segment = self.roll_segment(a, b, step);
         let mut share = 1.0;
         for _ in 0..HANDLE_HALVINGS {
             if !segment.torn {
@@ -532,6 +734,15 @@ fn running_lengths(line: &[SurfacePoint]) -> Vec<f64> {
     lengths
 }
 
+/// `frame` turned by the rotation that takes the way `from` in the plane of
+/// normal `from.1` to the way `to` in the plane of normal `to.1`: the frame
+/// keeps its angle to the way, through a vertex as across an edge.
+fn turn_frame(frame: [Vec3; 2], from: (Vec3, Vec3), to: (Vec3, Vec3)) -> [Vec3; 2] {
+    let basis = |(way, normal): (Vec3, Vec3)| DMat3::from_cols(way, normal.cross(way), normal);
+    let turn = basis(to) * basis(from).transpose();
+    [turn * frame[0], turn * frame[1]]
+}
+
 fn cubic(controls: [DVec2; 4], t: f64) -> DVec2 {
     let s = 1.0 - t;
     s * s * s * controls[0] + 3.0 * s * s * t * controls[1] + 3.0 * s * t * t * controls[2] + t * t * t * controls[3]
@@ -613,6 +824,127 @@ mod tests {
         assert!(segment.points.iter().all(|p| p.position.x <= 1.0 + 1e-9 && p.position.x >= -1e-9));
         let last = segment.points.last().unwrap();
         assert!(last.position.distance(Vec3::new(0.8, 0.7, 0.0)) < 1e-9);
+    }
+
+    /// Five equilateral triangles round a vertex at the origin, as at the
+    /// top of an icosahedron: five corners of 60°, Θ = 300°. `turned` lists
+    /// each triangle the other way round (the fan goes round the other way).
+    fn five_fan(turned: bool) -> TriMesh {
+        let step = TAU / 5.0;
+        // The height that makes the slanted edges as long as the ring's.
+        let height = (4.0 * (step / 2.0).sin().powi(2) - 1.0).sqrt();
+        let mut positions = vec![Vec3::new(0.0, 0.0, height)];
+        positions.extend((0..5).map(|i| Vec3::new((i as f64 * step).cos(), (i as f64 * step).sin(), 0.0)));
+        let triangles = (0..5u32)
+            .map(|i| {
+                let (p, q) = (1 + i, 1 + (i + 1) % 5);
+                if turned { [0, q, p] } else { [0, p, q] }
+            })
+            .collect();
+        TriMesh { positions, triangles }
+    }
+
+    /// The unit way at `angle` from edge `from` to edge `to` of a triangle
+    /// whose corner is at `vertex`.
+    fn at_angle(vertex: Vec3, from: Vec3, to: Vec3, angle: f64) -> Vec3 {
+        let u = (from - vertex).normalize();
+        let w = (to - vertex - u * (to - vertex).dot(u)).normalize();
+        angle.cos() * u + angle.sin() * w
+    }
+
+    /// The worked case of docs/GEODESICS.md: a step that arrives at the
+    /// vertex in face 0, 20° from its first edge, leaves 20° + 300°/2 = 170°
+    /// round, that is in face 2, 50° from its first edge; and the same place
+    /// is reached with the triangles numbered the other way round.
+    #[test]
+    fn a_step_through_a_vertex_leaves_at_half_the_total_angle() {
+        let mesh = five_fan(false);
+        let surface = Surface::new(&mesh);
+        let p = &mesh.positions;
+        let side = p[1].distance(p[0]);
+        let back = at_angle(p[0], p[1], p[2], 20f64.to_radians());
+        let start = surface.place(0, p[0] + 0.5 * side * back);
+        let way = -back;
+        let frame = [way, surface.normal(0).cross(way)];
+        let trace = surface.trace(&start, way, 0.5 * side + 0.3 * side, frame);
+        let out = at_angle(p[0], p[3], p[4], 50f64.to_radians());
+        assert_eq!(trace.end.face, 2);
+        assert!(trace.end.position.distance(p[0] + 0.3 * side * out) < 1e-12, "{:?}", trace.end.position);
+        assert!(!trace.stopped);
+        assert!(trace.crossings.iter().any(|c| c.position == p[0]), "the vertex is a place of the walk");
+        // The frame keeps its angle to the way.
+        assert!(trace.frame[0].distance(out) < 1e-12 && trace.way.distance(out) < 1e-12);
+        // Numbered the other way round: the same walk.
+        let turned = Surface::new(&five_fan(true));
+        let start = turned.nearest(start.position, None).unwrap();
+        let again = turned.trace(&start, way, 0.8 * side, frame);
+        assert!(again.end.position.distance(trace.end.position) < 1e-12, "{:?}", again.end.position);
+    }
+
+    /// A step that ends on the vertex, and the next that goes on straight
+    /// from it, walk as the one step through it.
+    #[test]
+    fn a_step_from_a_vertex_goes_on_from_the_way_in() {
+        let mesh = five_fan(false);
+        let surface = Surface::new(&mesh);
+        let p = &mesh.positions;
+        let side = p[1].distance(p[0]);
+        let back = at_angle(p[0], p[1], p[2], 20f64.to_radians());
+        let start = surface.place(0, p[0] + 0.5 * side * back);
+        let frame = [-back, surface.normal(0).cross(-back)];
+        let whole = surface.trace(&start, -back, 0.8 * side, frame);
+        let first = surface.trace(&start, -back, 0.5 * side, frame);
+        assert!(first.end.position.distance(p[0]) < 1e-12);
+        let second = surface.walk(&first.end, Some(first.way), first.frame[0], 0.3 * side, first.frame);
+        assert!(second.end.position.distance(whole.end.position) < 1e-12, "{:?}", second.end.position);
+        // Without the way in, a way out of the start's triangle is spread
+        // over the rest of the fan: the way opposite the middle of face 0
+        // leaves at 30° + 150° = 180°, along the first edge of face 3.
+        let vertex = surface.place(0, p[0]);
+        let middle = at_angle(p[0], p[1], p[2], 30f64.to_radians());
+        let trace = surface.trace(&vertex, -middle, 0.4 * side, [Vec3::X, Vec3::Y]);
+        let edge = (p[4] - p[0]).normalize();
+        assert!(trace.end.position.distance(p[0] + 0.4 * side * edge) < 1e-12, "{:?}", trace.end.position);
+        // A way into the start's triangle stays there.
+        let inside = at_angle(p[0], p[1], p[2], 10f64.to_radians());
+        let trace = surface.trace(&vertex, inside, 0.4 * side, [Vec3::X, Vec3::Y]);
+        assert_eq!(trace.end.face, 0);
+        assert!(trace.end.position.distance(p[0] + 0.4 * side * inside) < 1e-12);
+    }
+
+    /// On a flat grid, Θ = 360°: a step through a vertex, or along edges
+    /// from vertex to vertex, goes straight on.
+    #[test]
+    fn a_step_through_a_flat_vertex_goes_straight() {
+        let surface = Surface::new(&grid());
+        let vertex = Vec3::new(1.0 / 6.0, 1.0 / 6.0, 0.0);
+        let frame = [Vec3::X, Vec3::Y];
+        for way in [Vec3::new(1.0, 2.0, 0.0), Vec3::new(1.0, 1.0, 0.0), Vec3::new(-3.0, 1.0, 0.0)] {
+            let way = way.normalize();
+            let start = surface.nearest(vertex - 0.1 * way, None).unwrap();
+            let trace = surface.trace(&start, way, 0.2, frame);
+            assert!(
+                trace.end.position.distance(start.position + 0.2 * way) < 1e-12,
+                "{way:?} {:?}",
+                trace.end.position
+            );
+            assert!(!trace.stopped);
+            assert!(trace.crossings.iter().any(|c| c.position.distance(vertex) < 1e-15), "{way:?}");
+            assert!(trace.frame[0].distance(Vec3::X) < 1e-12);
+        }
+    }
+
+    /// Along the border, through its vertices (Θ = 180°), the walk goes on
+    /// along it; into a corner of the border, it stops.
+    #[test]
+    fn a_step_along_the_border_goes_through_its_vertices() {
+        let surface = Surface::new(&grid());
+        let start = surface.nearest(Vec3::new(0.05, 0.0, 0.0), None).unwrap();
+        let trace = surface.trace(&start, Vec3::X, 0.8, [Vec3::X, Vec3::Y]);
+        assert!(trace.end.position.distance(Vec3::new(0.85, 0.0, 0.0)) < 1e-12, "{:?}", trace.end.position);
+        assert!(!trace.stopped);
+        let trace = surface.trace(&start, Vec3::X, 1.5, [Vec3::X, Vec3::Y]);
+        assert!(trace.stopped && trace.end.position.distance(Vec3::X) < 1e-12, "{:?}", trace.end.position);
     }
 
     #[test]
