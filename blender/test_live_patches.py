@@ -70,6 +70,23 @@ live_patches.refresh()
 patched = live_patches.shown(owner)
 assert list(patched.states) == [1] and not len(patched.quads), patched.states
 assert "more than six sides" in live_patches.status_text(), live_patches.status_text()
+assert [len(borders) for borders in patched.borders] == [1], [len(borders) for borders in patched.borders]
+
+# Two concentric circles: a disk inside, and a ring between them filled with
+# rows of quads, no pole; no quad covered twice.
+for item in range(len(owner.data.openclare_loops.items) - 1, -1, -1):
+    owner.data.openclare_loops.items.remove(item)
+for radius in (0.3, 0.7):
+    loops.add(owner.data, [(radius * math.cos(k * 2 * math.pi / 64), radius * math.sin(k * 2 * math.pi / 64), 0)
+                           for k in range(64)], True, (False, False))
+live_patches.refresh()
+patched = live_patches.shown(owner)
+assert list(patched.states) == [0, 0], (list(patched.states), live_patches.STATE["error"])
+assert sorted(len(borders) for borders in patched.borders) == [1, 2], "a disk, then a ring of two borders"
+quads = [patched.positions[list(quad)] for quad in patched.quads]
+area = sum(0.5 * abs(sum(q[i][0] * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * q[i][1] for i in range(4)))
+           for q in quads)
+assert abs(area - math.pi * 0.49) < 0.03 * math.pi * 0.49, area
 
 # Back to the square: Make Mesh makes an object of its quads, in the place
 # of the object.

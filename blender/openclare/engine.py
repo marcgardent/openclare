@@ -263,12 +263,12 @@ def library():
     lib.openclare_patcher_free.argtypes = lib.openclare_patches_free.argtypes = [pointer]
     lib.openclare_patcher_fill.restype = pointer
     lib.openclare_patcher_fill.argtypes = [pointer, pointer, pointer, pointer, size, ctypes.c_double]
-    for count in ("vertex", "quad", "patch", "border_point"):
+    for count in ("vertex", "quad", "patch", "border", "border_point"):
         function = getattr(lib, f"openclare_patches_{count}_count")
         function.restype, function.argtypes = size, [pointer]
     lib.openclare_patches_copy_mesh.restype = lib.openclare_patches_copy_patches.restype = None
     lib.openclare_patches_copy_mesh.argtypes = [pointer] * 4
-    lib.openclare_patches_copy_patches.argtypes = [pointer] * 5
+    lib.openclare_patches_copy_patches.argtypes = [pointer] * 6
     _library = lib
     return lib
 
@@ -535,14 +535,16 @@ class HardEdgeFinder:
 
 # Why a patch is left empty, by what the engine says of it
 # (OPENCLARE_PATCH_* of openclare.h).
-PATCH_STATES = ("filled", "more than six sides", "opposite sides differ", "sides too uneven", "odd")
+PATCH_STATES = ("filled", "more than six sides", "opposite sides differ", "sides too uneven", "odd",
+                "a border passes a node twice", "three borders or more: join its borders with a curve")
 
 
 class Patched:
     """The patches the loops close, as the engine filled them: `positions`
     (n by 3) and `quads` (m by 4) of one mesh, the patch of each quad, and
     for each patch found its state (an index into `PATCH_STATES`), its
-    number of sides and its border (k by 3)."""
+    number of sides and its borders, each k by 3: one for a disk, two for a
+    ring, as many as it has for a region left red."""
 
     def __init__(self, positions, quads, quad_patches, states, sides, borders):
         self.positions, self.quads, self.quad_patches = positions, quads, quad_patches
@@ -594,14 +596,18 @@ class Patcher:
             lib.openclare_patches_copy_mesh(made, positions.ctypes.data, quads.ctypes.data, quad_patches.ctypes.data)
             count = lib.openclare_patches_patch_count(made)
             states, sides = numpy.empty(count, numpy.uint8), numpy.empty(count, numpy.uint32)
-            border_sizes = numpy.empty(count, numpy.uint32)
+            border_counts = numpy.empty(count, numpy.uint32)
+            border_sizes = numpy.empty(lib.openclare_patches_border_count(made), numpy.uint32)
             border = numpy.empty((lib.openclare_patches_border_point_count(made), 3), numpy.float32)
             lib.openclare_patches_copy_patches(
-                made, states.ctypes.data, sides.ctypes.data, border_sizes.ctypes.data, border.ctypes.data
+                made, states.ctypes.data, sides.ctypes.data, border_counts.ctypes.data, border_sizes.ctypes.data,
+                border.ctypes.data
             )
         finally:
             lib.openclare_patches_free(made)
-        borders = numpy.split(border, numpy.cumsum(border_sizes)[:-1]) if count else []
+        each = numpy.split(border, numpy.cumsum(border_sizes)[:-1]) if len(border_sizes) else []
+        starts = numpy.concatenate([[0], numpy.cumsum(border_counts)]).astype(int)
+        borders = [each[starts[k]:starts[k + 1]] for k in range(count)]
         return Patched(positions, quads, quad_patches, states, sides, borders)
 
 

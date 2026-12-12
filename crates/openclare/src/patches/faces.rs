@@ -1,26 +1,58 @@
-//! The faces of the drawing, by the order in which the edges leave each
-//! node round the normal of the surface there: from an edge that arrives
-//! at a node, the face goes on along the next edge clockwise, so that it
-//! lies on the left of every edge it walks.
+//! The border walks of the drawing, by the order in which the edges leave
+//! each node round the normal of the surface there: from an edge that
+//! arrives at a node, the walk goes on along the next edge clockwise, so
+//! that its region lies on the left of every edge it walks. Then the
+//! verdict on each region, from the walks that bound it (docs/PATCHES.md,
+//! steps 2 and 4).
 //!
 //! An edge has two half-edges: `2e` runs from its first node to its last,
 //! `2e + 1` back.
 
 use super::graph::{Graph, turn};
-use super::{CLOSING, CORNER, Patcher};
+use super::regions::Regions;
+use super::{CORNER, Patcher, SMALL};
 use crate::math::{Vec3, tangent_frame};
 
 /// How far along an edge its direction at a node is read, as a part of the
 /// size: past the jitter of the first points.
 const REACH: f64 = 0.3;
 
+/// A border walk: one border of a region.
 #[derive(Clone, Debug)]
 pub(super) struct Face {
     pub half_edges: Vec<u32>,
     /// The places in `half_edges` whose first node is a corner.
     pub corners: Vec<usize>,
-    /// Whether it closes a small region of one piece: a patch.
-    pub patch: bool,
+    /// How much it turns on the surface, to the left positive, in radians.
+    pub turning: f64,
+    /// Whether it passes each of its nodes once.
+    pub simple: bool,
+    /// The region it bounds, an index into `Faces::regions`.
+    pub region: u32,
+}
+
+/// What is done with a region, in the order it is judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Verdict {
+    /// It reaches the border of the mesh: nothing.
+    Open,
+    /// Its curvature reaches half a turn: the rest of the model, nothing.
+    Rest,
+    /// A border passes a node twice: red.
+    Twice,
+    /// One border: a disk, filled by its number of sides.
+    Disk,
+    /// Two borders: a ring, filled by rows.
+    Ring,
+    /// Three borders or more: red.
+    Borders,
+}
+
+/// A region the curves cut the surface into: its border walks.
+#[derive(Clone, Debug)]
+pub(super) struct Region {
+    pub walks: Vec<u32>,
+    pub verdict: Verdict,
 }
 
 impl Face {
@@ -46,6 +78,7 @@ pub(super) struct Faces {
     pub faces: Vec<Face>,
     /// The face on the left of each half-edge.
     pub face_of: Vec<u32>,
+    pub regions: Vec<Region>,
 }
 
 /// The node a half-edge leaves.
@@ -88,7 +121,7 @@ impl Faces {
             let list = &around[node];
             list[(place[(half ^ 1) as usize] + list.len() - 1) % list.len()]
         };
-        let mut found = Faces { faces: Vec::new(), face_of: vec![u32::MAX; halves as usize] };
+        let mut found = Faces { faces: Vec::new(), face_of: vec![u32::MAX; halves as usize], regions: Vec::new() };
         for start in 0..halves {
             if found.face_of[start as usize] != u32::MAX {
                 continue;
@@ -101,10 +134,47 @@ impl Faces {
                 half = next(half);
             }
             let corners = corners_of(graph, &half_edges, &departures, &normals);
-            let patch = simple(graph, &half_edges) && turning(graph, &half_edges, surface) > CLOSING;
-            found.faces.push(Face { half_edges, corners, patch });
+            let (turning, simple) = (turning(graph, &half_edges, surface), simple(graph, &half_edges));
+            found.faces.push(Face { half_edges, corners, turning, simple, region: u32::MAX });
         }
         found
+    }
+
+    /// The walks gathered by region, and the verdict on each region. By
+    /// Gauss-Bonnet, a region of `k` borders without a handle has a
+    /// curvature of `(2 - k)` turns less the turns of its borders.
+    pub fn judge(&mut self, regions: &Regions) {
+        for (w, &region) in regions.of_walk.iter().enumerate() {
+            self.faces[w].region = region;
+        }
+        self.regions = regions
+            .walks
+            .iter()
+            .zip(&regions.open)
+            .map(|(walks, &open)| {
+                let turning: f64 = walks.iter().map(|&w| self.faces[w as usize].turning).sum();
+                let curvature = (2.0 - walks.len() as f64) * std::f64::consts::TAU - turning;
+                let verdict = if open {
+                    Verdict::Open
+                } else if curvature >= SMALL {
+                    Verdict::Rest
+                } else if walks.iter().any(|&w| !self.faces[w as usize].simple) {
+                    Verdict::Twice
+                } else {
+                    match walks.len() {
+                        1 => Verdict::Disk,
+                        2 => Verdict::Ring,
+                        _ => Verdict::Borders,
+                    }
+                };
+                Region { walks: walks.clone(), verdict }
+            })
+            .collect();
+    }
+
+    /// The verdict on the region of walk `w`.
+    pub fn verdict(&self, w: usize) -> Verdict {
+        self.regions[self.faces[w].region as usize].verdict
     }
 }
 

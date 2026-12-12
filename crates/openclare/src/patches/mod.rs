@@ -2,30 +2,35 @@
 //! (docs/DRAW_ON_MESH.md, milestones G1 and G3, strategy A): what the
 //! add-on shows while the artist draws.
 //!
-//! The curves are polylines laid on the surface. Where they cross, where an
-//! end stops on a curve and where a curve turns sharply, they are cut into
-//! edges between nodes ([`graph`]). Walking round the nodes in the order the
-//! edges leave them gives the faces of the drawing ([`faces`]); a face is a
-//! patch when its border turns by more than half a turn the way it goes, so
-//! that it closes a small region and not the rest of the model. Its sides
-//! are the runs of its border between corners, nodes where it turns by more
-//! than [`CORNER`].
+//! The method is docs/PATCHES.md. The curves are polylines laid on the
+//! surface. Where they cross, where an end stops on a curve and where a
+//! curve turns sharply, they are cut into edges between nodes ([`graph`]).
+//! Walking round the nodes in the order the edges leave them gives the
+//! border walks of the drawing ([`faces`]). The walks that one can join on
+//! the surface without crossing a curve bound the same region, read on the
+//! mesh ([`regions`]). A region is judged by its borders: it reaches the
+//! border of the mesh (open), or its curvature reaches half a turn (the
+//! rest of the model), or it is a patch: a disk of one border, a ring of
+//! two. The sides of a disk are the runs of its border between corners,
+//! nodes where it turns by more than [`CORNER`].
 //!
 //! Each edge gets a number of quads near its length over the size asked
 //! for, under what makes every patch fillable ([`counts`]): an even number
-//! round each patch, equal numbers on the opposite sides of a four-sided
-//! patch. Each patch is then filled ([`fill`]): four sides by a grid, three,
-//! five and six by quads round one pole at its middle, two sides or fewer
-//! by a grid on corners added along the border. Patches meet on their
-//! shared edges with the same vertices, so the quads make one mesh.
+//! round each disk, equal numbers on the opposite sides of a four-sided
+//! disk, the same number on both borders of a ring. Each patch is then
+//! filled ([`fill`]): four sides by a grid, three, five and six by quads
+//! round one pole at its middle, two sides or fewer by a grid on corners
+//! added along the border, a ring by rows. Patches meet on their shared
+//! edges with the same vertices, so the quads make one mesh.
 //!
-//! Not yet: a hole of the surface or a closed curve inside a patch (the
-//! grid goes over it), more than six sides (Takayama 2014).
+//! Not yet: a hole of the surface inside a patch (the grid goes over it),
+//! more than six sides (Takayama 2014).
 
 mod counts;
 mod faces;
 mod fill;
 mod graph;
+mod regions;
 
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
@@ -34,10 +39,10 @@ use crate::spatial::Bvh;
 /// A border turning by more than this at a node, in radians, has a corner
 /// there.
 pub const CORNER: f64 = 40.0 * std::f64::consts::PI / 180.0;
-/// A face is a patch when its border turns by more than this the way it
-/// goes: half a turn, so that the region it closes holds less than a
-/// quarter of a sphere's curvature.
-pub const CLOSING: f64 = std::f64::consts::PI;
+/// A region is small, a patch, when its curvature stays under this: half a
+/// turn, a quarter of a sphere's. For one border, a border that turns by
+/// more than half a turn the way it goes.
+pub const SMALL: f64 = std::f64::consts::PI;
 /// Rounds of smoothing of the inner vertices of the quads.
 const ROUNDS: usize = 6;
 
@@ -60,13 +65,19 @@ pub enum Unfilled {
     Uneven,
     /// An odd number of quads round it, which no quad mesh can have.
     Odd,
+    /// A border that passes a node twice.
+    Twice,
+    /// Three borders or more: they ask to be joined by a curve.
+    Borders(usize),
 }
 
-/// A patch of the drawing: its border as a closed polyline, its sides (its
-/// corners), and why it is empty, if it is.
+/// A patch of the drawing, or a region left red: its borders as closed
+/// polylines (one for a disk, two for a ring, as many as it has for a red
+/// region), its sides (the corners of a disk, none for a ring), and why it
+/// is empty, if it is.
 #[derive(Clone, Debug)]
 pub struct Patch {
-    pub border: Vec<Vec3>,
+    pub borders: Vec<Vec<Vec3>>,
     pub sides: usize,
     pub unfilled: Option<Unfilled>,
 }
@@ -85,11 +96,12 @@ pub struct Patches {
 /// change of the curves.
 pub struct Patcher {
     bvh: Bvh,
+    mesh: regions::Mesh,
 }
 
 impl Patcher {
     pub fn new(mesh: &TriMesh) -> Self {
-        Self { bvh: Bvh::build(mesh) }
+        Self { bvh: Bvh::build(mesh), mesh: regions::Mesh::new(mesh) }
     }
 
     /// The unit normal of the surface nearest `position`; zero on an empty
@@ -111,9 +123,10 @@ impl Patcher {
             return Patches::default();
         }
         let graph = graph::Graph::build(curves, size, self);
-        let found = faces::Faces::find(&graph, self, size);
+        let mut found = faces::Faces::find(&graph, self, size);
+        found.judge(&regions::Regions::find(&self.mesh, &self.bvh, &graph, &found));
         let numbers = counts::solve(&graph, &found, size);
-        fill::Filler::new(self, &graph, &found, &numbers).run(ROUNDS)
+        fill::Filler::new(self, &graph, &found, &numbers, size).run(ROUNDS)
     }
 }
 

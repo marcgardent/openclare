@@ -3,14 +3,16 @@ by the engine at each change of the loops and drawn over the object
 (docs/DRAW_ON_MESH.md, G1 and G3).
 
 Where loops cross, where an end stops on a loop and where a loop turns
-sharply, the engine cuts them into a graph; a region they close that is
-small and of one piece is a patch, its sides the runs of its border between
-corners. Each patch is filled at once: a grid for four sides, quads round a
+sharply, the engine cuts them into a graph; a small region they close is a
+patch (docs/PATCHES.md): a disk of one border, its sides the runs of its
+border between corners, or a ring of two, between two loops one inside the
+other. Each patch is filled at once: a grid for four sides, quads round a
 pole for three, five and six, a grid on corners put along the border for
-two or fewer, the quads along each edge of about the size the project asks
-for, as many on the opposite sides of a grid. A patch that cannot be filled
-(more than six sides, say) is drawn red. Nothing is added to the scene
-until Make Mesh: the quads are drawn, as the quads along the loops are.
+two or fewer, rows round a ring, the quads along each edge of about the
+size the project asks for, as many on the opposite sides of a grid and on
+both borders of a ring. A patch that cannot be filled (more than six sides,
+or three borders, say) is drawn red. Nothing is added to the scene until
+Make Mesh: the quads are drawn, as the quads along the loops are.
 
 The surface is taken in once per shape, so a change of the loops costs only
 the patches: milliseconds. The toggle belongs to the window manager, which
@@ -191,9 +193,11 @@ def draw_patches():
     line.uniform_float("viewportSize", (context.region.width, context.region.height))
     line.uniform_float("lineWidth", EMPTY_WIDTH)
     line.uniform_float("color", EMPTY)
-    for state, border in zip(patched.states, patched.borders):
-        if state != 0 and len(border) > 1:
-            batch_for_shader(line, "LINE_STRIP", {"pos": placed(numpy.concatenate([border, border[:1]]))}).draw(line)
+    for state, borders in zip(patched.states, patched.borders):
+        for border in borders if state != 0 else ():
+            if len(border) > 1:
+                strip = placed(numpy.concatenate([border, border[:1]]))
+                batch_for_shader(line, "LINE_STRIP", {"pos": strip}).draw(line)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
 

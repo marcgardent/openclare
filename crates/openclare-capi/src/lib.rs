@@ -3363,6 +3363,10 @@ pub const OPENCLARE_PATCH_OPPOSITE: u8 = 2;
 pub const OPENCLARE_PATCH_UNEVEN: u8 = 3;
 /// An odd number of quads round it.
 pub const OPENCLARE_PATCH_ODD: u8 = 4;
+/// A border that passes a node twice.
+pub const OPENCLARE_PATCH_TWICE: u8 = 5;
+/// Three borders or more: they ask to be joined by a curve.
+pub const OPENCLARE_PATCH_BORDERS: u8 = 6;
 
 /// The patches the curves close on the surface of `patcher`, filled with
 /// quads of about `size`.
@@ -3465,6 +3469,18 @@ pub unsafe extern "C" fn openclare_patches_patch_count(patches: *const Openclare
     unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.patches.len())
 }
 
+/// How many borders the patches have, all together: one for a disk, two
+/// for a ring, as many as it has for a region left red.
+///
+/// # Safety
+///
+/// See [`openclare_patches_ok`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_patches_border_count(patches: *const OpenclarePatches) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.patches.iter().map(|p| p.borders.len()).sum())
+}
+
 /// How many points the borders of the patches have, all together.
 ///
 /// # Safety
@@ -3473,7 +3489,8 @@ pub unsafe extern "C" fn openclare_patches_patch_count(patches: *const Openclare
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openclare_patches_border_point_count(patches: *const OpenclarePatches) -> usize {
     // SAFETY: null or a live handle, by contract.
-    unsafe { patches.as_ref() }.map_or(0, |patches| patches.patches.patches.iter().map(|p| p.border.len()).sum())
+    unsafe { patches.as_ref() }
+        .map_or(0, |patches| patches.patches.patches.iter().flat_map(|p| &p.borders).map(Vec::len).sum())
 }
 
 /// Writes the vertices, three floats each, into `positions`, and the
@@ -3511,9 +3528,10 @@ pub unsafe extern "C" fn openclare_patches_copy_mesh(
 }
 
 /// Writes, for each patch, what it is (`OPENCLARE_PATCH_*`) into `states`,
-/// its number of sides into `sides`, the number of points of its border
-/// into `border_sizes`, and those points, three floats each, patch after
-/// patch, into `border_points`; any may be null.
+/// its number of sides into `sides` (none for a ring), its number of
+/// borders into `border_counts`; for each border, patch after patch, its
+/// number of points into `border_sizes`, and those points, three floats
+/// each, into `border_points`; any may be null.
 ///
 /// # Safety
 ///
@@ -3524,6 +3542,7 @@ pub unsafe extern "C" fn openclare_patches_copy_patches(
     patches: *const OpenclarePatches,
     states: *mut u8,
     sides: *mut u32,
+    border_counts: *mut u32,
     border_sizes: *mut u32,
     border_points: *mut f32,
 ) {
@@ -3531,7 +3550,7 @@ pub unsafe extern "C" fn openclare_patches_copy_patches(
     // SAFETY: by contract.
     unsafe {
         let Some(patches) = patches.as_ref() else { return };
-        let mut written = 0;
+        let (mut written, mut border) = (0, 0);
         for (k, patch) in patches.patches.patches.iter().enumerate() {
             if !states.is_null() {
                 *states.add(k) = match patch.unfilled {
@@ -3540,20 +3559,28 @@ pub unsafe extern "C" fn openclare_patches_copy_patches(
                     Some(Unfilled::Opposite) => OPENCLARE_PATCH_OPPOSITE,
                     Some(Unfilled::Uneven) => OPENCLARE_PATCH_UNEVEN,
                     Some(Unfilled::Odd) => OPENCLARE_PATCH_ODD,
+                    Some(Unfilled::Twice) => OPENCLARE_PATCH_TWICE,
+                    Some(Unfilled::Borders(_)) => OPENCLARE_PATCH_BORDERS,
                 };
             }
             if !sides.is_null() {
                 *sides.add(k) = patch.sides as u32;
             }
-            if !border_sizes.is_null() {
-                *border_sizes.add(k) = patch.border.len() as u32;
+            if !border_counts.is_null() {
+                *border_counts.add(k) = patch.borders.len() as u32;
             }
-            if !border_points.is_null() {
-                for point in &patch.border {
-                    for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-                        *border_points.add(3 * written + axis) = value as f32;
+            for points in &patch.borders {
+                if !border_sizes.is_null() {
+                    *border_sizes.add(border) = points.len() as u32;
+                }
+                border += 1;
+                if !border_points.is_null() {
+                    for point in points {
+                        for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+                            *border_points.add(3 * written + axis) = value as f32;
+                        }
+                        written += 1;
                     }
-                    written += 1;
                 }
             }
         }

@@ -1003,6 +1003,8 @@ typedef struct OpenclarePatches OpenclarePatches;
 #define OPENCLARE_PATCH_OPPOSITE 2 /* four sides whose opposite numbers differ */
 #define OPENCLARE_PATCH_UNEVEN 3   /* three, five or six sides no pole joins */
 #define OPENCLARE_PATCH_ODD 4      /* an odd number of quads round it */
+#define OPENCLARE_PATCH_TWICE 5    /* a border passes a node twice */
+#define OPENCLARE_PATCH_BORDERS 6  /* three borders or more: join them */
 
 /*
  * Takes in the surface curves are drawn on. The arguments are as for
@@ -1058,6 +1060,10 @@ size_t openclare_patches_quad_count(const OpenclarePatches *patches);
 /* How many patches were found, filled or not. */
 size_t openclare_patches_patch_count(const OpenclarePatches *patches);
 
+/* How many borders the patches have, all together: one for a disk, two for
+ * a ring, as many as it has for a region left red. */
+size_t openclare_patches_border_count(const OpenclarePatches *patches);
+
 /* How many points the borders of the patches have, all together. */
 size_t openclare_patches_border_point_count(const OpenclarePatches *patches);
 
@@ -1069,11 +1075,13 @@ void openclare_patches_copy_mesh(const OpenclarePatches *patches,
                                  uint32_t *quad_patches);
 
 /* Writes for each patch what it is (OPENCLARE_PATCH_*), its number of
- * sides, the number of points of its border, and those points (three
- * floats each, patch after patch); any array may be NULL. */
+ * sides (none for a ring) and its number of borders; for each border,
+ * patch after patch, its number of points, and those points (three floats
+ * each); any array may be NULL. */
 void openclare_patches_copy_patches(const OpenclarePatches *patches,
                                     uint8_t *states,
                                     uint32_t *sides,
+                                    uint32_t *border_counts,
                                     uint32_t *border_sizes,
                                     float *border_points);
 
