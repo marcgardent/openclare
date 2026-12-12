@@ -355,7 +355,7 @@ Le filtre de sens empêche le dessus d'une plaque mince de tomber sur son dessou
 
 ### Trouver le point du bord
 
-Entre un point gardé *k* et son voisin parti *g*, le bord est cherché **par dichotomie sur la corde** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). Si le milieu est à plus de 0,25 *h* de la surface, il devient *g* ; sinon, il devient *k*. Après 24 tours, l'écart restant vaut 1/16 777 216 de la corde, et le point trouvé, *R*, est sur le bord.
+Entre un point gardé *k* et son voisin parti *g*, le bord est cherché **par dichotomie sur la corde** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). Si le milieu est à plus de 0,25 *h* de la surface, il devient *g* ; sinon, il devient *k*. Après 24 tours, l'écart restant vaut 2⁻²⁴ de la corde, soit environ 6·10⁻⁸, et le point trouvé, *R*, est sur le bord.
 
 <figure class="plate">
 <!-- figure:rim -->

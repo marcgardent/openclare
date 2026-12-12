@@ -355,7 +355,7 @@ The facing filter keeps the top of a thin plate from falling on its bottom. A me
 
 ### Finding the point of the rim
 
-Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). If the middle lies further than 0.25 *h* from the surface, it becomes *g*; otherwise it becomes *k*. After 24 rounds the gap left is 1/16,777,216 of the chord, and the point found, *R*, is on the rim.
+Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). If the middle lies further than 0.25 *h* from the surface, it becomes *g*; otherwise it becomes *k*. After 24 rounds the gap left is 2⁻²⁴ of the chord, about 6·10⁻⁸, and the point found, *R*, is on the rim.
 
 <figure class="plate">
 <!-- figure:rim -->
