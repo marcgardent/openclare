@@ -162,5 +162,6 @@ Une idée vient tout de suite : prendre la normale `n` du sommet (la moyenne des
 
 ## Ce qui n'est pas vérifié ici
 
-- La règle du partage égal est la règle publiée (Polthier et Schmies). Les chiffres de la figure (170°, 50°) ont été recalculés sur le solide à partir des coordonnées : cinq angles de 60°, `Θ = 300°`, sortie à 170°, dans la face 2, à 50° de son arête, dans les deux sens de rotation. Le tour d'un sommet par la table de voisinage d'un maillage n'est pas vérifié.
+- La règle du partage égal est la règle publiée (Polthier et Schmies). Les chiffres de la figure (170°, 50°) ont été recalculés sur le solide à partir des coordonnées : cinq angles de 60°, `Θ = 300°`, sortie à 170°, dans la face 2, à 50° de son arête, dans les deux sens de rotation. `trace()` fait le tour du sommet par la table de voisinage du maillage, et ses tests parcourent le cas de la figure avec les faces numérotées dans les deux sens (`a_step_through_a_vertex_leaves_at_half_the_total_angle` dans `surface.rs`).
+- À un sommet du bord, les faces ne font pas le tour complet et la moitié de `Θ` n'a pas de sens. Là, `trace()` repart à 180° de la direction d'arrivée, du côté qui reste sur la surface, comme sur une zone plate, et s'arrête si aucun ne le fait. C'est un choix d'openclare, pas une règle de l'article.
 - Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.
