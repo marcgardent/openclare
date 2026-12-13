@@ -45,8 +45,8 @@ impl Default for QuadLayout {
 }
 
 impl Remesher for QuadLayout {
-    fn method(&self) -> Method {
-        Method::QuadLayout
+    fn name(&self) -> &str {
+        Method::QuadLayout.name()
     }
 
     fn remesh_recorded(

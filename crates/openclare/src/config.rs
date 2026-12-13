@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::fitting;
 use crate::pipeline::Target;
 use crate::quantization::Selector;
-use crate::remesher::{Guides, Method};
+use crate::remesher::{Chain, Guides, Method};
 use crate::symmetry::{self, Axis};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -117,6 +117,10 @@ pub struct RemeshConfig {
     /// The solver of the slow quality mode, injected by the caller: the
     /// core has none of its own. Not a setting written to text.
     pub ring_selector: Selector,
+    /// A chain injected by the caller, from a crate of its own, used in
+    /// place of the one [`Self::method`] names. Not a setting written to
+    /// text.
+    pub chain: Option<Chain>,
     pub seed: u64,
     /// The plane through the origin of the model across this axis is a
     /// plane of symmetry: the quad mesh is made the same on both sides of
@@ -298,6 +302,7 @@ impl RemeshConfig {
             slow_time_limit: SLOW_TIME_LIMIT,
             slow_work_limit: SLOW_WORK_LIMIT,
             ring_selector: Selector::default(),
+            chain: None,
             seed: 1,
             symmetry: None,
             hurry: Default::default(),
@@ -406,7 +411,7 @@ impl RemeshConfig {
             return self.remesh_symmetric(input, guides, axis, recorder);
         }
         recorder.record("input/surface", Shape::Surface { mesh: input, values: guides.density });
-        let (mesh, report) = crate::remesher::create(self.method).remesh_recorded(input, guides, self, recorder)?;
+        let (mesh, report) = crate::remesher::chosen(self).remesh_recorded(input, guides, self, recorder)?;
         recorder.record("result/quads", Shape::Polygons(&mesh));
         Ok((mesh, report))
     }

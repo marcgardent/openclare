@@ -134,11 +134,18 @@ def of_ngons(settings):
     return experimental.value(settings, "output") == "NGONS"
 
 
+def of_cage(settings):
+    """Whether these settings ask for a cage for a Subdivision Surface, by
+    the engine's chain by slices: an experimental output, quads while those
+    are hidden."""
+    return experimental.value(settings, "output") == "CAGE"
+
+
 def draft_first(settings):
     """Whether a run of the engine with these settings of the object shows a
-    draft first: one of a result with loops to close (Blender's Decimate and
-    the triangles have none)."""
-    return experimental.effective(settings).output != "TRIANGLES"
+    draft first: one of a result with loops to close (Blender's Decimate,
+    the triangles and the cage have none)."""
+    return experimental.effective(settings).output not in {"TRIANGLES", "CAGE"}
 
 
 class OpenclareSettings(bpy.types.PropertyGroup):
@@ -179,6 +186,15 @@ class OpenclareSettings(bpy.types.PropertyGroup):
                 "stand for takes no quads at all",
                 experimental.ICON,
                 2,
+            ),
+            (
+                "CAGE",
+                "SubD Cage",
+                "Experimental. A cage for a Subdivision Surface, made by cutting the shape across with planes: its "
+                "edge loops follow the rings they cut, creased where a ring turns a corner. Comes with its "
+                "Subdivision Surface modifier. Hard edges, curves and poles are not followed",
+                experimental.ICON,
+                3,
             ),
         ],
         default="QUADS",

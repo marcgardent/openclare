@@ -1617,3 +1617,59 @@ fn a_watched_run_shows_its_stages_and_a_hurried_one_still_gives_quads() {
     // Not asked for, and never the surface a stage draws on.
     assert!(seen.iter().all(|(path, _, _)| !path.ends_with("/surface") && !path.starts_with("map/")), "{seen:?}");
 }
+
+/// `remesh` with `settings` on a box four times as long as it is wide.
+fn long_box_remeshed(settings: &CStr) -> *mut OpenclareResult {
+    let mesh = primitives::blocks_quads(&[[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3]], 8).triangulated();
+    let positions: Vec<f32> = mesh.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect();
+    let triangles: Vec<u32> = mesh.triangles.iter().flatten().copied().collect();
+    unsafe {
+        openclare_remesh(
+            positions.as_ptr(),
+            positions.len() / 3,
+            triangles.as_ptr(),
+            triangles.len() / 3,
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            0,
+            null(),
+            settings.as_ptr(),
+            None,
+            null_mut(),
+        )
+    }
+}
+
+#[test]
+fn the_chain_by_slices_is_asked_for_by_a_setting_and_gives_a_creased_cage() {
+    unsafe {
+        let result = long_box_remeshed(c"quads = 200\nchain = slices\n");
+        assert_eq!(openclare_result_ok(result), 1, "{}", text(openclare_result_error(result)));
+        let vertices = openclare_result_vertex_count(result);
+        let (sizes, corners) = faces_of(result);
+        assert!(!sizes.is_empty() && sizes.iter().all(|&size| size == 4));
+        assert!(corners.iter().all(|&v| (v as usize) < vertices));
+        // The corners of the square rings, creased along the box.
+        let count = openclare_result_crease_count(result);
+        let (mut creased, mut weights) = (vec![u32::MAX; 2 * count], vec![-1f32; count]);
+        openclare_result_copy_creases(result, creased.as_mut_ptr(), weights.as_mut_ptr());
+        assert!(count >= 8, "{count} creases");
+        assert!(creased.iter().all(|&v| (v as usize) < vertices) && weights.iter().all(|&w| w > 0.0 && w <= 1.0));
+        openclare_result_free(result);
+
+        let result = long_box_remeshed(c"quads = 200\nchain = nothing\n");
+        assert_eq!(openclare_result_ok(result), 0);
+        assert!(text(openclare_result_error(result)).contains("no chain named 'nothing'"));
+        openclare_result_free(result);
+    }
+}

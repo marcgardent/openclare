@@ -13,7 +13,7 @@ from .objects import stretch_of
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
 from .request import drafted, engine_input, engine_run, engine_settings_of
 from .result import kind_of, mesh_of, place_result
-from .settings import BASE_PRESET, decimating, of_ngons
+from .settings import BASE_PRESET, decimating, of_cage, of_ngons
 
 
 class Remeshing:
@@ -66,8 +66,9 @@ class Remeshing:
                 sharp_edges=settings.export_sharp_edges,
                 # Retopology makes the low poly, which is not subdivided: no
                 # crease weights, but where faces of many sides would be
-                # rounded off without them, or an extension needs them.
-                creases=of_ngons(settings) or "creases" in extend.needed(original),
+                # rounded off without them, for the cage, made to be
+                # subdivided, or where an extension needs them.
+                creases=of_ngons(settings) or of_cage(settings) or "creases" in extend.needed(original),
                 asked=extend.asked(original),
                 poles=poles.placed(original.data, stretch_of(original)) if experimental.shown() else [],
             )

@@ -3,11 +3,14 @@
 //! Every remeshing chain (the Instant Meshes baseline, the parametrization
 //! chain for organic shapes, the patch chain for hard surfaces later) is a
 //! [`Remesher`]. Callers pick one by [`Method`] and get it from [`create`];
-//! nothing outside this module names a concrete chain.
+//! nothing outside this module names a concrete chain. A chain the core does
+//! not build, from a crate of its own, is injected by the caller instead
+//! ([`RemeshConfig::chain`]), and names itself.
 
 use crate::clock::Instant;
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use crate::config::RemeshConfig;
 use crate::error::{Error, Result};
@@ -80,8 +83,10 @@ impl ImposedPole {
 }
 
 /// A complete triangle-to-quad remeshing chain.
-pub trait Remesher {
-    fn method(&self) -> Method;
+pub trait Remesher: Send + Sync {
+    /// The chain's name: that of its [`Method`] for a chain of the core, its
+    /// own for one injected by the caller.
+    fn name(&self) -> &str;
 
     fn remesh(&self, input: &TriMesh, config: &RemeshConfig) -> Result<(PolyMesh, Report)> {
         self.remesh_guided(input, &Guides::default(), config)
@@ -172,6 +177,39 @@ pub fn create(method: Method) -> Box<dyn Remesher> {
     }
 }
 
+/// A chain injected by the caller ([`RemeshConfig::chain`]): one the core
+/// does not build itself, from a crate of its own. Two are taken to be the
+/// same when they have the same name.
+#[derive(Clone)]
+pub struct Chain(pub Arc<dyn Remesher>);
+
+impl Chain {
+    pub fn new(chain: impl Remesher + 'static) -> Self {
+        Self(Arc::new(chain))
+    }
+}
+
+impl fmt::Debug for Chain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Chain({})", self.0.name())
+    }
+}
+
+impl PartialEq for Chain {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.name() == other.0.name()
+    }
+}
+
+/// The chain `config` asks for: the one injected, if any, before that of
+/// its method.
+pub fn chosen(config: &RemeshConfig) -> Arc<dyn Remesher> {
+    match &config.chain {
+        Some(chain) => Arc::clone(&chain.0),
+        None => Arc::from(create(config.method)),
+    }
+}
+
 /// How many pieces are meshed at a time: as many as the machine has cores,
 /// or what `OPENCLARE_THREADS` says.
 pub(crate) fn threads() -> usize {
@@ -208,9 +246,49 @@ mod tests {
     fn every_method_round_trips_through_its_name() {
         for &method in Method::ALL {
             assert_eq!(method.name().parse::<Method>().unwrap(), method);
-            assert_eq!(create(method).method(), method);
+            assert_eq!(create(method).name(), method.name());
         }
         assert!("no-such-method".parse::<Method>().is_err());
+    }
+
+    /// A chain from outside the core, under a name of its own: here the
+    /// triangles chain, renamed.
+    struct Injected;
+
+    impl Remesher for Injected {
+        fn name(&self) -> &str {
+            "injected"
+        }
+
+        fn remesh_recorded(
+            &self,
+            input: &TriMesh,
+            guides: &Guides,
+            config: &RemeshConfig,
+            recorder: &mut dyn Recorder,
+        ) -> Result<(PolyMesh, Report)> {
+            Triangles::default().remesh_recorded(input, guides, config, recorder)
+        }
+
+        fn hard_edges(&self, finder: &mut HardEdgeFinder, guides: &Guides, config: &RemeshConfig) -> Result<HardEdges> {
+            Triangles::default().hard_edges(finder, guides, config)
+        }
+    }
+
+    #[test]
+    fn an_injected_chain_comes_before_the_method() {
+        let source = primitives::torus(1.0, 0.4, 48, 24);
+        let config = RemeshConfig {
+            method: Method::InstantMeshes,
+            target: Target::QuadCount(400),
+            chain: Some(Chain::new(Injected)),
+            ..RemeshConfig::default()
+        };
+        assert_eq!(chosen(&config).name(), "injected");
+        let (mesh, _) = config.remesh(&source).unwrap();
+        assert!(mesh.faces.iter().all(|face| face.len() == 3), "the method's quads, not the chain's triangles");
+        let without = RemeshConfig { chain: None, ..config };
+        assert_eq!(chosen(&without).name(), Method::InstantMeshes.name());
     }
 
     #[test]

@@ -31,7 +31,10 @@
 //! library then builds its working mesh from them, in double precision. Settings are the text a saved
 //! configuration is made of (`key = value` lines, see
 //! `RemeshConfig::to_text`), so that a setting added to the library needs
-//! no change to this interface.
+//! no change to this interface. One line is read here and not by the
+//! library: `chain = slices` hands it the chain by slices (a cage for a
+//! subdivision surface, creased on the corners of its rings) in place of
+//! its own.
 //!
 //! Nothing here unwinds into the caller: a panic inside the library comes
 //! back as an error of the result.
@@ -732,9 +735,32 @@ unsafe fn config_of(preset: *const c_char, settings: *const c_char) -> Result<Re
         _ => RemeshConfig::default(),
     };
     if let Some(lines) = read(settings, "settings")? {
+        let (chain, lines) = chain_of(&lines)?;
         config.apply_text(&lines).map_err(|error| error.to_string())?;
+        config.chain = chain;
     }
     Ok(config)
+}
+
+/// The chain the line `chain = <name>` of `settings` asks for, built here
+/// and handed to the engine, which has none but its own (`default`, or no
+/// such line), and the other lines.
+fn chain_of(settings: &str) -> Result<(Option<openclare::remesher::Chain>, String), String> {
+    let mut chain = None;
+    let mut rest = String::new();
+    for line in settings.lines() {
+        let Some(("chain", name)) = line.split_once('=').map(|(key, value)| (key.trim(), value.trim())) else {
+            rest.push_str(line);
+            rest.push('\n');
+            continue;
+        };
+        chain = match name {
+            "" | "default" => None,
+            openclare_slices::NAME => Some(openclare::remesher::Chain::new(openclare_slices::Slices::default())),
+            other => return Err(format!("chain: no chain named '{other}' (default, slices)")),
+        };
+    }
+    Ok((chain, rest))
 }
 
 /// In the flags of a guide curve: its last point joins the first.
@@ -1809,7 +1835,9 @@ pub unsafe extern "C" fn openclare_analyse(
             _ => RemeshConfig::default(),
         };
         if let Some(lines) = read(settings, "settings")? {
+            let (chain, lines) = chain_of(&lines)?;
             config.apply_text(&lines).map_err(|error| error.to_string())?;
+            config.chain = chain;
         }
         let guides = Guides { density: painted.as_deref(), ..Default::default() };
         openclare::Analysis::of(&input, &guides, &config).map_err(|error| error.to_string())

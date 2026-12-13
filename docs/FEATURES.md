@@ -33,6 +33,7 @@ The panel *openclare* of the Properties editor, on the tab of the mesh.
 | *Output: Triangles*, for *Simulation* | experimental | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](TRIANGLES.md), #226) |
 | *Output: Triangles*, for *Shape* (Blender's *Decimate*) | stable | follows no hard edge, curve or material, as the panel says |
 | *Output: N-gons* | experimental | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
+| *Output: SubD Cage* | experimental | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed loop (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
 | *Ask For: Number* | stable | |
 | *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253), not measured on the bench yet (batch `analyse-sizes`); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*). *Analyse* and *Show Sizes*, which measured and coloured the sizes before a remesh, removed in 0.34.0: their use was not plain |
 | *Density from Shape* | experimental | reads the shape with those sizes (#253) |
@@ -110,6 +111,7 @@ The panel *Reflection Check* of the Properties editor, on the tab of the mesh, f
 | `--curves` | experimental | as the loops (#195, #196, #44) |
 | `--poles`, `--poles-out` | experimental | as the poles of the add-on (#249) |
 | `--faces ngons`, `--creases-out` | experimental | as *Output: N-gons* |
+| `--chain slices` | experimental | as *Output: SubD Cage* |
 | `--edge-angle` | experimental | sharp edges of the work mesh, off by default, not yet the add-on's |
 | `--method triangles` | experimental | as *Output: Triangles* (#226) |
 | `--method integer-grid`, `--method instant-meshes` | experimental | other chains, kept for comparison (#9) |

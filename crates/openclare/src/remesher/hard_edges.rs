@@ -6,7 +6,7 @@ use crate::preprocess::{self, HardEdges, WorkMesh};
 use crate::recorder::Silent;
 
 use super::sizes::{WorkSize, quad_size_with};
-use super::{Guides, create};
+use super::{Guides, chosen};
 
 /// One shape whose hard edges are found again and again under other
 /// settings, as a host shows them while they are being set: what depends on
@@ -32,9 +32,9 @@ impl HardEdgeFinder {
     }
 
     /// The hard edges under `config`, as [`Remesher::hard_edges`] finds
-    /// them with the chain `config` names.
+    /// them with the chain `config` asks for (see [`chosen`]).
     pub fn find(&mut self, guides: &Guides, config: &RemeshConfig) -> Result<HardEdges> {
-        create(config.method).hard_edges(self, guides, config)
+        chosen(config).hard_edges(self, guides, config)
     }
 
     /// The sizes of quads found with a density painted other than `density`

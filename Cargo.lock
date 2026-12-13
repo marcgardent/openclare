@@ -5978,6 +5978,7 @@ name = "openclare-capi"
 version = "0.43.0"
 dependencies = [
  "openclare",
+ "openclare-slices",
 ]
 
 [[package]]
@@ -5987,6 +5988,7 @@ dependencies = [
  "openclare",
  "openclare-highs",
  "openclare-rerun",
+ "openclare-slices",
 ]
 
 [[package]]
@@ -6004,6 +6006,14 @@ version = "0.43.0"
 dependencies = [
  "openclare",
  "rerun",
+]
+
+[[package]]
+name = "openclare-slices"
+version = "0.43.0"
+dependencies = [
+ "openclare",
+ "rayon",
 ]
 
 [[package]]

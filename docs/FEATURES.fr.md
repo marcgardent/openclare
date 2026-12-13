@@ -35,6 +35,7 @@ Le panneau *openclare* de l'éditeur Properties, dans l'onglet du maillage.
 | *Output: Triangles*, pour *Simulation* | expérimental | quelques triangles en traversent un autre sur 3 modèles sur 12 ([TRIANGLES.fr.md](TRIANGLES.fr.md), #226) |
 | *Output: Triangles*, pour *Shape* (le *Decimate* de Blender) | stable | ne suit ni arête vive, ni courbe, ni matériau, comme le panneau le dit |
 | *Output: N-gons* | expérimental | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
+| *Output: SubD Cage* | expérimental | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses loops le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
 | *Ask For: Number* | stable | |
 | *Ask For: Sizes* (*Largest*, *Smallest* en pourcentage de lui), avec *Quads per Turn* | stable | stable par décision de Marc, 2 décembre 2026 : le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253), pas encore mesuré sur le banc (batch `analyse-sizes`) ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour avec *Quads per Turn* (tous avec *Output: N-gons*). *Analyse* et *Show Sizes*, qui mesuraient et coloraient les tailles avant un remaillage, retirés en 0.34.0 : leur usage n'était pas clair |
 | *Density from Shape* | expérimental | lit la forme avec ces tailles (#253) |
@@ -112,6 +113,7 @@ Le panneau *Reflection Check* de l'éditeur de propriétés, sur l'onglet du mai
 | `--curves` | expérimental | comme les loops (#195, #196, #44) |
 | `--poles`, `--poles-out` | expérimental | comme les pôles du greffon (#249) |
 | `--faces ngons`, `--creases-out` | expérimental | comme *Output: N-gons* |
+| `--chain slices` | expérimental | comme *Output: SubD Cage* |
 | `--edge-angle` | expérimental | arêtes vives du maillage de travail, désactivé par défaut, pas encore dans le greffon |
 | `--method triangles` | expérimental | comme *Output: Triangles* (#226) |
 | `--method integer-grid`, `--method instant-meshes` | expérimental | autres chaînes, gardées pour comparer (#9) |
