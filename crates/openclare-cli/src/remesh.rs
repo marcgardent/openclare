@@ -48,6 +48,9 @@ const SETTING_VARIABLES: &[(&str, &str)] =
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mut options = Options::parse(args)?;
     inject_ring_selector(&mut options.config)?;
+    if let Some(name) = &options.chain {
+        options.config.chain = Some(chain_named(name)?);
+    }
     if options.record.is_some() && !cfg!(feature = "rerun") {
         return Err("this build cannot record: build it with `cargo build --release --features rerun`".into());
     }
@@ -83,6 +86,9 @@ struct Options {
     creases_out: Option<String>,
     record: Option<String>,
     record_still: Option<String>,
+    /// The chain `--chain` names, given to the engine in place of the one
+    /// the configuration says.
+    chain: Option<String>,
     notes: bool,
 }
 
@@ -107,6 +113,7 @@ impl Options {
             creases_out: None,
             record: None,
             record_still: None,
+            chain: None,
             notes: false,
         };
         let mut settings = SettingLines::from_environment();
@@ -135,6 +142,10 @@ impl Options {
             "--config" | "--preset" => rest.value(arg).map(drop),
             "--notes" => {
                 self.notes = true;
+                Ok(())
+            }
+            "--chain" => {
+                self.chain = Some(rest.owned(arg)?);
                 Ok(())
             }
             "--closing-work" => {
@@ -640,6 +651,17 @@ fn inject_ring_selector(config: &mut RemeshConfig) -> Result<(), String> {
     Ok(())
 }
 
+/// The chain named `name`, built outside the engine and handed to it.
+fn chain_named(name: &str) -> Result<openclare::remesher::Chain, String> {
+    match name {
+        #[cfg(feature = "slices")]
+        openclare_slices::NAME => Ok(openclare::remesher::Chain::new(openclare_slices::Slices::default())),
+        #[cfg(not(feature = "slices"))]
+        "slices" => Err("this build has no chain by slices: build it with the `slices` feature".into()),
+        other => Err(format!("--chain: no chain named '{other}' (slices)")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -683,5 +705,13 @@ mod tests {
         assert!(error.starts_with("--smallest: "), "{error}");
         assert!(options("in.obj out.obj --quads").err().unwrap().contains("--quads expects a value"));
         assert!(options("in.obj out.obj --config a --preset organic").is_err());
+    }
+
+    #[test]
+    fn chain_names_the_chain_handed_to_the_engine() {
+        assert_eq!(options("in.obj out.obj --chain slices").unwrap().chain.as_deref(), Some("slices"));
+        assert!(chain_named("nothing").unwrap_err().contains("no chain named"));
+        #[cfg(feature = "slices")]
+        assert_eq!(chain_named("slices").unwrap().0.name(), "slices");
     }
 }

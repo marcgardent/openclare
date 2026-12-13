@@ -1565,7 +1565,7 @@ settings.hard_edge_angle = math.radians(30.0)
 # experimental features shown or hidden.
 owner = openclare.objects.object_to_remesh(bpy.context)
 kept = settings.output, settings.target
-for output, target, shown in itertools.product(("QUADS", "TRIANGLES", "NGONS"), ("COUNT", "SIZE"), (True, False)):
+for output, target, shown in itertools.product(("QUADS", "TRIANGLES", "NGONS", "CAGE"), ("COUNT", "SIZE"), (True, False)):
     settings.output, settings.target = output, target
     openclare.experimental.assumed = shown
     for block in blocks[:3]:
@@ -1899,6 +1899,41 @@ alone(ball)
 settings.output, settings.quads = before
 bpy.data.objects.remove(box)
 print("NGONS a cube as its six faces, creased; quads while hidden")
+
+# SubD Cage: a box four times as long as it is wide comes out as a closed
+# cage of quads, its Subdivision Surface modifier on it and its long edges
+# creased, where the rings turn their corners; no draft first. Hidden with
+# the experimental features, the same settings give quads.
+before = settings.output, settings.quads
+bpy.ops.mesh.primitive_cube_add()
+bar = bpy.context.active_object
+for vertex in bar.data.vertices:
+    vertex.co.z *= 4.0
+fine = bar.modifiers.new("fine", "SUBSURF")
+fine.subdivision_type, fine.levels = "SIMPLE", 4
+alone(bar)
+settings.output, settings.quads = "CAGE", 200
+assert not openclare.settings.draft_first(settings)
+assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
+result = bpy.context.active_object
+assert result.name.endswith(".cage"), result.name
+assert all(len(polygon.vertices) == 4 for polygon in result.data.polygons)
+assert 100 < len(result.data.polygons) < 300, len(result.data.polygons)
+subdivision = [modifier for modifier in result.modifiers if modifier.type == "SUBSURF"]
+assert len(subdivision) == 1 and subdivision[0].levels == 2 and subdivision[0].use_creases, list(result.modifiers)
+creases = result.data.attributes["crease_edge"]
+creased = sum(1 for value in creases.data if value.value > 0.0)
+assert creased >= 8, creased
+openclare.experimental.assumed = False
+alone(bar)
+assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
+result = bpy.context.active_object
+assert result.name.endswith(".quads") and not any(modifier.type == "SUBSURF" for modifier in result.modifiers)
+openclare.experimental.assumed = True
+alone(ball)
+settings.output, settings.quads = before
+bpy.data.objects.remove(bar)
+print("CAGE a long box as a creased cage with its Subdivision Surface; quads while hidden")
 # For the shape: Blender's Decimate (Collapse) makes them, as many as asked,
 # its painted density kept denser, said as such; Remesh Again does it again.
 group = ball.vertex_groups.new(name="top")

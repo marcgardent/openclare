@@ -43,6 +43,9 @@ OPTIONS (remesh):
     --most-quads <N>             with --largest: the most quads made; where the shape calls for more, every
                                  quad is made larger (default 200000)
     --method <NAME>              remeshing chain: quad-layout, integer-grid or instant-meshes
+    --chain slices               a prototype chain instead: a cage for a subdivision surface, its loops along
+                                 the rings planes cut across the shape, creased on their corners (write them
+                                 with --creases-out)
     --alignment <A>              pull of the edges towards curvature directions
     --singularity-reach <R>      cancel opposite singularities closer than R quad edges
     --singularity-tolerance <T>  what such a cancellation may cost

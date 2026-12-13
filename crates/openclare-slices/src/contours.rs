@@ -233,6 +233,152 @@ pub fn slice(mesh: &TriMesh, edges: &Edges, direction: Vec3, planes: usize, drif
     Slicing { score, contours, segments }
 }
 
+/// For each triangle the planes across `direction` cross, the axis of the
+/// contour through it, read off the surface rather than the planes: the
+/// direction most nearly square to the normals along the contour, which is
+/// the axis of a tube the contour goes round, whichever way the planes cut
+/// it. `None` where the normals along the contour do not span a plane (a
+/// flat part, a bump) or the axis is more than `reach` radians from
+/// `direction`: the planes' own direction is then the best there is. Only
+/// the triangles `wanted` keeps are looked at.
+pub fn axes(
+    mesh: &TriMesh,
+    edges: &Edges,
+    direction: Vec3,
+    planes: usize,
+    reach: f64,
+    wanted: &dyn Fn(usize) -> bool,
+) -> Vec<(u32, Vec3)> {
+    let height: Vec<f64> = mesh.positions.iter().map(|p| p.dot(direction)).collect();
+    let (low, high) = height.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &x| (l.min(x), h.max(x)));
+    let step = (high - low) / (planes + 1) as f64;
+    if step.is_nan() || step <= 0.0 {
+        return Vec::new();
+    }
+    let mut face_of = Vec::new();
+    let mut length = Vec::new();
+    let mut first_at: HashMap<u64, u32> = HashMap::new();
+    let mut joins = UnionFind::default();
+    for (f, tri) in mesh.triangles.iter().enumerate() {
+        let h = tri.map(|v| height[v as usize]);
+        let (lo, hi) = (h[0].min(h[1]).min(h[2]), h[0].max(h[1]).max(h[2]));
+        let first = (((lo - low) / step).floor().max(0.0) as usize).saturating_sub(1);
+        for k in first..planes {
+            let l = low + (k + 1) as f64 * step;
+            if l > hi {
+                break;
+            }
+            if l <= lo {
+                continue;
+            }
+            let mut ends = [(0u64, Vec3::ZERO); 2];
+            let mut found = 0;
+            for e in 0..3 {
+                let (a, b) = (e, (e + 1) % 3);
+                if (h[a] >= l) != (h[b] >= l) && found < 2 {
+                    let t = (l - h[a]) / (h[b] - h[a]);
+                    let pa = mesh.positions[tri[a] as usize];
+                    let pb = mesh.positions[tri[b] as usize];
+                    ends[found] = (k as u64 * edges.count as u64 + edges.of_triangle[f][e] as u64, pa + (pb - pa) * t);
+                    found += 1;
+                }
+            }
+            if found < 2 {
+                continue;
+            }
+            let segment = face_of.len() as u32;
+            face_of.push(f as u32);
+            length.push((ends[0].1 - ends[1].1).length());
+            joins.add();
+            for (key, _) in ends {
+                match first_at.entry(key) {
+                    std::collections::hash_map::Entry::Occupied(other) => joins.union(segment, *other.get()),
+                    std::collections::hash_map::Entry::Vacant(slot) => {
+                        slot.insert(segment);
+                    }
+                }
+            }
+        }
+    }
+    // The normals along each contour, as a tensor.
+    let normal = |f: usize| {
+        let [a, b, c] = mesh.corners(f);
+        (b - a).cross(c - a).normalize_or_zero()
+    };
+    let mut tensor: HashMap<u32, [[f64; 3]; 3]> = HashMap::new();
+    let roots: Vec<u32> = (0..face_of.len() as u32).map(|s| joins.find(s)).collect();
+    let mut keep: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    for (s, &f) in face_of.iter().enumerate() {
+        if wanted(f as usize) {
+            keep.insert(roots[s]);
+        }
+    }
+    for (s, &f) in face_of.iter().enumerate() {
+        if !keep.contains(&roots[s]) {
+            continue;
+        }
+        let n = normal(f as usize).to_array();
+        let m = tensor.entry(roots[s]).or_default();
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += length[s] * n[i] * n[j];
+            }
+        }
+    }
+    let axis: HashMap<u32, Vec3> = tensor
+        .iter()
+        .filter_map(|(&root, m)| {
+            let (least, next) = smallest_eigen(m);
+            // The normals span a plane: the second smallest is well above
+            // the smallest.
+            let trace = m[0][0] + m[1][1] + m[2][2];
+            (next.1 > 0.15 * trace && least.1 < 0.25 * next.1).then_some((root, least.0))
+        })
+        .collect();
+    let cos_reach = reach.cos();
+    face_of
+        .iter()
+        .enumerate()
+        .filter(|&(_, &f)| wanted(f as usize))
+        .filter_map(|(s, &f)| {
+            let a = *axis.get(&roots[s])?;
+            let a = if a.dot(direction) < 0.0 { -a } else { a };
+            (a.dot(direction) >= cos_reach).then_some((f, a))
+        })
+        .collect()
+}
+
+/// The eigenvector of the smallest eigenvalue of a symmetric 3×3 matrix,
+/// with that eigenvalue, and the second smallest eigenvalue (with its
+/// vector): by power iteration on the matrix shifted by its trace.
+fn smallest_eigen(m: &[[f64; 3]; 3]) -> ((Vec3, f64), (Vec3, f64)) {
+    let trace = m[0][0] + m[1][1] + m[2][2];
+    let apply = |v: Vec3| {
+        Vec3::new(
+            m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z,
+            m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z,
+            m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z,
+        )
+    };
+    let power = |start: Vec3, against: Option<Vec3>| {
+        let mut v = start.normalize();
+        for _ in 0..100 {
+            let mut next = v * trace - apply(v);
+            if let Some(a) = against {
+                next -= a * next.dot(a);
+            }
+            if next.length_squared() <= 0.0 {
+                break;
+            }
+            v = next.normalize();
+        }
+        (v, v.dot(apply(v)))
+    };
+    let least = power(Vec3::new(0.31, 0.53, 0.79), None);
+    let next = power(Vec3::new(0.83, -0.41, 0.37), Some(least.0));
+    (least, next)
+}
+
 #[derive(Default)]
 struct UnionFind {
     parent: Vec<u32>,

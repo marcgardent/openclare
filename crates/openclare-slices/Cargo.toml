@@ -1,13 +1,14 @@
 [package]
 name = "openclare-slices"
-description = "Prototype: cut a mesh by stacks of parallel planes in many orientations and let the contours vote for a direction"
+description = "Prototype chain: cut a mesh by stacks of parallel planes in many orientations, let the contours vote for a direction, and build a subdivision cage along the rings"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-# A prototype kept out of the default members of the workspace: today's
-# builds and tests do not see it (`cargo build -p openclare-slices`).
+# A prototype chain: the command line tool (`--chain slices`) and the C
+# interface (`chain = slices`) hand it to the engine; the engine does not
+# depend on it.
 [[bin]]
 name = "openclare-slices"
 path = "src/main.rs"
