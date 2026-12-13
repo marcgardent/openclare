@@ -32,8 +32,8 @@ impl Default for InstantMeshes {
 }
 
 impl Remesher for InstantMeshes {
-    fn method(&self) -> Method {
-        Method::InstantMeshes
+    fn name(&self) -> &str {
+        Method::InstantMeshes.name()
     }
 
     fn remesh_recorded(

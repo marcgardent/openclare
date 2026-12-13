@@ -85,8 +85,8 @@ impl Triangles {
 }
 
 impl Remesher for Triangles {
-    fn method(&self) -> Method {
-        Method::Triangles
+    fn name(&self) -> &str {
+        Method::Triangles.name()
     }
 
     fn remesh_recorded(

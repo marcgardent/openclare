@@ -1,0 +1,18 @@
+[package]
+name = "openclare-slices"
+description = "Prototype: cut a mesh by stacks of parallel planes in many orientations and let the contours vote for a direction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# A prototype kept out of the default members of the workspace: today's
+# builds and tests do not see it (`cargo build -p openclare-slices`).
+[[bin]]
+name = "openclare-slices"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+openclare = { path = "../openclare" }
+rayon.workspace = true
