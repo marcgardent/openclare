@@ -112,14 +112,16 @@ The ogre of the bench (`bench/scenes/ogre.blend`, 199,764 triangles), default se
 | ---: | ---: | --- | ---: | ---: | ---: | ---: |
 | 1,500 | 1,345 | 62 / 46 / 4 / 0 | 2 | 5 | 20 | 0 |
 | 4,000 | 3,709 | 125 / 97 / 7 / 2 | 5 | 10 | 30 | 0 |
+| 14,000 | 13,300 | 221 / 183 / 15 / 0 | 10 | 14 | 60 | 0 |
 
-![The cage of the ogre at 4,000 quads: on top over the source, creases in red; below under a Subdivision Surface of two levels](pictures/ogre-cage-4000.jpg)
+![The cage of the ogre at 14,000 quads: on top over the source, creases in red; below under a Subdivision Surface of two levels](pictures/ogre-cage-14000.jpg)
 
 Each cage is closed, made of quads only, of Euler characteristic 2 (the
 pictures: `pictures/ogre-cage-1500.jpg`, `pictures/ogre-cage-4000.jpg`,
+`pictures/ogre-cage-14000.jpg`,
 rendered by `render_cage.py` without a window). A run
 takes about 5 s: the vote about 2.5 s, the height 1.5 s, the rings 0.04 s
-and the cage 0.3 to 0.7 s, on an i7-7700K (4 cores, 8 threads, 2017) with
+and the cage 0.3 to 2.1 s (14,000 quads), on an i7-7700K (4 cores, 8 threads, 2017) with
 six threads, the machine shared with other work (load 1 to 4); not
 measured on the lab.
 
@@ -132,6 +134,9 @@ What it does not do yet, seen on the ogre and the known answers:
 - the fingers come out as thin tubes of four quads, which a subdivision
   makes spiky; at 1,500 quads the hands are cut off as thin branches and
   capped as mitts;
-- the shoes, capped from the ankle, come out flat at the toe;
-- the details of the face (nose, mouth, eyes) are lost: the rings cut
-  across the head, nothing follows the features.
+- the shoes, capped from the ankle, come out flat at the toe below 14,000
+  quads;
+- below 4,000 quads the details of the face (nose, mouth, eyes) are lost:
+  the rings cut across the head, nothing follows the features; at 14,000
+  the nose, the ears, the warts and the belt are there, the rings still
+  plain across them.
