@@ -25,7 +25,7 @@ SETTINGS = {
 }
 # The values of a setting that are experimental where its others are not,
 # each with the value the engine is given in its place while they are hidden.
-VALUES = {"output": {"NGONS": "QUADS"}}
+VALUES = {"output": {"NGONS": "QUADS", "CAGE": "QUADS"}}
 # Whether they are shown where the preferences cannot be read: the add-on
 # registered by a script rather than enabled (the tests).
 assumed = True

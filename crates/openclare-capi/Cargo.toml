@@ -15,3 +15,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 openclare = { path = "../openclare" }
+# The chain by slices, asked for by the setting `chain = slices`: a cage for
+# a subdivision surface (a prototype, in pure Rust).
+openclare-slices = { path = "../openclare-slices" }

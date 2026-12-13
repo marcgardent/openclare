@@ -9,7 +9,7 @@ import numpy
 from . import engine, experimental
 from .edges import marked_lines, marked_sharp
 from .objects import stretch_of
-from .settings import shape_of, smallest_of
+from .settings import of_cage, shape_of, smallest_of
 
 
 def weights_of(evaluated, mesh, name):
@@ -78,6 +78,9 @@ def engine_settings_of(original, evaluated, source):
         engine_settings["method"] = "triangles"
     if settings.output == "NGONS":
         engine_settings["faces"] = "ngons"
+    if of_cage(settings):
+        # Read by the C interface, which hands the chain to the engine.
+        engine_settings["chain"] = "slices"
     density = None
     if settings.density_group:
         density = weights_of(evaluated, source, settings.density_group)

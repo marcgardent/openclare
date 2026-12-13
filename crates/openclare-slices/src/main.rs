@@ -1,11 +1,18 @@
-//! The prototype's own command: the vote of the directions on a mesh.
+//! The prototype's own command: the vote of the directions on a mesh, or the
+//! cage built on it.
 //!
 //!     openclare-slices <mesh.obj> [--directions 64] [--planes 200] [--max-tilt 30]
 //!                      [--drift-weight 1] [--smoothing 20] [--normal-smoothing 10] [--out votes.txt]
+//!     openclare-slices <mesh.obj> --cage cage.obj [--quads 1000] [--curves rings.obj]
+//!                      [--creases-out creases.txt] [--no-fit]
 //!
-//! Prints the time of each stage and two checks, and writes, one line per
-//! triangle of the mesh, the direction it voted for and the margin of the
-//! vote (`x y z margin`, or `-` where no direction could vote).
+//! The vote: prints the time of each stage and two checks, and writes, one
+//! line per triangle of the mesh, the direction it voted for and the margin
+//! of the vote (`x y z margin`, or `-` where no direction could vote).
+//!
+//! The cage: writes it, and on demand the Bézier chain of each ring as lines
+//! and the creases (`a b weight`, vertices counted from 1, as the command of
+//! the engine writes them).
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -16,7 +23,8 @@ use openclare::curvature::TensorField;
 use openclare::geometry::{vertex_areas, vertex_normals};
 use openclare::mesh::TriMesh;
 use openclare::mesh::obj::read_obj;
-use openclare_slices::{Edges, Vote, VoteSettings, vote};
+use openclare::mesh::obj::write_obj_poly;
+use openclare_slices::{CageSettings, Edges, Slices, Vote, VoteSettings, vote};
 
 fn main() -> ExitCode {
     match run() {
@@ -33,6 +41,11 @@ fn run() -> Result<(), String> {
     let mut settings = VoteSettings::default();
     let mut input = None;
     let mut out = None;
+    let mut cage_out = None;
+    let mut curves_out = None;
+    let mut creases_out = None;
+    let mut quads = 1000usize;
+    let mut fit_limit = true;
     while let Some(arg) = args.next() {
         let mut value = |name: &str| args.next().ok_or_else(|| format!("{name} takes a value"));
         match arg.as_str() {
@@ -43,6 +56,11 @@ fn run() -> Result<(), String> {
             "--smoothing" => settings.smoothing = number(&value("--smoothing")?)?,
             "--normal-smoothing" => settings.normal_smoothing = number(&value("--normal-smoothing")?)?,
             "--out" => out = Some(value("--out")?),
+            "--cage" => cage_out = Some(value("--cage")?),
+            "--curves" => curves_out = Some(value("--curves")?),
+            "--creases-out" => creases_out = Some(value("--creases-out")?),
+            "--quads" => quads = number(&value("--quads")?)?,
+            "--no-fit" => fit_limit = false,
             _ if input.is_none() && !arg.starts_with("--") => input = Some(arg),
             _ => return Err(format!("unknown argument {arg}")),
         }
@@ -58,6 +76,11 @@ fn run() -> Result<(), String> {
         start.elapsed().as_secs_f64()
     );
     println!("threads: {}", rayon::current_num_threads());
+    if let Some(cage_out) = cage_out {
+        let chain =
+            Slices { vote: settings, cage: CageSettings { fit_limit, ..CageSettings::default() }, ..Slices::default() };
+        return cage(&mesh, &chain, quads, &cage_out, curves_out.as_deref(), creases_out.as_deref());
+    }
 
     let found = vote(&mesh, &settings);
     println!(
@@ -177,4 +200,75 @@ fn curvature_check(mesh: &TriMesh, found: &Vote) {
         percent(along, faces.len()),
         percent(shuffled, faces.len())
     );
+}
+
+/// Builds the cage of `mesh` with about `quads` quads and writes it.
+fn cage(
+    mesh: &TriMesh,
+    chain: &Slices,
+    quads: usize,
+    out: &str,
+    curves_out: Option<&str>,
+    creases_out: Option<&str>,
+) -> Result<(), String> {
+    let spacing = (mesh.surface_area() / quads.max(1) as f64).sqrt();
+    let built = chain.build(mesh, spacing);
+    for (stage, time) in &built.timings {
+        println!("{stage}: {:.2} s", time.as_secs_f64());
+    }
+    let levels = &built.levels;
+    let mut kinds = std::collections::BTreeMap::<(usize, usize), usize>::new();
+    for piece in &levels.pieces {
+        *kinds.entry((piece.lower.len(), piece.upper.len())).or_default() += 1;
+    }
+    println!(
+        "levels: {}, rings: {}, pieces: {} (rings below, above: count {:?}), open level sets: {}, pieces lost: {}",
+        levels.values.len(),
+        levels.rings.len(),
+        levels.pieces.len(),
+        kinds,
+        levels.open,
+        levels.lost
+    );
+    let cage = &built.cage;
+    let stats = cage.mesh.stats();
+    println!(
+        "cage: {} vertices, {} faces ({} quads), {} border edges, {} non-manifold edges, {} defects, euler {}",
+        stats.vertices,
+        stats.faces,
+        stats.quads,
+        stats.boundary_edges,
+        stats.non_manifold_edges,
+        cage.defects,
+        stats.euler_characteristic()
+    );
+    println!("poles by valence: {:?}", stats.valences);
+    println!(
+        "junctions: {}, bridges: {}, caps: {}, creases: {}",
+        cage.junctions,
+        cage.bridges,
+        cage.caps,
+        cage.creases.len()
+    );
+    write_obj_poly(out, &cage.mesh).map_err(|e| e.to_string())?;
+    println!("wrote {out}");
+    if let Some(path) = curves_out {
+        let mut file = BufWriter::new(File::create(path).map_err(|e| format!("{path}: {e}"))?);
+        let mut first = 1;
+        for curve in &cage.curves {
+            for p in curve {
+                writeln!(file, "v {} {} {}", p.x, p.y, p.z).map_err(|e| e.to_string())?;
+            }
+            let indices: Vec<String> = (0..curve.len()).map(|i| (first + i).to_string()).collect();
+            writeln!(file, "l {} {}", indices.join(" "), first).map_err(|e| e.to_string())?;
+            first += curve.len();
+        }
+        println!("wrote {path}");
+    }
+    if let Some(path) = creases_out {
+        let text: String = cage.creases.iter().map(|([a, b], w)| format!("{} {} {w}\n", a + 1, b + 1)).collect();
+        std::fs::write(path, text).map_err(|e| format!("{path}: {e}"))?;
+        println!("wrote {path}");
+    }
+    Ok(())
 }

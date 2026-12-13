@@ -17,14 +17,20 @@ openclare = { path = "../openclare" }
 openclare-rerun = { path = "../openclare-rerun", optional = true }
 # The exact solver of `--quality slow`: see below.
 openclare-highs = { path = "../openclare-highs", optional = true }
+# The chain by slices of `--chain slices`: see below.
+openclare-slices = { path = "../openclare-slices", optional = true }
 
 [features]
-default = ["highs"]
+default = ["highs", "slices"]
 # `openclare remesh --quality slow`: rings chosen by HiGHS, a mixed-integer
 # solver built from its sources (cmake and a C++ compiler). On by default;
 # `--no-default-features` builds without it, and the slow quality is then
 # refused.
 highs = ["dep:openclare-highs"]
+# `openclare remesh --chain slices`: a cage for a subdivision surface, its
+# loops along the rings planes cut across the shape (a prototype, in pure
+# Rust). On by default.
+slices = ["dep:openclare-slices"]
 # `openclare remesh --record file.rrd`: records what each stage makes, for the
 # Rerun viewer. Off by default: it brings a few hundred crates with it and
 # asks for Rust 1.95.

@@ -8,7 +8,7 @@ from .edges import along_lines, crease_edges, flag_edges, mark_curve_edges, segm
 from .objects import select_only
 from .report import REPORT
 from .request import engine_input, engine_run
-from .settings import of_ngons
+from .settings import of_cage, of_ngons
 
 
 def quads_of(
@@ -98,9 +98,22 @@ def smooth_by_angle(obj, shading, angle):
         bpy.ops.object.shade_auto_smooth(angle=angle)
 
 
+CAGE = ".cage"
+
+
 def kind_of(settings):
     """What the names of a result end with, by what these settings make of it."""
-    return ".tris" if settings.output == "TRIANGLES" else ".ngons" if of_ngons(settings) else ".quads"
+    if settings.output == "TRIANGLES":
+        return ".tris"
+    return ".ngons" if of_ngons(settings) else CAGE if of_cage(settings) else ".quads"
+
+
+def subdivided(obj):
+    """`obj`, a cage, with the Subdivision Surface modifier it is made for:
+    two levels in the viewport and for the render, its creases used."""
+    modifier = obj.modifiers.new("Subdivision", "SUBSURF")
+    modifier.levels = modifier.render_levels = 2
+    modifier.use_creases = True
 
 
 def place_result(context, original, mesh, kind, report):
@@ -117,6 +130,8 @@ def place_result(context, original, mesh, kind, report):
     remeshed[REPORT] = {key: str(value) for key, value in report.items()}
     for collection in original.users_collection or [context.collection]:
         collection.objects.link(remeshed)
+    if kind == CAGE:
+        subdivided(remeshed)
     smooth_by_angle(remeshed, settings.shading, settings.hard_edge_angle)
     select_only(context, remeshed)
     return remeshed
