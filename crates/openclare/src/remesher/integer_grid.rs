@@ -42,8 +42,8 @@ impl Default for IntegerGrid {
 }
 
 impl Remesher for IntegerGrid {
-    fn method(&self) -> Method {
-        Method::IntegerGrid
+    fn name(&self) -> &str {
+        Method::IntegerGrid.name()
     }
 
     fn remesh_recorded(
