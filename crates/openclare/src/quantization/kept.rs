@@ -62,16 +62,16 @@ impl<'a> Admission<'a> {
         kept.first().map_or(self.plain_spirals, |first| first.spirals.unwrap_or(self.plain_spirals))
     }
 
-    /// The candidates of the ways that are admitted, the work they took
-    /// added to `report`.
+    /// The candidates of the ways that are admitted, added to `kept`, and
+    /// the work they took to `report`.
     pub(super) fn keep_ways(
         &self,
         ways: &[Way],
         searched: Vec<Searched>,
+        kept: &mut Vec<Kept>,
         report: &mut Report,
         trace: &Trace,
-    ) -> Vec<Kept> {
-        let mut kept: Vec<Kept> = Vec::new();
+    ) {
         for (way, searched) in ways.iter().zip(searched) {
             report.moves += searched.moves;
             report.scans += searched.scans;
@@ -80,7 +80,7 @@ impl<'a> Admission<'a> {
                 if trace.tubes {
                     self.trace_candidate(way, round, &candidate);
                 }
-                if self.admits(&candidate.lengths, candidate.spirals, &kept) {
+                if self.admits(&candidate.lengths, candidate.spirals, kept) {
                     kept.push(Kept {
                         spirals: Some(candidate.spirals),
                         held: candidate.held,
@@ -91,7 +91,6 @@ impl<'a> Admission<'a> {
                 }
             }
         }
-        kept
     }
 
     fn trace_candidate(&self, way: &Way, round: usize, candidate: &Candidate) {
@@ -131,6 +130,7 @@ pub(super) fn imported_then_plain(tmesh: &TMesh, plain: Lengths, scale: Option<f
 /// Lengths kept to choose from: their spirals, where they were counted, the
 /// turns they held, whether a round of the slow quality mode found them,
 /// and the way of closing and the round of cuts that did.
+#[derive(Clone)]
 pub(super) struct Kept {
     pub(super) lengths: Lengths,
     pub(super) spirals: Option<f64>,

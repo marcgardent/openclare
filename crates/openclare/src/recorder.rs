@@ -17,7 +17,7 @@ use crate::mesh::{PolyMesh, TriMesh};
 use crate::parametrization::Parametrization;
 use crate::preprocess::WorkMesh;
 use crate::quantization::Quantization;
-use crate::tmesh::{NodeKind, TMesh};
+use crate::tmesh::{Layout, NodeKind, TMesh};
 
 /// Red, green, blue.
 pub type Colour = [u8; 3];
@@ -49,6 +49,14 @@ pub trait Recorder {
     /// made of several pieces meshed apart. A stage is over when another
     /// one records; what is under `notes` belongs to no stage.
     fn record(&mut self, path: &str, shape: Shape<'_>);
+
+    /// Whether what the stage `stage` (the first part of a path, one of
+    /// [`STAGES`]) would show is kept: a stage prepares nothing that is not.
+    /// By default, all of them while listening.
+    fn wants(&self, stage: &str) -> bool {
+        let _ = stage;
+        self.is_listening()
+    }
 
     /// Told when a stage begins, by a name meant to be read ("cross field",
     /// or "piece 3 of 12: cross field"), whether anything is kept or not:
@@ -91,12 +99,77 @@ impl Recorder for Piece<'_> {
         self.recorder.is_listening()
     }
 
+    fn wants(&self, stage: &str) -> bool {
+        self.recorder.wants(stage)
+    }
+
     fn record(&mut self, path: &str, shape: Shape<'_>) {
         self.recorder.record(&format!("{path}/{}", self.name), shape);
     }
 
     fn begin(&mut self, stage: &str) -> Result<()> {
         self.recorder.begin(&format!("{}: {stage}", self.place))
+    }
+}
+
+/// The stages that prepare what they show only when it is wanted
+/// ([`Recorder::wants`]). Other stages record what they have at hand anyway.
+pub const STAGES: &[&str] =
+    &["work", "curvature", "sizing", "cross-field", "singularities", "map", "layout", "tracing", "quantization"];
+
+/// Where each better grid the quantization would keep is recorded, as it
+/// comes: meshed, not yet settled on the surface.
+pub const BEST_GRID: &str = "quantization/best-grid";
+/// The stage of [`BEST_GRID`].
+pub const BEST_GRID_STAGE: &str = "quantization";
+
+/// How many instants of the race of the traces are shown (`tracing/grown-NN`).
+pub const TRACING_STEPS: usize = 12;
+
+/// How many quads a side a rectangle of the T-mesh is shown with at most.
+const PATCH_CELLS: usize = 8;
+
+/// How many colours the rectangles of the T-mesh are told apart by: the
+/// value of each point of `layout/patches`, from 0, the same over a
+/// rectangle and different from its neighbours' where these suffice.
+pub const PATCH_COLOURS: usize = 6;
+
+/// A shape that owns what it shows: what a piece meshed on another thread
+/// sends to the thread that speaks to the recorder.
+#[derive(Clone, Debug)]
+pub enum OwnedShape {
+    Surface { mesh: TriMesh, values: Option<Vec<f64>> },
+    Polygons(PolyMesh),
+    Lines { strips: Vec<Vec<Vec3>>, colour: Colour },
+    Points { positions: Vec<Vec3>, labels: Option<Vec<String>>, colour: Colour },
+    Note(String),
+}
+
+impl OwnedShape {
+    pub fn of(shape: Shape<'_>) -> Self {
+        match shape {
+            Shape::Surface { mesh, values } => {
+                Self::Surface { mesh: mesh.clone(), values: values.map(<[f64]>::to_vec) }
+            }
+            Shape::Polygons(mesh) => Self::Polygons(mesh.clone()),
+            Shape::Lines { strips, colour } => Self::Lines { strips: strips.to_vec(), colour },
+            Shape::Points { positions, labels, colour } => {
+                Self::Points { positions: positions.to_vec(), labels: labels.map(<[String]>::to_vec), colour }
+            }
+            Shape::Note(text) => Self::Note(text.to_string()),
+        }
+    }
+
+    pub fn shape(&self) -> Shape<'_> {
+        match self {
+            Self::Surface { mesh, values } => Shape::Surface { mesh, values: values.as_deref() },
+            Self::Polygons(mesh) => Shape::Polygons(mesh),
+            Self::Lines { strips, colour } => Shape::Lines { strips, colour: *colour },
+            Self::Points { positions, labels, colour } => {
+                Shape::Points { positions, labels: labels.as_deref(), colour: *colour }
+            }
+            Self::Note(text) => Shape::Note(text),
+        }
     }
 }
 
@@ -136,11 +209,13 @@ fn show_hard_edges(recorder: &mut dyn Recorder, stage: &str, work: &WorkMesh) {
 
 /// The work mesh and its hard edges, then how much it bends.
 pub(crate) fn show_work(recorder: &mut dyn Recorder, work: &WorkMesh) {
-    if !recorder.is_listening() {
+    if recorder.wants("work") {
+        show_surface(recorder, "work", work);
+        show_hard_edges(recorder, "work", work);
+    }
+    if !recorder.wants("curvature") {
         return;
     }
-    show_surface(recorder, "work", work);
-    show_hard_edges(recorder, "work", work);
     let bend: Vec<f64> =
         (0..work.mesh.positions.len()).map(|v| work.curvature.k1[v].abs().max(work.curvature.k2[v].abs())).collect();
     recorder.record("curvature/bend", Shape::Surface { mesh: &work.mesh, values: Some(&bend) });
@@ -149,7 +224,7 @@ pub(crate) fn show_work(recorder: &mut dyn Recorder, work: &WorkMesh) {
 
 /// How long the edges are asked to be, relative to the mean.
 pub(crate) fn show_sizing(recorder: &mut dyn Recorder, work: &WorkMesh) {
-    if recorder.is_listening() {
+    if recorder.wants("sizing") {
         recorder.record("sizing/edge-length", Shape::Surface { mesh: &work.mesh, values: Some(&work.sizing) });
         show_hard_edges(recorder, "sizing", work);
     }
@@ -158,7 +233,7 @@ pub(crate) fn show_sizing(recorder: &mut dyn Recorder, work: &WorkMesh) {
 /// A cross field under `stage`: one cross per face, and its singularities
 /// by the valence the vertex there will have.
 pub(crate) fn show_field(recorder: &mut dyn Recorder, stage: &str, work: &WorkMesh, field: &CrossField) {
-    if !recorder.is_listening() {
+    if !recorder.wants(stage) {
         return;
     }
     let mesh = &work.mesh;
@@ -215,10 +290,10 @@ fn show_cuts(recorder: &mut dyn Recorder, stage: &str, work: &WorkMesh, layout: 
 /// The map the layout is cut from: its grid lines over the surface, the
 /// triangles it folds over, and what became of the lines it was to keep.
 pub(crate) fn show_map(recorder: &mut dyn Recorder, work: &WorkMesh, map: &Parametrization) {
-    if !recorder.is_listening() {
+    let stage = "map";
+    if !recorder.wants(stage) {
         return;
     }
-    let stage = "map";
     show_surface(recorder, stage, work);
     let mesh = &work.mesh;
     let corners = |f: usize| mesh.triangles[f].map(|v| mesh.positions[v as usize]);
@@ -393,12 +468,43 @@ pub(crate) fn show_map(recorder: &mut dyn Recorder, work: &WorkMesh, map: &Param
     }
 }
 
-/// The T-mesh: its lines, and its nodes by kind.
-pub(crate) fn show_layout(recorder: &mut dyn Recorder, work: &WorkMesh, layout: &TMesh) {
-    if !recorder.is_listening() {
+/// The race of the traces that cut the surface into rectangles, at
+/// [`TRACING_STEPS`] instants of it (`tracing/grown-01`, ...): every trace
+/// as far as it had gone then, the borders and hard edges whole. The race
+/// lays the traces down the one furthest behind first, so these are the
+/// cuts in the order they were made (to within a triangle), shown once the
+/// race is over.
+pub(crate) fn show_tracing(recorder: &mut dyn Recorder, work: &WorkMesh, layout: &Layout) {
+    let stage = "tracing";
+    if !recorder.wants(stage) {
         return;
     }
+    let tmesh = &layout.tmesh;
+    let topology = crate::mesh::Topology::build(&work.mesh);
+    let cut = &layout.map.cut;
+    let map = crate::tmesh::walk::Map::new(&work.mesh, &topology, &layout.map.uv, &cut.seam, &cut.transition);
+    let end = tmesh.traces.iter().filter(|trace| !trace.feature).map(|trace| trace.final_length()).fold(0.0, f64::max);
+    if end <= 0.0 {
+        return;
+    }
+    show_surface(recorder, stage, work);
+    for step in 1..=TRACING_STEPS {
+        let time = end * step as f64 / TRACING_STEPS as f64;
+        let strips: Vec<Vec<Vec3>> =
+            tmesh.traces.iter().map(|trace| trace.grown(&map, time)).filter(|way| way.len() > 1).collect();
+        recorder.record(&format!("{stage}/grown-{step:02}"), Shape::Lines { strips: &strips, colour: CUTS });
+    }
+}
+
+/// The T-mesh: its lines, its nodes by kind, and its rectangles filled, in
+/// colours that tell neighbours apart (`layout/patches`).
+pub(crate) fn show_layout(recorder: &mut dyn Recorder, work: &WorkMesh, whole: &Layout) {
+    if !recorder.wants("layout") {
+        return;
+    }
+    let layout = &whole.tmesh;
     show_cuts(recorder, "layout", work, layout);
+    show_patches(recorder, work, whole);
     let nodes: Layers<NodeKind> = [
         ("singularities", |kind| matches!(kind, NodeKind::Singularity { .. }), VALENCE_5),
         ("corners", |kind| kind == NodeKind::Corner, CORNERS),
@@ -415,7 +521,7 @@ pub(crate) fn show_layout(recorder: &mut dyn Recorder, work: &WorkMesh, layout: 
 
 /// The whole length each arc of the T-mesh was given, written at its middle.
 pub(crate) fn show_lengths(recorder: &mut dyn Recorder, work: &WorkMesh, layout: &TMesh, quantized: &Quantization) {
-    if !recorder.is_listening() {
+    if !recorder.wants("quantization") {
         return;
     }
     show_cuts(recorder, "quantization", work, layout);
@@ -427,6 +533,54 @@ pub(crate) fn show_lengths(recorder: &mut dyn Recorder, work: &WorkMesh, layout:
         let shape = Shape::Points { positions: &middles, labels: Some(&labels), colour: CUTS };
         recorder.record("quantization/lengths", shape);
     }
+}
+
+/// The rectangles of the T-mesh, each as a grid over the surface it
+/// covers, one value per point: its colour among [`PATCH_COLOURS`].
+fn show_patches(recorder: &mut dyn Recorder, work: &WorkMesh, layout: &Layout) {
+    let fills = crate::meshing::patch_fills(work, layout, PATCH_CELLS);
+    let colours = patch_colours(&layout.tmesh);
+    let mut mesh = TriMesh::default();
+    let mut values = Vec::new();
+    for (patch, quads) in fills.iter().enumerate() {
+        for quad in quads {
+            let first = mesh.positions.len() as u32;
+            mesh.positions.extend_from_slice(quad);
+            values.extend([colours[patch] as f64; 4]);
+            mesh.triangles.push([first, first + 1, first + 2]);
+            mesh.triangles.push([first, first + 2, first + 3]);
+        }
+    }
+    if !mesh.triangles.is_empty() {
+        recorder.record("layout/patches", Shape::Surface { mesh: &mesh, values: Some(&values) });
+    }
+}
+
+/// A colour for each rectangle of `layout`, among [`PATCH_COLOURS`]: the
+/// first that none of its neighbours across an arc has yet, the largest
+/// rectangles first.
+fn patch_colours(layout: &TMesh) -> Vec<usize> {
+    let count = layout.patches.len();
+    let mut neighbours = vec![Vec::new(); count];
+    for arc in &layout.arcs {
+        let [a, b] = arc.patches.map(|patch| patch as usize);
+        if a < count && b < count && a != b {
+            neighbours[a].push(b);
+            neighbours[b].push(a);
+        }
+    }
+    let area = |patch: usize| layout.patches[patch].sides.map_or(0.0, |sides| sides[0] * sides[1]);
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by(|&a, &b| area(b).total_cmp(&area(a)).then(a.cmp(&b)));
+    let mut colour = vec![usize::MAX; count];
+    for patch in order {
+        let taken: Vec<usize> = neighbours[patch].iter().map(|&other| colour[other]).collect();
+        // Past the palette, the colour its neighbours share least.
+        colour[patch] = (0..PATCH_COLOURS).find(|c| !taken.contains(c)).unwrap_or_else(|| {
+            (0..PATCH_COLOURS).min_by_key(|c| taken.iter().filter(|&t| t == c).count()).unwrap_or(0)
+        });
+    }
+    colour
 }
 
 #[cfg(test)]

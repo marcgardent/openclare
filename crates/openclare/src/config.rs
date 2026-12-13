@@ -122,6 +122,10 @@ pub struct RemeshConfig {
     /// plane of symmetry: the quad mesh is made the same on both sides of
     /// it (see [`crate::symmetry`]).
     pub symmetry: Option<Axis>,
+    /// Set by the host while the run goes on, to have it end soon with the
+    /// best it has found (see [`crate::hurry`]): from then on the run is
+    /// finished as a draft is. Not a setting: never written nor read.
+    pub hurry: crate::hurry::Hurry,
 }
 
 /// Vertices of the input closer to the plane of symmetry than this share of
@@ -296,6 +300,7 @@ impl RemeshConfig {
             ring_selector: Selector::default(),
             seed: 1,
             symmetry: None,
+            hurry: Default::default(),
         }
     }
 
@@ -327,6 +332,13 @@ impl RemeshConfig {
             let known: Vec<&str> = PRESETS.iter().map(|preset| preset.name).collect();
             Error::InvalidParams(format!("unknown preset '{name}' (known: {})", known.join(", ")))
         })
+    }
+
+    /// The run ends as soon as it can: a draft, or a run the host asked to
+    /// hurry. Neither is done again where its map folds or lets go of a
+    /// line.
+    pub fn drafting(&self) -> bool {
+        self.draft || self.hurry.is_set()
     }
 
     /// Runs the configured chain on `input`.

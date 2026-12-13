@@ -1549,3 +1549,71 @@ fn three_rings_round_a_cube_come_back_as_eight_patches_of_quads() {
         assert_eq!(openclare_patches_ok(openclare_patcher_fill(null(), null(), null(), null(), 0, 1.0)), 0);
     }
 }
+
+/// Keeps the path and the kind of every shape it is shown.
+unsafe extern "C" fn keep_shape(
+    path: *const c_char,
+    kind: u32,
+    _: *const f32,
+    position_count: usize,
+    _: *const u32,
+    _: usize,
+    _: *const u32,
+    _: usize,
+    _: *const f32,
+    _: u32,
+    user: *mut c_void,
+) {
+    let seen = unsafe { &mut *(user as *mut Vec<(String, u32, usize)>) };
+    seen.push((text(path), kind, position_count));
+}
+
+#[test]
+fn a_watched_run_shows_its_stages_and_a_hurried_one_still_gives_quads() {
+    let (positions, triangles) = ball();
+    let settings = CString::new("quads = 600\n").unwrap();
+    let stages = CString::new("cross-field, singularities,tracing,layout,quantization").unwrap();
+    let mut seen: Vec<(String, u32, usize)> = Vec::new();
+    unsafe {
+        let hurry = openclare_hurry_new();
+        openclare_hurry_set(hurry);
+        let result = openclare_remesh_watched(
+            positions.as_ptr(),
+            positions.len() / 3,
+            triangles.as_ptr(),
+            triangles.len() / 3,
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            0,
+            c"organic".as_ptr(),
+            settings.as_ptr(),
+            None,
+            Some(keep_shape),
+            stages.as_ptr(),
+            hurry,
+            &mut seen as *mut Vec<(String, u32, usize)> as *mut c_void,
+        );
+        assert_eq!(openclare_result_ok(result), 1, "{}", text(openclare_result_error(result)));
+        assert!(text(openclare_result_report(result)).contains("hurried = 1"));
+        assert!(openclare_result_face_count(result) > 0);
+        openclare_result_free(result);
+        openclare_hurry_free(hurry);
+    }
+    let has = |path: &str, kind: u32| seen.iter().any(|(seen, k, count)| seen == path && *k == kind && *count > 0);
+    assert!(has("cross-field/crosses", OPENCLARE_SHAPE_LINES), "{seen:?}");
+    assert!(has("tracing/grown-12", OPENCLARE_SHAPE_LINES), "{seen:?}");
+    assert!(has("layout/patches", OPENCLARE_SHAPE_TRIANGLES), "{seen:?}");
+    assert!(has("quantization/best-grid", OPENCLARE_SHAPE_POLYGONS), "{seen:?}");
+    // Not asked for, and never the surface a stage draws on.
+    assert!(seen.iter().all(|(path, _, _)| !path.ends_with("/surface") && !path.starts_with("map/")), "{seen:?}");
+}

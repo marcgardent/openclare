@@ -70,6 +70,11 @@ pub struct Request {
     /// it. `None` for the engine's own bounds. A run that must end soon
     /// (in a browser, on one thread) gives one.
     pub closing_work: Option<u64>,
+    /// Set by the host to have the closing end soon (see [`crate::hurry`]):
+    /// the searches under way stop at their next step, none is started, and
+    /// the best lengths found so far are kept. The plain lengths are always
+    /// searched to the end: without them there is nothing to keep.
+    pub hurry: crate::hurry::Hurry,
 }
 
 impl Default for Request {
@@ -82,6 +87,7 @@ impl Default for Request {
             experiment: Experiment::default(),
             merge_singularities: false,
             closing_work: None,
+            hurry: Default::default(),
         }
     }
 }
@@ -180,21 +186,37 @@ impl Quantization {
     }
 }
 
+/// Who follows a quantization, from the thread that called it.
+pub trait Progress {
+    /// How far it is ("quantization 3/12"), between its steps: a step is a
+    /// search that can take a while. An error stops it there, and is what
+    /// is given back.
+    fn step(&mut self, step: &str) -> Result<()>;
+
+    /// The lengths it would give if it were hurried now changed for
+    /// better ones: first the plain lengths, then each that closes more
+    /// loops. They are the first of what it gives in the end only if no
+    /// better ones come after.
+    fn better(&mut self, best: &Quantization) {
+        let _ = best;
+    }
+}
+
+/// A function told of the steps alone.
+impl<F: FnMut(&str) -> Result<()>> Progress for F {
+    fn step(&mut self, step: &str) -> Result<()> {
+        self(step)
+    }
+}
+
 pub trait Quantizer {
     fn kind(&self) -> Kind;
     fn quantize(&self, tmesh: &TMesh, request: &Request) -> Result<Quantization>;
 
-    /// [`Self::quantize`], telling `told` how far it is ("quantization 3/12")
-    /// between its steps, from the thread that called it: a step is a search
-    /// that can take a while. An error from `told` stops it there, and is
-    /// what is given back.
-    fn quantize_told(
-        &self,
-        tmesh: &TMesh,
-        request: &Request,
-        told: &mut dyn FnMut(&str) -> Result<()>,
-    ) -> Result<Quantization> {
-        let _ = told;
+    /// [`Self::quantize`], telling `progress` how far it is and what it
+    /// would give so far (see [`Progress`]).
+    fn quantize_told(&self, tmesh: &TMesh, request: &Request, progress: &mut dyn Progress) -> Result<Quantization> {
+        let _ = progress;
         self.quantize(tmesh, request)
     }
 }
@@ -257,6 +279,9 @@ pub struct WalkCancelling {
     /// Spread of the preference given to each arc, as a fraction of its
     /// length, so that equal arcs do not all change together.
     pub jitter: f64,
+    /// Its searches stop at their next step once this is set, and find
+    /// nothing (see [`Request::hurry`]). Never set for the plain lengths.
+    pub(crate) hurry: crate::hurry::Hurry,
 }
 
 impl Default for WalkCancelling {
@@ -267,6 +292,7 @@ impl Default for WalkCancelling {
             search_work: SEARCH_WORK,
             total_work: TOTAL_WORK,
             jitter: 0.01,
+            hurry: Default::default(),
         }
     }
 }
@@ -277,15 +303,10 @@ impl Quantizer for WalkCancelling {
     }
 
     fn quantize(&self, tmesh: &TMesh, request: &Request) -> Result<Quantization> {
-        self.quantize_told(tmesh, request, &mut |_| Ok(()))
+        self.quantize_told(tmesh, request, &mut |_: &str| Ok(()))
     }
 
-    fn quantize_told(
-        &self,
-        tmesh: &TMesh,
-        request: &Request,
-        told: &mut dyn FnMut(&str) -> Result<()>,
-    ) -> Result<Quantization> {
+    fn quantize_told(&self, tmesh: &TMesh, request: &Request, progress: &mut dyn Progress) -> Result<Quantization> {
         check_request(tmesh, request)?;
         let cpu_start = process_cpu_seconds();
         let trace = Trace::from_environment();
@@ -301,10 +322,11 @@ impl Quantizer for WalkCancelling {
         };
         let mut report = Report { arcs: tmesh.arcs.len(), scale: 1.0, separated: true, ..Default::default() };
         let plain = self.plain_search(&problem, &mut report, &trace);
+        progress.better(&problem.finished(vec![Kept::new(plain.clone())], &report));
         let kept = if let Some((scale, x)) = request.experiment.call_lengths(tmesh) {
             imported_then_plain(tmesh, plain, scale, x)
         } else if request.close_turns {
-            self.closed_then_plain(&problem, plain, &mut report, &trace, told)?
+            self.closed_then_plain(&problem, plain, &mut report, &trace, progress)?
         } else {
             vec![Kept::new(plain)]
         };
@@ -836,6 +858,72 @@ mod tests {
         let starved = WalkCancelling { search_work: 1, ..Default::default() };
         let starved = starved.quantize(&tmesh, &request).unwrap();
         assert!(starved.report.bounded && !starved.report.is_valid());
+    }
+
+    /// Keeps the lengths it is told are the best so far, and hurries the
+    /// run at its step `hurry_at` (the first is 1).
+    struct Following {
+        told: Vec<Vec<u32>>,
+        steps: usize,
+        hurry: crate::hurry::Hurry,
+        hurry_at: Option<usize>,
+    }
+
+    impl Progress for Following {
+        fn step(&mut self, _: &str) -> Result<()> {
+            self.steps += 1;
+            if self.hurry_at == Some(self.steps) {
+                self.hurry.set();
+            }
+            Ok(())
+        }
+
+        fn better(&mut self, best: &Quantization) {
+            self.told.push(best.lengths.clone());
+        }
+    }
+
+    #[test]
+    fn the_best_lengths_are_told_as_they_come_and_the_last_told_is_what_is_kept() {
+        for (tmesh, quads) in [(ball(), 600), (ring(), 400)] {
+            let request = Request { quads: Some(quads), ..Default::default() };
+            let mut following = Following { told: Vec::new(), steps: 0, hurry: Default::default(), hurry_at: None };
+            let quantized = WalkCancelling::default().quantize_told(&tmesh, &request, &mut following).unwrap();
+            let unfollowed = WalkCancelling::default().quantize(&tmesh, &request).unwrap();
+            assert_eq!(quantized.lengths, unfollowed.lengths, "{quads} quads");
+            assert_eq!(quantized.report, unfollowed.report, "{quads} quads");
+            // The plain lengths first: what the draft keeps.
+            let plain = Request { close_turns: false, ..request.clone() };
+            let draft = WalkCancelling::default().quantize(&tmesh, &plain).unwrap();
+            assert_eq!(following.told.first(), Some(&draft.lengths), "{quads} quads");
+            assert_eq!(following.told.last(), Some(&quantized.lengths), "{quads} quads");
+            assert!(following.told.windows(2).all(|pair| pair[0] != pair[1]), "{quads} quads");
+        }
+    }
+
+    #[test]
+    fn hurried_from_the_start_the_plain_lengths_are_kept() {
+        let tmesh = ball();
+        let hurry = crate::hurry::Hurry::new();
+        hurry.set();
+        let request = Request { quads: Some(600), hurry, ..Default::default() };
+        let hurried = WalkCancelling::default().quantize(&tmesh, &request).unwrap();
+        let plain = Request { close_turns: false, hurry: Default::default(), ..request };
+        let draft = WalkCancelling::default().quantize(&tmesh, &plain).unwrap();
+        assert!(hurried.report.is_valid());
+        assert_eq!(hurried.lengths, draft.lengths);
+    }
+
+    #[test]
+    fn hurried_on_the_way_the_best_told_so_far_is_kept() {
+        let tmesh = ball();
+        let hurry = crate::hurry::Hurry::new();
+        let request = Request { quads: Some(600), hurry: hurry.clone(), ..Default::default() };
+        // Hurried at the second step: some ways searched, or all of them.
+        let mut following = Following { told: Vec::new(), steps: 0, hurry, hurry_at: Some(2) };
+        let hurried = WalkCancelling::default().quantize_told(&tmesh, &request, &mut following).unwrap();
+        assert!(hurried.report.is_valid());
+        assert_eq!(following.told.last(), Some(&hurried.lengths));
     }
 
     #[test]

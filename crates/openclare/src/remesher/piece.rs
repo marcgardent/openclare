@@ -426,6 +426,29 @@ struct Meshing<'a> {
     config: &'a RemeshConfig,
 }
 
+/// What the quantization of a layout tells, passed on to the recorder: its
+/// steps, and each better grid it would keep, meshed as it comes (not yet
+/// settled on the surface), for whoever watches the run.
+struct Live<'a> {
+    recorder: &'a mut dyn Recorder,
+    meshing: &'a Meshing<'a>,
+}
+
+impl quantization::Progress for Live<'_> {
+    fn step(&mut self, step: &str) -> Result<()> {
+        self.recorder.begin(step)
+    }
+
+    fn better(&mut self, best: &quantization::Quantization) {
+        if !self.recorder.wants(recorder::BEST_GRID_STAGE) || !best.report.is_valid() || best.report.quads == 0 {
+            return;
+        }
+        if let Ok((mesh, _)) = self.meshing.mesh(best) {
+            self.recorder.record(recorder::BEST_GRID, Shape::Polygons(&mesh));
+        }
+    }
+}
+
 impl Meshing<'_> {
     fn mesh(&self, lengths: &quantization::Quantization) -> Result<(PolyMesh, meshing::Report)> {
         meshing::create(meshing::Kind::PatchGrid).mesh(self.work, self.layout, lengths)
@@ -542,10 +565,10 @@ impl QuadLayout {
         // A draft, which does not try again, is finished whatever it lets
         // go of: a locked curve let go is told by its report, not by an
         // error that the tries of a run might have spared.
-        let first = if locked.is_empty() || piece.config.draft { Hold::Any } else { Hold::Locked };
+        let first = if locked.is_empty() || piece.config.drafting() { Hold::Any } else { Hold::Locked };
         let mut kept = self.remesh_piece_once(piece, first, Tries::All, recorder);
         count_lost(&mut kept);
-        if (locked.is_empty() && piece.guides.lines.is_empty()) || piece.config.draft {
+        if (locked.is_empty() && piece.guides.lines.is_empty()) || piece.config.drafting() {
             return kept;
         }
         let retried = if locked.is_empty() { Hold::All } else { Hold::Locked };
@@ -613,7 +636,7 @@ impl QuadLayout {
     /// map that lets go of nothing more is taken from those tries.
     fn remesh_piece_once(&self, piece: Piece, hold: Hold, tries: Tries, recorder: &mut dyn Recorder) -> Run {
         let mut outcome = self.first_layout(piece, hold, recorder)?;
-        if piece.drawn() && !piece.config.draft {
+        if piece.drawn() && !piece.config.drafting() {
             if tries == Tries::All {
                 outcome = self.without_held_corners(piece, outcome, recorder);
                 outcome = self.without_cancelling_across_lines(piece, outcome, recorder)?;
@@ -645,7 +668,7 @@ impl QuadLayout {
     fn first_layout(&self, piece: Piece, hold: Hold, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
         let attempt = |corners| Attempt { across_lines: true, corners, hold };
         match self.layout_piece(piece, attempt(Corners::Held), recorder) {
-            Err(Error::Numerical(cause)) if piece.drawn() && !piece.config.draft => {
+            Err(Error::Numerical(cause)) if piece.drawn() && !piece.config.drafting() => {
                 recorder
                     .record("notes/lines", Shape::Note(&format!("done again without its acute corners held: {cause}")));
                 match self.layout_piece(piece, attempt(Corners::Free), recorder) {
@@ -744,7 +767,7 @@ impl QuadLayout {
     ) -> Run {
         let held = piece.held_lines();
         if finishing
-            && !piece.config.draft
+            && !piece.config.drafting()
             && (!piece.guides.curves.is_empty() || held.len() < piece.guides.lines.len())
         {
             let free = Guides { curves: &[], lines: &held, ..*piece.guides };
@@ -772,7 +795,7 @@ impl QuadLayout {
     /// without any line. Last, the integer-grid chain takes over.
     fn with_less(&self, piece: Piece, cause: &'static str, underfed: bool, recorder: &mut dyn Recorder) -> Run {
         let config = piece.config;
-        let tries = !config.draft && !underfed;
+        let tries = !config.drafting() && !underfed;
         let held = piece.held_lines();
         let more =
             held.len() < piece.guides.lines.len() || !piece.guides.curves.is_empty() || config.edge_angle.is_some();
@@ -853,7 +876,8 @@ impl QuadLayout {
         let mut shape_let_go = read_map(&work, &layout, &mut report);
         clock.lap(&mut report, "layout");
         recorder::show_map(recorder, &work, &layout.map);
-        recorder::show_layout(recorder, &work, &layout.tmesh);
+        recorder::show_tracing(recorder, &work, &layout);
+        recorder::show_layout(recorder, &work, &layout);
         // A run that lets go of what must be held is not quantized: that is
         // where the time goes, and its mesh would not be kept.
         if attempt.hold.lets_go(&report, guides, shape_let_go) {
@@ -866,10 +890,11 @@ impl QuadLayout {
 
         recorder.begin("quantization")?;
         let request = self.quantization_request(config, quads)?;
+        let meshing = Meshing { input, work: &work, layout: &layout, edge_length, relaxer: &self.relaxer, config };
         let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize_told(
             &layout.tmesh,
             &request,
-            &mut |step| recorder.begin(step),
+            &mut Live { recorder: &mut *recorder, meshing: &meshing },
         )?;
         clock.lap(&mut report, "quantization");
         recorder::show_lengths(recorder, &work, &layout.tmesh, &quantized);
@@ -878,13 +903,13 @@ impl QuadLayout {
         }
 
         recorder.begin("meshing")?;
-        let meshing = Meshing { input, work: &work, layout: &layout, edge_length, relaxer: &self.relaxer, config };
         let (mesh, meshed) = meshing.mesh(&quantized)?;
         clock.lap(&mut report, "meshing");
         recorder.record("meshing/quads", Shape::Polygons(&mesh));
         let mut settled = meshing.settle(mesh, meshed, recorder)?;
         clock.lap(&mut report, "relaxation");
-        if quantized.report.turns_held > 0 {
+        // Hurried, the run keeps what it has.
+        if quantized.report.turns_held > 0 && !config.drafting() {
             settled = meshing.fewest_folds(settled, &quantized, recorder)?;
             clock.lap(&mut report, "folds");
         }
@@ -929,6 +954,7 @@ impl QuadLayout {
             close_turns: config.close_loops,
             merge_singularities: config.merge_singularities,
             closing_work: (config.closing_work > 0).then_some(config.closing_work),
+            hurry: config.hurry.clone(),
             slow: (config.quality == crate::config::Quality::Slow).then(|| quantization::Slow {
                 selector: config.ring_selector.clone(),
                 time_limit: std::time::Duration::from_secs_f64(config.slow_time_limit),

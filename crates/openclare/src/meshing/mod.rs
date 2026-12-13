@@ -5,6 +5,8 @@
 
 mod patch_grid;
 
+pub(crate) use patch_grid::patch_fills;
+
 use std::fmt;
 use std::str::FromStr;
 

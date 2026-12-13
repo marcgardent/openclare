@@ -28,6 +28,7 @@ pub mod field;
 pub mod fitting;
 pub mod geometry;
 pub mod hierarchy;
+pub mod hurry;
 pub mod level;
 pub mod linalg;
 pub mod math;

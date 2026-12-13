@@ -6,8 +6,8 @@ use rayon::prelude::*;
 use super::closing::in_corridor;
 use super::kept::{Admission, deviation, fewest_first};
 use super::{
-    Experiment, Kept, Lengths, Problem, Quantizer, Report, Request, Result, Trace, WalkCancelling, experiment,
-    slow_log, spirals, tubes,
+    Experiment, Kept, Lengths, Problem, Progress, Quantizer, Report, Request, Result, Trace, WalkCancelling,
+    experiment, slow_log, spirals, tubes,
 };
 
 impl WalkCancelling {
@@ -23,20 +23,25 @@ impl WalkCancelling {
         plain: Lengths,
         report: &mut Report,
         trace: &Trace,
-        told: &mut dyn FnMut(&str) -> Result<()>,
+        progress: &mut dyn Progress,
     ) -> Result<Vec<Kept>> {
         let request = problem.request;
         let admission = Admission::new(problem, &plain, trace);
         // Lengths that leave the structure broken are not mended by closing
         // loops, and each way would cost as long a search again.
         let sound = admission.plain_spirals.is_finite() && problem.intact(&plain.whole);
-        let (mut kept, steps) = self.closed_ways(problem, &plain, &admission, sound, report, trace, told)?;
+        let mut best = Best { plain: &plain, plain_spirals: admission.plain_spirals, told: None };
+        let (mut kept, steps) =
+            self.closed_ways(problem, &plain, &admission, sound, report, trace, &mut best, progress)?;
         let fewest = admission.fewest(&kept);
         let spiralling = sound && fewest > 0.0;
-        problem.pose_slow_rounds(&plain, &admission, fewest, sound, &mut kept, trace);
+        if !request.hurry.is_set() {
+            problem.pose_slow_rounds(&plain, &admission, fewest, sound, &mut kept, trace);
+        }
         let draws = self.draws_room(request, report, spiralling);
-        if draws > 0 && spiralling {
-            self.other_draws(problem, &plain, &admission, fewest, draws, &mut kept, steps, told)?;
+        if draws > 0 && spiralling && !request.hurry.is_set() {
+            let drawing = Drawing { plain: &plain, admission: &admission, fewest, draws, steps };
+            self.other_draws(problem, &drawing, &mut kept, report, &mut best, progress)?;
         }
         kept.truncate(1 + MORE_CANDIDATES);
         kept.push(Kept { spirals: Some(admission.plain_spirals), ..Kept::new(plain) });
@@ -55,7 +60,8 @@ impl WalkCancelling {
         sound: bool,
         report: &mut Report,
         trace: &Trace,
-        told: &mut dyn FnMut(&str) -> Result<()>,
+        best: &mut Best,
+        progress: &mut dyn Progress,
     ) -> Result<(Vec<Kept>, Steps)> {
         let request = problem.request;
         let closing = if sound { problem.closing() } else { None };
@@ -66,12 +72,12 @@ impl WalkCancelling {
         let closer = self.closer(request, report, &mut ways);
         let steps =
             Steps { done: 1 + ways.len(), all: 1 + ways.len() + request.experiment.extra_draws.unwrap_or(OTHER_DRAWS) };
-        told(&format!("quantization 1/{}", steps.all))?;
-        let searched = match &closing {
-            Some(closing) => closer.search_ways(problem, &ways, closing, admission, steps.all, told)?,
-            None => Vec::new(),
-        };
-        let mut kept = admission.keep_ways(&ways, searched, report, trace);
+        progress.step(&format!("quantization 1/{}", steps.all))?;
+        let mut kept = Vec::new();
+        if let Some(closing) = &closing {
+            let found = Found { ways: &ways, closing, admission, steps: steps.all };
+            closer.search_ways(problem, &found, &mut kept, report, trace, best, progress)?;
+        }
         kept.sort_by(fewest_first);
         Ok((kept, steps))
     }
@@ -80,39 +86,47 @@ impl WalkCancelling {
     /// has an even share of what the plain search left; with none left, the
     /// plain lengths are kept and no way is tried.
     fn closer(&self, request: &Request, report: &mut Report, ways: &mut Vec<Way>) -> Self {
-        let Some(work) = request.closing_work else { return self.clone() };
+        let hurried = Self { hurry: request.hurry.clone(), ..self.clone() };
+        let Some(work) = request.closing_work else { return hurried };
         let share = work.saturating_sub(report.scans) / ways.len().max(1) as u64;
         if share == 0 && !ways.is_empty() {
             report.bounded = true;
             ways.clear();
         }
-        Self { search_work: self.search_work.min(share), ..self.clone() }
+        Self { search_work: self.search_work.min(share), ..hurried }
     }
 
     /// Each way searched on a core of its own, then, if its lengths could be
-    /// kept, closed by cuts a few rounds; the ones kept are the same as if
-    /// they had been searched in turn. Searched a few at a time, as many as
-    /// there are threads, so that how far it is can be told between them.
+    /// kept, closed by cuts a few rounds; the ones kept are added to `kept`,
+    /// the same as if they had been searched in turn. Searched a few at a
+    /// time, as many as there are threads, so that how far it is, and the
+    /// best lengths so far, can be told between them. Hurried, the ways
+    /// under way find nothing and no more are searched.
+    #[allow(clippy::too_many_arguments)]
     fn search_ways(
         &self,
         problem: &Problem,
-        ways: &[Way],
-        closing: &tubes::Closing,
-        admission: &Admission,
-        steps: usize,
-        told: &mut dyn FnMut(&str) -> Result<()>,
-    ) -> Result<Vec<Searched>> {
+        found: &Found,
+        kept: &mut Vec<Kept>,
+        report: &mut Report,
+        trace: &Trace,
+        best: &mut Best,
+        progress: &mut dyn Progress,
+    ) -> Result<()> {
         let at_once = rayon::current_num_threads().max(1);
-        let mut searched = Vec::with_capacity(ways.len());
-        for (batch, some) in ways.chunks(at_once).enumerate() {
+        for (batch, some) in found.ways.chunks(at_once).enumerate() {
             if batch > 0 {
-                told(&format!("quantization {}/{steps}", 1 + batch * at_once))?;
+                progress.step(&format!("quantization {}/{}", 1 + batch * at_once, found.steps))?;
             }
-            searched.extend(
-                some.par_iter().map(|way| self.search_way(problem, way, closing, admission)).collect::<Vec<_>>(),
-            );
+            if self.hurry.is_set() {
+                break;
+            }
+            let searched: Vec<Searched> =
+                some.par_iter().map(|way| self.search_way(problem, way, found.closing, found.admission)).collect();
+            found.admission.keep_ways(some, searched, kept, report, trace);
+            best.tell(problem, kept, report, progress);
         }
-        Ok(searched)
+        Ok(())
     }
 
     fn search_way(&self, problem: &Problem, way: &Way, closing: &tubes::Closing, admission: &Admission) -> Searched {
@@ -161,26 +175,19 @@ impl WalkCancelling {
     /// is most of what lowers the spirals (DT-089). Drawn side by side,
     /// looked at in the order of their seeds; the first is told after the
     /// `steps` done.
-    #[allow(clippy::too_many_arguments)]
     fn other_draws(
         &self,
         problem: &Problem,
-        plain: &Lengths,
-        admission: &Admission,
-        fewest: f64,
-        draws: usize,
+        drawing: &Drawing,
         kept: &mut Vec<Kept>,
-        steps: Steps,
-        told: &mut dyn FnMut(&str) -> Result<()>,
+        report: &Report,
+        best: &mut Best,
+        progress: &mut dyn Progress,
     ) -> Result<()> {
+        let Drawing { plain, admission, fewest, draws, steps } = *drawing;
         let clock = crate::clock::Instant::now();
         let at_once = rayon::current_num_threads().max(1);
         let seeds: Vec<u64> = (1..=draws as u64).collect();
-        let mut drawn = Vec::with_capacity(draws);
-        for some in seeds.chunks(at_once) {
-            told(&format!("quantization {}/{}", steps.done + some[0] as usize, steps.all))?;
-            drawn.extend(some.par_iter().map(|&draw| self.draw(problem, plain, draw)).collect::<Vec<_>>());
-        }
         // No further from the real lengths than the engine's choice: on the
         // ogre at 600 quads a draw spiralling less was 16 % further from the
         // shape on average.
@@ -188,16 +195,29 @@ impl WalkCancelling {
             .first()
             .map_or(admission.most_deviation, |first| deviation(&first.lengths, &problem.real))
             .min(admission.most_deviation);
+        // Hurried, a draw under way finds nothing, its plain lengths
+        // included.
+        let drawer = Self { hurry: problem.request.hurry.clone(), ..self.clone() };
         let mut added = 0;
-        for (tried, held) in drawn.into_iter().flatten() {
-            if deviation(&tried, &problem.real) > engine_deviation {
-                continue;
+        for some in seeds.chunks(at_once) {
+            progress.step(&format!("quantization {}/{}", steps.done + some[0] as usize, steps.all))?;
+            if drawer.hurry.is_set() {
+                break;
             }
-            let spirals = spirals(problem.tmesh, &tried.whole);
-            if admission.admits(&tried, spirals, kept) && problem.balanced_and_intact(&tried.whole) {
-                added += 1;
-                kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
+            let drawn: Vec<_> = some.par_iter().map(|&draw| drawer.draw(problem, plain, draw)).collect();
+            // Taken in the order of their seeds, as if drawn one after the
+            // other.
+            for (tried, held) in drawn.into_iter().flatten() {
+                if deviation(&tried, &problem.real) > engine_deviation {
+                    continue;
+                }
+                let spirals = spirals(problem.tmesh, &tried.whole);
+                if admission.admits(&tried, spirals, kept) && problem.balanced_and_intact(&tried.whole) {
+                    added += 1;
+                    kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
+                }
             }
+            best.tell(problem, kept, report, progress);
         }
         let first_before = kept.first().map(|first| first.lengths.whole.clone());
         kept.sort_by(fewest_first);
@@ -282,4 +302,50 @@ const MORE_CANDIDATES: usize = 2;
 struct Steps {
     done: usize,
     all: usize,
+}
+
+/// The ways of closing to search, what to search them on and keep them by,
+/// and how many steps the quantization has.
+struct Found<'a> {
+    ways: &'a [Way],
+    closing: &'a tubes::Closing,
+    admission: &'a Admission<'a>,
+    steps: usize,
+}
+
+/// The other draws to make, and what to keep them by.
+#[derive(Clone, Copy)]
+struct Drawing<'a> {
+    plain: &'a Lengths,
+    admission: &'a Admission<'a>,
+    fewest: f64,
+    draws: usize,
+    steps: Steps,
+}
+
+/// The lengths the quantization would keep first were it hurried now, as
+/// last told: the plain ones until lengths that close loops are kept.
+pub(super) struct Best<'a> {
+    plain: &'a Lengths,
+    plain_spirals: f64,
+    told: Option<Vec<i64>>,
+}
+
+impl Best<'_> {
+    /// Tells `progress` of the first of `kept` (as they will be sorted, the
+    /// fewest spirals first), if it is not what it was told last. The plain
+    /// lengths were told before any way was searched.
+    fn tell(&mut self, problem: &Problem, kept: &[Kept], report: &Report, progress: &mut dyn Progress) {
+        let Some(first) = kept.iter().min_by(|a, b| fewest_first(a, b)) else { return };
+        let unchanged = match &self.told {
+            Some(told) => *told == first.lengths.whole,
+            None => first.lengths.whole == self.plain.whole,
+        };
+        if unchanged {
+            return;
+        }
+        self.told = Some(first.lengths.whole.clone());
+        let plain = Kept { spirals: Some(self.plain_spirals), ..Kept::new(self.plain.clone()) };
+        progress.better(&problem.finished(vec![first.clone(), plain], report));
+    }
 }

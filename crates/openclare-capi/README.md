@@ -59,13 +59,22 @@ if (openclare_result_ok(result)) {
 openclare_result_free(result);
 ```
 
+To watch a run, call `openclare_remesh_watched` instead: it takes, after the arguments of
+`openclare_remesh`, a callback that receives what the stages named in a comma-separated list show
+(`cross-field`, `singularities`, `tracing`, `layout`, `quantization`, ...) as lines, points,
+triangles or polygons, and a hurry token. `openclare_hurry_set` on that token, from any thread,
+has the run keep the loops it has closed so far and end early with a mesh; the report then says
+`hurried = 1`. The shapes are lent for the call of the callback only, which comes from the
+thread that called `openclare_remesh_watched`.
+
 Who frees what:
 
 - What you pass in stays yours: the library reads it during the call and keeps nothing.
 - `openclare_remesh`, `openclare_bake_height`, `openclare_project_level`, `openclare_analyse`,
   `openclare_hard_edges`, `openclare_hard_edge_finder`, `openclare_hard_edge_finder_find`,
   `openclare_reflection_check`, `openclare_reflection_repair`, `openclare_patcher` and
-  `openclare_patcher_fill` never return NULL. Each handle they return is freed once, by
+  `openclare_patcher_fill` never return NULL; nor does `openclare_hurry_new`, freed by
+  `openclare_hurry_free` once the run is over. Each handle they return is freed once, by
   `openclare_result_free`, `openclare_baked_free`, `openclare_level_free`, `openclare_analysis_free`,
   `openclare_hard_edges_free`, `openclare_hard_edge_finder_free`, `openclare_reflection_free`,
   `openclare_repair_free`, `openclare_patcher_free` or `openclare_patches_free`, whether it holds

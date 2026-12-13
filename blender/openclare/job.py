@@ -8,7 +8,7 @@ import threading
 
 import bpy
 
-from . import engine, extend, shown
+from . import engine, extend, shown, watching
 from .objects import select_only
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
@@ -51,7 +51,7 @@ class Run:
     calls the engine; what it says of its stages is queued, and read on
     Blender's main thread, the only one that may touch Blender."""
 
-    def __init__(self, given, draft=False):
+    def __init__(self, given, draft=False, view=None):
         self.given = given
         self.told = queue.SimpleQueue()
         self.stop = threading.Event()
@@ -59,19 +59,36 @@ class Run:
         # With `draft`, a run whose loops are not closed comes first: what it
         # made, once in, is `drafted`, until the main thread shows it.
         self.draft, self.drafted = draft, None
+        # What the stages show goes to `view` (a `watching.View`), if any. The
+        # run that closes the loops can be hurried: it then keeps the loops
+        # it has closed so far. `closing` once it is under way.
+        self.view, self.hurry, self.closing = view, engine.Hurry(), not draft
         # Read on the main thread, for the panel: where the run is.
         self.stages, self.stage, self.done = [], "starting", 0.0
         self.thread = threading.Thread(target=self.work, name="openclare", daemon=True)
 
     def work(self):
+        shown = None if self.view is None else self.view.receive
         try:
             if self.draft:
-                self.drafted = engine_run(drafted(self.given), self.on_stage)
+                self.drafted = engine_run(drafted(self.given), self.on_stage, shown, watching.STAGES)
                 # The stages start again, for the bar of the run that closes.
                 self.told.put(DRAFT_DONE)
-            self.made = engine_run(self.given, self.on_stage)
+                self.closing = True
+            self.made = engine_run(self.given, self.on_stage, shown, watching.STAGES, self.hurry)
         except Exception as error:  # noqa: BLE001
             self.error = error
+        finally:
+            self.hurry.free()
+
+    def hurry_up(self):
+        """While the loops are being closed, has the run keep those it has
+        closed so far and end; whether it did. Otherwise (the draft under
+        way, or hurried already) it is for the caller to stop it."""
+        if not self.closing or self.hurry.is_set or self.stop.is_set():
+            return False
+        self.hurry.set()
+        return self.hurry.is_set
 
     def on_stage(self, stage):
         self.told.put(stage)
@@ -123,7 +140,8 @@ class Background:
             return {"CANCELLED"}
         self.original, (given, _) = original, begun
         drafts = self.in_place(original) and not getattr(self, "draft", False)
-        self.job = RUNNING = Run(given, draft=drafts)
+        view = watching.start(original, getattr(given, "stretch", None))
+        self.job = RUNNING = Run(given, draft=drafts, view=view)
         # The holder of the draft, once it is shown.
         self.draft_object = None
         self.workspace = context.workspace
@@ -138,14 +156,18 @@ class Background:
     def modal(self, context, event):
         job = self.job
         if event.type == "ESC" and event.value == "PRESS":
-            job.stop.set()
-            self.workspace.status_text_set("openclare: stopping...")
+            if job.hurry_up():
+                self.workspace.status_text_set("openclare: keeping the loops closed so far... (Esc to stop)")
+            else:
+                job.stop.set()
+                self.workspace.status_text_set("openclare: stopping...")
             return {"RUNNING_MODAL"}
         # Read at each tick of a timer, ours or another's; every other event
         # goes on to Blender, which stays free.
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
         self.read_news(context, job)
+        watching.tick()
         redraw_panels()
         if job.thread.is_alive():
             return {"PASS_THROUGH"}
@@ -155,9 +177,9 @@ class Background:
     def read_news(self, context, job):
         """Says the stages `job` began since the last tick, and shows its
         draft once it is in."""
-        stop = "Esc keeps the draft" if self.draft_object is not None else "Esc to stop"
+        stop = "Esc keeps the best loops so far" if job.closing else "Esc to stop"
         for stage in job.news():
-            if not job.stop.is_set():
+            if not job.stop.is_set() and not job.hurry.is_set:
                 self.workspace.status_text_set(f"openclare: {stage}... ({stop})")
             if worth_a_line(stage):
                 self.report({"INFO"}, f"openclare: {stage}")
@@ -194,7 +216,7 @@ class Background:
         remeshed (see `shown`), while the loops are closed."""
         made = self.finish(context, self.original, job.drafted, drafted(job.given))
         self.draft_object = self.adopted(context, self.original, made, "Draft")
-        self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the draft)")
+        self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the best so far)")
 
     def in_place(self, original):
         """Whether the models of the remesh of `original` go into it (see
@@ -222,6 +244,7 @@ class Background:
         global RUNNING
         context.window_manager.event_timer_remove(self.timer)
         RUNNING = None
+        watching.stop()
         try:
             self.workspace.status_text_set(None)
         except ReferenceError:

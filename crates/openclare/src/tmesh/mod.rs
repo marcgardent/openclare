@@ -106,6 +106,31 @@ pub struct Trace {
 }
 
 impl Trace {
+    /// Its way on the surface up to length `time`, read through `map`:
+    /// all of it for a run of border or hard edge, which is there from the
+    /// start of the race; nothing before it set out.
+    pub(crate) fn grown(&self, map: &walk::Map, time: f64) -> Vec<Vec3> {
+        if self.feature {
+            return self.points.clone();
+        }
+        let mut way = Vec::new();
+        for stretch in self.stretches.iter().take_while(|stretch| stretch.time < time) {
+            if way.is_empty() {
+                way.push(map.position(stretch.face as usize, stretch.start));
+            }
+            let run = (time - stretch.time).min(stretch.length);
+            let direction = walk::axis_vector(stretch.axis);
+            let end = [stretch.start[0] + run * direction[0], stretch.start[1] + run * direction[1]];
+            way.push(map.position(stretch.face as usize, end));
+        }
+        way
+    }
+
+    /// The length it had when it stopped.
+    pub(crate) fn final_length(&self) -> f64 {
+        self.stretches.last().map_or(0.0, |stretch| stretch.time + stretch.length)
+    }
+
     /// Where the trace is at length `time`: the triangle, the point in its
     /// coordinates, and the direction of the trace there.
     pub fn locate(&self, time: f64) -> Option<(usize, [f64; 2], u8)> {

@@ -14,7 +14,8 @@ from .settings import SHAPE_NAMES, SHAPE_PRESETS
 
 
 class OPENCLARE_OT_stop(bpy.types.Operator):
-    """Stop the remeshing under way: nothing is made"""
+    """Stop the remeshing under way. While its loops are being closed, those closed so far are kept and the result made
+    with them; otherwise, or pressed again, nothing more is made"""
 
     bl_idname = "object.openclare_stop"
     bl_label = "Stop"
@@ -24,7 +25,8 @@ class OPENCLARE_OT_stop(bpy.types.Operator):
         return job.RUNNING is not None and not job.RUNNING.stop.is_set()
 
     def execute(self, context):
-        job.RUNNING.stop.set()
+        if not job.RUNNING.hurry_up():
+            job.RUNNING.stop.set()
         return {"FINISHED"}
 
 
