@@ -32,3 +32,37 @@ python3 prototypes/molecules/figures.py RUNS OUT
 Cases with a known answer: `sphere` (quads: 8 points of valence 3 at best; triangles: 12 of
 valence 5), `torus` (no irregular point needed), `cube` (quads: the 8 corners of valence 3 and
 nothing else), `hairpin` (a tube folded back on itself, its two halves almost touching).
+
+## Vertices, then edges, then faces: quads only (`vef.py`, `run_vef.py`)
+
+The molecules laid out element by element on a layout of patches, in the order of the classical
+meshers, and read back as a mesh of quads only, valid by construction:
+
+1. Layout: the surface is cut into patches that are topological disks, grown on the faces from
+   seeds, the sharp edges acting as walls (`--layout count`: about points / patch-atoms patches;
+   `--layout adaptive`: one patch per region between sharp edges, split only while it is not a
+   disk, holds more than patch-atoms atoms or cannot be unfolded flat without stretching).
+2. Vertex pass: an atom on every point where three patches meet and on every sharp corner; two
+   such points closer than 0.4 spacing collapse into one.
+3. Edge pass: every border gets round(length / spacing) segments, measured on a smoothed copy of
+   the border, then the counts are changed along paths of patches until every patch has an even
+   number of atoms on its boundary. An even boundary is what lets a disk be filled with quads.
+4. Face pass, a job per patch: unfold flat (LSCM), seed the area budget, relax with the boundary
+   frozen, triangulate (constrained Delaunay), pair the triangles into quads (greedy matching on
+   quad quality, augmenting paths), pair the leftover triangles along paths of faces (Blossom-Quad's
+   splitting), clean the valences (edge rotations, diagonal collapses, doublets, and zero-cost
+   rotations that let defects glide until they cancel), smooth. Four fillings are tried per patch,
+   the one with valences closest to ideal is kept.
+5. A last clean-up on the whole mesh, on the surface, across the borders, then a smoothing
+   projected on the source.
+
+Every vertex is anchored on the source (a source vertex, a point of a source edge, or a triangle and
+its barycentrics). `check_mesh` verifies: quads only, no duplicate or degenerate face, every vertex a
+disk or half-disk, as many border loops and the same Euler characteristic as the source, distance
+to the source.
+
+```bash
+python3 prototypes/molecules/run_vef.py --case cube --points 600 --sharp 40 --patch-atoms 100 --out OUT
+python3 prototypes/molecules/run_vef.py --mesh assets/ogre.obj --points 2500 --layout adaptive --patch-atoms 250 --out OUT
+DATA=<clone with the models> OUT=<folder> LAYOUT="--layout adaptive --patch-atoms 250" sh prototypes/molecules/batch_vef.sh
+```
