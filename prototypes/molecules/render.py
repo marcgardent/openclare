@@ -5,7 +5,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import numpy as np
+from matplotlib.path import Path  # noqa: E402
 from matplotlib.collections import PolyCollection  # noqa: E402
 
 # the site's palette: regular faces pale, what breaks the lattice in vermillion, holes in slate
@@ -87,7 +88,7 @@ def picture_quads(path, points, faces, patch_of_face, valence, views=((30, 15), 
         right, up, forward = view_basis(azimuth, elevation)
         light = forward * 0.6 + up * 0.5 + right * 0.3
         light /= np.linalg.norm(light)
-        polys, depth, colours = [], [], []
+        polys, depth, colours, poly_faces = [], [], [], []
         visible = np.zeros(len(points), bool)
         for f, patch in zip(faces, patch_of_face):
             p = points[f]
@@ -105,13 +106,27 @@ def picture_quads(path, points, faces, patch_of_face, valence, views=((30, 15), 
             shade = 0.6 + 0.4 * max(0.0, float(np.dot(n, light)))
             colours.append(np.clip(tones[patch % len(tones)] * shade, 0, 1))
             polys.append(np.stack([p @ right, p @ up], 1))
+            poly_faces.append(set(int(x) for x in f))
             depth.append(c @ forward)
         order = np.argsort(depth)
         ax.add_collection(PolyCollection([polys[k] for k in order], facecolors=[colours[k] for k in order],
                                          edgecolors="#101828", linewidths=edge_width))
+        # a dot hidden behind a nearer face is not drawn
+        hidden = np.zeros(len(points), bool)
+        if polys:
+            box_lo = np.array([pg.min(0) for pg in polys])
+            box_hi = np.array([pg.max(0) for pg in polys])
+            near = np.array(depth)
+            for v in np.where(visible & ((valence == 3) | (valence >= 5)))[0]:
+                xy = np.array([points[v] @ right, points[v] @ up])
+                d = points[v] @ forward
+                cand = np.where((box_lo <= xy).all(1) & (box_hi >= xy).all(1) & (near > d + 1e-6))[0]
+                for k in cand:
+                    if v not in poly_faces[k] and Path(polys[k]).contains_point(xy):
+                        hidden[v] = True
+                        break
         for v_test, colour in ((valence == 3, "#4a5565"), (valence >= 5, "#d4572a")):
-            sel = v_test & visible
-            # dots in front of the faces they belong to
+            sel = v_test & visible & ~hidden
             q = points[sel]
             ax.scatter(q @ right, q @ up, s=9, c=colour, zorder=3, linewidths=0)
         allp = np.concatenate(polys) if polys else np.zeros((1, 2))

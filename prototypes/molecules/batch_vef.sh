@@ -19,7 +19,7 @@ cat <<CASES | xargs -P 4 -L 1 sh -c 'python3 '"$HERE"'/run_vef.py "$@" --out '"$
 --mesh $PART --name part --points 1500 --sharp 40 $LAYOUT
 --case sphere --points 600 $LAYOUT
 --case torus --points 800 $LAYOUT
---case cube --points 600 --sharp 40 --patch-atoms 100 $LAYOUT
+--case cube --points 600 --sharp 40 $LAYOUT
 --case hairpin --points 1500 $LAYOUT
 --mesh $DATA/assets/suzanne.obj --name suzanne --points 1500 $LAYOUT
 CASES

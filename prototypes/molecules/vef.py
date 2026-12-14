@@ -47,6 +47,8 @@ GLOBAL_CLEANUP = True
 GLIDE = 30
 ADAPTIVE_LAYOUT = False
 ATTEMPTS = 4  # fillings tried per patch; the one with the valences closest to ideal is kept
+SQUARE_ITERATIONS = 150  # final fitting of every quad to its closest square, topology frozen
+GRID_FILL = True  # a patch with four corners and equal opposite sides is filled as a plain grid
 
 # ----------------------------------------------------------------------------------------------
 # Half-edges of the source
@@ -117,11 +119,33 @@ def patch_check(surface, half, label, p, faces_of_p):
     return (V - E + F == 1 and loops == 1), -1
 
 
-def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_rounds=60, extra=()):
+def quad_regions(surface, half, comp, ncomp, corners):
+    """Regions between sharp edges that are disks with exactly four sharp corners: each is kept as
+    one patch, never split, so that it can be filled as a plain grid."""
+    corner_set = set(int(c) for c in corners)
+    locked = []
+    if not corner_set:
+        return locked
+    for c in range(ncomp):
+        fp = np.where(comp == c)[0]
+        ok, _ = patch_check(surface, half, comp, c, fp)
+        if ok and len(corner_set.intersection(np.unique(surface.faces[fp]).tolist())) == 4:
+            locked.append(c)
+    return locked
+
+
+def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_rounds=60, extra=(), corners=()):
     dual = face_dual(surface, half, walls)
     ncomp, comp = connected_components(dual, directed=False)
     seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)] + [f for f in extra]
     distance = dijkstra(dual, indices=seeds, min_only=True)
+    locked = quad_regions(surface, half, comp, ncomp, corners)
+    if locked:
+        in_locked = np.isin(comp, locked)
+        distance[in_locked] = 0
+        # the other patches share the rest of the surface by its area
+        rest = surface.face_areas[~in_locked].sum() / surface.area
+        count_patches = len(seeds) + max(0, int(round(rest * count_patches)) - (ncomp - len(locked)))
     while len(seeds) < count_patches:
         far = int(np.argmax(distance))
         seeds.append(far)
@@ -152,13 +176,14 @@ def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_r
 
 
 def build_layout_adaptive(surface, half, spacing, cap_atoms, rng, walls=None, log=print, max_ratio=1.6,
-                          max_rounds=80, extra=()):
+                          max_rounds=80, extra=(), corners=()):
     """As few patches as possible: one per region between sharp edges, a patch split (a seed added
     at its farthest face) only while it is not a disk, holds more than cap_atoms atoms, or cannot
     be unfolded flat without stretching more than max_ratio (largest over smallest scale)."""
     dual = face_dual(surface, half, walls)
     ncomp, comp = connected_components(dual, directed=False)
     seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)] + [f for f in extra]
+    locked = set(quad_regions(surface, half, comp, ncomp, corners))
     checked = {}
     for round_ in range(max_rounds):
         distance, _, source = dijkstra(dual, indices=seeds, min_only=True, return_predecessors=True)
@@ -172,6 +197,9 @@ def build_layout_adaptive(surface, half, spacing, cap_atoms, rng, walls=None, lo
                 continue
             ok, pinch = patch_check(surface, half, label, p, fp)
             reason = None
+            if int(comp[seeds[p]]) in locked and (label[comp == comp[seeds[p]]] == p).all():
+                checked[key] = True
+                continue
             if not ok:
                 reason = "not a disk"
             elif surface.face_areas[fp].sum() / spacing ** 2 > cap_atoms:
@@ -302,6 +330,40 @@ class UnionFind:
             self.parent[rb] = root
 
 
+def quad_patch_sides(surface, half, label, patch_count, chains, chain_of_edge, junction, corners, walls):
+    """Patches bounded only by sharp lines (or the source's border) with exactly four sharp corners:
+    for each, its four sides as lists of chain numbers, in order around the patch."""
+    corner_set = set(int(c) for c in corners)
+    wall_set = set(walls.tolist()) if walls is not None else set()
+    out = []
+    if not corner_set:
+        return out
+    for p in range(patch_count):
+        fp = np.where(label == p)[0]
+        loop = boundary_loop(surface, half, label, p, fp, junction)
+        at = [k for k, v in enumerate(loop) if v in corner_set]
+        if len(at) != 4:
+            continue
+        sharp = all((min(a, b) * half.n + max(a, b)) in wall_set or chains[chain_of_edge[(min(a, b), max(a, b))][0]].right < 0
+                    or chains[chain_of_edge[(min(a, b), max(a, b))][0]].left < 0
+                    for a, b in zip(loop, loop[1:] + loop[:1]))
+        if not sharp:
+            continue
+        sides = []
+        for k in range(4):
+            side = []
+            i = at[k]
+            while i != at[(k + 1) % 4]:
+                a, b = loop[i], loop[(i + 1) % len(loop)]
+                ci = chain_of_edge[(min(a, b), max(a, b))][0]
+                if not side or side[-1] != ci:
+                    side.append(ci)
+                i = (i + 1) % len(loop)
+            sides.append(side)
+        out.append((p, sides))
+    return out
+
+
 def vertex_pass(chains, junction, corners, spacing, collapse=0.4):
     """One atom per junction; junctions joined by a chain shorter than collapse * spacing merge (a
     sharp corner keeps its place). Returns the atom (a source vertex) of each junction."""
@@ -321,8 +383,9 @@ def vertex_pass(chains, junction, corners, spacing, collapse=0.4):
     return atom_of
 
 
-def edge_pass(chains, atom_of, patch_count, spacing, log=print):
-    """Segment counts, then parity: every patch gets an even number of boundary atoms."""
+def edge_pass(chains, atom_of, patch_count, spacing, log=print, quad_sides=()):
+    """Segment counts; opposite sides of the four-sided patches made equal; then parity: every patch
+    gets an even number of boundary atoms, toggling chains away from the four-sided patches."""
     for c in chains:
         same_ends = atom_of[int(c.verts[0])] == atom_of[int(c.verts[-1])]
         c.count = 0 if c.collapsed else max(3 if same_ends else 1, int(round(c.length / spacing)))
@@ -330,6 +393,30 @@ def edge_pass(chains, atom_of, patch_count, spacing, log=print):
 
     def minimum(c):
         return 3 if atom_of[int(c.verts[0])] == atom_of[int(c.verts[-1])] else 1
+
+    # opposite sides equal: both sides brought to the count of their mean length
+    for _ in range(8):
+        changed = False
+        for p, sides in quad_sides:
+            for s0, s1 in ((sides[0], sides[2]), (sides[1], sides[3])):
+                ideal = 0.5 * sum(chains[k].length for k in s0 + s1) / spacing
+                target = max(len(s0), len(s1), int(round(ideal)))
+                for side in (s0, s1):
+                    while sum(chains[k].count for k in side) != target:
+                        more = sum(chains[k].count for k in side) < target
+                        if more:
+                            k = max(side, key=lambda k: chains[k].length / spacing - chains[k].count)
+                            chains[k].count += 1
+                        else:
+                            ok = [k for k in side if chains[k].count - 1 >= minimum(chains[k])]
+                            if not ok:
+                                break
+                            k = max(ok, key=lambda k: chains[k].count - chains[k].length / spacing)
+                            chains[k].count -= 1
+                        changed = True
+        if not changed:
+            break
+    protected = {k for _, sides in quad_sides for side in sides for k in side}
 
     def boundary_counts():
         b = np.zeros(patch_count + 1, int)
@@ -351,18 +438,21 @@ def edge_pass(chains, atom_of, patch_count, spacing, log=print):
     odd = set(int(p) for p in np.where(b[:patch_count] % 2 == 1)[0])
     while odd:
         start = odd.pop()
-        parent = {start: None}
-        queue = deque([start])
-        target = None
-        while queue:
-            x = queue.popleft()
-            if x != start and (x in odd or x == OUT):
-                target = x
+        for avoid in (protected, set()):
+            parent = {start: None}
+            queue = deque([start])
+            target = None
+            while queue:
+                x = queue.popleft()
+                if x != start and (x in odd or x == OUT):
+                    target = x
+                    break
+                for k, y in incident[x]:
+                    if y not in parent and k not in avoid:
+                        parent[y] = (x, k)
+                        queue.append(y)
+            if target is not None:
                 break
-            for k, y in incident[x]:
-                if y not in parent:
-                    parent[y] = (x, k)
-                    queue.append(y)
         if target is None:
             raise RuntimeError("an odd patch with no partner")
         odd.discard(target)
@@ -837,6 +927,66 @@ def boundary_loop(surface, half, label, p, faces_of_p, junction):
     return loop
 
 
+def four_corners(P, threshold=math.radians(50)):
+    """Indices of the four boundary atoms that turn the most, if exactly four turn by more than `threshold`."""
+    a = P - np.roll(P, 1, 0)
+    b = np.roll(P, -1, 0) - P
+    turn = np.arctan2(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0], (a * b).sum(1))
+    corners = np.where(turn > threshold)[0]
+    if len(corners) != 4 or (np.abs(turn) > threshold).sum() != 4:
+        return None
+    return [int(c) for c in corners]
+
+
+def grid_fill(P):
+    """Fill a counter-clockwise boundary with four corners and equal opposite sides as an n x m grid.
+
+    Returns (points, quads) with the boundary atoms first, in their order, or None."""
+    B = len(P)
+    corners = four_corners(P)
+    if corners is None:
+        return None
+    sides = [[(corners[k] + i) % B for i in range((corners[(k + 1) % 4] - corners[k]) % B + 1)] for k in range(4)]
+    n, m = len(sides[0]) - 1, len(sides[1]) - 1
+    if len(sides[2]) - 1 != n or len(sides[3]) - 1 != m or n < 1 or m < 1:
+        return None
+    grid = np.full((n + 1, m + 1), -1)
+    for i in range(n + 1):
+        grid[i, 0] = sides[0][i]
+        grid[i, m] = sides[2][n - i]
+    for j in range(m + 1):
+        grid[n, j] = sides[1][j]
+        grid[0, j] = sides[3][m - j]
+    points = [p for p in P]
+    # transfinite interpolation, parameters by arc length along each side
+    def params(side):
+        d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[side], axis=0), axis=1))])
+        return d / max(d[-1], 1e-30)
+    s0, s2 = params(sides[0]), params(sides[2])[::-1]
+    s1, s3 = params(sides[1]), params(sides[3])[::-1]
+    for i in range(1, n):
+        for j in range(1, m):
+            u = 0.5 * (s0[i] + (1 - s2[i]))
+            v = 0.5 * (s1[j] + (1 - s3[j]))
+            bottom, top = P[grid[i, 0]], P[grid[i, m]]
+            left, right = P[grid[0, j]], P[grid[n, j]]
+            q = ((1 - v) * bottom + v * top + (1 - u) * left + u * right
+                 - (1 - u) * (1 - v) * P[grid[0, 0]] - u * (1 - v) * P[grid[n, 0]]
+                 - u * v * P[grid[n, m]] - (1 - u) * v * P[grid[0, m]])
+            grid[i, j] = len(points)
+            points.append(q)
+    points = np.array(points)
+    quads = [[int(grid[i, j]), int(grid[i + 1, j]), int(grid[i + 1, j + 1]), int(grid[i, j + 1])]
+             for i in range(n) for j in range(m)]
+    # every quad must be counter-clockwise and convex, or the grid is folded
+    for q in quads:
+        c = points[q]
+        for k in range(4):
+            if orient(c[k - 1], c[k], c[(k + 1) % 4]) <= 0:
+                return None
+    return points, quads
+
+
 def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
              iterations=1000, temperature=0.05, arms=4, check_only=False):
     fp = np.where(label == p)[0]
@@ -993,12 +1143,23 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
                     midpoints=added, centred_hexagons=centred, simple=simple, failed_inserts=failed_inserts,
                     folded=domain.folded, unused=len(Q) - len(used), P2=P2, energy=energy, relaxed=Q.copy(), theta=theta.copy(), tris=[list(t) for t in tris], raw_points=raw_points, raw_faces=raw_faces, operations=operations, matched_quads=[list(q) for q in quads], left_tris=[list(t) for t in left])
 
+    filled = grid_fill(P) if GRID_FILL else None
+    if filled is not None:
+        P2, faces = filled
+        inner = np.arange(B, len(P2))
+        lf, bary = domain.locate(P2[inner]) if len(inner) else (np.zeros(0, int), np.zeros((0, 3)))
+        return dict(patch=p, refs=refs, inner_faces=domain.faces[lf], inner_bary=bary, quads=faces,
+                    boundary=B, budget=budget, interior=len(P2) - B, matched=0, leftover=0, midpoints=0,
+                    centred_hexagons=0, simple=True, failed_inserts=0, folded=domain.folded, unused=0, P2=P2,
+                    energy=0, relaxed=P2.copy(), theta=np.zeros(len(P2)), tris=[], raw_points=P2, raw_faces=faces,
+                    operations=0, matched_quads=faces, left_tris=[], attempts=0, grid=True)
     best = None
     for k in range(ATTEMPTS):
         result = attempt(np.random.default_rng(rng.integers(1 << 62)), k)
         if best is None or result['energy'] < best['energy']:
             best = result
     best['attempts'] = ATTEMPTS
+    best['grid'] = False
     return best
 
 
@@ -1030,20 +1191,22 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
     for retry in range(12):
         if ADAPTIVE_LAYOUT:
             label, patch_count, layout_rounds = build_layout_adaptive(surface, half, spacing, atoms_per_patch, rng,
-                                                                      walls, log, extra=extra)
+                                                                      walls, log, extra=extra, corners=corners)
         else:
             patch_count = max(1, int(round(count / atoms_per_patch)))
             label, patch_count, layout_rounds = build_layout(surface, half, patch_count, rng, walls, log,
-                                                             extra=extra)
+                                                             extra=extra, corners=corners)
         chains, junction = build_chains(surface, half, label, corners)
         atom_of = vertex_pass(chains, junction, corners, spacing)
-        toggles = edge_pass(chains, atom_of, patch_count, spacing, log)
-        place_chain_atoms(chains)
         chain_of_edge = {}
         for ci, c in enumerate(chains):
             for pos in range(len(c.verts) - 1):
                 a, b = int(c.verts[pos]), int(c.verts[pos + 1])
                 chain_of_edge[(min(a, b), max(a, b))] = (ci, pos)
+        quad_sides = quad_patch_sides(surface, half, label, patch_count, chains, chain_of_edge, junction, corners,
+                                      walls)
+        toggles = edge_pass(chains, atom_of, patch_count, spacing, log, quad_sides)
+        place_chain_atoms(chains)
         # a patch whose boundary polygon crosses itself once unfolded is cut in two
         bad = [p for p in range(patch_count)
                if not face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
@@ -1114,11 +1277,17 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         def project(points):
             f_, q_, b_ = surface.locate(points)
             return q_, surface.normal_at(f_, b_)
-        mesh = QuadCleanup(positions, quads, fixed, ideal, project=project, tags=patch_of_face)
+        mesh = QuadCleanup(positions, quads, fixed, ideal, project=project, tags=patch_of_face,
+                           locked=[j["patch"] for j in jobs if j["grid"]])
         mesh.run(glide_sweeps=GLIDE)
         mesh.smooth_all()
+        stats_smoothed = quad_measures(mesh.P, [f for f, a in zip(mesh.faces, mesh.alive) if a], spacing)
+        if SQUARE_ITERATIONS:
+            mesh.square_all(iterations=SQUARE_ITERATIONS)
         global_ops = dict(mesh.counts)
         positions, quads, kept, patch_of_face = mesh.result()
+    else:
+        stats_smoothed = stats_before
     timings["global_cleanup"] = time.time() - t1
     timings["total"] = time.time() - t0
     stats = dict(patches=patch_count, layout_rounds=layout_rounds, layout_retries=layout_retries, chains=len(chains),
@@ -1134,8 +1303,10 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
                  folded_domain_triangles=sum(j["folded"] for j in jobs),
                  unused_atoms=sum(j["unused"] for j in jobs),
                  boundary_atoms=[j["boundary"] for j in jobs],
+                 grid_patches=sum(j["grid"] for j in jobs), four_sided_patches=len(quad_sides),
                  timings=timings, spacing=spacing, global_operations=global_ops,
-                 before_global_cleanup={k: stats_before[k] for k in ("irregular_vertices", "corner_angle_deviation_mean", "faces")})
+                 before_global_cleanup={k: stats_before[k] for k in ("irregular_vertices", "corner_angle_deviation_mean", "faces")},
+                 before_squares={k: stats_smoothed[k] for k in ("corner_angle_deviation_mean", "edge_length_cv")})
     return positions, quads, np.array(patch_of_face), label, chains, stats
 
 

@@ -15,9 +15,10 @@ SLIVER = math.sin(math.radians(8))  # smallest corner angle allowed after an ope
 
 
 class QuadCleanup:
-    def __init__(self, P, faces, fixed, ideal, project=None, tags=None):
+    def __init__(self, P, faces, fixed, ideal, project=None, tags=None, locked=()):
         """P: (n, 2) or (n, 3). fixed: vertices never moved nor removed. ideal: valence wanted per
-        vertex. project(points) -> (points on the source, normals), for positions in space."""
+        vertex. project(points) -> (points on the source, normals), for positions in space.
+        locked: tags of faces whose connectivity no operation may change (grids already right)."""
         self.P = np.array(P, float)
         self.dim = self.P.shape[1]
         self.project = project
@@ -34,6 +35,7 @@ class QuadCleanup:
         for k, f in enumerate(faces):
             self.new_face(list(f), None if tags is None else tags[k])
         self.counts = dict(rotations=0, collapses=0, doublets=0)
+        self.locked = set(locked)
 
     # adjacency, kept up to date face by face
 
@@ -128,6 +130,8 @@ class QuadCleanup:
 
     def try_apply(self, new_faces, removed, touched, moves=None):
         if any(len(set(f)) != len(f) for f in new_faces):
+            return False
+        if self.locked and any(self.tags[i] in self.locked for i in removed):
             return False
         for i in removed:
             self.kill(i)
@@ -265,14 +269,75 @@ class QuadCleanup:
     def smooth_all(self, iterations=40, step=0.5):
         """Laplacian smoothing of every free vertex, projected. A vertex whose move would fold or
         sliver a face that was fine keeps its former place."""
-        free = np.array([v for v in range(len(self.P)) if not self.fixed[v] and self.nb[v]], int)
+        free = np.array([v for v in range(len(self.P)) if not self.fixed[v] and self.nb[v]
+                         and not all(self.tags[i] in self.locked for i in self.vf[v])], int)
         alive = [i for i, a in enumerate(self.alive) if a]
         good = {i for i in alive if self.faces_ok([i])}
-        for _ in range(iterations):
+        for _ in range(iterations if len(free) else 0):
             P0, N0 = self.P.copy(), self.N.copy()
             mean = np.array([self.P[list(self.nb[v])].mean(0) for v in free]).reshape(-1, self.dim)
             self.P[free] = (1 - step) * self.P[free] + step * mean
             if self.dim == 3 and len(free):
+                self.P[free], self.N[free] = self.project(self.P[free])
+            for _ in range(4):
+                bad = [i for i in good if not self.faces_ok([i])]
+                if not bad:
+                    break
+                back = sorted({v for i in bad for v in self.faces[i]})
+                self.P[back], self.N[back] = P0[back], N0[back]
+            good |= {i for i in alive if i not in good and self.faces_ok([i])}
+
+    def square_all(self, iterations=60, step=0.5, size=None, blend=0.0):
+        """Topology frozen: every quad is fitted with the square closest to it (rotation and size free,
+        in its tangent plane), each free vertex moves towards the mean of its corners in those
+        squares, then back onto the source. A vertex whose move would fold or sliver a face that was
+        fine keeps its former place."""
+        alive = [i for i, a in enumerate(self.alive) if a]
+        F = np.array([self.faces[i] for i in alive], int).reshape(-1, 4)
+        # vertices whose faces are all in locked grids are already where they belong
+        free = np.array([v for v in range(len(self.P)) if not self.fixed[v] and self.nb[v]
+                         and not all(self.tags[i] in self.locked for i in self.vf[v])], int)
+        if not len(F) or not len(free):
+            return
+        w = np.exp(1j * (np.pi / 4 + np.pi / 2 * np.arange(4)))
+        good = {i for i in alive if self.faces_ok([i])}
+        count = np.bincount(F.ravel(), minlength=len(self.P))[:, None]
+        for _ in range(iterations):
+            P0, N0 = self.P.copy(), self.N.copy()
+            p = self.P[F]
+            c = p.mean(1, keepdims=True)
+            if self.dim == 3:
+                # the quad's own plane (its diagonals), not the source normals, which tilt at sharp edges
+                n = np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1])
+                n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-30)
+                e1 = p[:, 2] - p[:, 0]
+                e1 -= (e1 * n).sum(1, keepdims=True) * n
+                e1 /= np.maximum(np.linalg.norm(e1, axis=1, keepdims=True), 1e-30)
+                e2 = np.cross(n, e1)
+                z = ((p - c) * e1[:, None]).sum(-1) + 1j * ((p - c) * e2[:, None]).sum(-1)
+            else:
+                e1 = np.tile([1.0, 0.0], (len(F), 1))
+                e2 = np.tile([0.0, 1.0], (len(F), 1))
+                z = (p - c)[..., 0] + 1j * (p - c)[..., 1]
+            # the template turns the same way as the quad
+            turn = (np.conj(z) * np.roll(z, -1, 1)).imag.sum(1, keepdims=True)
+            wf = np.where(turn >= 0, w[None], np.conj(w)[None])
+            lam = (z * np.conj(wf)).mean(1, keepdims=True)
+            if size is not None:
+                # the square's size pulled towards the spacing: half-diagonal size / sqrt(2)
+                r = np.abs(lam)
+                lam = lam / np.maximum(r, 1e-30) * ((1 - blend) * r + blend * size / np.sqrt(2))
+            t = lam * wf
+            target = c + t.real[..., None] * e1[:, None] + t.imag[..., None] * e2[:, None]
+            acc = np.zeros_like(self.P)
+            np.add.at(acc, F.ravel(), target.reshape(-1, self.dim))
+            mean = acc / np.maximum(count, 1)
+            shift = np.linalg.norm(mean[free] - self.P[free], axis=1)
+            scale = np.linalg.norm(p[:, 0] - p[:, 2], axis=1).mean()
+            if shift.max() < 1e-4 * scale:
+                break
+            self.P[free] = (1 - step) * self.P[free] + step * mean[free]
+            if self.dim == 3:
                 self.P[free], self.N[free] = self.project(self.P[free])
             for _ in range(4):
                 bad = [i for i in good if not self.faces_ok([i])]

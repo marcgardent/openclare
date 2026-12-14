@@ -54,7 +54,17 @@ meshers, and read back as a mesh of quads only, valid by construction:
    rotations that let defects glide until they cancel), smooth. Four fillings are tried per patch,
    the one with valences closest to ideal is kept.
 5. A last clean-up on the whole mesh, on the surface, across the borders, then a smoothing
-   projected on the source.
+   projected on the source, then every quad pulled towards its closest square (rotation and size
+   free, in its own plane), topology frozen, projected on the source.
+
+Four-sided patches. A region between sharp edges that is a disk with exactly four sharp corners
+is kept as one patch, never split; the edge pass makes its opposite sides equal (both brought to
+the count of their mean length) and steers the parity toggles away from its sides; its face job
+then fills it as a plain n x m grid (transfinite interpolation in the unfolding) instead of
+relaxing atoms. Any other patch whose unfolded boundary turns by more than 50 degrees at exactly
+four atoms, with equal opposite sides, gets the same grid. The last clean-up never changes the
+connectivity of those grids. On the cube this gives 8 vertices of valence 3 and all the others of
+valence 4, at every density tried.
 
 Every vertex is anchored on the source (a source vertex, a point of a source edge, or a triangle and
 its barycentrics). `check_mesh` verifies: quads only, no duplicate or degenerate face, every vertex a
@@ -62,7 +72,7 @@ disk or half-disk, as many border loops and the same Euler characteristic as the
 to the source.
 
 ```bash
-python3 prototypes/molecules/run_vef.py --case cube --points 600 --sharp 40 --patch-atoms 100 --out OUT
+python3 prototypes/molecules/run_vef.py --case cube --points 600 --sharp 40 --out OUT
 python3 prototypes/molecules/run_vef.py --mesh assets/ogre.obj --points 2500 --layout adaptive --patch-atoms 250 --out OUT
 DATA=<clone with the models> OUT=<folder> LAYOUT="--layout adaptive --patch-atoms 250" sh prototypes/molecules/batch_vef.sh
 ```
