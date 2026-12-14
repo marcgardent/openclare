@@ -186,7 +186,64 @@ struct Rim {
     marks: [Vec<f64>; 4],
 }
 
+/// Each rectangle of the T-mesh as a grid of quads over its real extent,
+/// for a viewer: as many quads a side as its real length in quad edges,
+/// one at least and `most` at most, read through the seamless map as the
+/// quads to come will be. The quads of each rectangle, by its four
+/// corners; none for a patch that is no rectangle, nor where the map
+/// cannot be read.
+pub(crate) fn patch_fills(work: &WorkMesh, layout: &Layout, most: usize) -> Vec<Vec<[Vec3; 4]>> {
+    let tmesh = &layout.tmesh;
+    let topology = Topology::build(&work.mesh);
+    let cut = &layout.map.cut;
+    let map = Map::new(&work.mesh, &topology, &layout.map.uv, &cut.seam, &cut.transition);
+    (0..tmesh.patches.len())
+        .map(|patch| {
+            let Some(rim) = Rim::extent(tmesh, patch) else { return Vec::new() };
+            let count = |length: f64| (length.round() as usize).clamp(1, most.max(1));
+            let (w, h) = (count(rim.real[0]), count(rim.real[1]));
+            let points: Vec<Vec<Option<Vec3>>> = (0..=h)
+                .map(|j| {
+                    (0..=w)
+                        .map(|i| {
+                            let (u, v) = (rim.real[0] * i as f64 / w as f64, rim.real[1] * j as f64 / h as f64);
+                            rim.read(tmesh, &map, u, v)
+                        })
+                        .collect()
+                })
+                .collect();
+            let mut quads = Vec::with_capacity(w * h);
+            for j in 0..h {
+                for i in 0..w {
+                    if let (Some(a), Some(b), Some(c), Some(d)) =
+                        (points[j][i], points[j][i + 1], points[j + 1][i + 1], points[j + 1][i])
+                    {
+                        quads.push([a, b, c, d]);
+                    }
+                }
+            }
+            quads
+        })
+        .collect()
+}
+
 impl Rim {
+    /// The sides of rectangle `patch` and their real lengths, without grid
+    /// points: enough to read the surface at real coordinates.
+    fn extent(tmesh: &TMesh, patch: usize) -> Option<Self> {
+        let patch_data = &tmesh.patches[patch];
+        let side_of = patch_data.side_of_each()?;
+        let count = patch_data.boundary.len();
+        let start = (0..count).find(|&at| side_of[at] == 0 && side_of[(at + count - 1) % count] == 3)?;
+        let mut rim = Rim { halves: Default::default(), real: [0.0; 4], marks: Default::default() };
+        for at in (0..count).map(|step| (start + step) % count) {
+            let (half, side) = (patch_data.boundary[at], side_of[at] as usize);
+            rim.halves[side].push((half, rim.real[side]));
+            rim.real[side] += tmesh.arcs[half as usize / 2].length;
+        }
+        Some(rim)
+    }
+
     fn new(tmesh: &TMesh, lengths: &[u32], patch: usize) -> Option<Self> {
         let patch = &tmesh.patches[patch];
         let side_of = patch.side_of_each()?;

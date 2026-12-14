@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy
@@ -14,6 +15,15 @@ import numpy
 # What the engine calls as each stage begins: the name of the stage and a
 # pointer it was given, back; 0 to go on, anything else to stop.
 ON_STAGE = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_char_p, ctypes.c_void_p)
+
+# What the engine calls with what a stage shows of its work (see
+# `openclare_remesh_watched`): path, kind, points, indices, counts, values,
+# colour, and the pointer it was given.
+_P, _S = ctypes.c_void_p, ctypes.c_size_t
+ON_SHAPE = ctypes.CFUNCTYPE(None, ctypes.c_char_p, ctypes.c_uint32, _P, _S, _P, _S, _P, _S, _P, ctypes.c_uint32, _P)
+
+# The kinds of shapes the engine shows (OPENCLARE_SHAPE_* in openclare.h).
+SHAPE_LINES, SHAPE_POINTS, SHAPE_TRIANGLES, SHAPE_POLYGONS = 0, 1, 2, 3
 
 _NAMES = {"linux": "libopenclare_capi.so", "darwin": "libopenclare_capi.dylib", "win32": "openclare_capi.dll"}
 _library = None
@@ -91,6 +101,18 @@ def library():
         pointer, pointer, size,
         text, text, ON_STAGE, pointer,
     ]
+    lib.openclare_remesh_watched.restype = pointer
+    lib.openclare_remesh_watched.argtypes = [
+        pointer, size, pointer, size, pointer, size, pointer, pointer,
+        pointer, size,
+        pointer, pointer, pointer, size,
+        pointer, pointer, size,
+        text, text, ON_STAGE, ON_SHAPE, text, pointer, pointer,
+    ]
+    lib.openclare_hurry_new.restype = pointer
+    lib.openclare_hurry_new.argtypes = []
+    lib.openclare_hurry_set.restype = lib.openclare_hurry_free.restype = None
+    lib.openclare_hurry_set.argtypes = lib.openclare_hurry_free.argtypes = [pointer]
     lib.openclare_result_ok.restype = ctypes.c_int32
     lib.openclare_result_error.restype = text
     lib.openclare_result_report.restype = text
@@ -305,10 +327,72 @@ class Remeshed:
         self.poles = None
 
 
+class Hurry:
+    """A wish, set from any thread, that the run given it end soon with the
+    best it has found so far: the loops it has closed until then (see
+    `remesh`). Free it with `free` once no run uses it."""
+
+    def __init__(self):
+        self.lib = library()
+        self.handle = self.lib.openclare_hurry_new()
+        self.is_set = False
+        # Set from the main thread, freed by the thread of the run: never
+        # both at once.
+        self.lock = threading.Lock()
+
+    def set(self):
+        with self.lock:
+            if self.handle:
+                self.lib.openclare_hurry_set(self.handle)
+                self.is_set = True
+
+    def free(self):
+        with self.lock:
+            if self.handle:
+                self.lib.openclare_hurry_free(self.handle)
+                self.handle = None
+
+
+class Shape:
+    """What a stage of a run shows of its work, copied out of the engine:
+    `path` ("layout/cuts", then "/piece-007" on a model in pieces), `kind`
+    (one of the SHAPE_ kinds), `positions` (n by 3), `indices` and `counts`
+    as the kind says (or None), `values` (one per point, or None) and
+    `colour` (red, green, blue, from 0 to 1)."""
+
+    __slots__ = ("path", "kind", "positions", "indices", "counts", "values", "colour")
+
+    def __init__(self, path, kind, positions, indices, counts, values, colour):
+        self.path, self.kind, self.positions = path, kind, positions
+        self.indices, self.counts, self.values, self.colour = indices, counts, values, colour
+
+
+def _copied(address, count, ctype, dtype):
+    """`count` numbers at `address`, copied into a numpy array (None for no
+    address): the engine's arrays are valid during the call only."""
+    if not address or count == 0:
+        return None
+    return numpy.ctypeslib.as_array(ctypes.cast(address, ctypes.POINTER(ctype)), shape=(count,)).astype(dtype)
+
+
+def shape_of(path, kind, positions, position_count, indices, index_count, counts, count_count, values, colour):
+    """The `Shape` the engine shows by these arguments of its call."""
+    points = _copied(positions, 3 * position_count, ctypes.c_float, numpy.float32)
+    return Shape(
+        path.decode(),
+        kind,
+        numpy.zeros((0, 3), numpy.float32) if points is None else points.reshape(-1, 3),
+        _copied(indices, index_count, ctypes.c_uint32, numpy.uint32),
+        _copied(counts, count_count, ctypes.c_uint32, numpy.uint32),
+        _copied(values, position_count, ctypes.c_float, numpy.float32),
+        ((colour >> 16 & 255) / 255.0, (colour >> 8 & 255) / 255.0, (colour & 255) / 255.0),
+    )
+
+
 def remesh(
     positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, preset, settings,
     density=None, on_stage=None, uv_layers=(), seams=False, hard_edges=False, creases=False, curves=(),
-    groups=None, edges=None, curve_edges=False, poles=(),
+    groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None,
 ):
     """Remeshes into quads the triangle mesh whose arrays sit at the addresses
     given: three floats per vertex at `positions`, three corners per triangle
@@ -339,6 +423,13 @@ def remesh(
     `on_stage`, if given, is called with the name of each stage as it begins
     ("cross field", or "piece 3 of 12: cross field"); the run stops if it
     returns something true, and `EngineError` says so.
+
+    `on_shape`, if given, is called with a `Shape` for each thing the
+    `stages` named show of their work as they go ("cross-field",
+    "singularities", "tracing", "layout", "quantization": see
+    `openclare_remesh_watched`), from the thread the run goes on in.
+    `hurry`, a `Hurry`, may be set while the run goes on: it then ends soon
+    with the loops closed so far, and its report says `hurried = 1`.
 
     `uv_layers` names the layers of texture coordinates wanted, among
     "grid" and "atlas"; `seams` asks for the edges the atlas is cut along,
@@ -396,16 +487,26 @@ def remesh(
     else:
         pole_arguments = (None, None, 0)
 
-    # Kept in a variable: the engine calls it for as long as the run lasts.
+    def shown(*arguments):
+        # As for the stages: nothing the host does wrong unwinds into the
+        # engine.
+        try:
+            on_shape(shape_of(*arguments[:-1]))
+        except Exception as error:  # noqa: BLE001
+            print(f"openclare: {error!r} while being shown a stage")
+
+    # Kept in variables: the engine calls them for as long as the run lasts.
     callback = ON_STAGE(told) if on_stage else ON_STAGE()
-    result = lib.openclare_remesh(
+    show = ON_SHAPE(shown) if on_shape else ON_SHAPE()
+    result = lib.openclare_remesh_watched(
         positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count,
         None if density is None else density.ctypes.data,
         None if groups is None else groups.ctypes.data,
         None if edges is None else edges.ctypes.data, 0 if edges is None else len(edges) // 2,
         *curve_arguments,
         *pole_arguments,
-        preset.encode(), lines.encode(), callback, None,
+        preset.encode(), lines.encode(), callback, show, ",".join(stages).encode() if on_shape else None,
+        hurry.handle if hurry is not None else None, None,
     )
     try:
         if not lib.openclare_result_ok(result):

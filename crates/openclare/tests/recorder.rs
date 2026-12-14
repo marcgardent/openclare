@@ -59,6 +59,7 @@ fn a_chain_shows_its_stages_in_the_order_they_run() {
             "cross-field",
             "singularities",
             "map",
+            "tracing",
             "layout",
             "quantization",
             "meshing",
@@ -66,12 +67,22 @@ fn a_chain_shows_its_stages_in_the_order_they_run() {
             "result"
         ]
     );
-    for layer in ["work/surface", "cross-field/crosses", "singularities/valence-3", "layout/cuts", "result/quads"] {
+    for layer in [
+        "work/surface",
+        "cross-field/crosses",
+        "singularities/valence-3",
+        "tracing/grown-01",
+        "tracing/grown-12",
+        "layout/cuts",
+        "layout/patches",
+        "quantization/best-grid",
+        "result/quads",
+    ] {
         assert!(paths.seen.iter().any(|path| path == layer), "{layer} is missing from {:?}", paths.seen);
     }
     // A viewer may show one stage at a time: what a stage draws on the
     // surface comes with that surface.
-    for stage in ["cross-field", "singularities", "layout", "quantization"] {
+    for stage in ["cross-field", "singularities", "tracing", "layout", "quantization"] {
         let surface = format!("{stage}/surface");
         assert!(paths.seen.contains(&surface), "{surface} is missing from {:?}", paths.seen);
     }
@@ -113,6 +124,7 @@ fn a_host_is_told_each_stage_as_it_begins() {
             "singularities",
             "layout",
             "quantization",
+            "quantization 1/13",
             "meshing",
             "relaxation",
             "fitting"

@@ -61,8 +61,11 @@ impl Remesher for IntegerGrid {
             fields(input, config, &size, None, true, Corners::Free, 0.0, &mut report, &mut clock, recorder)?;
 
         recorder.begin("parametrization")?;
-        let map_request =
-            parametrization::Request { edge_length, stiffening_rounds: self.stiffening_rounds, draft: config.draft };
+        let map_request = parametrization::Request {
+            edge_length,
+            stiffening_rounds: self.stiffening_rounds,
+            draft: config.drafting(),
+        };
         let map =
             parametrization::create(parametrization::Kind::IntegerGrid).parametrize(&work, &field, &map_request)?;
         report.map_inversions = map.report.flipped;

@@ -198,6 +198,10 @@ def a_draft(told):
     return "Draft: its loops are not closed" if told.get("draft") else None
 
 
+def hurried(told):
+    return "Stopped early: the loops closed so far are kept" if told.get("hurried") == "1" else None
+
+
 def shape_called_for(told):
     wanted = amount(told, "quads_wanted")
     return f"The shape called for {wanted:,.0f}".replace(",", " ") if wanted > 0.0 else None
@@ -227,6 +231,7 @@ def mended_briefly(told):
 LINES = (
     line(by_decimate, "MOD_DECIM"),
     line(a_draft, "INFO"),
+    line(hurried, "INFO"),
     line(counted("crossing_faces", "{} triangles cut through another one"), "ERROR"),
     line(shape_called_for, "INFO"),
     line(coarser, "ERROR"),

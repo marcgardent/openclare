@@ -13,7 +13,8 @@
  * Ownership, in short:
  * - Arrays and texts given to the library belong to the caller; they are
  *   read during the call only, never kept.
- * - The calls that do work (openclare_remesh, openclare_bake_height,
+ * - The calls that do work (openclare_remesh, openclare_remesh_watched,
+ *   openclare_bake_height,
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
  *   openclare_hard_edge_finder_find, openclare_reflection_check,
  *   openclare_reflection_repair, openclare_project_level,
@@ -26,7 +27,7 @@
  *   openclare_hard_edges_free, openclare_hard_edge_finder_free,
  *   openclare_reflection_free, openclare_repair_free,
  *   openclare_surface_free, openclare_laid_free, openclare_patcher_free,
- *   openclare_patches_free.
+ *   openclare_patches_free, openclare_hurry_free.
  *   Freeing NULL is allowed.
  * - The copy functions write into arrays the caller allocates, of the size
  *   the matching count function gives.
@@ -145,6 +146,99 @@ OpenclareResult *openclare_remesh(const float *positions,
                                   const char *settings,
                                   OpenclareOnStage on_stage,
                                   void *user);
+
+/*
+ * Called with what a stage shows of its work, as it comes, and the `user`
+ * pointer given to openclare_remesh_watched, from the thread that called it.
+ * `path` is "stage/layer", then "/piece-NNN" on a model in several pieces;
+ * the surface each stage draws on ("stage/surface") is not sent: it is the
+ * host's mesh, nearly. `kind` is one of the OPENCLARE_SHAPE_ kinds:
+ * `positions` holds `position_count` points (x y z each); `indices`
+ * (`index_count`) and `counts` (`count_count`) say how they are joined, as
+ * each kind says; `values` is NULL or one number per point; `colour` is
+ * 0xRRGGBB. Every array, NULL where the kind has none, is valid during the
+ * call only.
+ */
+typedef void (*OpenclareOnShape)(const char *path,
+                                 uint32_t kind,
+                                 const float *positions,
+                                 size_t position_count,
+                                 const uint32_t *indices,
+                                 size_t index_count,
+                                 const uint32_t *counts,
+                                 size_t count_count,
+                                 const float *values,
+                                 uint32_t colour,
+                                 void *user);
+
+/* Polylines: `counts` gives how many of the points each has, in order. */
+#define OPENCLARE_SHAPE_LINES 0
+/* Points alone. */
+#define OPENCLARE_SHAPE_POINTS 1
+/* Triangles: `indices` gives three points each. */
+#define OPENCLARE_SHAPE_TRIANGLES 2
+/* Polygons (quads, mostly): `counts` gives how many corners each has,
+ * `indices` their points, one polygon after the other. */
+#define OPENCLARE_SHAPE_POLYGONS 3
+
+/*
+ * A host's wish that a run end soon with the best it has found so far: the
+ * search that closes the loops stops, the best grid found is kept and
+ * meshed, and nothing is tried again. Opaque; free with openclare_hurry_free
+ * once no run uses it.
+ */
+typedef struct OpenclareHurry OpenclareHurry;
+
+/* A new hurry, not set. Never NULL. */
+OpenclareHurry *openclare_hurry_new(void);
+
+/* Sets `hurry`, from any thread: the run that was given it ends as soon as
+ * it has a mesh to give. Does nothing with NULL. */
+void openclare_hurry_set(const OpenclareHurry *hurry);
+
+/* Frees a hurry no run still uses; NULL is allowed. */
+void openclare_hurry_free(OpenclareHurry *hurry);
+
+/*
+ * openclare_remesh, showing the host what the stages do as they go and
+ * letting it hurry the run.
+ *
+ * - on_shape: NULL, or a function to call with what each stage wanted shows.
+ * - stages: NULL, or the stages whose shapes are wanted, by name, separated
+ *   by commas: "cross-field", "singularities" (the cross field and its
+ *   poles), "tracing" (the traces of the T-mesh as they grew, in
+ *   "tracing/grown-01" to "-12"), "layout" (the T-mesh: its cuts, nodes and
+ *   rectangles filled, "layout/patches", one value per point: its colour,
+ *   from 0 to 5), "quantization" (each better grid the closing of the loops
+ *   finds, "quantization/best-grid", meshed and not yet settled on the
+ *   surface), "meshing", "relaxation", "result".
+ * - hurry: NULL, or a hurry the host may set while the run goes on; the
+ *   report then says "hurried = 1".
+ */
+OpenclareResult *openclare_remesh_watched(const float *positions,
+                                          size_t vertex_count,
+                                          const uint32_t *triangles,
+                                          size_t triangle_count,
+                                          const uint32_t *corner_vertices,
+                                          size_t corner_count,
+                                          const float *density,
+                                          const uint32_t *triangle_groups,
+                                          const uint32_t *edges,
+                                          size_t edge_count,
+                                          const float *curve_points,
+                                          const uint32_t *curve_sizes,
+                                          const uint8_t *curve_flags,
+                                          size_t curve_count,
+                                          const float *pole_points,
+                                          const uint8_t *pole_valences,
+                                          size_t pole_count,
+                                          const char *preset,
+                                          const char *settings,
+                                          OpenclareOnStage on_stage,
+                                          OpenclareOnShape on_shape,
+                                          const char *stages,
+                                          const OpenclareHurry *hurry,
+                                          void *user);
 
 /*
  * The functions below take a result from openclare_remesh not yet freed, or

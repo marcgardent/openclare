@@ -7,7 +7,7 @@ use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::{Report, Target};
 use crate::preprocess::GuideCurve;
-use crate::recorder::{self, Recorder, Shape};
+use crate::recorder::{self, OwnedShape, Recorder, STAGES, Shape};
 use crate::spatial::Bvh;
 use crate::thickness;
 
@@ -221,7 +221,7 @@ impl Stitching<'_> {
             Ok((mesh, _)) if !self.asked.sized => mesh.faces.len(),
             _ => 0,
         };
-        while !self.config.draft && made as f64 > OVERSHOOT * share.max(4) as f64 && least < chain.min_triangles {
+        while !self.config.drafting() && made as f64 > OVERSHOOT * share.max(4) as f64 && least < chain.min_triangles {
             least = (least * 4).min(chain.min_triangles);
             let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
             recorder.record("notes/work mesh", Shape::Note(&note));
@@ -396,27 +396,45 @@ fn box_of(piece: &TriMesh, edge: f64) -> Option<PolyMesh> {
     Some(made)
 }
 
-/// What a piece meshed on another thread tells of its stages: passed on to
-/// the thread that was asked for the mesh, which alone speaks to whoever
-/// follows the run, and which says back when the run is to stop.
+/// What a piece meshed on another thread tells: the stage it begins, or
+/// what it shows, copied.
+enum Told {
+    Stage(String),
+    Shape(String, OwnedShape),
+}
+
+/// What a piece meshed on another thread tells of its stages and shows of
+/// them: passed on to the thread that was asked for the mesh, which alone
+/// speaks to whoever follows the run, and which says back when the run is
+/// to stop. It wants what that one's recorder wants, asked before.
 struct Relay<'a> {
-    stages: mpsc::Sender<String>,
+    told: mpsc::Sender<Told>,
     stopped: &'a AtomicBool,
+    listening: bool,
+    wanted: &'a [&'static str],
 }
 
 impl Recorder for Relay<'_> {
     fn is_listening(&self) -> bool {
-        false
+        self.listening
     }
 
-    fn record(&mut self, _: &str, _: Shape<'_>) {}
+    fn wants(&self, stage: &str) -> bool {
+        self.wanted.contains(&stage)
+    }
+
+    fn record(&mut self, path: &str, shape: Shape<'_>) {
+        if self.listening {
+            // Nobody to show it to any more: the run is ending.
+            let _ = self.told.send(Told::Shape(path.to_string(), OwnedShape::of(shape)));
+        }
+    }
 
     fn begin(&mut self, stage: &str) -> Result<()> {
         if self.stopped.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        // Nobody to tell any more: the run is ending.
-        let _ = self.stages.send(stage.to_string());
+        let _ = self.told.send(Told::Stage(stage.to_string()));
         Ok(())
     }
 }
@@ -428,19 +446,19 @@ type Meshed = Result<(PolyMesh, Report)>;
 /// the quads) and gives what each made, in their order. The pieces do not
 /// depend on one another: they are meshed several at a time, on as many
 /// threads as [`threads`] says, and the result is the same as one after the
-/// other. They are taken one after the other when the recorder keeps what
-/// the stages show (shapes cannot be passed from a thread to another), and
-/// when there is one thread or one piece.
+/// other. They are taken one after the other when there is one thread or
+/// one piece.
 ///
-/// The stages of every piece are told to `recorder` from this thread, as
-/// they come. An error from it stops the run: the pieces under way end at
+/// The stages of every piece, and what they show (copied), are told to
+/// `recorder` from this thread, as they come: the shapes of pieces meshed
+/// at the same time come mixed, each under the name of its piece. An error from it stops the run: the pieces under way end at
 /// their next stage, and the error is what is given back.
 fn each_piece<F>(asked: &[(usize, usize)], recorder: &mut dyn Recorder, one: F) -> Result<Vec<Meshed>>
 where
     F: Fn(usize, usize, &mut dyn Recorder) -> Meshed + Sync,
 {
     let threads = threads().min(asked.len());
-    if threads <= 1 || recorder.is_listening() {
+    if threads <= 1 {
         let mut meshed = Vec::with_capacity(asked.len());
         for &(index, share) in asked {
             let done = one(index, share, recorder);
@@ -454,11 +472,13 @@ where
 
     let slots: Vec<Mutex<Option<Meshed>>> = asked.iter().map(|_| Mutex::new(None)).collect();
     let (next, stopped) = (AtomicUsize::new(0), AtomicBool::new(false));
-    let (stages, told) = mpsc::channel();
+    let (sender, told) = mpsc::channel();
+    let listening = recorder.is_listening();
+    let wanted: Vec<&'static str> = STAGES.iter().copied().filter(|&stage| recorder.wants(stage)).collect();
     let mut refused = None;
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            let mut relay = Relay { stages: stages.clone(), stopped: &stopped };
+            let mut relay = Relay { told: sender.clone(), stopped: &stopped, listening, wanted: &wanted };
             let (slots, next, one) = (&slots, &next, &one);
             scope.spawn(move || {
                 loop {
@@ -471,13 +491,18 @@ where
             });
         }
         // Only the threads at work hold the channel now: it ends with them.
-        drop(stages);
-        for stage in told {
-            if refused.is_none()
-                && let Err(error) = recorder.begin(&stage)
-            {
-                stopped.store(true, Ordering::Relaxed);
-                refused = Some(error);
+        drop(sender);
+        for message in told {
+            match message {
+                Told::Shape(path, shape) => recorder.record(&path, shape.shape()),
+                Told::Stage(stage) => {
+                    if refused.is_none()
+                        && let Err(error) = recorder.begin(&stage)
+                    {
+                        stopped.store(true, Ordering::Relaxed);
+                        refused = Some(error);
+                    }
+                }
             }
         }
     });

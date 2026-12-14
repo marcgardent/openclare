@@ -62,18 +62,143 @@ use openclare::{GuideCurve, Guides, HardEdgeFinder, ImposedPole, Pole, PolyMesh,
 /// the result then holds the error "stopped on request".
 pub type OpenclareOnStage = Option<unsafe extern "C" fn(stage: *const c_char, user: *mut c_void) -> i32>;
 
-/// Passes the stages on to the host, and its wish to stop back to the chain.
+/// Called with what a stage shows of its work, as it comes, and the `user`
+/// pointer given to [`openclare_remesh_watched`], from the thread that
+/// called it: `path` is `stage/layer`, then `/piece-NNN` on a model in
+/// several pieces. The surface each stage draws on (`stage/surface`) is not
+/// sent: it is the host's mesh, nearly. `kind` says what it is, among the `OPENCLARE_SHAPE_*`
+/// kinds: `positions` holds `position_count` points (x y z each); `indices`
+/// (`index_count`) and `counts` (`count_count`) say how they are joined, as
+/// each kind says; `values` is NULL or one number per point; `colour` is
+/// 0xRRGGBB. Every array, NULL where the kind has none, is valid during the
+/// call only.
+pub type OpenclareOnShape = Option<
+    unsafe extern "C" fn(
+        path: *const c_char,
+        kind: u32,
+        positions: *const f32,
+        position_count: usize,
+        indices: *const u32,
+        index_count: usize,
+        counts: *const u32,
+        count_count: usize,
+        values: *const f32,
+        colour: u32,
+        user: *mut c_void,
+    ),
+>;
+
+/// Polylines: `counts` gives how many of the points each has, in order.
+pub const OPENCLARE_SHAPE_LINES: u32 = 0;
+/// Points alone.
+pub const OPENCLARE_SHAPE_POINTS: u32 = 1;
+/// Triangles: `indices` gives three points each.
+pub const OPENCLARE_SHAPE_TRIANGLES: u32 = 2;
+/// Polygons (quads, mostly): `counts` gives how many corners each has,
+/// `indices` their points, one polygon after the other.
+pub const OPENCLARE_SHAPE_POLYGONS: u32 = 3;
+
+/// A host's wish that a run end soon with the best it has found so far: the
+/// search that closes the loops stops, the best grid found is kept and
+/// meshed, and nothing is tried again. Made with [`openclare_hurry_new`],
+/// set with [`openclare_hurry_set`] from any thread, freed with
+/// [`openclare_hurry_free`] once no run uses it.
+pub struct OpenclareHurry(openclare::hurry::Hurry);
+
+/// Passes the stages on to the host, and its wish to stop back to the chain;
+/// and, if the host listens, what the stages it wants show.
 struct Watcher {
     on_stage: OpenclareOnStage,
+    on_shape: OpenclareOnShape,
+    /// The stages whose shapes the host wants.
+    wanted: Vec<String>,
     user: *mut c_void,
+}
+
+impl Watcher {
+    fn wanted_path(&self, path: &str) -> bool {
+        let stage = path.split('/').next().unwrap_or_default();
+        self.wanted.iter().any(|wanted| wanted == stage)
+    }
 }
 
 impl Recorder for Watcher {
     fn is_listening(&self) -> bool {
-        false
+        self.on_shape.is_some() && !self.wanted.is_empty()
     }
 
-    fn record(&mut self, _: &str, _: Shape<'_>) {}
+    fn wants(&self, stage: &str) -> bool {
+        self.on_shape.is_some() && self.wanted.iter().any(|wanted| wanted == stage)
+    }
+
+    fn record(&mut self, path: &str, shape: Shape<'_>) {
+        let Some(on_shape) = self.on_shape else { return };
+        // The surface a stage draws on is the host's own mesh, nearly: not
+        // sent.
+        if !self.wanted_path(path) || path.split('/').nth(1) == Some("surface") {
+            return;
+        }
+        let flat = |points: &mut dyn Iterator<Item = &Vec3>| -> Vec<f32> {
+            points.flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect()
+        };
+        let colour_of = |[r, g, b]: [u8; 3]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+        let (kind, positions, indices, counts, values, colour): (u32, Vec<f32>, Vec<u32>, Vec<u32>, Vec<f32>, u32) =
+            match shape {
+                Shape::Lines { strips, colour } => (
+                    OPENCLARE_SHAPE_LINES,
+                    flat(&mut strips.iter().flatten()),
+                    Vec::new(),
+                    strips.iter().map(|strip| strip.len() as u32).collect(),
+                    Vec::new(),
+                    colour_of(colour),
+                ),
+                Shape::Points { positions, colour, .. } => (
+                    OPENCLARE_SHAPE_POINTS,
+                    flat(&mut positions.iter()),
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                    colour_of(colour),
+                ),
+                Shape::Surface { mesh, values } => (
+                    OPENCLARE_SHAPE_TRIANGLES,
+                    flat(&mut mesh.positions.iter()),
+                    mesh.triangles.iter().flatten().copied().collect(),
+                    Vec::new(),
+                    values.map_or_else(Vec::new, |values| values.iter().map(|&v| v as f32).collect()),
+                    0,
+                ),
+                Shape::Polygons(mesh) => (
+                    OPENCLARE_SHAPE_POLYGONS,
+                    flat(&mut mesh.positions.iter()),
+                    mesh.faces.iter().flatten().copied().collect(),
+                    mesh.faces.iter().map(|face| face.len() as u32).collect(),
+                    Vec::new(),
+                    0,
+                ),
+                Shape::Note(_) => return,
+            };
+        let pointer = |values: &[f32]| if values.is_empty() { std::ptr::null() } else { values.as_ptr() };
+        let list = |values: &[u32]| if values.is_empty() { std::ptr::null() } else { values.as_ptr() };
+        let name = text(path.to_string());
+        // SAFETY: the host gave this function and this pointer to be called
+        // together; every array outlives the call and holds what it says.
+        unsafe {
+            on_shape(
+                name.as_ptr(),
+                kind,
+                pointer(&positions),
+                positions.len() / 3,
+                list(&indices),
+                indices.len(),
+                list(&counts),
+                counts.len(),
+                pointer(&values),
+                colour,
+                self.user,
+            )
+        }
+    }
 
     fn begin(&mut self, stage: &str) -> openclare::Result<()> {
         let Some(on_stage) = self.on_stage else { return Ok(()) };
@@ -84,6 +209,41 @@ impl Recorder for Watcher {
             0 => Ok(()),
             _ => Err(openclare::Error::Cancelled),
         }
+    }
+}
+
+/// A new hurry, not set, for [`openclare_remesh_watched`]. Never null;
+/// free it with [`openclare_hurry_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn openclare_hurry_new() -> *mut OpenclareHurry {
+    Box::into_raw(Box::new(OpenclareHurry(openclare::hurry::Hurry::new())))
+}
+
+/// Sets `hurry`, from any thread: the run that was given it ends as soon as
+/// it has a mesh to give. Does nothing with null.
+///
+/// # Safety
+///
+/// `hurry` must be null or not yet freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_hurry_set(hurry: *const OpenclareHurry) {
+    // SAFETY: as the caller vouches.
+    if let Some(hurry) = unsafe { hurry.as_ref() } {
+        hurry.0.set();
+    }
+}
+
+/// Frees a hurry; null is allowed.
+///
+/// # Safety
+///
+/// `hurry` must be null or not yet freed, and no run may still be using it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_hurry_free(hurry: *mut OpenclareHurry) {
+    if !hurry.is_null() {
+        // SAFETY: made by `openclare_hurry_new` and not yet freed, as the
+        // caller vouches.
+        drop(unsafe { Box::from_raw(hurry) });
     }
 }
 
@@ -283,6 +443,87 @@ pub unsafe extern "C" fn openclare_remesh(
     on_stage: OpenclareOnStage,
     user: *mut c_void,
 ) -> *mut OpenclareResult {
+    // SAFETY: as the caller vouches; no shape is asked for, nor any hurry.
+    unsafe {
+        openclare_remesh_watched(
+            positions,
+            vertex_count,
+            triangles,
+            triangle_count,
+            corner_vertices,
+            corner_count,
+            density,
+            triangle_groups,
+            edges,
+            edge_count,
+            curve_points,
+            curve_sizes,
+            curve_flags,
+            curve_count,
+            pole_points,
+            pole_valences,
+            pole_count,
+            preset,
+            settings,
+            on_stage,
+            None,
+            std::ptr::null(),
+            std::ptr::null(),
+            user,
+        )
+    }
+}
+
+/// [`openclare_remesh`], showing the host what the stages do as they go and
+/// letting it hurry the run.
+///
+/// - `on_shape`: null, or a function to call with what each stage it wants
+///   shows (see [`OpenclareOnShape`]), with `user`, from the thread that
+///   called this one.
+/// - `stages`: null, or the stages whose shapes are wanted, by name,
+///   separated by commas: `cross-field`, `singularities` (the cross field and
+///   its poles), `tracing` (the traces of the T-mesh as they grew, in
+///   `tracing/grown-01` to `-12`), `layout` (the T-mesh: its cuts, nodes and
+///   rectangles filled, `layout/patches`, one value per point: its colour,
+///   from 0 to 5), `quantization` (each better grid the closing of the loops
+///   finds, `quantization/best-grid`, meshed and not yet settled on the
+///   surface), `meshing`, `relaxation`, `result`.
+/// - `hurry`: null, or a hurry the host may set while the run goes on (see
+///   [`OpenclareHurry`]); the report then says `hurried = 1`.
+///
+/// # Safety
+///
+/// As for [`openclare_remesh`]; `stages`, when not null, must end with a
+/// NUL; `on_shape`, when not null, must be safe to call with `user`; `hurry`
+/// must be null or not yet freed, and stay so until this returns.
+#[allow(clippy::too_many_arguments)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_remesh_watched(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+    density: *const f32,
+    triangle_groups: *const u32,
+    edges: *const u32,
+    edge_count: usize,
+    curve_points: *const f32,
+    curve_sizes: *const u32,
+    curve_flags: *const u8,
+    curve_count: usize,
+    pole_points: *const f32,
+    pole_valences: *const u8,
+    pole_count: usize,
+    preset: *const c_char,
+    settings: *const c_char,
+    on_stage: OpenclareOnStage,
+    on_shape: OpenclareOnShape,
+    stages: *const c_char,
+    hurry: *const OpenclareHurry,
+    user: *mut c_void,
+) -> *mut OpenclareResult {
     let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
     let drawn = GuideArrays {
         density,
@@ -297,10 +538,20 @@ pub unsafe extern "C" fn openclare_remesh(
         pole_valences,
         pole_count,
     };
+    // A name that is not UTF-8 names no stage.
+    let wanted: Vec<String> = if stages.is_null() {
+        Vec::new()
+    } else {
+        // SAFETY: NUL-terminated, as documented.
+        let stages = unsafe { CStr::from_ptr(stages) }.to_str().unwrap_or_default();
+        stages.split(',').map(str::trim).filter(|stage| !stage.is_empty()).map(String::from).collect()
+    };
+    // SAFETY: null or not yet freed, as documented.
+    let hurry = unsafe { hurry.as_ref() }.map(|hurry| hurry.0.clone()).unwrap_or_default();
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let mut watcher = Watcher { on_stage, user };
+        let mut watcher = Watcher { on_stage, on_shape, wanted, user };
         // SAFETY: the caller vouches for the pointers and their lengths.
-        unsafe { remesh(&mesh, &drawn, preset, settings, &mut watcher) }
+        unsafe { remesh(&mesh, &drawn, preset, settings, hurry, &mut watcher) }
     }));
     let result = match outcome {
         Ok(Ok(result)) => result,
@@ -327,6 +578,7 @@ unsafe fn remesh(
     drawn: &GuideArrays,
     preset: *const c_char,
     settings: *const c_char,
+    hurry: openclare::hurry::Hurry,
     watcher: &mut Watcher,
 ) -> Result<OpenclareResult, String> {
     // SAFETY: as the caller vouches.
@@ -338,7 +590,7 @@ unsafe fn remesh(
     // SAFETY: as the caller vouches.
     let painted = unsafe { mesh.painted(drawn.density) };
     // SAFETY: null or NUL-terminated, as documented.
-    let config = unsafe { config_of(preset, settings)? };
+    let config = RemeshConfig { hurry, ..unsafe { config_of(preset, settings)? } };
 
     let clock = Instant::now();
     // SAFETY: as the caller vouches.
@@ -380,7 +632,7 @@ fn report_of(config: &RemeshConfig, done: &openclare::Report, seconds: f64) -> S
         "{asked}\nvertices = {}\nfaces = {}\nquads = {}\nirregular_vertices = {}\npieces = {}\n\
          pieces_through_fallback = {}\npieces_failed = {}\npieces_skipped = {}\npieces_boxed = {}\nthin_pieces = {}\nquads_for_thin_pieces = {}\nguide_edges = {}\nsharp_curve_edges = {}\nfaces_across_groups = {}\nwelded_vertices = {}\nedges_taken_apart = {}\nguide_gaps = {}\n\
          guides_let_go = {}\ntip_edges_let_go = {}\nturned_over = {}\nquads_wanted = {}\nbelow_smallest = {}\nlargest_edge = {}\nsmallest_edge = {}\noff_the_plane = {}\n\
-         crossing_faces = {}\npoles = {}\npoles_imposed = {}\nseconds = {seconds:.3}\n",
+         crossing_faces = {}\npoles = {}\npoles_imposed = {}\nhurried = {}\nseconds = {seconds:.3}\n",
         stats.vertices,
         stats.faces,
         stats.quads,
@@ -409,6 +661,7 @@ fn report_of(config: &RemeshConfig, done: &openclare::Report, seconds: f64) -> S
         done.crossing_faces,
         done.poles.len(),
         done.poles_imposed,
+        u8::from(config.hurry.is_set()),
     );
     // Said only of a result whose flat parts were asked for as n-gons.
     match config.faces {

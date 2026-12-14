@@ -90,7 +90,7 @@ impl Cost<'_> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Effort {
     /// Walks applied.
     pub moves: usize,
@@ -102,17 +102,19 @@ pub(super) struct Effort {
     /// The most of them: past it, a search finds nothing more. The lengths
     /// stay balanced, only less good than they could be.
     pub most: u64,
+    /// Once set, the effort is spent too (see [`crate::hurry`]).
+    pub hurry: crate::hurry::Hurry,
 }
 
 impl Effort {
     /// An effort of at most `most` states looked at.
     pub fn at_most(most: u64) -> Self {
-        Self { moves: 0, misjudged: 0, scans: 0, most }
+        Self { moves: 0, misjudged: 0, scans: 0, most, hurry: Default::default() }
     }
 
     /// Whether it ran out: what was found is not all there is to find.
     pub fn is_spent(&self) -> bool {
-        self.scans >= self.most
+        self.scans >= self.most || self.hurry.is_set()
     }
 }
 
@@ -163,8 +165,14 @@ impl Network {
 
     /// Improves the balanced assignment `x` until no walk lowers its cost, or
     /// `most` states have been looked at.
+    #[cfg(test)]
     pub fn improve(&self, x: &mut [i64], cost: &Cost, most: u64) -> Effort {
-        let mut effort = Effort::at_most(most);
+        self.improve_unless(x, cost, most, &Default::default())
+    }
+
+    /// [`Self::improve`], spent as soon as `hurry` is set.
+    pub fn improve_unless(&self, x: &mut [i64], cost: &Cost, most: u64, hurry: &crate::hurry::Hurry) -> Effort {
+        let mut effort = Effort { hurry: hurry.clone(), ..Effort::at_most(most) };
         let largest = cost.target.iter().fold(1.0f64, |a, &b| a.max(b));
         // Big steps first: most of the way is covered in few moves.
         let mut step = 1i64 << (largest.log2().floor() as u32).min(40);
