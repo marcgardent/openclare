@@ -39,6 +39,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 
 import molecules as m
+import fields
 import patches as flat
 from cleanup import QuadCleanup
 
@@ -48,7 +49,9 @@ GLIDE = 30
 ADAPTIVE_LAYOUT = False
 ATTEMPTS = 4  # fillings tried per patch; the one with the valences closest to ideal is kept
 SQUARE_ITERATIONS = 150  # final fitting of every quad to its closest square, topology frozen
-GRID_FILL = True  # a patch with four corners and equal opposite sides is filled as a plain grid
+FIELD = True  # atoms take their arms from a smooth cross field of the source (fields.py)
+LOCK_FOUR_CORNERED = False  # special case: plats with four sharp corners kept whole
+GRID_FILL = False  # a patch with four corners and equal opposite sides is filled as a plain grid
 
 # ----------------------------------------------------------------------------------------------
 # Half-edges of the source
@@ -988,7 +991,7 @@ def grid_fill(P):
 
 
 def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
-             iterations=1000, temperature=0.05, arms=4, check_only=False):
+             iterations=1000, temperature=0.05, arms=4, check_only=False, field=None):
     fp = np.where(label == p)[0]
     domain = flat.Domain(surface, fp)
     uv_of = lambda v: domain.uv[np.searchsorted(domain.vertices, v)]
@@ -1035,6 +1038,10 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
         return polygon_is_simple(P, list(range(len(P)))) and domain.folded == 0
     poly_path = Path(P)
     bscale = domain.scale[domain.locate(P)[0]]
+    if field is not None:
+        # the cross field carried into the unfolding: one angle per face of the patch
+        d2 = np.einsum("fij,fj->fi", domain.to_plane, field[domain.faces])
+        field_angle = np.arctan2(d2[:, 1], d2[:, 0])
     area = surface.face_areas[fp].sum()
     budget = max(0, int(round(area / spacing ** 2 - B / 2 + 1)))
     def attempt(rng, attempt_index):
@@ -1057,6 +1064,8 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
         kind = np.concatenate([[2 if r[0] == "j" else 1 for r in refs], np.zeros(len(seeds), int)])
         chord = np.roll(P, -1, 0) - np.roll(P, 1, 0)
         theta = np.concatenate([np.arctan2(chord[:, 1], chord[:, 0]), rng.random(len(seeds)) * 2 * np.pi])
+        if field is not None:
+            theta = field_angle[domain.locate(Q)[0]]
         fixed = kind > 0
         scale = np.concatenate([bscale, np.ones(len(seeds))])
         reach_factor = 1.6 * spacing
@@ -1065,8 +1074,10 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
             if it % 8 == 0:
                 lf, _ = domain.locate(Q[~fixed])
                 scale[~fixed] = domain.scale[lf]
+                if field is not None:
+                    theta[~fixed] = field_angle[lf]
                 pairs = cKDTree(Q).query_pairs(reach_factor / max(scale.min(), 1e-9), output_type="ndarray")
-            if len(pairs):
+            if len(pairs) and field is None:
                 z = np.exp(1j * arms * theta)
                 total = z.copy()
                 np.add.at(total, pairs[:, 0], 0.5 * z[pairs[:, 1]] * np.where(fixed[pairs[:, 1]], 2.0, 1.0))
@@ -1084,7 +1095,8 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
             inside = poly_path.contains_points(trial[~fixed])
             moved = np.where(~fixed)[0]
             Q[moved[inside]] = trial[moved[inside]]
-            theta = np.where(fixed, theta, theta + np.clip(-0.05 * torque, -0.2, 0.2))
+            if field is None:
+                theta = np.where(fixed, theta, theta + np.clip(-0.05 * torque, -0.2, 0.2))
         # clean up: atoms too close to the sides or to each other go away
         free = np.where(~fixed)[0]
         if len(free):
@@ -1187,15 +1199,23 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         walls = np.sort(features.edges, axis=1)
         walls = walls[:, 0] * half.n + walls[:, 1]
         corners = features.corners
+    field = None
+    if FIELD:
+        t_field = time.time()
+        z, e1, e2, field_info = fields.cross_field(surface, half, 0.5 * spacing)
+        field = fields.field_direction(z, e1, e2)
+        field_index, _ = fields.singularities(surface, half, z, e1, e2)
+        timings["field"] = time.time() - t_field
     extra = []
     for retry in range(12):
         if ADAPTIVE_LAYOUT:
             label, patch_count, layout_rounds = build_layout_adaptive(surface, half, spacing, atoms_per_patch, rng,
-                                                                      walls, log, extra=extra, corners=corners)
+                                                                      walls, log, extra=extra,
+                                                                      corners=corners if LOCK_FOUR_CORNERED else ())
         else:
             patch_count = max(1, int(round(count / atoms_per_patch)))
             label, patch_count, layout_rounds = build_layout(surface, half, patch_count, rng, walls, log,
-                                                             extra=extra, corners=corners)
+                                                             extra=extra, corners=corners if LOCK_FOUR_CORNERED else ())
         chains, junction = build_chains(surface, half, label, corners)
         atom_of = vertex_pass(chains, junction, corners, spacing)
         chain_of_edge = {}
@@ -1204,7 +1224,7 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
                 a, b = int(c.verts[pos]), int(c.verts[pos + 1])
                 chain_of_edge[(min(a, b), max(a, b))] = (ci, pos)
         quad_sides = quad_patch_sides(surface, half, label, patch_count, chains, chain_of_edge, junction, corners,
-                                      walls)
+                                      walls) if LOCK_FOUR_CORNERED else []
         toggles = edge_pass(chains, atom_of, patch_count, spacing, log, quad_sides)
         place_chain_atoms(chains)
         # a patch whose boundary polygon crosses itself once unfolded is cut in two
@@ -1236,7 +1256,7 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
     for p in range(patch_count):
         s = time.time()
         jobs.append(face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing,
-                             rng, iterations=iterations, temperature=temperature))
+                             rng, iterations=iterations, temperature=temperature, field=field))
         job_times.append(time.time() - s)
     timings["face_pass"] = time.time() - t1
     timings["face_job_max"] = max(job_times)
@@ -1304,6 +1324,8 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
                  unused_atoms=sum(j["unused"] for j in jobs),
                  boundary_atoms=[j["boundary"] for j in jobs],
                  grid_patches=sum(j["grid"] for j in jobs), four_sided_patches=len(quad_sides),
+                 field_singularities=(dict(zip(*[x.tolist() for x in np.unique(field_index[field_index != 0], return_counts=True)]))
+                                      if FIELD else None),
                  timings=timings, spacing=spacing, global_operations=global_ops,
                  before_global_cleanup={k: stats_before[k] for k in ("irregular_vertices", "corner_angle_deviation_mean", "faces")},
                  before_squares={k: stats_smoothed[k] for k in ("corner_angle_deviation_mean", "edge_length_cv")})
