@@ -117,10 +117,10 @@ def patch_check(surface, half, label, p, faces_of_p):
     return (V - E + F == 1 and loops == 1), -1
 
 
-def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_rounds=60):
+def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_rounds=60, extra=()):
     dual = face_dual(surface, half, walls)
     ncomp, comp = connected_components(dual, directed=False)
-    seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)]
+    seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)] + [f for f in extra]
     distance = dijkstra(dual, indices=seeds, min_only=True)
     while len(seeds) < count_patches:
         far = int(np.argmax(distance))
@@ -152,13 +152,13 @@ def build_layout(surface, half, count_patches, rng, walls=None, log=print, max_r
 
 
 def build_layout_adaptive(surface, half, spacing, cap_atoms, rng, walls=None, log=print, max_ratio=1.6,
-                          max_rounds=80):
+                          max_rounds=80, extra=()):
     """As few patches as possible: one per region between sharp edges, a patch split (a seed added
     at its farthest face) only while it is not a disk, holds more than cap_atoms atoms, or cannot
     be unfolded flat without stretching more than max_ratio (largest over smallest scale)."""
     dual = face_dual(surface, half, walls)
     ncomp, comp = connected_components(dual, directed=False)
-    seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)]
+    seeds = [int(rng.choice(np.where(comp == c)[0])) for c in range(ncomp)] + [f for f in extra]
     checked = {}
     for round_ in range(max_rounds):
         distance, _, source = dijkstra(dual, indices=seeds, min_only=True, return_predecessors=True)
@@ -838,7 +838,7 @@ def boundary_loop(surface, half, label, p, faces_of_p, junction):
 
 
 def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
-             iterations=1000, temperature=0.05, arms=4):
+             iterations=1000, temperature=0.05, arms=4, check_only=False):
     fp = np.where(label == p)[0]
     domain = flat.Domain(surface, fp)
     uv_of = lambda v: domain.uv[np.searchsorted(domain.vertices, v)]
@@ -874,6 +874,15 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
     P = [P[i] for i in keep]
     B = len(refs)
     P = np.array(P, float)
+    # three boundary atoms in a straight line leave no ear to cut: nudge the middle one inwards
+    for k in range(len(P)):
+        a, b, c = P[k - 1], P[k], P[(k + 1) % len(P)]
+        side = np.linalg.norm(c - a)
+        if abs(orient(a, b, c)) < 1e-6 * side * side:
+            d = (c - a) / max(side, 1e-30)
+            P[k] = b + 2e-3 * side * np.array([-d[1], d[0]])
+    if check_only:
+        return polygon_is_simple(P, list(range(len(P)))) and domain.folded == 0
     poly_path = Path(P)
     bscale = domain.scale[domain.locate(P)[0]]
     area = surface.face_areas[fp].sum()
@@ -1017,25 +1026,38 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         walls = np.sort(features.edges, axis=1)
         walls = walls[:, 0] * half.n + walls[:, 1]
         corners = features.corners
-    if ADAPTIVE_LAYOUT:
-        label, patch_count, layout_rounds = build_layout_adaptive(surface, half, spacing, atoms_per_patch, rng, walls, log)
-    else:
-        patch_count = max(1, int(round(count / atoms_per_patch)))
-        label, patch_count, layout_rounds = build_layout(surface, half, patch_count, rng, walls, log)
-    chains, junction = build_chains(surface, half, label, corners)
-    timings["layout"] = time.time() - t0
-    t1 = time.time()
-    atom_of = vertex_pass(chains, junction, corners, spacing)
-    timings["vertex_pass"] = time.time() - t1
-    t1 = time.time()
-    toggles = edge_pass(chains, atom_of, patch_count, spacing, log)
-    place_chain_atoms(chains)
-    timings["edge_pass"] = time.time() - t1
-    chain_of_edge = {}
-    for ci, c in enumerate(chains):
-        for pos in range(len(c.verts) - 1):
-            a, b = int(c.verts[pos]), int(c.verts[pos + 1])
-            chain_of_edge[(min(a, b), max(a, b))] = (ci, pos)
+    extra = []
+    for retry in range(12):
+        if ADAPTIVE_LAYOUT:
+            label, patch_count, layout_rounds = build_layout_adaptive(surface, half, spacing, atoms_per_patch, rng,
+                                                                      walls, log, extra=extra)
+        else:
+            patch_count = max(1, int(round(count / atoms_per_patch)))
+            label, patch_count, layout_rounds = build_layout(surface, half, patch_count, rng, walls, log,
+                                                             extra=extra)
+        chains, junction = build_chains(surface, half, label, corners)
+        atom_of = vertex_pass(chains, junction, corners, spacing)
+        toggles = edge_pass(chains, atom_of, patch_count, spacing, log)
+        place_chain_atoms(chains)
+        chain_of_edge = {}
+        for ci, c in enumerate(chains):
+            for pos in range(len(c.verts) - 1):
+                a, b = int(c.verts[pos]), int(c.verts[pos + 1])
+                chain_of_edge[(min(a, b), max(a, b))] = (ci, pos)
+        # a patch whose boundary polygon crosses itself once unfolded is cut in two
+        bad = [p for p in range(patch_count)
+               if not face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
+                               check_only=True)]
+        if not bad:
+            break
+        centroid = surface.vertices[surface.faces].mean(1)
+        for p in bad:
+            fp = np.where(label == p)[0]
+            c = centroid[fp].mean(0)
+            extra.append(int(fp[np.argmax(np.linalg.norm(centroid[fp] - c, axis=1))]))
+        log(f"  {len(bad)} patches with a crossing boundary: split")
+    layout_retries = retry
+    timings["layout_and_edges"] = time.time() - t0
     # global atoms: junction atoms, then chain atoms, then interiors
     positions, index = [], {}
     for v in sorted(set(atom_of.values())):
@@ -1099,7 +1121,7 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         positions, quads, kept, patch_of_face = mesh.result()
     timings["global_cleanup"] = time.time() - t1
     timings["total"] = time.time() - t0
-    stats = dict(patches=patch_count, layout_rounds=layout_rounds, chains=len(chains),
+    stats = dict(patches=patch_count, layout_rounds=layout_rounds, layout_retries=layout_retries, chains=len(chains),
                  collapsed=sum(c.collapsed for c in chains), parity_toggles=toggles,
                  junction_atoms=len(set(atom_of.values())),
                  jobs=dict(vertices=int(junction.sum()), edges=len(chains), faces=patch_count),
