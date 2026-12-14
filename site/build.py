@@ -136,6 +136,8 @@ WORDS = {
         "articles": "Articles",
         "ecosystem": "Blender ecosystem",
         "insight": "In depth",
+        "curiosities": "Cabinet of curiosities",
+        "slices": "The Slice Method",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
         "platforms": "Distribution platforms 2026",
@@ -195,6 +197,8 @@ WORDS = {
         "articles": "Articles",
         "ecosystem": "Écosystème Blender",
         "insight": "En profondeur",
+        "curiosities": "Cabinet des curiosités",
+        "slices": "La méthode des coupes",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
         "platforms": "Plateformes de distribution 2026",
@@ -264,13 +268,13 @@ DOCUMENTATION = {
 }
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
-ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")))
+ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
 SITEMAP = (("openclare", ("index", "get", "try", "articles")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
-SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary")}
+SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
 MARKET = ("retopology", "engines", "platforms")
 
@@ -1244,7 +1248,7 @@ class Site:
                 body = theory_marks(body)
             if key == "research":
                 body = self.progress(body, language)
-            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender"))
+            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities"))
 
     def progress(self, body, language):
         """Each <div class="progress" data-paper="…"> of the research page: the
@@ -2074,6 +2078,7 @@ class Site:
         self.documentation()
         self.results()
         self.simple("research", "research")
+        self.simple("slices", "curiosities")
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")
