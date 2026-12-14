@@ -51,6 +51,8 @@ ATTEMPTS = 4  # fillings tried per patch; the one with the valences closest to i
 SQUARE_ITERATIONS = 150  # final fitting of every quad to its closest square, topology frozen
 FIELD = True  # atoms take their arms from a smooth cross field of the source (fields.py)
 LOCK_FOUR_CORNERED = False  # special case: plats with four sharp corners kept whole
+SEEDING = "front"  # random: the budget drawn at random; front: rows grown from the boundary along the arms
+BIRTH_DEATH = True  # during the relaxation, atoms too close merge and empty lattice places get an atom
 GRID_FILL = False  # a patch with four corners and equal opposite sides is filled as a plain grid
 
 # ----------------------------------------------------------------------------------------------
@@ -1044,12 +1046,67 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
         field_angle = np.arctan2(d2[:, 1], d2[:, 0])
     area = surface.face_areas[fp].sum()
     budget = max(0, int(round(area / spacing ** 2 - B / 2 + 1)))
+    def locate_atoms(X):
+        lf, _ = domain.locate(X)
+        return domain.scale[lf], (field_angle[lf] if field is not None else None)
+
+    def birth_death(Q, theta, kind, scale, births=True):
+        """Local rules with no count imposed: two atoms closer than 0.6 cell merge (a free atom
+        next to a fixed one goes); a free atom closer than 0.35 cell to the boundary goes; every arm
+        that points to an empty place of the lattice (no atom within 0.7 cell, inside, 0.4 cell
+        from the boundary) gets an atom there."""
+        fixed = kind > 0
+        alive = np.ones(len(Q), bool)
+        tree = cKDTree(Q)
+        for i, j in tree.query_pairs(0.6 * spacing / max(scale.min(), 1e-9)):
+            if not (alive[i] and alive[j]):
+                continue
+            if np.linalg.norm(Q[i] - Q[j]) * 0.5 * (scale[i] + scale[j]) >= 0.6 * spacing:
+                continue
+            if fixed[i] and fixed[j]:
+                continue
+            if fixed[i] or fixed[j]:
+                alive[j if fixed[i] else i] = False
+            else:
+                Q[i] = 0.5 * (Q[i] + Q[j])
+                alive[j] = False
+        free = np.where(~fixed & alive)[0]
+        if len(free):
+            alive[free[distance_to_polygon(Q[free], P) * scale[free] < 0.35 * spacing]] = False
+        Q, theta, kind, scale = Q[alive], theta[alive], kind[alive], scale[alive]
+        born = 0
+        if births:
+            k = np.arange(4) * np.pi / 2
+            a = theta[:, None] + k[None]
+            step = (spacing / scale)[:, None]
+            sites = (Q[:, None, :] + step[..., None] * np.stack([np.cos(a), np.sin(a)], -1)).reshape(-1, 2)
+            site_scale = np.repeat(scale, 4)
+            ok = poly_path.contains_points(sites)
+            ok &= distance_to_polygon(sites, P) * site_scale > 0.4 * spacing
+            d, _ = cKDTree(Q).query(sites)
+            ok &= d * site_scale > 0.7 * spacing
+            sites, site_scale = sites[ok], site_scale[ok]
+            accepted = []
+            for q, sc in zip(sites, site_scale):
+                if all(np.linalg.norm(q - r) * sc > 0.7 * spacing for r in accepted[-64:]):
+                    if not accepted or cKDTree(np.array(accepted)).query(q)[0] * sc > 0.7 * spacing:
+                        accepted.append(q)
+            if accepted:
+                new = np.array(accepted)
+                sc, th = locate_atoms(new)
+                if th is None:
+                    th = theta[cKDTree(Q).query(new)[1]]
+                Q = np.vstack([Q, new]); theta = np.concatenate([theta, th])
+                kind = np.concatenate([kind, np.zeros(len(new), int)]); scale = np.concatenate([scale, sc])
+                born = len(new)
+        return Q, theta, kind, scale, born
+
     def attempt(rng, attempt_index):
         energy = 0
         # seeds: random by area on the patch, kept inside the polygon and away from its sides
         seeds = []
         tries = 0
-        while len(seeds) < budget and tries < 20:
+        while SEEDING == "random" and len(seeds) < budget and tries < 20:
             tries += 1
             need = budget - len(seeds)
             f = rng.choice(len(domain.faces), size=4 * need + 8, p=surface.face_areas[domain.faces] / surface.face_areas[domain.faces].sum())
@@ -1066,12 +1123,23 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
         theta = np.concatenate([np.arctan2(chord[:, 1], chord[:, 0]), rng.random(len(seeds)) * 2 * np.pi])
         if field is not None:
             theta = field_angle[domain.locate(Q)[0]]
-        fixed = kind > 0
         scale = np.concatenate([bscale, np.ones(len(seeds))])
+        if len(seeds):
+            scale[B:] = locate_atoms(Q[B:])[0]
+        if SEEDING == "front":
+            # rows grown from the boundary, one cell at a time along the arms, until the patch is full
+            for _ in range(400):
+                Q, theta, kind, scale, born = birth_death(Q, theta, kind, scale)
+                if not born:
+                    break
+        fixed = kind > 0
         reach_factor = 1.6 * spacing
         pairs = np.zeros((0, 2), int)
-        for it in range(iterations if len(seeds) else 0):
-            if it % 8 == 0:
+        for it in range(iterations if len(Q) > B else 0):
+            if BIRTH_DEATH and it % 40 == 39 and it < 0.7 * iterations:
+                Q, theta, kind, scale, _ = birth_death(Q, theta, kind, scale)
+                fixed = kind > 0
+            if it % 8 == 0 or (BIRTH_DEATH and it % 40 == 39):
                 lf, _ = domain.locate(Q[~fixed])
                 scale[~fixed] = domain.scale[lf]
                 if field is not None:
