@@ -1,0 +1,22 @@
+{
+ "sphere-k4": ["full", "sphere-k4-geodesic", 4, [[30, 20], [210, -20]]],
+ "sphere-k6": ["full", "sphere-k6-geodesic", 3, [[30, 20], [210, -20]]],
+ "sphere-k0": ["full", "sphere-k0-geodesic", 3, [[30, 20], [210, -20]]],
+ "torus-k4": ["full", "torus-k4-geodesic", 4, [[20, 45]]],
+ "torus-k6": ["full", "torus-k6-geodesic", 3, [[20, 45]]],
+ "cube-k4-sharp": ["full", "cube-k4-geodesic-sharp", 4, [[35, 25], [215, -25]]],
+ "cube-k4": ["full", "cube-k4-geodesic", 4, [[35, 25], [215, -25]]],
+ "cube-k6-sharp": ["full", "cube-k6-geodesic-sharp", 3, [[35, 25], [215, -25]]],
+ "spot-k4": ["full", "spot-k4-geodesic", 4, [[300, 10], [120, 10]]],
+ "spot-k6": ["full", "spot-k6-geodesic", 3, [[300, 10], [120, 10]]],
+ "ogre-k4": ["full", "ogre-k4-geodesic", 4, [[20, 10], [200, 10]]],
+ "ogre-k6": ["full", "ogre-k6-geodesic", 3, [[20, 10], [200, 10]]],
+ "part-k4-sharp": ["full", "part-k4-geodesic-sharp", 4, [[35, 30], [215, 30]]],
+ "part-k4": ["full", "part-k4-geodesic", 4, [[35, 30], [215, 30]]],
+ "part-k6-sharp": ["full", "part-k6-geodesic-sharp", 3, [[35, 30], [215, 30]]],
+ "hairpin-geodesic": ["gap", "hairpin-k4-geodesic", 4, [[0, 89]]],
+ "hairpin-euclidean": ["gap", "hairpin-k4-euclidean", 4, [[0, 89]]],
+ "patches-faces": ["p2", "sphere-k4-geodesic-patches-faces", 4, [[30, 20], [210, -20]]],
+ "patches-all": ["p2", "sphere-k4-geodesic-patches-faces+edges+vertices", 4, [[30, 20], [210, -20]]],
+ "patches-reference": ["p2", "sphere-k4-geodesic-random", 4, [[30, 20], [210, -20]]]
+}
