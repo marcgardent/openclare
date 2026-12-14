@@ -1225,3 +1225,47 @@ label.tag:hover { border-color: var(--ink); }
 .roll-legend i { display: inline-block; width: 14px; height: 4px; vertical-align: middle; margin-right: 4px; }
 .roll-controls { display: grid; grid-template-columns: auto 1fr 3.5em; gap: 4px 10px; align-items: center; }
 .roll-out { font: 0.85rem var(--mono); white-space: pre-wrap; background: rgba(203, 217, 222, 0.45); color: #101828; margin: 10px 0 0; padding: 10px 14px; }
+
+/* ------------------------------------------- the Slice Method (site/content/slices.md) */
+
+/* The five steps under the hero drawing, the three numbers of the verdict,
+   bar charts in plain HTML (teal: the slices; grey: openclare's Draft or the
+   length alone), the bench picture with its rows named beside it, and two
+   notes: vermillion for what is not measured, teal for the test to run. */
+.sl-hero svg { display: block; width: 100%; height: auto; }
+.sl-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 8px; font-size: 0.9rem; line-height: 1.4; }
+.sl-steps b { display: block; font-family: var(--mono); font-size: 14px; }
+@media (max-width: 760px) { .sl-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sl-verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 1.5rem 0 2rem; max-width: 52rem; }
+.sl-verdict > div { background: var(--surface); border: 1px solid var(--rule); padding: 14px 16px; }
+.sl-verdict big { display: block; font-family: var(--mono); font-size: 32px; line-height: 1.1; font-weight: 700; }
+.sl-verdict .bad big { color: var(--hot-text); }
+.sl-verdict .good big { color: var(--teal-text); }
+.prose .sl-verdict p { margin: 6px 0 0; color: var(--slate); font-size: 0.9rem; line-height: 1.4; }
+@media (max-width: 760px) { .sl-verdict { grid-template-columns: minmax(0, 1fr); } }
+.sl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 64rem; }
+@media (max-width: 820px) { .sl-cols { grid-template-columns: minmax(0, 1fr); } }
+.sl-cols > figure { margin: 1rem 0; }
+.sl-chart { background: var(--surface); border: 1px solid var(--rule); padding: 14px 16px; }
+.prose .sl-legend { margin: 0 0 10px; color: var(--slate); font-size: 0.9rem; line-height: 1.45; }
+.sl-key { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 8px; vertical-align: -1px; background: var(--other); }
+.sl-key.teal { background: var(--teal); }
+.sl-bars { display: grid; gap: 6px; }
+.prose .sl-group { margin: 10px 0 0; font-family: var(--mono); font-size: 13px; font-weight: 700; }
+.sl-bar { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 10px; align-items: center; font-size: 0.9rem; }
+.sl-track { display: flex; align-items: center; }
+.sl-fill { display: block; height: 18px; background: var(--other); }
+.sl-fill.teal { background: var(--teal); }
+.sl-value { margin-left: 6px; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.sl-bench, .sl-ogre { max-width: 52rem; }
+.sl-bench img, .sl-ogre img { display: block; max-width: 100%; height: auto; background: var(--figure-bg); border: 1px solid var(--rule); }
+.sl-colhead { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 9.5em 6px 0; color: var(--slate); font-family: var(--mono); font-size: 13px; text-align: center; }
+.sl-colhead b { color: var(--teal-text); }
+.sl-rows { display: grid; grid-template-columns: minmax(0, 1fr) 9.5em; gap: 16px; }
+.sl-rows ol { display: grid; grid-template-rows: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; color: var(--slate); font-size: 0.9rem; }
+.sl-rows li { display: flex; align-items: center; }
+@media (max-width: 600px) { .sl-rows { grid-template-columns: minmax(0, 1fr); } .sl-rows ol { display: none; } .sl-colhead { margin-right: 0; } }
+.sl-note { margin: 1rem 0; padding: 12px 16px; background: var(--tint); border-left: 3px solid var(--teal); }
+.sl-note.hot { border-left-color: var(--hot); }
+.prose .sl-note p { margin: 0 0 8px; }
+.prose .sl-note p:last-child { margin-bottom: 0; }
