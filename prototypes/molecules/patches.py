@@ -304,7 +304,10 @@ class Scheme:
         pairs = sorted({(a, b) for a in range(patches) for b in adjacency[a] if a < b})
         self.edge_index = {pq: k for k, pq in enumerate(pairs)}
         for a, b in pairs:
-            self.domains["edges"].append(((a, b), Domain(surface, np.concatenate([faces_of[a], faces_of[b]]))))
+            # the two patches, and those touching both (at the ends of their common border): without
+            # them the molecules near the ends would face a void
+            around = [a, b] + sorted(adjacency[a] & adjacency[b])
+            self.domains["edges"].append(((a, b), Domain(surface, np.concatenate([faces_of[k] for k in around]))))
         # one star per junction point; junctions closer than a spacing share a star
         junction = np.array(junction, np.int64)
         self.junctions = junction

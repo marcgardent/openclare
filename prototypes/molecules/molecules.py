@@ -553,6 +553,39 @@ def random_points(surface, count, rng):
     return tri[:, 0] + u[:, None] * (tri[:, 1] - tri[:, 0]) + v[:, None] * (tri[:, 2] - tri[:, 0])
 
 
+def collapsed_vertices(surface, count, rng, kept):
+    """The vertices of the source, merged while two are closer than a radius (the kept points,
+    corners and sharp lines, win), the radius chosen so that about count remain. Marc's 'vertex
+    pass'. On a source coarser than the lattice, long edges and large faces would get extra points
+    (split); the sources here are subdivided to three vertices per molecule, so merging suffices."""
+    tree = cKDTree(surface.vertices)
+    order = rng.permutation(len(surface.vertices))
+
+    def thin(radius):
+        removed = np.zeros(len(surface.vertices), bool)
+        if len(kept):
+            for ball in tree.query_ball_point(kept, radius):
+                removed[ball] = True
+        chosen = []
+        balls = tree.query_ball_point(surface.vertices[order], radius)
+        for v, ball in zip(order, balls):
+            if not removed[v]:
+                chosen.append(v)
+                removed[ball] = True
+        return np.array(chosen, np.int64)
+
+    low, high = 0.3, 2.0
+    spacing = math.sqrt(surface.area / max(count, 1))
+    for _ in range(14):
+        middle = 0.5 * (low + high)
+        n = len(thin(middle * spacing))
+        if n > count:
+            low = middle
+        else:
+            high = middle
+    return thin(high * spacing)
+
+
 def seed_state(surface, count, arms, rng, features=None, seeding="geodesic"):
     # lattice spacing from the area: a square cell is h^2, a hexagonal cell sqrt(3)/2 h^2
     cell = {4: 1.0, 6: math.sqrt(3) / 2, 0: math.sqrt(3) / 2}[arms]
@@ -564,6 +597,9 @@ def seed_state(surface, count, arms, rng, features=None, seeding="geodesic"):
         feature_points, is_corner, feature_anchors = np.zeros((0, 3)), np.zeros(0, bool), np.zeros(0, np.int64)
     if seeding == "geodesic":
         free = geodesic_seeds_from(surface, count - len(feature_points), rng, feature_anchors)
+        free_points = surface.vertices[free]
+    elif seeding == "collapse":
+        free = collapsed_vertices(surface, count - len(feature_points), rng, feature_points)
         free_points = surface.vertices[free]
     else:
         free_points = random_points(surface, count - len(feature_points), rng)

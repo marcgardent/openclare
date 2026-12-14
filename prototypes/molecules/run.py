@@ -65,7 +65,7 @@ def main():
     parser.add_argument("--heal", type=int, default=3, help="rounds of vacancy filling")
     parser.add_argument("--scheme", default="geodesic", choices=("geodesic", "patches"),
                         help="patches: random spread, then flat jobs by patch, edge and vertex")
-    parser.add_argument("--seeding", default="geodesic", choices=("geodesic", "random"))
+    parser.add_argument("--seeding", default="geodesic", choices=("geodesic", "random", "collapse"))
     parser.add_argument("--passes", default="faces,edges,vertices")
     parser.add_argument("--rounds", type=int, default=40)
     parser.add_argument("--free-ghosts", action="store_true",
@@ -119,7 +119,7 @@ def main():
                     energy_history=state["history"], healed=healed,
                     before_healing={k: before[k] for k in ("good_face_share", "irregular_vertices", "points")},
                     timings=state["timings"], scheme=args.scheme, **scheme_info)
-    tag = ("-random" if args.seeding == "random" and args.scheme == "geodesic" else "") + ("-sharp" if features else "") + ("" if args.scheme == "geodesic" else "-patches-" + args.passes.replace(",", "+") + ("-free" if args.free_ghosts else ""))
+    tag = ("-" + args.seeding if args.seeding != "geodesic" and args.scheme == "geodesic" else "") + ("-sharp" if features else "") + ("" if args.scheme == "geodesic" else "-patches-" + args.passes.replace(",", "+") + ("-free" if args.free_ghosts else ""))
     stem = os.path.join(args.out, f"{name}-k{args.arms}-{args.neighbours}{tag}")
     m.write_obj(stem + ".obj", state["points"], faces)
     m.save_json(stem + ".json", measures)

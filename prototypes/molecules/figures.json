@@ -17,6 +17,6 @@
  "hairpin-geodesic": ["gap", "hairpin-k4-geodesic", 4, [[0, 89]]],
  "hairpin-euclidean": ["gap", "hairpin-k4-euclidean", 4, [[0, 89]]],
  "patches-faces": ["p2", "sphere-k4-geodesic-patches-faces", 4, [[30, 20], [210, -20]]],
- "patches-all": ["p2", "sphere-k4-geodesic-patches-faces+edges+vertices", 4, [[30, 20], [210, -20]]],
+ "patches-all": ["p3", "sphere-k4-geodesic-patches-vertices+edges+faces", 4, [[30, 20], [210, -20]]],
  "patches-reference": ["p2", "sphere-k4-geodesic-random", 4, [[30, 20], [210, -20]]]
 }
