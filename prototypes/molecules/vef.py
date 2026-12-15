@@ -56,6 +56,8 @@ BIRTH_DEATH = True  # during the relaxation, atoms too close merge and empty lat
 RELAY = True  # a squeezed atom makes room far away: the push is relayed along its lattice line (make_room)
 RELAY_HOPS = 60  # rounds a push may travel before it is given up
 RELAY_STATS = dict(pushes=0, hops=0, longest=0)
+BORDER_ROUNDS = 0  # rounds where pairs of neighbouring patches are relaxed again together, their common
+                   # border freed: its atoms become free atoms, the push crosses it (mobile borders)
 GRID_FILL = False  # a patch with four corners and equal opposite sides is filled as a plain grid
 
 # ----------------------------------------------------------------------------------------------
@@ -996,7 +998,9 @@ def grid_fill(P):
 
 
 def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, spacing, rng,
-             iterations=1000, temperature=0.05, arms=4, check_only=False, field=None):
+             iterations=1000, temperature=0.05, arms=4, check_only=False, field=None, seeds=None):
+    """seeds: (global faces, barycentrics) of atoms already placed by an earlier round; they replace the
+    front grown from the boundary (births still fill what they leave empty)."""
     fp = np.where(label == p)[0]
     domain = flat.Domain(surface, fp)
     uv_of = lambda v: domain.uv[np.searchsorted(domain.vertices, v)]
@@ -1040,7 +1044,11 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
             d = (c - a) / max(side, 1e-30)
             P[k] = b + 2e-3 * side * np.array([-d[1], d[0]])
     if check_only:
-        return polygon_is_simple(P, list(range(len(P)))) and domain.folded == 0
+        hs = (fp[:, None] * 3 + np.arange(3)[None]).ravel()
+        tw = half.twin[hs]
+        outside = int(((tw < 0) | (label[half.face[np.maximum(tw, 0)]] != p)).sum())
+        one_loop = outside == len(loop) and len(domain.faces) == len(fp)
+        return one_loop and polygon_is_simple(P, list(range(len(P)))) and domain.folded == 0
     poly_path = Path(P)
     bscale = domain.scale[domain.locate(P)[0]]
     if field is not None:
@@ -1180,6 +1188,13 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
                 born = len(new)
         return Q, theta, kind, scale, born
 
+    given = None
+    if seeds is not None:
+        lf = domain.index(seeds[0])
+        ok = lf >= 0
+        given = domain.to_2d(lf[ok], seeds[1][ok])
+        given = given[poly_path.contains_points(given)]
+
     def attempt(rng, attempt_index):
         energy = 0
         # seeds: random by area on the patch, kept inside the polygon and away from its sides
@@ -1196,6 +1211,8 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
             q = domain.to_2d(f, bary)
             ok = poly_path.contains_points(q) & (distance_to_polygon(q, P) * domain.scale[f] > 0.4 * spacing)
             seeds.extend(q[ok][:need].tolist())
+        if given is not None:
+            seeds = given.tolist()
         Q = np.vstack([P, np.array(seeds).reshape(-1, 2)])
         kind = np.concatenate([[2 if r[0] == "j" else 1 for r in refs], np.zeros(len(seeds), int)])
         chord = np.roll(P, -1, 0) - np.roll(P, 1, 0)
@@ -1407,6 +1424,58 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         job_times.append(time.time() - s)
     timings["face_pass"] = time.time() - t1
     timings["face_job_max"] = max(job_times)
+    # mobile borders: rounds where neighbouring groups of patches are relaxed again together
+    t1 = time.time()
+    group = np.arange(patch_count)
+    jobs = dict(enumerate(jobs))
+    wall_set0 = set(walls.tolist()) if walls is not None else set()
+    def is_wall(c):
+        a, b = int(c.verts[0]), int(c.verts[1])
+        return (min(a, b) * half.n + max(a, b)) in wall_set0 or c.right < 0 or c.left < 0
+    border_merges = []
+    for rnd in range(BORDER_ROUNDS):
+        free_chains = {}
+        for ci, c in enumerate(chains):
+            if is_wall(c):
+                continue
+            g, h = int(group[c.left]), int(group[c.right])
+            if g != h:
+                free_chains.setdefault((min(g, h), max(g, h)), []).append(ci)
+        # longest shared borders first, each group in at most one pair per round
+        order = sorted(free_chains, key=lambda k: -sum(chains[ci].length for ci in free_chains[k]))
+        busy, merged_now = set(), 0
+        for g, h in order:
+            if g in busy or h in busy:
+                continue
+            label2 = np.where(group[label] == h, g, group[label])
+            if not face_job(surface, half, label2, g, junction, atom_of, chain_of_edge, chains, spacing, rng,
+                            check_only=True):
+                continue
+            # the atoms of both groups, and those of the borders that become inside
+            faces_, barys = [jobs[g]["inner_faces"], jobs[h]["inner_faces"]], [jobs[g]["inner_bary"], jobs[h]["inner_bary"]]
+            pts = []
+            for ci in free_chains[(g, h)]:
+                c = chains[ci]
+                pts += [(1 - t) * surface.vertices[u] + t * surface.vertices[w] for u, w, t in c.atoms]
+                pts += [surface.vertices[atom_of[int(c.verts[0])]], surface.vertices[atom_of[int(c.verts[-1])]]]
+            if pts:
+                f_, _, b_ = surface.locate(np.array(pts))
+                faces_.append(f_)
+                barys.append(b_)
+            seeds = (np.concatenate(faces_), np.concatenate(barys))
+            job = face_job(surface, half, label2, g, junction, atom_of, chain_of_edge, chains, spacing, rng,
+                           iterations=iterations, temperature=temperature, field=field, seeds=seeds)
+            jobs[g] = job
+            del jobs[h]
+            group[group == h] = g
+            busy.update((g, h))
+            merged_now += 1
+        border_merges.append(merged_now)
+        log(f"  border round {rnd + 1}: {merged_now} pairs of groups relaxed together")
+        if not merged_now:
+            break
+    jobs = [jobs[g] for g in sorted(jobs)]
+    timings["border_rounds"] = time.time() - t1
     quads, patch_of_face = [], []
     for job in jobs:
         local = [index[r if r[0] == "e" else ("j", r[1])] for r in job["refs"]]
@@ -1425,14 +1494,20 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
     wall_set = set(walls.tolist()) if walls is not None else set()
     corner_set = set(corners.tolist())
     sharp_at = {}
+    kept_edges = []
     for ci, c in enumerate(chains):
         a, b = int(c.verts[0]), int(c.verts[1])
         sharp = (min(a, b) * half.n + max(a, b)) in wall_set or c.right < 0
         if sharp:
+            line = [index[("j", atom_of[int(c.verts[0])])]] + [index[("e", ci, ai)] for ai in range(len(c.atoms))] \
+                + [index[("j", atom_of[int(c.verts[-1])])]]
+            kept_edges += [(x, y) for x, y in zip(line[:-1], line[1:]) if x != y]
             for ai in range(len(c.atoms)):
                 fixed[index[("e", ci, ai)]] = True
             for end in (int(c.verts[0]), int(c.verts[-1])):
                 sharp_at[atom_of[end]] = sharp_at.get(atom_of[end], 0) + 1
+    for v in sharp_at:
+        fixed[index[("j", v)]] = True  # a junction on a sharp line stays on it
     for v in set(atom_of.values()):
         if v in corner_set:
             fixed[index[("j", v)]] = True
@@ -1445,7 +1520,7 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
             f_, q_, b_ = surface.locate(points)
             return q_, surface.normal_at(f_, b_)
         mesh = QuadCleanup(positions, quads, fixed, ideal, project=project, tags=patch_of_face,
-                           locked=[j["patch"] for j in jobs if j["grid"]])
+                           locked=[j["patch"] for j in jobs if j["grid"]], kept_edges=kept_edges)
         mesh.run(glide_sweeps=GLIDE)
         mesh.smooth_all()
         stats_smoothed = quad_measures(mesh.P, [f for f, a in zip(mesh.faces, mesh.alive) if a], spacing)
@@ -1457,7 +1532,7 @@ def remesh(surface, count, rng, atoms_per_patch=60, features=None, log=print, it
         stats_smoothed = stats_before
     timings["global_cleanup"] = time.time() - t1
     timings["total"] = time.time() - t0
-    stats = dict(patches=patch_count, layout_rounds=layout_rounds, layout_retries=layout_retries, chains=len(chains),
+    stats = dict(patches=patch_count, border_merges=border_merges, groups=len(jobs), layout_rounds=layout_rounds, layout_retries=layout_retries, chains=len(chains),
                  collapsed=sum(c.collapsed for c in chains), parity_toggles=toggles,
                  junction_atoms=len(set(atom_of.values())),
                  jobs=dict(vertices=int(junction.sum()), edges=len(chains), faces=patch_count),

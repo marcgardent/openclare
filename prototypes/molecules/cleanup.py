@@ -15,10 +15,12 @@ SLIVER = math.sin(math.radians(8))  # smallest corner angle allowed after an ope
 
 
 class QuadCleanup:
-    def __init__(self, P, faces, fixed, ideal, project=None, tags=None, locked=()):
+    def __init__(self, P, faces, fixed, ideal, project=None, tags=None, locked=(), kept_edges=()):
         """P: (n, 2) or (n, 3). fixed: vertices never moved nor removed. ideal: valence wanted per
         vertex. project(points) -> (points on the source, normals), for positions in space.
-        locked: tags of faces whose connectivity no operation may change (grids already right)."""
+        locked: tags of faces whose connectivity no operation may change (grids already right).
+        kept_edges: pairs of vertices whose edge no rotation may remove (the sharp lines)."""
+        self.kept = {(min(a, b), max(a, b)) for a, b in kept_edges}
         self.P = np.array(P, float)
         self.dim = self.P.shape[1]
         self.project = project
@@ -165,6 +167,8 @@ class QuadCleanup:
             if f1 is None or f2 is None or f1 == f2:
                 continue
             if self.valence(a) <= 2 or self.valence(b) <= 2:
+                continue
+            if (min(a, b), max(a, b)) in self.kept:
                 continue
             q1, q2 = self.faces[f1], self.faces[f2]
             k = q1.index(a)
