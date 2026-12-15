@@ -53,6 +53,9 @@ FIELD = True  # atoms take their arms from a smooth cross field of the source (f
 LOCK_FOUR_CORNERED = False  # special case: plats with four sharp corners kept whole
 SEEDING = "front"  # random: the budget drawn at random; front: rows grown from the boundary along the arms
 BIRTH_DEATH = True  # during the relaxation, atoms too close merge and empty lattice places get an atom
+RELAY = True  # a squeezed atom makes room far away: the push is relayed along its lattice line (make_room)
+RELAY_HOPS = 60  # rounds a push may travel before it is given up
+RELAY_STATS = dict(pushes=0, hops=0, longest=0)
 GRID_FILL = False  # a patch with four corners and equal opposite sides is filled as a plain grid
 
 # ----------------------------------------------------------------------------------------------
@@ -1050,11 +1053,87 @@ def face_job(surface, half, label, p, junction, atom_of, chain_of_edge, chains, 
         lf, _ = domain.locate(X)
         return domain.scale[lf], (field_angle[lf] if field is not None else None)
 
+    def empty_place(site, site_scale, Q, ignore):
+        """A lattice place is free when it is inside, 0.4 cell from the boundary and no atom other
+        than those in ignore is within 0.7 cell."""
+        if not poly_path.contains_point(site):
+            return False
+        if distance_to_polygon(site[None], P)[0] * site_scale <= 0.4 * spacing:
+            return False
+        d = np.linalg.norm(Q - site, axis=1) * site_scale
+        d[list(ignore)] = np.inf
+        return d.min() > 0.7 * spacing
+
+    def relay(Q, theta, scale, fixed, start, direction, tree, hops):
+        """The squeezed atom start pushes along its arm closest to direction; each atom pushed
+        passes the push on to the atom on its own arm in the same direction, one hop per round,
+        until one finds an empty lattice place ahead (the push is absorbed) or hits the boundary
+        or a fixed atom (blocked). Returns the path and the empty place, or None."""
+        path, u = [start], direction
+        for _ in range(hops):
+            h = path[-1]
+            arms = theta[h] + np.arange(4) * np.pi / 2
+            a = np.stack([np.cos(arms), np.sin(arms)], 1)
+            u = a[np.argmax(a @ u)]
+            cell = spacing / scale[h]
+            site = Q[h] + cell * u
+            near = [k for k in tree.query_ball_point(site, 0.45 * cell) if k not in path]
+            if not near:
+                return (path, site) if empty_place(site, scale[h], Q, path) else None
+            nxt = min(near, key=lambda k: np.linalg.norm(Q[k] - site))
+            if fixed[nxt]:
+                return None
+            path.append(nxt)
+        return None
+
+    def make_room(Q, theta, kind, scale):
+        """Marc's rule (2026-12-15): when an atom has no room, the push goes far, not only to the
+        neighbour. Two free atoms closer than 0.75 cell: one of them pushes along a lattice line,
+        the push relayed from atom to atom, and if it reaches an empty place every atom of the line
+        steps one place forward (the last one into the empty place, the squeezed one into the place
+        of the first). Pairs are taken closest first; the shortest relay wins."""
+        fixed = kind > 0
+        moved = 0
+        reach = 0.75 * spacing / max(scale.min(), 1e-9)
+        for _ in range(len(Q)):
+            tree = cKDTree(Q)
+            pairs = [(np.linalg.norm(Q[i] - Q[j]) * 0.5 * (scale[i] + scale[j]), i, j) for i, j in tree.query_pairs(reach)]
+            pairs = sorted(x for x in pairs if x[0] < 0.75 * spacing and not (fixed[x[1]] and fixed[x[2]]))
+            done = False
+            for _, i, j in pairs:
+                best = None
+                for s, t in ((i, j), (j, i)):
+                    if fixed[s]:
+                        continue
+                    d = Q[s] - Q[t]
+                    n = np.linalg.norm(d)
+                    if n < 1e-12:
+                        continue
+                    r = relay(Q, theta, scale, fixed, s, d / n, tree, RELAY_HOPS)
+                    if r is not None and (best is None or len(r[0]) < len(best[0])):
+                        best = r
+                if best is None:
+                    continue
+                path, site = best
+                targets = np.vstack([Q[path[1:]], site[None]])
+                Q[path] = targets
+                moved += len(path)
+                RELAY_STATS['pushes'] += 1; RELAY_STATS['hops'] += len(path)
+                RELAY_STATS['longest'] = max(RELAY_STATS['longest'], len(path))
+                done = True
+                break
+            if not done:
+                break
+        return Q, moved
+
     def birth_death(Q, theta, kind, scale, births=True):
         """Local rules with no count imposed: two atoms closer than 0.6 cell merge (a free atom
         next to a fixed one goes); a free atom closer than 0.35 cell to the boundary goes; every arm
         that points to an empty place of the lattice (no atom within 0.7 cell, inside, 0.4 cell
-        from the boundary) gets an atom there."""
+        from the boundary) gets an atom there. With RELAY, squeezed atoms first try to make room
+        far away (make_room); only those that find none merge."""
+        if RELAY:
+            Q, _ = make_room(Q, theta, kind, scale)
         fixed = kind > 0
         alive = np.ones(len(Q), bool)
         tree = cKDTree(Q)
