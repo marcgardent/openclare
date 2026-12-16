@@ -15,7 +15,7 @@ import types
 package = types.ModuleType("openclare")
 package.__path__ = [str(pathlib.Path(__file__).resolve().parent / "openclare")]
 sys.modules["openclare"] = package
-progress = importlib.import_module("openclare.progress")
+progress = importlib.import_module("openclare.remesh.progress")
 
 
 def texts(shapes):

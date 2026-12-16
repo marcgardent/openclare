@@ -17,7 +17,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import engine, reflection  # noqa: E402
+from openclare.base import engine  # noqa: E402
+from openclare.remesh import reflection  # noqa: E402
 
 openclare.register()
 print("ENGINE", engine.version())

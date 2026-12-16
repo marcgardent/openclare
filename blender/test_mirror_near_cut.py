@@ -17,7 +17,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import mirror, pixels, tool_state  # noqa: E402
+from openclare.base import pixels  # noqa: E402
+from openclare.mesh_overlay import mirror, tool_state  # noqa: E402
 
 openclare.register()
 

@@ -1,4 +1,4 @@
-"""Pins in the Loops tool, driven by real events (blender/openclare/pins.py,
+"""Pins in the Loops tool, driven by real events (blender/openclare/mesh_overlay/pins.py,
 keyboard.py): P then a lasso round where the equator and a meridian of a
 sphere cross pins the crossing; a lasso alone chooses its points; Alt+P
 unpins them; P then a lasso round two ends merges them; the Pin mode, picked
@@ -24,7 +24,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, pin_cycles, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, pin_cycles, selection, tool_state  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -174,7 +174,7 @@ def check_ends():
 
 def column_button(mode):
     """Where the button of `mode` is in the column, in the window."""
-    from openclare import column
+    from openclare.mesh_overlay import column
 
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):

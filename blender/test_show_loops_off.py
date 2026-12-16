@@ -16,7 +16,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, overlay, pins, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, overlay, pins, tool_state  # noqa: E402
 
 openclare.register()
 # No splash over the viewport read off the screen.

@@ -25,7 +25,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import loops  # noqa: E402
+from openclare.mesh_overlay import loops  # noqa: E402
 
 openclare.register()
 

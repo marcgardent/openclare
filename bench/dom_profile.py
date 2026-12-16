@@ -113,7 +113,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # (which holds an openclare package), to compare two of them.
 sys.path.insert(0, os.environ.get("OPENCLARE_ADDON") or str(ROOT / "blender"))
 import openclare  # noqa: E402
-from openclare import draw, mesh_surface, selection, tool_state, trace  # noqa: E402
+from openclare.base import mesh_surface, trace  # noqa: E402
+from openclare.mesh_overlay import draw, selection, tool_state  # noqa: E402
 
 arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUADS = int(arguments[0]) if arguments else 3000
@@ -370,7 +371,7 @@ def pin():
     front = len(project.items) - 1
     k, n, at = STATE["target"]
     ring = k if k != front else 0
-    from openclare import pins
+    from openclare.mesh_overlay import pins
     places = pins.soft_pins(owner())
     tree = mesh_surface.surface_tree(bpy.context, owner())
     _, area, region = view()

@@ -1,4 +1,4 @@
-"""Pins between loops (GP3.1, docs/DOM.md; blender/openclare/pins.py): only
+"""Pins between loops (GP3.1, docs/DOM.md; blender/openclare/mesh_overlay/pins.py): only
 points are pinned, made one place: two points; a point and a loop, a point
 being put on the loop there; two loops at each crossing, a point put in each.
 Points pinned together follow each other when one is dragged; ids and pins
@@ -20,8 +20,9 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
-    importlib.import_module("openclare." + module)
-from openclare import bezier, draw, edit, edit_session, loops, pin_cycles, pins, point_edits  # noqa: E402
+    importlib.import_module("openclare.mesh_overlay." + module)
+from openclare.base import bezier  # noqa: E402
+from openclare.mesh_overlay import draw, edit, edit_session, loops, pin_cycles, pins, point_edits  # noqa: E402
 
 loops.register()
 context = bpy.context

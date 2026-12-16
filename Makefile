@@ -214,7 +214,7 @@ addon-windows:
 		cargo build --release -p openclare-capi --target $(WINDOWS_TARGET)
 	rm -rf $(WINDOWS_STAGE)
 	mkdir -p $(WINDOWS_STAGE)/lib
-	cp blender/openclare/*.py $(WINDOWS_STAGE)/
+	cd blender/openclare && find . -name '*.py' -not -path '*/__pycache__/*' -exec cp --parents {} ../../$(WINDOWS_STAGE)/ \;
 	sed 's/^platforms = .*/platforms = ["windows-x64"]/' blender/openclare/blender_manifest.toml \
 		> $(WINDOWS_STAGE)/blender_manifest.toml
 	cp target/$(WINDOWS_TARGET)/release/openclare_capi.dll $(WINDOWS_STAGE)/lib/
@@ -233,8 +233,10 @@ test-windows:
 		cargo test --release --target $(WINDOWS_TARGET) -p openclare -p openclare-capi
 
 # The drawing tools' logic, without Blender: the stroke, the curve fitted on
-# it, the loop a plane cuts; the diagram of a run over the viewport.
+# it, the loop a plane cuts; the diagram of a run over the viewport; the cut
+# of the add-on in modules that do not import each other.
 test-trace:
+	python3 blender/test_module_imports.py
 	python3 blender/test_trace.py
 	python3 blender/test_fit.py
 	python3 blender/test_cut.py

@@ -16,7 +16,7 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import anchor, draw, loops  # noqa: E402
+from openclare.mesh_overlay import anchor, draw, loops  # noqa: E402
 
 openclare.register()
 

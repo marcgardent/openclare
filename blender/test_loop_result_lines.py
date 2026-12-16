@@ -16,13 +16,14 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, overlay  # noqa: E402
+from openclare.mesh_overlay import draw, overlay  # noqa: E402
+from openclare.remesh import rows_drawn  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
 STATE = {"rows": 0, "lines": 0}
 
-DRAW_ROWS = overlay.draw_rows
+DRAW_ROWS = rows_drawn.draw_rows
 
 
 def counted_rows(*args, **kwargs):
@@ -30,7 +31,7 @@ def counted_rows(*args, **kwargs):
     return DRAW_ROWS(*args, **kwargs)
 
 
-overlay.draw_rows = counted_rows
+rows_drawn.draw_rows = counted_rows
 LIFTED = overlay.lifted_towards
 
 

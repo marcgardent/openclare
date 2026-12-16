@@ -24,9 +24,8 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 openclare.register()
-from openclare import (  # noqa: E402
-    bezier, draw, edit_session, loops, mesh_surface, mirror, pin_cycles, pins, point_edits,
-)
+from openclare.base import bezier, mesh_surface  # noqa: E402
+from openclare.mesh_overlay import draw, edit_session, loops, mirror, pin_cycles, pins, point_edits  # noqa: E402
 
 context = bpy.context
 MARKS = (False, False)

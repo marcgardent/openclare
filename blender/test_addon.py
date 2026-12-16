@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 
 openclare.register()
-print("ENGINE", openclare.engine.version())
+print("ENGINE", openclare.base.engine.version())
 
 # A second openclare (the PRO edition, or a second repository) is refused
 # before anything is registered over the first.
@@ -26,7 +26,7 @@ except RuntimeError as refused:
     assert "already enabled" in str(refused), refused
 else:
     raise AssertionError("a second register() was not refused")
-assert bpy.types.OPENCLARE_PT_panel.__module__ == openclare.panels.__name__
+assert bpy.types.OPENCLARE_PT_panel.__module__ == openclare.remesh.panels.__name__
 
 bpy.ops.mesh.primitive_monkey_add()
 original = bpy.context.active_object
@@ -40,7 +40,7 @@ original.openclare.quads = 800
 
 def shape(settings, name):
     """Gives `settings` the values of the shape `name` of the engine."""
-    for key, value in openclare.settings.SHAPES[name].items():
+    for key, value in openclare.remesh.settings.SHAPES[name].items():
         setattr(settings, key, value)
 
 
@@ -59,7 +59,7 @@ assert remeshed.select_get() and not original.select_get()
 # of its shading, By Angle (checked on a cube below).
 assert len(mesh.uv_layers) == 0 and not any(edge.use_seam for edge in mesh.edges)
 # What the engine said of the run is kept, for a script to read.
-said = openclare.report.last_report
+said = openclare.remesh.report.last_report
 assert int(said["quads"]) == len(mesh.polygons) and int(said["pieces"]) == 3, said
 assert float(said["seconds"]) > 0.0, said
 
@@ -67,7 +67,7 @@ assert float(said["seconds"]) > 0.0, said
 evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
 stages = []
-openclare.result.quads_of(source, "organic", {"quads": 800}, on_stage=lambda stage: stages.append(stage))
+openclare.remesh.result.quads_of(source, "organic", {"quads": 800}, on_stage=lambda stage: stages.append(stage))
 print("STAGES", ", ".join(stages))
 # Suzanne is a head and two eyes: three pieces, each with its stages in
 # their order, those of one piece among those of the others when the pieces
@@ -77,13 +77,13 @@ for piece in ("piece 1 of 3", "piece 2 of 3", "piece 3 of 3"):
     assert own[0] == f"{piece}: preprocessing" and own[-1] == f"{piece}: fitting" and len(own) >= 8, stages
 assert len(stages) == sum(stage.startswith("piece ") for stage in stages), stages
 assert "piece 2 of 3: cross field" in stages
-assert openclare.report.worth_a_line("cross field") and openclare.report.worth_a_line("piece 2 of 3: layout")
-assert openclare.report.worth_a_line("piece 42 of 820: preprocessing") and not openclare.report.worth_a_line("piece 42 of 820: layout")
-assert not openclare.report.worth_a_line("piece 43 of 820: preprocessing")
+assert openclare.remesh.report.worth_a_line("cross field") and openclare.remesh.report.worth_a_line("piece 2 of 3: layout")
+assert openclare.remesh.report.worth_a_line("piece 42 of 820: preprocessing") and not openclare.remesh.report.worth_a_line("piece 42 of 820: layout")
+assert not openclare.remesh.report.worth_a_line("piece 43 of 820: preprocessing")
 try:
-    openclare.result.quads_of(source, "organic", {"quads": 800}, on_stage=lambda stage: stage.endswith("layout"))
+    openclare.remesh.result.quads_of(source, "organic", {"quads": 800}, on_stage=lambda stage: stage.endswith("layout"))
     raise AssertionError("the run was not stopped")
-except openclare.engine.EngineError as error:
+except openclare.base.engine.EngineError as error:
     assert str(error) == "stopped on request", error
 evaluated.to_mesh_clear()
 
@@ -92,12 +92,12 @@ evaluated.to_mesh_clear()
 evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
 source.calc_loop_triangles()
-assert openclare.request.in_place(source), "this Blender does not lay its meshes out as expected"
-direct, _ = openclare.result.quads_of(source, "organic", {"quads": 800})
-really_in_place = openclare.request.in_place
-openclare.request.in_place = lambda mesh: False
-copied, _ = openclare.result.quads_of(source, "organic", {"quads": 800})
-openclare.request.in_place = really_in_place
+assert openclare.remesh.request.in_place(source), "this Blender does not lay its meshes out as expected"
+direct, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800})
+really_in_place = openclare.remesh.request.in_place
+openclare.remesh.request.in_place = lambda mesh: False
+copied, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800})
+openclare.remesh.request.in_place = really_in_place
 evaluated.to_mesh_clear()
 assert len(direct.polygons) == len(copied.polygons) == len(mesh.polygons)
 assert all(a.co == b.co for a, b in zip(direct.vertices, copied.vertices)), "in place and copied differ"
@@ -110,19 +110,19 @@ print("IN PLACE OK")
 # stops when asked.
 evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
-given = openclare.request.engine_input(source, "organic", {"quads": 800}, copy=True)
+given = openclare.remesh.request.engine_input(source, "organic", {"quads": 800}, copy=True)
 evaluated.to_mesh_clear()
-job = openclare.job.Run(given)
+job = openclare.remesh.job.Run(given)
 job.thread.start()
 job.thread.join()
 assert job.error is None, job.error
-apart, _ = openclare.result.mesh_of(job.made, given)
+apart, _ = openclare.remesh.result.mesh_of(job.made, given)
 assert all(a.co == b.co for a, b in zip(direct.vertices, apart.vertices)), "the run in a thread differs"
 new = job.news()
 assert new and new == job.stages and job.stage == new[-1] and job.done == 1.0, (new, job.done)
 assert job.news() == [], "stages told twice"
 plain = new
-job = openclare.job.Run(given)
+job = openclare.remesh.job.Run(given)
 job.stop.set()
 job.thread.start()
 job.thread.join()
@@ -131,18 +131,18 @@ assert job.made is None and str(job.error) == "stopped on request", job.error
 # as asked, which makes the same mesh as without a draft; the bar starts
 # again for it. The draft is shown as the result, which the final mesh
 # then goes into, keeping its name; the panel says a draft for what it is.
-assert openclare.request.drafted(given).settings["close_loops"] == "false" and "close_loops" not in given.settings
-job = openclare.job.Run(given, draft=True)
+assert openclare.remesh.request.drafted(given).settings["close_loops"] == "false" and "close_loops" not in given.settings
+job = openclare.remesh.job.Run(given, draft=True)
 job.thread.start()
 job.thread.join()
 assert job.error is None and job.drafted is not None and job.made is not None, job.error
-final, _ = openclare.result.mesh_of(job.made, given)
+final, _ = openclare.remesh.result.mesh_of(job.made, given)
 assert all(a.co == b.co for a, b in zip(direct.vertices, final.vertices)), "the run after a draft differs"
 new = job.news()
 assert sorted(new) == sorted(plain) and job.stages == new and job.done == 1.0, (new, plain, job.done)
 
 
-class Drafting(openclare.job.Background, openclare.remeshing.Remeshing):
+class Drafting(openclare.remesh.job.Background, openclare.remesh.remeshing.Remeshing):
     """The operator, clicked, without the window its events need."""
 
     drafts = clicked = True
@@ -165,18 +165,18 @@ drafting = Drafting()
 assert drafting.in_place(original)
 drafting.show_draft(bpy.context, job)
 held = drafting.draft_object
-models = openclare.shown
+models = openclare.remesh.shown
 assert held is not None and original.openclare_draft is held and held.parent == original
 assert not held.users_scene and len(bpy.context.scene.objects) == objects_before
-assert models.choice(original) == "Draft" and original[openclare.report.REPORT]["draft"] == "1"
-assert ("Draft: its loops are not closed", "INFO") in openclare.report.report_lines(original[openclare.report.REPORT])
+assert models.choice(original) == "Draft" and original[openclare.remesh.report.REPORT]["draft"] == "1"
+assert ("Draft: its loops are not closed", "INFO") in openclare.remesh.report.report_lines(original[openclare.remesh.report.REPORT])
 assert bpy.context.view_layer.objects.active is original and len(original.data.polygons) == faces_before
-openclare.report.last_report.pop("draft", None)
+openclare.remesh.report.last_report.pop("draft", None)
 made = drafting.finish(bpy.context, original, job.made, given)
 made_name = made.name
-assert openclare.operators.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
+assert openclare.remesh.operators.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
 assert bpy.data.objects.get(made_name) is None and len(bpy.context.scene.objects) == objects_before
-assert "draft" not in original[openclare.report.REPORT] and bpy.context.view_layer.objects.active is original
+assert "draft" not in original[openclare.remesh.report.REPORT] and bpy.context.view_layer.objects.active is original
 refined = original.openclare_refined
 modifier = models.modifier_of(original)
 assert refined is not None and original.openclare_draft is held and refined.data != held.data
@@ -197,8 +197,8 @@ assert faces_shown() == len(held.data.polygons)
 # the remesh shows the source first.
 depsgraph = bpy.context.evaluated_depsgraph_get()
 assert models.evaluated(original, depsgraph) is original
-assert len(openclare.mesh_surface.surface_tree(bpy.context, original).find_nearest((0.0, 0.0, 0.0))) == 4
-assert openclare.settings.source_faces(original.openclare) == faces_before
+assert len(openclare.base.mesh_surface.surface_tree(bpy.context, original).find_nearest((0.0, 0.0, 0.0))) == 4
+assert openclare.remesh.settings.source_faces(original.openclare) == faces_before
 models.choose(original, "Source")
 assert faces_shown() == seen_before
 models.choose(original, "Refined")
@@ -218,7 +218,7 @@ copy = original.copy()
 copy.data = kept_mesh
 copy.openclare_draft = copy.openclare_refined = None
 bpy.context.scene.collection.objects.link(copy)
-made = drafting.finish(bpy.context, copy, job.drafted, openclare.request.drafted(given))
+made = drafting.finish(bpy.context, copy, job.drafted, openclare.remesh.request.drafted(given))
 models.adopt(copy, made, "Draft")
 assert copy.openclare_refined is None and models.choice(copy) == "Draft"
 made = drafting.finish(bpy.context, copy, job.made, given)
@@ -236,16 +236,16 @@ for other in bpy.context.selected_objects:
     other.select_set(False)
 original.select_set(True)
 bpy.context.view_layer.objects.active = original
-assert openclare.settings.draft_first(original.openclare)
+assert openclare.remesh.settings.draft_first(original.openclare)
 # Draft alone, as its button runs: the loops left as they come, said so.
 drafting.draft = True
 begun, release = drafting.begin(bpy.context, original, copy=True)
 assert begun.settings["close_loops"] == "false"
-assert openclare.job.progress_of([]) == 0.0 and openclare.job.progress_of(["cross field"]) == 1 / openclare.job.STAGES
-assert openclare.job.progress_of(["piece 2 of 4: preprocessing", "piece 1 of 4: cross field"]) == 2 / (4 * 9)
+assert openclare.remesh.job.progress_of([]) == 0.0 and openclare.remesh.job.progress_of(["cross field"]) == 1 / openclare.remesh.job.STAGES
+assert openclare.remesh.job.progress_of(["piece 2 of 4: preprocessing", "piece 1 of 4: cross field"]) == 2 / (4 * 9)
 # Run from a script, even as a click would, the operator waits for the
 # engine: here, in the background, there is no window to come back to.
-assert bpy.ops.object.openclare_remesh.poll() and openclare.job.RUNNING is None
+assert bpy.ops.object.openclare_remesh.poll() and openclare.remesh.job.RUNNING is None
 print("IN A THREAD OK")
 
 # A painted vertex group: with the top of the head at 1 and the rest at 0,
@@ -285,38 +285,38 @@ try:
     raise AssertionError("a vertex group that does not exist went unnoticed")
 except RuntimeError as error:
     assert "no such group" in str(error)
-assert not openclare.report.last_report, "a run that failed left a report"
+assert not openclare.remesh.report.last_report, "a run that failed left a report"
 settings.density_group = ""
 
 # The presets of the shape: the add-on ships one, Default, which gives every
 # setting of the shape its default value; the others are those a user saved.
 import os
 
-shipped = os.path.join(openclare.ADDON_FOLDER, "presets", openclare.settings.SHAPE_PRESETS)
-assert shipped in bpy.utils.preset_paths(openclare.settings.SHAPE_PRESETS), bpy.utils.preset_paths(openclare.settings.SHAPE_PRESETS)
+shipped = os.path.join(openclare.ADDON_FOLDER, "presets", openclare.remesh.settings.SHAPE_PRESETS)
+assert shipped in bpy.utils.preset_paths(openclare.remesh.settings.SHAPE_PRESETS), bpy.utils.preset_paths(openclare.remesh.settings.SHAPE_PRESETS)
 assert sorted(f for f in os.listdir(shipped) if f.endswith(".py")) == ["Default.py"], os.listdir(shipped)
-properties = openclare.settings.OpenclareSettings.bl_rna.properties
+properties = openclare.remesh.settings.OpenclareSettings.bl_rna.properties
 settings.quads_around, settings.shading, settings.use_marked_sharp = 11, "FLAT", True
 with bpy.context.temp_override(object=original):
     assert bpy.ops.script.execute_preset(
         filepath=os.path.join(shipped, "Default.py"), menu_idname="OPENCLARE_PT_shape_presets"
     ) == {"FINISHED"}
-for name in openclare.settings.SHAPE_NAMES:
+for name in openclare.remesh.settings.SHAPE_NAMES:
     wanted = properties[name].default
     got = getattr(settings, name)
     assert got == wanted or abs(got - wanted) < 1e-6, (name, got, wanted)
 # What the engine is given: the hard edges at 30 degrees, or none.
 shape(settings, "organic")
-assert openclare.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.settings.shape_of(settings)["alignment"] == 0.05
-assert openclare.settings.shape_of(settings)["quads_a_turn"] == 12
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.remesh.settings.shape_of(settings)["alignment"] == 0.05
+assert openclare.remesh.settings.shape_of(settings)["quads_a_turn"] == 12
 settings.use_hard_edges = False
-assert openclare.settings.shape_of(settings)["edge_angle"] == "none"
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == "none"
 shape(settings, "hard-surface")
-assert openclare.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.settings.shape_of(settings)["quads_around"] == 0
-assert openclare.settings.shape_of(settings)["quads_a_turn"] == 0
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.remesh.settings.shape_of(settings)["quads_around"] == 0
+assert openclare.remesh.settings.shape_of(settings)["quads_a_turn"] == 0
 # Saved, removed; those of the add-on cannot be.
 with tempfile.TemporaryDirectory() as folder:
-    saved = os.path.join(folder, "presets", openclare.settings.SHAPE_PRESETS)
+    saved = os.path.join(folder, "presets", openclare.remesh.settings.SHAPE_PRESETS)
     real_resource = bpy.utils.user_resource
     bpy.utils.user_resource = lambda kind, path="", create=False: (
         os.makedirs(os.path.join(folder, path), exist_ok=True) or os.path.join(folder, path)
@@ -333,7 +333,7 @@ with tempfile.TemporaryDirectory() as folder:
     finally:
         bpy.utils.user_resource = real_resource
 # No setting takes keyframes.
-assert not any(p.is_animatable for p in openclare.settings.OpenclareSettings.bl_rna.properties if p.identifier != "rna_type")
+assert not any(p.is_animatable for p in openclare.remesh.settings.OpenclareSettings.bl_rna.properties if p.identifier != "rna_type")
 shape(settings, "organic")
 
 
@@ -348,7 +348,7 @@ def alone(target):
     target.select_set(True)
     if target.type == "MESH":
         if settings.id_data != target:
-            openclare.legacy.copy_settings(settings, target.openclare)
+            openclare.remesh.legacy.copy_settings(settings, target.openclare)
         settings = target.openclare
 
 
@@ -391,11 +391,11 @@ def circle_at(height, count=96):
 
 
 height = 0.3
-openclare.loops.add(ball.data, circle_at(height), True, (False, False), "Upper")
-marked = openclare.loops.add(ball.data, circle_at(-height), True, (True, True), "Ridge")
+openclare.mesh_overlay.loops.add(ball.data, circle_at(height), True, (False, False), "Upper")
+marked = openclare.mesh_overlay.loops.add(ball.data, circle_at(-height), True, (True, True), "Ridge")
 alone(ball)
 settings.quads, settings.adaptive_size = 600, 0.0
-curves, marks = openclare.loops.loops_of(ball.data)
+curves, marks = openclare.mesh_overlay.loops.loops_of(ball.data)
 assert len(curves) == 2 and all(closed for _, closed, _, _ in curves), "two closed loops expected"
 assert sorted(marks) == [(False, False), (True, True)], marks
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -438,7 +438,8 @@ project.items.clear()
 # A loop drawn on the ball with the drawing tool's logic: a stroke round it
 # at a height of 0.5, closed on its start, made a loop of no mark. The
 # result has a line of edges on it.
-from openclare import tool_state, trace  # noqa: E402
+from openclare.base import trace  # noqa: E402
+from openclare.mesh_overlay import tool_state  # noqa: E402
 
 settings.quads, settings.adaptive_size = 600, 0.0
 height = 0.5
@@ -448,12 +449,12 @@ for degrees in range(3, 360, 3):
     stroke.move((ring * math.cos(math.radians(degrees)), ring * math.sin(math.radians(degrees)), height))
 points, closed = stroke.curve()
 assert closed, "the stroke round the ball did not close"
-openclare.draw.kept(bpy.context, ball, points, closed, (False, False), None, 0.02 * 2 * 3 ** 0.5)
+openclare.mesh_overlay.draw.kept(bpy.context, ball, points, closed, (False, False), None, 0.02 * 2 * 3 ** 0.5)
 drawn = project.items[0]
 # Few control points: a ring of the stroke is a few Bezier segments, its
 # line laid on the ball.
 assert len(project.items) == 1 and drawn.closed and 2 <= len(drawn.controls) <= 4, len(drawn.controls)
-off = max(abs(float(sum(x * x for x in point)) ** 0.5 - 1.0) for point in openclare.loops.points_of(drawn))
+off = max(abs(float(sum(x * x for x in point)) ** 0.5 - 1.0) for point in openclare.mesh_overlay.loops.points_of(drawn))
 assert off < 0.01, f"the loop drawn is {off:.4f} off the ball"
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -475,36 +476,36 @@ loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_dele
               "openclare.loop_extrude", "openclare.loop_pin", "openclare.loop_split"]
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
 assert shown == ["openclare.loops"], shown
-column = openclare.column
+column = openclare.mesh_overlay.column
 # The column by what each mode acts on: Select; the loops; the points; the pins.
 assert list(column.MODE_CLASSES) == [
     "openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring", "openclare.loop_slide",
     "openclare.loop_simplify", "openclare.loop_delete", "openclare.loop_add", "openclare.loop_extrude",
     "openclare.loop_remove", "openclare.loop_pin", "openclare.loop_split"]
-assert list(openclare.tool_state.MODES.values()) == ["openclare.loops"] + loop_tools
+assert list(openclare.mesh_overlay.tool_state.MODES.values()) == ["openclare.loops"] + loop_tools
 assert [len(block) for block in column.BLOCKS] == [1, 6, 3, 2]
-assert column.BLOCKS[0][0].bl_label == "Select" and column.BLOCKS[0][0].bl_idname == openclare.tool_state.LOOPS
+assert column.BLOCKS[0][0].bl_label == "Select" and column.BLOCKS[0][0].bl_idname == openclare.mesh_overlay.tool_state.LOOPS
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # Its icon is a file of triangles as Blender's own, written from glyphs.py;
 # each mode has its icon in the column.
 loops_item = next(item for item in tools if item.idname == "openclare.loops")
-assert Path(loops_item.icon + ".dat").read_bytes() == openclare.glyphs.dat("loops"), "python3 blender/openclare/glyphs.py"
+assert Path(loops_item.icon + ".dat").read_bytes() == openclare.base.glyphs.dat("loops"), "python3 blender/openclare/base/glyphs.py"
 assert ToolSelectPanelHelper._icon_value_from_icon_handle(loops_item.icon) != ToolSelectPanelHelper._icon_value_from_icon_handle("none")
-assert all(openclare.glyphs.triangles(mode) for mode in loop_tools)
+assert all(openclare.base.glyphs.triangles(mode) for mode in loop_tools)
 # The Poles tool has its button written the same way, and the panel shows the
 # logo of openclare in its header, loaded from icons/openclare.png.
-assert Path(openclare.glyphs.icon_path("poles") + ".dat").read_bytes() == openclare.glyphs.dat("poles"), "python3 blender/openclare/glyphs.py"
-assert openclare.poles.OPENCLARE_TL_poles.bl_icon == openclare.glyphs.icon_path("poles")
-assert "openclare" in openclare.icons.ICONS and (Path(openclare.__file__).parent / "icons/openclare.png").is_file()
+assert Path(openclare.base.glyphs.icon_path("poles") + ".dat").read_bytes() == openclare.base.glyphs.dat("poles"), "python3 blender/openclare/base/glyphs.py"
+assert openclare.remesh.poles.OPENCLARE_TL_poles.bl_icon == openclare.base.glyphs.icon_path("poles")
+assert "openclare" in openclare.base.icons.ICONS and (Path(openclare.__file__).parent / "icons/openclare.png").is_file()
 # Its keymap: the press of the column first, which lets a press elsewhere
 # pass, and the drag that does nothing in a mode acting on a click only
 # (Split, Extrude, Delete: not Blender's drag of the object); then the plain press or click of each mode, each letting the others'
 # pass; then the keys of the modes and the clicks with a modifier, handed to
 # the one picked. No Alt with the mouse: Emulate 3 Button Mouse keeps Alt +
 # drag to orbit the view.
-entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.column.OPENCLARE_TL_loops.bl_keymap
+entries = loops_item.keymap[0] if callable(loops_item.keymap[0]) else openclare.mesh_overlay.column.OPENCLARE_TL_loops.bl_keymap
 assert entries[0][0] == "object.openclare_loops_pick"
-assert openclare.column.CLICK_ONLY == {"openclare.loop_split", "openclare.loop_extrude", "openclare.loop_delete"}
+assert openclare.mesh_overlay.column.CLICK_ONLY == {"openclare.loop_split", "openclare.loop_extrude", "openclare.loop_delete"}
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_loops_drag_nothing", "object.openclare_draw_loop", "object.openclare_ring_loop",
     "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_extrude_click",
@@ -521,7 +522,7 @@ assert [dict(entry[2]["properties"])["key"] for entry in entries
         if entry[1]["type"].endswith("MOUSE") and entry[1].get("alt")] == ["LEFTMOUSE:CLICK:alt"], "Alt with the mouse"
 # The keys of Blender's curves in the keyboard mode, the mode of the button:
 # G, R, S on the surface, X and Delete, Ctrl+click and E, A and Alt+A.
-keys_of = {tool_state.signature(entry[1]): entry for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap}
+keys_of = {tool_state.signature(entry[1]): entry for entry in openclare.mesh_overlay.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap}
 assert {name: dict(keys_of[name + ":PRESS"][2]["properties"])["kind"] for name in "GRS"} == {
     "G": "MOVE", "R": "ROTATE", "S": "SCALE"}
 assert keys_of["X:PRESS"][0] == keys_of["DEL:PRESS"][0] == "object.openclare_loops_delete"
@@ -550,21 +551,21 @@ assert keys_of["F:PRESS"][0] == "object.openclare_loops_join"
 # The tool set, by its button or a key, is in its keyboard mode: Blender's
 # function for it is wrapped, and given back when the add-on goes.
 bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")
-assert openclare.tool_state.loop_tool(bpy.context) == "openclare.loops"
+assert openclare.mesh_overlay.tool_state.loop_tool(bpy.context) == "openclare.loops"
 bpy.ops.object.openclare_loops_mode(mode="SLIDE")
 bpy.ops.wm.tool_set_by_id(name="openclare.loops", space_type="VIEW_3D")
-assert openclare.tool_state.loop_tool(bpy.context) == "openclare.loops"
+assert openclare.mesh_overlay.tool_state.loop_tool(bpy.context) == "openclare.loops"
 bpy.ops.object.openclare_loops_mode(mode="DRAW")
-assert openclare.tool_state.loop_tool(bpy.context) == "openclare.loop_draw"
+assert openclare.mesh_overlay.tool_state.loop_tool(bpy.context) == "openclare.loop_draw"
 assert bpy.ops.object.openclare_loops_mode(mode="EDIT") == {"FINISHED"}
-assert openclare.tool_state.loop_tool(bpy.context) == "openclare.loop_edit"
-assert openclare.edit.edit_tool_properties(bpy.context) is not None and openclare.draw.draw_tool_properties(bpy.context) is None
+assert openclare.mesh_overlay.tool_state.loop_tool(bpy.context) == "openclare.loop_edit"
+assert openclare.mesh_overlay.edit.edit_tool_properties(bpy.context) is not None and openclare.mesh_overlay.draw.draw_tool_properties(bpy.context) is None
 bpy.ops.object.openclare_loops_mode(mode="DRAW")
-assert openclare.draw.draw_tool_properties(bpy.context) is not None and openclare.edit.edit_tool_properties(bpy.context) is None
+assert openclare.mesh_overlay.draw.draw_tool_properties(bpy.context) is not None and openclare.mesh_overlay.edit.edit_tool_properties(bpy.context) is None
 # One left press each mode, and no Alt nor Ctrl: Emulate 3 Button Mouse keeps
 # Alt + drag to orbit the view.
 presses = {}
-for tool in openclare.draw.LOOP_TOOLS + openclare.edit.TOOLS + openclare.keyboard.TOOLS + openclare.keyboard.POINT_TOOLS:
+for tool in openclare.mesh_overlay.draw.LOOP_TOOLS + openclare.mesh_overlay.edit.TOOLS + openclare.mesh_overlay.keyboard.TOOLS + openclare.mesh_overlay.keyboard.POINT_TOOLS:
     assert not any(entry[1].get("alt") or entry[1].get("ctrl") or entry[1].get("shift") for entry in tool.bl_keymap)
     left = [entry for entry in tool.bl_keymap if entry[1]["type"] == "LEFTMOUSE"]
     assert len(left) == 1, tool.bl_idname
@@ -585,29 +586,29 @@ assert not hasattr(bpy.types, "OBJECT_OT_openclare_draw_curve") and not hasattr(
 bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
-assert openclare.tool_state.target(bpy.context) == ball and not openclare.column.disabled_in(bpy.context.view_layer)
+assert openclare.mesh_overlay.tool_state.target(bpy.context) == ball and not openclare.mesh_overlay.column.disabled_in(bpy.context.view_layer)
 ball.select_set(False)
-assert openclare.tool_state.target(bpy.context) is None and openclare.column.disabled_in(bpy.context.view_layer)
+assert openclare.mesh_overlay.tool_state.target(bpy.context) is None and openclare.mesh_overlay.column.disabled_in(bpy.context.view_layer)
 # Nor on an object that is not a mesh.
 empty = bpy.data.objects.new("not a mesh", None)
 bpy.context.scene.collection.objects.link(empty)
 bpy.context.view_layer.objects.active = empty
 empty.select_set(True)
-assert openclare.tool_state.target(bpy.context) is None and openclare.column.disabled_in(bpy.context.view_layer)
+assert openclare.mesh_overlay.tool_state.target(bpy.context) is None and openclare.mesh_overlay.column.disabled_in(bpy.context.view_layer)
 bpy.data.objects.remove(empty)
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
 from bl_ui.space_toolsystem_common import _activate_by_item  # noqa: E402,F401
 
 item = next(item for item in tools if item.idname == "openclare.loops")
-assert item._replace(cursor=openclare.column.DISABLED).cursor == "STOP"
+assert item._replace(cursor=openclare.mesh_overlay.column.DISABLED).cursor == "STOP"
 assert "STOP" in {e.identifier for e in bpy.types.Window.bl_rna.functions["cursor_set"].parameters["cursor"].enum_items}
-assert openclare.column.follow_cursor() == openclare.column.LOOK_FOR_CURSOR
+assert openclare.mesh_overlay.column.follow_cursor() == openclare.mesh_overlay.column.LOOK_FOR_CURSOR
 
 # Quad Picker: a square on the face a ray meets, in the units of the scene,
 # and Enter makes its side the Largest of Ask For Sizes. The mouse is not
 # driven here; the ray of it is given.
-picker = openclare.picker
+picker = openclare.remesh.picker
 from mathutils import Vector  # noqa: E402
 
 bpy.ops.mesh.primitive_cube_add(size=2.0, location=(10.0, 0.0, 0.0))
@@ -637,8 +638,8 @@ picker.apply(block.openclare, 0.3)
 assert block.openclare.target == "SIZE" and abs(block.openclare.largest_quad - 0.3) < 1e-6
 assert abs(picker.size_in_force(bpy.context, block) - 0.3) < 1e-6
 # The Smallest is a share of the Largest, an eighth at first.
-assert abs(block.openclare.smallest_share - 100.0 / openclare.settings.SIZE_RANGE) < 1e-6
-assert abs(openclare.settings.smallest_of(block.openclare) - 0.3 / openclare.settings.SIZE_RANGE) < 1e-6
+assert abs(block.openclare.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
+assert abs(openclare.remesh.settings.smallest_of(block.openclare) - 0.3 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
 # Quads shown twice too, as a number and as a share of the faces.
 faces = len(block.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
 block.openclare.quads = 3 * faces
@@ -651,7 +652,7 @@ block.openclare.smallest_quad = 0.06
 assert abs(block.openclare.smallest_share - 20.0) < 1e-4
 block.openclare.smallest_share = 50.0
 assert abs(block.openclare.smallest_quad - 0.15) < 1e-6
-block.openclare.smallest_share = 100.0 / openclare.settings.SIZE_RANGE
+block.openclare.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
 # Released after a drag, the square is kept as the Largest: no Enter.
 from types import SimpleNamespace
 picker.STATE.update(owner=block.name, on=True, square=picker.Square(block, Vector((10.5, 0.25, 0.5)),
@@ -673,11 +674,11 @@ picker.STATE.update(owner="", on=False, square=None)
 picker.apply(block.openclare, 0.3)
 # Files of 0.40 kept the Smallest as a length: it becomes its share.
 block.openclare["smallest_quad"] = 0.06
-openclare.legacy.adopt_smallest(block.openclare)
+openclare.remesh.legacy.adopt_smallest(block.openclare)
 assert abs(block.openclare.smallest_share - 20.0) < 1e-4 and block.openclare.get("smallest_quad") is None
-block.openclare.smallest_share = 100.0 / openclare.settings.SIZE_RANGE
+block.openclare.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
 assert bpy.types.OBJECT_OT_openclare_quad_size.poll(bpy.context)
-given = openclare.request.engine_settings_of(block, block.evaluated_get(bpy.context.evaluated_depsgraph_get()), block.data)
+given = openclare.remesh.request.engine_settings_of(block, block.evaluated_get(bpy.context.evaluated_depsgraph_get()), block.data)
 given = given[0] if isinstance(given, tuple) else given
 assert abs(given["largest_quad"] - 0.15) < 1e-6 and "quads" not in given
 print("PICKED a quad of", round(block.openclare.largest_quad, 4))
@@ -693,7 +694,7 @@ assert [draw_properties[name].default for name in ("width", "spacing", "back_ban
 # Blender's own tools: drawn without fault in a layout of a panel.
 draw_tool = next(item for item in tools if item.idname == "openclare.loops")
 assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).parameters
-assert "extra" in __import__("inspect").signature(openclare.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
+assert "extra" in __import__("inspect").signature(openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
 assert {item.identifier for item in draw_properties["snap"].enum_items} == {"NONE", "RIDGE", "VALLEY", "EDGE"}
 # The snap on a roof with a sharp ridge at x = 0.123, the screen seen from
 # above (a pixel is 0.01): the mouse 7 pixels from the ridge, within a radius
@@ -711,19 +712,19 @@ def from_above(context, owner, tree, mouse):
     return (None, None) if location is None else (tuple(location), tuple(normal))
 
 
-surface_at = openclare.pixels.surface_at
-openclare.pixels.surface_at = from_above
+surface_at = openclare.base.pixels.surface_at
+openclare.base.pixels.surface_at = from_above
 try:
-    ridge = openclare.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "RIDGE", 15.0)
-    under = openclare.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
+    ridge = openclare.base.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "RIDGE", 15.0)
+    under = openclare.base.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
     # A gutter, its valley at x = 0.123: found by Valley.
     gutter_tree = BVHTree.FromPolygons(
         [(-1.0, -1.0, 1.0), (0.123, -1.0, 0.0), (0.123, 1.0, 0.0), (-1.0, 1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 1.0)],
         [(0, 1, 2, 3), (1, 4, 5, 2)],
     )
-    valley = openclare.pixels.snapped(None, None, gutter_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
+    valley = openclare.base.pixels.snapped(None, None, gutter_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
 finally:
-    openclare.pixels.surface_at = surface_at
+    openclare.base.pixels.surface_at = surface_at
 assert abs(ridge[0] - 0.123) < 1e-3 and abs(ridge[2] - 1.0) < 1e-3, ridge
 assert abs(valley[0] - 0.123) < 1e-3 and abs(valley[2]) < 1e-3, valley
 assert abs(under[0] - 0.05) < 1e-6, under
@@ -731,9 +732,9 @@ print("SNAP onto the ridge at x = %.4f, into the valley at %.4f, for 0.123; Vall
 # Draw Loop and Edit Loop have no key of their own (docs/DOM.md R2): the
 # snaps, their radius and the Edge Snap are set in the header; the keys are
 # those of the curves, V the types of the handles among them.
-for mode in (openclare.draw.OPENCLARE_TL_loop_draw, openclare.edit.OPENCLARE_TL_loop_edit):
+for mode in (openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw, openclare.mesh_overlay.edit.OPENCLARE_TL_loop_edit):
     assert [entry[1]["type"] for entry in mode.bl_keymap] == ["LEFTMOUSE"], mode
-curve_keys = {entry[1]["type"]: entry for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
+curve_keys = {entry[1]["type"]: entry for entry in openclare.mesh_overlay.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
               if not any(entry[1].get(key) for key in ("shift", "ctrl", "alt"))}
 assert dict(curve_keys["V"][2]["properties"])["name"] == "OPENCLARE_MT_handle_type"
 assert hasattr(bpy.ops.object, "openclare_handle_type") and hasattr(bpy.types, "OPENCLARE_MT_handle_type")
@@ -747,13 +748,13 @@ bpy.context.collection.objects.link(box)
 made = bmesh.new()
 bmesh.ops.create_cube(made, size=2.0)
 made.to_mesh(box.data)
-openclare.mesh_surface.SURFACE["key"] = None
-assert len(openclare.mesh_surface.HardEdges(bpy.context, box).edges) == 12
+openclare.base.mesh_surface.SURFACE["key"] = None
+assert len(openclare.base.mesh_surface.HardEdges(bpy.context, box).edges) == 12
 bmesh.ops.subdivide_edges(made, edges=made.edges[:], cuts=1, use_grid_fill=True)
 made.to_mesh(box.data)
 made.free()
 box.data.update()
-hard = openclare.mesh_surface.HardEdges(bpy.context, box)
+hard = openclare.base.mesh_surface.HardEdges(bpy.context, box)
 assert len(box.data.edges) > 24 and len(hard.edges) == 24, (len(box.data.edges), len(hard.edges))
 for a, b in hard.edges:
     for vertex in (hard.positions[a], hard.positions[b]):
@@ -776,7 +777,7 @@ def snap_pixels(snap):
             gpu_module.matrix.load_identity()
             gpu_module.matrix.load_projection_matrix(mathutils.Matrix((
                 (2.0 / 120, 0.0, 0.0, -1.0), (0.0, 2.0 / 80, 0.0, -1.0), (0.0, 0.0, -1.0, 0.0), (0.0, 0.0, 0.0, 1.0))))
-            openclare.draw.draw_snap(None, (40.0, 40.0), 15.0, snap, (0.0, 0.85, 1.0, 1.0), size=(120, 80))
+            openclare.mesh_overlay.draw.draw_snap(None, (40.0, 40.0), 15.0, snap, (0.0, 0.85, 1.0, 1.0), size=(120, 80))
         pixels = numpy.array(framebuffer.read_color(0, 0, 120, 80, 4, 0, "FLOAT").to_list()).reshape(80, 120, 4)
     offscreen.free()
     lit = pixels[:, :, 2] > 0.2
@@ -798,34 +799,34 @@ except SystemError as error:
 print("TARGET the selected active mesh; a curve active, or nothing selected: the cursor says no")
 # The surface the strokes are laid on: a ray from outside the ball reaches it
 # at its radius; the tree is kept while the shape stays as it is.
-tree = openclare.mesh_surface.surface_tree(bpy.context, ball)
+tree = openclare.base.mesh_surface.surface_tree(bpy.context, ball)
 location, _, _, _ = tree.ray_cast((0.0, 0.0, 5.0), (0.0, 0.0, -1.0))
 assert location is not None and abs(location.z - 1.0) < 0.02, location
-assert openclare.mesh_surface.surface_tree(bpy.context, ball) is tree
+assert openclare.base.mesh_surface.surface_tree(bpy.context, ball) is tree
 # The tree is built again when the shape changes, and only then.
 ball.data.vertices[0].co.z += 0.01
 ball.data.update()
-assert openclare.mesh_surface.surface_tree(bpy.context, ball) is not tree, "the tree outlived a change of the shape"
+assert openclare.base.mesh_surface.surface_tree(bpy.context, ball) is not tree, "the tree outlived a change of the shape"
 ball.data.vertices[0].co.z -= 0.01
 ball.data.update()
-tree = openclare.mesh_surface.surface_tree(bpy.context, ball)
-assert openclare.mesh_surface.surface_tree(bpy.context, ball) is tree
-assert abs(openclare.mesh_surface.step_of(ball) - 0.01 * 2 * 3 ** 0.5) < 1e-3, openclare.mesh_surface.step_of(ball)
+tree = openclare.base.mesh_surface.surface_tree(bpy.context, ball)
+assert openclare.base.mesh_surface.surface_tree(bpy.context, ball) is tree
+assert abs(openclare.base.mesh_surface.step_of(ball) - 0.01 * 2 * 3 ** 0.5) < 1e-3, openclare.base.mesh_surface.step_of(ball)
 # The loop drawn above is one that can be taken up again.
-found = openclare.draw.drawn_loops(ball)
+found = openclare.mesh_overlay.draw.drawn_loops(ball)
 assert len(found) == 1 and found[0][0] == 0 and found[0][2], found
 project.items.clear()
 
 # What Ring Loop makes of a cut: the plane of a line across the ball at a
 # height of -0.4 cuts it in one closed loop, made a closed loop of few
 # control points on it.
-surface = openclare.mesh_surface.cut_surface(bpy.context, ball)
-assert openclare.mesh_surface.cut_surface(bpy.context, ball) is surface, "the triangles were read again"
-loops = openclare.mesh_surface.cut_loops(surface, (0.0, 0.0, -0.4), (0.0, 0.0, 1.0))
-loop, gap = openclare.cut.nearest_loop(loops, (0.0, -0.9, -0.4))
+surface = openclare.base.mesh_surface.cut_surface(bpy.context, ball)
+assert openclare.base.mesh_surface.cut_surface(bpy.context, ball) is surface, "the triangles were read again"
+loops = openclare.base.mesh_surface.cut_loops(surface, (0.0, 0.0, -0.4), (0.0, 0.0, 1.0))
+loop, gap = openclare.base.cut.nearest_loop(loops, (0.0, -0.9, -0.4))
 assert len(loops) == 1 and loop[1] and gap < 0.05, [(len(p), c) for p, c in loops]
 # The same cut made by the thread of Ring Loop, away from Blender.
-cutter = openclare.draw.Cutter(surface, 0.05)
+cutter = openclare.mesh_overlay.draw.Cutter(surface, 0.05)
 cutter.ask(1, ((0.0, 0.0, -0.4), (0.0, 0.0, 1.0)), (0.0, -0.9, -0.4))
 for _ in range(500):
     done = cutter.take()
@@ -834,10 +835,10 @@ for _ in range(500):
     time.sleep(0.01)
 cutter.close()
 assert done is not None and done[0] == 1 and done[1][1] is None and len(done[1][0]) == len(loop[0]), done
-step = openclare.mesh_surface.step_of(ball)
-ring = openclare.trace.resampled([tuple(point) for point in loop[0]], step, closed=True)
-belt = openclare.loops.add(ball.data, ring, True, (True, False))
-openclare.loops.made_curve(bpy.context, ball, belt, ring, True, step)
+step = openclare.base.mesh_surface.step_of(ball)
+ring = openclare.base.trace.resampled([tuple(point) for point in loop[0]], step, closed=True)
+belt = openclare.mesh_overlay.loops.add(ball.data, ring, True, (True, False))
+openclare.mesh_overlay.loops.made_curve(bpy.context, ball, belt, ring, True, step)
 # Fitted in space but laid rolled on the surface, a ring takes a few more
 # control points than a fit made on the surface would (S3 of SURFACE_BEZIER).
 assert belt.closed and belt.sharp and 2 <= len(belt.controls) <= 6, len(belt.controls)
@@ -878,20 +879,20 @@ settings.quads, settings.adaptive_size = 600, 0.0
 without, _ = remeshed_ball()
 old = [old_circle(0.3, (False, False)), old_circle(-0.3, (True, True))]
 other = old_circle(0.6, None)
-assert openclare.loops.old_curves(ball) == old
+assert openclare.mesh_overlay.loops.old_curves(ball) == old
 assert remeshed_ball()[0] == without, "a remesh still reads the curve objects"
-curves, marks = openclare.loops.old_curves_of(ball)
+curves, marks = openclare.mesh_overlay.loops.old_curves_of(ball)
 alone(ball)
 assert bpy.ops.object.openclare_curves_to_loops() == {"FINISHED"}
-assert openclare.loops.old_curves(ball) == [] and other.parent == ball, "the curves are still there, or another went"
+assert openclare.mesh_overlay.loops.old_curves(ball) == [] and other.parent == ball, "the curves are still there, or another went"
 bpy.data.objects.remove(other)
 assert len(project.items) == len(curves) == 2
 for loop, (points, closed), marked in zip(project.items, curves, marks):
-    assert loop.closed == closed and openclare.loops.marks_of(loop) == marked
-    assert (openclare.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
+    assert loop.closed == closed and openclare.mesh_overlay.loops.marks_of(loop) == marked
+    assert (openclare.mesh_overlay.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
 assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in curves[0][0]), "the circle is not on the ball"
-assert openclare.loops.summary(project) == "2 loops: 2 closed, 0 open", openclare.loops.summary(project)
-assert openclare.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open", openclare.mesh_overlay.loops.summary(project)
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
 with_loops, sharp_with_loops = remeshed_ball()
 print("LOOPS 2 curves made loops:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
 assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
@@ -899,15 +900,15 @@ assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
 # one taken out of the remesh is not sent, and its quads are not laid.
 belt = next(index for index, loop in enumerate(project.items) if loop.sharp)
 project.items[belt].hide = True
-assert len(openclare.loops.loops_of(ball.data)[0]) == 2
-assert belt not in [index for index, _, _ in openclare.draw.drawn_loops(ball)], "a hidden loop is taken up"
-assert openclare.loops.summary(project) == "2 loops: 2 closed, 0 open, 1 hidden", openclare.loops.summary(project)
+assert len(openclare.mesh_overlay.loops.loops_of(ball.data)[0]) == 2
+assert belt not in [index for index, _, _ in openclare.mesh_overlay.draw.drawn_loops(ball)], "a hidden loop is taken up"
+assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open, 1 hidden", openclare.mesh_overlay.loops.summary(project)
 project.items[belt].hide = False
 project.items[belt].use = False
-curves_left, marks_left = openclare.loops.loops_of(ball.data)
+curves_left, marks_left = openclare.mesh_overlay.loops.loops_of(ball.data)
 assert len(curves_left) == 1 and not marks_left[0][0], "the loop taken out is still sent"
-assert openclare.loops.names_of(ball.data) == [loop.name for loop in project.items if loop.use]
-assert openclare.loop_rows.quads_along(bpy.context, ball)[belt] is None, "quads are laid along a loop taken out"
+assert openclare.mesh_overlay.loops.names_of(ball.data) == [loop.name for loop in project.items if loop.use]
+assert openclare.remesh.loop_rows.quads_along(bpy.context, ball)[belt] is None, "quads are laid along a loop taken out"
 _, sharp_without = remeshed_ball()
 assert not sharp_without, "the loop taken out still marks edges sharp"
 project.items[belt].use = True
@@ -917,32 +918,32 @@ import numpy  # noqa: E402
 # does not cross: an arc on the side x > 0, mirrored on X and Y, makes three
 # more lines, each with the marks of the loop; the belt crosses both planes
 # and is its own mirror.
-arc = openclare.loops.add(ball.data, [(math.cos(t), 0.2 + 0.5 * math.sin(t), 0.0) for t in (0.3, 0.5, 0.7, 0.9)],
+arc = openclare.mesh_overlay.loops.add(ball.data, [(math.cos(t), 0.2 + 0.5 * math.sin(t), 0.0) for t in (0.3, 0.5, 0.7, 0.9)],
                           False, (False, True), "Arc")
 arc.mirror = (True, True, False)
 project.items[belt].mirror = (True, True, True)
-assert openclare.loops.crossed(openclare.loops.points_of(arc)) == (False, False, False)
+assert openclare.mesh_overlay.loops.crossed(openclare.mesh_overlay.loops.points_of(arc)) == (False, False, False)
 # The belt, at z = -0.3, crosses x = 0 and y = 0: mirrored on Z only.
-assert openclare.loops.mirrors(project.items[belt]) == [(2,)], openclare.loops.mirrors(project.items[belt])
+assert openclare.mesh_overlay.loops.mirrors(project.items[belt]) == [(2,)], openclare.mesh_overlay.loops.mirrors(project.items[belt])
 project.items[belt].mirror = (True, True, False)
-assert openclare.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
-lines, marked = openclare.loops.loops_of(ball.data)
+assert openclare.mesh_overlay.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
+lines, marked = openclare.mesh_overlay.loops.loops_of(ball.data)
 assert len(lines) == 2 + 4 and marked[-1] == (False, True), (len(lines), marked)
-assert (lines[-1][0] == openclare.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
-names = openclare.loops.names_of(ball.data)
+assert (lines[-1][0] == openclare.mesh_overlay.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
+names = openclare.mesh_overlay.loops.names_of(ball.data)
 assert names[-3:] == ["Arc (mirror X)", "Arc (mirror Y)", "Arc (mirror XY)"], names
-row = openclare.loop_rows.quads_along(bpy.context, ball)[len(project.items) - 1]
+row = openclare.remesh.loop_rows.quads_along(bpy.context, ball)[len(project.items) - 1]
 assert len(row["mirrors"]) == 3 and row["mirrors"][0]["edges"] == row["edges"], "the mirrors have not their quads"
 project.items[belt].mirror = (False, False, False)
 project.items.remove(len(project.items) - 1)
 # A loop sculpted off the surface is laid on it again by the engine.
 belt_loop = next(loop for loop in project.items if loop.sharp)
-belt_loop.points.foreach_set("co", (openclare.loops.points_of(belt_loop) * 1.02).reshape(-1))
+belt_loop.points.foreach_set("co", (openclare.mesh_overlay.loops.points_of(belt_loop) * 1.02).reshape(-1))
 _, sharp_off = remeshed_ball()
 assert len(sharp_off) >= 12, "a loop a little off the surface is lost"
 # Seen on the ball, and on a result of it.
 alone(ball)
-assert openclare.loops.owner_shown(bpy.context) == ball
+assert openclare.mesh_overlay.loops.owner_shown(bpy.context) == ball
 assert bpy.ops.object.openclare_loops_clear() == {"FINISHED"} and not project.items
 
 
@@ -957,17 +958,17 @@ def latitude(height, count=360):
 
 
 def quads_now():
-    rows = openclare.loop_rows.quads_along(bpy.context, ball)
-    return rows, openclare.loop_rows.size_field(bpy.context, ball)
+    rows = openclare.remesh.loop_rows.quads_along(bpy.context, ball)
+    return rows, openclare.remesh.loop_rows.size_field(bpy.context, ball)
 
 
-equator = openclare.loops.add(ball.data, latitude(0.0), True, (False, False))
+equator = openclare.mesh_overlay.loops.add(ball.data, latitude(0.0), True, (False, False))
 settings.target, settings.quads = "COUNT", 600
 rows, field = quads_now()
 round_it = 2 * math.pi / field.uniform
 print("LOOP QUADS uniform size %.4f:" % field.uniform, rows[0]["edges"], "edges round, 2Ï€r/h = %.1f" % round_it)
 assert abs(rows[0]["edges"] - round_it) <= 1.5 and not rows[0]["red_left"].any() and not rows[0]["red_right"].any()
-assert openclare.loop_rows.row_text(rows[0]) == f"{rows[0]['edges']} round"
+assert openclare.remesh.loop_rows.row_text(rows[0]) == f"{rows[0]['edges']} round"
 # With Sizes: the Largest, 0.1, everywhere.
 shape(settings, "organic")
 settings.target, settings.largest_quad, settings.smallest_share, settings.adaptive_size = "SIZE", 0.1, 50.0, 0.0
@@ -977,7 +978,7 @@ print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2Ï
 assert abs(rows[0]["edges"] - 2 * math.pi / 0.1) <= 3, rows[0]["edges"]
 # A second loop 0.05 above: red between the two; 0.4 above, not.
 for height, red in ((0.05, True), (0.4, False)):
-    beside = openclare.loops.add(ball.data, latitude(height), True, (False, False))
+    beside = openclare.mesh_overlay.loops.add(ball.data, latitude(height), True, (False, False))
     rows, _ = quads_now()
     reds = [bool(row["red_left"].any() or row["red_right"].any()) for row in rows]
     print("LOOP QUADS a second loop at height", height, "red:", reds)
@@ -985,28 +986,28 @@ for height, red in ((0.05, True), (0.4, False)):
     project.items.remove(len(project.items) - 1)
 # An open loop: two ends, each needing a pole.
 project.items.remove(0)
-openclare.loops.add(ball.data, latitude(0.0)[:90], False, (False, False))
+openclare.mesh_overlay.loops.add(ball.data, latitude(0.0)[:90], False, (False, False))
 rows, _ = quads_now()
-assert len(rows[0]["ends"]) == 2 and openclare.loop_rows.row_text(rows[0]).endswith("2 ends")
+assert len(rows[0]["ends"]) == 2 and openclare.remesh.loop_rows.row_text(rows[0]).endswith("2 ends")
 project.items.clear()
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.settings.SIZE_RANGE
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 
 # A stroke of Draw Loop let go (milestone 3, Draw): a loop of the mesh
 # with the marks of the header, no curve object; a stroke from its end takes
 # it up again, and closing it closes the loop.
 stroke_points = latitude(0.2)[:120]
-openclare.draw.kept(bpy.context, ball, stroke_points, False, (True, False), None, 0.01)
+openclare.mesh_overlay.draw.kept(bpy.context, ball, stroke_points, False, (True, False), None, 0.01)
 assert len(project.items) == 1
-assert openclare.loops.marks_of(project.items[0]) == (True, False) and not project.items[0].closed
-found = openclare.draw.drawn_loops(ball)
+assert openclare.mesh_overlay.loops.marks_of(project.items[0]) == (True, False) and not project.items[0].closed
+found = openclare.mesh_overlay.draw.drawn_loops(ball)
 assert len(found) == 1 and found[0][0] == 0 and len(found[0][1]) >= 12
-openclare.draw.kept(bpy.context, ball, latitude(0.2), True, (False, False), 0, 0.01)
+openclare.mesh_overlay.draw.kept(bpy.context, ball, latitude(0.2), True, (False, False), 0, 0.01)
 assert len(project.items) == 1 and project.items[0].closed and len(project.items[0].points) >= 12
 # The stroke is a Bezier curve of few control points, its points the line of it.
 assert 2 <= len(project.items[0].controls) <= 8, len(project.items[0].controls)
-assert openclare.loops.marks_of(project.items[0]) == (True, False), "taken up, the loop lost its marks"
+assert openclare.mesh_overlay.loops.marks_of(project.items[0]) == (True, False), "taken up, the loop lost its marks"
 # Ring: a cut across the ball made a closed loop.
-openclare.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, True), None, 0.01)
+openclare.mesh_overlay.draw.kept(bpy.context, ball, latitude(-0.3), True, (False, True), None, 0.01)
 assert len(project.items) == 2 and project.items[1].closed and project.items[1].seam
 # Delete Loop, or the cross of its row in the panel: that loop goes, the
 # other stays.
@@ -1067,9 +1068,9 @@ assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 kept = len(bpy.context.active_object.data.polygons)
 # The number asked for is kept; the wire has the quads its thickness calls
 # for, taken from the ball, which keeps half of the number.
-assert openclare.report.last_report["thin_pieces"] == "1", openclare.report.last_report
+assert openclare.remesh.report.last_report["thin_pieces"] == "1", openclare.remesh.report.last_report
 assert 540 <= kept <= 660, kept
-assert 250 <= int(openclare.report.last_report["quads_for_thin_pieces"]) <= 330, openclare.report.last_report
+assert 250 <= int(openclare.remesh.report.last_report["quads_for_thin_pieces"]) <= 330, openclare.remesh.report.last_report
 on_the_wire = sum(1 for polygon in bpy.context.active_object.data.polygons if polygon.center.x > 2.0)
 assert on_the_wire > 250, on_the_wire
 
@@ -1079,9 +1080,9 @@ assert on_the_wire > 250, on_the_wire
 alone(body)
 assert settings.target == "COUNT" and settings.largest_quad == 0.0
 settings.target = "SIZE"
-filled = openclare.settings.size_of_quads(body, bpy.context.evaluated_depsgraph_get())
+filled = openclare.remesh.settings.size_of_quads(body, bpy.context.evaluated_depsgraph_get())
 assert filled > 0.0 and abs(settings.largest_quad - filled) < 1e-6, (settings.largest_quad, filled)
-assert abs(settings.smallest_share - 100.0 / openclare.settings.SIZE_RANGE) < 1e-6
+assert abs(settings.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
 settings.largest_quad = 0.0
 assert abs(settings.largest_quad - filled) < 1e-6, settings.largest_quad
 # Sizes set: given to the engine as lengths of the mesh, and the number of
@@ -1091,7 +1092,7 @@ largest, smallest = 0.13, 0.13 / 8.0
 settings.largest_quad, settings.smallest_share = largest, 100.0 * smallest / largest
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 sized = bpy.context.active_object
-report = dict(openclare.report.last_report)
+report = dict(openclare.remesh.report.last_report)
 assert "quads_asked" not in report, report
 assert abs(float(report["largest_asked"]) - largest) < 1e-6, report
 made, wanted = len(sized.data.polygons), float(report["quads_wanted"])
@@ -1102,7 +1103,7 @@ bpy.context.view_layer.update()
 settings.largest_quad = 2.0 * largest
 alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-assert abs(float(openclare.report.last_report["largest_asked"]) - largest) < 1e-6, openclare.report.last_report
+assert abs(float(openclare.remesh.report.last_report["largest_asked"]) - largest) < 1e-6, openclare.remesh.report.last_report
 assert len(bpy.context.active_object.data.polygons) == made
 body.scale = (1.0, 1.0, 1.0)
 bpy.context.view_layer.update()
@@ -1111,7 +1112,7 @@ settings.largest_quad = 2.0 * largest
 alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert len(bpy.context.active_object.data.polygons) < 0.5 * made
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.settings.SIZE_RANGE
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 settings.quads, settings.adaptive_size = 800, 50.0
 
 # Density from Shape: the density the shape calls for, written as a vertex
@@ -1157,7 +1158,7 @@ settings.adaptive_size = 0.0
 uniform_count, uniform = remeshed_sizes()
 settings.adaptive_size = 100.0
 alone(ellipsoid)
-assert "UNDO" in openclare.density.OPENCLARE_OT_density_from_shape.bl_options
+assert "UNDO" in openclare.remesh.density.OPENCLARE_OT_density_from_shape.bl_options
 assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
 assert "openclare density" in ellipsoid.vertex_groups
 assert settings.density_group == "openclare density" and settings.adaptive_size == 0.0
@@ -1231,7 +1232,7 @@ under = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for 
 assert numpy.abs(under - weights).mean() < 0.05, numpy.abs(under - weights).mean()
 ellipsoid.modifiers.remove(subdivided)
 settings.density_group, settings.adaptive_size = "", 50.0
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.settings.SIZE_RANGE
+settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 settings.quads, settings.density_factor = 800, 4.0
 
 # Nothing to remesh: said, not crashed.
@@ -1249,27 +1250,27 @@ assert second.openclare.quads_around == 6 and first.openclare.quads == 200
 
 # The panel is in the Properties editor, on the tab of the mesh: for an
 # object to remesh, its settings; for a result, what it comes from.
-blocks = (openclare.panels.OPENCLARE_PT_input, openclare.panels.OPENCLARE_PT_engine, openclare.panels.OPENCLARE_PT_output, openclare.panels.OPENCLARE_PT_go)
-panels = (openclare.panels.OPENCLARE_PT_panel, *blocks)
+blocks = (openclare.remesh.panels.OPENCLARE_PT_input, openclare.remesh.panels.OPENCLARE_PT_engine, openclare.remesh.panels.OPENCLARE_PT_output, openclare.remesh.panels.OPENCLARE_PT_go)
+panels = (openclare.remesh.panels.OPENCLARE_PT_panel, *blocks)
 assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "data") for p in panels)
 assert not hasattr(bpy.types, "VIEW3D_PT_openclare") and all(p.bl_region_type == "WINDOW" for p in panels)
 alone(second)
 second.openclare.quads = 500
-assert openclare.objects.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
+assert openclare.remesh.results.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
-assert openclare.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
 # The poles are on the result: their panel is under the result's.
-assert openclare.panels.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_panel"
+assert openclare.remesh.panels.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_panel"
 assert not bpy.ops.object.openclare_remesh_again.poll()
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
-assert openclare.objects.source_of(result) == second and not openclare.objects.is_source(bpy.context)
+assert openclare.remesh.results.source_of(result) == second and not openclare.remesh.results.is_source(bpy.context)
 # Shaded By Angle by default: smooth, but sharp across the edges of the cube,
 # and only there, by a Smooth by Angle modifier: no edge of the mesh is
 # marked for it. Flat and Smooth as they say.
 assert not any(edge.use_edge_sharp for edge in result.data.edges)
-assert [modifier.name for modifier in result.modifiers] == [openclare.result.SMOOTH_BY_ANGLE], list(result.modifiers)
+assert [modifier.name for modifier in result.modifiers] == [openclare.remesh.result.SMOOTH_BY_ANGLE], list(result.modifiers)
 mesh = result.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
 sharp = [edge for edge in mesh.edges if edge.use_edge_sharp]
 assert all(face.use_smooth for face in mesh.polygons) and len(sharp) >= 12, len(sharp)
@@ -1286,15 +1287,15 @@ for edge in mesh.edges:
 print("SHADING By Angle: %d sharp edges on the cube of %d quads" % (len(sharp), len(mesh.polygons)))
 result.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
 mesh = result.data
-openclare.result.shade(mesh, "FLAT")
+openclare.remesh.result.shade(mesh, "FLAT")
 assert not any(face.use_smooth for face in mesh.polygons)
-openclare.result.shade(mesh, "SMOOTH")
+openclare.remesh.result.shade(mesh, "SMOOTH")
 assert all(face.use_smooth for face in mesh.polygons)
 assert not any(block.poll(bpy.context) for block in blocks)
 # How it went is kept on the result, and said by its panel.
-told = result[openclare.report.REPORT]
+told = result[openclare.remesh.report.REPORT]
 assert int(told["quads"]) == len(result.data.polygons), dict(told)
-lines = openclare.report.report_lines(told)
+lines = openclare.remesh.report.report_lines(told)
 assert lines[0][0].startswith(f"{len(result.data.polygons)} quads in "), lines
 
 # Remeshed again, with the settings the original has now, in place: the
@@ -1305,7 +1306,7 @@ second.openclare.quads = 1500
 objects_before = len(bpy.data.objects)
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert bpy.context.active_object == result and len(bpy.data.objects) == objects_before
-assert len(result.data.polygons) > 2 * made_before and int(result[openclare.report.REPORT]["quads"]) == len(result.data.polygons)
+assert len(result.data.polygons) > 2 * made_before and int(result[openclare.remesh.report.REPORT]["quads"]) == len(result.data.polygons)
 assert result.location.x == 34.0
 assert result.data.name == f"{second.data.name}.quads", result.data.name
 # And its original selected from it.
@@ -1316,7 +1317,7 @@ assert bpy.context.active_object == second and not result.select_get()
 # object: on opening, that object takes them, and the scene keeps nothing.
 legacy = bpy.context.scene.openclare
 legacy.source, legacy.quads, legacy.preset, legacy.adaptive_size = first, 1234, "animation", 20.0
-openclare.legacy.adopt_scene_settings(bpy.context.scene)
+openclare.remesh.legacy.adopt_scene_settings(bpy.context.scene)
 # The preset it named is turned into its values; its adaptive size is its own.
 assert (first.openclare.quads, first.openclare.fewer_irregular, first.openclare.adaptive_size) == (1234, 3.0, 20.0)
 assert not first.openclare.is_property_set("preset")
@@ -1327,7 +1328,7 @@ assert bpy.context.view_layer.objects.active == first
 bpy.ops.mesh.primitive_cube_add(location=(36.0, 0.0, 0.0))
 plain = bpy.context.active_object
 legacy.quads = 4321
-openclare.legacy.adopt_scene_settings(bpy.context.scene)
+openclare.remesh.legacy.adopt_scene_settings(bpy.context.scene)
 assert plain.openclare.quads == 4321 and first.openclare.quads == 1234 and second.openclare.quads == 1500
 assert result.openclare.quads != 4321, "a result took settings to remesh"
 print("PANEL OK")
@@ -1335,7 +1336,7 @@ print("PANEL OK")
 # The hard edges shown in the viewport. Drawing needs a window, which there
 # is not here: what is drawn is checked, and the steps the timer takes are
 # taken by hand, the background thread waited for.
-preview = openclare.preview
+preview = openclare.remesh.preview
 wm = bpy.context.window_manager
 assert not wm.openclare_show_hard_edges and preview.state.handle is None
 bpy.ops.mesh.primitive_cube_add(location=(40.0, 0.0, 0.0))
@@ -1549,8 +1550,8 @@ class Drawn:
 
 def panel_says():
     log = []
-    owner = openclare.objects.object_to_remesh(bpy.context)
-    openclare.panels.OPENCLARE_PT_input.draw_settings(None, bpy.context, Drawn(log), owner, owner.openclare)
+    owner = openclare.base.objects.object_to_remesh(bpy.context)
+    openclare.remesh.panels.OPENCLARE_PT_input.draw_settings(None, bpy.context, Drawn(log), owner, owner.openclare)
     return [entry for entry in log if entry[0] in ("label", "progress") or entry[1] == "openclare_show_hard_edges"]
 
 
@@ -1563,17 +1564,17 @@ settings.hard_edge_angle = math.radians(30.0)
 
 # Every block draws, whatever the output, the number or the sizes, and the
 # experimental features shown or hidden.
-owner = openclare.objects.object_to_remesh(bpy.context)
+owner = openclare.base.objects.object_to_remesh(bpy.context)
 kept = settings.output, settings.target
 for output, target, shown in itertools.product(("QUADS", "TRIANGLES", "NGONS", "CAGE"), ("COUNT", "SIZE"), (True, False)):
     settings.output, settings.target = output, target
-    openclare.experimental.assumed = shown
+    openclare.remesh.experimental.assumed = shown
     for block in blocks[:3]:
         log = []
         block.draw_settings(None, bpy.context, Drawn(log), owner, settings)
         assert log, block
-        assert shown or all(entry[2] != openclare.experimental.ICON for entry in log), (block, log)
-openclare.experimental.assumed = True
+        assert shown or all(entry[2] != openclare.remesh.experimental.ICON for entry in log), (block, log)
+openclare.remesh.experimental.assumed = True
 settings.output, settings.target = kept
 
 # What goes wrong is said, and nothing drawn; set right, all is drawn again.
@@ -1636,10 +1637,10 @@ from pathlib import Path
 with tempfile.TemporaryDirectory() as folder:
     installed = Path(folder) / "libopenclare_test.so"
     installed.write_bytes(b"the engine as it was")
-    before = openclare.engine._own_copy(installed)
-    assert before.read_bytes() == b"the engine as it was" and openclare.engine._own_copy(installed) == before
+    before = openclare.base.engine._own_copy(installed)
+    assert before.read_bytes() == b"the engine as it was" and openclare.base.engine._own_copy(installed) == before
     installed.write_bytes(b"the engine after an update")
-    after = openclare.engine._own_copy(installed)
+    after = openclare.base.engine._own_copy(installed)
     assert after != before and after.read_bytes() == b"the engine after an update"
     assert not before.exists(), "the copy of the version before is left behind"
     after.unlink()
@@ -1670,7 +1671,7 @@ assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 followed = on_equator(bpy.context.active_object)
 assert plain < 10 <= 30 <= followed, (plain, followed)
 evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
-marked = openclare.edges.marked_sharp(evaluated.to_mesh())
+marked = openclare.remesh.edges.marked_sharp(evaluated.to_mesh())
 evaluated.to_mesh_clear()
 assert marked is not None and len(marked) == 2 * 48
 import numpy
@@ -1704,10 +1705,10 @@ print(f"STRETCH: median quad {ratios[len(ratios) // 2]:.2f} long for wide under 
 # A result far short of the number asked for is said, as a warning and in
 # the panel of the result.
 told = {"quads_asked": "3000", "quads": "164", "pieces": "3", "pieces_failed": "0", "seconds": "1.0"}
-assert "only 164 quads of the 3000" in openclare.report.falls_short(told)
-assert any("Only 164" in line for line, _ in openclare.report.report_lines(told))
-assert not openclare.report.falls_short({"quads_asked": "3000", "quads": "2900"})
-assert not openclare.report.falls_short({"largest_asked": "0.1", "quads": "164"})
+assert "only 164 quads of the 3000" in openclare.remesh.report.falls_short(told)
+assert any("Only 164" in line for line, _ in openclare.remesh.report.report_lines(told))
+assert not openclare.remesh.report.falls_short({"quads_asked": "3000", "quads": "2900"})
+assert not openclare.remesh.report.falls_short({"largest_asked": "0.1", "quads": "164"})
 print("FALLS SHORT OK")
 
 # Symmetry: Suzanne is the same on both sides of the plane across her own X
@@ -1741,7 +1742,7 @@ settings.quads, settings.use_marked_sharp, settings.symmetry = 1500, False, "X"
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert mirror_image_missing(result, 0) == 0
-assert int(result[openclare.report.REPORT].get("off_the_plane", "0")) == 0
+assert int(result[openclare.remesh.report.REPORT].get("off_the_plane", "0")) == 0
 plain_faces = len(result.data.polygons)
 # Across Y Suzanne is not the same on both sides: refused, and said why.
 alone(monkey)
@@ -1764,7 +1765,7 @@ print("SYMMETRY:", plain_faces, "quads on Suzanne, each vertex with its image; t
 # Extensions (see extend): what an add-on that includes this one adds to a
 # run. One asks the engine for the grid UV and lays it on the result; one
 # fails, and the result stays; Remesh Again hands them the result in place.
-class GridUV(openclare.extend.Extension):
+class GridUV(openclare.remesh.extend.Extension):
     def asks(self, original):
         return {"uv_layers": ("grid",)}
 
@@ -1775,43 +1776,43 @@ class GridUV(openclare.extend.Extension):
         report["grid"] = len(made.uv["grid"]) // 2
 
 
-class Failing(openclare.extend.Extension):
+class Failing(openclare.remesh.extend.Extension):
     def made(self, context, original, result, made, report):
         raise RuntimeError("on purpose")
 
 
 grid_uv, failing = GridUV(), Failing()
-openclare.extend.add(grid_uv)
-openclare.extend.add(failing)
+openclare.remesh.extend.add(grid_uv)
+openclare.remesh.extend.add(failing)
 alone(ball)
 settings.quads = 400
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert "grid" in result.data.uv_layers and result["extended"] == 1
-assert int(result[openclare.report.REPORT]["grid"]) == len(result.data.loops)
+assert int(result[openclare.remesh.report.REPORT]["grid"]) == len(result.data.loops)
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert bpy.context.active_object == result and result["extended"] == 2 and "grid" in result.data.uv_layers
-openclare.extend.remove(failing)
+openclare.remesh.extend.remove(failing)
 
 
-class Greedy(openclare.extend.Extension):
+class Greedy(openclare.remesh.extend.Extension):
     def asks(self, original):
         return {"curves": ()}
 
 
-openclare.extend.add(Greedy())
+openclare.remesh.extend.add(Greedy())
 alone(ball)
 try:
     bpy.ops.object.openclare_remesh()
     raise AssertionError("an extension took an argument openclare gives")
 except RuntimeError as error:
     assert "curves" in str(error), error
-openclare.extend.EXTENSIONS.clear()
+openclare.remesh.extend.EXTENSIONS.clear()
 
 
 # One needs the crease weights, which a run does not give otherwise, and warns of
 # what Remesh Again would lose.
-class Levels(openclare.extend.Extension):
+class Levels(openclare.remesh.extend.Extension):
     warned = []
 
     def needs(self, original):
@@ -1822,7 +1823,7 @@ class Levels(openclare.extend.Extension):
         return f"The levels of {result.name} will be lost."
 
 
-openclare.extend.add(Levels())
+openclare.remesh.extend.add(Levels())
 bpy.ops.mesh.primitive_cube_add(location=(72.0, 0.0, 0.0))
 cube = bpy.context.active_object
 cube.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
@@ -1834,22 +1835,22 @@ result = bpy.context.active_object
 assert "crease_edge" in result.data.attributes, list(result.data.attributes.keys())
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert Levels.warned == [result.name], Levels.warned
-openclare.extend.EXTENSIONS.clear()
+openclare.remesh.extend.EXTENSIONS.clear()
 
 
-class Needy(openclare.extend.Extension):
+class Needy(openclare.remesh.extend.Extension):
     def needs(self, original):
         return {"density"}
 
 
-openclare.extend.add(Needy())
+openclare.remesh.extend.add(Needy())
 alone(ball)
 try:
     bpy.ops.object.openclare_remesh()
     raise AssertionError("an extension needed what cannot be needed")
 except RuntimeError as error:
     assert "density" in str(error), error
-openclare.extend.EXTENSIONS.clear()
+openclare.remesh.extend.EXTENSIONS.clear()
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert len(bpy.context.active_object.data.uv_layers) == 0
@@ -1865,8 +1866,8 @@ result = bpy.context.active_object
 assert result.name.endswith(".tris") and all(len(polygon.vertices) == 3 for polygon in result.data.polygons)
 made = len(result.data.polygons)
 assert abs(made / 2000 - 1.0) < 0.1, made
-told = result[openclare.report.REPORT]
-assert int(told["crossing_faces"]) == 0 and openclare.report.report_lines(told)[0][0].startswith(f"{made} triangles in ")
+told = result[openclare.remesh.report.REPORT]
+assert int(told["crossing_faces"]) == 0 and openclare.remesh.report.report_lines(told)[0][0].startswith(f"{made} triangles in ")
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert all(len(polygon.vertices) == 3 for polygon in result.data.polygons)
 print("TRIANGLES", made, "triangles for 2000, none crossing; again in place")
@@ -1885,16 +1886,16 @@ assert result.name.endswith(".ngons"), result.name
 assert (len(result.data.vertices), len(result.data.edges), len(result.data.polygons)) == (8, 12, 6)
 creases = result.data.attributes["crease_edge"]
 assert all(value.value == 1.0 for value in creases.data)
-told = result[openclare.report.REPORT]
-assert openclare.report.report_lines(told)[0][0].startswith("6 faces, 6 on flat parts in "), openclare.report.report_lines(told)
-assert not openclare.report.falls_short({key: told[key] for key in told.keys()})
-openclare.experimental.assumed = False
+told = result[openclare.remesh.report.REPORT]
+assert openclare.remesh.report.report_lines(told)[0][0].startswith("6 faces, 6 on flat parts in "), openclare.remesh.report.report_lines(told)
+assert not openclare.remesh.report.falls_short({key: told[key] for key in told.keys()})
+openclare.remesh.experimental.assumed = False
 alone(box)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".quads") and all(len(polygon.vertices) == 4 for polygon in result.data.polygons)
 assert len(result.data.polygons) > 100
-openclare.experimental.assumed = True
+openclare.remesh.experimental.assumed = True
 alone(ball)
 settings.output, settings.quads = before
 bpy.data.objects.remove(box)
@@ -1913,7 +1914,7 @@ fine = bar.modifiers.new("fine", "SUBSURF")
 fine.subdivision_type, fine.levels = "SIMPLE", 4
 alone(bar)
 settings.output, settings.quads = "CAGE", 200
-assert not openclare.settings.draft_first(settings)
+assert not openclare.remesh.settings.draft_first(settings)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".cage"), result.name
@@ -1924,12 +1925,12 @@ assert len(subdivision) == 1 and subdivision[0].levels == 2 and subdivision[0].u
 creases = result.data.attributes["crease_edge"]
 creased = sum(1 for value in creases.data if value.value > 0.0)
 assert creased >= 8, creased
-openclare.experimental.assumed = False
+openclare.remesh.experimental.assumed = False
 alone(bar)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".quads") and not any(modifier.type == "SUBSURF" for modifier in result.modifiers)
-openclare.experimental.assumed = True
+openclare.remesh.experimental.assumed = True
 alone(ball)
 settings.output, settings.quads = before
 bpy.data.objects.remove(bar)
@@ -1945,8 +1946,8 @@ shaped = bpy.context.active_object
 faces = len(shaped.data.polygons)
 assert ".tris" in shaped.name and all(len(polygon.vertices) == 3 for polygon in shaped.data.polygons)
 assert abs(faces / 1000 - 1.0) < 0.05, faces
-told = shaped[openclare.report.REPORT]
-assert told["method"] == "decimate" and openclare.report.report_lines(told)[1][0] == "By Blender's Decimate (Collapse)"
+told = shaped[openclare.remesh.report.REPORT]
+assert told["method"] == "decimate" and openclare.remesh.report.report_lines(told)[1][0] == "By Blender's Decimate (Collapse)"
 settings.density_group = "top"
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -1968,7 +1969,7 @@ assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 project = ball.data.openclare_poles
 first = len(project.items)
 assert first >= 8 and not any(pole.touched for pole in project.items), first
-assert openclare.poles.summary(project).startswith(f"{first} poles")
+assert openclare.remesh.poles.summary(project).startswith(f"{first} poles")
 pole = project.items[0]
 x, y, z = pole.position
 # A quarter turn round the ball: where no pole was.
@@ -1978,7 +1979,7 @@ for other in bpy.context.selected_objects:
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-said = bpy.context.active_object[openclare.report.REPORT]
+said = bpy.context.active_object[openclare.remesh.report.REPORT]
 assert said["poles_placed"] == "1" and said["poles_answered"] == "1", dict(said)
 touched = [pole for pole in project.items if pole.touched]
 assert len(touched) == 1 and tuple(touched[0].position) == (-y, x, z)
@@ -1987,17 +1988,17 @@ assert sum(not pole.touched for pole in project.items) >= 7
 # vertex of the result of its valence, drawn as its own edges; the touched
 # one, where the result has no vertex of its own exactly, as a star.
 result = bpy.context.active_object
-assert openclare.poles.result_shown(bpy.context) == result and openclare.panels.OPENCLARE_PT_poles.poll(bpy.context)
-ends = openclare.poles.spokes(result, project)
+assert openclare.remesh.poles.result_shown(bpy.context) == result and openclare.remesh.panels.OPENCLARE_PT_poles.poll(bpy.context)
+ends = openclare.remesh.poles.spokes(result, project)
 free = [(pole, end) for pole, end in zip(project.items, ends) if not pole.touched]
 assert all(end is not None and len(end[1]) == pole.valence for pole, end in free), [
     (pole.valence, end) for pole, end in free if end is None or len(end[1]) != pole.valence
 ]
-assert len(openclare.poles.star(5, 7.0)) == 2 * (openclare.poles.CIRCLE_SIDES + 5)
+assert len(openclare.remesh.poles.star(5, 7.0)) == 2 * (openclare.remesh.poles.CIRCLE_SIDES + 5)
 bpy.context.view_layer.objects.active = ball
-assert openclare.poles.result_shown(bpy.context) is None and not openclare.panels.OPENCLARE_PT_poles.poll(bpy.context)
+assert openclare.remesh.poles.result_shown(bpy.context) is None and not openclare.remesh.panels.OPENCLARE_PT_poles.poll(bpy.context)
 # Shown when the ball or its result is active; freed and cleared.
-assert openclare.poles.owner_shown(bpy.context) == ball
+assert openclare.remesh.poles.owner_shown(bpy.context) == ball
 bpy.context.view_layer.objects.active = ball
 assert bpy.ops.object.openclare_poles_free() == {"FINISHED"}
 assert not any(pole.touched for pole in project.items)
@@ -2016,7 +2017,7 @@ print("POLES", first, "kept; one touched and answered")
 # Experimental features, hidden by the toggle of the preferences (the
 # add-on is registered by this script: its preferences cannot be read, and
 # what they would say is set by hand).
-experimental = openclare.experimental
+experimental = openclare.remesh.experimental
 
 
 def our_tools():
@@ -2033,27 +2034,27 @@ settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
 settings.output, settings.triangles_for = "TRIANGLES", "SIMULATION"
 evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
-given, _ = openclare.request.engine_settings_of(ball, evaluated, source)
-assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.settings.decimating(settings), given
+given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
+assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.remesh.settings.decimating(settings), given
 experimental.assumed = False
 experimental.apply()
 # The loops are not experimental: their tools and their panel stay.
 assert our_tools() == LOOP_TOOLS, our_tools()
-assert openclare.panels.OPENCLARE_PT_loops.poll(bpy.context)
-assert not openclare.panels.OPENCLARE_PT_poles.poll(bpy.context)
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.poll(bpy.context)
+assert not openclare.remesh.panels.OPENCLARE_PT_poles.poll(bpy.context)
 # Hidden: the engine is given their defaults, triangles are Blender's, and
 # what the object keeps is left as it is. The sizes are not experimental:
 # the Largest is still given.
-given, _ = openclare.request.engine_settings_of(ball, evaluated, source)
+given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
 assert "largest_quad" in given, given
 assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (6, 0.05, 2.0, 1.0)
-assert openclare.settings.decimating(settings)
+assert openclare.remesh.settings.decimating(settings)
 assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)
 experimental.assumed = True
 experimental.apply()
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
-given, _ = openclare.request.engine_settings_of(ball, evaluated, source)
-assert given["alignment"] == 0.2 and not openclare.settings.decimating(settings)
+given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
+assert given["alignment"] == 0.2 and not openclare.remesh.settings.decimating(settings)
 evaluated.to_mesh_clear()
 for name in ("target", "largest_quad", "quads_around", "follow_curvature", "fewer_irregular", "volume_fit", "output", "triangles_for"):
     settings.property_unset(name)
@@ -2062,13 +2063,13 @@ print("EXPERIMENTAL hidden and shown again")
 # Shortcuts, in the header of the Loops tool's keyboard mode: every key of the
 # mode, read from the tool's keymap as the user has it, in its group; keys
 # with the same words share a row; a key changed there shows as it is.
-shortcuts = openclare.shortcuts
+shortcuts = openclare.mesh_overlay.shortcuts
 keymap = shortcuts.tool_keymap(bpy.context)
 assert keymap is not None and keymap.name.endswith("Loops (openclare)"), keymap
 rows = shortcuts.rows(keymap)
 shown = [key for _, _, _, keys in rows for key in keys]
-assert sorted(shown) == sorted(openclare.tool_state.signature(entry[1])
-                               for entry in openclare.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap)
+assert sorted(shown) == sorted(openclare.mesh_overlay.tool_state.signature(entry[1])
+                               for entry in openclare.mesh_overlay.keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap)
 # A key with no words of its own goes to its operator's group, or "Other".
 assert all(group in shortcuts.GROUPS + ("Other",) for group, _, _, _ in rows), [row[:2] for row in rows]
 assert all(kmis for _, _, kmis, _ in rows), [row[:2] for row in rows if not row[2]]

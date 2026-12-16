@@ -15,7 +15,7 @@ import numpy
 package = types.ModuleType("openclare")
 package.__path__ = [str(pathlib.Path(__file__).resolve().parent / "openclare")]
 sys.modules["openclare"] = package
-bezier = importlib.import_module("openclare.bezier")
+bezier = importlib.import_module("openclare.base.bezier")
 add, sub, norm, scale = bezier.add, bezier.sub, bezier.norm, bezier.scale
 
 STEP, TOLERANCE, SIZE = 0.04, 0.02, 2.0

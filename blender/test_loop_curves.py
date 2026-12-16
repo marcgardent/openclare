@@ -17,10 +17,10 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
-    importlib.import_module("openclare." + module)
-from openclare import (  # noqa: E402
-    bezier, draw, edit, edit_session, generations, keyboard, loops, mesh_surface, pixels, point_edits, selection,
-)
+    importlib.import_module("openclare.mesh_overlay." + module)
+from openclare.base import bezier, generations, mesh_surface, pixels  # noqa: E402
+from openclare.mesh_overlay import picking  # noqa: E402
+from openclare.mesh_overlay import draw, edit, edit_session, keyboard, loops, point_edits, selection  # noqa: E402
 
 loops.register()
 
@@ -132,13 +132,13 @@ assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state
 session.put_back()
 # The handles end on the model, and one dragged ends under the mouse there.
 tree = mesh_surface.surface_tree(bpy.context, ball)
-for left, right in pixels.handle_ends(bpy.context, ball, loop):
+for left, right in picking.handle_ends(bpy.context, ball, loop):
     assert tree.find_nearest(left)[3] < 1e-5 and tree.find_nearest(right)[3] < 1e-5
-end = pixels.handle_ends(bpy.context, ball, loop)[0][1]
+end = picking.handle_ends(bpy.context, ball, loop)[0][1]
 drag = edit.Drag(session, "RIGHT", 0, end, "EDIT")
 goal = unit(bezier.add(end, (0.0, 0.0, 0.2)))
 assert drag.to(goal) and state()[1] != first[1]
-assert bezier.norm(bezier.sub(pixels.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
+assert bezier.norm(bezier.sub(picking.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
 session.put_back()
 # The whole loop slides up, all of it.
 drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")
@@ -241,17 +241,17 @@ for place, at in zip(places, screen):
     assert (blender is None) == (at[0] == float("inf")) and (blender is None or (blender - Vector(at)).length < 1e-3)
 front = min(range(len(loop.controls)), key=lambda n: loop.controls[n].co.x)
 mouse = tuple(pixels.screen_of(seen_from, ball, [loop.controls[front].co])[0])
-assert pixels.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
-assert pixels.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
+assert picking.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
+assert picking.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
 nearest = min(range(len(places)), key=lambda k: places[k][0])
 mouse = tuple(screen[nearest])
-assert pixels.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
-assert pixels.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
+assert picking.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
+assert picking.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
 
 # The keyboard mode of the Loops tool (keyboard.py): the screen moves of G,
 # R and S; a point put after an end; the points chosen, kept while they are,
 # deleted, a loop left with fewer than two going.
-from openclare import keyboard, pins  # noqa: E402
+from openclare.mesh_overlay import keyboard, pins  # noqa: E402
 
 assert keyboard.placed("MOVE", (10.0, 10.0), (0.0, 0.0), (5.0, 3.0), (2.0, 1.0)) == (13.0, 12.0)
 turned = keyboard.placed("ROTATE", (10.0, 0.0), (0.0, 0.0), (0.0, 5.0), (5.0, 0.0))

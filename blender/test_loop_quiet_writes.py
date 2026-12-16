@@ -18,7 +18,8 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import anchor, draw, edit, edit_session, generations, loops, mesh_surface, pins, selection  # noqa: E402
+from openclare.base import generations, mesh_surface  # noqa: E402
+from openclare.mesh_overlay import anchor, draw, edit, edit_session, loops, pins, selection  # noqa: E402
 
 openclare.register()
 

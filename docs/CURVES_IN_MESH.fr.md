@@ -15,7 +15,7 @@ Ni un indice de face, ni un indice de triangle. Un point garde les **trois somme
 | `anchor_weights` | 2 flottants | u (poids de b), v (poids de c) ; a reçoit 1 − u − v |
 | `anchor_face` | entier | Le numéro caché de la face, `.openclare_face`, qui sert seulement à savoir si la face a été supprimée. 0 si inconnu |
 
-Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La boucle stocke `anchored`, une clé de la topologie. Source : [loops.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/loops.py#L79-L107).
+Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La boucle stocke `anchored`, une clé de la topologie. Source : [loops.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
 ## Les trois poids
 
@@ -70,7 +70,7 @@ Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; p
 3. Pour chaque triangle il calcule (u, v), le point étant projeté sur le plan du triangle, et garde celui où `min(1−u−v, u, v)` est le plus grand : le triangle où le point est le plus à l'intérieur.
 4. Le point est ramené à cet endroit : `co = a·(1−u−v) + b·u + c·v`. Les poids ne sont pas bornés.
 
-**Aucun coin n'est choisi.** a, b, c sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/draw.py#L171-L187).
+**Aucun coin n'est choisi.** a, b, c sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">
 <svg viewBox="0 0 520 260" role="img" aria-label="Un quad convexe est coupé selon les sommets 0 et 2 ; un quad concave au sommet 3 est coupé selon les sommets 1 et 3">
@@ -115,7 +115,7 @@ Le dessin part d'une position, pas de poids. La position est **projetée sur la 
 [ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC
 ```
 
-On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand. Pour un triangle plat (déterminant nul), les deux poids valent 0. La position est ensuite recalculée à partir des poids : le point stocké est exactement sur son triangle. Source : [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L275-L291).
+On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand. Pour un triangle plat (déterminant nul), les deux poids valent 0. La position est ensuite recalculée à partir des poids : le point stocké est exactement sur son triangle. Source : [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
 
 ## Suivre une déformation
 
@@ -138,7 +138,7 @@ Tant que les faces restent les mêmes (sculpt sans Dyntopo, Grab, shape key, arm
 <figcaption>Le point (orange) et ses poignées (violet). Une poignée est stockée en trois coefficients sur les axes b−a, c−a et n/√|n|, avec n = (b−a)×(c−a).</figcaption>
 </figure>
 
-Source : [frame()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L161-L171), [follow()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L646-L678).
+Source : [frame()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L161-L171), [follow()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L646-L678).
 
 Stocker des sommets plutôt qu'un indice de triangle fait qu'un changement de diagonale ne déplace pas l'ancre vers un autre triangle.
 
@@ -184,9 +184,9 @@ Là où des points disparaissent, la courbe est coupée et chaque morceau finit 
 <figcaption>Supprimer les faces enlève la partie de la courbe dessinée dessus.</figcaption>
 </figure>
 
-Source : [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
+Source : [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
 
 ## Deux choses à ne pas confondre
 
 - Le moteur Rust a son propre `SurfacePoint` : un indice de triangle et (v, w). Le greffon se sert de la surface du moteur pour poser les courbes sur le maillage, mais une boucle enregistrée dans le fichier garde les sommets et les poids ci-dessus. [surface.rs, lignes 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
-- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réancrage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.
+- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réancrage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.

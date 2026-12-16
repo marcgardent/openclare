@@ -13,7 +13,7 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, keyboard, selection  # noqa: E402
+from openclare.mesh_overlay import draw, keyboard, selection  # noqa: E402
 
 openclare.register()
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)

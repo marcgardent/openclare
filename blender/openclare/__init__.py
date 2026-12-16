@@ -12,6 +12,11 @@ give the result lines of edges, or of hard edges, along them. On a cage in
 Edit Mode under a Catmull-Clark Subdivision Surface, the reflection check
 lists and draws what will make a reflection pinch or wobble once it is
 subdivided (see `reflection`).
+
+The add-on is cut in two modules that know nothing of each other: the
+curves drawn on a mesh (`mesh_overlay`) and the remesh (`remesh`), both on
+`base`; `bridge` alone imports both and puts them together. A test reads
+the imports to keep it so (blender/test_module_imports.py).
 """
 
 import os
@@ -19,20 +24,13 @@ import sys
 
 import bpy
 
-from . import (
-    anchor, column, density, edit, errors, experimental, job, live_patches, loop_rows, loops, mirror, operators, overlay,
-    panels, picker, poles, preview, reflection, settings, shown,
-)
-from .icons import free_icons, load_icons
-from .legacy import adopt_preset, adopt_scene_settings, after_loading
+from . import bridge
+# What the PRO edition and the scripts call by these names, from before the
+# add-on was cut in modules.
+from .base import engine  # noqa: F401
+from .remesh import extend  # noqa: F401
 
 ADDON_FOLDER = os.path.dirname(os.path.abspath(__file__))
-
-CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *panels.CLASSES)
-
-HANDLERS = (
-    (bpy.app.handlers.load_post, after_loading),
-)
 
 
 def package_of(registered):
@@ -47,75 +45,8 @@ def register():
     there = getattr(bpy.types, "OPENCLARE_PT_panel", None)
     if there is not None:
         raise RuntimeError(f"openclare is already enabled ({package_of(there)}): disable it first")
-    load_icons()
-    # Before any class is registered: Blender checks the methods it calls.
-    errors.guard_package(__name__)
-    errors.register()
-    for cls in CLASSES:
-        bpy.utils.register_class(cls)
-    picker.register()
-    preview.register()
-    column.register()
-    edit.register()
-    mirror.register()
-    poles.register()
-    loops.register()
-    overlay.register()
-    anchor.register()
-    reflection.register()
-    shown.register()
-    live_patches.register()
-    column.tools(True)
-    experimental.register(poles.tools)
-    bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
-    # Where files of 0.1 kept the settings: read once, then given to objects.
-    bpy.types.Scene.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
-    bpy.types.Object.openclare_source = bpy.props.PointerProperty(
-        name="Original",
-        description="The object this one was remeshed from: what Remesh Again remeshes",
-        type=bpy.types.Object,
-    )
-    for handlers, handler in HANDLERS:
-        handlers.append(handler)
-    bpy.utils.register_preset_path(ADDON_FOLDER)
-    # The file open now, when Blender lets it be read (a script, not the
-    # start of Blender: there, the file is read after, and the handler does
-    # it).
-    try:
-        for scene in bpy.data.scenes:
-            adopt_scene_settings(scene)
-        for owner in bpy.data.objects:
-            adopt_preset(owner.openclare)
-    except AttributeError:
-        pass
+    bridge.register(__name__, ADDON_FOLDER)
 
 
 def unregister():
-    if job.RUNNING is not None:
-        job.RUNNING.stop.set()
-    experimental.unregister()
-    column.tools(False)
-    preview.unregister()
-    edit.unregister()
-    mirror.unregister()
-    column.unregister()
-    poles.unregister()
-    anchor.unregister()
-    overlay.unregister()
-    loop_rows.unregister()
-    loops.unregister()
-    reflection.unregister()
-    live_patches.unregister()
-    shown.unregister()
-    picker.unregister()
-    bpy.utils.unregister_preset_path(ADDON_FOLDER)
-    for handlers, handler in HANDLERS:
-        if handler in handlers:
-            handlers.remove(handler)
-    del bpy.types.Object.openclare_source
-    del bpy.types.Object.openclare
-    del bpy.types.Scene.openclare
-    for cls in reversed(CLASSES):
-        bpy.utils.unregister_class(cls)
-    errors.unregister()
-    free_icons()
+    bridge.unregister(ADDON_FOLDER)

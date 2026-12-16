@@ -23,8 +23,9 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 importlib.import_module("openclare")
 for module in ("loops", "draw"):
-    importlib.import_module("openclare." + module)
-from openclare import bezier, draw, loops, pin_cycles, pins  # noqa: E402
+    importlib.import_module("openclare.mesh_overlay." + module)
+from openclare.base import bezier  # noqa: E402
+from openclare.mesh_overlay import draw, loops, pin_cycles, pins  # noqa: E402
 
 loops.register()
 context = bpy.context

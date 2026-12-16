@@ -9,7 +9,7 @@ import pathlib
 import random
 
 HERE = pathlib.Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("fit", HERE / "openclare" / "fit.py")
+SPEC = importlib.util.spec_from_file_location("fit", HERE / "openclare" / "base" / "fit.py")
 fit = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fit)
 

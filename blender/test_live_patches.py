@@ -13,7 +13,8 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import live_patches, loops  # noqa: E402
+from openclare.mesh_overlay import loops  # noqa: E402
+from openclare.remesh import live_patches  # noqa: E402
 
 openclare.register()
 

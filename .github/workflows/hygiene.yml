@@ -22,3 +22,10 @@ jobs:
             echo "::error::a tracked file names a home folder: write the path relative to the root of the clone"
             exit 1
           fi
+
+  module-imports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The modules of the add-on import only what they may
+        run: python3 blender/test_module_imports.py

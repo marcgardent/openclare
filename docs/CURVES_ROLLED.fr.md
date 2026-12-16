@@ -98,11 +98,11 @@ Un maillage plat n'a pas besoin de tir. Sur une charnière entre deux faces, la 
 
 Avant la 0.38.0, un segment était la Bezier de ses quatre points **dans l'espace**, poignées libres dans l'espace, et chaque échantillon était posé sur la place la plus proche du maillage. À travers l'arête d'une boîte, cette courbe passe dans le vide, et deux échantillons voisins peuvent tomber sur deux faces éloignées. L'ancien code fermait ces trous par dichotomie, et quand elle échouait en coupant le maillage par un plan (au plus quatre coupes par ligne). Dans la sonde de [SURFACE_BEZIER.md](SURFACE_BEZIER.md), au-dessus de l'arête d'un cube, l'ancienne courbe était à 0,31 de la Bezier des faces dépliées, la roulée à 0,017. Cette sonde est un prototype Python sur des surfaces analytiques, pas le code Rust.
 
-L'ancienne méthode reste le **secours** : là où la courbe roulée est déchirée (un trou du maillage, deux morceaux séparés, aucune marche ne passe), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/mesh_surface.py#L120) pose le segment comme avant, pour qu'aucune boucle ne se perde.
+L'ancienne méthode reste le **secours** : là où la courbe roulée est déchirée (un trou du maillage, deux morceaux séparés, aucune marche ne passe), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) pose le segment comme avant, pour qu'aucune boucle ne se perde.
 
 ## D'un trait aux contrôles
 
-Un trait dessiné est une liste de points sur la surface. [fitted()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/loops.py#L319-L332) et [fit_on()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/bezier.py#L195-L213) :
+Un trait dessiné est une liste de points sur la surface. [fitted()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/mesh_overlay/loops.py#L319-L332) et [fit_on()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/bezier.py#L195-L213) :
 
 1. Le trait est lissé légèrement, coupé à ses angles, et ajusté par la méthode de Schneider (moindres carrés le long des tangentes d'extrémité, pas de Newton sur les paramètres), recoupé là où un point est plus loin que la tolérance. Cela se fait **en 3D**, sur les points du trait.
 2. Chaque point de contrôle est posé sur la place la plus proche de la surface, ses poignées tournées comme tourne la surface.
@@ -113,7 +113,7 @@ Le trait est donc ajusté dans l'espace et le résultat est vérifié sur la sur
 
 ## L'édition
 
-Un point de contrôle déplacé avance par petits pas, chacun dans le plan de la surface où il se trouve (`walk()`), et ses poignées tournent comme tourne la surface. Ces gestes sont encore en Python ([bezier.py](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/bezier.py#L216-L255)) ; seule la pose est dans la bibliothèque. Le greffon repose toute la courbe à chaque mouvement : ne reposer que les deux segments du point déplacé est prévu dans SURFACE_BEZIER.md, pas fait.
+Un point de contrôle déplacé avance par petits pas, chacun dans le plan de la surface où il se trouve (`walk()`), et ses poignées tournent comme tourne la surface. Ces gestes sont encore en Python ([bezier.py](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/bezier.py#L216-L255)) ; seule la pose est dans la bibliothèque. Le greffon repose toute la courbe à chaque mouvement : ne reposer que les deux segments du point déplacé est prévu dans SURFACE_BEZIER.md, pas fait.
 
 ## Non vérifié ici
 

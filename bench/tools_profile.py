@@ -104,10 +104,11 @@ def inside_blender(mesh, loop_count, addon, record_path):
     sys.path.insert(0, str(addon))
     openclare = importlib.import_module("openclare")
     for module in ("loops", "draw", "edit"):
-        importlib.import_module("openclare." + module)
-    from openclare import (
-        draw, edit, edit_session, engine, loop_rows, loops, mesh_surface, overlay, pixels, tool_state, trace,
-    )
+        importlib.import_module("openclare.mesh_overlay." + module)
+    from openclare.base import engine, mesh_surface, pixels, trace
+    from openclare.mesh_overlay import picking
+    from openclare.mesh_overlay import draw, edit, edit_session, loops, overlay, tool_state
+    from openclare.remesh import loop_rows
 
     openclare.register()
     times = {}
@@ -250,7 +251,7 @@ def inside_blender(mesh, loop_count, addon, record_path):
     rows = numpy.concatenate(flat).tolist() if flat else []
 
     off = (0.9 * width, 0.9 * height)
-    timed("Edit Loop: hover, nothing near (each move)", lambda: pixels.pick(context, owner, off, edit.TAKES["EDIT"]), 5)
+    timed("Edit Loop: hover, nothing near (each move)", lambda: picking.pick(context, owner, off, edit.TAKES["EDIT"]), 5)
 
     loop = items[middle_loop]
     control = next((n for n, c in enumerate(loop.controls) if pixels.seen(context, owner, tree, c.co)), 0)
