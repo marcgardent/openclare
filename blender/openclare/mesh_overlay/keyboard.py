@@ -41,7 +41,9 @@ import numpy
 from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
-from . import edit, edit_session, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state
+from . import (
+    attributes, edit, edit_session, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state,
+)
 
 
 def in_keyboard_mode(context, event):
@@ -234,11 +236,15 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
         return {"FINISHED"} if done_any else {"CANCELLED"}
 
 
-# The marks a loop gives the edges of the result along it, set on the loops
-# of the points chosen: what each sets, on and off.
-MARKS = {"SHARP": ("sharp", True, False), "SEAM": ("seam", True, False)}
-# Blender's own icons of the marks, as in its Edge menu (Ctrl E).
-MARK_ICONS = {"SHARP": "EDGE_SHARP", "SEAM": "EDGE_SEAM"}
+# The items of the menu of the marks, kept: Blender reads the strings of the
+# items a function gives after it returns.
+MARK_ITEMS = []
+
+
+def mark_items(_self, _context):
+    """The marks declared (`attributes`), each by its name in capitals."""
+    MARK_ITEMS[:] = [(one.name.upper(), one.label, one.description) for one in attributes.marks()]
+    return MARK_ITEMS
 
 
 class OPENCLARE_OT_loops_mark(bpy.types.Operator):
@@ -248,9 +254,7 @@ class OPENCLARE_OT_loops_mark(bpy.types.Operator):
     bl_label = "Mark Loops"
     bl_options = {"REGISTER", "UNDO"}
 
-    mark: bpy.props.EnumProperty(
-        name="Mark", items=[("SHARP", "Sharp", "The edges along the loop sharp"),
-                            ("SEAM", "Seam", "The edges along the loop seams")])
+    mark: bpy.props.EnumProperty(name="Mark", items=mark_items)
     clear: bpy.props.BoolProperty(name="Clear", description="Take the mark away")
 
     def execute(self, context):
@@ -259,10 +263,10 @@ class OPENCLARE_OT_loops_mark(bpy.types.Operator):
         if not found:
             self.report({"WARNING"}, "Mark: choose a point of each loop to mark")
             return {"CANCELLED"}
-        name, on, off = MARKS[self.mark]
+        name = self.mark.lower()
         items = loops.layer(owner.data).items
         for k in found:
-            setattr(items[k], name, off if self.clear else on)
+            setattr(items[k], name, not self.clear)
         count = len(found)
         word = self.mark.title()
         self.report({"INFO"}, f"{'Cleared' if self.clear else 'Marked'} {word} on {count} loop{'s' if count != 1 else ''}")
@@ -278,15 +282,16 @@ class OPENCLARE_MT_loops_mark(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
-        # In the order and with the icons of Blender's Edge menu: Seam, then Sharp, the icon on Mark alone.
-        for k, mark in enumerate(("SEAM", "SHARP")):
+        # As Blender's Edge menu lists its marks, Seam before Sharp: the
+        # last declared first; the icon on Mark alone.
+        for k, mark in enumerate(reversed(attributes.marks())):
             if k:
                 layout.separator()
             for clear in (False, True):
                 one = layout.operator(OPENCLARE_OT_loops_mark.bl_idname,
-                                      text=f"{'Clear' if clear else 'Mark'} {mark.title()}",
-                                      icon="NONE" if clear else MARK_ICONS[mark])
-                one.mark, one.clear = mark, clear
+                                      text=f"{'Clear' if clear else 'Mark'} {mark.label}",
+                                      icon="NONE" if clear else mark.icon)
+                one.mark, one.clear = mark.name.upper(), clear
 
 
 class OPENCLARE_OT_loops_transform_button(bpy.types.Operator):

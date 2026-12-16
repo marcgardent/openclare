@@ -3,7 +3,7 @@ their loops: delete, dissolve and split them, delete a loop, put a point
 alone (docs/DOM.md). Nothing here needs a window."""
 
 from ..base import bezier
-from . import edit_session, loops, pin_cycles, pins, selection, tool_state
+from . import attributes, edit_session, loops, pin_cycles, pins, selection, tool_state
 
 
 def delete_loops(owner, indices):
@@ -45,8 +45,10 @@ def dissolve_points(context, owner, k, points, session):
     return bool(curve) and len(curve) >= 2 and session.take(curve)
 
 
-# What a loop split by Delete hands on to its pieces.
-SETTINGS = ("sharp", "seam", "locked", "use", "mirror", "hide")
+def handed_on():
+    """What a loop split by Delete hands on to its pieces: its mirror, its
+    eye and its attributes (`attributes`)."""
+    return ("mirror", "hide", *attributes.names())
 
 
 def rebuilt(context, owner, k, session, runs, origin=None):
@@ -68,7 +70,7 @@ def rebuilt(context, owner, k, session, runs, origin=None):
         loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
         index = len(project.items) - 1
         new, old = project.items[index], project.items[k]
-        for name in SETTINGS:
+        for name in handed_on():
             loops.put(new, name, getattr(old, name))
         with edit_session.quiet():
             if not edit_session.Session(context, owner, index).take(piece):

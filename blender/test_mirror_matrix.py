@@ -24,6 +24,7 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 openclare.register()
+from openclare import bridge  # noqa: E402
 from openclare.base import bezier, mesh_surface  # noqa: E402
 from openclare.mesh_overlay import draw, edit_session, loops, mirror, pin_cycles, pins, point_edits  # noqa: E402
 from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
@@ -314,21 +315,21 @@ def gesture_off(ball):
 def gesture_remesh_lines(ball):
     # A loop with an end on the cut: one line with its image, joined there.
     k = half_arc(ball)
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 1, f"{len(curves)} lines sent to the remesh, want the loop joined to its image")
     points, closed = curves[0][0], curves[0][1]
     check(not closed and points[:, X].min() < -0.3 and points[:, X].max() > 0.3, "the line is not the loop and its image")
-    names = loops.names_of(ball.data, mirror.axis_of(ball))
+    names = bridge.names_of(ball.data, mirror.axis_of(ball))
     check(names[0].endswith("(with its mirror X)"), names)
     # A loop off the cut: the loop, and its image apart.
     drawn(ball, stroke((-0.6, -0.8, -0.3), (-0.3, -0.8, -0.3)))
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 3, f"{len(curves)} lines, want 3")
     # Both ends on the cut: one closed line.
     ball = scene()
     ring = [unit(math.cos(t) * 0.9, math.sin(t) * 0.9, -0.3) for t in (2.0 * math.pi * j / 80 + 0.5 for j in range(80))]
     draw.ring_made(context, ball, ring, MARKS, 0.03, 0.01)
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 1 and curves[0][1], "a half ring is not one closed line with its image")
     return "joined to its image at the cut; apart off it"
 

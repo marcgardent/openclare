@@ -3,7 +3,11 @@
 `mesh_overlay` and `remesh` import `base` alone, and only `bridge` (with the
 root of the add-on) imports both. Read from the sources, without Blender:
 every import of every module, plain or relative, and any name of another
-module of the add-on written in a call of importlib."""
+module of the add-on written in a call of importlib.
+
+Nor does `mesh_overlay` name what the remesh reads of its curves (Remesh
+With, Locked, Sharp, Seam): they are attributes `bridge` declares to it
+(`mesh_overlay.attributes`)."""
 
 import ast
 import pathlib
@@ -73,6 +77,27 @@ def faults():
     return found
 
 
+# The attributes of the curves the remesh reads, declared by `bridge`.
+REMESH_ATTRIBUTES = {"use", "locked", "sharp", "seam"}
+
+
+def named_attributes(path):
+    """Where the module at `path` names an attribute of `REMESH_ATTRIBUTES`:
+    read as an attribute, or written as a string."""
+    tree = ast.parse(path.read_text(), str(path))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in REMESH_ATTRIBUTES:
+            yield node.lineno, node.attr
+        elif isinstance(node, ast.Constant) and node.value in REMESH_ATTRIBUTES:
+            yield node.lineno, node.value
+
+
+def attribute_faults():
+    return [f"{path.relative_to(ADDON)}:{line}: mesh_overlay names {name}"
+            for path in sorted((ADDON / "mesh_overlay").rglob("*.py"))
+            for line, name in named_attributes(path)]
+
+
 def test_the_rule_is_read():
     """A forbidden import is found: the check is not blind."""
     sample = ADDON / "remesh" / "__probe_of_the_test__.py"
@@ -86,10 +111,14 @@ def test_the_rule_is_read():
 def main():
     test_the_rule_is_read()
     found = faults()
-    for fault in found:
+    named = attribute_faults()
+    for fault in found + named:
         print(fault)
     if found:
         print(f"{len(found)} imports break the cut of the add-on in modules")
+    if named:
+        print(f"{len(named)} names of attributes of the remesh in mesh_overlay")
+    if found or named:
         sys.exit(1)
     print("the modules of the add-on import only what they may")
 

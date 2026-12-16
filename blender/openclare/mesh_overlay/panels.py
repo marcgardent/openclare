@@ -6,7 +6,7 @@ is said above the list come from `hooks`."""
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import draw, hooks, loops
+from . import attributes, draw, hooks, loops
 
 
 class DataPanel:
@@ -65,19 +65,22 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
 
 class OPENCLARE_UL_loops(bpy.types.UIList):
     """The loops of the project as the outliner lists collections: a
-    checkbox that takes one out of the remesh, its name (double click to
-    rename), its quads, and an eye that hides it in the viewport. The rest of
-    the loop chosen is in the panel below (`OPENCLARE_PT_loop`)."""
+    checkbox for each listed attribute (`attributes`), its name (double click
+    to rename), what is said of it (`hooks.curve_said`), and an eye that
+    hides it in the viewport. The rest of the loop chosen is in the panel
+    below (`OPENCLARE_PT_loop`)."""
 
     def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
         alarm, said = hooks.curve_said(object_to_remesh(context), loop, index)
         row = layout.row(align=True)
-        row.prop(loop, "use", text="")
+        for one in attributes.listed():
+            row.prop(loop, one.name, text="")
         name = row.row(align=True)
-        name.active = loop.use
+        name.active = attributes.in_use(loop)
         name.prop(loop, "name", text="", emboss=False, icon="ERROR" if alarm else "CURVE_PATH")
-        if not loop.use:
-            name.label(text="left out")
+        off = attributes.off_said(loop)
+        if off:
+            name.label(text=off)
         elif said:
             name.label(text=said)
         if any(loop.mirror):
@@ -126,8 +129,8 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
 
 
 class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
-    """The loop chosen in the list of the loops: what the remesh is to do
-    along it, and its mirrors"""
+    """The loop chosen in the list of the loops: its attributes, its marks
+    and its mirrors"""
 
     bl_label = "Loop"
     bl_idname = "OPENCLARE_PT_loop"
@@ -144,11 +147,11 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
         layout.use_property_decorate = False
         loop = loops.chosen(object_to_remesh(context).data)
         layout.prop(loop, "name")
-        layout.active = loop.use
-        layout.prop(loop, "locked")
-        column = layout.column(heading="Mark")
-        column.prop(loop, "sharp", icon="EDGE_SHARP")
-        column.prop(loop, "seam", icon="EDGE_SEAM")
+        layout.active = attributes.in_use(loop)
+        for one in attributes.settings():
+            layout.prop(loop, one.name)
+        if attributes.marks():
+            attributes.draw_marks(layout, loop, heading="Mark")
         row = layout.row(heading="Mirror", align=True)
         for k, axis in enumerate("XYZ"):
             row.prop(loop, "mirror", index=k, text=axis, toggle=True)

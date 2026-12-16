@@ -463,7 +463,7 @@ def reanchor(context, owner, index, before=None):
         for piece in pieces[1:]:
             loops.add(owner.data, piece, False, loops.marks_of(loop))
             made, loop = loops.layer(owner.data).items[-1], loops.layer(owner.data).items[index]
-            for name in point_edits.SETTINGS:
+            for name in point_edits.handed_on():
                 loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, pieces[0], False)
         return len(dead), False

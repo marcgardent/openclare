@@ -15,6 +15,8 @@ What it tells:
   Symmetry is another (`remesh.curves.mirror_of`);
 - an object follows the first overlay its mesh is given, and the new name
   of the overlay it follows (`overlay_added`, `overlay_renamed`);
+- the curves carry the attributes the remesh reads, Remesh With, Locked,
+  Sharp and Seam (`ATTRIBUTES`, declared to `mesh_overlay.attributes`);
 - the curves of a result are those of its original, and have the rows of
   quads of the remesh drawn along them and said in their list
   (`mesh_overlay.hooks`);
@@ -27,7 +29,9 @@ import bpy
 
 from ..base import errors, views
 from ..base.icons import free_icons, load_icons
-from ..mesh_overlay import anchor, column, edit, hooks, loops, mirror, overlay, panels as curve_panels, tool_state
+from ..mesh_overlay import (
+    anchor, attributes, column, edit, hooks, loops, mirror, overlay, panels as curve_panels, tool_state,
+)
 from ..remesh import (
     curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles, preview,
     reflection, rows_drawn, settings, shown,
@@ -36,6 +40,74 @@ from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 
 CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *panels.CLASSES)
 
+# What the remesh reads of each curve, kept by the overlay as attributes of
+# its curves under these names, which files of before kept them by.
+ATTRIBUTES = (
+    # As a collection of the outliner has them: the checkbox that takes a
+    # curve out of the remesh.
+    attributes.Attribute(
+        "use", "Remesh With",
+        "The remesh follows this curve. Off, it is kept and drawn grey, and the remesh does without it",
+        default=True, listed=True, off_said="left out",
+    ),
+    attributes.Attribute(
+        "locked", "Locked",
+        "The quads keep to this curve: hard edges found by their angle give way to it, and if it still cannot be "
+        "followed nothing is made. Off, the quads may let go of it where they cannot follow it",
+        default=True,
+    ),
+    # A curve takes the colour of its last mark: a seam, else sharp.
+    attributes.Attribute(
+        "sharp", "Sharp", "The edges of the result along this curve are marked sharp",
+        mark=True, icon="EDGE_SHARP", colour=(0.6, 0.25, 1.0, 1.0),
+    ),
+    attributes.Attribute(
+        "seam", "Seam", "The edges of the result along this curve are marked as seams",
+        mark=True, icon="EDGE_SEAM", colour=(1.0, 0.35, 0.2, 1.0),
+    ),
+)
+
+
+
+def sent(loop):
+    """Whether the remesh follows `loop`: it has a line, and is not taken
+    out of the remesh."""
+    return loop.use and len(loop.points) >= 2
+
+
+def remesh_marks(loop):
+    """The marks of `loop` as the remesh takes them: (sharp, seam)."""
+    return (loop.sharp, loop.seam)
+
+
+def loops_of(mesh, axis=None, overlay=None):
+    """The loops of `overlay` (the active overlay of `mesh` by default) as
+    the engine takes the curves, and their marks: for each loop its points
+    in the space of the object, whether it closes, whether it is sharp and
+    whether the quads may let go of it (not locked); alongside, its marks
+    (sharp, seam). Each mirror of a loop follows it, as one more, and across
+    the mirror of the object `axis`. Loops of fewer than two points, and
+    those taken out of the remesh, are left out."""
+    curves, marks = [], []
+    for loop in (loops.layer(mesh) if overlay is None else overlay).items:
+        if not sent(loop):
+            continue
+        for points, _, closed, _ in loops.lines_of(loop, axis):
+            curves.append((points, closed, loop.sharp, not loop.locked))
+            marks.append(remesh_marks(loop))
+    return curves, marks
+
+
+def names_of(mesh, axis=None, overlay=None):
+    """The names of the loops that `loops_of` gives, in order: a mirror is
+    named after its loop and the axes it flips."""
+    return [
+        loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
+                     else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
+        for loop in (loops.layer(mesh) if overlay is None else overlay).items
+        if sent(loop)
+        for _, flip, _, joined in loops.lines_of(loop, axis)
+    ]
 
 
 def users_of(mesh):
@@ -132,6 +204,7 @@ def curve_said(owner, loop, index):
 
 
 def install_hooks():
+    attributes.declare(*ATTRIBUTES)
     views.install(
         evaluated=shown.evaluated,
         written_models=shown.written_models,
@@ -147,17 +220,17 @@ def install_hooks():
         overlay_renamed=overlay_renamed,
     )
     curves.install(
-        loops_of=lambda owner, axis: loops.loops_of(owner.data, axis, followed(owner)),
-        names_of=lambda owner, axis: loops.names_of(owner.data, axis, followed(owner)),
+        loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),
+        names_of=lambda owner, axis: names_of(owner.data, axis, followed(owner)),
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
         items=lambda owner: followed(owner).items,
         points_of=loops.points_of,
-        sent=loops.sent,
+        sent=sent,
         lines_of=loops.lines_of,
         visible=loops.visible,
-        marks_of=loops.marks_of,
-        colour_of=lambda curve: overlay.curve_colour(*loops.marks_of(curve)),
+        marks_of=remesh_marks,
+        colour_of=lambda curve: overlay.curve_colour(loops.marks_of(curve)),
         tool_active=lambda context: tool_state.loop_tool(context) is not None,
         mirror_of=lambda owner: mirror.axis_of(owner, followed(owner)),
         overlays_of=overlays_of,
@@ -165,6 +238,7 @@ def install_hooks():
 
 
 def remove_hooks():
+    attributes.clear()
     curves.reset()
     hooks.reset()
     views.reset()

@@ -396,7 +396,7 @@ openclare.mesh_overlay.loops.add(ball.data, circle_at(height), True, (False, Fal
 marked = openclare.mesh_overlay.loops.add(ball.data, circle_at(-height), True, (True, True), "Ridge")
 alone(ball)
 settings.quads, settings.adaptive_size = 600, 0.0
-curves, marks = openclare.mesh_overlay.loops.loops_of(ball.data)
+curves, marks = openclare.bridge.loops_of(ball.data)
 assert len(curves) == 2 and all(closed for _, closed, _, _ in curves), "two closed loops expected"
 assert sorted(marks) == [(False, False), (True, True)], marks
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -901,14 +901,14 @@ assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
 # one taken out of the remesh is not sent, and its quads are not laid.
 belt = next(index for index, loop in enumerate(project.items) if loop.sharp)
 project.items[belt].hide = True
-assert len(openclare.mesh_overlay.loops.loops_of(ball.data)[0]) == 2
+assert len(openclare.bridge.loops_of(ball.data)[0]) == 2
 assert belt not in [index for index, _, _ in openclare.mesh_overlay.draw.drawn_loops(ball)], "a hidden loop is taken up"
 assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open, 1 hidden", openclare.mesh_overlay.loops.summary(project)
 project.items[belt].hide = False
 project.items[belt].use = False
-curves_left, marks_left = openclare.mesh_overlay.loops.loops_of(ball.data)
+curves_left, marks_left = openclare.bridge.loops_of(ball.data)
 assert len(curves_left) == 1 and not marks_left[0][0], "the loop taken out is still sent"
-assert openclare.mesh_overlay.loops.names_of(ball.data) == [loop.name for loop in project.items if loop.use]
+assert openclare.bridge.names_of(ball.data) == [loop.name for loop in project.items if loop.use]
 assert openclare.remesh.loop_rows.quads_along(bpy.context, ball)[belt] is None, "quads are laid along a loop taken out"
 _, sharp_without = remeshed_ball()
 assert not sharp_without, "the loop taken out still marks edges sharp"
@@ -928,10 +928,10 @@ assert openclare.mesh_overlay.loops.crossed(openclare.mesh_overlay.loops.points_
 assert openclare.mesh_overlay.loops.mirrors(project.items[belt]) == [(2,)], openclare.mesh_overlay.loops.mirrors(project.items[belt])
 project.items[belt].mirror = (True, True, False)
 assert openclare.mesh_overlay.loops.mirrors(project.items[belt]) == [], "the belt is mirrored onto itself"
-lines, marked = openclare.mesh_overlay.loops.loops_of(ball.data)
+lines, marked = openclare.bridge.loops_of(ball.data)
 assert len(lines) == 2 + 4 and marked[-1] == (False, True), (len(lines), marked)
 assert (lines[-1][0] == openclare.mesh_overlay.loops.points_of(arc) * numpy.array([-1.0, -1.0, 1.0], numpy.float32)).all()
-names = openclare.mesh_overlay.loops.names_of(ball.data)
+names = openclare.bridge.names_of(ball.data)
 assert names[-3:] == ["Arc (mirror X)", "Arc (mirror Y)", "Arc (mirror XY)"], names
 row = openclare.remesh.loop_rows.quads_along(bpy.context, ball)[len(project.items) - 1]
 assert len(row["mirrors"]) == 3 and row["mirrors"][0]["edges"] == row["edges"], "the mirrors have not their quads"

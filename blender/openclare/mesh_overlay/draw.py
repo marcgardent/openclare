@@ -68,7 +68,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import cut, edge_snap, errors, mesh_surface, pixels, trace
 from ..base.viewport import BRUSH_PIXELS, END_SIZE, OFFSET, RIBBON_WIDTH, distance_2d, draw_stroke
-from . import loops, mirror, overlay, pin_cycles, pins, tool_state
+from . import attributes, loops, mirror, overlay, pin_cycles, pins, tool_state
 from .overlay import curve_colour
 
 # How far from the stroke the mouse may be and still take it back.
@@ -182,12 +182,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     bl_label = "Draw Loop"
     bl_options = {"REGISTER", "UNDO"}
 
-    sharp: bpy.props.BoolProperty(
-        name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
-    )
-    seam: bpy.props.BoolProperty(
-        name="Seam", description="The edges of the result along the loop are marked as seams", default=False
-    )
+    # The marks declared (`attributes`) are put here as the class is
+    # registered: those of the loops to come.
     rope: bpy.props.FloatProperty(
         name="Rope",
         description=(
@@ -312,10 +308,10 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
                 self.from_cut = (tuple(end), points, len(self.stroke.points))
         else:
             self.stroke = trace.Trace(start, step, near, back=back)
-        self.colour = curve_colour(self.sharp, self.seam)
+        self.colour = curve_colour(attributes.marks_of(self))
         if self.taken is not None:
             told = loops.layer(self.owner.data).items[self.taken]
-            self.colour = curve_colour(told.sharp, told.seam)
+            self.colour = curve_colour(loops.marks_of(told))
         # The point that draws, on the screen, and the mouse that pulls it.
         self.head = self.mouse = mouse
         self.handles = (
@@ -410,7 +406,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.stroke.points += [tuple(p) for p in old.points[count:]]
         self.stroke.mouse = old.mouse
         self.taken, self.from_cut = None, None
-        self.colour = curve_colour(self.sharp, self.seam)
+        self.colour = curve_colour(attributes.marks_of(self))
         return True
 
     def edge_step(self, context, point, edge):
@@ -446,7 +442,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if made is None:
             return {"CANCELLED"}
         points, closed = made
-        said = stroke_made(context, self.owner, points, closed, (self.sharp, self.seam), self.taken,
+        said = stroke_made(context, self.owner, points, closed, attributes.marks_of(self), self.taken,
                            self.fit * self.pixel, self.close * self.pixel)
         if said is None:
             return {"CANCELLED"}
@@ -774,8 +770,7 @@ def draw_tool_properties(context):
 
 def draw_marks(layout, properties):
     """The marks of the loops to come, in the header of a tool."""
-    layout.prop(properties, "sharp", icon="EDGE_SHARP")
-    layout.prop(properties, "seam", icon="EDGE_SEAM")
+    attributes.draw_marks(layout, properties)
 
 
 # How many points along the line drawn are looked under for the surface the
@@ -900,12 +895,8 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
     bl_label = "Ring Loop"
     bl_options = {"REGISTER", "UNDO"}
 
-    sharp: bpy.props.BoolProperty(
-        name="Sharp", description="The edges of the result along the loop are marked sharp", default=False
-    )
-    seam: bpy.props.BoolProperty(
-        name="Seam", description="The edges of the result along the loop are marked as seams", default=False
-    )
+    # The marks declared (`attributes`) are put here as the class is
+    # registered: those of the loops to come.
 
     @classmethod
     def poll(cls, context):
@@ -927,7 +918,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         # line `shown`, the latest asked for is `serial`.
         self.serial = self.shown = 0
         self.ring, self.why, self.header = None, None, None
-        self.colour = curve_colour(self.sharp, self.seam)
+        self.colour = curve_colour(attributes.marks_of(self))
         self.handles = (
             bpy.types.SpaceView3D.draw_handler_add(self.draw_loop, (context,), "WINDOW", "POST_VIEW"),
             bpy.types.SpaceView3D.draw_handler_add(self.draw_line, (context,), "WINDOW", "POST_PIXEL"),
@@ -996,7 +987,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = pixels.STEP_PIXELS * pixels.pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        ring_made(context, self.owner, points, (self.sharp, self.seam), FIT_STEPS * step, step)
+        ring_made(context, self.owner, points, attributes.marks_of(self), FIT_STEPS * step, step)
         return {"FINISHED"}
 
     def stop(self, context):
@@ -1138,8 +1129,9 @@ STROKE_TOOLS = {OPENCLARE_TL_loop_draw.bl_idname}
 
 
 def register():
-    bpy.utils.register_class(OPENCLARE_OT_draw_loop)
-    bpy.utils.register_class(OPENCLARE_OT_ring_loop)
+    for cls in (OPENCLARE_OT_draw_loop, OPENCLARE_OT_ring_loop):
+        attributes.annotate(cls, marks_only=True)
+        bpy.utils.register_class(cls)
     bpy.utils.register_class(OPENCLARE_OT_loop_delete)
 
 

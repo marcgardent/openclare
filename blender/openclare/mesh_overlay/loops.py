@@ -31,7 +31,7 @@ import numpy
 
 from ..base import bezier, generations, mesh_surface
 from ..base.objects import object_to_remesh
-from . import hooks, pin_cycles
+from . import attributes, hooks, pin_cycles
 
 # How many times the loops of each mesh were written (`set_points`), by the
 # address of the mesh: a tool still writing them is not interrupted.
@@ -106,32 +106,8 @@ class OpenclareLoop(bpy.types.PropertyGroup):
     closed: bpy.props.BoolProperty(
         options=set(), name="Closed", description="The last point joins the first", update=written
     )
-    sharp: bpy.props.BoolProperty(
-        options=set(), name="Sharp", description="Mark the edges of the result along this loop sharp",
-        update=written,
-    )
-    seam: bpy.props.BoolProperty(
-        options=set(), name="Seam", description="Mark the edges of the result along this loop as seams",
-        update=written,
-    )
-    locked: bpy.props.BoolProperty(
-        options=set(),
-        name="Locked",
-        description=(
-            "The quads keep to this loop: hard edges found by their angle give way to it, and if it still cannot "
-            "be followed nothing is made. Off, the quads may let go of it where they cannot follow it"
-        ),
-        default=True,
-    )
-    # As a collection of the outliner has them: the checkbox that takes it out
-    # of the remesh, and the eye that hides it in the viewport.
-    use: bpy.props.BoolProperty(
-        options=set(),
-        name="Remesh With",
-        description="The remesh follows this loop. Off, it is kept and drawn grey, and the remesh does without it",
-        default=True,
-        update=written,
-    )
+    # The attributes declared (`attributes`) are put here as the class is
+    # registered (`register`).
     mirror: bpy.props.BoolVectorProperty(
         options=set(),
         name="Mirror",
@@ -315,7 +291,8 @@ def migrate(mesh):
 
 
 def marks_of(loop):
-    return (loop.sharp, loop.seam)
+    """The marks of `loop` (`attributes`), in their order of declaration."""
+    return attributes.marks_of(loop)
 
 
 def points_of(loop):
@@ -361,12 +338,12 @@ def put_points(loop, columns):
 
 def add(mesh, points, closed, marks, name=None):
     """A new loop of `mesh` through `points` (in the space of the object),
-    with the marks (sharp, seam). Returns it."""
+    with the `marks` (`attributes.marks_of`). Returns it."""
     curves = layer_to_write(mesh).items
     loop = curves.add()
     loop.name = name or f"Loop {len(curves)}"
-    put(loop, "sharp", bool(marks[0]))
-    put(loop, "seam", bool(marks[1]))
+    for attribute, on in zip(attributes.marks(), marks):
+        put(loop, attribute.name, bool(on))
     set_points(loop, points, closed)
     return loop
 
@@ -470,12 +447,6 @@ def made_curve(context, owner, loop, points, closed, tolerance):
         set_curve(loop, found[0], found[1], closed)
 
 
-def sent(loop):
-    """Whether the remesh follows `loop`: it has a line, and is not taken
-    out of the remesh."""
-    return loop.use and len(loop.points) >= 2
-
-
 def visible(loop):
     """Whether `loop` is drawn in the viewport and the tools take it."""
     return not loop.hide
@@ -533,25 +504,6 @@ def lines_of(loop, axis=None):
     return [(points, (), closed, False)] + [(flipped(points, flip), flip, closed, False) for flip in flips]
 
 
-def loops_of(mesh, axis=None, overlay=None):
-    """The loops of `overlay` (the active overlay of `mesh` by default) as
-    the engine takes the curves, and their marks:
-    for each loop its
-    points in the space of the object, whether it closes, whether it is
-    sharp and whether the quads may let go of it (not locked); alongside, its
-    marks (sharp, seam). Each mirror of a loop follows it, as one
-    more, and across the mirror of the object `axis`. Loops of fewer than
-    two points, and those taken out of the remesh, are left out."""
-    curves, marks = [], []
-    for loop in (layer(mesh) if overlay is None else overlay).items:
-        if not sent(loop):
-            continue
-        for points, _, closed, _ in lines_of(loop, axis):
-            curves.append((points, closed, loop.sharp, not loop.locked))
-            marks.append(marks_of(loop))
-    return curves, marks
-
-
 def owner_shown(context):
     """The object whose loops are drawn: the active one, or the object the
     active result was made from."""
@@ -589,7 +541,7 @@ def old_curves_of(owner):
     curves, marks = [], []
     for drawn in old_curves(owner):
         told = drawn["openclare_curve"]
-        marked = (bool(told.get("sharp", False)), bool(told.get("seam", False)))
+        marked = attributes.marks_of(told)
         evaluated = drawn.evaluated_get(depsgraph)
         mesh = evaluated.to_mesh()
         if mesh is None:
@@ -703,27 +655,14 @@ class OPENCLARE_OT_mesh_overlay_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def names_of(mesh, axis=None, overlay=None):
-    """The names of the loops of `overlay` (the active overlay of `mesh` by
-    default) that `loops_of` gives, in order:
-    a mirror is named after its loop and the axes it flips."""
-    return [
-        loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
-                     else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
-        for loop in (layer(mesh) if overlay is None else overlay).items
-        if sent(loop)
-        for _, flip, _, joined in lines_of(loop, axis)
-    ]
-
-
 def summary(loops):
     """What the panel says of the loops of a project."""
     items = loops.items
     closed = sum(loop.closed for loop in items)
     said = f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
-    left_out, hidden = sum(not loop.use for loop in items), sum(loop.hide for loop in items)
+    left_out, hidden = sum(not attributes.in_use(loop) for loop in items), sum(loop.hide for loop in items)
     if left_out:
-        said += f", {left_out} left out"
+        said += f", {left_out} {', '.join(one.off_said for one in attributes.listed())}"
     if hidden:
         said += f", {hidden} hidden"
     return said
@@ -743,6 +682,9 @@ CLASSES = (
 
 
 def register():
+    # The attributes declared by then (`attributes.declare`), each a
+    # property of the loops.
+    attributes.annotate(OpenclareLoop, update=written)
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Mesh.mesh_overlays = bpy.props.PointerProperty(type=MeshOverlays)

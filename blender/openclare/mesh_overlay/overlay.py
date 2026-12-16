@@ -16,7 +16,7 @@ from mathutils import Vector
 
 from ..base import errors
 from ..base.viewport import lifted_towards
-from . import hooks, loops, mirror, selection, tool_state
+from . import attributes, hooks, loops, mirror, selection, tool_state
 
 # How wide the lines of the loops are drawn, in pixels, and the rows of
 # quads along them.
@@ -26,12 +26,11 @@ ROW_WIDTH = 1.5
 RED = (0.9, 0.15, 0.15, 1.0)
 RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
-# Grey, for a loop the remesh does without.
+# Grey, for a curve one of whose listed attributes is off (`attributes`).
 UNUSED = (0.5, 0.5, 0.5, 0.6)
-# The colour a loop takes in the viewport, by the marks it gives the edges
-# along it: a seam, else sharp, else none (a line of edges and nothing
-# more).
-CURVE_COLOURS = {"seam": (1.0, 0.35, 0.2, 1.0), "hard": (0.6, 0.25, 1.0, 1.0), "line": (0.0, 0.85, 1.0, 1.0)}
+# The colour of a curve with no mark on (`attributes`): a line and nothing
+# more.
+LINE = (0.0, 0.85, 1.0, 1.0)
 # A loop chosen whole (docs/DOM.md R12), drawn under its line, wider, in
 # the colours Blender gives edges selected and the active one.
 SELECTED = (1.0, 0.55, 0.1, 1.0)
@@ -46,8 +45,9 @@ PIN_SIZE = POINT_SIZE + 7.0
 PINNED = (0.25, 0.6, 1.0, 1.0)
 
 
-def curve_colour(sharp, seam):
-    return CURVE_COLOURS["seam" if seam else "hard" if sharp else "line"]
+def curve_colour(marked):
+    """The colour of a curve with the marks `marked` (`attributes.marks_of`)."""
+    return attributes.colour(marked, LINE)
 
 
 @errors.guarded
@@ -126,7 +126,7 @@ def draw_overlay(owner, project, is_edited, places, sight, shader):
             for line in lifted:
                 batch_for_shader(shader, "LINE_STRIP", {"pos": line.tolist()}).draw(shader)
             shader.uniform_float("lineWidth", LINE_WIDTH)
-        colour = curve_colour(*loops.marks_of(loop)) if loop.use else UNUSED
+        colour = curve_colour(loops.marks_of(loop)) if attributes.in_use(loop) else UNUSED
         if not is_edited:
             colour = (*colour[:3], colour[3] * OTHER_ALPHA)
         shader.uniform_float("color", colour)

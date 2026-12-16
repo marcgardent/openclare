@@ -18,7 +18,8 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.mesh_overlay import draw, loops, mirror  # noqa: E402
+from openclare import bridge  # noqa: E402
+from openclare.mesh_overlay import attributes, draw, loops, mirror  # noqa: E402
 from openclare.remesh import curves as remesh_curves, shown  # noqa: E402
 
 openclare.register()
@@ -28,6 +29,21 @@ def ring(height, count=90):
     radius = math.sqrt(1.0 - height * height)
     return [(radius * math.cos(a), radius * math.sin(a), height) for a in (2 * math.pi * k / count for k in range(count))]
 
+
+# The curves carry the attributes the remesh declares (D3): Remesh With
+# listed, Locked a setting, Sharp and Seam marks; the overlay names none.
+assert attributes.names() == ["use", "locked", "sharp", "seam"]
+assert [one.name for one in attributes.listed()] == ["use"] and [one.name for one in attributes.settings()] == ["locked"]
+assert [one.name for one in attributes.marks()] == ["sharp", "seam"]
+known = loops.OpenclareLoop.bl_rna.properties
+assert all(name in known for name in attributes.names()) and known["locked"].default and not known["sharp"].default
+tool = bpy.ops.object.openclare_draw_loop.get_rna_type().properties
+assert "sharp" in tool and "seam" in tool and "locked" not in tool
+# The colour of a curve is that of its last mark on.
+assert attributes.colour((True, True), None) == attributes.DECLARED["seam"].colour
+assert attributes.colour((True, False), None) == attributes.DECLARED["sharp"].colour
+assert attributes.colour((False, False), "plain") == "plain"
+print("ATTRIBUTES: declared by bridge, kept by the overlay under their names")
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
 ball = bpy.context.active_object
@@ -62,10 +78,10 @@ assert len(second.items) == 2 and len(overlays.items[0].items) == 1
 assert loops.overlay_of(second.items[1]) == second
 
 # The remesh reads the active overlay.
-curves, marks = loops.loops_of(ball.data)
+curves, marks = bridge.loops_of(ball.data)
 assert len(curves) == 2 and marks == [(True, False), (False, True)], marks
 overlays.active = 0
-curves, marks = loops.loops_of(ball.data)
+curves, marks = bridge.loops_of(ball.data)
 assert len(curves) == 1 and marks == [(False, False)], marks
 
 # Each overlay has its own mirror.
