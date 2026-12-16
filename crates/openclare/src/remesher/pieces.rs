@@ -401,6 +401,7 @@ fn box_of(piece: &TriMesh, edge: f64) -> Option<PolyMesh> {
 enum Told {
     Stage(String),
     Shape(String, OwnedShape),
+    Count(String, usize),
 }
 
 /// What a piece meshed on another thread tells of its stages and shows of
@@ -436,6 +437,10 @@ impl Recorder for Relay<'_> {
         }
         let _ = self.told.send(Told::Stage(stage.to_string()));
         Ok(())
+    }
+
+    fn count(&mut self, what: &str, value: usize) {
+        let _ = self.told.send(Told::Count(what.to_string(), value));
     }
 }
 
@@ -495,6 +500,7 @@ where
         for message in told {
             match message {
                 Told::Shape(path, shape) => recorder.record(&path, shape.shape()),
+                Told::Count(what, value) => recorder.count(&what, value),
                 Told::Stage(stage) => {
                     if refused.is_none()
                         && let Err(error) = recorder.begin(&stage)

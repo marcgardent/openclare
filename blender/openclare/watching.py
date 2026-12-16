@@ -1,8 +1,11 @@
 """What a run of the engine shows of its work while it goes, drawn over the
 object being remeshed in the 3D viewport: the cross field and its poles,
 the traces of the T-mesh as they grew, the rectangles of the T-mesh, then
-each better grid the closing of the loops finds. Nothing is made in the
-file: the shapes are drawn, never kept, and go when the run ends.
+each better grid the closing of the loops finds and, while it searches,
+the grid of the lengths it stands at, a few times a second. In a corner of
+the viewport, a diagram of where the run is (`progress`): its stages as
+gauges, what passes from one to the next, and its loops. Nothing is made
+in the file: the shapes are drawn, never kept, and go when the run ends.
 
 The engine shows them from the thread the run goes on in (`View.receive`);
 the main thread takes them in at each tick of the run's timer
@@ -19,16 +22,18 @@ After a draft, the run that closes the loops goes through the same stages
 again, to the same field and the same T-mesh: its shapes take the place of
 the draft's, and the play goes on where it was."""
 
+import math
 import queue
 import time
 
+import blf
 import bpy
 import gpu
 import numpy
 from gpu_extras.batch import batch_for_shader
 from mathutils import Matrix
 
-from . import errors
+from . import errors, progress
 
 #: The stages a run is asked to show, in the order they come.
 STAGES = ("cross-field", "singularities", "tracing", "layout", "quantization")
@@ -41,10 +46,12 @@ STAGE_DWELL = 0.6
 
 # Colours: the crosses in a light grey, the poles as the engine colours
 # them (blue for valence 3, red for 5), the traces and cuts in yellow, the
-# grid in white; the rectangles in six soft colours, partly transparent.
+# grid in white, the one searched over it in a soft blue; the rectangles
+# in six soft colours, partly transparent.
 CROSSES = (0.85, 0.85, 0.85, 0.4)
 CUTS = (1.0, 0.88, 0.3, 1.0)
 GRID = (1.0, 1.0, 1.0, 0.9)
+TRYING = (0.45, 0.75, 1.0, 0.9)
 PATCHES = numpy.array([
     (0.95, 0.45, 0.35), (0.35, 0.65, 0.95), (0.55, 0.85, 0.4),
     (0.95, 0.8, 0.3), (0.75, 0.5, 0.9), (0.35, 0.85, 0.8),
@@ -129,7 +136,7 @@ def poles_of(layers, stage):
 
 def plan(piece, now):
     """What to draw of `piece`, in order: (how, shape) pairs, `how` being
-    "fill", "lines", "thin", "grid" or "points"."""
+    "fill", "lines", "thin", "grid", "trying" or "points"."""
     stage = piece.shown_stage(now)
     if stage < 0:
         return []
@@ -150,6 +157,10 @@ def plan(piece, now):
     elif name == "quantization":
         if "quantization/best-grid" in layers:
             drawn.append(("grid", layers["quantization/best-grid"]))
+        # The lengths searched, over the best so far: where they differ is
+        # what the search is changing.
+        if "quantization/trying" in layers:
+            drawn.append(("trying", layers["quantization/trying"]))
     for layer in poles_of(layers, name):
         drawn.append(("points", layers[layer]))
     return drawn
@@ -195,6 +206,8 @@ class View:
 
     def __init__(self, owner_name, stretch=None):
         self.owner_name, self.stretch = owner_name, stretch
+        # Where the run is, as its stages and counts tell it.
+        self.progress = progress.Progress(time.monotonic())
         self.inbox = queue.SimpleQueue()
         self.pieces = {}
         self.batches = {}
@@ -240,7 +253,7 @@ class View:
                 made = batch_for_shader(shader, "POINTS", {"pos": positions})
             else:
                 shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
-                pairs = (polygon_edges(positions, shape.indices, shape.counts) if how == "grid"
+                pairs = (polygon_edges(positions, shape.indices, shape.counts) if how in ("grid", "trying")
                          else segments(positions, shape.counts))
                 made = batch_for_shader(shader, "LINES", {"pos": pairs})
             self.batches[key] = (shape, made, shader)
@@ -270,8 +283,8 @@ class View:
                         shader.uniform_float("color", shape.colour + (1.0,))
                     elif how != "fill":
                         shader.uniform_float("viewportSize", viewport_size)
-                        shader.uniform_float("lineWidth", THIN_WIDTH if how == "thin" else LINE_WIDTH)
-                        colour = {"thin": CROSSES, "grid": GRID}.get(how, CUTS)
+                        shader.uniform_float("lineWidth", LINE_WIDTH if how in ("lines", "grid") else THIN_WIDTH)
+                        colour = {"thin": CROSSES, "grid": GRID, "trying": TRYING}.get(how, CUTS)
                         shader.uniform_float("color", colour)
                     batch.draw(shader)
         gpu.state.point_size_set(1.0)
@@ -280,37 +293,62 @@ class View:
         gpu.state.depth_test_set("NONE")
 
 
-# The view of the run under way, and the handler that draws it.
+# The view of the run under way, and the handlers that draw it.
 current = None
 _handle = None
+_diagram_handle = None
+# From the bottom left corner of the viewport, in pixels at a UI scale of 1.
+DIAGRAM_MARGIN = 14
+# How long the diagram stays once the run has made its mesh, in seconds.
+DIAGRAM_LINGER = 4.0
 
 
 def start(owner, stretch=None):
     """Shows what the run about to start on `owner` does; returns the view,
     whose `receive` the run is given."""
-    global current, _handle
+    global current, _handle, _diagram_handle
     stop()
     current = View(owner.name, stretch)
     if not bpy.app.background:
         _handle = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
+        _diagram_handle = bpy.types.SpaceView3D.draw_handler_add(draw_diagram, (), "WINDOW", "POST_PIXEL")
     return current
 
 
-def stop():
-    """The run is over: nothing more is drawn."""
-    global current, _handle
+def stop(linger=0.0):
+    """The run is over: nothing more is drawn; with `linger`, a run that
+    made its mesh, the diagram stays that many seconds more, all done."""
+    global current, _handle, _diagram_handle
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, "WINDOW")
         _handle = None
+    if linger > 0 and current is not None and _diagram_handle is not None:
+        view = current
+        view.progress.finish(time.monotonic())
+
+        def gone():
+            # Unless another run has started since.
+            if current is view:
+                stop()
+
+        bpy.app.timers.register(gone, first_interval=linger)
+        redraw_views()
+        return
+    if _diagram_handle is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_diagram_handle, "WINDOW")
+        _diagram_handle = None
     current = None
     redraw_views()
 
 
 def tick():
-    """Takes in what the run showed, and has the viewports drawn again if
-    anything changed. Called at each tick of the run's timer."""
-    if current is not None and current.take_in():
-        redraw_views()
+    """Takes in what the run showed, and has the viewports drawn again: the
+    diagram moves while the run goes. Called at each tick of the run's
+    timer."""
+    if current is None:
+        return
+    current.take_in(time.monotonic())
+    redraw_views()
 
 
 def redraw_views():
@@ -331,3 +369,100 @@ def draw():
     region, space = bpy.context.region, bpy.context.region_data
     view.draw(Matrix(owner.matrix_world), (region.width, region.height), space.view_distance, time.monotonic())
 
+
+
+@errors.guarded
+def draw_diagram():
+    view = current
+    if view is None:
+        return
+    context = bpy.context
+    scale = context.preferences.system.ui_scale
+    left = DIAGRAM_MARGIN * scale
+    # Over a toolbar that overlaps the viewport, the diagram moves right of it.
+    if context.preferences.system.use_region_overlap:
+        left += sum(region.width for region in context.area.regions if region.type == "TOOLS" and region.width > 1)
+    paint(progress.diagram(view.progress, time.monotonic()), left, DIAGRAM_MARGIN * scale, scale)
+
+
+def bezier(p0, p1, p2, p3, steps=16):
+    points = []
+    for step in range(steps + 1):
+        t = step / steps
+        u = 1 - t
+        points.append(tuple(u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d
+                            for a, b, c, d in zip(p0, p1, p2, p3)))
+    return points
+
+
+def paint(shapes, left, bottom, scale):
+    """Draws the shapes of `progress.diagram`, its top left corner `height`
+    above (`left`, `bottom`) in the region."""
+    def at(x, y):
+        return (left + x * scale, bottom + (progress.HEIGHT - y) * scale)
+
+    flat = gpu.shader.from_builtin("UNIFORM_COLOR")
+    line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+    viewport = gpu.state.viewport_get()[2:]
+    gpu.state.blend_set("ALPHA")
+
+    # Text drawn turns blending off: it is turned on again for each shape.
+    def fill(points, colour, kind="TRIS", indices=None):
+        gpu.state.blend_set("ALPHA")
+        flat.bind()
+        flat.uniform_float("color", colour)
+        batch_for_shader(flat, kind, {"pos": points}, indices=indices).draw(flat)
+
+    def stroke(pairs, colour):
+        gpu.state.blend_set("ALPHA")
+        line.bind()
+        line.uniform_float("viewportSize", viewport)
+        line.uniform_float("lineWidth", 1.2 * scale)
+        line.uniform_float("color", colour)
+        batch_for_shader(line, "LINES", {"pos": pairs}).draw(line)
+
+    def polyline(points):
+        return [point for a, b in zip(points, points[1:]) for point in (a, b)]
+
+    for shape in shapes:
+        kind = shape[0]
+        if kind in ("rect", "frame"):
+            _, x, y, w, h, colour = shape
+            corners = [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)]
+            if kind == "rect":
+                fill(corners, colour, indices=((0, 1, 2), (0, 2, 3)))
+            else:
+                # Inside its box, half a pixel in, as the mockup has it.
+                inset = [at(x + .5, y + .5), at(x + w - .5, y + .5), at(x + w - .5, y + h - .5), at(x + .5, y + h - .5)]
+                stroke(polyline(inset + inset[:1]), colour)
+        elif kind == "lines":
+            _, points, colour = shape
+            stroke(polyline([at(*point) for point in points]), colour)
+        elif kind == "curve":
+            _, p0, p1, p2, p3, colour, dashed = shape
+            points = [at(*point) for point in bezier(p0, p1, p2, p3)]
+            pairs = polyline(points)
+            if dashed:
+                pairs = [point for index in range(0, len(pairs), 4) for point in pairs[index:index + 2]]
+            stroke(pairs, colour)
+        elif kind == "head":
+            _, x, y, angle, colour = shape
+            dx, dy = math.cos(angle), math.sin(angle)
+            tip = (x, y)
+            back = (x - 6.5 * dx, y - 6.5 * dy)
+            fill([at(*tip), at(back[0] - 3 * dy, back[1] + 3 * dx), at(back[0] + 3 * dy, back[1] - 3 * dx)], colour)
+        elif kind == "text":
+            _, x, y, runs, anchor = shape
+            widths = []
+            for text, size, _ in runs:
+                blf.size(0, size * scale)
+                widths.append(blf.dimensions(0, text)[0])
+            start = at(x, y)[0] - {"start": 0, "middle": sum(widths) / 2, "end": sum(widths)}[anchor]
+            baseline = at(x, y)[1]
+            for (text, size, colour), width in zip(runs, widths):
+                blf.size(0, size * scale)
+                blf.color(0, *colour)
+                blf.position(0, start, baseline, 0)
+                blf.draw(0, text)
+                start += width
+    gpu.state.blend_set("NONE")

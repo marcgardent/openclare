@@ -175,6 +175,14 @@ impl Problem<'_> {
 
     /// The quantization of the T-mesh at the first lengths kept, with the
     /// others as candidates.
+    /// The lengths `x` a search stood at when looked at (see
+    /// [`super::glimpse`]), as the quantization they would give.
+    pub(super) fn glimpsed(&self, x: Vec<i64>, report: &Report) -> Quantization {
+        let quads = count_quads(self.tmesh, &x);
+        let lower_bounds = vec![0; x.len()];
+        self.finished(vec![Kept::new(Lengths { whole: x, scale: report.scale, quads, lower_bounds })], report)
+    }
+
     pub(super) fn finished(&self, kept: Vec<Kept>, report: &Report) -> Quantization {
         let mut kept = kept.into_iter().map(|kept| {
             let Lengths { whole: x, scale, quads, lower_bounds: lower } = kept.lengths;

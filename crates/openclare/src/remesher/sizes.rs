@@ -362,6 +362,7 @@ pub(super) fn fields(
     report.guide_gaps = work.guide_gaps;
     report.tip_edges_let_go = work.tip_edges_let_go;
     clock.lap(report, "preprocess");
+    recorder.count(recorder::TRIS, work.mesh.triangles.len());
     recorder::show_work(recorder, &work);
 
     if let Some(guides) = guides {
@@ -395,6 +396,7 @@ pub(super) fn fields(
             recorder::show_work(recorder, &work);
             work.sizing = sizer.size(&work, &request)?;
             clock.lap(report, "refinement");
+            recorder.count(recorder::TRIS, work.mesh.triangles.len());
         }
         recorder::show_sizing(recorder, &work);
     }
@@ -438,6 +440,7 @@ pub(super) fn fields(
     let (positive, negative, _) = field.singularities();
     report.singularities = (positive, negative);
     clock.lap(report, "singularities");
+    recorder.count(recorder::POLES, positive + negative);
     recorder::show_field(recorder, "singularities", &work, &field);
     Ok(Fields { work, field, edge_length, quads })
 }

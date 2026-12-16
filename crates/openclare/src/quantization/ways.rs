@@ -1,9 +1,15 @@
 //! Ways of closing the turns round the parts, each searched, and other
 //! draws of the per-arc preference: the lengths to choose from.
 
+use std::sync::{Mutex, mpsc};
+// The system's clock, not `crate::clock`: only a run watched reads it, and
+// no host watches on wasm, which has none.
+use std::time::{Duration, Instant};
+
 use rayon::prelude::*;
 
 use super::closing::in_corridor;
+use super::glimpse::Glimpse;
 use super::kept::{Admission, deviation, fewest_first};
 use super::{
     Experiment, Kept, Lengths, Problem, Progress, Quantizer, Report, Request, Result, Trace, WalkCancelling,
@@ -114,6 +120,7 @@ impl WalkCancelling {
         progress: &mut dyn Progress,
     ) -> Result<()> {
         let at_once = rayon::current_num_threads().max(1);
+        progress.count(super::SEARCHES_AT_ONCE, at_once);
         for (batch, some) in found.ways.chunks(at_once).enumerate() {
             if batch > 0 {
                 progress.step(&format!("quantization {}/{}", 1 + batch * at_once, found.steps))?;
@@ -121,9 +128,11 @@ impl WalkCancelling {
             if self.hurry.is_set() {
                 break;
             }
-            let searched: Vec<Searched> =
-                some.par_iter().map(|way| self.search_way(problem, way, found.closing, found.admission)).collect();
+            let searched: Vec<Searched> = self.searched(problem, some, report, progress, |quantizer, way| {
+                quantizer.search_way(problem, way, found.closing, found.admission)
+            });
             found.admission.keep_ways(some, searched, kept, report, trace);
+            progress.count(super::SEARCHES, 1 + batch * at_once + some.len());
             best.tell(problem, kept, report, progress);
         }
         Ok(())
@@ -199,12 +208,14 @@ impl WalkCancelling {
         // included.
         let drawer = Self { hurry: problem.request.hurry.clone(), ..self.clone() };
         let mut added = 0;
+        progress.count(super::SEARCHES_AT_ONCE, at_once);
         for some in seeds.chunks(at_once) {
             progress.step(&format!("quantization {}/{}", steps.done + some[0] as usize, steps.all))?;
             if drawer.hurry.is_set() {
                 break;
             }
-            let drawn: Vec<_> = some.par_iter().map(|&draw| drawer.draw(problem, plain, draw)).collect();
+            let drawn: Vec<_> = drawer
+                .searched(problem, some, report, progress, |quantizer, &draw| quantizer.draw(problem, plain, draw));
             // Taken in the order of their seeds, as if drawn one after the
             // other.
             for (tried, held) in drawn.into_iter().flatten() {
@@ -217,6 +228,7 @@ impl WalkCancelling {
                     kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
                 }
             }
+            progress.count(super::SEARCHES, steps.done + some[some.len() - 1] as usize);
             best.tell(problem, kept, report, progress);
         }
         let first_before = kept.first().map(|first| first.lengths.whole.clone());
@@ -256,6 +268,88 @@ impl WalkCancelling {
             };
             (lengths, drawn.report.turns_held)
         })
+    }
+
+    /// `search` of each of `some`, side by side, as a parallel map gives
+    /// them. While they go, if `progress` watches, the lengths the first of
+    /// them still under way stands at are shown to it every
+    /// [`GLIMPSE_EVERY`]; the searches find the same either way. Called from
+    /// a thread of the pool, where waiting would keep a core from the
+    /// searches, they are only searched.
+    fn searched<T: Sync, R: Send>(
+        &self,
+        problem: &Problem,
+        some: &[T],
+        report: &Report,
+        progress: &mut dyn Progress,
+        search: impl Fn(&Self, &T) -> R + Sync,
+    ) -> Vec<R> {
+        if !progress.watches() || rayon::current_thread_index().is_some() {
+            return some.par_iter().map(|item| search(self, item)).collect();
+        }
+        let glimpses: Vec<Glimpse> = some.iter().map(|_| Glimpse::new()).collect();
+        let results: Vec<Mutex<Option<R>>> = some.iter().map(|_| Mutex::new(None)).collect();
+        let (ended, endings) = mpsc::channel::<usize>();
+        rayon::in_place_scope(|scope| {
+            for (index, item) in some.iter().enumerate() {
+                let (result, ended, search) = (&results[index], ended.clone(), &search);
+                let watched = Self { glimpse: glimpses[index].clone(), ..self.clone() };
+                scope.spawn(move |_| {
+                    // Said when the search ends, panicking or not: the
+                    // panic is then the scope's.
+                    let _end = Ending(ended, index);
+                    let found = search(&watched, item);
+                    *result.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(found);
+                });
+            }
+            let mut under_way = vec![true; some.len()];
+            let mut left = some.len();
+            let mut asked: Option<usize> = None;
+            while left > 0 {
+                if let Some(lengths) = asked.and_then(|index| glimpses[index].take()) {
+                    progress.trying(&problem.glimpsed(lengths, report));
+                }
+                asked = under_way.iter().position(|&going| going);
+                if let Some(index) = asked {
+                    glimpses[index].ask();
+                }
+                // Woken by a search that ends, or at the next look.
+                let wake = Instant::now() + GLIMPSE_EVERY;
+                while let Some(wait) = wake.checked_duration_since(Instant::now()) {
+                    match endings.recv_timeout(wait) {
+                        Ok(index) => {
+                            under_way[index] = false;
+                            left -= 1;
+                            if left == 0 || asked == Some(index) {
+                                break;
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
+        });
+        results
+            .into_iter()
+            .map(|result| {
+                result
+                    .into_inner()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .expect("each search ends in its scope")
+            })
+            .collect()
+    }
+}
+
+/// How often the search under way is looked at, when the run is watched.
+const GLIMPSE_EVERY: Duration = Duration::from_millis(250);
+
+/// Tells the one who watches that the search of that index ended.
+struct Ending(mpsc::Sender<usize>, usize);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        let _ = self.0.send(self.1);
     }
 }
 
