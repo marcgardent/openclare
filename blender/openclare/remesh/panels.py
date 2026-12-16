@@ -47,7 +47,7 @@ def draw_buttons(layout, row, operator, icon, settings):
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
     row.operator(operator, icon=icon)
-    if settings is not None:
+    if settings is not None and experimental.shown():
         draw_live_patches(layout)
 
 
@@ -55,7 +55,7 @@ def draw_live_patches(layout):
     """The toggle of Live Patches, what it says, and the button that makes
     a mesh of the patches."""
     row = layout.row(align=True)
-    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon="REC", toggle=True)
+    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon=experimental.ICON, toggle=True)
     on = live_patches.is_on()
     if on:
         row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
