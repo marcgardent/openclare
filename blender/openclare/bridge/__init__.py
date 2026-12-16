@@ -7,16 +7,20 @@ What it tells:
 
 - the surface the tools read is the object's own shape, whatever model of
   its remesh it shows (`base.views`, from `remesh.shown`);
-- the remesh reads the curves of a mesh (`remesh.curves`, from
-  `mesh_overlay.loops`), and knows when a tool of the curves is the active
-  one (the poles are not drawn then);
+- the remesh of an object reads the curves of the Mesh Overlay its settings
+  name (`followed`; `remesh.curves`, from `mesh_overlay.loops`), and knows
+  when a tool of the curves is the active one (the poles are not drawn
+  then);
 - the remesh knows the mirror of the overlay it reads, to warn when its own
   Symmetry is another (`remesh.curves.mirror_of`);
+- an object follows the first overlay its mesh is given, and the new name
+  of the overlay it follows (`overlay_added`, `overlay_renamed`);
 - the curves of a result are those of its original, and have the rows of
   quads of the remesh drawn along them and said in their list
   (`mesh_overlay.hooks`);
 - the curves of a file of before the overlays go to an overlay of their
-  own, mirrored as the remesh's Symmetry was (`migrate_overlays`).
+  own, mirrored as the remesh's Symmetry was, and followed by the objects
+  of the mesh (`migrate_overlays`).
 """
 
 import bpy
@@ -34,18 +38,56 @@ CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *panels.CLAS
 
 
 
+def users_of(mesh):
+    """The objects whose mesh is `mesh`, but those of a library."""
+    return [obj for obj in bpy.data.objects if obj.data == mesh and obj.library is None]
+
+
+def followed(owner):
+    """The Mesh Overlay whose curves the remesh of `owner` follows, named in
+    its settings; one with no curve if its mesh has none of that name."""
+    found = owner.data.mesh_overlays.items.get(owner.openclare.overlay) if owner.openclare.overlay else None
+    return loops.NO_OVERLAY if found is None else found
+
+
+def overlays_of(owner):
+    """Where the overlays of the mesh of `owner` are, for its setting that
+    names the one followed; None if it has none."""
+    overlays = owner.data.mesh_overlays
+    return (overlays, "items") if overlays.items else None
+
+
+def overlay_added(mesh, made):
+    """The first overlay of a mesh: followed by the objects of the mesh that
+    follow none."""
+    for obj in users_of(mesh):
+        if not obj.openclare.overlay:
+            obj.openclare.overlay = made.name
+
+
+def overlay_renamed(mesh, old, new):
+    """An overlay renamed: followed under its new name."""
+    for obj in users_of(mesh):
+        if obj.openclare.overlay == old:
+            obj.openclare.overlay = new
+
+
 def migrate_overlays():
     """The curves of the meshes of a file of before the overlays moved to an
     overlay of their own (`loops.migrate`), mirrored as the remesh's Symmetry
-    of an object of the mesh was: then one setting mirrored both."""
+    of an object of the mesh was: then one setting mirrored both. An object
+    that follows no overlay while its mesh has some follows the active one."""
     for mesh in bpy.data.meshes:
         made = loops.migrate(mesh)
-        if made is None:
-            continue
-        users = [obj for obj in bpy.data.objects if obj.data == mesh]
-        axis = settings.symmetry_axis(users[0]) if users else None
-        if axis is not None:
-            made.mirror = "XYZ"[axis]
+        users = users_of(mesh)
+        if made is not None and users:
+            axis = settings.symmetry_axis(users[0])
+            if axis is not None:
+                made.mirror = "XYZ"[axis]
+        active = loops.layer(mesh)
+        for obj in users:
+            if not obj.openclare.overlay and active is not loops.NO_OVERLAY:
+                obj.openclare.overlay = active.name
 
 
 @bpy.app.handlers.persistent
@@ -79,9 +121,11 @@ def list_header(layout, owner):
         layout.label(text=field.said())
 
 
-def curve_said(_owner, _loop, index):
+def curve_said(owner, loop, index):
     """In the row of a curve: the quads along it, and whether some cannot be
-    laid."""
+    laid; nothing for a curve of an overlay the remesh does not follow."""
+    if loops.overlay_of(loop).name != owner.openclare.overlay:
+        return (False, None)
     rows = LISTED["rows"]
     quads = rows[index] if index < len(rows) else None
     return loop_rows.red(quads), loop_rows.row_text(quads)
@@ -99,13 +143,15 @@ def install_hooks():
         drawn_on_curves=[rows_drawn.draw_along_curves],
         curve_said=curve_said,
         list_header=list_header,
+        overlay_added=overlay_added,
+        overlay_renamed=overlay_renamed,
     )
     curves.install(
-        loops_of=loops.loops_of,
-        names_of=loops.names_of,
+        loops_of=lambda owner, axis: loops.loops_of(owner.data, axis, followed(owner)),
+        names_of=lambda owner, axis: loops.names_of(owner.data, axis, followed(owner)),
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
-        items=lambda owner: loops.layer(owner.data).items,
+        items=lambda owner: followed(owner).items,
         points_of=loops.points_of,
         sent=loops.sent,
         lines_of=loops.lines_of,
@@ -113,7 +159,8 @@ def install_hooks():
         marks_of=loops.marks_of,
         colour_of=lambda curve: overlay.curve_colour(*loops.marks_of(curve)),
         tool_active=lambda context: tool_state.loop_tool(context) is not None,
-        mirror_of=mirror.axis_of,
+        mirror_of=lambda owner: mirror.axis_of(owner, followed(owner)),
+        overlays_of=overlays_of,
     )
 
 

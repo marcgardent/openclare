@@ -29,7 +29,7 @@
 ## Your first remesh
 
 1. Select a mesh.
-2. Open the *openclare* panel: Properties editor, tab of the mesh (*Object Data*).
+2. Open the *openclare* panel: Properties editor, tab of the modifiers (the wrench), above the stack.
 3. Press *Remesh to Quads*.
 
 The result is a new object beside the original, which is left as it is. Blender stays free while it runs; Esc stops it.

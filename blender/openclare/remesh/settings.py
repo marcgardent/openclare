@@ -157,6 +157,12 @@ def draft_first(settings):
 
 
 class OpenclareSettings(bpy.types.PropertyGroup):
+    overlay: bpy.props.StringProperty(
+        options=set(),
+        name="Mesh Overlay",
+        description="The Mesh Overlay of the mesh whose curves the remesh follows, by its name: the quads have edges "
+        "along them",
+    )
     source: bpy.props.PointerProperty(
         options=set(),
         name="Object",

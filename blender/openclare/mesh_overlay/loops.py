@@ -156,11 +156,27 @@ class OpenclareLoop(bpy.types.PropertyGroup):
     )
 
 
+def name_changed(overlay, _context=None):
+    """The update of the name of an overlay: told to who follows it by name
+    (`hooks.overlay_renamed`)."""
+    old, new = overlay.get("known_name", ""), overlay.name
+    put(overlay, "known_name", new)
+    if old and old != new:
+        hooks.overlay_renamed(overlay.id_data, old, new)
+
+
 class MeshOverlay(bpy.types.PropertyGroup):
     """A mesh overlay: curves drawn on the surface of a mesh, kept as data of
     the mesh. A mesh has several (`MeshOverlays`); the tools draw in the
     active one."""
 
+    name: bpy.props.StringProperty(
+        name="Name",
+        description="The name of the overlay: what follows it, the remesh of an object, follows it by this name",
+        update=name_changed,
+    )
+    # The name as it was last told (`name_changed`).
+    known_name: bpy.props.StringProperty(options={"HIDDEN"})
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
     active: bpy.props.IntProperty(
         options={"HIDDEN"},
@@ -266,6 +282,7 @@ def add_layer(mesh, name=FIRST):
     made.name = unique
     # As the tools write: a new overlay is no change of the mesh.
     put(overlays, "active", len(overlays.items) - 1)
+    hooks.overlay_added(mesh, made)
     return made
 
 
@@ -516,8 +533,9 @@ def lines_of(loop, axis=None):
     return [(points, (), closed, False)] + [(flipped(points, flip), flip, closed, False) for flip in flips]
 
 
-def loops_of(mesh, axis=None):
-    """The loops of `mesh` as the engine takes the curves, and their marks:
+def loops_of(mesh, axis=None, overlay=None):
+    """The loops of `overlay` (the active overlay of `mesh` by default) as
+    the engine takes the curves, and their marks:
     for each loop its
     points in the space of the object, whether it closes, whether it is
     sharp and whether the quads may let go of it (not locked); alongside, its
@@ -525,7 +543,7 @@ def loops_of(mesh, axis=None):
     more, and across the mirror of the object `axis`. Loops of fewer than
     two points, and those taken out of the remesh, are left out."""
     curves, marks = [], []
-    for loop in layer(mesh).items:
+    for loop in (layer(mesh) if overlay is None else overlay).items:
         if not sent(loop):
             continue
         for points, _, closed, _ in lines_of(loop, axis):
@@ -685,13 +703,14 @@ class OPENCLARE_OT_mesh_overlay_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def names_of(mesh, axis=None):
-    """The names of the loops of `mesh` that `loops_of` gives, in order:
+def names_of(mesh, axis=None, overlay=None):
+    """The names of the loops of `overlay` (the active overlay of `mesh` by
+    default) that `loops_of` gives, in order:
     a mirror is named after its loop and the axes it flips."""
     return [
         loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
                      else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
-        for loop in layer(mesh).items
+        for loop in (layer(mesh) if overlay is None else overlay).items
         if sent(loop)
         for _, flip, _, joined in lines_of(loop, axis)
     ]

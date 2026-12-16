@@ -29,7 +29,7 @@
 ## Votre premier remaillage
 
 1. Sélectionnez un maillage.
-2. Ouvrez le panneau *openclare* : éditeur Properties, onglet du maillage (*Object Data*).
+2. Ouvrez le panneau *openclare* : éditeur Properties, onglet des modificateurs (la clé), au-dessus de la pile.
 3. Appuyez sur *Remesh to Quads*.
 
 Le résultat est un nouvel objet à côté de l'original, qui reste tel quel. Blender reste libre pendant le calcul ; Échap l'arrête.

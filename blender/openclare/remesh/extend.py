@@ -3,7 +3,8 @@ wraps the Community add-on and takes the result on through the pipeline
 (UVs, bakes, export). Without such an add-on, nothing here is used.
 
 Its panels hang under the panel of this add-on (`bl_parent_id` set to
-"OPENCLARE_PT_panel") and need nothing from here. Its share of a run of
+"OPENCLARE_PT_panel", `bl_context` to "modifier", the tab it is on) and
+need nothing from here. Its share of a run of
 Remesh to Quads or Remesh Again goes through an `Extension`, added with
 `add`:
 

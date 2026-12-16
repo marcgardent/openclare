@@ -9,10 +9,11 @@ from .settings import SHAPES, fill_largest, set_smallest
 
 
 # Settings that are not copied from one object to another: what is shown,
-# and the object files of 0.1 named in the settings of their scene.
-# Settings shown twice, read and written through another: not kept.
+# the object files of 0.1 named in the settings of their scene, and the
+# overlay followed, one of the object's own mesh. Settings shown twice, read
+# and written through another: not kept.
 SHOWN_TWICE = {"smallest_quad", "quads_ratio"}
-NOT_COPIED = {"rna_type", "name", "source"} | SHOWN_TWICE
+NOT_COPIED = {"rna_type", "name", "source", "overlay"} | SHOWN_TWICE
 
 
 def copy_settings(given, taken):

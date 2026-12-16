@@ -59,8 +59,8 @@ class Remeshing:
             engine_settings, density = engine_settings_of(original, evaluated, source)
             # The loops, the index of each kept for its marks, and what a
             # locked one that could not be held is called.
-            self.curves, marks = curves.loops_of(original.data, symmetry_axis(original))
-            self.curve_names = curves.names_of(original.data, symmetry_axis(original))
+            self.curves, marks = curves.loops_of(original, symmetry_axis(original))
+            self.curve_names = curves.names_of(original, symmetry_axis(original))
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,

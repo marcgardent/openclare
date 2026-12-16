@@ -75,7 +75,7 @@ def patcher_of(context, owner):
 def fill(context, owner):
     """The patches the loops of `owner` close, filled (`engine.Patched`), in
     the space of the object, mirrors included."""
-    drawn, _ = curves.loops_of(owner.data, symmetry_axis(owner))
+    drawn, _ = curves.loops_of(owner, symmetry_axis(owner))
     lines = [(points, closed) for points, closed, *_ in drawn]
     size = loop_rows.size_field(context, owner).uniform
     return patcher_of(context, owner).fill(lines, size)

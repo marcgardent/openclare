@@ -1249,11 +1249,13 @@ first.openclare.quads, second.openclare.quads = 200, 500
 shape(first.openclare, "hard-surface")
 assert second.openclare.quads_around == 6 and first.openclare.quads == 200
 
-# The panel is in the Properties editor, on the tab of the mesh: for an
-# object to remesh, its settings; for a result, what it comes from.
+# The panel is in the Properties editor, on the tab of the modifiers, with
+# the stack: for an object to remesh, its settings; for a result, what it
+# comes from. The Mesh Overlays stay on the tab of the mesh.
 blocks = (openclare.remesh.panels.OPENCLARE_PT_input, openclare.remesh.panels.OPENCLARE_PT_engine, openclare.remesh.panels.OPENCLARE_PT_output, openclare.remesh.panels.OPENCLARE_PT_go)
 panels = (openclare.remesh.panels.OPENCLARE_PT_panel, *blocks)
-assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "data") for p in panels)
+assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "modifier") for p in panels)
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_mesh_overlays.bl_context == "data"
 assert not hasattr(bpy.types, "VIEW3D_PT_openclare") and all(p.bl_region_type == "WINDOW" for p in panels)
 alone(second)
 second.openclare.quads = 500

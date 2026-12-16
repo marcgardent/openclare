@@ -13,6 +13,9 @@ drawn but the curves, nothing said in their list but their names.
   error, the text None for nothing.
 - `list_header(layout, owner)`: what the panel of the curves shows above its
   list.
+- `overlay_added(mesh, overlay)`: a new overlay of `mesh`.
+- `overlay_renamed(mesh, old, new)`: an overlay of `mesh` named `old` is now
+  named `new`.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -35,6 +38,8 @@ HOOKS = {
     "drawn_on_curves": [],
     "curve_said": nothing_said,
     "list_header": nothing,
+    "overlay_added": nothing,
+    "overlay_renamed": nothing,
 }
 DEFAULTS = dict(HOOKS, drawn_on_curves=[])
 
@@ -66,3 +71,11 @@ def curve_said(owner, loop, index):
 
 def list_header(layout, owner):
     HOOKS["list_header"](layout, owner)
+
+
+def overlay_added(mesh, overlay):
+    HOOKS["overlay_added"](mesh, overlay)
+
+
+def overlay_renamed(mesh, old, new):
+    HOOKS["overlay_renamed"](mesh, old, new)

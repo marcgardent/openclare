@@ -1,8 +1,10 @@
 """The overlays of a mesh (`Mesh.mesh_overlays`): several per mesh, the
-tools drawing in the active one, each with its own mirror; and the curves
-of a file of before the overlays (`Mesh.openclare_loops`) moved to an
-overlay named "Overlay" when the file is opened, mirrored as the remesh's
-Symmetry was.
+tools drawing in the active one, each with its own mirror; the curves of a
+file of before the overlays (`Mesh.openclare_loops`) moved to an overlay
+named "Overlay" when the file is opened, mirrored as the remesh's Symmetry
+was; and the remesh of an object following the overlay its settings name
+(`OpenclareSettings.overlay`), whichever is active, through a rename, an
+undo and an Apply of the modifier that shows its result.
 
 Run with:
 blender -b --factory-startup --python-exit-code 1 --python blender/test_mesh_overlays.py"""
@@ -17,6 +19,7 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, loops, mirror  # noqa: E402
+from openclare.remesh import curves as remesh_curves, shown  # noqa: E402
 
 openclare.register()
 
@@ -42,6 +45,8 @@ except TypeError:
 # The first curve drawn makes the first overlay, named "Overlay".
 draw.kept(bpy.context, ball, ring(0.0), True, (False, False), None, 0.02)
 assert [one.name for one in overlays.items] == ["Overlay"] and overlays.active == 0
+# The first overlay of a mesh is the one its object's remesh follows.
+assert ball.openclare.overlay == "Overlay"
 first = loops.layer(ball.data)
 assert len(first.items) == 1 and loops.overlay_of(first.items[0]) == first
 
@@ -113,7 +118,85 @@ assert [loop.name for loop in overlay.items] == ["Loop 1", "Loop 2"]
 assert overlay.items[0].closed and overlay.items[0].sharp and not overlay.items[0].seam
 assert not overlay.items[1].closed and overlay.items[1].seam and len(overlay.items[1].points) == 20
 assert overlay.active == 1 and overlay.next_id == 7 and overlay.mirror == "Y", (overlay.active, overlay.next_id, overlay.mirror)
+assert bpy.data.objects["Sphere"].openclare.overlay == "Overlay"
 assert abs(overlay.items[0].points[0].co[2] - 0.2) < 1e-6
 # A mesh of the overlays keeps them as they were.
 assert [len(one.items) for one in bpy.data.meshes["Icosphere"].mesh_overlays.items] == [1]
 print("MIGRATION: the curves of a file of before are the overlay \"Overlay\", mirrored as the remesh was")
+
+
+# The remesh follows the overlay its settings name, not the active one: two
+# overlays, each with a sharp ring, one above, one below.
+def alone(target):
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    bpy.context.view_layer.objects.active = target
+    target.select_set(True)
+
+
+def sharp_heights(obj):
+    """The heights of the vertices of the sharp edges of what `obj` shows."""
+    mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    heights = {round(mesh.vertices[v].co.z, 1) for edge in mesh.edges if edge.use_edge_sharp for v in edge.vertices}
+    obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear()
+    return heights
+
+
+def remeshed(obj):
+    """What the remesh of `obj` made: the object it is held in."""
+    alone(obj)
+    assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
+    return bpy.context.active_object
+
+
+bpy.ops.mesh.primitive_uv_sphere_add(location=(0.0, 8.0, 0.0), segments=48, ring_count=24)
+head = bpy.context.active_object
+head.openclare.quads, head.openclare.adaptive_size = 600, 0.0
+draw.kept(bpy.context, head, ring(0.5), True, (True, False), None, 0.02)
+with bpy.context.temp_override(object=head, active_object=head):
+    assert bpy.ops.object.mesh_overlay_add() == {"FINISHED"}
+draw.kept(bpy.context, head, ring(-0.5), True, (True, False), None, 0.02)
+named = [one.name for one in head.data.mesh_overlays.items]
+assert named == ["Overlay", "Overlay.001"] and head.openclare.overlay == "Overlay", (named, head.openclare.overlay)
+assert remesh_curves.overlays_of(head) == (head.data.mesh_overlays, "items")
+# The active overlay is the second; the remesh reads the first.
+assert len(remesh_curves.loops_of(head, None)[0]) == 1
+assert remesh_curves.items(head)[0].points[0].co[2] > 0
+assert sharp_heights(remeshed(head)) == {0.5}, sharp_heights(bpy.context.active_object)
+head.openclare.overlay = "Overlay.001"
+below = remeshed(head)
+assert sharp_heights(below) == {-0.5}, sharp_heights(below)
+below = below.name
+
+# Renamed, the overlay is followed under its new name; another object of
+# another mesh is left as it was.
+head.data.mesh_overlays.items[1].name = "Below"
+assert head.openclare.overlay == "Below" and bpy.data.objects["Sphere"].openclare.overlay == "Overlay"
+# A name the mesh has not: nothing followed, no curve.
+head.openclare.overlay = "Nowhere"
+assert remesh_curves.loops_of(head, None) == ([], []) and not remesh_curves.items(head)
+head.openclare.overlay = "Overlay"
+
+# The choice is undone as any other setting.
+if bpy.ops.ed.undo_push.poll():
+    bpy.ops.ed.undo_push(message="Follow Overlay")
+    head.openclare.overlay = "Below"
+    bpy.ops.ed.undo_push(message="Follow Below")
+    name = head.name
+    bpy.ops.ed.undo()
+    head = bpy.data.objects[name]
+    assert head.openclare.overlay == "Overlay", head.openclare.overlay
+    print("UNDO: the overlay followed is undone")
+
+# The result taken into the object, as a click does, shown by the modifier
+# "openclare Show": Apply makes it the mesh of the object.
+shown.adopt(head, bpy.data.objects[below], "Refined")
+held = shown.modifier_of(head)
+assert held is not None and shown.choice(head) == "Refined"
+alone(head)
+with bpy.context.temp_override(object=head, active_object=head):
+    assert bpy.ops.object.modifier_apply(modifier=held.name) == {"FINISHED"}
+assert shown.modifier_of(head) is None and sharp_heights(head) == {-0.5}, sharp_heights(head)
+assert [one.name for one in head.data.mesh_overlays.items] == ["Overlay", "Below"]
+print("APPLY: the model shown is the mesh of the object")
+print("FOLLOWED: the remesh follows the overlay named in its settings, renamed or not")

@@ -29,7 +29,7 @@ Index of the cases:
 
 | Id | Case | Tool or place |
 |---|---|---|
-| [PANEL-SHOW](#panel-show--see-the-panel-of-an-object) | See the panel of an object | Properties, Object Data |
+| [PANEL-SHOW](#panel-show--see-the-panel-of-an-object) | See the panel of an object | Properties, Modifiers |
 | [REMESH-RUN](#remesh-run--remesh-to-quads) | Remesh to Quads | panel |
 | [REMESH-STOP](#remesh-stop--stop-a-run) | Stop a run | panel, Esc |
 | [REMESH-AGAIN](#remesh-again--remesh-again) | Remesh Again | panel of a result |
@@ -112,19 +112,21 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 | | |
 |---|---|
-| Place | Properties editor, Object Data tab (the green triangle) |
+| Place | Properties editor, Modifiers tab (the wrench) |
 | Preconditions | The object shown in the Properties editor is a mesh |
-| Result | The panel *openclare* is shown, above *Animation* and *Custom Properties* |
+| Result | The panel *openclare* is shown between *Add Modifier* and the stack: Blender draws the panels of add-ons there |
 | Undo | none |
 | Code | `panels.py`: `OPENCLARE_PT_panel` and its sub-panels |
 
 **Main scenario**
 
-1. USER selects a mesh that is not a result and opens the Object Data tab.
+1. USER selects a mesh that is not a result and opens the Modifiers tab.
 2. SYSTEM shows the panel *openclare*, with the preset menu in its header and four blocks:
-   - *Input*: *Hard Edges* (checkbox, *Angle*, an eye that previews them), *Marked Sharp*,
-     *Density* (a vertex group) and its *Factor*, the button *Density from Shape* (experimental);
-     under it the sub-panel *Loops*, closed at first;
+   - *Input*: *Mesh Overlay*, the overlay of the mesh whose curves the remesh follows, chosen by
+     its name (the first overlay of the mesh at first, renamed with it), *Hard Edges* (checkbox,
+     *Angle*, an eye that previews them), *Marked Sharp*, *Density* (a vertex group) and its
+     *Factor*, the button *Density from Shape* (experimental); the overlays themselves and their
+     curves are on the Object Data tab, in the panel *Mesh Overlays*;
    - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the experimental features shown,
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
    - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:

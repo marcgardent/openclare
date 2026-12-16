@@ -24,7 +24,7 @@ pieces, deep pockets, sculpts of millions of triangles) are listed apart, under
 
 ## The add-on: remeshing
 
-The panel *openclare* of the Properties editor, on the tab of the mesh.
+The panel *openclare* of the Properties editor, on the tab of the modifiers, above the stack.
 
 | Feature | State | What it lacks |
 |---|---|---|

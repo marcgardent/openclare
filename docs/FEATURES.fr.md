@@ -26,7 +26,7 @@ fonctions.
 
 ## Le greffon : le remaillage
 
-Le panneau *openclare* de l'éditeur Properties, dans l'onglet du maillage.
+Le panneau *openclare* de l'éditeur Properties, dans l'onglet des modificateurs, au-dessus de la pile.
 
 | Fonction | État | Ce qui lui manque |
 |---|---|---|

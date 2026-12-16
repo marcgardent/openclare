@@ -1,7 +1,10 @@
-"""The panel of openclare in the Properties editor, on the tab of the mesh
-of the object: for an object to remesh, its settings in blocks and the
-button; for a result, how it was made; the loops and the poles of the
-project."""
+"""The panel of openclare in the Properties editor, on the tab of the
+modifiers of the object, with the stack: for an object to remesh, the Mesh
+Overlay whose curves it follows, its settings in blocks and the button; for
+a result, how it was made; the poles of the project. The remesh is not
+destructive: the object keeps its own mesh, and the modifier "openclare
+Show" of its stack, which a remesh puts there, shows the model chosen
+(`shown`)."""
 
 import bpy
 from bl_ui.utils import PresetPanel
@@ -17,13 +20,14 @@ from .results import is_source, models_of, poles_owner, source_of
 from .settings import SHAPE_PRESETS, decimating, draft_first, symmetry_axis
 
 
-class DataPanel:
+class StackPanel:
     """Where the panels are: in the Properties editor, on the tab of the
-    mesh of the object."""
+    modifiers of the object. Blender draws the panels of the add-ons there
+    between Add Modifier and the modifiers of the stack."""
 
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
-    bl_context = "data"
+    bl_context = "modifier"
 
 
 def draw_remesh(layout, operator, icon, settings=None):
@@ -68,16 +72,12 @@ def draw_progress(row, running):
     row.operator(OPENCLARE_OT_stop.bl_idname, text="", icon="CANCEL")
 
 
-class OPENCLARE_PT_panel(DataPanel, bpy.types.Panel):
+class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
     """For an object to remesh: how; for a result: what it was made from
     and how it went"""
 
     bl_label = "openclare"
     bl_idname = "OPENCLARE_PT_panel"
-    # Before Animation and Custom Properties. Blender keeps the order a file
-    # saved for the panels it knew, and puts the others after: dragged up
-    # by its handle, the panel stays there.
-    bl_order = -1
 
     @classmethod
     def poll(cls, context):
@@ -138,7 +138,7 @@ class OPENCLARE_PT_shape_presets(PresetPanel, bpy.types.Panel):
     preset_add_operator = OPENCLARE_OT_shape_preset_add.bl_idname
 
 
-class SourcePanel(DataPanel):
+class SourcePanel(StackPanel):
     """A block of the panel of an object to remesh, in the order of
     `bl_order`: what is read on the object, what the engine does, what comes
     out, and the button."""
@@ -157,15 +157,30 @@ class SourcePanel(DataPanel):
         self.draw_settings(context, layout, owner, owner.openclare)
 
 
+def draw_overlay(layout, owner, settings):
+    """The Mesh Overlay whose curves the remesh follows, chosen among those of
+    the mesh by its name; what is wrong with it said under it. Nothing for a
+    mesh with no overlay: the first curve drawn makes one, followed."""
+    listed = curves.overlays_of(owner)
+    if listed is None:
+        return
+    layout.prop_search(settings, "overlay", *listed, icon="OUTLINER_DATA_GP_LAYER")
+    if not settings.overlay:
+        layout.label(text="No curve followed: choose a Mesh Overlay", icon="INFO")
+    elif settings.overlay not in getattr(*listed):
+        layout.label(text=f"The mesh has no Mesh Overlay named {settings.overlay}", icon="ERROR")
+
+
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
-    """What is read on the object: its hard edges, the density painted on it,
-    the curves drawn on it and the poles kept"""
+    """What is read on the object: the curves drawn on it, its hard edges,
+    the density painted on it and the poles kept"""
 
     bl_label = "Input"
     bl_idname = "OPENCLARE_PT_input"
     bl_order = 0
 
     def draw_settings(self, context, layout, owner, settings):
+        draw_overlay(layout, owner, settings)
         decimate = decimating(settings)
         # Decimate follows no hard edge.
         followed = layout.column()
@@ -317,7 +332,7 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
         draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.openclare)
 
 
-class OPENCLARE_PT_poles(DataPanel, bpy.types.Panel):
+class OPENCLARE_PT_poles(StackPanel, bpy.types.Panel):
     """The poles of the retopo project, on a result: those of the last
     result, drawn on it, and those touched by hand with the Poles tool,
     which the next remesh keeps"""

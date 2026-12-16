@@ -4,6 +4,9 @@ module of the add-on, which the remesh knows nothing of; `bridge` tells it
 how to read them (`install`). With nothing installed, a mesh has no curve:
 the remesh runs, and nothing is drawn along them.
 
+The curves of an object are those of the Mesh Overlay its settings follow
+(`OpenclareSettings.overlay`), one of several the mesh may have.
+
 A curve, as the functions below give it, is a record with `points`,
 `closed`, `use` (the remesh follows it), `mirror` (three booleans), and
 the marks `sharp`, `seam`, `locked`.
@@ -12,11 +15,11 @@ the marks `sharp`, `seam`, `locked`.
 import numpy
 
 
-def no_curves(_mesh, _axis):
+def no_curves(_owner, _axis):
     return [], []
 
 
-def no_names(_mesh, _axis):
+def no_names(_owner, _axis):
     return []
 
 
@@ -49,8 +52,9 @@ def white(_curve):
 
 
 HOOKS = {
-    # The curves of `mesh` as the engine takes them, with their marks, the
-    # mirror across `axis` (0, 1, 2 or None) added: (curves, marks).
+    # The curves of the object `owner` as the engine takes them, with their
+    # marks, the mirror across `axis` (0, 1, 2 or None) added: (curves,
+    # marks).
     "loops_of": no_curves,
     # The name of each curve of `loops_of`, in the same order.
     "names_of": no_names,
@@ -76,6 +80,10 @@ HOOKS = {
     "tool_active": false,
     # The axis (0, 1, 2) of the mirror of the curves of an object, or None.
     "mirror_of": none,
+    # Where the overlays of the mesh of an object are listed, for the
+    # setting that names the one followed: (data, name of its collection);
+    # None if the mesh has none.
+    "overlays_of": none,
 }
 DEFAULTS = dict(HOOKS)
 
@@ -93,12 +101,12 @@ def reset():
     HOOKS.update(DEFAULTS)
 
 
-def loops_of(mesh, axis):
-    return HOOKS["loops_of"](mesh, axis)
+def loops_of(owner, axis):
+    return HOOKS["loops_of"](owner, axis)
 
 
-def names_of(mesh, axis):
-    return HOOKS["names_of"](mesh, axis)
+def names_of(owner, axis):
+    return HOOKS["names_of"](owner, axis)
 
 
 def owner_shown(context):
@@ -143,3 +151,7 @@ def tool_active(context):
 
 def mirror_of(owner):
     return HOOKS["mirror_of"](owner)
+
+
+def overlays_of(owner):
+    return HOOKS["overlays_of"](owner)
