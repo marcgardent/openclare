@@ -22,11 +22,6 @@ def texts(shapes):
     return ["".join(text for text, _, _ in shape[3]) for shape in shapes if shape[0] == "text"]
 
 
-def gauge_rects(shapes, gauge):
-    x = progress.XS[gauge]
-    return [shape for shape in shapes if shape[0] in ("rect", "frame") and shape[1] == x]
-
-
 def tell(run, lines, now):
     for line in lines:
         if isinstance(line, tuple):

@@ -868,16 +868,6 @@ def loop_under(surface, plane, under, farthest):
     return [tuple(point) for point in loop[0]], None
 
 
-def cut_loop(context, owner, start, end):
-    """The loop round the volume under the line from `start` to `end`
-    (region pixels): (points in the space of `owner`, None), or (None, why
-    there is none). At once, in the thread of Blender."""
-    plane, under, why = cut_plane(context, owner, mesh_surface.surface_tree(context, owner), start, end)
-    if plane is None:
-        return None, why
-    return loop_under(mesh_surface.cut_surface(context, owner), plane, under, UNDER_STEPS * mesh_surface.step_of(owner))
-
-
 class Cutter:
     """Cuts the latest line asked for, in a thread of its own: numpy only,
     nothing of Blender. A line asked for while one is cut waits, and only

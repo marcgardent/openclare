@@ -434,14 +434,6 @@ impl Demand {
         self.areas.iter().sum()
     }
 
-    /// The edge the shape calls for at each vertex with `largest` for the
-    /// largest quad and no smallest, and the area each vertex stands for:
-    /// what tells how much of the surface asks for how small a quad.
-    pub fn wanted(&self, largest: f64) -> Vec<(f64, f64)> {
-        let reading = Reading::between(largest, f64::MIN_POSITIVE);
-        (0..self.areas.len()).map(|v| (self.asks(v, &reading), self.areas[v])).collect()
-    }
-
     /// The edge each vertex asks for under `reading`, before the smallest
     /// quad and any smoothing.
     pub fn asks_at_vertices(&self, reading: &Reading) -> Vec<f64> {

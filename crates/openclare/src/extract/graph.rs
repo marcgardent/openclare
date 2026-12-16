@@ -131,10 +131,6 @@ impl LatticeGraph {
         self.members[v as usize] = 0;
     }
 
-    pub fn edge_count(&self) -> usize {
-        self.adjacency.iter().map(Vec::len).sum::<usize>() / 2
-    }
-
     /// Drops clusters backed by far fewer input vertices than average: they
     /// are noise around position singularities, not lattice points.
     pub fn remove_spurious_vertices(&mut self) {
