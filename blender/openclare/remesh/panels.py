@@ -281,7 +281,10 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
         if shown:
             layout.prop(settings, "output", expand=True)
         else:
+            # Not split: a prop_enum under the property split draws its name in
+            # the label column and leaves the button empty.
             outputs = layout.row(align=True)
+            outputs.use_property_split = False
             outputs.prop_enum(settings, "output", "QUADS")
             outputs.prop_enum(settings, "output", "TRIANGLES")
         decimate = decimating(settings)
