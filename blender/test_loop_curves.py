@@ -21,8 +21,13 @@ for module in ("loops", "draw"):
 from openclare.base import bezier, generations, mesh_surface, pixels  # noqa: E402
 from openclare.mesh_overlay import picking  # noqa: E402
 from openclare.mesh_overlay import draw, edit, edit_session, keyboard, loops, point_edits, selection  # noqa: E402
+from openclare.mesh_overlay import attributes  # noqa: E402
 from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
+# The overlay alone, without the remesh: the marks are those its user
+# declares (`attributes`), here two as the remesh's.
+attributes.declare(attributes.Attribute("sharp", "Sharp", "", mark=True),
+                   attributes.Attribute("seam", "Seam", "", mark=True))
 loops.register()
 
 
