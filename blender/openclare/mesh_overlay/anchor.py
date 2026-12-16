@@ -370,7 +370,7 @@ def reanchor(context, owner, index, before=None):
     """Loop `index`, anchored on faces that are no longer the mesh's, laid
     again from where its points are: each on the nearest place of the
     surface. What was drawn on faces deleted goes with them, as a drawing
-    on a sheet goes with a piece cut out of it (docs/DOM.md 1.4, Marc, 11
+    on a sheet goes with a piece cut out of it (docs/MESH_OVERLAY.md 1.4, Marc, 11
     December 2026): a point goes if the number of its face (`FACE`) is no
     longer the mesh's and no face is left where it was (a dissolve keeps
     only one of the numbers of the faces it merges). The loop is cut on the
@@ -724,12 +724,12 @@ def step(context):
             STATE["faces"][name] = (key, *faces_facing(seen(context, owner)))
         if name in STATE["settle"]:
             # The pins put right on the loops moved by the shape: after the
-            # points are found again, the pins are imposed again (docs/DOM.md).
+            # points are found again, the pins are imposed again (docs/MESH_OVERLAY.md).
             STATE["settle"].discard(name)
             edit_session.impose(context, owner, set(), settle=True)
         if any(lost):
-            print(f"openclare: {owner.name}: faces gone under the loops: {lost[0]} of their points and "
-                  f"{lost[1]} loops went with them")
+            print(f"openclare: {owner.name}: faces gone under the curves: {lost[0]} of their points and "
+                  f"{lost[1]} curves went with them")
 
 
 def tick():

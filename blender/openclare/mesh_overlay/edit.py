@@ -1,5 +1,5 @@
 """The modes of the Loops tool that edit a loop as a Bezier curve
-(docs/LOOP_EDITING.md, column.py), one for each action, in Object Mode, no
+(docs/CURVE_EDITING.md, column.py), one for each action, in Object Mode, no
 modifier key: Edit Loop drags a control
 point, a handle, or the line between two points, which bends; Slide Loop
 drags the whole loop along the surface; Add Point and Delete Point take a
@@ -33,7 +33,7 @@ HANDLE_SIZE = 6.0
 CHOSEN = (1.0, 0.55, 0.0, 1.0)
 # The ring of a soft pin, a crossing that holds nothing yet, in pale blue.
 SOFT = (0.55, 0.75, 1.0, 0.7)
-TORN = "The loop cannot be laid there: it stays where it was"
+TORN = "The curve cannot be laid there: it stays where it was"
 SNAPPED = "Edge Snap: the point is on the edge"
 
 
@@ -142,10 +142,10 @@ def take_pressed(context, owner, kind, index, control, whole):
 
 
 class OPENCLARE_OT_loop_edit(bpy.types.Operator):
-    """Edit the loop pressed (the tools of the loops)"""
+    """Edit the curve pressed (the tools of the curves)"""
 
     bl_idname = "object.openclare_loop_edit"
-    bl_label = "Edit Loop"
+    bl_label = "Edit Curve"
     bl_options = {"REGISTER", "UNDO"}
 
     action: bpy.props.EnumProperty(
@@ -163,8 +163,8 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         name="Point",
         description="What a click of Delete Point does to the point clicked",
         items=[
-            ("DISSOLVE", "Dissolve", "The point goes, the loop keeps its line between its neighbours (Ctrl X)"),
-            ("DELETE", "Delete", "The point goes with its two segments: the loop is cut there, a closed one opened (X)"),
+            ("DISSOLVE", "Dissolve", "The point goes, the curve keeps its line between its neighbours (Ctrl X)"),
+            ("DELETE", "Delete", "The point goes with its two segments: the curve is cut there, a closed one opened (X)"),
         ],
         default="DISSOLVE",
     )
@@ -202,7 +202,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         self.tree = mesh_surface.surface_tree(context, owner)
         session = edit_session.Session(context, owner, index)
         if not session.curve:
-            self.report({"WARNING"}, "No curve holds this loop: draw it again")
+            self.report({"WARNING"}, "This curve has no control points: draw it again")
             return {"CANCELLED"}
         loops.put(loops.layer(owner.data), "active", index)
         if self.action == "EDIT" and kind != "LINE":
@@ -211,7 +211,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         kind_of = tool_state.select_filter(context)
         if mode == tool_state.LOOPS and kind_of == "PINS" and kind == "POINT" and \
                 not selection.is_pinned(loops.layer(owner.data).items[index].controls[control]):
-            # Pins (docs/DOM.md R12): a free point is not taken; a click
+            # Pins (docs/MESH_OVERLAY.md R12): a free point is not taken; a click
             # chooses none, a drag draws a lasso.
             return {"PASS_THROUGH"}
         if mode == tool_state.LOOPS and kind_of == "PINS" and kind == "LINE":
@@ -243,7 +243,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             if place is None and self.action == "ADD":
                 return {"CANCELLED"}
             if not clicked(session, self.action, control, place):
-                self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the loop could not be laid")
+                self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the curve could not be laid")
                 return {"CANCELLED"}
             return {"FINISHED"}
         start = pixels.hit(context, owner, self.tree, mouse)
@@ -286,7 +286,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 # header's mode says (Set, Extend, Subtract: a pen).
                 found = (self.drag.kind, self.drag.session.index, self.drag.control)
                 if tool_state.select_filter(context) == "CURVES" and tool_state.loop_tool(context) == tool_state.LOOPS:
-                    # Curves (docs/DOM.md R12): Select takes the curve whole;
+                    # Curves (docs/MESH_OVERLAY.md R12): Select takes the curve whole;
                     # the other tools' clicks stay on the point they press.
                     found = ("LINE",) + found[1:]
                 selection.click_choose(self.owner, found, tool_state.pen_mode(context))
@@ -402,13 +402,13 @@ def edit_key(action):
 
 
 class OPENCLARE_TL_loop_edit(tool_state.LoopTool):
-    """Edit Loop: its control points, handles and segments dragged."""
+    """Edit Curve: its control points, handles and segments dragged."""
 
     bl_idname = "openclare.loop_edit"
-    bl_label = "Edit Loop"
+    bl_label = "Edit Curve"
     bl_description = (
-        "Drag a point of a loop, a handle of the loop edited last, or the loop between two points to "
-        "bend it. The loop stays on the surface; Esc puts it back"
+        "Drag a point of a curve, a handle of the curve edited last, or the curve between two points to "
+        "bend it. The curve stays on the surface; Esc puts it back"
     )
     bl_keymap = (
         edit_key("EDIT"),
@@ -489,20 +489,20 @@ def edit_tool_properties(context):
 
 
 class OPENCLARE_TL_loop_slide(tool_state.LoopTool):
-    """Slide Loop: the whole loop dragged along the surface."""
+    """Slide Curve: the whole curve dragged along the surface."""
 
     bl_idname = "openclare.loop_slide"
-    bl_label = "Slide Loop"
-    bl_description = "Drag a loop to slide the whole of it along the surface. Esc puts it back"
+    bl_label = "Slide Curve"
+    bl_description = "Drag a curve to slide the whole of it along the surface. Esc puts it back"
     bl_keymap = (edit_key("SLIDE"),)
 
 
 class OPENCLARE_TL_loop_add(tool_state.LoopTool):
-    """Add Point: a control point put where the loop is clicked."""
+    """Add Point: a control point put where the curve is clicked."""
 
     bl_idname = "openclare.loop_add"
     bl_label = "Add Point"
-    bl_description = "Click on a loop to put a control point there"
+    bl_description = "Click on a curve to put a control point there"
     bl_keymap = (edit_key("ADD"),)
 
 
@@ -512,8 +512,8 @@ class OPENCLARE_TL_loop_remove(tool_state.LoopTool):
     bl_idname = "openclare.loop_remove"
     bl_label = "Delete Point"
     bl_description = (
-        "Click on a control point of a loop: Dissolve takes it away and the loop keeps its line; Delete takes its "
-        "two segments too, cutting the loop there. A loop left under two points goes"
+        "Click on a control point of a curve: Dissolve takes it away and the curve keeps its line; Delete takes its "
+        "two segments too, cutting the curve there. A curve left under two points goes"
     )
     bl_keymap = (edit_key("REMOVE"),)
 
@@ -522,11 +522,11 @@ class OPENCLARE_TL_loop_remove(tool_state.LoopTool):
 
 
 class OPENCLARE_TL_loop_simplify(tool_state.LoopTool):
-    """Simplify Loop: fewer control points at each click."""
+    """Simplify Curve: fewer control points at each click."""
 
     bl_idname = "openclare.loop_simplify"
-    bl_label = "Simplify Loop"
-    bl_description = "Click on a loop to give it fewer control points: its shape smooths a little at each click"
+    bl_label = "Simplify Curve"
+    bl_description = "Click on a curve to give it fewer control points: its shape smooths a little at each click"
     bl_keymap = (edit_key("SIMPLIFY"),)
 
 

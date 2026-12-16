@@ -382,7 +382,7 @@ def check_ctrl_click():
 def alt_click_with_point():
     # The end of the loop Ctrl+click made is chosen; Alt+click on the
     # equator only puts a point there: what is chosen does not count
-    # (docs/DOM.md DOM-12).
+    # (docs/MESH_OVERLAY.md DOM-12).
     loop = layer_to_write(owner().data).items[-1]
     assert not any(c.pin_kind for c in loop.controls), "Ctrl+click from an end pins nothing"
     STATE["count"] = len(loop.controls)

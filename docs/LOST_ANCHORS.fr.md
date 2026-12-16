@@ -2,7 +2,7 @@
 
 *[English version](LOST_ANCHORS.md)*
 
-<p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="DOM.fr.md">DOM</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
+<p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
 > **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage. Il tient en **3 index de sommets** (les coins du triangle), **2 poids** (le troisième s'en déduit) et le **numéro du polygone** : rien que de la topologie. À côté, chaque point garde sa **position 3D**, recalculée depuis l'arrimage tant que les faces ne changent pas. Quand elles changent, les index ne désignent plus les mêmes sommets et l'arrimage est perdu ; seule la position 3D reste, et tout repart d'elle. Détails : [Les courbes dans le maillage](CURVES_IN_MESH.fr.md).
 

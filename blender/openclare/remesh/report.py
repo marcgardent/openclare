@@ -23,7 +23,7 @@ def said_of(error, names):
     named = [names[k] if k < len(names) else f"curve {k + 1}" for k in curves]
     them = "it" if len(named) == 1 else "them"
     return (
-        f"{', '.join(named)} could not be followed ({error.cause}). Untick Locked on {them} in the Loops panel "
+        f"{', '.join(named)} could not be followed ({error.cause}). Untick Locked on {them} in the Curves panel "
         f"to let the quads go their way there, or draw {them} elsewhere"
     )
 
@@ -199,7 +199,7 @@ def a_draft(told):
 
 
 def hurried(told):
-    return "Stopped early: the loops closed so far are kept" if told.get("hurried") == "1" else None
+    return "Stopped early: the curves closed so far are kept" if told.get("hurried") == "1" else None
 
 
 def shape_called_for(told):

@@ -3,6 +3,9 @@
 **State: study, 3 December 2026. The principle below and every decision of section 9 are settled
 (Marc); section 10 gives the milestones.** UVs are out of scope (openclare PRO).
 
+*Words of that date: the loops are now the curves of a Mesh Overlay
+([MESH_OVERLAY.md](MESH_OVERLAY.md)); Draw on Mesh names the tool that draws them.*
+
 **Principle (Marc, 3 December 2026): the engine stays, from 0 to 100.** Retopology runs on one
 continuum. With nothing drawn, it is fully automatic, as openclare is today. The more the artist
 draws (loops, crossings, closed patches), the more the engine follows their intent. With everything
@@ -308,7 +311,7 @@ is cut there, as Delete cuts it, rather than run through the points left; a segm
 over faces deleted is cut too; since 10 December 2026 (Marc), each piece ends on the rim of the hole,
 where its line leaves the surface, a control point put there; since 11 December 2026 (Marc), a point
 knows its face by a hidden face attribute, `.openclare_face`, copied to the faces cut from it, and
-goes when that number is gone, as a drawing goes with a piece cut out of a sheet (docs/DOM.md 1.4).
+goes when that number is gone, as a drawing goes with a piece cut out of a sheet (docs/MESH_OVERLAY.md 1.4).
 Its counts and, for a label, its filler go with it. The edge
 cases:
 
@@ -390,7 +393,7 @@ cages that follow the sculpt. Three arguments to bring:
 - **It is general and small**: two point attributes on a data type that exists, readable by Geometry
   Nodes, with the hair precedent showing the need.
 
-The proposal itself is drafted as a design proposal: [DOM.md](DOM.md); what is specific to openclare and Blade is in [DOM_IMPLEMENTATION.md](DOM_IMPLEMENTATION.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
+The proposal itself is drafted as a design proposal: [MESH_OVERLAY.md](MESH_OVERLAY.md); what is specific to openclare and Blade is in [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md). Contacting him is a step outside the project, for Marc to decide (decision M6), after milestone G3
 gives something to show.
 
 ## 8. What stays out

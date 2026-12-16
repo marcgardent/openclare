@@ -1,4 +1,4 @@
-"""The loops of a retopo project (docs/LOOP_EDITING.md): lines on the surface
+"""The loops of a retopo project (docs/CURVE_EDITING.md): lines on the surface
 of the source along which the quad mesh is to have a line of edges, kept as
 data of its mesh, as the poles are (`poles`), and not as curve objects.
 
@@ -55,7 +55,7 @@ def written(owner, _context=None):
 
 
 class OpenclareLoopPoint(bpy.types.PropertyGroup):
-    """A point of a loop, in the space of the object."""
+    """A point of a curve, in the space of the object."""
 
     co: bpy.props.FloatVectorProperty(options=set(), name="Position", size=3, subtype="XYZ")
     # Where it lies on the mesh as seen (`anchor`): the three vertices of its
@@ -68,12 +68,12 @@ class OpenclareLoopPoint(bpy.types.PropertyGroup):
 
 
 class OpenclareLoopControl(bpy.types.PropertyGroup):
-    """A control point of a loop, in the space of the object (`bezier`)."""
+    """A control point of a curve, in the space of the object (`bezier`)."""
 
     co: bpy.props.FloatVectorProperty(options=set(), name="Position", size=3, subtype="XYZ")
     left: bpy.props.FloatVectorProperty(options=set(), name="Left Handle", size=3, subtype="XYZ")
     right: bpy.props.FloatVectorProperty(options=set(), name="Right Handle", size=3, subtype="XYZ")
-    corner: bpy.props.BoolProperty(options=set(), name="Corner", description="The loop turns sharply there")
+    corner: bpy.props.BoolProperty(options=set(), name="Corner", description="The curve turns sharply there")
     # As a point's, and each handle read in the frame of that triangle, so
     # that it turns with it (`anchor`).
     anchor_vertices: bpy.props.IntVectorProperty(options={"HIDDEN"}, size=3)
@@ -84,20 +84,20 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     left_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     right_frame: bpy.props.FloatVectorProperty(options={"HIDDEN"}, size=3)
     # A number of its own in the mesh, never given again, that a pin names it
-    # by (`pins`, docs/DOM.md); 0 for none yet.
+    # by (`pins`, docs/MESH_OVERLAY.md); 0 for none yet.
     id: bpy.props.IntProperty(options={"HIDDEN"})
     # Its pin (`pins`): none (0), or pinned (2): one place with the control
     # point `pin_target`, the points pinned together naming each other round
     # a cycle.
     pin_kind: bpy.props.IntProperty(options={"HIDDEN"})
     pin_target: bpy.props.IntProperty(options={"HIDDEN"})
-    # Held on the cut of the mirror (`mirror`, docs/DOM.md M3): 0 none; 1, 2,
+    # Held on the cut of the mirror (`mirror`, docs/MESH_OVERLAY.md M3): 0 none; 1, 2,
     # 3 the plane across X, Y, Z.
     mirror_axis: bpy.props.IntProperty(options={"HIDDEN"})
 
 
 class OpenclareLoop(bpy.types.PropertyGroup):
-    """A loop of the project: a line the quad mesh is to have edges along."""
+    """A curve of the project: a line the quad mesh is to have edges along."""
 
     points: bpy.props.CollectionProperty(type=OpenclareLoopPoint, options=set())
     # The Bezier curve the points are the line of; none for a loop that was
@@ -112,8 +112,8 @@ class OpenclareLoop(bpy.types.PropertyGroup):
         options=set(),
         name="Mirror",
         description=(
-            "Mirror the loop across these planes of the object, through its origin, as the Mirror modifier does: "
-            "the remesh follows the copies too. Not across a plane the loop crosses, which it is its own mirror on"
+            "Mirror the curve across these planes of the object, through its origin, as the Mirror modifier does: "
+            "the remesh follows the copies too. Not across a plane the curve crosses, which it is its own mirror on"
         ),
         size=3,
         subtype="XYZ",
@@ -126,7 +126,7 @@ class OpenclareLoop(bpy.types.PropertyGroup):
     hide: bpy.props.BoolProperty(
         options=set(),
         name="Hide in Viewport",
-        description="Hide this loop in the viewport: the tools no longer take it, and the remesh still follows it",
+        description="Hide this curve in the viewport: the tools no longer take it, and the remesh still follows it",
         default=False,
         update=written,
     )
@@ -156,15 +156,15 @@ class MeshOverlay(bpy.types.PropertyGroup):
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
     active: bpy.props.IntProperty(
         options={"HIDDEN"},
-        name="Loop Edited",
-        description="The loop edited last, or chosen in the list: its handles are shown",
+        name="Curve Edited",
+        description="The curve edited last, or chosen in the list: its handles are shown",
         default=-1,
         update=written,
     )
     control: bpy.props.IntProperty(
         options={"HIDDEN"},
         name="Control Point",
-        description="The control point of the loop edited last that was pressed last: the type of its handles is set "
+        description="The control point of the curve edited last that was pressed last: the type of its handles is set "
         "with V",
         default=-1,
         update=written,
@@ -341,7 +341,7 @@ def add(mesh, points, closed, marks, name=None):
     with the `marks` (`attributes.marks_of`). Returns it."""
     curves = layer_to_write(mesh).items
     loop = curves.add()
-    loop.name = name or f"Loop {len(curves)}"
+    loop.name = name or f"Curve {len(curves)}"
     for attribute, on in zip(attributes.marks(), marks):
         put(loop, attribute.name, bool(on))
     set_points(loop, points, closed)
@@ -487,7 +487,7 @@ def lines_of(loop, axis=None):
     each (points, the axes flipped, closed, joined); `axis` the mirror of the
     object. A loop with an end on the plane of that mirror, mirrored across
     it alone, is one line with its image, joined there (`joined`): closed
-    when both ends are on the plane (docs/DOM.md M3)."""
+    when both ends are on the plane (docs/MESH_OVERLAY.md M3)."""
     points = points_of(loop)
     closed = loop.closed and len(points) > 2
     flips = mirrors(loop, axis)
@@ -576,11 +576,11 @@ def old_curves_of(owner):
 
 
 class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
-    """Make the curve objects an openclare of before the loops drew on this object loops of it, one per
+    """Make the curve objects an older openclare drew on this object curves of its active Mesh Overlay, one per
     stretch, their marks kept, and take the curve objects away"""
 
     bl_idname = "object.openclare_curves_to_loops"
-    bl_label = "Convert Curves to Loops"
+    bl_label = "Convert Old Curves"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -596,12 +596,12 @@ class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
         drawn = old_curves(owner)
         for curve in drawn:
             bpy.data.objects.remove(curve)
-        self.report({"INFO"}, f"openclare: {len(curves)} loops made of {len(drawn)} curves")
+        self.report({"INFO"}, f"openclare: {len(curves)} curves made of {len(drawn)} curve objects")
         return {"FINISHED"}
 
 
 class OPENCLARE_OT_loops_clear(bpy.types.Operator):
-    """Forget the loops of this object"""
+    """Forget the curves of this object"""
 
     bl_idname = "object.openclare_loops_clear"
     bl_label = "Clear"
@@ -659,7 +659,7 @@ def summary(loops):
     """What the panel says of the loops of a project."""
     items = loops.items
     closed = sum(loop.closed for loop in items)
-    said = f"{len(items)} loops: {closed} closed, {len(items) - closed} open"
+    said = f"{len(items)} curves: {closed} closed, {len(items) - closed} open"
     left_out, hidden = sum(not attributes.in_use(loop) for loop in items), sum(loop.hide for loop in items)
     if left_out:
         said += f", {left_out} {', '.join(one.off_said for one in attributes.listed())}"

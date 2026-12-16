@@ -200,7 +200,7 @@ def star(valence, radius, spokes=True):
 
 
 def hidden_by_tool(context):
-    """Whether a tool of the curves (Draw on Mesh, docs/DOM.md) is active:
+    """Whether a tool of the curves (Draw on Mesh, docs/MESH_OVERLAY.md) is active:
     the poles are not drawn then, so that they are not taken for its points."""
     return curves.tool_active(context)
 

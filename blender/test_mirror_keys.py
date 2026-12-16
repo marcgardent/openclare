@@ -1,4 +1,4 @@
-"""The mirror of the Loops tool (docs/DOM.md DOM-24, rules M1 to M4) driven by
+"""The mirror of the Loops tool (docs/MESH_OVERLAY.md DOM-24, rules M1 to M4) driven by
 real events: the mirror turned on by its operator (the X of the header); in the
 Draw mode, a stroke held across the cut lights "Mirror" there before the
 release, and let go it is kept on the side it started on, its end pinned on

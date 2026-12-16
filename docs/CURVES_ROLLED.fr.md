@@ -98,7 +98,7 @@ Un maillage plat n'a pas besoin de tir. Sur une charnière entre deux faces, la 
 
 Avant la 0.38.0, un segment était la Bezier de ses quatre points **dans l'espace**, poignées libres dans l'espace, et chaque échantillon était posé sur la place la plus proche du maillage. À travers l'arête d'une boîte, cette courbe passe dans le vide, et deux échantillons voisins peuvent tomber sur deux faces éloignées. L'ancien code fermait ces trous par dichotomie, et quand elle échouait en coupant le maillage par un plan (au plus quatre coupes par ligne). Dans la sonde de [SURFACE_BEZIER.md](SURFACE_BEZIER.md), au-dessus de l'arête d'un cube, l'ancienne courbe était à 0,31 de la Bezier des faces dépliées, la roulée à 0,017. Cette sonde est un prototype Python sur des surfaces analytiques, pas le code Rust.
 
-L'ancienne méthode reste le **secours** : là où la courbe roulée est déchirée (un trou du maillage, deux morceaux séparés, aucune marche ne passe), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) pose le segment comme avant, pour qu'aucune boucle ne se perde.
+L'ancienne méthode reste le **secours** : là où la courbe roulée est déchirée (un trou du maillage, deux morceaux séparés, aucune marche ne passe), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) pose le segment comme avant, pour qu'aucune courbe ne se perde.
 
 ## D'un trait aux contrôles
 

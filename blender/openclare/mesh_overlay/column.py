@@ -165,10 +165,10 @@ def set_mode(context, mode):
 
 
 class OPENCLARE_OT_loops_mode(bpy.types.Operator):
-    """Pick what a press of the Loops tool does"""
+    """Pick what a press of the Draw on Mesh tool does"""
 
     bl_idname = tool_state.MODE_OPERATOR
-    bl_label = "Loops Mode"
+    bl_label = "Draw on Mesh Mode"
     bl_options = {"INTERNAL"}
 
     mode: bpy.props.EnumProperty(
@@ -211,10 +211,10 @@ def filter_changed(context):
 
 
 class OPENCLARE_OT_loops_filter(bpy.types.Operator):
-    """What the Loops tool works on: points, whole curves or pins, as Vertex, Edge, Face (1, 2, 3)"""
+    """What the Draw on Mesh tool works on: points, whole curves or pins, as Vertex, Edge, Face (1, 2, 3)"""
 
     bl_idname = "object.openclare_loops_filter"
-    bl_label = "Loops Filter"
+    bl_label = "Draw on Mesh Filter"
     bl_options = {"INTERNAL"}
 
     filter: bpy.props.EnumProperty(items=[(key, key.title(), "") for key in tool_state.FILTERS])
@@ -228,10 +228,10 @@ class OPENCLARE_OT_loops_filter(bpy.types.Operator):
 
 
 class OPENCLARE_OT_loops_pick(bpy.types.Operator):
-    """Pick the mode of the Loops tool in its column, if the press is there"""
+    """Pick the mode of the Draw on Mesh tool in its column, if the press is there"""
 
     bl_idname = "object.openclare_loops_pick"
-    bl_label = "Pick Loops Mode"
+    bl_label = "Pick Draw on Mesh Mode"
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):
@@ -257,10 +257,10 @@ CLICK_ONLY = {idname for idname, mode in MODE_CLASSES.items() if plain_left(mode
 
 
 class OPENCLARE_OT_loops_drag_nothing(bpy.types.Operator):
-    """A drag in a mode of the Loops tool that acts on a click: nothing moved"""
+    """A drag in a mode of the Draw on Mesh tool that acts on a click: nothing moved"""
 
     bl_idname = "object.openclare_loops_drag_nothing"
-    bl_label = "Loops Drag"
+    bl_label = "Draw on Mesh Drag"
     bl_options = {"INTERNAL"}
 
     def invoke(self, context, event):
@@ -273,7 +273,7 @@ def keymap():
     """The press of the column first, and a drag that does nothing in a mode
     acting on a click only, then the plain presses and clicks of each mode (each lets the others' pass, the settings of the tool given to
     its operator), then the keys and the clicks with a modifier, all of the
-    curves (docs/DOM.md R2)."""
+    curves (docs/MESH_OVERLAY.md R2)."""
     entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
                (OPENCLARE_OT_loops_drag_nothing.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None)]
     handed = []
@@ -292,16 +292,16 @@ def keymap():
 
 
 class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
-    """The Loops tool: the mode picked in its column says what a press does."""
+    """The Draw on Mesh tool: the mode picked in its column says what a press does."""
 
     bl_space_type = "VIEW_3D"
     bl_context_mode = "OBJECT"
     bl_idname = tool_state.LOOPS
-    bl_label = "Loops (openclare)"
+    bl_label = "Draw on Mesh"
     bl_description = (
-        "Draw and edit the loops of the selected mesh, for its result to have edges along them. Picked here, "
+        "Draw and edit the curves of the selected mesh, for its result to have edges along them. Picked here, "
         "the keys of Blender's curves: click to choose points, G, R, S, X, Ctrl+X, Ctrl+click, E. The column beside "
-        "the toolbar picks a mode instead: draw a loop, ring a limb, delete a loop, edit or slide it, add or "
+        "the toolbar picks a mode instead: draw a curve, ring a limb, delete a curve, edit or slide it, add or "
         "delete a point, simplify it; clicked again, back to the keys"
     )
     bl_icon = glyphs.icon_path("loops")
@@ -349,9 +349,9 @@ def watch_activation(shown):
 
 
 class OPENCLARE_MT_loops_modes(bpy.types.Menu):
-    """The modes of the Loops tool, as Shift Space lists Blender's tools"""
+    """The modes of the Draw on Mesh tool, as Shift Space lists Blender's tools"""
 
-    bl_label = "Loops Modes"
+    bl_label = "Draw on Mesh Modes"
     bl_idname = "OPENCLARE_MT_loops_modes"
 
     def draw(self, context):

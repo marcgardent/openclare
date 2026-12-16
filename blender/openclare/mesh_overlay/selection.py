@@ -1,4 +1,4 @@
-"""The control points chosen (docs/DOM.md R12): for each mesh, the points of
+"""The control points chosen (docs/MESH_OVERLAY.md R12): for each mesh, the points of
 its loops that the keys of the Loops tool act on, kept while Blender runs,
 not in the file."""
 
@@ -33,7 +33,7 @@ def is_pinned(control):
 
 def filtered(owner, found, kind):
     """The points `found` ({loop: points}) as the filter `kind` takes them
-    (docs/DOM.md R12): as they are (POINTS), each loop touched whole
+    (docs/MESH_OVERLAY.md R12): as they are (POINTS), each loop touched whole
     (CURVES), or the pinned ones only (PINS)."""
     items = loops.layer(owner.data).items
     if kind == "CURVES":

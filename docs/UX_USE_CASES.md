@@ -11,7 +11,7 @@ the specifications: what a spec asks for and the code does not do is left out, a
 the web edition, so that the two can be brought together: the format is kept the same in every
 case for that.
 
-Not covered here: the pins of the loops (written in PR #414, to be added in this format once
+Not covered here: the pins of the curves (written in PR #414, to be added in this format once
 merged), the PRO edition, the command line and the libraries.
 
 ## Contents
@@ -19,8 +19,8 @@ merged), the PRO edition, the command line and the libraries.
 1. [Conventions](#1-conventions)
 2. [The panel: remeshing](#2-the-panel-remeshing)
 3. [Quad Picker](#3-quad-picker)
-4. [The Loops tool](#4-the-loops-tool)
-5. [The Loops panel](#5-the-loops-panel)
+4. [The Draw on Mesh tool](#4-the-curves-tool)
+5. [The Curves panel](#5-the-curves-panel)
 6. [The Poles tool and panel](#6-the-poles-tool-and-panel)
 7. [Reflection Check](#7-reflection-check)
 8. [Gaps found while reading the code](#8-gaps-found-while-reading-the-code)
@@ -39,18 +39,18 @@ Index of the cases:
 | [SET-HARD-EDGES](#set-hard-edges--preview-the-hard-edges) | Preview the hard edges | panel, Input |
 | [SET-DENSITY-SHAPE](#set-density-shape--density-from-shape) | Density from Shape | panel, Input |
 | [PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object) | Pick a quad size on the object | eyedropper |
-| [LOOPS-TOOL](#loops-tool--take-the-loops-tool-and-pick-a-mode) | Take the Loops tool and pick a mode | toolbar, column |
-| [LOOPS-DRAW](#loops-draw--draw-a-loop) | Draw a loop | Draw Loop |
-| [LOOPS-DRAW-SNAP](#loops-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge) | Keep a stroke to a crease or a hard edge | Draw Loop |
-| [LOOPS-RADIUS](#loops-radius--set-the-snap-radius-with-the-mouse) | Set the snap radius with the mouse | Draw Loop, Edit Loop |
-| [LOOPS-RING](#loops-ring--ring-a-limb) | Ring a limb | Ring Loop |
-| [LOOPS-DELETE](#loops-delete--delete-a-loop) | Delete a loop | Delete Loop |
-| [LOOPS-EDIT](#loops-edit--drag-a-point-a-handle-or-the-line) | Drag a point, a handle or the line | Edit Loop |
-| [LOOPS-HANDLE-TYPE](#loops-handle-type--set-the-handles-of-a-point) | Set the handles of a point | Edit Loop, keys |
-| [LOOPS-SLIDE](#loops-slide--slide-a-loop) | Slide a loop | Slide Loop |
-| [LOOPS-ADD-POINT](#loops-add-point--add-a-control-point) | Add a control point | Add Point |
-| [LOOPS-DELETE-POINT](#loops-delete-point--delete-a-control-point) | Delete or dissolve a control point | Delete Point |
-| [LOOPS-SIMPLIFY](#loops-simplify--simplify-a-loop) | Simplify a loop | Simplify Loop |
+| [CURVES-TOOL](#curves-tool--take-the-curves-tool-and-pick-a-mode) | Take the Draw on Mesh tool and pick a mode | toolbar, column |
+| [CURVES-DRAW](#curves-draw--draw-a-curve) | Draw a curve | Draw Curve |
+| [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge) | Keep a stroke to a crease or a hard edge | Draw Curve |
+| [CURVES-RADIUS](#curves-radius--set-the-snap-radius-with-the-mouse) | Set the snap radius with the mouse | Draw Curve, Edit Curve |
+| [CURVES-RING](#curves-ring--ring-a-limb) | Ring a limb | Ring Curve |
+| [CURVES-DELETE](#curves-delete--delete-a-curve) | Delete a curve | Delete Curve |
+| [CURVES-EDIT](#curves-edit--drag-a-point-a-handle-or-the-line) | Drag a point, a handle or the line | Edit Curve |
+| [CURVES-HANDLE-TYPE](#curves-handle-type--set-the-handles-of-a-point) | Set the handles of a point | Edit Curve, keys |
+| [CURVES-SLIDE](#curves-slide--slide-a-curve) | Slide a curve | Slide Curve |
+| [CURVES-ADD-POINT](#curves-add-point--add-a-control-point) | Add a control point | Add Point |
+| [CURVES-DELETE-POINT](#curves-delete-point--delete-a-control-point) | Delete or dissolve a control point | Delete Point |
+| [CURVES-SIMPLIFY](#curves-simplify--simplify-a-curve) | Simplify a curve | Simplify Curve |
 | [KEYS-SELECT](#keys-select--choose-points) | Choose points | keyboard mode |
 | [KEYS-DRAG](#keys-drag--drag-what-is-pressed) | Drag what is pressed | keyboard mode |
 | [KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points) | Move, turn or scale the chosen points | keyboard mode |
@@ -60,14 +60,14 @@ Index of the cases:
 | [KEYS-PEN](#keys-pen--the-keys-gestures-with-a-pen) | The keys' gestures with a pen | header of the keyboard mode, Extrude |
 | [KEYS-ADD](#keys-add--add-a-point-or-extend-an-end) | Add a point, or extend an end | keyboard mode |
 | [KEYS-EXTRUDE](#keys-extrude--extrude-from-an-end) | Extrude from an end | keyboard mode |
-| [LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them) | See the loops and the quads along them | viewport |
-| [LOOPS-FOLLOW](#loops-follow--loops-follow-a-change-of-the-mesh) | Loops follow a change of the mesh | system |
-| [LOOPS-MIRROR](#loops-mirror--draw-with-a-mirror) | Draw with a mirror | header of the Loops tool |
-| [LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-loop) | Choose, rename, leave out or hide a loop | Loops panel |
-| [LOOP-SET](#loop-set--set-a-loop) | Set a loop: locked, marks, mirror | Loop panel |
-| [LIST-DELETE](#list-delete--delete-the-loop-chosen) | Delete the loop chosen | Loops panel |
-| [LIST-CLEAR](#list-clear--clear-the-loops) | Clear the loops | Loops panel |
-| [LIST-CONVERT](#list-convert--convert-old-curves-to-loops) | Convert old curves to loops | Loops panel |
+| [CURVES-SEE](#curves-see--see-the-curves-and-the-quads-along-them) | See the curves and the quads along them | viewport |
+| [CURVES-FOLLOW](#curves-follow--curves-follow-a-change-of-the-mesh) | Curves follow a change of the mesh | system |
+| [CURVES-MIRROR](#curves-mirror--draw-with-a-mirror) | Draw with a mirror | header of the Draw on Mesh tool |
+| [LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-curve) | Choose, rename, leave out or hide a curve | Curves panel |
+| [CURVE-SET](#curve-set--set-a-curve) | Set a curve: locked, marks, mirror | Curve panel |
+| [LIST-DELETE](#list-delete--delete-the-curve-chosen) | Delete the curve chosen | Curves panel |
+| [LIST-CLEAR](#list-clear--clear-the-curves) | Clear the curves | Curves panel |
+| [LIST-CONVERT](#list-convert--convert-old-curve-objects) | Convert old curve objects | Curves panel |
 | [POLES-MOVE](#poles-move--drag-a-pole) | Drag a pole | Poles tool |
 | [POLES-ADD](#poles-add--add-a-pole) | Add a pole | Poles tool |
 | [POLES-PIN](#poles-pin--pin-or-free-a-pole) | Pin or free a pole | Poles tool |
@@ -90,8 +90,8 @@ Blender names it (`E`, `Ctrl+click`, `Esc`, `Enter`). *The mouse* is the pointer
 viewport.
 
 **Words.** The *object* is the mesh the user works on (the source); a *result* is a mesh object
-the add-on made from it. A *loop* is a line on the surface of the object, which the result is to
-have edges along. A loop has *control points* with two *handles* each (a Bezier curve laid on the
+the add-on made from it. A *curve* is a line on the surface of the object, which the result is to
+have edges along. A curve has *control points* with two *handles* each (a Bezier curve laid on the
 surface); its *line* is the curve laid on the surface. *Laid* means the line could be put whole on
 the surface; *torn*, that it could not. The *header* is the tool settings bar at the top of the
 3D viewport; the *status bar* is Blender's, at the bottom.
@@ -163,7 +163,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 **Main scenario**
 
 1. USER clicks *Remesh to Quads*.
-2. SYSTEM reads the object as it is seen (modifiers applied), its settings, its loops and its
+2. SYSTEM reads the object as it is seen (modifiers applied), its settings, its curves and its
    poles, and starts the engine in a thread of its own.
 3. SYSTEM replaces the button by a progress bar naming the stage, with a stop button beside it,
    and writes "openclare: *stage*... (Esc to stop)" in the status bar at each stage.
@@ -177,11 +177,11 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 **Extensions**
 
 - 2a. The engine's library cannot be loaded, or the object cannot be read (a density group that
-  does not exist, a locked loop that no mesh can hold): SYSTEM reports the error; nothing is made.
+  does not exist, a locked curve that no mesh can hold): SYSTEM reports the error; nothing is made.
 - 2b. Output is *Triangles* for *Shape*: SYSTEM runs Blender's Decimate (Collapse) at once, with no
   thread and no bar, and goes to 5.
 - 3a. USER presses Esc, or the stop button: [REMESH-STOP](#remesh-stop--stop-a-run).
-- 5a. The engine fails: SYSTEM reports its error, naming a locked loop it could not hold; nothing
+- 5a. The engine fails: SYSTEM reports its error, naming a locked curve it could not hold; nothing
   is made.
 - 5b. The object was deleted during the run: SYSTEM reports "the object was removed while it was
   being remeshed".
@@ -226,7 +226,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 **Main scenario**
 
-1. USER changes settings on the original (or its loops, its poles), selects the result, and clicks
+1. USER changes settings on the original (or its curves, its poles), selects the result, and clicks
    *Remesh Again*.
 2. SYSTEM remeshes the original with its settings as they are now, as in
    [REMESH-RUN](#remesh-run--remesh-to-quads), steps 2 to 4.
@@ -419,16 +419,16 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 - During the case the view turns, pans and zooms as usual, the panels work, Alt+drag orbits
   (Emulate 3 Button Mouse); every other key is held back from the object.
 
-## 4. The Loops tool
+## 4. The Draw on Mesh tool
 
-The tool *Loops (openclare)* is one button in the toolbar (T) of Object Mode. While it is
-active, a column beside the toolbar holds its modes in three blocks: drawn (*Draw Loop*, *Ring
-Loop*, *Delete Loop*), reshaped (*Edit Loop*, *Slide Loop*), points (*Add Point*, *Delete Point*,
-*Simplify Loop*). No mode lit is the *keyboard mode*, where the keys of Blender's curves edit the
-loops.
+The tool *Draw on Mesh* is one button in the toolbar (T) of Object Mode. While it is
+active, a column beside the toolbar holds its modes in three blocks: drawn (*Draw Curve*, *Ring
+Curve*, *Delete Curve*), reshaped (*Edit Curve*, *Slide Curve*), points (*Add Point*, *Delete Point*,
+*Simplify Curve*). No mode lit is the *keyboard mode*, where the keys of Blender's curves edit the
+curves.
 
-The tool works on the active object, if it is a selected mesh: the *target*. Loops hidden in the
-list ([LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-loop)) are not drawn and no
+The tool works on the active object, if it is a selected mesh: the *target*. Curves hidden in the
+list ([LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-curve)) are not drawn and no
 mode takes them. A point or a handle hidden by the surface is not taken.
 
 Keys at a glance (a key of a mode works only while that mode is picked; any other key goes to
@@ -436,16 +436,16 @@ Blender's Object Mode):
 
 | Mode | Press, drag, click | Keys |
 |---|---|---|
-| keyboard | press and drag: as Edit Loop; click: choose a point or a loop; Shift+click: add or take away; Ctrl+click: add a point | A, Alt+A, G, R, S, X, Delete, E, V |
-| Draw Loop | drag: draw | S (menu of snaps), V, R, E (switch a snap), F (radius) |
-| Ring Loop | drag: line across a limb | |
-| Delete Loop | click: delete | |
-| Edit Loop | drag: point, handle or line; Ctrl held: Edge Snap the other way | E (Edge Snap), F (radius), V (handles) |
-| Slide Loop | drag | |
-| Add Point, Delete Point, Simplify Loop | click | |
+| keyboard | press and drag: as Edit Curve; click: choose a point or a curve; Shift+click: add or take away; Ctrl+click: add a point | A, Alt+A, G, R, S, X, Delete, E, V |
+| Draw Curve | drag: draw | S (menu of snaps), V, R, E (switch a snap), F (radius) |
+| Ring Curve | drag: line across a limb | |
+| Delete Curve | click: delete | |
+| Edit Curve | drag: point, handle or line; Ctrl held: Edge Snap the other way | E (Edge Snap), F (radius), V (handles) |
+| Slide Curve | drag | |
+| Add Point, Delete Point, Simplify Curve | click | |
 | in every drag | | Esc or right button: put back |
 
-### LOOPS-TOOL · Take the Loops tool and pick a mode
+### CURVES-TOOL · Take the Draw on Mesh tool and pick a mode
 
 | | |
 |---|---|
@@ -457,7 +457,7 @@ Blender's Object Mode):
 
 **Main scenario**
 
-1. USER clicks the button of the Loops tool in the toolbar.
+1. USER clicks the button of the Draw on Mesh tool in the toolbar.
 2. SYSTEM makes the tool active in its keyboard mode, draws the column of modes beside the
    toolbar (below the headers and the text of the view), and shows "Keys" in the header, with
    *Handle Type* and *Edge Snap*.
@@ -475,20 +475,20 @@ Blender's Object Mode):
   cannot be done, and draws no cue. A click in the viewport selects what is under the mouse, as
   Blender's click does; a drag does nothing.
 
-### LOOPS-DRAW · Draw a loop
+### CURVES-DRAW · Draw a curve
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Draw Loop* |
+| Place | Draw on Mesh tool, mode *Draw Curve* |
 | Preconditions | The target exists |
-| Result | A new loop, named "Loop *n*", with the marks of the header, kept as a Bezier curve laid on the surface; or the loop taken up, longer |
+| Result | A new curve, named "Curve *n*", with the marks of the header, kept as a Bezier curve laid on the surface; or the curve taken up, longer |
 | Undo | one step |
 | Code | `draw.py`: `OPENCLARE_OT_draw_loop`, `OPENCLARE_TL_loop_draw`; `trace.py`; `loops.py`: `made_curve` |
 
 **Main scenario**
 
-1. USER picks *Draw Loop*.
-2. SYSTEM shows in the header *Sharp*, *Seam* (the marks of the loops to come), *Rope*,
+1. USER picks *Draw Curve*.
+2. SYSTEM shows in the header *Sharp*, *Seam* (the marks of the curves to come), *Rope*,
    *Snap* (None, Ridge, Valley, Edge) and a "..." menu (*Width*, *Spacing*, *Back*, *Close*, *Fit*);
    round the mouse, a dashed circle in the colour of the marks.
 3. USER presses on the object and drags.
@@ -499,21 +499,21 @@ Blender's Object Mode):
 6. SYSTEM takes the stroke back to there.
 7. USER releases.
 8. SYSTEM fits a Bezier curve within *Fit* pixels of the stroke, lays it on the surface, and adds
-   the loop; the quads along it appear ([LOOPS-SEE](#loops-see--see-the-loops-and-the-quads-along-them)).
+   the curve; the quads along it appear ([CURVES-SEE](#curves-see--see-the-curves-and-the-quads-along-them)).
 
 **Extensions**
 
 - 3a. USER presses off the object: nothing is drawn (see also
   [section 8](#8-gaps-found-while-reading-the-code), item 1).
-- 3b. USER presses within *Close* pixels (15) of an end of an open loop: SYSTEM takes that loop
+- 3b. USER presses within *Close* pixels (15) of an end of an open curve: SYSTEM takes that curve
   up again from there, in its own colour; going back along it erases it from that end; at 8 the
-  loop keeps its name and marks.
+  curve keeps its name and marks.
 - 4a. The stroke is longer than four times *Close* and comes back near its start: SYSTEM draws a
   dashed ring round the start; with the mouse on the start, the ring is filled with "Close"
   beside it.
 - 5a. USER crosses an older part of the stroke, further back than about three *Back* widths: the
-  stroke is not taken back; a loop may cross itself.
-- 7a. USER releases with the ring filled: the loop is closed.
+  stroke is not taken back; a curve may cross itself.
+- 7a. USER releases with the ring filled: the curve is closed.
 - 7b. USER presses Esc or the right button: SYSTEM drops the stroke; nothing is made.
 - 7c. The stroke has fewer than two points: nothing is made.
 - 8a. No curve holds the stroke: SYSTEM keeps it as drawn, a line with no control points, fitted
@@ -521,14 +521,14 @@ Blender's Object Mode):
 
 **Variants**
 
-- Snaps: [LOOPS-DRAW-SNAP](#loops-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge).
+- Snaps: [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge).
 - *Rope* at 0: the point draws under the mouse.
 
-### LOOPS-DRAW-SNAP · Keep a stroke to a crease or a hard edge
+### CURVES-DRAW-SNAP · Keep a stroke to a crease or a hard edge
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Draw Loop* |
+| Place | Draw on Mesh tool, mode *Draw Curve* |
 | Preconditions | The target exists |
 | Result | The snap of the tool set; it stays for the next strokes |
 | Undo | none (a setting of the tool) |
@@ -542,7 +542,7 @@ Blender's Object Mode):
 3. USER picks *Ridge*.
 4. SYSTEM draws the circle round the mouse whole, with "Ridge" beside it, and shows *Radius* in
    the header.
-5. USER draws a stroke ([LOOPS-DRAW](#loops-draw--draw-a-loop), 3 to 8).
+5. USER draws a stroke ([CURVES-DRAW](#curves-draw--draw-a-curve), 3 to 8).
 6. SYSTEM keeps the point that draws on the ridge that rays across the stroke find within the
    radius (a crease of at least 8 degrees).
 
@@ -559,11 +559,11 @@ Blender's Object Mode):
 - 1'. USER presses V, R or E: SYSTEM switches Valley, Ridge or Edge on, or off if it is on.
 - 1''. USER picks the snap in the header.
 
-### LOOPS-RADIUS · Set the snap radius with the mouse
+### CURVES-RADIUS · Set the snap radius with the mouse
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Draw Loop* or *Edit Loop* |
+| Place | Draw on Mesh tool, mode *Draw Curve* or *Edit Curve* |
 | Preconditions | The mode is picked |
 | Result | *Radius* of that mode set |
 | Undo | none |
@@ -582,52 +582,52 @@ Blender's Object Mode):
 
 - 4a. USER presses Esc or the right button: SYSTEM puts the radius back.
 
-### LOOPS-RING · Ring a limb
+### CURVES-RING · Ring a limb
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Ring Loop* |
+| Place | Draw on Mesh tool, mode *Ring Curve* |
 | Preconditions | The target exists |
-| Result | A new closed loop all round the limb, hidden side included, with the marks of the header |
+| Result | A new closed curve all round the limb, hidden side included, with the marks of the header |
 | Undo | one step |
 | Code | `draw.py`: `OPENCLARE_OT_ring_loop`, `Cutter`, `cut_plane`, `loop_under`; `cut.py` |
 
 **Main scenario**
 
-1. USER picks *Ring Loop*.
+1. USER picks *Ring Curve*.
 2. SYSTEM shows *Sharp*, *Seam* in the header.
 3. USER presses on one side of a limb (on or off the object) and drags a line across it.
 4. SYSTEM draws the line; cuts the object by the plane of the view through the line, in a thread
-   of its own; and draws the loop of that cut under the line, all round the limb, as the mouse
+   of its own; and draws the curve of that cut under the line, all round the limb, as the mouse
    moves.
 5. USER releases.
-6. SYSTEM adds the loop that was shown, closed, fitted as a Bezier curve.
+6. SYSTEM adds the curve that was shown, closed, fitted as a Bezier curve.
 
 **Extensions**
 
-- 4a. No loop for this line: SYSTEM draws the line faint and writes in the header "Ring Loop:"
+- 4a. No curve for this line: SYSTEM draws the line faint and writes in the header "Ring Curve:"
   and why: "draw a line across the limb", "the line does not cross the object", "the cut finds
   no surface under the line", "the cut does not go round: it runs into a hole or a border".
-- 5a. USER releases on a line with no loop: SYSTEM warns "openclare: no loop made: *why*";
+- 5a. USER releases on a line with no curve: SYSTEM warns "openclare: no curve made: *why*";
   nothing is made.
 - 5b. USER presses Esc or the right button: SYSTEM drops the line.
 
-### LOOPS-DELETE · Delete a loop
+### CURVES-DELETE · Delete a curve
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Delete Loop* |
+| Place | Draw on Mesh tool, mode *Delete Curve* |
 | Preconditions | The target exists |
-| Result | The loop removed; the list keeps its place |
+| Result | The curve removed; the list keeps its place |
 | Undo | one step |
 | Code | `draw.py`: `OPENCLARE_OT_loop_delete`, `draw_doomed` |
 
 **Main scenario**
 
-1. USER picks *Delete Loop* and moves the mouse over a loop.
-2. SYSTEM draws that loop over itself in red, with "Delete" beside the mouse.
+1. USER picks *Delete Curve* and moves the mouse over a curve.
+2. SYSTEM draws that curve over itself in red, with "Delete" beside the mouse.
 3. USER clicks.
-4. SYSTEM removes the loop.
+4. SYSTEM removes the curve.
 
 **Extensions**
 
@@ -635,53 +635,53 @@ Blender's Object Mode):
 
 **Variants**
 
-- The cross beside the list: [LIST-DELETE](#list-delete--delete-the-loop-chosen).
+- The cross beside the list: [LIST-DELETE](#list-delete--delete-the-curve-chosen).
 
-### LOOPS-EDIT · Drag a point, a handle or the line
+### CURVES-EDIT · Drag a point, a handle or the line
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Edit Loop* |
-| Preconditions | The target has loops |
-| Result | The loop reshaped, laid on the surface; it becomes the loop edited, and a point pressed becomes the point whose handles V sets |
+| Place | Draw on Mesh tool, mode *Edit Curve* |
+| Preconditions | The target has curves |
+| Result | The curve reshaped, laid on the surface; it becomes the curve edited, and a point pressed becomes the point whose handles V sets |
 | Undo | one step |
 | Code | `edit.py`: `OPENCLARE_OT_loop_edit`, `Drag`, `draw_controls`, `draw_hover`; `pixels.py`: `pick` |
 
 **Main scenario**
 
-1. USER picks *Edit Loop*.
-2. SYSTEM draws the control points of every loop shown (white), and the handles of the loop
+1. USER picks *Edit Curve*.
+2. SYSTEM draws the control points of every curve shown (white), and the handles of the curve
    edited last (lines to yellow dots, which end on the surface); the point pressed last is
    orange. The header shows *Handle Type* and *Edge Snap*.
 3. USER moves the mouse near a point, a handle or the line.
-4. SYSTEM rings what a press would take (a point first, then a handle of the loop edited, then the
+4. SYSTEM rings what a press would take (a point first, then a handle of the curve edited, then the
    line), with "Edit" beside the mouse.
 5. USER drags it.
-6. SYSTEM, at each move, lays the loop again on the surface: a point follows the mouse on the
+6. SYSTEM, at each move, lays the curve again on the surface: a point follows the mouse on the
    surface; a handle ends under the mouse on the model and turns the curve at its point, its
    other handle in line unless the point is a corner; the line between two points bends through
    the mouse.
-7. USER releases: SYSTEM keeps the loop.
+7. USER releases: SYSTEM keeps the curve.
 
 **Extensions**
 
 - 3a. Nothing within 12 pixels: no ring; a press does nothing.
-- 5a. USER presses on the line of a loop that has no curve yet: SYSTEM fits one first.
-  If none can be fitted, SYSTEM warns "No curve holds this loop: draw it again".
-- 6a. The loop cannot be laid whole there: SYSTEM keeps it as it was the last time it could, and
-  writes "The loop cannot be laid there: it stays where it was" in the header.
+- 5a. USER presses on the line of a curve that has no curve yet: SYSTEM fits one first.
+  If none can be fitted, SYSTEM warns "No curve holds this curve: draw it again".
+- 6a. The curve cannot be laid whole there: SYSTEM keeps it as it was the last time it could, and
+  writes "The curve cannot be laid there: it stays where it was" in the header.
 - 6b. *Edge Snap* is on (E switches it, or the header) and USER drags a point: the point lands on
   the hard edge near the mouse within *Radius*, on a corner of them first, and the header says
   "Edge Snap: the point is on the edge". Holding Ctrl during the drag turns the snap the other
   way.
-- 7a. USER presses Esc or the right button: SYSTEM puts the loop back as before the drag.
+- 7a. USER presses Esc or the right button: SYSTEM puts the curve back as before the drag.
 
-### LOOPS-HANDLE-TYPE · Set the handles of a point
+### CURVES-HANDLE-TYPE · Set the handles of a point
 
 | | |
 |---|---|
-| Place | Loops tool, *Edit Loop* or keyboard mode: V, or *Handle Type* in the header |
-| Preconditions | A control point has been pressed (or chosen) in the loop edited last |
+| Place | Draw on Mesh tool, *Edit Curve* or keyboard mode: V, or *Handle Type* in the header |
+| Preconditions | A control point has been pressed (or chosen) in the curve edited last |
 | Result | That point's handles of the type picked |
 | Undo | one step |
 | Code | `edit.py`: `OPENCLARE_OT_handle_type`, `OPENCLARE_MT_handle_type` |
@@ -691,110 +691,110 @@ Blender's Object Mode):
 1. USER presses V.
 2. SYSTEM opens *Handle Type*: *Automatic*, *Vector*, *Aligned*, *Free*.
 3. USER picks one.
-4. SYSTEM sets the handles of the orange point and lays the loop again.
+4. SYSTEM sets the handles of the orange point and lays the curve again.
 
 **Extensions**
 
 - 1a. No point pressed yet: the items are greyed.
-- 4a. The loop cannot be laid with them: SYSTEM warns that it stays where it was.
+- 4a. The curve cannot be laid with them: SYSTEM warns that it stays where it was.
 
-### LOOPS-SLIDE · Slide a loop
+### CURVES-SLIDE · Slide a curve
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Slide Loop* |
-| Preconditions | The target has loops |
-| Result | The whole loop moved along the surface |
+| Place | Draw on Mesh tool, mode *Slide Curve* |
+| Preconditions | The target has curves |
+| Result | The whole curve moved along the surface |
 | Undo | one step |
 | Code | `edit.py`: `Drag.to` (action SLIDE) |
 
 **Main scenario**
 
-1. USER picks *Slide Loop* and moves near a loop.
+1. USER picks *Slide Curve* and moves near a curve.
 2. SYSTEM rings what a press would take, with "Slide".
-3. USER drags the loop.
-4. SYSTEM moves the whole loop along the surface with the mouse; a loop that goes round a limb
+3. USER drags the curve.
+4. SYSTEM moves the whole curve along the surface with the mouse; a curve that goes round a limb
    moves along the limb only.
 5. USER releases: SYSTEM keeps it.
 
 **Extensions**
 
-- 4a. The loop cannot be laid there: as LOOPS-EDIT 6a.
+- 4a. The curve cannot be laid there: as CURVES-EDIT 6a.
 - 5a. Esc or the right button: put back.
 
-### LOOPS-ADD-POINT · Add a control point
+### CURVES-ADD-POINT · Add a control point
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Add Point* |
-| Preconditions | The target has loops |
-| Result | A control point on the loop where it was clicked, the shape kept |
+| Place | Draw on Mesh tool, mode *Add Point* |
+| Preconditions | The target has curves |
+| Result | A control point on the curve where it was clicked, the shape kept |
 | Undo | one step |
 | Code | `edit.py`: `clicked` (ADD) |
 
 **Main scenario**
 
-1. USER picks *Add Point* and moves over the line of a loop.
+1. USER picks *Add Point* and moves over the line of a curve.
 2. SYSTEM rings it, with "Add Point".
 3. USER clicks.
 4. SYSTEM puts a control point on the curve there.
 
 **Extensions**
 
-- 4a. The click falls on a control point already there (the ends of a segment), or the loop
-  cannot be laid: SYSTEM warns "Add Point: nothing to do there, or the loop could not be laid".
+- 4a. The click falls on a control point already there (the ends of a segment), or the curve
+  cannot be laid: SYSTEM warns "Add Point: nothing to do there, or the curve could not be laid".
 
-### LOOPS-DELETE-POINT · Delete a control point
+### CURVES-DELETE-POINT · Delete a control point
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Delete Point*; its header: *Dissolve* (the default) or *Delete* |
-| Preconditions | The target has loops |
+| Place | Draw on Mesh tool, mode *Delete Point*; its header: *Dissolve* (the default) or *Delete* |
+| Preconditions | The target has curves |
 | Result | The control point dissolved (KEYS-DISSOLVE) or deleted (KEYS-DELETE); a gesture for a pen, with no key |
 | Undo | one step |
 | Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, its `remove` setting), `point_edits.py`: `dissolve_points`, `delete_points` |
-| Proposal | [DOM.md](DOM.md), DOM-15 1d |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 1d |
 
 **Main scenario**
 
 1. USER picks *Delete Point* and moves over a control point.
 2. SYSTEM rings it, with "Dissolve".
-3. USER clicks: SYSTEM dissolves the point: the loop closes between its neighbours and keeps its
+3. USER clicks: SYSTEM dissolves the point: the curve closes between its neighbours and keeps its
    line.
 
 **Extensions**
 
 - 1a. USER sets *Delete* in the header. 2. SYSTEM rings the point with "Delete". 3. USER clicks:
-  SYSTEM deletes the point with its two segments: the loop is cut there, a closed one opened.
-- 3a. A loop left with fewer than two points goes, or a piece of it.
+  SYSTEM deletes the point with its two segments: the curve is cut there, a closed one opened.
+- 3a. A curve left with fewer than two points goes, or a piece of it.
 
-### LOOPS-SIMPLIFY · Simplify a loop
+### CURVES-SIMPLIFY · Simplify a curve
 
 | | |
 |---|---|
-| Place | Loops tool, mode *Simplify Loop* |
-| Preconditions | The target has loops |
+| Place | Draw on Mesh tool, mode *Simplify Curve* |
+| Preconditions | The target has curves |
 | Result | Fewer control points; the shape a little smoother |
 | Undo | one step |
 | Code | `edit.py`: `clicked` (SIMPLIFY); `bezier.py`: `simplified` |
 
 **Main scenario**
 
-1. USER picks *Simplify Loop* and moves over a loop (a point or its line).
+1. USER picks *Simplify Curve* and moves over a curve (a point or its line).
 2. SYSTEM rings it, with "Simplify".
-3. USER clicks: SYSTEM fits the loop again with fewer control points.
+3. USER clicks: SYSTEM fits the curve again with fewer control points.
 4. USER clicks again: fewer still, until nothing more can go.
 
 **Extensions**
 
-- 3a. Nothing can go: SYSTEM warns "Simplify: nothing to do there, or the loop could not be laid".
+- 3a. Nothing can go: SYSTEM warns "Simplify: nothing to do there, or the curve could not be laid".
 
 ### KEYS-SELECT · Choose points
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode |
-| Preconditions | The target has loops |
+| Place | Draw on Mesh tool, keyboard mode |
+| Preconditions | The target has curves |
 | Result | Points chosen, drawn orange; kept while Blender runs, not saved in the file |
 | Undo | none |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_select`, `OPENCLARE_OT_loops_select_all` |
@@ -802,27 +802,27 @@ Blender's Object Mode):
 **Main scenario**
 
 1. USER clicks a control point.
-2. SYSTEM chooses it alone; its loop becomes the loop edited, and the point the one V sets.
+2. SYSTEM chooses it alone; its curve becomes the curve edited, and the point the one V sets.
 3. USER Shift+clicks another.
 4. SYSTEM adds it to those chosen (or takes it away if it was).
 
 **Extensions**
 
-- 1a. USER clicks the line of a loop: SYSTEM chooses all its points; Shift+click on a loop all
+- 1a. USER clicks the line of a curve: SYSTEM chooses all its points; Shift+click on a curve all
   chosen takes them away.
 - 1b. USER clicks on nothing: SYSTEM chooses none.
 
 **Variants**
 
-- A: SYSTEM chooses every point of the loops shown. Alt+A: none.
+- A: SYSTEM chooses every point of the curves shown. Alt+A: none.
 
 ### KEYS-DRAG · Drag what is pressed
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode |
-| Preconditions | The target has loops |
-| Result | As [LOOPS-EDIT](#loops-edit--drag-a-point-a-handle-or-the-line) |
+| Place | Draw on Mesh tool, keyboard mode |
+| Preconditions | The target has curves |
+| Result | As [CURVES-EDIT](#curves-edit--drag-a-point-a-handle-or-the-line) |
 | Undo | one step |
 | Code | `edit.py`: `OPENCLARE_OT_loop_edit` (in the keyboard mode) |
 
@@ -830,20 +830,20 @@ Blender's Object Mode):
 
 1. USER moves near a point, a handle or a line.
 2. SYSTEM rings it, with "Select".
-3. USER drags it: SYSTEM does as LOOPS-EDIT 6 and 7; a point dragged that was not chosen becomes
+3. USER drags it: SYSTEM does as CURVES-EDIT 6 and 7; a point dragged that was not chosen becomes
    the one chosen.
 
 **Extensions**
 
-- As LOOPS-EDIT; *Edge Snap* is set in the header (E extrudes in this mode), Ctrl held turns it
+- As CURVES-EDIT; *Edge Snap* is set in the header (E extrudes in this mode), Ctrl held turns it
   the other way.
 
 ### KEYS-TRANSFORM · Move, turn or scale the chosen points
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode |
-| Preconditions | The target has loops |
+| Place | Draw on Mesh tool, keyboard mode |
+| Preconditions | The target has curves |
 | Result | The chosen points moved; each laid on the surface under its place on the screen |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_transform` |
@@ -859,8 +859,8 @@ Blender's Object Mode):
 
 - 1a. No point chosen: SYSTEM takes the point under the mouse, chosen; none: nothing happens.
 - 2a. A point leaves the object: it stays where it was last on it.
-- 2b. A loop cannot be laid: the header says it stays where it was.
-- 3a. USER presses Esc or the right button: SYSTEM puts every loop back.
+- 2b. A curve cannot be laid: the header says it stays where it was.
+- 3a. USER presses Esc or the right button: SYSTEM puts every curve back.
 
 **Variants**
 
@@ -871,36 +871,36 @@ Blender's Object Mode):
 
 | | |
 |---|---|
-| Place | Loops tool, any mode, X or Delete |
+| Place | Draw on Mesh tool, any mode, X or Delete |
 | Preconditions | Points chosen |
-| Result | The points and their segments removed: the loops cut there; a piece left with fewer than two points, or that cannot be laid, removed |
+| Result | The points and their segments removed: the curves cut there; a piece left with fewer than two points, or that cannot be laid, removed |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_delete`; `point_edits.py`: `delete_points`; `bezier.py`: `pieces` |
-| Proposal | [DOM.md](DOM.md), DOM-15 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 |
 
 **Main scenario**
 
 1. USER presses X.
-2. SYSTEM removes the chosen points and the segments on either side of each: a loop is cut there
-   in pieces, each a loop of its own with the settings of the first (marks, mirror, locked), a
-   closed loop opened there; a piece left with fewer than two points goes. The pins of the points
+2. SYSTEM removes the chosen points and the segments on either side of each: a curve is cut there
+   in pieces, each a curve of its own with the settings of the first (marks, mirror, locked), a
+   closed curve opened there; a piece left with fewer than two points goes. The pins of the points
    left stay on them. SYSTEM chooses none.
 
 **Extensions**
 
 - 1a. Nothing chosen: nothing happens.
-- 1b. Any mode of the tool: the same (DOM.md R2).
+- 1b. Any mode of the tool: the same (MESH_OVERLAY.md R2).
 
 ### KEYS-DISSOLVE · Dissolve the chosen points
 
 | | |
 |---|---|
-| Place | Loops tool, any mode, Ctrl+X |
+| Place | Draw on Mesh tool, any mode, Ctrl+X |
 | Preconditions | Points chosen |
-| Result | The points removed, the loops closed between the points left, their line kept |
+| Result | The points removed, the curves closed between the points left, their line kept |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_dissolve`; `bezier.py`: `dissolved` |
-| Proposal | [DOM.md](DOM.md), DOM-15 1c |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 1c |
 
 **Main scenario**
 
@@ -912,26 +912,26 @@ Blender's Object Mode):
 **Extensions**
 
 - 1a. Nothing chosen: nothing happens.
-- 2a. An end of an open loop: cut off, the rest as it was.
-- 2b. A loop left with fewer than two points goes; the pins of the points dissolved go with them.
+- 2a. An end of an open curve: cut off, the rest as it was.
+- 2b. A curve left with fewer than two points goes; the pins of the points dissolved go with them.
 
 ### KEYS-SPLIT · Unpin, or split at the chosen points
 
 | | |
 |---|---|
-| Place | Loops tool, any mode, Y; with a pen, the mode *Split* (a click) |
+| Place | Draw on Mesh tool, any mode, Y; with a pen, the mode *Split* (a click) |
 | Preconditions | Points chosen, or a point under the mouse in *Split* |
-| Result | Each pinned point unpinned; each loop split at its other points chosen that are not ends |
+| Result | Each pinned point unpinned; each curve split at its other points chosen that are not ends |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `OPENCLARE_TL_loop_split`; `point_edits.py`: `split_points`; `bezier.py`: `split_runs` |
-| Proposal | [DOM.md](DOM.md), DOM-20 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-20 |
 
 **Main scenario**
 
 1. USER presses Y.
 2. SYSTEM takes the pinned points chosen out of their pins (a mirror pin too), where they are.
-3. SYSTEM cuts each loop at its other points chosen, but its ends: two loops meeting there, the
-   second with a point of its own and the settings of the first; a closed loop opens there. The
+3. SYSTEM cuts each curve at its other points chosen, but its ends: two curves meeting there, the
+   second with a point of its own and the settings of the first; a closed curve opens there. The
    line does not move. SYSTEM chooses none.
 
 **Extensions**
@@ -945,12 +945,12 @@ Blender's Object Mode):
 
 | | |
 |---|---|
-| Place | Loops tool: the header of the keyboard mode; the Extrude mode; Shift Space |
+| Place | Draw on Mesh tool: the header of the keyboard mode; the Extrude mode; Shift Space |
 | Preconditions | The target is a mesh |
-| Result | Every key of the keyboard mode has a gesture with no key held (docs/DOM.md, "Keyboard and pen") |
+| Result | Every key of the keyboard mode has a gesture with no key held (docs/MESH_OVERLAY.md, "Keyboard and pen") |
 | Undo | one step each, as its key |
 | Code | `tool_state.py`: `pen_mode`; `selection.py`: `click_choose`; `keyboard.py`: `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
-| Proposal | [DOM.md](DOM.md), DOM-02, DOM-06 to DOM-08, DOM-13, DOM-14 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-02, DOM-06 to DOM-08, DOM-13, DOM-14 |
 
 **Main scenario**
 
@@ -959,65 +959,65 @@ Blender's Object Mode):
 2. USER picks All, None, Invert or Linked in the menu **Select** (keys A, Alt A, Ctrl I, Ctrl L).
 3. USER taps **Move**, **Rotate** or **Scale**: SYSTEM starts G, R or S on the points chosen; a tap
    keeps, the side button puts back.
-4. USER picks *Toggle Cyclic* in the menu **Curve** (Alt C): SYSTEM closes the loop, or opens it.
+4. USER picks *Toggle Cyclic* in the menu **Curve** (Alt C): SYSTEM closes the curve, or opens it.
 5. USER, in **Extrude**, taps an end, then taps on: each tap a new point after the last (Ctrl+click).
 
 **Extensions**
 
 - 1a. Shift or Ctrl held: they add or take away whatever the header says.
-- 2a. L with the mouse on a loop chooses it whole; Shift L takes it away.
+- 2a. L with the mouse on a curve chooses it whole; Shift L takes it away.
 - 5a. Shift Space lists the modes; a click takes one.
 
 ### KEYS-ADD · Add a point, or extend an end
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode, Ctrl+click |
-| Preconditions | The target has loops |
+| Place | Draw on Mesh tool, keyboard mode, Ctrl+click |
+| Preconditions | The target has curves |
 | Result | A new control point, chosen alone |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_add` |
 
 **Main scenario**
 
-1. USER Ctrl+clicks on the line of a loop.
+1. USER Ctrl+clicks on the line of a curve.
 2. SYSTEM puts a control point on the curve there and chooses it.
 
 **Extensions**
 
-- 1a. USER Ctrl+clicks off the loops with one end of an open loop chosen alone: SYSTEM adds a
+- 1a. USER Ctrl+clicks off the curves with one end of an open curve chosen alone: SYSTEM adds a
   point there after that end, the handles of both made smooth, and chooses it.
-- 1b. No end chosen: SYSTEM warns "Choose the end of an open loop first, or click on a loop".
-- 2a. The loop cannot be laid: SYSTEM warns that it stays where it was.
+- 1b. No end chosen: SYSTEM warns "Choose the end of an open curve first, or click on a curve".
+- 2a. The curve cannot be laid: SYSTEM warns that it stays where it was.
 
 ### KEYS-EXTRUDE · Extrude from an end
 
 | | |
 |---|---|
-| Place | Loops tool, keyboard mode, E |
-| Preconditions | One end of an open loop chosen alone |
-| Result | The loop one point longer at that end |
+| Place | Draw on Mesh tool, keyboard mode, E |
+| Preconditions | One end of an open curve chosen alone |
+| Result | The curve one point longer at that end |
 | Undo | two steps: the point added, then its move |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_add` (extrude), `OPENCLARE_OT_loops_transform` (follow) |
 
 **Main scenario**
 
-1. USER chooses the end point of an open loop and presses E.
+1. USER chooses the end point of an open curve and presses E.
 2. SYSTEM adds a point a little out from that end, chooses it, and starts moving it with the
    mouse ([KEYS-TRANSFORM](#keys-transform--move-turn-or-scale-the-chosen-points), 2).
 3. USER clicks: SYSTEM keeps it.
 
 **Extensions**
 
-- 1a. No end chosen alone: SYSTEM warns "Choose the end of an open loop first, or click on a loop".
+- 1a. No end chosen alone: SYSTEM warns "Choose the end of an open curve first, or click on a curve".
 - 3a. Esc or the right button: the move is put back; the added point stays at its first place.
 
-### LOOPS-SEE · See the loops and the quads along them
+### CURVES-SEE · See the curves and the quads along them
 
 | | |
 |---|---|
 | Place | 3D viewport, any tool |
-| Preconditions | The active object, or the original of the active result, has loops; *Show Loops* on |
+| Preconditions | The active object, or the original of the active result, has curves, in a Mesh Overlay that is shown (its eye in *Mesh Overlays*) |
 | Result | Drawn only; nothing written |
 | Undo | none |
 | Code | `overlay.py`: `draw_loops`, `draw_rows`; `loop_rows.py`: `SizeField`, `quads_along` |
@@ -1025,24 +1025,24 @@ Blender's Object Mode):
 **Main scenario**
 
 1. USER makes the object, or one of its results, active.
-2. SYSTEM draws each loop shown on the object, and on the active result if it is elsewhere:
+2. SYSTEM draws each curve shown on the object, and on the active result if it is elsewhere:
    orange red if it is a seam, else violet if it is sharp or creased, else cyan; grey if it is
    left out of the remesh; with its mirrors.
-3. SYSTEM draws a row of quads either side of each loop the remesh follows, of the size the
+3. SYSTEM draws a row of quads either side of each curve the remesh follows, of the size the
    project asks for: one size for the whole surface, the *Largest* with *Sizes*, else the edge of
-   as many equal squares as *Quads*; beside a closed loop, the number of edges round it.
-4. SYSTEM fills in red the quads that cannot be laid (a bend tighter than a quad; another loop, a
-   border or the loop itself closer than a quad), and puts a red dot at each open end.
-5. USER edits a loop: SYSTEM works the rows out again a moment later, showing those of before
+   as many equal squares as *Quads*; beside a closed curve, the number of edges round it.
+4. SYSTEM fills in red the quads that cannot be laid (a bend tighter than a quad; another curve, a
+   border or the curve itself closer than a quad), and puts a red dot at each open end.
+5. USER edits a curve: SYSTEM works the rows out again a moment later, showing those of before
    meanwhile.
 
-### LOOPS-FOLLOW · Loops follow a change of the mesh
+### CURVES-FOLLOW · Curves follow a change of the mesh
 
 | | |
 |---|---|
 | Place | the object, in Sculpt Mode, Edit Mode or Object Mode |
-| Preconditions | The object has loops |
-| Result | The loops on the surface as it now is |
+| Preconditions | The object has curves |
+| Result | The curves on the surface as it now is |
 | Undo | with the change that caused it |
 | Code | `anchor.py` |
 
@@ -1051,39 +1051,39 @@ Blender's Object Mode):
 1. USER sculpts the object (no Dyntopo), moves vertices in Edit Mode, or changes a shape key or
    an armature: the faces stay the same.
 2. SYSTEM, once the change has stopped (a stroke ended, a move confirmed), moves each point of each
-   loop with the triangle it lies on, and turns its handles with it.
+   curve with the triangle it lies on, and turns its handles with it.
 
 **Extensions**
 
 - 1a. The faces change (a cut, a dissolve, a subdivide). 2. SYSTEM, at the end of the action in
   Edit Mode, lays each point on the nearest place of the surface; no point goes.
-- 1b. USER deletes faces under a loop, however (Delete Faces, Vertices or Edges, a whole part,
+- 1b. USER deletes faces under a curve, however (Delete Faces, Vertices or Edges, a whole part,
   one face or two). 2. SYSTEM, at the end of the action, still in Edit Mode, takes away what of
-  the loop was drawn on the faces deleted, as a drawing goes with a piece cut out of a sheet, and
-  cuts the loop on the rim of what is left, where its line leaves it: a control point is put
-  there, at the end of each piece left, the shape of the line kept up to it. A closed loop opens;
-  an open one falls in pieces, each a loop with the settings of the first; a loop all on the faces
+  the curve was drawn on the faces deleted, as a drawing goes with a piece cut out of a sheet, and
+  cuts the curve on the rim of what is left, where its line leaves it: a control point is put
+  there, at the end of each piece left, the shape of the line kept up to it. A closed curve opens;
+  an open one falls in pieces, each a curve with the settings of the first; a curve all on the faces
   deleted goes, and so does a piece with fewer than two points. A control point left keeps its
   pins; a pin on a point that went goes with it. Faces cut (Subdivide, Knife) or merged (Dissolve)
-  take nothing away. SYSTEM says how many points and loops went in the console only.
+  take nothing away. SYSTEM says how many points and curves went in the console only.
 
-### LOOPS-MIRROR · Draw with a mirror
+### CURVES-MIRROR · Draw with a mirror
 
 | | |
 |---|---|
-| Place | 3D viewport, the Loops tool, any mode; the panel *Remesh* |
-| Preconditions | A mesh with or without loops is the active object |
-| Result | The loops kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each loop and its image |
+| Place | 3D viewport, the Draw on Mesh tool, any mode; the panel *Remesh* |
+| Preconditions | A mesh with or without curves is the active object |
+| Result | The curves kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each curve and its image |
 | Undo | each gesture, as without the mirror |
 | Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit_session.Session.take`, `draw`, `pins` |
-| Proposal | [DOM.md](DOM.md), DOM-24, rules M1 to M4 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-24, rules M1 to M4 |
 
 **Main scenario**
 
-1. USER clicks X, Y or Z beside *Mirror* in the header of the Loops tool (the same setting as
+1. USER clicks X, Y or Z beside *Mirror* in the header of the Draw on Mesh tool (the same setting as
    *Symmetry* in the panel *Remesh*).
 2. SYSTEM draws the cut, where the plane through the origin of the object across that axis cuts the
-   mesh, in the colour of the axis, and each loop's image across the plane.
+   mesh, in the colour of the axis, and each curve's image across the plane.
 3. USER draws a stroke across the cut.
 4. SYSTEM, before the release, rings the place where the stroke meets the cut with "Mirror"; at the
    release, keeps the part of the stroke on the side it started on, its end on the cut and pinned there
@@ -1096,114 +1096,114 @@ Blender's Object Mode):
 **Extensions**
 
 - 3a. The stroke ends within 12 pixels of the cut: its end is snapped onto it and pinned there.
-- 3b. Ring Loop round a body the plane cuts: the side holding most of the ring is kept, an open loop
+- 3b. Ring Curve round a body the plane cuts: the side holding most of the ring is kept, an open curve
   with both ends pinned on the cut.
 - 5a. In Pin, a point dropped on the cut, or a lasso round a point and a stretch of the cut: the point
   goes onto the cut and is pinned there.
 - 5b. Alt+P, or Unpin: the mirror pin goes; the point stays where it is.
-- 5c. The mesh changes (LOOPS-FOLLOW): the points pinned on the cut are put back on it.
+- 5c. The mesh changes (CURVES-FOLLOW): the points pinned on the cut are put back on it.
 - 1a. The same button again: the mirror is off, its pins kept but not imposed.
 
-## 5. The Loops panel
+## 5. The Curves panel
 
 A sub-panel of *Input*, closed at first, for an object that is not a result.
 
-### LIST-CHOOSE · Choose, rename, leave out or hide a loop
+### LIST-CHOOSE · Choose, rename, leave out or hide a curve
 
 | | |
 |---|---|
-| Place | panel, *Loops*, the list |
-| Preconditions | The object has loops |
-| Result | As the gesture says; the loop chosen shows its handles in the viewport and its *Loop* panel |
+| Place | panel, *Curves*, the list |
+| Preconditions | The object has curves |
+| Result | As the gesture says; the curve chosen shows its handles in the viewport and its *Curve* panel |
 | Undo | Blender's |
 | Code | `panels.py`: `OPENCLARE_UL_loops`, `OPENCLARE_PT_loops`; `loops.py`: `summary`; `loop_rows.py`: `row_text` |
 
 **Main scenario**
 
-1. USER opens *Loops*.
-2. SYSTEM says "*n* loops: *c* closed, *o* open" (and how many left out and hidden), "Quad size
-   *h* everywhere", and lists the loops, one row each: a checkbox, the name with an icon (red
+1. USER opens *Curves*.
+2. SYSTEM says "*n* curves: *c* closed, *o* open" (and how many left out and hidden), "Quad size
+   *h* everywhere", and lists the curves, one row each: a checkbox, the name with an icon (red
    error icon if quads along it are red), "*n* round" or "*n* along" (with "*r* red", "2 ends"),
-   a mirror icon if mirrored, and an eye; then *Show Loops* and *Clear*.
-3. USER clicks a row: SYSTEM makes that loop the one chosen (and the loop edited).
+   a mirror icon if mirrored, and an eye; then *Clear*.
+3. USER clicks a row: SYSTEM makes that curve the one chosen (and the curve edited).
 
 **Variants**
 
 - Double click on the name: rename it.
-- The checkbox off: the loop is left out of the remesh, kept and drawn grey, with no quads along
+- The checkbox off: the curve is left out of the remesh, kept and drawn grey, with no quads along
   it; the row says "left out".
-- The eye: the loop is hidden in the viewport; no tool takes it; the remesh still follows it.
-- *Show Loops* off: no loop is drawn.
-- With no loops, the panel says "Draw with the Draw Loop tool (T)".
+- The eye: the curve is hidden in the viewport; no tool takes it; the remesh still follows it.
+- The eye of the overlay off, in *Mesh Overlays*: none of its curves is drawn.
+- With no curves, the panel says "Draw with the Draw Curve tool (T)".
 
-### LOOP-SET · Set a loop
+### CURVE-SET · Set a curve
 
 | | |
 |---|---|
-| Place | panel, *Loop*, under the list |
-| Preconditions | A loop chosen in the list |
-| Result | The loop's settings changed; the next remesh reads them |
+| Place | panel, *Curve*, under the list |
+| Preconditions | A curve chosen in the list |
+| Result | The curve's settings changed; the next remesh reads them |
 | Undo | Blender's |
 | Code | `panels.py`: `OPENCLARE_PT_loop`; `loops.py`: `OpenclareLoop`, `mirrors` |
 
 **Main scenario**
 
-1. USER chooses a loop in the list.
+1. USER chooses a curve in the list.
 2. SYSTEM shows its *Name*, *Locked* (on by default), *Mark*: *Sharp*, *Seam*, and
-   *Mirror* X, Y, Z; all greyed while the loop is left out.
+   *Mirror* X, Y, Z; all greyed while the curve is left out.
 3. USER sets them.
-4. SYSTEM draws the loop in the colour of its marks, and its mirrors across the planes of the
+4. SYSTEM draws the curve in the colour of its marks, and its mirrors across the planes of the
    object through its origin.
 
 **Extensions**
 
-- 3a. USER switches on *Mirror* across a plane the loop crosses: SYSTEM makes no copy across it
+- 3a. USER switches on *Mirror* across a plane the curve crosses: SYSTEM makes no copy across it
   and says "It crosses the *X* plane: it is its own mirror there".
 
-### LIST-DELETE · Delete the loop chosen
+### LIST-DELETE · Delete the curve chosen
 
 | | |
 |---|---|
-| Place | panel, *Loops*, the cross beside the list |
-| Preconditions | A loop chosen |
-| Result | The loop removed; the list stays on the loop after, or the last |
+| Place | panel, *Curves*, the cross beside the list |
+| Preconditions | A curve chosen |
+| Result | The curve removed; the list stays on the curve after, or the last |
 | Undo | one step |
 | Code | `draw.py`: `OPENCLARE_OT_loop_delete` (index given) |
 
 **Main scenario**
 
-1. USER clicks the cross: SYSTEM removes the loop chosen.
+1. USER clicks the cross: SYSTEM removes the curve chosen.
 
-### LIST-CLEAR · Clear the loops
+### LIST-CLEAR · Clear the curves
 
 | | |
 |---|---|
-| Place | panel, *Loops*, *Clear* |
-| Preconditions | The object has loops |
-| Result | No loop left |
+| Place | panel, *Curves*, *Clear* |
+| Preconditions | The object has curves |
+| Result | No curve left |
 | Undo | one step |
 | Code | `loops.py`: `OPENCLARE_OT_loops_clear` |
 
 **Main scenario**
 
-1. USER clicks *Clear*: SYSTEM removes every loop of the object, with no confirmation.
+1. USER clicks *Clear*: SYSTEM removes every curve of the object, with no confirmation.
 
-### LIST-CONVERT · Convert old curves to loops
+### LIST-CONVERT · Convert old curve objects
 
 | | |
 |---|---|
-| Place | panel, *Loops*, a box under the list |
-| Preconditions | The object has curve objects drawn by an openclare from before the loops |
-| Result | One loop per stretch of those curves, marks kept; the curve objects deleted |
+| Place | panel, *Curves*, a box under the list |
+| Preconditions | The object has curve objects drawn by an openclare from before the Mesh Overlays |
+| Result | One curve of the active overlay per stretch of those curve objects, marks kept; the curve objects deleted |
 | Undo | one step |
 | Code | `loops.py`: `OPENCLARE_OT_curves_to_loops` |
 
 **Main scenario**
 
-1. USER opens a file from before the loops.
-2. SYSTEM says "*n* curves of an older openclare, no longer read", with *Convert Curves to Loops*.
-3. USER clicks it: SYSTEM makes the loops, deletes the curve objects, and says "*l* loops made of
-   *n* curves".
+1. USER opens a file from before the Mesh Overlays.
+2. SYSTEM says "*n* curve objects of an older openclare, no longer read", with *Convert Old Curves*.
+3. USER clicks it: SYSTEM makes the curves, deletes the curve objects, and says "*l* curves made of
+   *n* curve objects".
 
 ## 6. The Poles tool and panel
 
@@ -1211,12 +1211,12 @@ Experimental: shown only with the experimental features. The poles are the irreg
 the last result, kept on the object it was made from; those *touched* (moved, added or pinned)
 are kept by the next remesh, which places the others round them.
 
-They are drawn and edited on the result, never on the object: the loops drawn on the object
+They are drawn and edited on the result, never on the object: the curves drawn on the object
 change the next remesh, and with it its poles. A pole that is a vertex of the result is drawn as
 its own edges, coloured from the vertex to half their length, with a small circle round it; one
 moved or added by hand, where the result has no vertex of its valence, as a circle with as many
 spokes as its valence. Valence 3 is orange, 5 blue; a touched pole has a white ring. None is a
-dot, which would be taken for a point of a loop. While the Loops tool is active, no pole is drawn.
+dot, which would be taken for a point of a curve. While the Draw on Mesh tool is active, no pole is drawn.
 
 The tool *Poles (openclare)* works on the active result.
 
@@ -1429,31 +1429,31 @@ measured on the cage, not on the subdivided surface.
 
 What the code of `main` does that looks unintended, or what the documents say that it does not do.
 
-1. **A press of Draw Loop off the object stops every cue of the tool.** `OPENCLARE_OT_draw_loop.invoke`
+1. **A press of Draw Curve off the object stops every cue of the tool.** `OPENCLARE_OT_draw_loop.invoke`
    adds itself to `tool_state.DRAWING` before it looks for the target and the surface under the mouse,
    and leaves without taking itself out when there is none (no selected mesh, or the press off
    the object). `draw_cursor` and the tooltips of the column draw nothing while `DRAWING` is not
-   empty: after such a press, the snap circle, the red of Delete Loop, the rings of the editing
+   empty: after such a press, the snap circle, the red of Delete Curve, the rings of the editing
    modes and the help of the column are gone until Blender is restarted or the add-on reloaded.
 2. **Keys of another mode go to Blender.** In a mode of the column, a key that mode does not have
-   is handed to Blender's Object Mode: X in Draw Loop opens Blender's menu to delete the object,
-   A selects every object. In the keyboard mode the same keys act on the loops.
+   is handed to Blender's Object Mode: X in Draw Curve opens Blender's menu to delete the object,
+   A selects every object. In the keyboard mode the same keys act on the curves.
 3. **Clear and the cross of the list act on the active object, not on the one the panel shows.**
    `OPENCLARE_OT_loops_clear` and `OPENCLARE_OT_loop_delete` (index given) take
    `loops.owner_shown` (the active object, or the original of the active result), while the panel
    shows `context.object`: with the Properties editor pinned to another object, they act on
-   another object's loops. *Clear* asks for no confirmation.
+   another object's curves. *Clear* asks for no confirmation.
 4. **Points lost under deleted faces are said only in the console** (`anchor.py`), not in the
    status bar or the panel.
-5. **LOOP_EDITING.md lists modes the code does not have.** Section 3 of
-   [LOOP_EDITING.md](LOOP_EDITING.md) has *Cut Loop*, *Redraw Loop*, *Pick Loop* and *Join,
+5. **CURVE_EDITING.md lists modes the code does not have.** Section 3 of
+   [CURVE_EDITING.md](CURVE_EDITING.md) has *Cut Curve*, *Redraw Curve*, *Pick Curve* and *Join,
    Close*; none is in the column. Closing at the start of a stroke and taking up an end
-   ([LOOPS-DRAW](#loops-draw--draw-a-loop), 3b and 7a) are there; joining two loops is not.
-6. **The states of a loop after a remesh are not shown.** Section 5 of LOOP_EDITING.md asks for
-   *held*, *broken* and *let go* per loop in the list and on the strip; the list shows the quads
-   along each loop, and the report of a result counts the edges along all the loops together.
+   ([CURVES-DRAW](#curves-draw--draw-a-curve), 3b and 7a) are there; joining two curves is not.
+6. **The states of a curve after a remesh are not shown.** Section 5 of CURVE_EDITING.md asks for
+   *held*, *broken* and *let go* per curve in the list and on the strip; the list shows the quads
+   along each curve, and the report of a result counts the edges along all the curves together.
 
-7. **Ctrl+Z after faces deleted in Edit Mode is not checked.** The loops are cut there at the end
-   of the action ([LOOPS-FOLLOW](#loops-follow--loops-follow-a-change-of-the-mesh), 1b), and they
+7. **Ctrl+Z after faces deleted in Edit Mode is not checked.** The curves are cut there at the end
+   of the action ([CURVES-FOLLOW](#curves-follow--curves-follow-a-change-of-the-mesh), 1b), and they
    are data of the mesh that an undo step of Edit Mode may not hold: whether Ctrl+Z brings back the
-   loop with the faces is not yet tested.
+   curve with the faces is not yet tested.

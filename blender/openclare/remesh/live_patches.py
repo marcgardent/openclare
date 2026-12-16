@@ -132,7 +132,7 @@ def status_text():
         return f"Live Patches: {STATE['error']}"
     patched = STATE["patched"]
     if patched is None:
-        return "Live Patches: no loops closed yet"
+        return "Live Patches: no curves closed yet"
     filled, empty = counts(patched)
     said = f"Live Patches: {filled} filled, {len(patched.quads)} quads"
     if empty:
@@ -222,7 +222,7 @@ def mesh_of(patched, name):
 
 
 class OPENCLARE_OT_patches_to_mesh(bpy.types.Operator):
-    """Make an object of the quads of the patches the loops close, as Live Patches shows them"""
+    """Make an object of the quads of the patches the curves close, as Live Patches shows them"""
 
     bl_idname = "openclare.patches_to_mesh"
     bl_label = "Make Mesh"
@@ -240,7 +240,7 @@ class OPENCLARE_OT_patches_to_mesh(bpy.types.Operator):
             self.report({"ERROR"}, f"The patches could not be filled: {error}")
             return {"CANCELLED"}
         if not len(patched.quads):
-            self.report({"WARNING"}, "No patch filled: close a region with the loops")
+            self.report({"WARNING"}, "No patch filled: close a region with the curves")
             return {"CANCELLED"}
         made = bpy.data.objects.new(f"{owner.name} Patches", mesh_of(patched, f"{owner.name} Patches"))
         made.matrix_world = owner.matrix_world.copy()
@@ -270,7 +270,7 @@ def register():
     bpy.types.WindowManager.openclare_live_patches = bpy.props.BoolProperty(
         name="Live Patches",
         description=(
-            "Fill with quads, as you draw, the patches the loops close, and show them over the object; "
+            "Fill with quads, as you draw, the patches the curves close, and show them over the object; "
             "a patch that cannot be filled is drawn red"
         ),
         default=False,

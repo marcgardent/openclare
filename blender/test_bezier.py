@@ -287,7 +287,7 @@ assert numpy.allclose(end[2], (1.0 / 3.0, 0.0, 0.0)) and numpy.allclose(end[1], 
 # The other control points are left as they were.
 assert bezier.typed(bent, False, 1, "VECTOR")[0] == bent[0] and bezier.typed(bent, False, 1, "VECTOR")[2] == bent[2]
 
-# Dissolve (Ctrl X, docs/DOM.md DOM-15 1c): a cubic cut in three by de
+# Dissolve (Ctrl X, docs/MESH_OVERLAY.md DOM-15 1c): a cubic cut in three by de
 # Casteljau, its two inner points dissolved, is the cubic again; Delete
 # (`pieces`) cuts the curve there instead.
 def split(segment, t):

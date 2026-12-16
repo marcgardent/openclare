@@ -2,12 +2,12 @@
 
 Les règles de Marc, 4 et 5 décembre 2026, écrites en cas d'utilisation Unified Process : un dialogue numéroté entre
 l'USER et le SYSTEM, puis les variantes. Le code (`blender/openclare/mesh_overlay/pins.py`, `keyboard.py`, `draw.py`) suit ce
-fichier ; un changement de comportement change d'abord ce fichier. Contexte : [DOM.md](DOM.md) (la proposition), [DOM_IMPLEMENTATION.md](DOM_IMPLEMENTATION.md),
+fichier ; un changement de comportement change d'abord ce fichier. Contexte : [MESH_OVERLAY.md](MESH_OVERLAY.md) (la proposition), [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
 ## Termes et règles
 
-- **Courbe** : une loop de l'outil Loops, ses **points** ses points de contrôle. Un **bout** : le premier ou le
+- **Courbe** : une curve de l'outil Curves, ses **points** ses points de contrôle. Un **bout** : le premier ou le
   dernier point d'une courbe ouverte.
 - **Pin** : deux points ou plus tenus en un seul endroit ; en glisser un glisse les autres.
 - **R1.** Un pin tient deux points ou plus, jamais deux points d'une même courbe.
@@ -35,11 +35,11 @@ Une courbe prise par un geste (un lasso qui la traverse, un dépôt ou un Alt+cl
 d'abord un point là, un point intérieur ; la règle s'applique ensuite à lui.
 
 Acteurs : USER, l'artiste ; SYSTEM, le greffon. Précondition de chaque cas : un maillage avec des courbes est l'objet
-actif et sélectionné, l'outil Loops est l'outil actif.
+actif et sélectionné, l'outil Draw on Mesh est l'outil actif.
 
 ## UC1. Épingler en glissant un point (mode Pin)
 
-1. USER clique le bouton Pin dans la colonne de l'outil Loops.
+1. USER clique le bouton Pin dans la colonne de l'outil Draw on Mesh.
 2. SYSTEM allume le mode Pin.
 3. USER appuie sur un point et le tire.
 4. SYSTEM trace une ligne du point à la souris ; au-dessus d'un point ou d'une courbe, il l'entoure avec le mot « Pin ».
@@ -59,7 +59,7 @@ Variantes :
 3. USER trace un lasso.
 4. SYSTEM prend les points dedans, et les autres courbes dont la ligne le traverse.
 5. SYSTEM pose un point sur chaque courbe prise, au milieu des points pris (sur la première courbe, si une courbe est
-   prise), y amène chaque point pris et les connecte dans l'ordre de docs/DOM.md P5 : les deux bouts d'une même
+   prise), y amène chaque point pris et les connecte dans l'ordre de docs/MESH_OVERLAY.md P5 : les deux bouts d'une même
    courbe la ferment, les bouts restants fusionnent deux à deux, ce qui reste est épinglé en un seul pin (deux bouts
    et une courbe : les bouts fusionnent, puis le point fusionné est épinglé sur la courbe).
 
@@ -84,7 +84,7 @@ Variantes :
 Variantes :
 - 1a. Seul B est un bout : SYSTEM complète plutôt la courbe de B vers A, et épingle le nouveau point avec A.
 - 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ; aucun pin (R3).
-- 1f. F (ou Ctrl+P) marche dans tous les modes de l'outil Loops, sur les points choisis ; dans Draw et Edit, F avec
+- 1f. F (ou Ctrl+P) marche dans tous les modes de l'outil Draw on Mesh, sur les points choisis ; dans Draw et Edit, F avec
   moins de deux points choisis règle toujours le rayon.
 - 1b. Les deux bouts d'une même courbe : SYSTEM la ferme par un segment de son dernier point à son premier.
 - 1c. Deux points d'une même courbe, pas ses bouts : SYSTEM refuse (R1).

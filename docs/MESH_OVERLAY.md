@@ -1,6 +1,6 @@
-# DOM, Draw On Mesh: curves anchored on a mesh and pinned on each other
+# Mesh Overlay: curves anchored on a mesh and pinned on each other
 
-*[Version française](DOM.fr.md)*
+*[Version française](MESH_OVERLAY.fr.md)*
 
 ## Summary
 
@@ -13,8 +13,9 @@ ordinary point attributes:
 2. **Pins between curves**: two or more points of different curves held as one place, kept when any
    of them moves; where two ends meet, the curves fuse instead (one connection rule, P3).
 
-We call the result **DOM**, for Draw On Mesh: ordinary curves, anchored on a surface,
-pinned on each other. It turns a set of strokes drawn on a model into a graph whose regions are
+We call the result a **Mesh Overlay**: ordinary curves, anchored on a surface, pinned on
+each other. A mesh may carry several. The gestures that draw and edit them are **Draw On Mesh**
+(DOM), the name the whole proposal had first; its use cases keep their ids `DOM-nn`. It turns a set of strokes drawn on a model into a graph whose regions are
 patches, a common base for retopology, masks, procedural graphs and painting without UVs.
 
 The proposal has two parts: the **structure** (part 1: the data, its invariants, how it is
@@ -49,7 +50,8 @@ is not *held* by the model:
 
 A **curve** is a Bezier curve laid on the surface; its **points** are its control points, each with
 two **handles**; its **line** is the curve on the surface. An **end** is the first or last point of an
-open curve, an **inner point** any other. Curves live in **Curve Layers**, one of them active.
+open curve, an **inner point** any other. Curves live in **Mesh Overlays** (in short, overlays),
+several to a mesh, one of them active: the one the tools draw in.
 
 A **pin** holds two points or more of different curves at one place. A **hard pin** is made by the
 user and kept in the file; a **soft pin** is a crossing of two curves that no hard pin holds (P4).
@@ -183,7 +185,7 @@ A segment between two anchored control points is not projected and not interpola
 
 A flat mesh needs no shooting. On a hinge between two faces the rolled curve is the planar curve folded.
 
-**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points, or when a border stopped the walk). There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the loop stays as it was.
+**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points, or when a border stopped the walk). There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the curve stays as it was.
 
 **The curve is not a geodesic.** Each step is; the curve is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two.
 
@@ -232,7 +234,8 @@ On a part that unfolds flat (`Θ = 360°` at every vertex inside), the result is
 # Part 2 · Interaction
 
 The interaction keeps the name **Draw On Mesh**, **DOM**, in every program. The gestures below are
-one proposal for every program that draws DOM curves on a mesh, as a tool or as a mode of its own.
+one proposal for every program that draws the curves of a Mesh Overlay, as a tool or as a mode of
+its own.
 Each case is a dialogue between the USER and the SYSTEM, in the Unified Process format. Gestures that
 do the same thing are one case: a step names them joined by **OR**.
 

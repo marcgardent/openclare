@@ -1,4 +1,4 @@
-"""Points, Curves, Pins (docs/DOM.md R12, DOM-25), driven by real events:
+"""Points, Curves, Pins (docs/MESH_OVERLAY.md R12, DOM-25), driven by real events:
 1, 2, 3 pick what the Loops tool works on; a click takes a point, a curve
 whole, or a pinned point only; the column shows Select, Draw and the tools
 of the kind; a curve chosen whole is drawn on a band of the selection

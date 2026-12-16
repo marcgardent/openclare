@@ -2,7 +2,7 @@
 
 *[English version](PATCHES.md)*
 
-<p class="subtitle">Les courbes dessinées sur le maillage découpent sa surface en régions. Une région fermée par les courbes, d'un seul morceau et petite, est un patch : openclare la remplit de quads. Le modèle des courbes est dans le <a href="DOM.fr.md">DOM</a> (1.3.1).</p>
+<p class="subtitle">Les courbes dessinées sur le maillage découpent sa surface en régions. Une région fermée par les courbes, d'un seul morceau et petite, est un patch : openclare la remplit de quads. Le modèle des courbes est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.3.1).</p>
 
 > **Patch** : une région de la surface fermée par les courbes, d'un seul morceau, sans trou et assez petite pour être remplie d'une grille de quads. Un **anneau** est la région entre deux boucles : un patch percé d'un trou.
 

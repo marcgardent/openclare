@@ -1,5 +1,5 @@
 """The tools of the loops, one for each action, in the toolbar of the 3D
-viewport (T) in Object Mode (docs/LOOP_EDITING.md): Draw Loop, Ring Loop and
+viewport (T) in Object Mode (docs/CURVE_EDITING.md): Draw Loop, Ring Loop and
 Delete Loop; those that edit a loop are in `edit`. Their strokes make loops
 of the mesh (`loops`), kept as Bezier curves (`bezier`): lines drawn with
 the mouse straight on a mesh, for the result to have a line of edges along
@@ -23,7 +23,7 @@ across the stroke find near it (`trace.crease`), as far as a radius drawn
 as a circle, its radius set in the header. With the Edge snap, the point
 keeps to the hard edges of the mesh, as those of a cube, and turns at their
 corners (`edge_snap`). The snap is chosen in the header only: the keys stay
-those of the curves (docs/DOM.md R2). While the tool is active the circle of the
+those of the curves (docs/MESH_OVERLAY.md R2). While the tool is active the circle of the
 snap is drawn round the mouse, in the colour of the marks, with the name of
 the snap beside it, dashed when there is none: what the next stroke does
 is seen before it is drawn.
@@ -130,7 +130,7 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
 
 
 def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
-    """What a stroke let go makes (Draw, docs/DOM.md DOM-03): clipped at the
+    """What a stroke let go makes (Draw, docs/MESH_OVERLAY.md DOM-03): clipped at the
     cut of the mirror, each part on the side it starts on a loop, the first
     the loop `taken` up (M2); their ends on the cut, or within `reach` of it,
     held there (M4); pinned where they cross the other loops and where an end
@@ -175,11 +175,11 @@ def drawn_loops(owner):
 
 
 class OPENCLARE_OT_draw_loop(bpy.types.Operator):
-    """Draw a loop on the object: forward to draw, back along it to undo, let go at its start to close
-    it; from an end of a loop to take it up again"""
+    """Draw a curve on the object: forward to draw, back along it to undo, let go at its start to close
+    it; from an end of a curve to take it up again"""
 
     bl_idname = "object.openclare_draw_loop"
-    bl_label = "Draw Loop"
+    bl_label = "Draw Curve"
     bl_options = {"REGISTER", "UNDO"}
 
     # The marks declared (`attributes`) are put here as the class is
@@ -234,8 +234,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     close: bpy.props.FloatProperty(
         name="Close",
         description=(
-            "How near its start the stroke must be let go to close it, and how near an end of a loop a press "
-            "takes the loop up again, in pixels"
+            "How near its start the stroke must be let go to close it, and how near an end of a curve a press "
+            "takes the curve up again, in pixels"
         ),
         subtype="PIXEL",
         default=BRUSH_PIXELS,
@@ -271,7 +271,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def invoke(self, context, event):
         if tool_state.other_mode(context, event, STROKE_TOOLS):
             return {"PASS_THROUGH"}
-        self.timings = Timings("Draw Loop")
+        self.timings = Timings("Draw Curve")
         tool_state.DRAWING.add(self)
         mouse = (event.mouse_region_x, event.mouse_region_y)
         self.owner = tool_state.target(context)
@@ -302,7 +302,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.stroke = trace.taken_up(points, closed, at_start, step, near, back=back)
             # An end on the cut of the mirror: the stroke goes on with the
             # loop on its side, or makes a new loop from the cut on the
-            # other side (`across`), as Extrude does (docs/DOM.md DOM-24).
+            # other side (`across`), as Extrude does (docs/MESH_OVERLAY.md DOM-24).
             end = points[0] if at_start else points[-1]
             if not closed and mirror.on_cut(self.owner, end):
                 self.from_cut = (tuple(end), points, len(self.stroke.points))
@@ -363,7 +363,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             # closing changed.
             # Where the stroke would connect, judged under the mouse, not at
             # the head that lags it on the rope: the stroke as if it went on
-            # to the mouse (docs/DOM.md DOM-03).
+            # to the mouse (docs/MESH_OVERLAY.md DOM-03).
             self.under = pixels.hit(context, self.owner, self.tree, self.mouse)
             reaching = list(self.stroke.points) + ([tuple(self.under)] if self.under is not None else [])
             self.ahead = pins.drawn_pins(self.owner, reaching, self.stroke.closed, self.close * self.pixel, self.taken)
@@ -393,7 +393,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def across(self, point):
         """The stroke taken up from an end of a loop on the cut of the
         mirror made a new loop from there once its head, at `point`, is
-        across the cut from that loop (docs/DOM.md DOM-24): the stroke
+        across the cut from that loop (docs/MESH_OVERLAY.md DOM-24): the stroke
         does not go on with a loop it could only stop on the cut. Whether it
         was."""
         if self.from_cut is None or self.taken is None or point is None:
@@ -712,7 +712,7 @@ def mirror_side(context, owner, in_region, close):
 
 def draw_mirror_side(context, owner, mouse, corner, properties):
     """Near the cut of the mirror, with Draw, the side a stroke pressed here
-    starts on, and so keeps to (docs/DOM.md M2): an arrow from the mouse
+    starts on, and so keeps to (docs/MESH_OVERLAY.md M2): an arrow from the mouse
     towards that side, in the colour of the axis, with its name, "+X" or
     "-X"; two arrows, "+X or -X", where the way the stroke goes chooses."""
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
@@ -876,7 +876,7 @@ class Cutter:
 def ring_made(context, owner, points, marks, tolerance, step):
     """The loop a ring makes (Ring, DOM-05): closed; cut by the mirror, the
     side holding most of it, an open loop, its ends held on the cut
-    (docs/DOM.md DOM-24). Returns its index."""
+    (docs/MESH_OVERLAY.md DOM-24). Returns its index."""
     pieces = mirror.clipped_stroke(context, owner, points, True, mirror.ring_side(owner, points))
     points, closed = max(pieces, key=lambda piece: len(piece[0]))
     loop = loops.add(owner.data, points, closed, marks)
@@ -888,11 +888,11 @@ def ring_made(context, owner, points, marks, tolerance, step):
 
 
 class OPENCLARE_OT_ring_loop(bpy.types.Operator):
-    """Draw a line across a limb, from one side to the other: the loop goes all round it, where the line cut
+    """Draw a line across a limb, from one side to the other: the curve goes all round it, where the line cut
     it, the hidden side too"""
 
     bl_idname = "object.openclare_ring_loop"
-    bl_label = "Ring Loop"
+    bl_label = "Ring Curve"
     bl_options = {"REGISTER", "UNDO"}
 
     # The marks declared (`attributes`) are put here as the class is
@@ -905,7 +905,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
     def invoke(self, context, event):
         if tool_state.other_mode(context, event, {OPENCLARE_TL_loop_ring.bl_idname}):
             return {"PASS_THROUGH"}
-        self.timings = Timings("Ring Loop")
+        self.timings = Timings("Ring Curve")
         self.start = self.end = self.asked_end = (event.mouse_region_x, event.mouse_region_y)
         self.owner = tool_state.target(context)
         if self.owner is None:
@@ -955,7 +955,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
                 self.ring, self.why = (None, why) if plane is None else loop_under(self.surface, plane, under, self.farthest)
             self.stop(context)
             if self.ring is None:
-                self.report({"WARNING"}, f"openclare: no loop made: {self.why or 'draw a line across the limb'}")
+                self.report({"WARNING"}, f"openclare: no curve made: {self.why or 'draw a line across the limb'}")
                 return {"CANCELLED"}
             return self.make(context)
         if event.type in {"ESC", "RIGHTMOUSE"}:
@@ -977,7 +977,7 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
 
     def show(self, context, serial, loop, why):
         self.shown, self.ring, self.why = serial, loop, why
-        header = f"Ring Loop: {why}" if why else "Ring Loop"
+        header = f"Ring Curve: {why}" if why else "Ring Curve"
         if header != self.header:
             self.header = header
             context.area.header_text_set(header)
@@ -1019,10 +1019,10 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
 
 
 class OPENCLARE_OT_loop_delete(bpy.types.Operator):
-    """Delete the loop clicked on (the Delete Loop tool), or the loop of the given index"""
+    """Delete the curve clicked on (the Delete Curve tool), or the curve of the given index"""
 
     bl_idname = "object.openclare_loop_delete"
-    bl_label = "Delete Loop"
+    bl_label = "Delete Curve"
     bl_options = {"REGISTER", "UNDO"}
 
     index: bpy.props.IntProperty(default=-1, options={"SKIP_SAVE", "HIDDEN"})
@@ -1066,16 +1066,16 @@ def loop_key():
 
 
 class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
-    """Draw Loop (docs/LOOP_EDITING.md): the left button draws with
-    `OPENCLARE_OT_draw_loop`, the marks of the loops to come set in the
+    """Draw Curve (docs/CURVE_EDITING.md): the left button draws with
+    `OPENCLARE_OT_draw_loop`, the marks of the curves to come set in the
     header of the tool."""
 
     bl_idname = "openclare.loop_draw"
-    bl_label = "Draw Loop"
+    bl_label = "Draw Curve"
     bl_description = (
-        "Draw the loops of the selected mesh, for its result to have edges along them: forward to draw, "
-        "back along the stroke to undo, let go with the mouse on its start to close it, from an end of a loop to take "
-        "it up again. The quads along each loop are drawn"
+        "Draw the curves of the selected mesh, for its result to have edges along them: forward to draw, "
+        "back along the stroke to undo, let go with the mouse on its start to close it, from an end of a curve to take "
+        "it up again. The quads along each curve are drawn"
     )
     bl_keymap = (
         loop_key(),
@@ -1097,13 +1097,13 @@ class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
 
 
 class OPENCLARE_TL_loop_ring(tool_state.LoopTool):
-    """Ring Loop: a line across a limb makes the loop all round it."""
+    """Ring Curve: a line across a limb makes the curve all round it."""
 
     bl_idname = "openclare.loop_ring"
-    bl_label = "Ring Loop"
+    bl_label = "Ring Curve"
     bl_description = (
-        "Draw a line across a limb, from one side to the other: a loop goes all round it where the line "
-        "cut it. The loop is shown while the line is drawn"
+        "Draw a line across a limb, from one side to the other: a curve goes all round it where the line "
+        "cut it. The curve is shown while the line is drawn"
     )
     bl_keymap = (
         (OPENCLARE_OT_ring_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
@@ -1114,11 +1114,11 @@ class OPENCLARE_TL_loop_ring(tool_state.LoopTool):
 
 
 class OPENCLARE_TL_loop_delete(tool_state.LoopTool):
-    """Delete Loop: the loop clicked on goes."""
+    """Delete Curve: the curve clicked on goes."""
 
     bl_idname = "openclare.loop_delete"
-    bl_label = "Delete Loop"
-    bl_description = "Click on a loop to delete it: the loop under the mouse is shown in red first"
+    bl_label = "Delete Curve"
+    bl_description = "Click on a curve to delete it: the curve under the mouse is shown in red first"
     bl_keymap = ((OPENCLARE_OT_loop_delete.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
 

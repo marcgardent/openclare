@@ -1,4 +1,4 @@
-"""Where the time goes when curves are edited on a heavy mesh (docs/DOM.md),
+"""Where the time goes when curves are edited on a heavy mesh (docs/MESH_OVERLAY.md),
 in a real Blender window with no screen: a scene is opened, curves are drawn
 across its object, then the Loops tool is driven by real events, as a hand
 would: hover, a click that selects a point, A, a drag of one point, G moved

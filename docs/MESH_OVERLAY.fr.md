@@ -1,6 +1,6 @@
-# DOM, Draw On Mesh : des courbes arrimées sur un maillage et épinglées entre elles
+# Mesh Overlay : des courbes arrimées sur un maillage et épinglées entre elles
 
-*[English version](DOM.md)*
+*[English version](MESH_OVERLAY.md)*
 
 ## Résumé
 
@@ -14,8 +14,10 @@ deux rangées comme des attributs de point ordinaires :
    tenus quand l'un bouge ; là où deux bouts se rencontrent, les courbes fusionnent plutôt (une seule
    règle de connexion, P3).
 
-Nous appelons le résultat **DOM**, pour Draw On Mesh : des courbes ordinaires, arrimées sur
-une surface, épinglées entre elles. Un ensemble de traits dessinés sur un modèle devient un graphe
+Nous appelons le résultat un **Mesh Overlay**, en français un **calque** : des courbes
+ordinaires, arrimées sur une surface, épinglées entre elles. Un maillage peut en porter plusieurs.
+Les gestes qui les dessinent et les éditent s'appellent **Draw On Mesh** (DOM), le premier nom de
+toute la proposition ; ses cas d'utilisation gardent leurs numéros `DOM-nn`. Un ensemble de traits dessinés sur un modèle devient un graphe
 dont les régions sont des patchs, une base commune pour la retopologie, les masques, les graphes
 procéduraux et la peinture sans UV.
 
@@ -53,7 +55,8 @@ retopologie), mais ce qui est dessiné n'est pas *tenu* par le modèle :
 Une **courbe** est une courbe de Bézier posée sur la surface ; ses **points** sont ses points de
 contrôle, chacun avec deux **poignées** ; sa **ligne** est la courbe sur la surface. Un **bout** est le
 premier ou le dernier point d'une courbe ouverte, un **point intérieur** tout autre. Les courbes vivent
-dans des **Curve Layers**, dont un est actif.
+dans des **calques** (Mesh Overlays), plusieurs par maillage, dont un est actif : celui où les outils
+dessinent.
 
 Un **pin** tient deux points ou plus de courbes différentes en un seul endroit. Un **pin dur** est
 fait par l'utilisateur et gardé dans le fichier ; un **pin mou** est un croisement de deux courbes
@@ -195,7 +198,7 @@ Un segment entre deux points de contrôle arrimés n'est ni projeté, ni interpo
 
 Un maillage plat n'a pas besoin de tir. Sur une charnière entre deux faces, la courbe roulée est la courbe plane pliée.
 
-**Là où la marche rencontre un bord.** Si une poignée emporte la courbe au-delà d'un bord du maillage, les poignées sont rentrées (divisées par deux, jusqu'à 8 fois) jusqu'à ce que la courbe reste sur le maillage. Un bord rencontré par la courbe elle-même, un trou du maillage, ou un second morceau séparé sur le chemin, déchire toujours le segment (si l'écart reste au-dessus de 1 % de la distance entre ses deux points de contrôle, ou si un bord a arrêté la marche). Il n'existe pas de seconde façon de poser une ligne : un segment déchiré n'est pas refait à partir de la courbe dans l'espace. La modification qui l'a produit est refusée, et la boucle reste comme elle était.
+**Là où la marche rencontre un bord.** Si une poignée emporte la courbe au-delà d'un bord du maillage, les poignées sont rentrées (divisées par deux, jusqu'à 8 fois) jusqu'à ce que la courbe reste sur le maillage. Un bord rencontré par la courbe elle-même, un trou du maillage, ou un second morceau séparé sur le chemin, déchire toujours le segment (si l'écart reste au-dessus de 1 % de la distance entre ses deux points de contrôle, ou si un bord a arrêté la marche). Il n'existe pas de seconde façon de poser une ligne : un segment déchiré n'est pas refait à partir de la courbe dans l'espace. La modification qui l'a produit est refusée, et la courbe reste comme elle était.
 
 **La courbe n'est pas une géodésique.** Chaque pas l'est ; la courbe est la Bezier de la feuille roulée sur le maillage. Plus il y a de pas, plus les deux se rapprochent.
 
@@ -245,7 +248,7 @@ Sur une partie qui se déplie à plat (`Θ = 360°` à chaque sommet intérieur)
 # Partie 2 · Interaction
 
 L'interaction garde le nom **Draw On Mesh**, **DOM**, dans tous les programmes. Les gestes ci-dessous
-sont une seule proposition pour tout programme qui dessine des courbes DOM sur un maillage, comme un
+sont une seule proposition pour tout programme qui dessine les courbes d'un calque, comme un
 outil ou comme un mode à lui. Chaque cas est un dialogue entre l'USER et le SYSTEM, au format Unified
 Process. Les gestes qui font la même chose forment un seul cas : un pas les nomme reliés par **OU**.
 

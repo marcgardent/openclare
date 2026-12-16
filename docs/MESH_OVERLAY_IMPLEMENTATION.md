@@ -1,6 +1,6 @@
-# DOM in openclare and Blade: implementation notes
+# Mesh Overlay in openclare and Blade: implementation notes
 
-[DOM.md](DOM.md) ([French](DOM.fr.md)) is the proposal itself: the structure and the interaction of
+[MESH_OVERLAY.md](MESH_OVERLAY.md) ([French](MESH_OVERLAY.fr.md)) is the proposal itself: the structure and the interaction of
 Draw On Mesh, with no program in it. This file keeps what is specific to the programs that implement
 it: where each case lives in their code and their own use cases, what they add or name otherwise, and
 the proof of concept behind the proposal.
@@ -14,9 +14,11 @@ on the surface).
 
 ## Names
 
-- DOM was first named **GP3.1** (the curves of Grease Pencil v3, plus anchors and pins).
-- In openclare the curves are the **loops** of the Loops tool, *Draw On Mesh* in the toolbar of
-  Blender's Object Mode. In Blade, *Draw On Mesh* is a mode of its own, entered by Ctrl Tab.
+- The Mesh Overlay was first named **GP3.1** (the curves of Grease Pencil v3, plus anchors and
+  pins), then **DOM**, Draw On Mesh, the name its gestures keep.
+- In openclare a Mesh Overlay is data of the mesh (`Mesh.mesh_overlays`, several to a mesh),
+  drawn in by the tool *Draw on Mesh* in the toolbar of Blender's Object Mode. Its curves were
+  called curves until the add-on was cut in modules. In Blade, *Draw On Mesh* is a mode of its own, entered by Ctrl Tab.
 
 ## Cases in each program
 
@@ -50,7 +52,7 @@ on the surface).
 
 ## What openclare does its own way
 
-- **The keyboard mode.** The tools of the proposal are the modes of the column of the Loops tool.
+- **The keyboard mode.** The tools of the proposal are the modes of the column of the Draw on Mesh tool.
   The proposal's *Select* is the tool's keyboard mode (`keyboard.py`): the first button of the
   column, lit when the tool is taken. Shift Space lists the modes of the column, *Select* first, and
   a click takes one (DOM-02). The "header" of the proposal's table *Keyboard
@@ -60,7 +62,7 @@ on the surface).
 - **Settings per curve** outside the proposal (DOM-23): openclare's marks, mirror and *Locked* for the
   remesh. The marks *Sharp* and *Seam* are set on the curves of the selection by the header menu
   *Curve* > *Mark* of *Select*, or Ctrl E, as Blender's Edge menu; one curve at a time in the panel
-  *Loop*.
+  *Curve*.
 - **Alt+click and Emulate 3 Button Mouse** (DOM-12, DOM-18). In Blender, *Emulate 3 Button Mouse*
   on Alt makes Alt+click a middle click before any tool sees it. openclare takes that middle click,
   on a line or a soft pin, as the Alt+click; an Alt+drag, or a press elsewhere, still turns the view.
@@ -82,7 +84,7 @@ on the surface).
 ## Proof of concept: openclare
 
 openclare (GPL-3, [github.com/marcgardent/openclare](https://github.com/marcgardent/openclare)) implements
-DOM as an add-on over its own loop data, with the geometry in Rust (`openclare::surface`):
+the Mesh Overlay as an add-on over its own curve data, with the geometry in Rust (`openclare::surface`):
 
 - anchoring per point, handles in the triangle's frame, a topology key, following Sculpt Mode and
   Edit Mode, re-anchoring after a change of faces and removing points whose faces went (add-on

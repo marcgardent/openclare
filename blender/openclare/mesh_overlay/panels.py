@@ -56,7 +56,7 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
         side.operator(loops.OPENCLARE_OT_mesh_overlay_remove.bl_idname, text="", icon="REMOVE")
         overlay = loops.layer(overlays.id_data)
         if overlay is loops.NO_OVERLAY:
-            layout.label(text="Draw with the Draw Loop tool (T): it adds one", icon="INFO")
+            layout.label(text="Draw with the Draw on Mesh tool (T): it adds one", icon="INFO")
             return
         layout.use_property_split = True
         layout.use_property_decorate = False
@@ -64,10 +64,10 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
 
 
 class OPENCLARE_UL_loops(bpy.types.UIList):
-    """The loops of the project as the outliner lists collections: a
+    """The curves of the project as the outliner lists collections: a
     checkbox for each listed attribute (`attributes`), its name (double click
     to rename), what is said of it (`hooks.curve_said`), and an eye that
-    hides it in the viewport. The rest of the loop chosen is in the panel
+    hides it in the viewport. The rest of the curve chosen is in the panel
     below (`OPENCLARE_PT_loop`)."""
 
     def draw_item(self, context, layout, data, loop, icon, active_data, active_property, index=0, flt_flag=0):
@@ -89,7 +89,7 @@ class OPENCLARE_UL_loops(bpy.types.UIList):
 
 
 class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
-    """The loops of the retopo project: lines on the object the result is to
+    """The curves of the retopo project: lines on the object the result is to
     have edges along"""
 
     bl_label = "Loops"
@@ -106,7 +106,7 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
         owner = object_to_remesh(context)
         project = loops.layer(owner.data)
         if not project.items:
-            layout.label(text="Draw with the Draw Loop tool (T)", icon="INFO")
+            layout.label(text="Draw with the Draw on Mesh tool (T)", icon="INFO")
         else:
             layout.label(text=loops.summary(project))
             hooks.list_header(layout, owner)
@@ -124,12 +124,12 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
         curves = loops.old_curves(owner)
         if curves:
             box = layout.box()
-            box.label(text=f"{len(curves)} curves of an older openclare, no longer read", icon="OUTLINER_OB_CURVE")
+            box.label(text=f"{len(curves)} curve objects of an older openclare, no longer read", icon="OUTLINER_OB_CURVE")
             box.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
 
 
 class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
-    """The loop chosen in the list of the loops: its attributes, its marks
+    """The curve chosen in the list of the curves: its attributes, its marks
     and its mirrors"""
 
     bl_label = "Loop"

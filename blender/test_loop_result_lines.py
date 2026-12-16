@@ -1,4 +1,4 @@
-"""On a result, the loops of its source are lines alone (docs/LOOP_EDITING.md
+"""On a result, the loops of its source are lines alone (docs/CURVE_EDITING.md
 section 1): the rows of quads along them are drawn while the source is the
 active object, not while a result made from it is, its quads being of a
 size of their own.

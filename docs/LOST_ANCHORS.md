@@ -2,7 +2,7 @@
 
 *[Version française](LOST_ANCHORS.fr.md)*
 
-<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
+<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
 > **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Curves in mesh](CURVES_IN_MESH.md).
 

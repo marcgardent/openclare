@@ -1,4 +1,4 @@
-"""Pins: control points of loops held on each other (GP3.1, docs/DOM.md,
+"""Pins: control points of loops held on each other (GP3.1, docs/MESH_OVERLAY.md,
 docs/DRAW_ON_MESH.md section 3 bis).
 
 A pin holds control points of loops together: two or more points, of one
@@ -111,7 +111,7 @@ def pin_inside(context, owner, points, lines, keep):
     taken = one_per_loop(owner, sorted((k, n) for k, found in points.items() for n in found), lines)
     lines = [k for k in lines if k not in {j for j, _ in taken}]
     if len(taken) + len(lines) < 2:
-        raise Refused("A pin takes two points or more, of different loops: points, or loops crossing")
+        raise Refused("A pin takes two points or more, of different curves: points, or curves crossing")
     if taken:
         place = tuple(sum(loops.layer(owner.data).items[k].controls[n].co[i] for k, n in taken) / len(taken)
                       for i in range(3))
@@ -125,7 +125,7 @@ def pin_inside(context, owner, points, lines, keep):
 
 
 def one_per_loop(owner, taken, lines):
-    """The points of a lasso that can be pinned together (docs/DOM.md P1,
+    """The points of a lasso that can be pinned together (docs/MESH_OVERLAY.md P1,
     DOM-19): of several points of one loop, the one nearest the middle of
     all, the others left out; the two ends of one loop, alone of it, kept
     (they close it)."""
@@ -169,7 +169,7 @@ def on_loop(context, owner, k, place):
     along = paper.along(curve, closed, tuple(place), step)
     on = paper.at(curve, closed, *along, step) if along is not None else None
     if on is None:
-        raise Refused("No point can be put on that loop")
+        raise Refused("No point can be put on that curve")
     return on
 
 
@@ -187,7 +187,7 @@ def crossing_of(context, owner, a, b, keep=None):
     places = line_crossings.crossings(lines[0][0], lines[0][1], lines[1][0], lines[1][1], 0.5 * mesh_surface.step_of(owner))
     places = [place for place in places if keep is None or keep(place)]
     if not places:
-        raise Refused("These loops do not cross there")
+        raise Refused("These curves do not cross there")
     return places[0]
 
 
@@ -199,11 +199,11 @@ def pin_together(context, owner, taken, lines, place):
     Returns what was done, in words."""
     project = loops.layer(owner.data)
     if len(taken) + len(lines) < 2:
-        raise Refused("A pin takes two points or more, of different loops")
+        raise Refused("A pin takes two points or more, of different curves")
     for k in {k for k, _ in taken} | set(lines):
         mine = [n for j, n in taken if j == k]
         if len(mine) + (k in lines) > 1 and not (len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine)):
-            raise Refused("Two points of one loop are never pinned together")
+            raise Refused("Two points of one curve are never pinned together")
     # A pin with a point held on the cut of the mirror is held there (M3).
     place = mirror.held_place(context, owner, [project.items[k].controls[n] for k, n in taken], place)
     sessions = edit_session.Loops(context, owner)
@@ -214,15 +214,15 @@ def pin_together(context, owner, taken, lines, place):
         # stays exactly as it was.
         away = {(k, n): tuple(place) for k, n in ends if not same_place(project.items[k].controls[n].co, place)}
         if away and not move_points(context, owner, away):
-            raise Refused("The loops cannot be laid with these points together")
+            raise Refused("The curves cannot be laid with these points together")
     said = resolve(context, owner, [project.items[k].controls[n].id for k, n in ends])
-    added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the loops" if lines else ""
+    added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the curves" if lines else ""
     return said + added
 
 
 def resolve(context, owner, ids):
     """Points of the ids `ids`, at one place, connected in the one order of
-    docs/DOM.md P5, whatever their order: the two ends of one loop close it;
+    docs/MESH_OVERLAY.md P5, whatever their order: the two ends of one loop close it;
     the ends left, of different loops, fuse two by two; what is left (the
     points fused, inner points, an end alone) is pinned as one pin. Returns
     the words of each step."""
@@ -280,7 +280,7 @@ def connection(owner, a, b):
 def across_cut(owner, a, b):
     """Whether the control points `a` and `b`, ends of two loops, meet on
     the cut of the mirror from its two sides: fused, the one loop would
-    cross the cut (docs/DOM.md M2), so they are pinned there instead."""
+    cross the cut (docs/MESH_OVERLAY.md M2), so they are pinned there instead."""
     items = loops.layer(owner.data).items
     (k, n), (j, m) = a, b
     if not (mirror.on_cut(owner, tuple(items[k].controls[n].co)) and mirror.on_cut(owner, tuple(items[j].controls[m].co))):
@@ -301,7 +301,7 @@ def connect(context, owner, a, b):
     together = same_place(first.co, second.co)
     kind = connection(owner, (k, n), (j, m))
     if kind == "refuse":
-        raise Refused("Two points of one loop are never pinned together")
+        raise Refused("Two points of one curve are never pinned together")
     if kind in ("close", "fuse"):
         said = merge_ends(context, owner, (k, n), (j, m), segment=not together)
         kept = pin_cycles.by_id(project)
@@ -332,7 +332,7 @@ def extended(curve, end, place):
 def session_of(context, owner, k, sessions=None):
     session = (sessions or edit_session.Loops(context, owner))[k]
     if session is None:
-        raise Refused("A loop without a curve cannot be edited so: edit it once")
+        raise Refused("A curve without control points cannot be edited so: edit it once")
     return session
 
 
@@ -344,7 +344,7 @@ def put_on(context, owner, k, place, sessions=None):
     on = on_loop(context, owner, k, place)
     with edit_session.quiet():
         if not session.take(point_at(session, on, 0.5 * mesh_surface.step_of(owner))):
-            raise Refused("The loop cannot be laid with a point there")
+            raise Refused("The curve cannot be laid with a point there")
     return nearest_control(session.curve, on)
 
 
@@ -358,7 +358,7 @@ def extrude(context, owner, k, n, place=None):
     if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))
             and mirror.across_from(owner, [tuple(control.co) for control in loop.controls], place)):
         # From an end on the cut of the mirror to its other side: a new loop
-        # from the point, which may go either side (docs/DOM.md DOM-24),
+        # from the point, which may go either side (docs/MESH_OVERLAY.md DOM-24),
         # rather than the loop going on and stopping on the cut.
         return branch(context, owner, k, n, session, place), 1
     if is_end(owner, k, n):
@@ -370,7 +370,7 @@ def extrude(context, owner, k, n, place=None):
         curve, new = extended(session.curve, n, place)
         with edit_session.quiet():
             if not session.take(curve):
-                raise Refused("The loop cannot be laid there: it stays where it was")
+                raise Refused("The curve cannot be laid there: it stays where it was")
         return k, new
     return branch(context, owner, k, n, session, place), 1
 
@@ -397,7 +397,7 @@ def branch(context, owner, k, n, session, to=None):
         fresh = edit_session.Loops(context, owner)[new]
         if fresh is None or not fresh.take(curve):
             project.items.remove(new)
-            raise Refused("A loop cannot be laid from there")
+            raise Refused("A curve cannot be laid from there")
     connect(context, owner, project.items[k].controls[n].id, project.items[new].controls[0].id)
     return new
 
@@ -540,20 +540,20 @@ def pin_drawn(context, owner, k, reach):
     pinned, crossed = len(ends), pin_crossings(context, owner, where[0], ends, reach)
     if not pinned and not crossed:
         return None
-    return f"Pinned the loop drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
+    return f"Pinned the curve drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
 def alt_click(context, owner, k, place):
-    """Alt+click on the line of loop `k` at `place` (docs/DOM.md DOM-12): a
+    """Alt+click on the line of loop `k` at `place` (docs/MESH_OVERLAY.md DOM-12): a
     point put there, whatever is chosen. Returns (the point put, the words)."""
-    return (k, put_on(context, owner, k, place)), "Put a point on the loop"
+    return (k, put_on(context, owner, k, place)), "Put a point on the curve"
 
 
 def land(context, owner, point, reach):
     """A point just extruded (Ctrl+click, E) that lands within `reach` of a
     control point of another loop, or of the other end of its own: the two
     brought together and connected by the rule; else within `reach` of the
-    line of another loop: pinned to a point put on it there (docs/DOM.md P2).
+    line of another loop: pinned to a point put on it there (docs/MESH_OVERLAY.md P2).
     Returns the words, or None if it landed on nothing."""
     project = loops.layer(owner.data)
     k, n = point
@@ -629,15 +629,15 @@ def close_with_segment(project, k, sessions):
     """Both ends of loop `k`: a segment from the last to the first."""
     loop, session = project.items[k], sessions[k]
     if session is None or len(session.curve) < 3:
-        raise Refused("A loop of three points or more can be closed")
+        raise Refused("A curve of three points or more can be closed")
     curve = list(session.curve)
     for index in (0, len(curve) - 1):
         curve = bezier.typed(curve, True, index, "AUTOMATIC")
     line, torn = session.lay(curve, True)
     if torn or len(line) < 2:
-        raise Refused("The loop cannot be closed there")
+        raise Refused("The curve cannot be closed there")
     loops.set_curve(loop, curve, line, True, list(range(len(curve))))
-    return "Closed the loop"
+    return "Closed the curve"
 
 
 def close_merging(project, k, sessions, place, held):
@@ -654,16 +654,16 @@ def close_merging(project, k, sessions, place, held):
     curve = bezier.moved(curve, session.closed, 0, place, session.surface)
     if len(curve) < 3:
         loops.put(loop, "closed", False)
-        raise Refused("A loop of three points or more can be closed")
+        raise Refused("A curve of three points or more can be closed")
     line, torn = session.lay(curve, True)
     if torn or len(line) < 2:
         loops.put(loop, "closed", False)
-        raise Refused("The loop cannot be closed there")
+        raise Refused("The curve cannot be closed there")
     # Each point left keeps its id and pin, the first too though it moved.
     loops.set_curve(loop, curve, line, True, list(range(len(curve))))
     loop.controls[0].mirror_axis = held
     pin_cycles.mend(project, list(gone), gone)
-    return "Closed the loop: its two ends merged"
+    return "Closed the curve: its two ends merged"
 
 
 def join_loops(project, a, b, sessions, place, held, segment):
@@ -675,7 +675,7 @@ def join_loops(project, a, b, sessions, place, held, segment):
     (k, n), (j, m) = a, b
     one, other = sessions[k], sessions[j]
     if one is None or other is None:
-        raise Refused("A loop without a curve cannot be merged: edit it once")
+        raise Refused("A curve without control points cannot be merged: edit it once")
     head = list(one.curve) if n == len(one.curve) - 1 else reversed_curve(one.curve)
     tail = list(other.curve) if m == 0 else reversed_curve(other.curve)
     keep_head = list(range(len(one.curve))) if n == len(one.curve) - 1 else list(reversed(range(len(one.curve))))
@@ -691,7 +691,7 @@ def join_loops(project, a, b, sessions, place, held, segment):
         curve = head[:-1] + [merged] + tail[1:]
     line, torn = one.lay(curve, False)
     if torn or len(line) < 2:
-        raise Refused("The loops cannot be laid joined there")
+        raise Refused("The curves cannot be laid joined there")
     loops.set_curve(project.items[k], curve, line, False, keep_head + [None] * (len(curve) - len(head)))
     if not segment:
         project.items[k].controls[len(head) - 1].mirror_axis = held
@@ -709,7 +709,7 @@ def join_loops(project, a, b, sessions, place, held, segment):
         loops.put(project, "active", len(project.items) - 1)
     if gone:
         pin_cycles.mend(project, list(gone), gone)
-    return "Joined the two ends: the loops are one" if segment else "Merged the two ends: the loops are one"
+    return "Joined the two ends: the curves are one" if segment else "Merged the two ends: the curves are one"
 
 
 def reversed_curve(curve):
@@ -789,7 +789,7 @@ def hold_points(context, owner, points):
         else:
             for n in indices:
                 loop.controls[n].mirror_axis = 0
-            raise Refused("The loop cannot be laid with that point on the mirror")
+            raise Refused("The curve cannot be laid with that point on the mirror")
     return count
 
 

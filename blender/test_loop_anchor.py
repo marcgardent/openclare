@@ -135,7 +135,7 @@ for loop in (ring, side):
     assert off < 0.05, f"{loop.name} moved when anchored again ({off})"
 
 # Faces deleted under a control point of the ring and across the meridian:
-# the curves are cut there (docs/DOM.md 1.4): the ring opened where its point
+# the curves are cut there (docs/MESH_OVERLAY.md 1.4): the ring opened where its point
 # went, the meridian in two pieces, each piece on the surface, editable, and
 # each end of a piece on the rim of the hole, where its line left the
 # surface (Marc, 10 December 2026), not back at the control point before.

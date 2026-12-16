@@ -197,7 +197,7 @@ loops.set_points(loop, latitude(0.0), True)
 session = edit_session.Session(bpy.context, ball, 0)
 assert 2 <= len(session.curve) <= 8 and not loop.controls
 assert session.take(session.curve) and len(loop.controls) == len(session.curve)
-# Each tool has one press of the mouse and no key of its own (docs/DOM.md
+# Each tool has one press of the mouse and no key of its own (docs/MESH_OVERLAY.md
 # R2): the keys are those of the curves.
 for tool in edit.TOOLS:
     assert all(set(entry[1]) == {"type", "value"} for entry in tool.bl_keymap), tool

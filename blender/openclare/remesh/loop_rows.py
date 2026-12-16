@@ -177,7 +177,7 @@ def refresh():
         try:
             QUADS["made"] = quads_along(bpy.context, owner)
         except Exception as error:  # noqa: BLE001 - said once, and not tried again until the loops change
-            print(f"openclare: the quads along the loops could not be laid: {type(error).__name__}: {error}")
+            print(f"openclare: the quads along the curves could not be laid: {type(error).__name__}: {error}")
             QUADS["made"] = None
         QUADS["key"], QUADS["owner"] = key, owner.name
         curves.redraw_views()

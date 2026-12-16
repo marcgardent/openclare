@@ -15,7 +15,7 @@ Ni un indice de face, ni un indice de triangle. Un point garde les **trois somme
 | `anchor_weights` | 2 flottants | u (poids de b), v (poids de c) ; a reçoit 1 − u − v |
 | `anchor_face` | entier | Le numéro caché de la face, `.openclare_face`, qui sert seulement à savoir si la face a été supprimée. 0 si inconnu |
 
-Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La boucle stocke `anchored`, une clé de la topologie. Source : [loops.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
+Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La courbe stocke `anchored`, une clé de la topologie. Source : [courbes.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
 ## Les trois poids
 
@@ -156,7 +156,7 @@ Stocker des sommets plutôt qu'un indice de triangle fait qu'un changement de di
 
 ## Quand la topologie change
 
-La clé est `sommets:faces:coins:crc(sommets des coins):crc(tailles des faces)`. Une clé différente veut dire que les indices de sommets stockés ne sont plus fiables, et la boucle est ancrée de nouveau à partir de ses positions. Cela arrive à la fin d'une action en mode Édition, ou de retour en mode Objet après le mode Sculpt.
+La clé est `sommets:faces:coins:crc(sommets des coins):crc(tailles des faces)`. Une clé différente veut dire que les indices de sommets stockés ne sont plus fiables, et la courbe est ancrée de nouveau à partir de ses positions. Cela arrive à la fin d'une action en mode Édition, ou de retour en mode Objet après le mode Sculpt.
 
 Chaque face porte un entier caché, `.openclare_face`, que Blender copie sur les faces qui en sont découpées. Il distingue une face coupée d'une face supprimée. Ci-dessous, un *pas* vaut 1 % de la diagonale de la boîte englobante de l'objet.
 
@@ -179,7 +179,7 @@ Là où des points disparaissent, la courbe est coupée et chaque morceau finit 
 <path d="M320,140C334,117 350,97 367,84M482,89C498,99 514,113 530,130" fill="none" style="stroke:var(--a)" stroke-width="3"/>
 <circle cx="367" cy="84" r="4.5" style="fill:var(--a)"/><circle cx="482" cy="89" r="4.5" style="fill:var(--a)"/>
 <path d="M262,100H292" stroke="currentColor"/><polygon points="300,100 290,95 290,105" fill="currentColor"/>
-<text x="20" y="188">une boucle</text><text x="310" y="188">faces supprimées : deux boucles</text>
+<text x="20" y="188">une courbe</text><text x="310" y="188">faces supprimées : deux courbes</text>
 </svg>
 <figcaption>Supprimer les faces enlève la partie de la courbe dessinée dessus.</figcaption>
 </figure>
@@ -188,5 +188,5 @@ Source : [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f7
 
 ## Deux choses à ne pas confondre
 
-- Le moteur Rust a son propre `SurfacePoint` : un indice de triangle et (v, w). Le greffon se sert de la surface du moteur pour poser les courbes sur le maillage, mais une boucle enregistrée dans le fichier garde les sommets et les poids ci-dessus. [surface.rs, lignes 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
+- Le moteur Rust a son propre `SurfacePoint` : un indice de triangle et (v, w). Le greffon se sert de la surface du moteur pour poser les courbes sur le maillage, mais une courbe enregistrée dans le fichier garde les sommets et les poids ci-dessus. [surface.rs, lignes 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
 - [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réancrage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.

@@ -1,4 +1,4 @@
-"""The mirror of the loops (docs/DOM.md, DOM-24, rules M1 to M4).
+"""The mirror of the loops (docs/MESH_OVERLAY.md, DOM-24, rules M1 to M4).
 
 The mirror is the plane through the origin of the object across one of its
 axes, a setting of each overlay (`MeshOverlay.mirror`). With it on, its cut,
@@ -323,7 +323,7 @@ def toggle(owner, axis):
 
 class OPENCLARE_OT_loops_mirror(bpy.types.Operator):
     """Mirror the curves of the active overlay across the plane through the origin of the object across this axis.
-Its cut is drawn on the mesh; no loop crosses it, a point taken beyond it is pinned on it"""
+Its cut is drawn on the mesh; no curve crosses it, a point taken beyond it is pinned on it"""
 
     bl_idname = "object.openclare_loops_mirror"
     bl_label = "Mirror"

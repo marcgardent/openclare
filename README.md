@@ -86,7 +86,7 @@ the engine does (symmetry, adaptive size, thin parts, curvature); *Output*, what
 | Factor | How many times more quads a weight of 1 gets than a weight of 0, for the same area |
 | Density from Shape | Writes the density the shape calls for (Adaptive Size or Quads per Turn, thin parts) as a vertex group, to paint on top in Weight Paint. The group becomes the *Density*, and *Adaptive Size* and *Quads per Turn* are switched off so that the shape does not count twice |
 | Carry: Materials | Each quad gets the material of the surface it lies on, and the borders between materials are kept as lines of edges where that can be done |
-| Carry: Sharp | On by default. The edges of the result along an edge marked sharp on the object, and along a loop marked *Sharp*, are marked sharp: the marks you made, and no other. A hard edge found by its angle is followed, not marked. No crease weight is given: the result is the low poly, not a cage to subdivide |
+| Carry: Sharp | On by default. The edges of the result along an edge marked sharp on the object, and along a curve marked *Sharp*, are marked sharp: the marks you made, and no other. A hard edge found by its angle is followed, not marked. No crease weight is given: the result is the low poly, not a cage to subdivide |
 | Symmetry | *None*, *X*, *Y* or *Z*: the quads come out the same on both sides of the plane through the origin of the object across that axis, in the object's own axes, with a loop of edges on the plane. The object must be the same on both sides; one that is not is refused, and said why |
 | Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Hard Edges, Marked Sharp, Adaptive Size, Quads per Turn, Quads Around Thin Parts, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships one, *Default*, which sets them all back to their defaults: those suit sculpts, characters and mechanical parts alike |
 | Adaptive Size | With a number asked for, how much the size of the quads follows the curvature: at 0 % they are all the same size; towards 100 % they get smaller where the shape bends and larger where it is flat |
@@ -110,40 +110,43 @@ the *Poles* block, the *Reflection Check* panel, and the tool *Poles*. Hidden,
 a remesh gives their settings the default values, asks for a number of quads, makes triangles
 with Blender's *Decimate*, and follows no pole placed by hand.
 
-### Loops
+### Mesh Overlays: curves drawn on the model
 
-Loops drawn on the model give the result a line of edges along each: a loop round an eye, a
-limb, a muscle. Each loop also says what to mark the edges along it with: *Sharp*, a *Seam*. With no mark, it is a
-line of edges and nothing more. The loops are kept on the mesh, as Bezier curves laid on its
-surface; [docs/LOOP_EDITING.md](docs/LOOP_EDITING.md) says each tool.
+Curves drawn on the model give the result a line of edges along each: a curve round an eye, a
+limb, a muscle. Each curve also says what to mark the edges along it with: *Sharp*, a *Seam*. With no mark, it is a
+line of edges and nothing more. The curves are kept in the mesh, as Bezier curves laid on its
+surface, in a **Mesh Overlay**. A mesh may have several, listed on its Object Data tab: the tools
+draw in the active one, and the *Mesh Overlay* setting of the openclare panel names the one the
+remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
+[docs/CURVE_EDITING.md](docs/CURVE_EDITING.md) says each tool.
 
-- **Loops**, one tool in the toolbar of the 3D viewport (T) in Object Mode. Its first mode,
-  *Select*, lit when the tool is taken, edits the loops with the keys of Blender's curves: click
+- **Draw on Mesh**, one tool in the toolbar of the 3D viewport (T) in Object Mode. Its first mode,
+  *Select*, lit when the tool is taken, edits the curves with the keys of Blender's curves: click
   and Shift+click to choose points, a lasso, A; G, R, S on the surface; E and Ctrl+click extrude;
-  X cuts a loop at the points chosen, Ctrl+X dissolves them; V sets the handles. A drag selects
+  X cuts a curve at the points chosen, Ctrl+X dissolves them; V sets the handles. A drag selects
   what it moves, as Blender's tweak. 1, 2 and 3 choose what a click or a lasso takes: points,
-  whole loops or pins, as Vertex, Edge and Face in Edit Mode. *Curve* > *Mark* in the header, or
-  Ctrl E, marks the loops chosen *Sharp* or *Seam*. *Shortcuts* lists every key.
+  whole curves or pins, as Vertex, Edge and Face in Edit Mode. *Curve* > *Mark* in the header, or
+  Ctrl E, marks the curves chosen *Sharp* or *Seam*. *Shortcuts* lists every key.
 - The other modes, in a column beside the toolbar, are for a pen, grouped by what they act on:
-  the loops (*Draw Loop*, *Edit Loop*, *Ring Loop*, *Slide Loop*, *Simplify Loop*, *Delete Loop*),
+  the curves (*Draw Curve*, *Edit Curve*, *Ring Curve*, *Slide Curve*, *Simplify Curve*, *Delete Curve*),
   the points (*Add Point*, *Extrude Point*, *Delete Point*), the pins (*Pin*, *Split*).
-- **Draw Loop** draws on the active mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
-  go at its start closes it; pressing near an end of a loop takes it up again. Esc or the right
-  button drops the stroke under way. The header of the tool sets the marks of the loops to come,
+- **Draw Curve** draws on the active mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
+  go at its start closes it; pressing near an end of a curve takes it up again. Esc or the right
+  button drops the stroke under way. The header of the tool sets the marks of the curves to come,
   the rope that steadies the hand, and a snap that keeps the stroke to a ridge or a valley near
   it, within a radius that F sets. S opens the menu of the snaps; V and R switch Valley and Ridge
   on and off, in the middle of a stroke too.
-- **Ring Loop** draws a straight line across a limb: the loop goes round it, the hidden side
+- **Ring Curve** draws a straight line across a limb: the curve goes round it, the hidden side
   too, shown while the line is drawn.
-- **Pins** hold loops together where they meet: P then a lasso, the *Pin* mode, or a stroke that
-  ends on a loop; F joins two ends ([docs/PINS.md](docs/PINS.md)).
-- The loops are anchored on the faces of the mesh: they follow a sculpt and an edit, and faces
-  deleted cut the loops that ran over them. *Show Loops* off hides the loops, their points and
-  their pins.
-- The *Loops* block of the mesh's panel lists the loops as the outliner lists collections: a
-  checkbox takes one out of the remesh, an eye hides it. The *Loop* panel below sets the loop
-  chosen: its marks, *Locked*, and *Mirror* X, Y, Z. Curves drawn by an older openclare are
-  told there, and *Convert Curves to Loops* makes them loops.
+- **Pins** hold curves together where they meet: P then a lasso, the *Pin* mode, or a stroke that
+  ends on a curve; F joins two ends ([docs/PINS.md](docs/PINS.md)).
+- The curves are anchored on the faces of the mesh: they follow a sculpt and an edit, and faces
+  deleted cut the curves that ran over them. The eye of an overlay in the list hides its curves,
+  their points and their pins; *Mirror* X, Y or Z mirrors all its curves.
+- The *Curves* panel, under *Mesh Overlays*, lists the curves of the active overlay as the outliner
+  lists collections: a checkbox takes one out of the remesh, an eye hides it. The *Curve* panel
+  below sets the curve chosen: its marks, *Locked*, and *Mirror* X, Y, Z. Curve objects drawn by an
+  older openclare are told there, and *Convert Old Curves* makes them curves of the overlay.
 
 With the result selected, the same panel says what it was remeshed from and how the run went:
 how many quads, and, as a warning, what did not go as asked (far fewer quads than asked for, a

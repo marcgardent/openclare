@@ -16,14 +16,14 @@ GROUPS = ("Choose", "Move", "Edit", "Pins")
 # its operator (GROUP_OF) with the operator's name, or under "Other"; one here
 # and not in the keymap does not show.
 WORDS = {
-    "LEFTMOUSE:CLICK": ("Choose", "A point; its line, the whole loop"),
+    "LEFTMOUSE:CLICK": ("Choose", "A point; its line, the whole curve"),
     "LEFTMOUSE:CLICK:shift": ("Choose", "Add or take away"),
     "A:PRESS": ("Choose", "All"),
     "A:PRESS:alt": ("Choose", "None"),
     "I:PRESS:ctrl": ("Choose", "Invert"),
-    "L:PRESS": ("Choose", "The loop under the mouse"),
-    "L:PRESS:shift": ("Choose", "Take away the loop under the mouse"),
-    "L:PRESS:ctrl": ("Choose", "Linked: the whole loops of the points chosen"),
+    "L:PRESS": ("Choose", "The curve under the mouse"),
+    "L:PRESS:shift": ("Choose", "Take away the curve under the mouse"),
+    "L:PRESS:ctrl": ("Choose", "Linked: the whole curves of the points chosen"),
     "LEFTMOUSE:CLICK_DRAG": ("Choose", "Lasso, from nothing"),
     "LEFTMOUSE:CLICK_DRAG:shift": ("Choose", "Lasso: add"),
     "LEFTMOUSE:CLICK_DRAG:ctrl": ("Choose", "Lasso: take away"),
@@ -33,14 +33,14 @@ WORDS = {
     "S:PRESS": ("Move", "Scale"),
     "LEFTMOUSE:CLICK:ctrl": ("Edit", "Add a point"),
     "E:PRESS": ("Edit", "Extrude from the chosen end"),
-    "X:PRESS": ("Edit", "Delete the points chosen: the loop cut there"),
-    "DEL:PRESS": ("Edit", "Delete the points chosen: the loop cut there"),
+    "X:PRESS": ("Edit", "Delete the points chosen: the curve cut there"),
+    "DEL:PRESS": ("Edit", "Delete the points chosen: the curve cut there"),
     "X:PRESS:ctrl": ("Edit", "Dissolve the points chosen: the line kept"),
     "V:PRESS": ("Edit", "Handle type"),
     "P:PRESS": ("Pins", "Pin what a lasso takes"),
     "P:PRESS:alt": ("Pins", "Unpin the points chosen"),
-    "Y:PRESS": ("Pins", "Split: unpin, or cut the loop at the points chosen"),
-    "C:PRESS:alt": ("Edit", "Close the loop, or open it"),
+    "Y:PRESS": ("Pins", "Split: unpin, or cut the curve at the points chosen"),
+    "C:PRESS:alt": ("Edit", "Close the curve, or open it"),
     "SPACE:PRESS:shift": ("Other", "The modes, in a menu"),
     "ONE:PRESS": ("Choose", "Work on points"),
     "TWO:PRESS": ("Choose", "Work on whole curves"),
@@ -49,7 +49,7 @@ WORDS = {
     "MIDDLEMOUSE:PRESS": ("Edit", "Alt+click, when Emulate 3 Button Mouse makes it a middle click"),
     "F:PRESS": ("Edit", "Join two points chosen"),
     "P:PRESS:ctrl": ("Edit", "Join two points chosen"),
-    "E:PRESS:ctrl": ("Edit", "Mark the loops chosen: Sharp, Seam"),
+    "E:PRESS:ctrl": ("Edit", "Mark the curves chosen: Sharp, Seam"),
 }
 
 # The group of a key not in WORDS, by its operator.
@@ -155,7 +155,7 @@ def written(key):
 
 
 class OPENCLARE_PT_loops_shortcuts(bpy.types.Panel):
-    """The keys of the keyboard mode of the Loops tool"""
+    """The keys of the keyboard mode of the Draw on Mesh tool"""
 
     bl_space_type = "VIEW_3D"
     bl_region_type = "HEADER"
@@ -164,7 +164,7 @@ class OPENCLARE_PT_loops_shortcuts(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        layout.label(text="Loops: keyboard mode")
+        layout.label(text="Draw on Mesh: keyboard mode")
         last = None
         for group, words, kmis, keys in rows(tool_keymap(context)):
             if group != last:

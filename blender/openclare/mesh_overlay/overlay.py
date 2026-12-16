@@ -31,7 +31,7 @@ UNUSED = (0.5, 0.5, 0.5, 0.6)
 # The colour of a curve with no mark on (`attributes`): a line and nothing
 # more.
 LINE = (0.0, 0.85, 1.0, 1.0)
-# A loop chosen whole (docs/DOM.md R12), drawn under its line, wider, in
+# A loop chosen whole (docs/MESH_OVERLAY.md R12), drawn under its line, wider, in
 # the colours Blender gives edges selected and the active one.
 SELECTED = (1.0, 0.55, 0.1, 1.0)
 ACTIVE = (1.0, 0.85, 0.5, 1.0)

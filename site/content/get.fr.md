@@ -41,7 +41,7 @@ Le résultat est un nouvel objet à côté de l'original, qui reste tel quel. Bl
 | **Nombre et taille** | un nombre de quads, ou la plus grande et la plus petite taille ; une pipette choisit une taille sur l'objet |
 | **Densité** | des quads plus petits là où la forme se courbe, sur les parties fines, ou là où vous les peignez |
 | **Arêtes vives** | arêtes vives, arêtes marquées et frontières entre matériaux gardées comme lignes d'arêtes |
-| **Loops** | des loops tracées sur le modèle deviennent des lignes d'arêtes, marquées sharp ou seam si vous le demandez |
+| **Curves** | des courbes tracées sur le modèle deviennent des lignes d'arêtes, marquées sharp ou seam si vous le demandez |
 | **Pôles** | des pôles déplacés ou ajoutés sur un résultat, gardés par le remaillage suivant (expérimental) |
 | **Résultat** | symétrie, vos marques sharp reportées, ombrage, préréglages, *Remesh Again* |
 
@@ -78,7 +78,7 @@ cargo build --release
 ./target/release/openclare primitive torus torus.obj     # une forme pour l'essayer
 ```
 
-`openclare --help` liste toutes les commandes. Préréglages, tailles, loops, la bibliothèque Rust : [USAGE.md](../../USAGE.md), en anglais.
+`openclare --help` liste toutes les commandes. Préréglages, tailles, courbes, la bibliothèque Rust : [USAGE.md](../../USAGE.md), en anglais.
 
 ### La bibliothèque C
 

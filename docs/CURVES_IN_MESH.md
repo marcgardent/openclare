@@ -15,7 +15,7 @@ Neither a face index nor a triangle index. A point keeps the **three vertices of
 | `anchor_weights` | 2 floats | u (weight of b), v (weight of c); a gets 1 − u − v |
 | `anchor_face` | int | The face's hidden number `.openclare_face`, used only to know whether the face was deleted. 0 if unknown |
 
-Control points add `left_frame` and `right_frame` for their handles. The loop stores `anchored`, a key of the topology. Source: [loops.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
+Control points add `left_frame` and `right_frame` for their handles. The curve stores `anchored`, a key of the topology. Source: [curves.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
 ## The three weights
 
@@ -156,7 +156,7 @@ Storing vertices rather than a triangle index means a change of diagonal does no
 
 ## When the topology changes
 
-The key is `vertices:faces:corners:crc(corner vertices):crc(face sizes)`. A different key means the stored vertex indices cannot be trusted, and the loop is anchored again from its positions. This happens at the end of an action in Edit Mode, or back in Object Mode after Sculpt Mode.
+The key is `vertices:faces:corners:crc(corner vertices):crc(face sizes)`. A different key means the stored vertex indices cannot be trusted, and the curve is anchored again from its positions. This happens at the end of an action in Edit Mode, or back in Object Mode after Sculpt Mode.
 
 Each face carries a hidden integer, `.openclare_face`, which Blender copies to the faces cut from it. It tells a cut face from a deleted one. Below, one *step* is 1% of the object's bounding box diagonal.
 
@@ -179,7 +179,7 @@ Where points go, the curve is cut and each piece ends on the rim. A piece with f
 <path d="M320,140C334,117 350,97 367,84M482,89C498,99 514,113 530,130" fill="none" style="stroke:var(--a)" stroke-width="3"/>
 <circle cx="367" cy="84" r="4.5" style="fill:var(--a)"/><circle cx="482" cy="89" r="4.5" style="fill:var(--a)"/>
 <path d="M262,100H292" stroke="currentColor"/><polygon points="300,100 290,95 290,105" fill="currentColor"/>
-<text x="20" y="188">one loop</text><text x="310" y="188">faces deleted: two loops</text>
+<text x="20" y="188">one curve</text><text x="310" y="188">faces deleted: two curves</text>
 </svg>
 <figcaption>Deleting the faces takes the part of the curve drawn on them.</figcaption>
 </figure>
@@ -188,5 +188,5 @@ Source: [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f70
 
 ## Two things not to confuse
 
-- The Rust engine has its own `SurfacePoint`: a triangle index and (v, w). The add-on uses the engine's surface to lay curves on the mesh, but a loop saved in the file keeps the vertices and weights above. [surface.rs, lines 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
+- The Rust engine has its own `SurfacePoint`: a triangle index and (v, w). The add-on uses the engine's surface to lay curves on the mesh, but a curve saved in the file keeps the vertices and weights above. [surface.rs, lines 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
 - [DRAW_ON_MESH.md](DRAW_ON_MESH.md) was written as a plan: it names `surface_face` and `surface_bary`, and a re-anchoring that follows the old normal. The G0 row of its milestones says what was built. In the code, a surviving control point goes to the plain nearest place ([lines 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)); the facing test serves the deleted faces and the rim.

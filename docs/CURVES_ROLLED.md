@@ -98,7 +98,7 @@ A flat mesh needs no shooting. On a hinge between two faces the rolled curve is 
 
 Before 0.38.0 a segment was the Bezier of its four points **in space**, handles free in space, and each sample was put on the nearest place of the mesh. Across the edge of a box that curve goes through the air, and its neighbouring samples can land on two faces far apart. The old code closed such gaps by halving, and where halving failed by cutting the mesh with a plane (at most four cuts per line). In the probe of [SURFACE_BEZIER.md](SURFACE_BEZIER.md), over the edge of a cube, the old curve was 0.31 off the Bezier of the unfolded faces and the rolled one 0.017. That probe is a Python prototype on analytic surfaces, not the Rust code.
 
-The old way is still the **fallback**: where the rolled curve is torn (a hole of the mesh, two separate pieces, no walk crosses), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) lays the segment as before, so no loop is lost.
+The old way is still the **fallback**: where the rolled curve is torn (a hole of the mesh, two separate pieces, no walk crosses), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) lays the segment as before, so no curve is lost.
 
 ## From a stroke to controls
 

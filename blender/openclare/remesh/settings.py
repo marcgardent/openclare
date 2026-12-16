@@ -517,7 +517,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         name="Sharp Edges",
         description=(
             "Mark as sharp the edges of the result along an edge marked sharp on the original, and along a "
-            "loop marked Sharp: the marks you made, and no other. A hard edge found by its angle is followed, "
+            "curve marked Sharp: the marks you made, and no other. A hard edge found by its angle is followed, "
             "not marked"
         ),
         default=True,

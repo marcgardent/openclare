@@ -1,5 +1,5 @@
 """Y unpins or splits in every mode of the Loops tool, and the Split mode does
-it with a pen (docs/DOM.md DOM-20 and R2), driven by real events: an inner
+it with a pen (docs/MESH_OVERLAY.md DOM-20 and R2), driven by real events: an inner
 point of a wavy curve chosen, Y pressed in the Draw mode, splits the curve
 in two there; the pinned crossing of two curves, tapped in the Split mode,
 is unpinned; an inner point tapped there splits its curve.

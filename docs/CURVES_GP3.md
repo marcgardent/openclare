@@ -20,21 +20,21 @@ In one line: openclare's curves are Grease Pencil v3 curves in their shape, plus
 
 A Grease Pencil v3 drawing is a `CurvesGeometry`, the same structure as Blender's hair curves: points and curves, each with attributes. A curve is a range of points, given by offsets; it has a type (Catmull-Rom, Poly, Bezier or NURBS, the four types `set_types` accepts) and a `cyclic` flag. A Bezier point has a `position` and two handles, `handle_left` and `handle_right`, each a point in space with a type.
 
-An openclare loop has the same skeleton. Its control points, from the first to the last, each keep `co`, `left` and `right`, three points in the space of the object; the loop keeps `closed`. Handles are positions in both, not vectors from the point. Source: [loops.py, lines 56–156](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/loops.py#L56-L156).
+An openclare curve has the same skeleton. Its control points, from the first to the last, each keep `co`, `left` and `right`, three points in the space of the object; the curve keeps `closed`. Handles are positions in both, not vectors from the point. Source: [curves.py, lines 56–156](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/loops.py#L56-L156).
 
-| | Grease Pencil v3 | openclare loop |
+| | Grease Pencil v3 | openclare curve |
 |---|---|---|
 | A curve | a range of points of a drawing | a curve of an overlay of `mesh.mesh_overlays` |
 | Its start and end | first and last point | first and last control point |
 | Closed | `cyclic` | `closed` |
-| Kind of curve | Bezier, Poly, NURBS, Catmull-Rom | Bezier; Poly for a loop with no control points (below) |
+| Kind of curve | Bezier, Poly, NURBS, Catmull-Rom | Bezier; Poly for a curve with no control points (below) |
 | Control point | `position` | `co` |
 | Handles | `handle_left`, `handle_right` (positions) | `left`, `right` (positions) |
 | Grouping | layers, each with frames in time | one list per mesh |
 
 ## What would pass as it is
 
-From openclare to Grease Pencil, a loop becomes one Bezier stroke with nothing lost of its shape *as data*: positions to `position`, handles to `handle_left` and `handle_right`, `closed` to `cyclic`. A loop drawn before Bezier controls existed, or reshaped by a brush, has only its laid line (`points`); it becomes a Poly stroke. The rest is openclare's own and has no field in Grease Pencil: the anchor, the id and pin, the mirror flag, and the loop's marks `sharp`, `seam`, `locked`, `use`. Grease Pencil accepts custom attributes (integers, pairs of floats, booleans and strings on points, integers and booleans on curves; checked in Blender 5.3.1), so each could be written beside the stroke, where Grease Pencil would keep it and ignore it.
+From openclare to Grease Pencil, a curve becomes one Bezier stroke with nothing lost of its shape *as data*: positions to `position`, handles to `handle_left` and `handle_right`, `closed` to `cyclic`. A curve drawn before Bezier controls existed, or reshaped by a brush, has only its laid line (`points`); it becomes a Poly stroke. The rest is openclare's own and has no field in Grease Pencil: the anchor, the id and pin, the mirror flag, and the curve's marks `sharp`, `seam`, `locked`, `use`. Grease Pencil accepts custom attributes (integers, pairs of floats, booleans and strings on points, integers and booleans on curves; checked in Blender 5.3.1), so each could be written beside the stroke, where Grease Pencil would keep it and ignore it.
 
 From Grease Pencil to openclare, a Bezier stroke gives control points and handles as they are; a Poly stroke is fitted with Bezier controls, as a stroke drawn by hand already is ([fitted()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/loops.py#L319)). Each point must then be laid on the mesh and anchored, since Grease Pencil does not say where on the mesh it is. What openclare has no place for is dropped: per-point radius, opacity and colour, materials, layers and frames, NURBS and Catmull-Rom types.
 
@@ -60,7 +60,7 @@ Give both the same two control points and the same handles. Grease Pencil draws 
 <figcaption>A side view, drawn by hand from the definitions, not computed. The same start, end and handles. In violet, the cubic Bezier in space, as Grease Pencil evaluates it: with handles in line, a straight segment under the top of the bump. In orange, the line openclare lays: the planar cubic rolled over the mesh.</figcaption>
 </figure>
 
-openclare keeps that line in the file, beside the controls: each loop stores the laid points (`points`) as well as the Bezier controls (`controls`). Grease Pencil stores the controls only and evaluates the line when it draws. Its handles are points in space; openclare reads its handles as vectors flattened into the plane of the control point's triangle, so a handle that leaves the surface is laid back on it.
+openclare keeps that line in the file, beside the controls: each curve stores the laid points (`points`) as well as the Bezier controls (`controls`). Grease Pencil stores the controls only and evaluates the line when it draws. Its handles are points in space; openclare reads its handles as vectors flattened into the plane of the control point's triangle, so a handle that leaves the surface is laid back on it.
 
 ## Following the mesh
 
@@ -90,7 +90,7 @@ Where faces are deleted, a Grease Pencil stroke is untouched. An openclare curve
 
 In Grease Pencil, two strokes that cross, or a stroke whose end rests on another, are so only by their positions. Move one and the crossing slides away, the end is left behind.
 
-openclare adds **pins**. A pin holds two or more control points of different loops at one place; dragging one drags the others. Each control point has an `id`, a number never given twice in the mesh, and a pin is kept on the points by ids: `pin_kind` (0 none, 2 pinned) and `pin_target`, the id of the next point of the pin, round a cycle (A → B → A for two points). Where two loops cross and no pin holds them, the crossing is a *soft pin*, found again after each change and not saved. A point can also be held on the plane of the mirror (`mirror_axis`). Sources: [pin_cycles.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/pin_cycles.py#L1-L10), [soft_pins()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/pins.py#L59), the rules in [DOM.md](DOM.md).
+openclare adds **pins**. A pin holds two or more control points of different curves at one place; dragging one drags the others. Each control point has an `id`, a number never given twice in the mesh, and a pin is kept on the points by ids: `pin_kind` (0 none, 2 pinned) and `pin_target`, the id of the next point of the pin, round a cycle (A → B → A for two points). Where two curves cross and no pin holds them, the crossing is a *soft pin*, found again after each change and not saved. A point can also be held on the plane of the mirror (`mirror_axis`). Sources: [pin_cycles.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/pin_cycles.py#L1-L10), [soft_pins()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/pins.py#L59), the rules in [MESH_OVERLAY.md](MESH_OVERLAY.md).
 
 <figure class="plate">
 <svg viewBox="0 0 560 200" role="img" aria-label="Curve B ends on curve A. A is moved up. In Grease Pencil B's end stays behind; in openclare the pinned end goes with A">
@@ -114,7 +114,7 @@ The ids and pins are integers on control points, so they would fit in Grease Pen
 
 ## Where they are stored
 
-A Grease Pencil drawing keeps each attribute as one array, in a data-block of its own, under an object. openclare keeps the loops as property groups of the mesh, a list of loops each holding its lists of points. A tool writes them as plain ID properties ([put()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/loops.py#L210)): set the usual way, each write would tag the mesh and make Blender evaluate it again. Saved with the mesh, the loops come back with it on undo in Object Mode.
+A Grease Pencil drawing keeps each attribute as one array, in a data-block of its own, under an object. openclare keeps the curves as property groups of the mesh, a list of curves each holding its lists of points. A tool writes them as plain ID properties ([put()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/loops.py#L210)): set the usual way, each write would tag the mesh and make Blender evaluate it again. Saved with the mesh, the curves come back with it on undo in Object Mode.
 
 ## What Grease Pencil has and openclare does not
 

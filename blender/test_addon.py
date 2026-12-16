@@ -533,13 +533,13 @@ assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.op
 # P pins what is chosen, Alt+P unpins; a drag from nothing draws a lasso.
 assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of["P:PRESS"][2]["properties"])["mode"] == "PIN"
 assert keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
-# Y unpins or splits, as Blender's Split (docs/DOM.md DOM-20).
+# Y unpins or splits, as Blender's Split (docs/MESH_OVERLAY.md DOM-20).
 assert keys_of["Y:PRESS"][0] == "object.openclare_loops_split"
 # Emulate 3 Button Mouse on Alt makes Alt+click a middle click before the
 # tool sees it: the middle press goes to the keys, which take it as Alt+click
 # on a loop (blender/test_alt_click_x11.py clicks it for real).
 assert keys_of["MIDDLEMOUSE:PRESS"][0] == "object.openclare_loops_middle_click"
-# The keys proposed in docs/DOM.md, as Blender's: Ctrl I inverts, L and
+# The keys proposed in docs/MESH_OVERLAY.md, as Blender's: Ctrl I inverts, L and
 # Shift L take the loop under the mouse, Ctrl L the linked; Alt C toggles
 # cyclic; Shift Space lists the modes.
 assert dict(keys_of["I:PRESS:ctrl"][2]["properties"])["action"] == "INVERT"
@@ -730,7 +730,7 @@ assert abs(ridge[0] - 0.123) < 1e-3 and abs(ridge[2] - 1.0) < 1e-3, ridge
 assert abs(valley[0] - 0.123) < 1e-3 and abs(valley[2]) < 1e-3, valley
 assert abs(under[0] - 0.05) < 1e-6, under
 print("SNAP onto the ridge at x = %.4f, into the valley at %.4f, for 0.123; Valley on the ridge leaves the mouse" % (ridge[0], valley[0]))
-# Draw Loop and Edit Loop have no key of their own (docs/DOM.md R2): the
+# Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
 # snaps, their radius and the Edge Snap are set in the header; the keys are
 # those of the curves, V the types of the handles among them.
 for mode in (openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw, openclare.mesh_overlay.edit.OPENCLARE_TL_loop_edit):
@@ -847,7 +847,7 @@ print("CUT a loop of", len(loop[0]), "points round the ball, made", len(belt.con
 project.items.clear()
 
 
-# Curve objects of an openclare of before the loops (docs/LOOP_EDITING.md,
+# Curve objects of an openclare of before the loops (docs/CURVE_EDITING.md,
 # milestone 1): two circles held on the ball by a Shrinkwrap, children of it,
 # their marks kept as the file kept them. A remesh no longer reads them;
 # Convert Curves to Loops makes them loops of its mesh, their points and marks
@@ -892,7 +892,7 @@ for loop, (points, closed), marked in zip(project.items, curves, marks):
     assert loop.closed == closed and openclare.mesh_overlay.loops.marks_of(loop) == marked
     assert (openclare.mesh_overlay.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
 assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in curves[0][0]), "the circle is not on the ball"
-assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open", openclare.mesh_overlay.loops.summary(project)
+assert openclare.mesh_overlay.loops.summary(project) == "2 curves: 2 closed, 0 open", openclare.mesh_overlay.loops.summary(project)
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"
 with_loops, sharp_with_loops = remeshed_ball()
 print("LOOPS 2 curves made loops:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
@@ -903,7 +903,7 @@ belt = next(index for index, loop in enumerate(project.items) if loop.sharp)
 project.items[belt].hide = True
 assert len(openclare.bridge.loops_of(ball.data)[0]) == 2
 assert belt not in [index for index, _, _ in openclare.mesh_overlay.draw.drawn_loops(ball)], "a hidden loop is taken up"
-assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open, 1 hidden", openclare.mesh_overlay.loops.summary(project)
+assert openclare.mesh_overlay.loops.summary(project) == "2 curves: 2 closed, 0 open, 1 hidden", openclare.mesh_overlay.loops.summary(project)
 project.items[belt].hide = False
 project.items[belt].use = False
 curves_left, marks_left = openclare.bridge.loops_of(ball.data)

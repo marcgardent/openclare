@@ -1,5 +1,5 @@
 """F joins two points in every mode of the Loops tool (docs/PINS.md UC3,
-docs/DOM.md DOM-14 and R2), driven by real events: two ends of two curves
+docs/MESH_OVERLAY.md DOM-14 and R2), driven by real events: two ends of two curves
 chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves into
 one; an end and an inner point of another curve, F pressed in the Draw mode,
 complete the curve of the end with a new point there, pinned with the inner
