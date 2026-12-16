@@ -582,8 +582,9 @@ impl Default for SharpEdges {
     }
 }
 
-/// What [`SharpEdges::measure`] finds, lengths in quad edges, two creases
-/// side by side counted once.
+/// What [`SharpEdges`] finds of the feature edges of a source and how much
+/// of them a mesh keeps, lengths in quad edges, two creases side by side
+/// counted once.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SharpEdgesKept {
     /// Length of the feature edges of the source.
@@ -654,10 +655,6 @@ impl SharpEdges {
 
     /// Finds the feature edges of `source` for quads `quad_edge` long, and
     /// how much of them `mesh` keeps.
-    pub fn measure(&self, source: &TriMesh, mesh: &PolyMesh, quad_edge: f64) -> SharpEdgesKept {
-        self.measure_with(source, &Topology::build(source), mesh, &Connectivity::build(mesh), quad_edge)
-    }
-
     fn measure_with(
         &self,
         source: &TriMesh,

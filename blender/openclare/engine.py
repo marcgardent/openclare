@@ -175,10 +175,6 @@ def library():
     lib.openclare_analysis_error.restype = text
     lib.openclare_analysis_ok.argtypes = lib.openclare_analysis_error.argtypes = [pointer]
     double = ctypes.POINTER(ctypes.c_double)
-    lib.openclare_analysis_smallest.restype = ctypes.c_int32
-    lib.openclare_analysis_smallest.argtypes = [pointer, ctypes.c_double, double]
-    lib.openclare_analysis_proposal_for.restype = ctypes.c_int32
-    lib.openclare_analysis_proposal_for.argtypes = [pointer, ctypes.c_double, double, double]
     lib.openclare_analysis_thin.restype = ctypes.c_int32
     lib.openclare_analysis_thin.argtypes = [pointer, ctypes.c_double, ctypes.c_double, double, double]
     lib.openclare_analysis_count.restype = ctypes.c_int32
@@ -762,12 +758,6 @@ class Surface:
         """The tangent at `point` whose end on the surface is `target`."""
         return self._walk("log", point, target)
 
-    def end_of(self, control, side):
-        """Where handle `side` (1 left, 2 right) of a control point of the
-        add-on's curve ends on the surface."""
-        point = control[0]
-        return self.exp(point, tuple(h - p for h, p in zip(control[side], point)))
-
     @staticmethod
     def _curve(curve, closed):
         """The add-on's `curve` as the engine takes it: points, tangents,
@@ -974,22 +964,6 @@ class Analysis:
         if getattr(self, "_handle", None):
             self._lib.openclare_analysis_free(self._handle)
             self._handle = None
-
-    def smallest_for(self, largest):
-        """The smallest quad to go with the largest the user asked for."""
-        smallest = ctypes.c_double()
-        if not self._lib.openclare_analysis_smallest(self._handle, float(largest), ctypes.byref(smallest)):
-            raise EngineError(f"no smallest quad for a largest of {largest}")
-        return smallest.value
-
-    def proposal_for(self, quads):
-        """A largest and a smallest quad that make about `quads` quads."""
-        largest, smallest = ctypes.c_double(), ctypes.c_double()
-        if not self._lib.openclare_analysis_proposal_for(
-            self._handle, float(quads), ctypes.byref(largest), ctypes.byref(smallest)
-        ):
-            raise EngineError(f"no sizes for {quads} quads")
-        return largest.value, smallest.value
 
     def thin(self, largest, smallest):
         """The share of the surface (0 to 1) on parts that ask for quads

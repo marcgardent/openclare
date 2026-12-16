@@ -184,13 +184,6 @@ pub fn split(mesh: &TriMesh, axis: Axis, snap: f64) -> Split {
     Split { mesh: out, lines, made, triangle_was }
 }
 
-/// The faces of `mesh` whose middle is on the positive side of the plane;
-/// the vertices they share with the faces left out, and those on the
-/// negative side, are put on the plane.
-pub fn positive_side(mesh: &PolyMesh, axis: Axis) -> PolyMesh {
-    positive_side_kept(mesh, axis).mesh
-}
-
 /// What [`positive_side_kept`] gives: the half, the vertex of the half each
 /// vertex of the mesh became (`u32::MAX` for those left out), the face of
 /// the mesh each face of the half is, and how far each vertex of the half
@@ -286,7 +279,7 @@ fn mirrored_images(mesh: &PolyMesh, axis: Axis, snap: f64) -> (PolyMesh, Vec<u32
 }
 
 /// The half on the positive side of `mesh` and its mirror image, as one
-/// mesh ([`positive_side`], then [`mirrored`]), and where the vertices of
+/// mesh (the half kept, then [`mirrored`]), and where the vertices of
 /// `mesh` went, for what was said of its edges to be said of the result.
 pub fn symmetric(mesh: &PolyMesh, axis: Axis, snap: f64) -> (PolyMesh, Carried) {
     let Half { mesh: half, kept, faces, moved } = positive_side_kept(mesh, axis);

@@ -86,11 +86,6 @@ def held(ball, k, n):
     return mirror.is_held(control(ball, k, n), X)
 
 
-def ends_held(ball, k):
-    last = len(items(ball)[k].controls) - 1
-    return held(ball, k, 0) and held(ball, k, last) or held(ball, k, last) or held(ball, k, 0)
-
-
 def check(condition, words):
     if not condition:
         raise AssertionError(words)

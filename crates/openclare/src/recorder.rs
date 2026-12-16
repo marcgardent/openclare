@@ -67,18 +67,19 @@ pub trait Recorder {
     }
 
     /// Told how many of something a stage has made, as it makes them, by a
-    /// name meant to be read (one of [`COUNTS`], or "piece 3 of 12: tris"),
+    /// name meant to be read (one of the names below, [`TRIS`] to
+    /// [`QUADS`], or "piece 3 of 12: tris"),
     /// for a host to show what passes from one stage to the next. A count
     /// told again replaces the one before. Nothing by default.
     fn count(&mut self, _what: &str, _value: usize) {}
 }
 
-/// What the stages count ([`Recorder::count`]), in the order they come: the
-/// triangles of the work mesh, the poles of the cross field, the rectangles
-/// of the T-mesh, its arcs given a whole length, the quads of the mesh; and
-/// for the quantization, [`crate::quantization::SEARCHES`] and
-/// [`crate::quantization::SEARCHES_AT_ONCE`].
-pub const COUNTS: &[&str] = &[TRIS, POLES, RECTANGLES, LENGTHS, QUADS];
+// What the stages count ([`Recorder::count`]), in the order they come: the
+// triangles of the work mesh, the poles of the cross field, the rectangles
+// of the T-mesh, its arcs given a whole length, the quads of the mesh; and
+// for the quantization, `crate::quantization::SEARCHES` and
+// `crate::quantization::SEARCHES_AT_ONCE`.
+
 /// The triangles of the work mesh, once it is made.
 pub const TRIS: &str = "tris";
 /// The poles of the cross field, once its singularities are simplified.

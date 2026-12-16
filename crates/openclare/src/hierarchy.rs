@@ -41,16 +41,6 @@ impl Graph {
     }
 
     #[inline]
-    pub fn len(&self) -> usize {
-        self.offsets.len() - 1
-    }
-
-    #[inline]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    #[inline]
     pub fn neighbors(&self, i: usize) -> &[Link] {
         &self.links[self.offsets[i] as usize..self.offsets[i + 1] as usize]
     }

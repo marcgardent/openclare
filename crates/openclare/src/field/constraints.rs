@@ -60,10 +60,6 @@ impl Constraints {
         constraints
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.point_weight.iter().all(|&w| w == 0.0)
-    }
-
     /// Carries the constraints to a coarser level whose vertex `c` merges the
     /// fine vertices `children[c]`.
     pub(crate) fn restrict(
