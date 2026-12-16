@@ -13,7 +13,8 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, keyboard, selection  # noqa: E402
+from openclare.mesh_overlay import attributes, draw, keyboard, selection  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
@@ -22,7 +23,7 @@ for height in (-0.4, 0.0, 0.4):
     radius = math.sqrt(1.0 - height * height)
     draw.kept(bpy.context, ball, [(radius * math.cos(a), radius * math.sin(a), height)
                                   for a in (2 * math.pi * k / 90 for k in range(90))], True, (False, False), None, 0.02)
-items = ball.data.openclare_loops.items
+items = layer_to_write(ball.data).items
 assert len(items) == 3 and all(len(loop.controls) >= 2 for loop in items), [(len(loop.controls), len(loop.points)) for loop in items]
 
 
@@ -57,5 +58,6 @@ entries = [entry for entry in keyboard.OPENCLARE_TL_loops_keyboard.bl_keymap
 assert entries and entries[0][0] == "wm.call_menu" and dict(entries[0][2]["properties"])["name"] == "OPENCLARE_MT_loops_mark"
 # Blender's own icons of the marks, as in its Edge menu: names Blender knows.
 known = bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items.keys()
-assert set(keyboard.MARK_ICONS.values()) | {"EDGE_CREASE"} <= set(known), keyboard.MARK_ICONS
+icons = {one.icon for one in attributes.marks()}
+assert icons == {"EDGE_SHARP", "EDGE_SEAM"} and icons | {"EDGE_CREASE"} <= set(known), icons
 print("LOOP MARKS OK")

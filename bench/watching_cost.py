@@ -20,7 +20,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "blender"))
 import openclare  # noqa: E402
-from openclare import job, watching  # noqa: E402
+from openclare.remesh import job, watching  # noqa: E402
 
 
 def arguments():
@@ -56,7 +56,7 @@ def main():
     bpy.ops.wm.obj_import(filepath=args.model)
     model = bpy.context.selected_objects[0]
     source = model.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-    given = openclare.request.engine_input(source, "organic", {"quads": args.quads}, copy=True)
+    given = openclare.remesh.request.engine_input(source, "organic", {"quads": args.quads}, copy=True)
     times = {"watched": [], "unwatched": []}
     made, shown = {}, None
     for _ in range(args.rounds):

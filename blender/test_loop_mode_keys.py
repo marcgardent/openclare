@@ -1,4 +1,4 @@
-"""No mode of the Loops tool has a key of its own (docs/DOM.md R2), driven by
+"""No mode of the Loops tool has a key of its own (docs/MESH_OVERLAY.md R2), driven by
 real events: in the Draw mode, R, V, E, S and F no longer switch a snap nor
 set its radius (the header does); in the Edit mode, E no longer switches the
 Edge Snap but extrudes, as in every mode: E then a click grows the curve of
@@ -19,7 +19,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, edit, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, edit, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -75,7 +76,7 @@ def key(kind, at):
 
 
 def items():
-    return bpy.context.active_object.data.openclare_loops.items
+    return layer_to_write(bpy.context.active_object.data).items
 
 
 def column_button(mode):

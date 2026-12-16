@@ -23,8 +23,10 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 importlib.import_module("openclare")
 for module in ("loops", "draw"):
-    importlib.import_module("openclare." + module)
-from openclare import bezier, draw, loops, pin_cycles, pins  # noqa: E402
+    importlib.import_module("openclare.mesh_overlay." + module)
+from openclare.base import bezier  # noqa: E402
+from openclare.mesh_overlay import draw, loops, pin_cycles, pins  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 loops.register()
 context = bpy.context
@@ -45,7 +47,7 @@ def scene():
     for z in (0.3, -0.3):
         stroke = [unit(-0.6 + 0.03 * k, -0.8, z + 0.1 * math.sin(k / 4.0)) for k in range(41)]
         draw.kept(context, ball, stroke, False, MARKS, None, 0.01)
-    items = ball.data.openclare_loops.items
+    items = layer_to_write(ball.data).items
     assert len(items) == 2 and all(len(loop.controls) >= 3 for loop in items), [len(l.controls) for l in items]
     return ball
 
@@ -54,7 +56,7 @@ def point(ball, which):
     """(loop, index) of a named point: "end0" the last of curve 0, "start0"
     its first, "inner0" and "inner0b" two of its inner points, "end1" the
     first of curve 1 and "inner1" one of its inner."""
-    items = ball.data.openclare_loops.items
+    items = layer_to_write(ball.data).items
     last0 = len(items[0].controls) - 1
     return {"end0": (0, last0), "start0": (0, 0), "inner0": (0, 1), "inner0b": (0, last0 - 1),
             "end1": (1, 0), "inner1": (1, 1)}[which]
@@ -70,7 +72,7 @@ CASES = [
 
 
 def co(ball, p):
-    return tuple(ball.data.openclare_loops.items[p[0]].controls[p[1]].co)
+    return tuple(layer_to_write(ball.data).items[p[0]].controls[p[1]].co)
 
 
 def gesture_f(ball, a, b):
@@ -98,7 +100,7 @@ def gesture_extrude(ball, a, b):
 def gesture_draw(ball, a, b):
     # A stroke from away to B: its end is A, a stroke's end (an end); cases
     # with A inner do not apply.
-    if a[1] not in (0, len(ball.data.openclare_loops.items[a[0]].controls) - 1):
+    if a[1] not in (0, len(layer_to_write(ball.data).items[a[0]].controls) - 1):
         return None
     target = co(ball, b)
     start = unit(target[0] + 0.15, target[1], target[2] + 0.25)
@@ -118,8 +120,8 @@ def outcome(ball, before, a_id, b_id, raised):
     """What happened, in the words of the rule."""
     if raised:
         return "refused"
-    items = ball.data.openclare_loops.items
-    found = pin_cycles.by_id(ball.data.openclare_loops)
+    items = layer_to_write(ball.data).items
+    found = pin_cycles.by_id(layer_to_write(ball.data))
     if len(items) < before:
         return "fuse"
     if any(loop.closed for loop in items):
@@ -139,7 +141,7 @@ def run_cell(gesture, case):
         # The stroke's end plays A: the cases name what it lands on.
         if a_name.startswith("inner") or expected == "close":
             return "n/a", "n/a"
-    items = ball.data.openclare_loops.items
+    items = layer_to_write(ball.data).items
     before = len(items)
     b_id = items[b[0]].controls[b[1]].id
     a_id = items[a[0]].controls[a[1]].id

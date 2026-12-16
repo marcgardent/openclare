@@ -2,9 +2,9 @@
 
 *[Version française](PATCHES.fr.md)*
 
-<p class="subtitle">Curves drawn on the mesh cut its surface into regions. A region closed by the curves, of one piece and small, is a patch: openclare fills it with quads. The model of the curves is in the <a href="DOM.md">DOM</a> (1.3.1).</p>
+<p class="subtitle">Curves drawn on the mesh cut its surface into regions. A region closed by the curves, of one piece and small, is a patch: openclare fills it with quads. The model of the curves is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.3.1).</p>
 
-> **Patch**: a region of the surface closed by the curves, of one piece, without a hole and small enough to be filled by a grid of quads. A **ring** is the region between two loops: a patch with one hole.
+> **Patch**: a region of the surface closed by the curves, of one piece, without a hole and small enough to be filled by a grid of quads. A **ring** is the region between two curves: a patch with one hole.
 
 <figure class="plate">
 <!-- figure:cases -->
@@ -54,7 +54,7 @@
 <text x="247.2" y="392.0">red: cannot be filled</text>
 </svg>
 <!-- /figure:cases -->
-<figcaption>Four drawings on a plane. A square closes a disk of 4 sides. Two concentric loops give a disk and a ring. A face and its two eyes give two disks and a region of three borders, red. A network of strokes closes three disks of 4 sides. In each drawing the region outside reaches the border of the mesh: it is open.</figcaption>
+<figcaption>Four drawings on a plane. A square closes a disk of 4 sides. Two concentric curves give a disk and a ring. A face and its two eyes give two disks and a region of three borders, red. A network of strokes closes three disks of 4 sides. In each drawing the region outside reaches the border of the mesh: it is open.</figcaption>
 </figure>
 
 Five steps lead from the curves to the quads: cut the curves into a graph, walk the borders, gather the borders of one region, judge each region, then count and fill.
@@ -67,7 +67,7 @@ The curves come laid on the surface in small steps. They are cut at **nodes** ([
 - a **T**, where the end of a curve stops within 0.15 *h* of another;
 - a **corner**, where a curve turns by more than 40° at a point.
 
-*h* is the size of quad asked for. Two nodes within 0.1 *h* of each other are one, and a loop without a node gets one at its first point. The runs of curve between two nodes are the **edges** of the graph. An edge ending at a free end closes nothing: it is taken away, until none is left ([prune()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/patches/graph.rs#L242-L257)).
+*h* is the size of quad asked for. Two nodes within 0.1 *h* of each other are one, and a curve without a node gets one at its first point. The runs of curve between two nodes are the **edges** of the graph. An edge ending at a free end closes nothing: it is taken away, until none is left ([prune()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/patches/graph.rs#L242-L257)).
 
 <figure class="plate">
 <!-- figure:graph -->
@@ -121,7 +121,7 @@ A walk **turns**: a turn to the left counts plus, a turn to the right minus ([tu
 <figure class="plate">
 <!-- figure:walks -->
 <svg viewBox="0 0 440 446" font-size="13" role="img" aria-label="Each loop has two sides; four walks, each with its region on its left, and how much each turns">
-<text x="20" y="18" style="font-weight:700">the four border walks of two loops</text>
+<text x="20" y="18" style="font-weight:700">the four border walks of two curves</text>
 <path d="M280.0,230.0L279.5,222.2L278.0,214.5L275.4,207.0L272.0,200.0L267.6,193.5L262.4,187.6L256.5,182.4L250.0,178.0L243.0,174.6L235.5,172.0L227.8,170.5L220.0,170.0L212.2,170.5L204.5,172.0L197.0,174.6L190.0,178.0L183.5,182.4L177.6,187.6L172.4,193.5L168.0,200.0L164.6,207.0L162.0,214.5L160.5,222.2L160.0,230.0L160.5,237.8L162.0,245.5L164.6,253.0L168.0,260.0L172.4,266.5L177.6,272.4L183.5,277.6L190.0,282.0L197.0,285.4L204.5,288.0L212.2,289.5L220.0,290.0L227.8,289.5L235.5,288.0L243.0,285.4L250.0,282.0L256.5,277.6L262.4,272.4L267.6,266.5L272.0,260.0L275.4,253.0L278.0,245.5L279.5,237.8Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
 <path d="M380.0,230.0L379.7,219.5L378.6,209.1L376.9,198.8L374.5,188.6L371.5,178.6L367.8,168.8L363.5,159.2L358.6,150.0L353.0,141.1L346.9,132.6L340.3,124.5L333.1,116.9L325.5,109.7L317.4,103.1L308.9,97.0L300.0,91.4L290.8,86.5L281.2,82.2L271.4,78.5L261.4,75.5L251.2,73.1L240.9,71.4L230.5,70.3L220.0,70.0L209.5,70.3L199.1,71.4L188.8,73.1L178.6,75.5L168.6,78.5L158.8,82.2L149.2,86.5L140.0,91.4L131.1,97.0L122.6,103.1L114.5,109.7L106.9,116.9L99.7,124.5L93.1,132.6L87.0,141.1L81.4,150.0L76.5,159.2L72.2,168.8L68.5,178.6L65.5,188.6L63.1,198.8L61.4,209.1L60.3,219.5L60.0,230.0L60.3,240.5L61.4,250.9L63.1,261.2L65.5,271.4L68.5,281.4L72.2,291.2L76.5,300.8L81.4,310.0L87.0,318.9L93.1,327.4L99.7,335.5L106.9,343.1L114.5,350.3L122.6,356.9L131.1,363.0L140.0,368.6L149.2,373.5L158.8,377.8L168.6,381.5L178.6,384.5L188.8,386.9L199.1,388.6L209.5,389.7L220.0,390.0L230.5,389.7L240.9,388.6L251.2,386.9L261.4,384.5L271.4,381.5L281.2,377.8L290.8,373.5L300.0,368.6L308.9,363.0L317.4,356.9L325.5,350.3L333.1,343.1L340.3,335.5L346.9,327.4L353.0,318.9L358.6,310.0L363.5,300.8L367.8,291.2L371.5,281.4L374.5,271.4L376.9,261.2L378.6,250.9L379.7,240.5Z" fill="none" stroke="currentColor" stroke-width="2.5"/>
 <path d="M270.0,230.0L269.6,223.5L268.3,217.1L266.2,210.9L263.3,205.0L259.7,199.6L255.4,194.6L250.4,190.3L245.0,186.7L239.1,183.8L232.9,181.7L226.5,180.4L220.0,180.0L213.5,180.4L207.1,181.7L200.9,183.8L195.0,186.7L189.6,190.3L184.6,194.6L180.3,199.6L176.7,205.0L173.8,210.9L171.7,217.1L170.4,223.5L170.0,230.0L170.4,236.5L171.7,242.9L173.8,249.1L176.7,255.0L180.3,260.4L184.6,265.4L189.6,269.7L195.0,273.3L200.9,276.2L207.1,278.3L213.5,279.6L220.0,280.0L226.5,279.6L232.9,278.3L239.1,276.2L245.0,273.3L250.4,269.7L255.4,265.4L259.7,260.4L263.3,255.0L266.2,249.1L268.3,242.9L269.6,236.5Z" fill="none" style="stroke:var(--b)" stroke-width="1.6" stroke-dasharray="5 4"/>
@@ -150,14 +150,14 @@ A walk **turns**: a turn to the left counts plus, a turn to the right minus ([tu
 <text style="fill:var(--a);font-weight:700" x="344.0" y="415.0" text-anchor="middle">d : -1 turn</text>
 </svg>
 <!-- /figure:walks -->
-<figcaption>Two loops with no node in common give four walks. <em>a</em> and <em>c</em> go round the inside of their loop, +1 turn. <em>b</em> and <em>d</em> run along the outside, −1 turn. The space between the loops is on the left of both <em>b</em> and <em>c</em>.</figcaption>
+<figcaption>Two curves with no node in common give four walks. <em>a</em> and <em>c</em> go round the inside of their curve, +1 turn. <em>b</em> and <em>d</em> run along the outside, −1 turn. The space between the curves is on the left of both <em>b</em> and <em>c</em>.</figcaption>
 </figure>
 
 ## 3. Gather the borders of one region
 
 Two walks bound the same region when one can go from one to the other on the surface without crossing a curve. A region thus has one border or several.
 
-A walk is not judged alone. Taken alone, *c* turns by +1, as the border of a full disk; but *b* bounds the same region, and that region is a ring. Filling the disk of *c* would cover the small loop.
+A walk is not judged alone. Taken alone, *c* turns by +1, as the border of a full disk; but *b* bounds the same region, and that region is a ring. Filling the disk of *c* would cover the small curve.
 
 <figure class="plate">
 <!-- figure:concentric -->
@@ -181,10 +181,10 @@ A walk is not judged alone. Taken alone, *c* turns by +1, as the border of a ful
 <rect x="296.2" y="318.0" width="16" height="14" style="fill:var(--b)" fill-opacity=".45"/>
 <text x="320.2" y="330.0">the small disk</text>
 <rect x="26.0" y="342.0" width="16" height="14" style="fill:var(--c)" fill-opacity=".45"/>
-<text x="50.0" y="354.0">the ring between the loops</text>
+<text x="50.0" y="354.0">the ring between the curves</text>
 </svg>
 <!-- /figure:concentric -->
-<figcaption>Two concentric loops, of radii 0.3 and 0.8. Left, walk <em>c</em> taken alone closes a full disk that covers the small loop. Right, walks <em>b</em> and <em>c</em> bound one region: a ring round the disk of <em>a</em>.</figcaption>
+<figcaption>Two concentric curves, of radii 0.3 and 0.8. Left, walk <em>c</em> taken alone closes a full disk that covers the small curve. Right, walks <em>b</em> and <em>c</em> bound one region: a ring round the disk of <em>a</em>.</figcaption>
 </figure>
 
 The regions are read on the mesh of the surface. Two vertices joined by an edge no curve crosses are in the same region; step by step, every vertex gets its own. A walk takes the region of the vertex on its left, where it crosses an edge of the mesh. A walk that crosses no edge lies in one triangle and is a region of its own.
@@ -549,16 +549,16 @@ The regions are read on the mesh of the surface. Two vertices joined by an edge 
 <circle cx="370.0" cy="40.0" r="4.5" style="fill:currentColor"/>
 <circle cx="420.0" cy="40.0" r="4.5" style="fill:currentColor"/>
 <circle cx="33.0" cy="456.0" r="5" style="fill:var(--b)"/>
-<text x="50.0" y="460.0">inside the small loop</text>
+<text x="50.0" y="460.0">inside the small curve</text>
 <circle cx="240.8" cy="456.0" r="5" style="fill:var(--c)"/>
-<text x="257.8" y="460.0">between the loops</text>
+<text x="257.8" y="460.0">between the curves</text>
 <circle cx="33.0" cy="480.0" r="5" style="fill:currentColor"/>
 <text x="50.0" y="484.0">outside: reaches the border of the mesh</text>
 <path d="M26.0,504.0h18" style="stroke:var(--a)" stroke-width="1.5" stroke-opacity=".55" fill="none"/>
 <text x="50.0" y="508.0">edge crossed by a curve</text>
 </svg>
 <!-- /figure:regions -->
-<figcaption>A flat mesh of 81 vertices, squares of 0.25 cut into two triangles. The curves cross 64 of its 208 edges. 5 vertices are inside the small loop, 32 between the loops and 44 outside. Walks <em>b</em> and <em>c</em> both find the 32 vertices of the middle: one region, of two borders.</figcaption>
+<figcaption>A flat mesh of 81 vertices, squares of 0.25 cut into two triangles. The curves cross 64 of its 208 edges. 5 vertices are inside the small curve, 32 between the curves and 44 outside. Walks <em>b</em> and <em>c</em> both find the 32 vertices of the middle: one region, of two borders.</figcaption>
 </figure>
 
 ## 4. Judge each region
@@ -582,9 +582,9 @@ A red region is shown and left empty.
 
 | Region | Borders | Sum of the turns | Curvature | Verdict |
 |---|---|---|---|---|
-| plane, inside the small loop | 1 | +1.00 | 0.00 | disk |
-| plane, between the two loops | 2 | 0.00 | 0.00 | ring |
-| plane, outside the loops | 1 | −1.00 | | open |
+| plane, inside the small curve | 1 | +1.00 | 0.00 | disk |
+| plane, between the two curves | 2 | 0.00 | 0.00 | ring |
+| plane, outside the curves | 1 | −1.00 | | open |
 | plane, round two eyes | 3 | −1.00 | 0.00 | red |
 | sphere, cap 30° from the pole | 1 | +0.87 | 0.13 | disk |
 | sphere, between 30° and 60° | 2 | −0.37 | 0.37 | ring |
@@ -605,7 +605,7 @@ Each edge of the graph gets a number of quads near its length over *h*, under wh
 
 An odd patch is made even by a strip of quads added to another odd patch. The number shared by the two borders of a ring is the nearest to both their lengths, that is their mean, rounded to even when the disk inside needs it. The number of rows is the mean gap between the borders over *h*.
 
-For the two circles, the small loop is 18.8 *h* long and the big one 50.3 *h*. The shared number is 34, with 5 rows: 170 quads. A quad is 0.055 wide on the small loop and 0.148 on the big one, 2.7 times more: the price of a ring without a pole.
+For the two circles, the small curve is 18.8 *h* long and the big one 50.3 *h*. The shared number is 34, with 5 rows: 170 quads. A quad is 0.055 wide on the small curve and 0.148 on the big one, 2.7 times more: the price of a ring without a pole.
 
 ## 6. Fill
 
@@ -668,14 +668,14 @@ The inner vertices are then smoothed on the surface, in 6 rounds.
 <text x="224.0" y="239.0" text-anchor="middle">disk</text>
 </svg>
 <!-- /figure:ring -->
-<figcaption>The ring of the two circles: 34 quads round and 5 rows, as many on the small loop as on the big one. The disk inside is filled on its own, with 34 quads on its border.</figcaption>
+<figcaption>The ring of the two circles: 34 quads round and 5 rows, as many on the small curve as on the big one. The disk inside is filled on its own, with 34 quads on its border.</figcaption>
 </figure>
 
 ## 7. Remesh and patches
 
 Remesh does not read the patches. It reads the curves, and each becomes a line of edges that the engine cuts into its work mesh ([imprint()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/preprocess/imprint.rs#L100)). The engine then chooses the field of directions, the T-mesh and the number of quads on each side itself; it may put a pole inside a closed patch.
 
-The patches serve the **Live Patches** preview, and the **Make Mesh** button, which makes them an object as they are ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/live_patches.py#L217-L245)). Milestone G4 of [Draw on Mesh](DRAW_ON_MESH.md) joins them to the engine: the strokes enter it as walls with fixed nodes, each closed patch keeps its numbers with no pole added, and the engine fills the rest, in one mesh.
+The patches serve the **Live Patches** preview, and the **Make Mesh** button, which makes them an object as they are ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). Milestone G4 of [Draw on Mesh](DRAW_ON_MESH.md) joins them to the engine: the strokes enter it as walls with fixed nodes, each closed patch keeps its numbers with no pole added, and the engine fills the rest, in one mesh.
 
 ## Contract
 
@@ -714,9 +714,9 @@ judge(region of k borders):
 | Pitfall | Answer |
 |---|---|
 | Two curves pass between the same two vertices | The piece of edge between two cuts counts as one more vertex; inside a triangle, those pieces are joined when no curve passes between them. |
-| A loop lies in one triangle | Its inner walk is a region of its own; its outer walk takes the region of the vertices of the triangle. |
-| A region hides a handle (a loop round a torus) | The curvature computed exceeds the true one by at least 2 turns: the region passes for the rest of the model. |
-| The two borders of a ring differ much in length | The quads stretch, 2.7 times in the example. A loop in between, or spokes that cut the ring into four-sided patches, bring them back. |
+| A curve lies in one triangle | Its inner walk is a region of its own; its outer walk takes the region of the vertices of the triangle. |
+| A region hides a handle (a curve round a torus) | The curvature computed exceeds the true one by at least 2 turns: the region passes for the rest of the model. |
+| The two borders of a ring differ much in length | The quads stretch, 2.7 times in the example. A curve in between, or spokes that cut the ring into four-sided patches, bring them back. |
 | A border of a ring has corners | A ring has no sides: its corners fall where they fall. A spoke drawn to the corner holds it. |
 | The regions are computed again at each change of the curves, on a mesh of a million faces | One pass over the edges, linear; the edges cut are searched in the tree of the surface, round the curves only. |
 

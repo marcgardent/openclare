@@ -1,4 +1,4 @@
-"""The mirror of the Loops tool (docs/DOM.md DOM-24, rules M1 to M4) driven by
+"""The mirror of the Loops tool (docs/MESH_OVERLAY.md DOM-24, rules M1 to M4) driven by
 real events: the mirror turned on by its operator (the X of the header); in the
 Draw mode, a stroke held across the cut lights "Mirror" there before the
 release, and let go it is kept on the side it started on, its end pinned on
@@ -20,7 +20,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, mirror, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, mirror, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -48,7 +49,7 @@ def owner():
 
 
 def items():
-    return owner().data.openclare_loops.items
+    return layer_to_write(owner().data).items
 
 
 def setup():
@@ -97,7 +98,7 @@ def mirror_on():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.object.openclare_loops_mirror(axis="X")
-    assert mirror.axis_of(owner()) == 0, owner().openclare.symmetry
+    assert mirror.axis_of(owner()) == 0, layer_to_write(owner().data).mirror
     print("MIRROR: X turned on")
 
 
@@ -218,7 +219,7 @@ def mirror_off():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.object.openclare_loops_mirror(axis="X")
-    assert mirror.axis_of(owner()) is None, owner().openclare.symmetry
+    assert mirror.axis_of(owner()) is None, layer_to_write(owner().data).mirror
     assert items()[0].controls[0].mirror_axis == 1, "the mirror pin was not kept"
     print("MIRROR: the same button turned it off, its pins kept")
 

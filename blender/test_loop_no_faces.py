@@ -19,7 +19,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, tool_state  # noqa: E402
+from openclare.mesh_overlay import column, draw, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 RAISED = []
@@ -60,7 +61,7 @@ def setup():
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.015 * k, -0.8, 0.3) for k in range(40)], False,
               (False, False), None, 0.02)
     # Its loop the one edited last, whose handles are drawn and looked for.
-    ball.data.openclare_loops.active = 0
+    layer_to_write(ball.data).active = 0
     # Its faces deleted, its points and edges kept, its loop too.
     mesh = bmesh.new()
     mesh.from_mesh(ball.data)
@@ -69,7 +70,7 @@ def setup():
     mesh.free()
     ball.data.update()
     assert len(ball.data.polygons) == 0 and len(ball.data.edges) > 0
-    STATE["controls"] = [tuple(control.co) for control in ball.data.openclare_loops.items[0].controls]
+    STATE["controls"] = [tuple(control.co) for control in layer_to_write(ball.data).items[0].controls]
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
@@ -89,7 +90,7 @@ def hover(mode):
         window, area, region = view()
         with bpy.context.temp_override(window=window, area=area, region=region):
             bpy.ops.object.openclare_loops_mode(mode=mode)
-        loop = bpy.context.active_object.data.openclare_loops.items[0]
+        loop = layer_to_write(bpy.context.active_object.data).items[0]
         # On its points, and off them (where a handle is looked for).
         places = [tuple(control.co) for control in list(loop.controls)[::4]]
         places += [on_sphere(0.2, -0.9, -0.4), on_sphere(0.5, -0.5, 0.5), (1.5, -1.0, 0.0)]
@@ -111,7 +112,7 @@ def check(mode):
     def step():
         assert not RAISED, (mode, RAISED)
         owner = bpy.context.active_object
-        now = [tuple(control.co) for control in owner.data.openclare_loops.items[0].controls]
+        now = [tuple(control.co) for control in layer_to_write(owner.data).items[0].controls]
         assert now == STATE["controls"], mode
         print(f"NO FACES: {mode} hovered and clicked, nothing raised")
     return step

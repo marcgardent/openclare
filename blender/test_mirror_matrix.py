@@ -1,4 +1,4 @@
-"""The mirror (docs/DOM.md, DOM-24, rules M1 to M4) through every gesture: each
+"""The mirror (docs/MESH_OVERLAY.md, DOM-24, rules M1 to M4) through every gesture: each
 gesture crossed with the cut of the mirror, a fresh scene for each, the result
 checked against the rules and printed as a table.
 
@@ -24,9 +24,10 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 openclare.register()
-from openclare import (  # noqa: E402
-    bezier, draw, edit_session, loops, mesh_surface, mirror, pin_cycles, pins, point_edits,
-)
+from openclare import bridge  # noqa: E402
+from openclare.base import bezier, mesh_surface  # noqa: E402
+from openclare.mesh_overlay import draw, edit_session, loops, mirror, pin_cycles, pins, point_edits  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 context = bpy.context
 MARKS = (False, False)
@@ -44,7 +45,7 @@ def scene():
         bpy.data.objects.remove(owner)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
     ball = context.active_object
-    ball.openclare.symmetry = "X"
+    layer_to_write(ball.data).mirror = "X"
     return ball
 
 
@@ -59,7 +60,7 @@ def drawn(ball, points, closed=False, reach=0.03):
 
 
 def items(ball):
-    return ball.data.openclare_loops.items
+    return layer_to_write(ball.data).items
 
 
 def control(ball, k, n):
@@ -259,7 +260,7 @@ def gesture_join(ball):
     end_id = control(ball, k, last).id
     # The end on the cut dropped on the inner point: the pin is held on the cut.
     words = pins.pin_dropped(context, ball, (k, last), ("POINT", other, inner), None)
-    found = pin_cycles.by_id(ball.data.openclare_loops)
+    found = pin_cycles.by_id(layer_to_write(ball.data))
     group = pin_cycles.group_of(found, end_id)
     check(len(group) == 2, f"not pinned: {words}")
     for one in group:
@@ -302,7 +303,7 @@ def gesture_follow(ball):
 def gesture_off(ball):
     k = half_arc(ball)
     last = len(items(ball)[k].controls) - 1
-    ball.openclare.symmetry = "NONE"
+    layer_to_write(ball.data).mirror = "NONE"
     session = edit_session.Session(context, ball, k)
     session.take(bezier.moved(session.curve, session.closed, 0, unit(0.4, -0.8, 0.3), session.surface))
     check(tuple(control(ball, k, 0).co)[X] > 0.2, "clipped with the mirror off")
@@ -314,21 +315,21 @@ def gesture_off(ball):
 def gesture_remesh_lines(ball):
     # A loop with an end on the cut: one line with its image, joined there.
     k = half_arc(ball)
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 1, f"{len(curves)} lines sent to the remesh, want the loop joined to its image")
     points, closed = curves[0][0], curves[0][1]
     check(not closed and points[:, X].min() < -0.3 and points[:, X].max() > 0.3, "the line is not the loop and its image")
-    names = loops.names_of(ball.data, mirror.axis_of(ball))
+    names = bridge.names_of(ball.data, mirror.axis_of(ball))
     check(names[0].endswith("(with its mirror X)"), names)
     # A loop off the cut: the loop, and its image apart.
     drawn(ball, stroke((-0.6, -0.8, -0.3), (-0.3, -0.8, -0.3)))
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 3, f"{len(curves)} lines, want 3")
     # Both ends on the cut: one closed line.
     ball = scene()
     ring = [unit(math.cos(t) * 0.9, math.sin(t) * 0.9, -0.3) for t in (2.0 * math.pi * j / 80 + 0.5 for j in range(80))]
     draw.ring_made(context, ball, ring, MARKS, 0.03, 0.01)
-    curves, _ = loops.loops_of(ball.data, mirror.axis_of(ball))
+    curves, _ = bridge.loops_of(ball.data, mirror.axis_of(ball))
     check(len(curves) == 1 and curves[0][1], "a half ring is not one closed line with its image")
     return "joined to its image at the cut; apart off it"
 

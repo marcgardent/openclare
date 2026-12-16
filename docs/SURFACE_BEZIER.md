@@ -2,7 +2,7 @@
 
 **State: settled with Blade's `curve-sets.md` and Marc, 3 December 2026; S1 and S2 done** (`openclare::surface`, its C interface, the add-on 0.38.0), S3 and S4 not yet.
 
-Marc, 3 December 2026: the Bezier curves of a loop are edited as if the surface were a sheet of
+Marc, 3 December 2026: the Bezier curves of a curve are edited as if the surface were a sheet of
 paper. Control points *and handles* stay on the model, and the curve between two control points is a
 2D Bezier laid on the mesh, so it hugs the surface by construction. Blade defines the same model for
 its Curve Sets (`docs/proposals/curve-sets.md` of `marcgardent/blade`, section 4 bis, decisions C12
@@ -13,7 +13,7 @@ C interface. This document says what openclare adjusts for it.
 
 ## 1. What the add-on does today, and why it changes
 
-A loop is a 3D Bezier (`bezier.py`): control points on the surface, handles as free points in space
+A curve is a 3D Bezier (`bezier.py`): control points on the surface, handles as free points in space
 (flattened into the tangent plane at their point), the segment evaluated in space and laid on the
 surface by nearest points (`lay`). A segment that passes through the volume, as across the edge of a
 box, lands on two faces far apart: `lay` closes those gaps by halving and, where halving fails, by a
@@ -21,7 +21,7 @@ plane cut of the mesh (`section`, bounded to four per line). Two consequences:
 
 - the shape depends on the volume, not on the surface: across a cube's edge the line cuts the corner
   (0.31 from the curve the unfolded faces give, section 3);
-- every move of the mouse lays the whole loop again, cuts of the mesh included.
+- every move of the mouse lays the whole curve again, cuts of the mesh included.
 
 ## 2. The model
 
@@ -51,7 +51,7 @@ each evaluated point; rolling needs one trace per segment. Recommended: rolling 
 surface, not snapped to the cursor: it drifts slightly, as today, which Marc wants (concave and
 convex edges). Edge Snap (0.37.0) still puts it on the edge exactly.
 
-**What the engine gets is unchanged.** The laid polyline is a `GuideCurve` as now; a reader of a loop
+**What the engine gets is unchanged.** The laid polyline is a `GuideCurve` as now; a reader of a curve
 or a curve set never needs the surface.
 
 ## 3. The probe
@@ -111,7 +111,7 @@ above a hundredth of the segment, or a border stops the walk, the segment is sai
 | | What | Done when |
 |---|---|---|
 | S1 | `openclare::surface`: places, trace, `lay` by rolling, Rust tests | **done**: on a cube, over one edge and over the top, the laid points on the Bezier of the unfolded faces (within the chord of a step); on an icosphere, every point on the mesh, each segment ending on its point and leaving and arriving along its handles within the angle between two triangles (under 3°); a closed ring whole |
-| S2 | C interface; Edit Loop and the loops drawn through it, handles on the model | **done** (0.38.0): `openclare_surface`, `_exp`, `_log`, `_lay`; every loop drawn or edited is laid by the library, and fitted against that line; the handles are drawn, taken and dragged at their ends on the model. Simplify and the gestures stay in Python (S3); the loops store their anchors since G0 of [DRAW_ON_MESH.md](DRAW_ON_MESH.md), but the library is still given their positions and anchors them again on the nearest place at each call |
+| S2 | C interface; Edit Curve and the curves drawn through it, handles on the model | **done** (0.38.0): `openclare_surface`, `_exp`, `_log`, `_lay`; every curve drawn or edited is laid by the library, and fitted against that line; the handles are drawn, taken and dragged at their ends on the model. Simplify and the gestures stay in Python (S3); the curves store their anchors since G0 of [DRAW_ON_MESH.md](DRAW_ON_MESH.md), but the library is still given their positions and anchors them again on the nearest place at each call |
 | S3 | the other gestures and the fit in Rust; `bezier.py` and `fit.py` removed | `make test-trace` green on the Rust tests |
 | S4 | Blade calls the crate (its lot 4) | the same curve, same model, in both |
 
@@ -125,8 +125,8 @@ for Marc to arbitrate.
 | S1 | How a segment lies on the surface | **rolled from its start**: the planar cubic in the tangent plane of its start, traced across the triangles, its end closed by shooting | Blade's 4 bis allows either "geodesic De Casteljau" or "the Bezier drawn in a local 2D chart (a log map from its start) and mapped back"; this is the second. One trace a segment instead of shortest paths at every level of every point; exact where the surface unfolds flat. Geodesic De Casteljau stays possible later behind the same function |
 | S2 | Handles | **tangent vectors in the plane of the anchor face, exchanged as 3D vectors** | the same tangent vector as Blade's "2D vector in a local frame", without a tangent basis both sides must build alike |
 | S3 | Where the code lives | **`openclare::surface`, a module of the core crate**; Blade calls it in Rust, the add-on through the C interface | C12 as Marc settled it (one implementation in openclare); C8 and C9 turn over |
-| S4 | A Python prototype in Edit Loop first | **no**: straight to Rust, the probe of section 3 stands for it | one implementation, as C12 |
-| S5 | Where the walk meets a border | **a handle that carries the curve past the border of the mesh is drawn in** (halved, up to 8 times) until the segment is laid; a border met by the curve itself, or a hole or a second piece in the way, tears it, and the loop stays as it was | there is no second way of laying a line: the curve in space laid on the nearest places (`bezier.lay`, with its cuts of the mesh) is gone, and it never joined two pieces or crossed a hole either |
+| S4 | A Python prototype in Edit Curve first | **no**: straight to Rust, the probe of section 3 stands for it | one implementation, as C12 |
+| S5 | Where the walk meets a border | **a handle that carries the curve past the border of the mesh is drawn in** (halved, up to 8 times) until the segment is laid; a border met by the curve itself, or a hole or a second piece in the way, tears it, and the curve stays as it was | there is no second way of laying a line: the curve in space laid on the nearest places (`bezier.lay`, with its cuts of the mesh) is gone, and it never joined two pieces or crossed a hole either |
 
 C13 is taken as Blade wrote it: face + barycentric + 3D position, a UV coordinate optional later.
 

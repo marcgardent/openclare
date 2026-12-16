@@ -1,13 +1,13 @@
 # Pins: use cases
 
 Marc's rules, 4 and 5 December 2026, written as Unified Process use cases: a numbered dialogue between the USER and
-the SYSTEM, then the alternatives. The code (`blender/openclare/pins.py`, `keyboard.py`, `draw.py`) follows this
-file; a change of behaviour changes this file first. Background: [DOM.md](DOM.md) (the proposal), [DOM_IMPLEMENTATION.md](DOM_IMPLEMENTATION.md),
+the SYSTEM, then the alternatives. The code (`blender/openclare/mesh_overlay/pins.py`, `keyboard.py`, `draw.py`) follows this
+file; a change of behaviour changes this file first. Background: [MESH_OVERLAY.md](MESH_OVERLAY.md) (the proposal), [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md),
 [DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
 ## Terms and rules
 
-- **Curve**: a loop of the Loops tool, its **points** its control points. An **end**: the first or last point of an
+- **Curve**: a curve of the Draw on Mesh tool, its **points** its control points. An **end**: the first or last point of an
   open curve.
 - **Pin**: two or more points held as one place; dragging one drags the others.
 - **R1.** A pin holds two points or more, never two points of one curve.
@@ -34,11 +34,11 @@ A curve taken by a gesture (a lasso through it, a drop or Alt+click on its line,
 there, an inner point; the rule then applies to it.
 
 Actors: USER, the artist; SYSTEM, the add-on. Precondition of every use case: a mesh with curves is the active,
-selected object, the Loops tool is the active tool.
+selected object, the Draw on Mesh tool is the active tool.
 
 ## UC1. Pin by dragging a point (Pin mode)
 
-1. USER clicks the Pin button in the column of the Loops tool.
+1. USER clicks the Pin button in the column of the Draw on Mesh tool.
 2. SYSTEM lights the Pin mode.
 3. USER presses on a point and drags it.
 4. SYSTEM draws a line from the point to the mouse; over a point or a curve it rings it with the word "Pin".
@@ -58,7 +58,7 @@ Alternatives:
 3. USER draws a lasso.
 4. SYSTEM takes the points inside it, and the other curves whose line runs through it.
 5. SYSTEM puts a point on each curve taken, at the middle of the points taken (on the first curve, if a curve is
-   taken), moves every point taken there and connects them in the order of docs/DOM.md P5: the two ends of one
+   taken), moves every point taken there and connects them in the order of docs/MESH_OVERLAY.md P5: the two ends of one
    curve close it, the ends left fuse two by two, what is left is pinned as one pin (two ends and a curve: the ends
    fuse, then the point fused is pinned on the curve).
 
@@ -81,7 +81,7 @@ Alternatives:
 Alternatives:
 - 1a. Only B is an end: SYSTEM completes the curve of B towards A instead, and pins the new point with A.
 - 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin (R3).
-- 1f. F (or Ctrl+P) works in every mode of the Loops tool, on the points chosen; in Draw and Edit, F with fewer
+- 1f. F (or Ctrl+P) works in every mode of the Draw on Mesh tool, on the points chosen; in Draw and Edit, F with fewer
   than two points chosen still sets the radius.
 - 1b. The two ends of one curve: SYSTEM closes it with a segment from its last point to its first.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (R1).
@@ -129,7 +129,7 @@ Alternatives:
 2. SYSTEM takes them out of their pins; a pin left with one point goes.
 
 - 1a. USER presses Y, OR clicks a point in the Split mode (a pen): SYSTEM unpins the pinned points as in 2, and
-  splits the curve at each other point chosen that is not an end (docs/DOM.md DOM-20).
+  splits the curve at each other point chosen that is not an end (docs/MESH_OVERLAY.md DOM-20).
 
 ## UC7. Draw a curve (Draw mode)
 

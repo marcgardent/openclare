@@ -16,7 +16,8 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import column, draw, tool_state  # noqa: E402
+from openclare.mesh_overlay import column, draw, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 
@@ -37,7 +38,7 @@ def step():
     ball = bpy.context.active_object
     draw.kept(bpy.context, ball, [tuple(Vector((-0.6 + 0.015 * k, -0.8, 0.3)).normalized()) for k in range(40)],
               False, (False, False), None, 0.02)
-    ball.data.openclare_loops.active = 0
+    layer_to_write(ball.data).active = 0
     ball.vertex_groups.new(name="none")
     mask = ball.modifiers.new("mask", "MASK")
     mask.vertex_group = "none"

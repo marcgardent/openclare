@@ -1,0 +1,81 @@
+"""What another module of the add-on may plug into the curves, which know
+nothing of it: told by `bridge`, which alone knows both. With nothing put
+in, the curves stand alone: no object is the result of another, nothing
+drawn but the curves, nothing said in their list but their names.
+
+- `source_of(obj)`: the object `obj` was made from, whose curves it shows;
+  None for none.
+- `drawn_on_curves`: functions called after the curves are drawn on the
+  object worked on, with (owner, places, eye, backwards, perspective, lift,
+  shader) as `overlay.draw_loops` has them.
+- `curve_said(owner, loop, index)`: what a row of the list of the curves
+  says of its curve after its name: (alarm, text), the alarm an icon of
+  error, the text None for nothing.
+- `list_header(layout, owner)`: what the panel of the curves shows above its
+  list.
+- `overlay_added(mesh, overlay)`: a new overlay of `mesh`.
+- `overlay_renamed(mesh, old, new)`: an overlay of `mesh` named `old` is now
+  named `new`.
+
+The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
+"""
+
+
+def no_source(_obj):
+    return None
+
+
+def nothing(*_args):
+    return None
+
+
+def nothing_said(*_args):
+    return (False, None)
+
+
+HOOKS = {
+    "source_of": no_source,
+    "drawn_on_curves": [],
+    "curve_said": nothing_said,
+    "list_header": nothing,
+    "overlay_added": nothing,
+    "overlay_renamed": nothing,
+}
+DEFAULTS = dict(HOOKS, drawn_on_curves=[])
+
+
+def install(**hooks):
+    """Puts in the hooks given, by the names of `HOOKS`."""
+    unknown = set(hooks) - set(HOOKS)
+    if unknown:
+        raise KeyError(f"no hook named {', '.join(sorted(unknown))}")
+    HOOKS.update(hooks)
+
+
+def reset():
+    HOOKS.clear()
+    HOOKS.update(DEFAULTS, drawn_on_curves=[])
+
+
+def source_of(obj):
+    return HOOKS["source_of"](obj)
+
+
+def drawn_on_curves():
+    return list(HOOKS["drawn_on_curves"])
+
+
+def curve_said(owner, loop, index):
+    return HOOKS["curve_said"](owner, loop, index)
+
+
+def list_header(layout, owner):
+    HOOKS["list_header"](layout, owner)
+
+
+def overlay_added(mesh, overlay):
+    HOOKS["overlay_added"](mesh, overlay)
+
+
+def overlay_renamed(mesh, old, new):
+    HOOKS["overlay_renamed"](mesh, old, new)

@@ -13,7 +13,7 @@ follow the column of the tool: Select, the loops, the points, the pins. Every
 text is turned into paths by fontTools (Archivo for the titles, IBM Plex Sans
 and Plex Mono for the rows, all under the SIL Open Font License), so the file
 needs no font; rerunning needs them installed. Keep KEYS in step with the
-keymap of the Select mode (blender/openclare/keyboard.py) and docs/DOM.md.
+keymap of the Select mode (blender/openclare/mesh_overlay/keyboard.py) and docs/MESH_OVERLAY.md.
 """
 
 import subprocess

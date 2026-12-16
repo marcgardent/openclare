@@ -2,7 +2,7 @@
 
 *[Version française](LOST_ANCHORS.fr.md)*
 
-<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="DOM.md">DOM</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
+<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
 > **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Curves in mesh](CURVES_IN_MESH.md).
 
@@ -235,15 +235,15 @@ An edit that changes the faces leaves two cases: the surface under the curve is 
 
 A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Curves on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line has its anchor.
 
-- The number follows the face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L240)): the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
-- Before each edit, the **normal** of each face is kept, by number ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L229-L237)).
-- After the edit, a **topology key** ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L90): number of vertices, of faces, checksum of the corner vertices) is compared with the anchor's. If it is the same, the faces did not change: each point follows its triangle. Otherwise the anchors are lost, and each point is judged.
+- The number follows the face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L240)): the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
+- Before each edit, the **normal** of each face is kept, by number ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L229-L237)).
+- After the edit, a **topology key** ([topology_key()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L90): number of vertices, of faces, checksum of the corner vertices) is compared with the anchor's. If it is the same, the faces did not change: each point follows its triangle. Otherwise the anchors are lost, and each point is judged.
 
 Distances are counted in **steps** *h*: a hundredth of the diagonal of the object.
 
 ## 2. Deciding: surface deleted or remade?
 
-Each point of the line and each control point, at position *p* with face number *f*, gets a verdict ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L403-L431)). The plain search for the numbers gone does most of it; what is left is to recognise a merge.
+Each point of the line and each control point, at position *p* with face number *f*, gets a verdict ([gone()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L403-L431)). The plain search for the numbers gone does most of it; what is left is to recognise a merge.
 
 1. **Its number still exists**: the surface was remade.
 2. Otherwise, **the surface passes within 0.25 *h*** of it: remade.
@@ -355,7 +355,7 @@ The facing filter keeps the top of a thin plate from falling on its bottom. A me
 
 ### Finding the point of the rim
 
-Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L355-L365)). If the middle lies further than 0.25 *h* from the surface, it becomes *g*; otherwise it becomes *k*. After 24 rounds the gap left is 2⁻²⁴ of the chord, about 6·10⁻⁸, and the point found, *R*, is on the rim.
+Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by bisection on the chord** *k*→*g* ([clipped_at()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L355-L365)). If the middle lies further than 0.25 *h* from the surface, it becomes *g*; otherwise it becomes *k*. After 24 rounds the gap left is 2⁻²⁴ of the chord, about 6·10⁻⁸, and the point found, *R*, is on the rim.
 
 <figure class="plate">
 <!-- figure:rim -->
@@ -389,11 +389,11 @@ Between a point kept *k* and its neighbour gone *g*, the rim is looked for **by 
 <figcaption>The first crossing of the top figure, seen close. The chord is 0.552 face long; the first three middles are numbered. The rim R lies 0.004 face off the curve, because the chord cuts across the curve.</figcaption>
 </figure>
 
-*R* is on the chord, not on the curve: it is brought back to the parameter *t* of the nearest place of the curve ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L552-L580)). The search first takes the best of 32 samples per segment, then reduces the interval by thirds 24 times around it. It is limited to the segment of *k* and its two neighbours: on a curved surface, the curve may pass again at the same place in space. A cut within 0.001 of an end of its segment is ignored, and the verdict of the control point alone decides.
+*R* is on the chord, not on the curve: it is brought back to the parameter *t* of the nearest place of the curve ([parameter_on()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L552-L580)). The search first takes the best of 32 samples per segment, then reduces the interval by thirds 24 times around it. It is limited to the segment of *k* and its two neighbours: on a curved surface, the curve may pass again at the same place in space. A cut within 0.001 of an end of its segment is ignored, and the verdict of the control point alone decides.
 
 ### Splitting the segment
 
-The segment is split at *t* by **de Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L389-L406)): three interpolations at *t* on the sides of the control polygon, two on the segments they give, a last one that falls on the curve.
+The segment is split at *t* by **de Casteljau** ([bezier.added()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/base/bezier.py#L389-L406)): three interpolations at *t* on the sides of the control polygon, two on the segments they give, a last one that falls on the curve.
 
 ```text
 a = lerp(P0, P1, t)   b = lerp(P1, P2, t)   c = lerp(P2, P3, t)
@@ -460,9 +460,9 @@ If a segment is cut several times, it is cut from the largest *t* to the smalles
 
 ### Removing, making the pieces
 
-What lies over the holes is removed ([reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L515-L534)): the control points gone, with their two segments, and any segment whose curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept. That is the segment stretched between two rims of one hole.
+What lies over the holes is removed ([reanchor(), lines 515–534](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L515-L534)): the control points gone, with their two segments, and any segment whose curve, at *t* = ¼, ½ or ¾, is nearer a point of the line gone than a point kept. That is the segment stretched between two rims of one hole.
 
-What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/bezier.py#L430-L456)). A removed point ends a piece without itself; a point followed by a removed segment ends it with itself. A piece under two points is removed. The first piece keeps the curve, and each other becomes an open curve of its own. A closed curve opens at its first point removed. A pin goes round a point gone, and goes if only one point is left to it ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/pin_cycles.py#L52)).
+What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/base/bezier.py#L430-L456)). A removed point ends a piece without itself; a point followed by a removed segment ends it with itself. A piece under two points is removed. The first piece keeps the curve, and each other becomes an open curve of its own. A closed curve opens at its first point removed. A pin goes round a point gone, and goes if only one point is left to it ([pin_cycles.mend()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/pin_cycles.py#L52)).
 
 <figure class="plate">
 <!-- figure:closed -->
@@ -613,7 +613,7 @@ What is left makes pieces ([bezier.cut_runs()](https://github.com/marcgardent/op
 
 ## 4. Action 2: projecting again on the surface near
 
-Each point kept starts from its **3D position**, the last place it had on the surface. It is carried to the nearest place of the new surface, and a control point takes its handles along by the same vector. The points put on a rim by action 1 look instead for the nearest place facing as the face of *k* did. The line is then laid again between the control points, and each point is **anchored again**: face, triangle and weights are computed anew ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/anchor.py#L293-L319)). The points keep their identity and their pins, and the pins are imposed again. A curve whose line laid again has fewer than two points is removed.
+Each point kept starts from its **3D position**, the last place it had on the surface. It is carried to the nearest place of the new surface, and a control point takes its handles along by the same vector. The points put on a rim by action 1 look instead for the nearest place facing as the face of *k* did. The line is then laid again between the control points, and each point is **anchored again**: face, triangle and weights are computed anew ([anchor()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L293-L319)). The points keep their identity and their pins, and the pins are imposed again. A curve whose line laid again has fewer than two points is removed.
 
 ## Difficulties
 

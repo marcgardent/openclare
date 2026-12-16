@@ -17,11 +17,17 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 openclare = importlib.import_module("openclare")
 for module in ("loops", "draw"):
-    importlib.import_module("openclare." + module)
-from openclare import (  # noqa: E402
-    bezier, draw, edit, edit_session, generations, keyboard, loops, mesh_surface, pixels, point_edits, selection,
-)
+    importlib.import_module("openclare.mesh_overlay." + module)
+from openclare.base import bezier, generations, mesh_surface, pixels  # noqa: E402
+from openclare.mesh_overlay import picking  # noqa: E402
+from openclare.mesh_overlay import draw, edit, edit_session, keyboard, loops, point_edits, selection  # noqa: E402
+from openclare.mesh_overlay import attributes  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
+# The overlay alone, without the remesh: the marks are those its user
+# declares (`attributes`), here two as the remesh's.
+attributes.declare(attributes.Attribute("sharp", "Sharp", "", mark=True),
+                   attributes.Attribute("seam", "Seam", "", mark=True))
 loops.register()
 
 
@@ -43,7 +49,7 @@ def on_surface(owner, loop):
 
 
 ball = owner_of(bpy.ops.mesh.primitive_ico_sphere_add, subdivisions=5)
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 marks = (True, False)
 
 # A ring: closed, few control points, marks kept, on the surface.
@@ -79,7 +85,7 @@ kept = loops.curve_of(ring)
 path = str(pathlib.Path(tempfile.mkdtemp()) / "loops.blend")
 bpy.ops.wm.save_as_mainfile(filepath=path)
 bpy.ops.wm.open_mainfile(filepath=path)
-assert loops.curve_of(bpy.data.objects["Icosphere"].data.openclare_loops.items[0]) == kept
+assert loops.curve_of(layer_to_write(bpy.data.objects["Icosphere"].data).items[0]) == kept
 
 # The line on one side of a thin plate stays on that side.
 plate = owner_of(bpy.ops.mesh.primitive_cube_add)
@@ -93,7 +99,7 @@ assert surface((0.1, 0.1, -0.015))[1][2] < -0.9
 # The tools that edit a loop, as their mouse drives them.
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
-items = ball.data.openclare_loops.items
+items = layer_to_write(ball.data).items
 draw.kept(bpy.context, ball, latitude(0.0), True, marks, None, 0.02)
 loop = items[0]
 
@@ -132,13 +138,13 @@ assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state
 session.put_back()
 # The handles end on the model, and one dragged ends under the mouse there.
 tree = mesh_surface.surface_tree(bpy.context, ball)
-for left, right in pixels.handle_ends(bpy.context, ball, loop):
+for left, right in picking.handle_ends(bpy.context, ball, loop):
     assert tree.find_nearest(left)[3] < 1e-5 and tree.find_nearest(right)[3] < 1e-5
-end = pixels.handle_ends(bpy.context, ball, loop)[0][1]
+end = picking.handle_ends(bpy.context, ball, loop)[0][1]
 drag = edit.Drag(session, "RIGHT", 0, end, "EDIT")
 goal = unit(bezier.add(end, (0.0, 0.0, 0.2)))
 assert drag.to(goal) and state()[1] != first[1]
-assert bezier.norm(bezier.sub(pixels.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
+assert bezier.norm(bezier.sub(picking.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
 session.put_back()
 # The whole loop slides up, all of it.
 drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")
@@ -191,7 +197,7 @@ loops.set_points(loop, latitude(0.0), True)
 session = edit_session.Session(bpy.context, ball, 0)
 assert 2 <= len(session.curve) <= 8 and not loop.controls
 assert session.take(session.curve) and len(loop.controls) == len(session.curve)
-# Each tool has one press of the mouse and no key of its own (docs/DOM.md
+# Each tool has one press of the mouse and no key of its own (docs/MESH_OVERLAY.md
 # R2): the keys are those of the curves.
 for tool in edit.TOOLS:
     assert all(set(entry[1]) == {"type", "value"} for entry in tool.bl_keymap), tool
@@ -241,17 +247,17 @@ for place, at in zip(places, screen):
     assert (blender is None) == (at[0] == float("inf")) and (blender is None or (blender - Vector(at)).length < 1e-3)
 front = min(range(len(loop.controls)), key=lambda n: loop.controls[n].co.x)
 mouse = tuple(pixels.screen_of(seen_from, ball, [loop.controls[front].co])[0])
-assert pixels.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
-assert pixels.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
+assert picking.pick(seen_from, ball, mouse, edit.TAKES["EDIT"])[0] in ("POINT", "LEFT", "RIGHT")
+assert picking.pick(seen_from, ball, mouse, ("POINT",)) == ("POINT", 0, front)
 nearest = min(range(len(places)), key=lambda k: places[k][0])
 mouse = tuple(screen[nearest])
-assert pixels.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
-assert pixels.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
+assert picking.pick(seen_from, ball, mouse, ("LINE",)) == ("LINE", 0, -1)
+assert picking.pick(seen_from, ball, (5.0, 5.0), edit.TAKES["EDIT"]) is None
 
 # The keyboard mode of the Loops tool (keyboard.py): the screen moves of G,
 # R and S; a point put after an end; the points chosen, kept while they are,
 # deleted, a loop left with fewer than two going.
-from openclare import keyboard, pins  # noqa: E402
+from openclare.mesh_overlay import keyboard, pins  # noqa: E402
 
 assert keyboard.placed("MOVE", (10.0, 10.0), (0.0, 0.0), (5.0, 3.0), (2.0, 1.0)) == (13.0, 12.0)
 turned = keyboard.placed("ROTATE", (10.0, 0.0), (0.0, 0.0), (0.0, 5.0), (5.0, 0.0))
@@ -267,7 +273,7 @@ keyboard.register()
 bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 count = len(project.items)
 assert bpy.ops.object.openclare_loops_select_all(action="SELECT") == {"FINISHED"}
 assert set(selection.chosen(ball)) == {k for k in range(count) if loops.visible(project.items[k]) and project.items[k].controls}

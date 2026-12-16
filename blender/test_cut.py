@@ -10,7 +10,7 @@ import pathlib
 import numpy
 
 HERE = pathlib.Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("cut", HERE / "openclare" / "cut.py")
+SPEC = importlib.util.spec_from_file_location("cut", HERE / "openclare" / "base" / "cut.py")
 cut = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cut)
 

@@ -2,7 +2,7 @@
 
 *[English version](PATCHES.md)*
 
-<p class="subtitle">Les courbes dessinées sur le maillage découpent sa surface en régions. Une région fermée par les courbes, d'un seul morceau et petite, est un patch : openclare la remplit de quads. Le modèle des courbes est dans le <a href="DOM.fr.md">DOM</a> (1.3.1).</p>
+<p class="subtitle">Les courbes dessinées sur le maillage découpent sa surface en régions. Une région fermée par les courbes, d'un seul morceau et petite, est un patch : openclare la remplit de quads. Le modèle des courbes est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.3.1).</p>
 
 > **Patch** : une région de la surface fermée par les courbes, d'un seul morceau, sans trou et assez petite pour être remplie d'une grille de quads. Un **anneau** est la région entre deux boucles : un patch percé d'un trou.
 
@@ -675,7 +675,7 @@ Les sommets intérieurs sont ensuite lissés sur la surface, en 6 passes.
 
 Remesh ne lit pas les patchs. Il lit les courbes, et chacune devient une ligne d'arêtes que le moteur grave dans son maillage de travail ([imprint()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/preprocess/imprint.rs#L100)). Le moteur choisit ensuite lui-même le champ de directions, le T-mesh et le nombre de quads de chaque côté ; il peut placer un pôle dans un patch fermé.
 
-Les patchs servent à l'aperçu **Live Patches**, et au bouton **Make Mesh**, qui en fait un objet tel quel ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/live_patches.py#L217-L245)). Le jalon G4 de [Draw on Mesh](DRAW_ON_MESH.md) les relie au moteur : les traits y entrent comme des murs à nœuds fixes, chaque patch fermé garde ses nombres sans pôle ajouté, et le moteur remplit le reste, en un seul maillage.
+Les patchs servent à l'aperçu **Live Patches**, et au bouton **Make Mesh**, qui en fait un objet tel quel ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). Le jalon G4 de [Draw on Mesh](DRAW_ON_MESH.md) les relie au moteur : les traits y entrent comme des murs à nœuds fixes, chaque patch fermé garde ses nombres sans pôle ajouté, et le moteur remplit le reste, en un seul maillage.
 
 ## Contrat
 

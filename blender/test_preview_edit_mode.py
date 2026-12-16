@@ -17,7 +17,8 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import generations, preview  # noqa: E402
+from openclare.base import generations  # noqa: E402
+from openclare.remesh import preview  # noqa: E402
 
 openclare.register()
 

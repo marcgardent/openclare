@@ -29,7 +29,7 @@
 ## Your first remesh
 
 1. Select a mesh.
-2. Open the *openclare* panel: Properties editor, tab of the mesh (*Object Data*).
+2. Open the *openclare* panel: Properties editor, tab of the modifiers (the wrench), above the stack.
 3. Press *Remesh to Quads*.
 
 The result is a new object beside the original, which is left as it is. Blender stays free while it runs; Esc stops it.
@@ -41,7 +41,7 @@ The result is a new object beside the original, which is left as it is. Blender 
 | **Number and size** | a number of quads, or the largest and smallest size; an eyedropper picks a size on the object |
 | **Density** | smaller quads where the shape bends, on thin parts, or where you paint them |
 | **Hard edges** | sharp edges, marked edges and borders between materials kept as lines of edges |
-| **Loops** | loops drawn on the model become lines of edges, marked sharp or seam if you ask |
+| **Curves** | curves drawn on the model become lines of edges, marked sharp or seam if you ask |
 | **Poles** | poles moved or added on a result, kept by the next remesh (experimental) |
 | **Result** | symmetry, your sharp marks carried over, shading, presets, *Remesh Again* |
 
@@ -78,7 +78,7 @@ cargo build --release
 ./target/release/openclare primitive torus torus.obj     # a shape to try it on
 ```
 
-`openclare --help` lists every command. Presets, sizes, loops, the Rust library: [USAGE.md](../../USAGE.md).
+`openclare --help` lists every command. Presets, sizes, curves, the Rust library: [USAGE.md](../../USAGE.md).
 
 ### The C library
 

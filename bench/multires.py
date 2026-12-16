@@ -186,7 +186,7 @@ def placed_by_addon(options, subdivided, source, clock, cage_faces=0, previous=N
     what it said, the steps timed into `clock`. With `cage_faces`, measured
     over the cage's faces, `previous` the level below's measure."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "blender"))
-    from openclare import engine
+    from openclare.base import engine
 
     started = time.perf_counter()
     arrays = level_arrays(subdivided)

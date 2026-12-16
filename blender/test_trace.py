@@ -8,7 +8,7 @@ import pathlib
 import random
 
 HERE = pathlib.Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("trace", HERE / "openclare" / "trace.py")
+SPEC = importlib.util.spec_from_file_location("trace", HERE / "openclare" / "base" / "trace.py")
 trace = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(trace)
 

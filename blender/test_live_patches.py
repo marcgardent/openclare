@@ -13,7 +13,9 @@ import bpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import live_patches, loops  # noqa: E402
+from openclare.mesh_overlay import loops  # noqa: E402
+from openclare.remesh import live_patches  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 
@@ -53,7 +55,7 @@ assert live_patches.STATE["seconds"] == -1.0, "filled again without a change"
 live_patches.STATE["seconds"] = seconds
 
 # A loop moved: filled again, at once. The square is now 0.8 by 1.0.
-loops.set_points(owner.data.openclare_loops.items[1], line((-0.9, 0.6, 0), (0.9, 0.6, 0)), False)
+loops.set_points(layer_to_write(owner.data).items[1], line((-0.9, 0.6, 0), (0.9, 0.6, 0)), False)
 assert live_patches.shown(owner) is patched, "the patches of before stay shown until filled again"
 live_patches.refresh()
 patched = live_patches.shown(owner)
@@ -62,8 +64,8 @@ assert len(patched.quads) == 8 * 10, len(patched.quads)
 # A seven-sided patch is found and left empty, its border drawn red.
 seven = [(0.7 * math.cos(k * 2 * math.pi / 7), 0.7 * math.sin(k * 2 * math.pi / 7), 0)
          for k in range(7)]
-for item in range(len(owner.data.openclare_loops.items) - 1, -1, -1):
-    owner.data.openclare_loops.items.remove(item)
+for item in range(len(layer_to_write(owner.data).items) - 1, -1, -1):
+    layer_to_write(owner.data).items.remove(item)
 points = [p for k in range(7) for p in line(seven[k], seven[(k + 1) % 7], 12)[:-1]]
 loops.add(owner.data, points, True, (False, False))
 live_patches.refresh()
@@ -74,8 +76,8 @@ assert [len(borders) for borders in patched.borders] == [1], [len(borders) for b
 
 # Two concentric circles: a disk inside, and a ring between them filled with
 # rows of quads, no pole; no quad covered twice.
-for item in range(len(owner.data.openclare_loops.items) - 1, -1, -1):
-    owner.data.openclare_loops.items.remove(item)
+for item in range(len(layer_to_write(owner.data).items) - 1, -1, -1):
+    layer_to_write(owner.data).items.remove(item)
 for radius in (0.3, 0.7):
     loops.add(owner.data, [(radius * math.cos(k * 2 * math.pi / 64), radius * math.sin(k * 2 * math.pi / 64), 0)
                            for k in range(64)], True, (False, False))
@@ -90,8 +92,8 @@ assert abs(area - math.pi * 0.49) < 0.03 * math.pi * 0.49, area
 
 # Back to the square: Make Mesh makes an object of its quads, in the place
 # of the object.
-for item in range(len(owner.data.openclare_loops.items) - 1, -1, -1):
-    owner.data.openclare_loops.items.remove(item)
+for item in range(len(layer_to_write(owner.data).items) - 1, -1, -1):
+    layer_to_write(owner.data).items.remove(item)
 loops.add(owner.data, [p for a, b in (((-0.4, -0.4, 0), (0.4, -0.4, 0)), ((0.4, -0.4, 0), (0.4, 0.4, 0)),
                                       ((0.4, 0.4, 0), (-0.4, 0.4, 0)), ((-0.4, 0.4, 0), (-0.4, -0.4, 0)))
                        for p in line(a, b, 16)[:-1]], True, (False, False))

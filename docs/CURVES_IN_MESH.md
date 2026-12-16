@@ -15,7 +15,7 @@ Neither a face index nor a triangle index. A point keeps the **three vertices of
 | `anchor_weights` | 2 floats | u (weight of b), v (weight of c); a gets 1 − u − v |
 | `anchor_face` | int | The face's hidden number `.openclare_face`, used only to know whether the face was deleted. 0 if unknown |
 
-Control points add `left_frame` and `right_frame` for their handles. The loop stores `anchored`, a key of the topology. Source: [loops.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/loops.py#L79-L107).
+Control points add `left_frame` and `right_frame` for their handles. The curve stores `anchored`, a key of the topology. Source: [curves.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
 ## The three weights
 
@@ -70,7 +70,7 @@ The code gets u and v with dot products rather than areas; for a point of the tr
 3. For each triangle it computes (u, v), with the point projected on the triangle's plane, and keeps the one with the largest `min(1−u−v, u, v)`: the triangle the point is most inside.
 4. The point is moved onto that place: `co = a·(1−u−v) + b·u + c·v`. The weights are not clamped.
 
-**No corner is chosen.** a, b, c are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/draw.py#L171-L187).
+**No corner is chosen.** a, b, c are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">
 <svg viewBox="0 0 520 260" role="img" aria-label="A convex quad is split along vertices 0 and 2; a quad concave at vertex 3 is split along vertices 1 and 3">
@@ -115,7 +115,7 @@ Drawing starts from a position, not from weights. The position is **projected on
 [ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC
 ```
 
-The triangle where the smallest of wA, wB, wC is largest is kept. For a flat triangle (determinant 0) both weights are 0. The position is then recomputed from the weights, so the stored point lies exactly on its triangle. Source: [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L275-L291).
+The triangle where the smallest of wA, wB, wC is largest is kept. For a flat triangle (determinant 0) both weights are 0. The position is then recomputed from the weights, so the stored point lies exactly on its triangle. Source: [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
 
 ## Following a deformation
 
@@ -138,7 +138,7 @@ While the faces stay the same (sculpt without Dyntopo, Grab, shape key, armature
 <figcaption>Point (orange) and handles (violet). A handle is stored as three coefficients on the axes b−a, c−a and n/√|n|, where n = (b−a)×(c−a).</figcaption>
 </figure>
 
-Source: [frame()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L161-L171), [follow()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L646-L678).
+Source: [frame()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L161-L171), [follow()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L646-L678).
 
 Storing vertices rather than a triangle index means a change of diagonal does not move the anchor to another triangle.
 
@@ -156,7 +156,7 @@ Storing vertices rather than a triangle index means a change of diagonal does no
 
 ## When the topology changes
 
-The key is `vertices:faces:corners:crc(corner vertices):crc(face sizes)`. A different key means the stored vertex indices cannot be trusted, and the loop is anchored again from its positions. This happens at the end of an action in Edit Mode, or back in Object Mode after Sculpt Mode.
+The key is `vertices:faces:corners:crc(corner vertices):crc(face sizes)`. A different key means the stored vertex indices cannot be trusted, and the curve is anchored again from its positions. This happens at the end of an action in Edit Mode, or back in Object Mode after Sculpt Mode.
 
 Each face carries a hidden integer, `.openclare_face`, which Blender copies to the faces cut from it. It tells a cut face from a deleted one. Below, one *step* is 1% of the object's bounding box diagonal.
 
@@ -179,14 +179,14 @@ Where points go, the curve is cut and each piece ends on the rim. A piece with f
 <path d="M320,140C334,117 350,97 367,84M482,89C498,99 514,113 530,130" fill="none" style="stroke:var(--a)" stroke-width="3"/>
 <circle cx="367" cy="84" r="4.5" style="fill:var(--a)"/><circle cx="482" cy="89" r="4.5" style="fill:var(--a)"/>
 <path d="M262,100H292" stroke="currentColor"/><polygon points="300,100 290,95 290,105" fill="currentColor"/>
-<text x="20" y="188">one loop</text><text x="310" y="188">faces deleted: two loops</text>
+<text x="20" y="188">one curve</text><text x="310" y="188">faces deleted: two curves</text>
 </svg>
 <figcaption>Deleting the faces takes the part of the curve drawn on them.</figcaption>
 </figure>
 
-Source: [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
+Source: [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
 
 ## Two things not to confuse
 
-- The Rust engine has its own `SurfacePoint`: a triangle index and (v, w). The add-on uses the engine's surface to lay curves on the mesh, but a loop saved in the file keeps the vertices and weights above. [surface.rs, lines 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
-- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) was written as a plan: it names `surface_face` and `surface_bary`, and a re-anchoring that follows the old normal. The G0 row of its milestones says what was built. In the code, a surviving control point goes to the plain nearest place ([lines 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/anchor.py#L539-L546)); the facing test serves the deleted faces and the rim.
+- The Rust engine has its own `SurfacePoint`: a triangle index and (v, w). The add-on uses the engine's surface to lay curves on the mesh, but a curve saved in the file keeps the vertices and weights above. [surface.rs, lines 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
+- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) was written as a plan: it names `surface_face` and `surface_bary`, and a re-anchoring that follows the old normal. The G0 row of its milestones says what was built. In the code, a surviving control point goes to the plain nearest place ([lines 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)); the facing test serves the deleted faces and the rim.

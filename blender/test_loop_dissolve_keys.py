@@ -1,5 +1,5 @@
 """Ctrl+X dissolves the points chosen in every mode of the Loops tool
-(docs/DOM.md DOM-15 1c and R2), driven by real events: an inner point of a
+(docs/MESH_OVERLAY.md DOM-15 1c and R2), driven by real events: an inner point of a
 wavy curve chosen in the keyboard mode, Ctrl+X pressed in the Draw mode,
 leaves the curve with one point fewer and its line where it was; X, in the
 same place, would have cut it in two: X in the Slide mode does. A pinned
@@ -23,7 +23,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, pin_cycles, pins, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, pin_cycles, pins, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -57,7 +58,7 @@ def setup():
     draw.kept(bpy.context, ball, [on_sphere(-0.7 + 0.014 * k, -0.8, 0.25 + 0.15 * math.sin(0.25 * k))
                                    for k in range(100)], False, marks, None, 0.01)
     draw.kept(bpy.context, ball, [on_sphere(0.45, -0.8, -0.2 + 0.01 * k) for k in range(80)], False, marks, None, 0.01)
-    assert len(ball.data.openclare_loops.items[0].controls) >= 5, len(ball.data.openclare_loops.items[0].controls)
+    assert len(layer_to_write(ball.data).items[0].controls) >= 5, len(layer_to_write(ball.data).items[0].controls)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
@@ -88,7 +89,7 @@ def owner():
 
 
 def items():
-    return owner().data.openclare_loops.items
+    return layer_to_write(owner().data).items
 
 
 def column_button(mode):
@@ -144,7 +145,7 @@ def pin_crossing():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         pins.pin_inside(bpy.context, owner(), {}, [0, 1], lambda place: True)
-    found = pin_cycles.by_id(owner().data.openclare_loops)
+    found = pin_cycles.by_id(layer_to_write(owner().data))
     pinned = {k: [n for n, c in enumerate(items()[k].controls) if c.pin_kind] for k in (0, 1)}
     assert pinned[0] and pinned[1], pinned
     STATE["pinned"] = pinned

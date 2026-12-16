@@ -16,7 +16,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import engine, reflection  # noqa: E402
+from openclare.base import engine  # noqa: E402
+from openclare.remesh import reflection  # noqa: E402
 
 openclare.register()
 print("ENGINE", engine.version())
@@ -377,7 +378,7 @@ print("STATS", stats.line())
 #
 # With the toggle off, or the experimental features hidden, the handlers and
 # the draw read the toggle and return: nothing looked at, nothing scheduled.
-from openclare import experimental  # noqa: E402
+from openclare.remesh import experimental  # noqa: E402
 
 calls = []
 real_checked, real_edits, real_look = reflection.checked_object, reflection.edits_a_cage, reflection.look

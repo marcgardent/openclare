@@ -22,7 +22,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 FOLDER = pathlib.Path(os.environ["OPENCLARE_ALT_DIR"])
@@ -47,10 +48,10 @@ def view():
 
 def fresh_loop():
     ball = bpy.context.active_object
-    ball.data.openclare_loops.items.clear()
+    layer_to_write(ball.data).items.clear()
     points = [tuple(Vector((-0.6 + 0.012 * k, -0.8, 0.2 + 0.1 * math.sin(0.06 * k))).normalized()) for k in range(100)]
     draw.kept(bpy.context, ball, points, False, (False, False), None, 0.01)
-    return ball.data.openclare_loops.items[0]
+    return layer_to_write(ball.data).items[0]
 
 
 def screen_of(point):
@@ -102,7 +103,7 @@ def tick():
         return 0.2
     if phase == "warm" or phase == "check":
         if phase == "check":
-            loop = bpy.context.active_object.data.openclare_loops.items[0]
+            loop = layer_to_write(bpy.context.active_object.data).items[0]
             STATE["results"][MODES[STATE["mode"]]] = len(loop.controls) == STATE["count"] + 1
         STATE["mode"] = STATE.get("mode", -1) + 1
         if STATE["mode"] >= len(MODES):
@@ -120,7 +121,7 @@ def tick():
     if phase == "orbit":
         name = STATE["orbit"]
         turned = (Vector(view()[1].spaces.active.region_3d.view_rotation) - Vector(STATE["rotation"])).length > 1e-3
-        same = len(bpy.context.active_object.data.openclare_loops.items[0].controls) == STATE["count"]
+        same = len(layer_to_write(bpy.context.active_object.data).items[0].controls) == STATE["count"]
         STATE["results"][name] = turned and same
         return orbit_check()
     return 0.2

@@ -1,6 +1,6 @@
 """The figures of docs/LOST_ANCHORS.md and docs/LOST_ANCHORS.fr.md: a curve
 drawn on a flat grid of faces, some faces removed, and the curve cut as
-openclare cuts it (blender/openclare/anchor.py, reanchor()). Every number of
+openclare cuts it (blender/openclare/mesh_overlay/anchor.py, reanchor()). Every number of
 the figures and of their captions is computed here: run to print them, with
 --write to put the figures in the two pages, between their
 `<!-- figure:NAME -->` and `<!-- /figure:NAME -->` markers.

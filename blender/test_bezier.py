@@ -15,7 +15,7 @@ import numpy
 package = types.ModuleType("openclare")
 package.__path__ = [str(pathlib.Path(__file__).resolve().parent / "openclare")]
 sys.modules["openclare"] = package
-bezier = importlib.import_module("openclare.bezier")
+bezier = importlib.import_module("openclare.base.bezier")
 add, sub, norm, scale = bezier.add, bezier.sub, bezier.norm, bezier.scale
 
 STEP, TOLERANCE, SIZE = 0.04, 0.02, 2.0
@@ -287,7 +287,7 @@ assert numpy.allclose(end[2], (1.0 / 3.0, 0.0, 0.0)) and numpy.allclose(end[1], 
 # The other control points are left as they were.
 assert bezier.typed(bent, False, 1, "VECTOR")[0] == bent[0] and bezier.typed(bent, False, 1, "VECTOR")[2] == bent[2]
 
-# Dissolve (Ctrl X, docs/DOM.md DOM-15 1c): a cubic cut in three by de
+# Dissolve (Ctrl X, docs/MESH_OVERLAY.md DOM-15 1c): a cubic cut in three by de
 # Casteljau, its two inner points dissolved, is the cubic again; Delete
 # (`pieces`) cuts the curve there instead.
 def split(segment, t):

@@ -98,11 +98,11 @@ A flat mesh needs no shooting. On a hinge between two faces the rolled curve is 
 
 Before 0.38.0 a segment was the Bezier of its four points **in space**, handles free in space, and each sample was put on the nearest place of the mesh. Across the edge of a box that curve goes through the air, and its neighbouring samples can land on two faces far apart. The old code closed such gaps by halving, and where halving failed by cutting the mesh with a plane (at most four cuts per line). In the probe of [SURFACE_BEZIER.md](SURFACE_BEZIER.md), over the edge of a cube, the old curve was 0.31 off the Bezier of the unfolded faces and the rolled one 0.017. That probe is a Python prototype on analytic surfaces, not the Rust code.
 
-The old way is still the **fallback**: where the rolled curve is torn (a hole of the mesh, two separate pieces, no walk crosses), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/mesh_surface.py#L120) lays the segment as before, so no loop is lost.
+The old way is still the **fallback**: where the rolled curve is torn (a hole of the mesh, two separate pieces, no walk crosses), [laying()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/mesh_surface.py#L120) lays the segment as before, so no curve is lost.
 
 ## From a stroke to controls
 
-A drawn stroke is a list of points on the surface. [fitted()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/loops.py#L319-L332) and [fit_on()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/bezier.py#L195-L213):
+A drawn stroke is a list of points on the surface. [fitted()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/mesh_overlay/loops.py#L319-L332) and [fit_on()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/bezier.py#L195-L213):
 
 1. The stroke is smoothed lightly, cut at its corners, and fitted by Schneider's method (least squares along the end tangents, Newton steps on the parameters), cut again where a point is farther than the tolerance. This is done **in 3D**, on the points of the stroke.
 2. Each control point is put on the nearest place of the surface, its handles turned as the surface turns.
@@ -113,7 +113,7 @@ So the stroke is fitted in space and the result is checked on the surface: the r
 
 ## Editing
 
-A control point dragged goes by short steps, each in the plane of the surface where it is (`walk()`), and its handles turn as the surface turns. These gestures are still in Python ([bezier.py](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/bezier.py#L216-L255)); only the laying is in the library. The add-on lays the whole curve again at each move: laying only the two segments of the point moved is planned in SURFACE_BEZIER.md, not done.
+A control point dragged goes by short steps, each in the plane of the surface where it is (`walk()`), and its handles turn as the surface turns. These gestures are still in Python ([bezier.py](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/blender/openclare/base/bezier.py#L216-L255)); only the laying is in the library. The add-on lays the whole curve again at each move: laying only the two segments of the point moved is planned in SURFACE_BEZIER.md, not done.
 
 ## Not checked here
 

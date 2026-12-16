@@ -1,4 +1,4 @@
-"""On a result, the loops of its source are lines alone (docs/LOOP_EDITING.md
+"""On a result, the loops of its source are lines alone (docs/CURVE_EDITING.md
 section 1): the rows of quads along them are drawn while the source is the
 active object, not while a result made from it is, its quads being of a
 size of their own.
@@ -16,13 +16,15 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, overlay  # noqa: E402
+from openclare.mesh_overlay import draw, overlay  # noqa: E402
+from openclare.remesh import rows_drawn  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
 STATE = {"rows": 0, "lines": 0}
 
-DRAW_ROWS = overlay.draw_rows
+DRAW_ROWS = rows_drawn.draw_rows
 
 
 def counted_rows(*args, **kwargs):
@@ -30,7 +32,7 @@ def counted_rows(*args, **kwargs):
     return DRAW_ROWS(*args, **kwargs)
 
 
-overlay.draw_rows = counted_rows
+rows_drawn.draw_rows = counted_rows
 LIFTED = overlay.lifted_towards
 
 
@@ -72,7 +74,7 @@ def check_source():
     # A result, elsewhere so that its lines are told apart, made active.
     ball = STATE["ball"]
     result = bpy.data.objects.new("ball.quads", ball.data.copy())
-    result.data.openclare_loops.items.clear()
+    layer_to_write(result.data).items.clear()
     bpy.context.collection.objects.link(result)
     result.location = (3.0, 0.0, 0.0)
     result.openclare_source = ball

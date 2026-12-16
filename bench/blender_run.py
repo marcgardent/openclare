@@ -157,7 +157,7 @@ def main(options):
     scene = bpy.context.scene
     if bpy.context.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
-    original = openclare.objects.object_to_remesh(bpy.context)
+    original = openclare.base.objects.object_to_remesh(bpy.context)
     if original is None:
         meshes = sorted(o.name for o in scene.objects if o.type == "MESH")
         raise Failure(
@@ -187,7 +187,7 @@ def main(options):
     start = time.perf_counter()
     try:
         mesh, report = blender_engine.remesh(original)
-    except openclare.engine.EngineError as error:
+    except openclare.base.engine.EngineError as error:
         raise Failure(f"openclare: {error}") from error
     said["operator_seconds"] = round(time.perf_counter() - start, 3)
 

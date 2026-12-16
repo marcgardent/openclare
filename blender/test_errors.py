@@ -1,4 +1,4 @@
-"""The errors of the add-on's own code (`openclare.errors`): kept, printed
+"""The errors of the add-on's own code (`openclare.base.errors`): kept, printed
 once, reported; without a window they go on to Blender as before.
 
     blender -b --factory-startup --python blender/test_errors.py
@@ -16,7 +16,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import errors  # noqa: E402
+from openclare.base import errors  # noqa: E402
 
 openclare.register()
 
@@ -113,13 +113,13 @@ assert any(f.where == "__main__.OPENCLARE_OT_test_fails.execute" for f in errors
 bpy.utils.unregister_class(OPENCLARE_OT_test_fails)
 
 # Every class of the add-on had its methods wrapped before it was registered.
-for cls in (openclare.panels.OPENCLARE_PT_panel, openclare.operators.OPENCLARE_OT_remesh,
-            openclare.draw.OPENCLARE_OT_draw_loop, openclare.panels.OPENCLARE_UL_loops):
+for cls in (openclare.remesh.panels.OPENCLARE_PT_panel, openclare.remesh.operators.OPENCLARE_OT_remesh,
+            openclare.mesh_overlay.draw.OPENCLARE_OT_draw_loop, openclare.mesh_overlay.panels.OPENCLARE_UL_loops):
     for name in ("execute", "invoke", "modal", "draw", "draw_item"):
         method = getattr(cls, name, None)
         if method is not None and name in errors.WRAPPERS:
             assert getattr(method, "openclare_guarded", False), (cls, name)
-assert getattr(openclare.panels.OPENCLARE_PT_panel.poll, "openclare_guarded", False)
+assert getattr(openclare.remesh.panels.OPENCLARE_PT_panel.poll, "openclare_guarded", False)
 
 # The buttons: the report in the clipboard, the issue, dismissed.
 assert bpy.ops.openclare.error_copy(index=0) == {"FINISHED"}

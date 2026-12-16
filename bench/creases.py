@@ -78,11 +78,11 @@ def main():
             source.data.calc_loop_triangles()
             preset = "hard-surface" if sharp else "organic"
             try:
-                given = openclare.request.engine_input(source.data, preset, {"quads": target})
+                given = openclare.remesh.request.engine_input(source.data, preset, {"quads": target})
                 made = blender_engine.run(given, creases=True)
-                mesh, report = openclare.result.mesh_of(made, given)
+                mesh, report = openclare.remesh.result.mesh_of(made, given)
                 blender_engine.crease_edges(mesh, *made.creases)
-            except openclare.engine.EngineError as error:
+            except openclare.base.engine.EngineError as error:
                 lines.append(f"| {model} | — | — | {error} | | |")
                 continue
             quads = bpy.data.objects.new(f"{model}.quads", mesh)

@@ -9,7 +9,7 @@ import pathlib
 import numpy
 
 HERE = pathlib.Path(__file__).resolve().parent
-SPEC = importlib.util.spec_from_file_location("loop_quads", HERE / "openclare" / "loop_quads.py")
+SPEC = importlib.util.spec_from_file_location("loop_quads", HERE / "openclare" / "remesh" / "loop_quads.py")
 loop_quads = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(loop_quads)
 

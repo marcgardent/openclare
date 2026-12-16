@@ -1,5 +1,5 @@
 """F joins two points in every mode of the Loops tool (docs/PINS.md UC3,
-docs/DOM.md DOM-14 and R2), driven by real events: two ends of two curves
+docs/MESH_OVERLAY.md DOM-14 and R2), driven by real events: two ends of two curves
 chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves into
 one; an end and an inner point of another curve, F pressed in the Draw mode,
 complete the curve of the end with a new point there, pinned with the inner
@@ -22,7 +22,8 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare import draw, pin_cycles, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import draw, pin_cycles, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -60,7 +61,7 @@ def setup():
     draw.kept(bpy.context, ball, [on_sphere(math.cos(a), math.sin(a), -0.3)
                                    for a in (2 * math.pi * k / 360 for k in range(360))], True, marks, None, 0.02)
     draw.kept(bpy.context, ball, [on_sphere(-0.3 + 0.004 * k, -0.9, 0.0) for k in range(60)], False, marks, None, 0.02)
-    assert all(len(loop.controls) >= 2 for loop in ball.data.openclare_loops.items)
+    assert all(len(loop.controls) >= 2 for loop in layer_to_write(ball.data).items)
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")
@@ -89,7 +90,7 @@ def owner():
 
 
 def items():
-    return owner().data.openclare_loops.items
+    return layer_to_write(owner().data).items
 
 
 def column_button(mode):
@@ -219,7 +220,7 @@ def check_under_mouse():
 
 def check_released_on_ring():
     assert len(items()) == STATE["loops"] + 1, (len(items()), STATE["loops"])
-    found = pin_cycles.by_id(owner().data.openclare_loops)
+    found = pin_cycles.by_id(layer_to_write(owner().data))
     drawn = items()[-1]
     ends = [drawn.controls[0], drawn.controls[-1]]
     pinned = [c for c in ends if c.pin_kind and any(found[one][0] == 1 for one in pin_cycles.group_of(found, c.id))]
