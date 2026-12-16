@@ -167,7 +167,7 @@ class Background:
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
         self.read_news(context, job)
-        watching.tick()
+        watching.tick(job.stage)
         redraw_panels()
         if job.thread.is_alive():
             return {"PASS_THROUGH"}

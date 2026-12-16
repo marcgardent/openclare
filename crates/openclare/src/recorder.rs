@@ -122,6 +122,10 @@ pub const STAGES: &[&str] =
 pub const BEST_GRID: &str = "quantization/best-grid";
 /// The stage of [`BEST_GRID`].
 pub const BEST_GRID_STAGE: &str = "quantization";
+/// Where the grid of the lengths a search under way stands at is recorded,
+/// a few times a second while it goes: meshed as it is, often not sound,
+/// never kept. Of the stage [`BEST_GRID_STAGE`].
+pub const TRYING_GRID: &str = "quantization/trying";
 
 /// How many instants of the race of the traces are shown (`tracing/grown-NN`).
 pub const TRACING_STEPS: usize = 12;

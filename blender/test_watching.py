@@ -61,7 +61,11 @@ for run in (layers[:restart], layers[restart:]):
         assert path in run, (path, sorted(set(run)))
     assert not any(path.endswith("/surface") for path in run), run
 closing = layers[restart:]
-print("BEST GRIDS", closing.count("quantization/best-grid"), "SHAPES", len(paths))
+# While the loops are being closed, the lengths the searches stand at are
+# shown too, a few times a second; a draft searches none.
+assert "quantization/trying" in closing and "quantization/trying" not in layers[:restart], sorted(set(closing))
+print("BEST GRIDS", closing.count("quantization/best-grid"), "TRIED", closing.count("quantization/trying"),
+      "SHAPES", len(paths))
 quiet = openclare.job.Run(given)
 quiet.thread.start()
 quiet.thread.join()
@@ -92,10 +96,21 @@ later += watching.STAGE_DWELL
 assert piece.shown_stage(later) == watching.STAGES.index("quantization") and piece.settled(later)
 drawn = watching.plan(piece, later)
 assert drawn[0][0] == "grid" and drawn[0][1].path == "quantization/best-grid/piece-000"
+# The grid searched over the best: the last shown.
+trying = [shape for shape in shapes if shape.path == "quantization/trying/piece-000"]
+if trying:
+    assert drawn[1][0] == "trying" and drawn[1][1] is trying[-1], drawn[1]
+    drawn = drawn[:1] + drawn[2:]
 assert all(how == "points" for how, _ in drawn[1:]) and drawn[1:], drawn
 grid = drawn[0][1]
 assert grid.kind == openclare.engine.SHAPE_POLYGONS and len(grid.counts) > 100
 assert grid is [shape for shape in shapes if shape.path == "quantization/best-grid/piece-000"][-1]
+# Over the viewport: the stage the run is at, and the time it has taken.
+assert view.heading(view.began + 75.4) == "openclare: starting  1:15", view.heading(view.began + 75.4)
+watching.current = view
+watching.tick("quantization 3/21")
+assert view.heading(view.began) == "openclare: quantization 3/21  0:00"
+watching.current = None
 print("PLAN OK")
 
 # Hurried as the loops are being closed: the run ends with a mesh, the loops

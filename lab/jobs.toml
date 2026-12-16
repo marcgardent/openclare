@@ -123,6 +123,19 @@ command = "make scores"
 outputs = ["bench/results/SCORES.md", "bench/results/scores.json"]
 
 [[batch]]
+name = "watching-cost"
+description = "What showing a run in the viewport costs the engine (bench/watching_cost.py): Remesh to Quads at 3,000 quads, the run that closes the loops, watched as the add-on watches it and not watched, alternated three times, one job per model; the medians, the grids shown and whether both give the same mesh, in the job's log and its watching_cost.json. About 12 minutes on the ogre."
+category = "bench"
+prepare = "make addon"
+command = "blender -b --factory-startup --python-exit-code 1 --python bench/watching_cost.py -- --model assets/{model}.obj --quads {quads} --rounds {rounds} --out {out}"
+parameters = { quads = "3000", rounds = "3" }
+checkout = "ask"
+memory_limit_gb = 32
+timing_matters = true
+timeout = "60m"
+axes = { model = ["ogre"] }
+
+[[batch]]
 name = "tools-profile"
 description = "How long the loop tools of the add-on take, without a window (bench/tools_profile.py), on the checkout and on the reference `against` (main) side by side, one job per mesh: the first stroke, Draw Loop let go, each frame with the loops, the frame after a tool wrote a loop, the rows of quads, the hover and the drags of Edit Loop and Slide Loop; and whether the rows of quads are the same. ico:8 is a sphere of 1.3 million triangles, the size of a sculpt. Seconds to a few minutes; the table in the job's log."
 category = "bench"

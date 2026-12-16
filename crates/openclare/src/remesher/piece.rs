@@ -447,6 +447,22 @@ impl quantization::Progress for Live<'_> {
             self.recorder.record(recorder::BEST_GRID, Shape::Polygons(&mesh));
         }
     }
+
+    fn watches(&self) -> bool {
+        self.recorder.wants(recorder::BEST_GRID_STAGE)
+    }
+
+    fn trying(&mut self, lengths: &quantization::Quantization) {
+        // Lengths with arcs closed up mesh into nothing worth seeing.
+        if lengths.report.quads == 0 {
+            return;
+        }
+        if let Ok((mesh, _)) = self.meshing.mesh(lengths)
+            && !mesh.faces.is_empty()
+        {
+            self.recorder.record(recorder::TRYING_GRID, Shape::Polygons(&mesh));
+        }
+    }
 }
 
 impl Meshing<'_> {

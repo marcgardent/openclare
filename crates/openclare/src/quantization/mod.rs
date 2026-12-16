@@ -13,6 +13,7 @@ mod closing;
 mod experiment;
 mod export;
 mod flow;
+mod glimpse;
 mod kept;
 mod lattice;
 mod lengths;
@@ -200,6 +201,20 @@ pub trait Progress {
     fn better(&mut self, best: &Quantization) {
         let _ = best;
     }
+
+    /// Whether it wants to see the lengths searched while a batch of
+    /// searches is under way ([`Self::trying`]). Looking costs the searches
+    /// a copy of their lengths now and then: what they find is the same.
+    fn watches(&self) -> bool {
+        false
+    }
+
+    /// The lengths one of the searches under way stands at, a few times a
+    /// second while it goes, if [`Self::watches`]: not lengths it would
+    /// keep, often not even sound ones.
+    fn trying(&mut self, lengths: &Quantization) {
+        let _ = lengths;
+    }
 }
 
 /// A function told of the steps alone.
@@ -282,6 +297,9 @@ pub struct WalkCancelling {
     /// Its searches stop at their next step once this is set, and find
     /// nothing (see [`Request::hurry`]). Never set for the plain lengths.
     pub(crate) hurry: crate::hurry::Hurry,
+    /// Offered the lengths of its searches as they go, for whoever watches
+    /// the run (see [`glimpse`]). Never looked through for the plain lengths.
+    pub(crate) glimpse: glimpse::Glimpse,
 }
 
 impl Default for WalkCancelling {
@@ -293,6 +311,7 @@ impl Default for WalkCancelling {
             total_work: TOTAL_WORK,
             jitter: 0.01,
             hurry: Default::default(),
+            glimpse: Default::default(),
         }
     }
 }
@@ -898,6 +917,42 @@ mod tests {
             assert_eq!(following.told.first(), Some(&draft.lengths), "{quads} quads");
             assert_eq!(following.told.last(), Some(&quantized.lengths), "{quads} quads");
             assert!(following.told.windows(2).all(|pair| pair[0] != pair[1]), "{quads} quads");
+        }
+    }
+
+    /// Watches the searches under way, and keeps the lengths it is shown.
+    struct Watching {
+        tried: Vec<Quantization>,
+    }
+
+    impl Progress for Watching {
+        fn step(&mut self, _: &str) -> Result<()> {
+            Ok(())
+        }
+
+        fn watches(&self) -> bool {
+            true
+        }
+
+        fn trying(&mut self, lengths: &Quantization) {
+            self.tried.push(lengths.clone());
+        }
+    }
+
+    #[test]
+    fn the_searches_under_way_are_shown_and_find_the_same() {
+        for (tmesh, quads) in [(ball(), 600), (ring(), 400)] {
+            let request = Request { quads: Some(quads), ..Default::default() };
+            let mut watching = Watching { tried: Vec::new() };
+            let watched = WalkCancelling::default().quantize_told(&tmesh, &request, &mut watching).unwrap();
+            let unwatched = WalkCancelling::default().quantize(&tmesh, &request).unwrap();
+            assert_eq!(watched.lengths, unwatched.lengths, "{quads} quads");
+            assert_eq!(watched.report, unwatched.report, "{quads} quads");
+            // Each search is looked at as it begins, and shown once it moves.
+            // The ball has no ways round its parts, nor lengths spiralling to
+            // draw again: nothing is searched in batches, nothing is shown.
+            assert_eq!(watching.tried.is_empty(), quads == 600, "{quads} quads");
+            assert!(watching.tried.iter().all(|tried| tried.lengths.len() == tmesh.arcs.len()), "{quads} quads");
         }
     }
 

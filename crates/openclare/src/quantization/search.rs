@@ -89,7 +89,7 @@ impl WalkCancelling {
             separation.rounds += 1;
             let cost = Cost { target, weight: &weight, lower, bias: &[], folds: &problem.pull };
             let left = self.search_work.saturating_sub(report.scans - scans_before);
-            let effort = problem.network.improve_unless(x, &cost, left, &self.hurry);
+            let effort = problem.network.improve_unless(x, &cost, left, &self.hurry, &self.glimpse);
             report.moves += effort.moves;
             report.scans += effort.scans;
             separation.spent = effort.is_spent();

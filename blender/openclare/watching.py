@@ -1,8 +1,11 @@
 """What a run of the engine shows of its work while it goes, drawn over the
 object being remeshed in the 3D viewport: the cross field and its poles,
 the traces of the T-mesh as they grew, the rectangles of the T-mesh, then
-each better grid the closing of the loops finds. Nothing is made in the
-file: the shapes are drawn, never kept, and go when the run ends.
+each better grid the closing of the loops finds and, while it searches,
+the grid of the lengths it stands at, a few times a second. Over the
+viewport, the stage the run is at and the time it has taken. Nothing is
+made in the file: the shapes are drawn, never kept, and go when the run
+ends.
 
 The engine shows them from the thread the run goes on in (`View.receive`);
 the main thread takes them in at each tick of the run's timer
@@ -22,6 +25,7 @@ the draft's, and the play goes on where it was."""
 import queue
 import time
 
+import blf
 import bpy
 import gpu
 import numpy
@@ -41,10 +45,12 @@ STAGE_DWELL = 0.6
 
 # Colours: the crosses in a light grey, the poles as the engine colours
 # them (blue for valence 3, red for 5), the traces and cuts in yellow, the
-# grid in white; the rectangles in six soft colours, partly transparent.
+# grid in white, the one searched over it in a soft blue; the rectangles
+# in six soft colours, partly transparent.
 CROSSES = (0.85, 0.85, 0.85, 0.4)
 CUTS = (1.0, 0.88, 0.3, 1.0)
 GRID = (1.0, 1.0, 1.0, 0.9)
+TRYING = (0.45, 0.75, 1.0, 0.9)
 PATCHES = numpy.array([
     (0.95, 0.45, 0.35), (0.35, 0.65, 0.95), (0.55, 0.85, 0.4),
     (0.95, 0.8, 0.3), (0.75, 0.5, 0.9), (0.35, 0.85, 0.8),
@@ -129,7 +135,7 @@ def poles_of(layers, stage):
 
 def plan(piece, now):
     """What to draw of `piece`, in order: (how, shape) pairs, `how` being
-    "fill", "lines", "thin", "grid" or "points"."""
+    "fill", "lines", "thin", "grid", "trying" or "points"."""
     stage = piece.shown_stage(now)
     if stage < 0:
         return []
@@ -150,6 +156,10 @@ def plan(piece, now):
     elif name == "quantization":
         if "quantization/best-grid" in layers:
             drawn.append(("grid", layers["quantization/best-grid"]))
+        # The lengths searched, over the best so far: where they differ is
+        # what the search is changing.
+        if "quantization/trying" in layers:
+            drawn.append(("trying", layers["quantization/trying"]))
     for layer in poles_of(layers, name):
         drawn.append(("points", layers[layer]))
     return drawn
@@ -195,6 +205,8 @@ class View:
 
     def __init__(self, owner_name, stretch=None):
         self.owner_name, self.stretch = owner_name, stretch
+        # What the run says it is doing, and since when it runs.
+        self.caption, self.began = "starting", time.monotonic()
         self.inbox = queue.SimpleQueue()
         self.pieces = {}
         self.batches = {}
@@ -240,7 +252,7 @@ class View:
                 made = batch_for_shader(shader, "POINTS", {"pos": positions})
             else:
                 shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
-                pairs = (polygon_edges(positions, shape.indices, shape.counts) if how == "grid"
+                pairs = (polygon_edges(positions, shape.indices, shape.counts) if how in ("grid", "trying")
                          else segments(positions, shape.counts))
                 made = batch_for_shader(shader, "LINES", {"pos": pairs})
             self.batches[key] = (shape, made, shader)
@@ -270,8 +282,8 @@ class View:
                         shader.uniform_float("color", shape.colour + (1.0,))
                     elif how != "fill":
                         shader.uniform_float("viewportSize", viewport_size)
-                        shader.uniform_float("lineWidth", THIN_WIDTH if how == "thin" else LINE_WIDTH)
-                        colour = {"thin": CROSSES, "grid": GRID}.get(how, CUTS)
+                        shader.uniform_float("lineWidth", LINE_WIDTH if how in ("lines", "grid") else THIN_WIDTH)
+                        colour = {"thin": CROSSES, "grid": GRID, "trying": TRYING}.get(how, CUTS)
                         shader.uniform_float("color", colour)
                     batch.draw(shader)
         gpu.state.point_size_set(1.0)
@@ -280,36 +292,57 @@ class View:
         gpu.state.depth_test_set("NONE")
 
 
-# The view of the run under way, and the handler that draws it.
+    def heading(self, now):
+        """The line drawn over the viewport: the stage, and the time taken."""
+        seconds = int(now - self.began)
+        return f"openclare: {self.caption}  {seconds // 60}:{seconds % 60:02}"
+
+
+# The view of the run under way, and the handlers that draw it.
 current = None
 _handle = None
+_heading_handle = None
+HEADING_SIZE = 15
+HEADING_MARGIN = 20
 
 
 def start(owner, stretch=None):
     """Shows what the run about to start on `owner` does; returns the view,
     whose `receive` the run is given."""
-    global current, _handle
+    global current, _handle, _heading_handle
     stop()
     current = View(owner.name, stretch)
     if not bpy.app.background:
         _handle = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
+        _heading_handle = bpy.types.SpaceView3D.draw_handler_add(draw_heading, (), "WINDOW", "POST_PIXEL")
     return current
 
 
 def stop():
     """The run is over: nothing more is drawn."""
-    global current, _handle
+    global current, _handle, _heading_handle
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, "WINDOW")
         _handle = None
+    if _heading_handle is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_heading_handle, "WINDOW")
+        _heading_handle = None
     current = None
     redraw_views()
 
 
-def tick():
+def tick(caption=None):
     """Takes in what the run showed, and has the viewports drawn again if
-    anything changed. Called at each tick of the run's timer."""
-    if current is not None and current.take_in():
+    anything changed, or the heading: `caption`, the stage the run is at,
+    and the time it has taken, which changes every second. Called at each
+    tick of the run's timer."""
+    if current is None:
+        return
+    now = time.monotonic()
+    before = current.heading(now)
+    if caption is not None:
+        current.caption = caption
+    if current.take_in(now) or current.heading(now) != before:
         redraw_views()
 
 
@@ -331,3 +364,19 @@ def draw():
     region, space = bpy.context.region, bpy.context.region_data
     view.draw(Matrix(owner.matrix_world), (region.width, region.height), space.view_distance, time.monotonic())
 
+
+
+@errors.guarded
+def draw_heading():
+    view = current
+    if view is None:
+        return
+    scale = bpy.context.preferences.system.ui_scale
+    font = 0
+    blf.size(font, HEADING_SIZE * scale)
+    blf.color(font, 1.0, 1.0, 1.0, 0.95)
+    blf.enable(font, blf.SHADOW)
+    blf.shadow(font, 3, 0.0, 0.0, 0.0, 0.8)
+    blf.position(font, HEADING_MARGIN * scale, HEADING_MARGIN * scale, 0)
+    blf.draw(font, view.heading(time.monotonic()))
+    blf.disable(font, blf.SHADOW)

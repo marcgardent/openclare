@@ -104,12 +104,14 @@ pub(super) struct Effort {
     pub most: u64,
     /// Once set, the effort is spent too (see [`crate::hurry`]).
     pub hurry: crate::hurry::Hurry,
+    /// Offered the lengths after each move (see [`super::glimpse`]).
+    pub glimpse: super::glimpse::Glimpse,
 }
 
 impl Effort {
     /// An effort of at most `most` states looked at.
     pub fn at_most(most: u64) -> Self {
-        Self { moves: 0, misjudged: 0, scans: 0, most, hurry: Default::default() }
+        Self { moves: 0, misjudged: 0, scans: 0, most, hurry: Default::default(), glimpse: Default::default() }
     }
 
     /// Whether it ran out: what was found is not all there is to find.
@@ -167,12 +169,20 @@ impl Network {
     /// `most` states have been looked at.
     #[cfg(test)]
     pub fn improve(&self, x: &mut [i64], cost: &Cost, most: u64) -> Effort {
-        self.improve_unless(x, cost, most, &Default::default())
+        self.improve_unless(x, cost, most, &Default::default(), &Default::default())
     }
 
-    /// [`Self::improve`], spent as soon as `hurry` is set.
-    pub fn improve_unless(&self, x: &mut [i64], cost: &Cost, most: u64, hurry: &crate::hurry::Hurry) -> Effort {
-        let mut effort = Effort { hurry: hurry.clone(), ..Effort::at_most(most) };
+    /// [`Self::improve`], spent as soon as `hurry` is set, offering `glimpse`
+    /// the lengths as they go.
+    pub fn improve_unless(
+        &self,
+        x: &mut [i64],
+        cost: &Cost,
+        most: u64,
+        hurry: &crate::hurry::Hurry,
+        glimpse: &super::glimpse::Glimpse,
+    ) -> Effort {
+        let mut effort = Effort { hurry: hurry.clone(), glimpse: glimpse.clone(), ..Effort::at_most(most) };
         let largest = cost.target.iter().fold(1.0f64, |a, &b| a.max(b));
         // Big steps first: most of the way is covered in few moves.
         let mut step = 1i64 << (largest.log2().floor() as u32).min(40);
@@ -254,6 +264,7 @@ impl Network {
                     }
                 }
                 effort.moves += 1;
+                effort.glimpse.offer(x);
             } else {
                 // Judged on single moves, it looked better than it is. Bar
                 // its most expensive move and look again.

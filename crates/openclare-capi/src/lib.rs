@@ -487,7 +487,9 @@ pub unsafe extern "C" fn openclare_remesh(
 ///   rectangles filled, `layout/patches`, one value per point: its colour,
 ///   from 0 to 5), `quantization` (each better grid the closing of the loops
 ///   finds, `quantization/best-grid`, meshed and not yet settled on the
-///   surface), `meshing`, `relaxation`, `result`.
+///   surface; and, a few times a second while it searches, the grid of the
+///   lengths a search under way stands at, `quantization/trying`, often not
+///   sound, never kept), `meshing`, `relaxation`, `result`.
 /// - `hurry`: null, or a hurry the host may set while the run goes on (see
 ///   [`OpenclareHurry`]); the report then says `hurried = 1`.
 ///
