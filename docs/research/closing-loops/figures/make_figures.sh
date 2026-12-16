@@ -16,8 +16,7 @@
 #   COMMIT  the commit that engine was built from, printed with the numbers
 #           (default the commit of this clone)
 #
-# Needs: cargo, blender (5.x), python3 with Pillow. turn.tex and closing.tex
-# are drawn by hand and are not made here.
+# Needs: cargo, blender (5.x), python3 with Pillow.
 set -euo pipefail
 
 FIGURES=$(cd "$(dirname "$0")" && pwd)

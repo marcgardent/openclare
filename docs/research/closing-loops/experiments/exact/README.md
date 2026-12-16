@@ -1,5 +1,8 @@
 # Experiments of "Closing edge loops": the exact look at the closing system
 
+> The paper this page names (`../../paper.tex`) was withdrawn on 2026-12-16, to be written again from the
+> Lean sources; its last text is in the git history, at commit `954cce7`.
+
 Scripts that make again the numbers of Section `sec:exact` of the paper (`../../paper.tex`, "An
 exact look at the closing system"), its Tables `tab:exact` and `tab:rounding`, and the rows of
 Appendix `app:provenance` that point to it. They read the export of the male body that the

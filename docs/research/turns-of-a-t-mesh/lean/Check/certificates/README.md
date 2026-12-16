@@ -1,5 +1,8 @@
 # Certificates of the check
 
+> The paper this page names (`../../../paper.tex`) was withdrawn on 2026-12-16, to be written again from the
+> Lean sources; its last text is in the git history, at commit `954cce7`.
+
 Inputs of the check of Theorem "Forced shifts" and Remark "Sign-definite turns"
 (`../README.md`), each tied to the way files it was made from by their SHA-256:
 

@@ -3,10 +3,12 @@
 *[Version française](theory.fr.md)*
 
 This page tells, for 3D artists and curious developers, what the two research papers,
-[Closing Edge Loops at Quantization Time](../../docs/research/closing-loops/paper.pdf) (applied) and
-[Turns of a T-Mesh](../../docs/research/turns-of-a-t-mesh/paper.pdf) (theory), found while
+*Closing Edge Loops at Quantization Time* (applied) and *Turns of a T-Mesh* (theory), found while
 teaching openclare to close its edge loops: the idea, the rules that came out of it, what it
-changed in the engine, and what did not work. It takes about fifteen minutes to read. Words in
+changed in the engine, and what did not work. It takes about fifteen minutes to read. The two
+drafts were withdrawn on 16 December 2026, to be written again from the
+[Lean proofs](../../docs/research/turns-of-a-t-mesh/lean/README.md); "the note" below is the
+theory draft as it stood. Words in
 *italics* are defined, with more pictures, in the [glossary](../../docs/GLOSSARY.md).
 
 Every statement below is one of three kinds, and we say which:
@@ -288,7 +290,7 @@ male body.*
   version leaves 7.55% and today's engine **4.54%**, with 36.3% of edges on closed loops
   instead of 34.1%, no invalid mesh, and a mean distance to the source 1.2% higher.
 - **Male body, 10,590 quads.** With today's engine, 26.8% with no closing and **1.95%** with it
-  ([figures of the paper](../../docs/research/closing-loops/figures/README.md), one run); the mesh made by hand has 2.55%. Earlier engines gave
+  ([figures](../../docs/research/closing-loops/figures/README.md), one run); the mesh made by hand has 2.55%. Earlier engines gave
   12.1% with no closing, 2.47% with the first version of closing, then 1.15% to 1.59%. One model is
   chaotic, so this is an illustration; the batch above is the evidence.
 - **Cylinder.** **No spiral and 6 patches** at 2,990, 3,000 and 5,000 quads, against 26% to
@@ -427,8 +429,7 @@ its content.
 
 ## Read more
 
-- Paper A, applied: [paper.pdf](../../docs/research/closing-loops/paper.pdf) (in French: [paper.fr.pdf](../../docs/research/closing-loops/paper.fr.pdf)), source [paper.tex](../../docs/research/closing-loops/paper.tex).
-- Paper B, theory: [paper.pdf](../../docs/research/turns-of-a-t-mesh/paper.pdf), source [paper.tex](../../docs/research/turns-of-a-t-mesh/paper.tex).
+- The experiments, their scripts and results: [docs/research](../../docs/research/README.md).
 - The machine-checked proofs: [lean/README.md](../../docs/research/turns-of-a-t-mesh/lean/README.md).
 - The glossary, with all the pictures: [GLOSSARY.md](../../docs/GLOSSARY.md).
 - The pictures are drawn by [make_figures.py](../../docs/glossary/make_figures.py).

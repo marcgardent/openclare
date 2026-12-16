@@ -1230,8 +1230,8 @@ sign (two 3s, two or more 5s), which no sum of indices lets merge.
 - **Hard edges**: still not arcs (see M5), hence not yet on whole lines.
 
 **Proven statements, checked and used** (`quantization/tubes.rs`, `quantization/mod.rs`). The
-research paper on the turns of a T-mesh (`docs/research/turns-of-a-t-mesh`, its cores machine-checked
-in Lean) proves statements about the turns the closing of loops works with. A turn keeps both
+research on the turns of a T-mesh (its cores machine-checked in Lean,
+`docs/research/turns-of-a-t-mesh/lean`) proves statements about the turns the closing of loops works with. A turn keeps both
 components of its motion: `shift` (across) and `along`. In builds with debug assertions the
 engine checks, and panics with the place if one breaks: every coefficient of a turn is whole;
 each arc's column of the balances has an entry `±1` per half on a rim (handshake); at the whole
@@ -1431,7 +1431,7 @@ engine, of three draws and of the slow rounds gave every measure to the last dig
 is deterministic. These times were taken before the draws ran side by side.
 
 **Experiment options** (`quantization/experiment.rs`, `quantization/export.rs`; DT-089). The
-experiments of the research papers (`docs/research`) run on the engine of one commit, with
+experiments of the research (`docs/research`) run on the engine of one commit, with
 environment variables that turn off one stage of the closing at a time, write out the system it
 works on, or give it lengths worked out outside it. `openclare remesh` and `openclare quantize`
 read them once per quantization (`quantization::Experiment::from_env`, carried by
@@ -1443,7 +1443,9 @@ corridor, round by round and for the lengths kept; `_TURNS`, `_REPAIR`, `_WORK`)
 research, not for users.
 
 The switches, one per stage of Section "Closing turns in quantization" of the closing-loops
-paper; any value turns a `NO_` switch on:
+paper; any value turns a `NO_` switch on. (The two papers this section names were withdrawn on
+2026-12-16, to be written again from the Lean sources; their text is in the git history, at commit
+`954cce7`.)
 
 | Variable | Effect |
 |---|---|

@@ -1,10 +1,14 @@
 # Machine-checked cores of "Turns of a T-mesh: obstructions to closing edge loops"
 
+> The two papers this page names (`../paper.tex`, `../../closing-loops/paper.tex`) were withdrawn
+> on 2026-12-16, to be written again from these Lean sources; their last text is in the git
+> history, at commit `954cce7`.
+
 This Lake project checks with Lean 4 and Mathlib the **algebraic cores** of the
 results of the research note `../paper.tex` (Sections 3 to 9 and Appendix A;
 Section 10 there lists what is checked, statement by statement), and of the
 two propositions of its applied companion,
-[`../../closing-loops/paper.tex`](../../closing-loops/paper.tex), "The shift of
+`../../closing-loops/paper.tex`, "The shift of
 a turn is linear" (also stated in `../paper.tex`) and "Completeness at given
 lengths": 757 `theorem` and `lemma` declarations under this folder (`Check/Main.lean`
 included, counted as the lines `grep -rhE --include='*.lean' --exclude-dir=.lake

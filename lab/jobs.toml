@@ -594,13 +594,6 @@ command = "python3 docs/research/closing-loops/experiments/against_remeshers.py 
 outputs = ["docs/research/closing-loops/experiments/results/against_remeshers.json"]
 paper = "A"
 
-[[job]]
-name = "compare"
-description = "The paper's numbers next to the summaries' (Markdown on the standard output, in the log)."
-category = "experiment"
-command = "python3 docs/research/closing-loops/experiments/compare.py"
-paper = "A"
-
 # Section sec:exact: docs/research/closing-loops/experiments/exact/NIGHT.md,
 # after the export of paper B's stage 1.
 

@@ -56,7 +56,7 @@ pub struct Request {
     /// a solver from outside the core, their lengths added to those the
     /// engine chooses among. `None` for the engine alone.
     pub slow: Option<Slow>,
-    /// Options for the experiments of the research papers: stages of the
+    /// Options for the experiments of the research: stages of the
     /// closing turned off, its system written out, lengths read in. None by
     /// default.
     pub experiment: Experiment,
