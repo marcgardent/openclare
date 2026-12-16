@@ -25,7 +25,7 @@ Sélectionnez un maillage, demandez un nombre de quads, appuyez sur *Remesh to Q
 
 ## Des boucles qui se ferment
 
-Sélectionnez une boucle d'arêtes avec Alt-clic : elle devrait faire une fois le tour du bras et se fermer. Les remailleurs automatiques en font souvent une spirale, qui descend de l'épaule au poignet. openclare ferme ces boucles, et préfère peu de pôles à des quads parfaitement carrés.
+Dans Blender, un Alt-clic sur une arête du bras sélectionne toute la boucle d'arêtes qui l'entoure : avec openclare, elle fait un seul tour du bras et se referme. Les remailleurs automatiques en font souvent une spirale, qui descend de l'épaule au poignet. openclare ferme ces boucles, et préfère peu de pôles à des quads parfaitement carrés.
 
 ![Le corps masculin à 10 590 quads, par openclare sans fermeture des boucles, par openclare avec fermeture, fait à la main et par QuadriFlow](../../docs/research/closing-loops/figures/male-overview.fr.png)
 
@@ -33,7 +33,7 @@ Sélectionnez une boucle d'arêtes avec Alt-clic : elle devrait faire une fois l
 
 ## Vos propres loops
 
-Tracez une loop autour d'un œil ou le long d'un muscle avec l'outil *Loops* : le remaillage suivant lui donne une ligne d'arêtes, marquée sharp, seam ou crease si vous le demandez. Les loops s'éditent avec les touches des courbes de Blender, restent sur le modèle pendant que vous le sculptez, et chaque remaillage les retrouve.
+Tracez une loop autour d'un œil ou le long d'un muscle avec l'outil *Loops* : le remaillage suivant lui donne une ligne d'arêtes, marquée sharp ou seam si vous le demandez. Les loops s'éditent avec les touches des courbes de Blender, restent sur le modèle pendant que vous le sculptez, et chaque remaillage les retrouve.
 
 ## Des doigts qui restent des doigts
 
