@@ -1,6 +1,6 @@
 # Shortcuts for the common tasks. `make help` lists them.
 
-.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test capi-test version release paper paper-version paper-arxiv paper-clean proofs lean-check site site-serve lab-install lab-uninstall
+.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test capi-test version release proofs lean-check site site-serve lab-install lab-uninstall
 
 help:
 	@echo "make build       build the openclare binary (release)"
@@ -53,13 +53,7 @@ help:
 	@echo "                 remesh a model of the bench, recording what each stage makes, and"
 	@echo "                 open the recording in the Rerun viewer (long to build the first"
 	@echo "                 time). FILE=path/to/mesh.obj for a mesh of your own"
-	@echo "make paper       compile the research notes (docs/research/*/paper.tex) into PDFs"
-	@echo "                 next to them (needs latexmk and TeX Live). NOTE=turns-of-a-t-mesh for one"
-	@echo "                 Each PDF names the commit it describes (HEAD, \"-dirty\" if changed)"
-	@echo "make paper-arxiv the bundle arXiv compiles, beside each note: paper.tex, paper.bbl and"
-	@echo "                 version.tex (arxiv.tar.gz), so that the PDF arXiv builds names the commit"
-	@echo "make paper-clean remove what LaTeX leaves next to them, the PDFs kept"
-	@echo "make proofs      check the machine-checked proofs of the research notes"
+	@echo "make proofs      check the machine-checked proofs of the research"
 	@echo "                 (docs/research/*/lean, Lean and Mathlib; the first run downloads"
 	@echo "                 the toolchain and Mathlib's compiled cache, about 10 GB in all)."
 	@echo "                 NOTE=turns-of-a-t-mesh for one"
@@ -116,53 +110,10 @@ essentials:
 remeasure:
 	for target in 3000 1000 8000; do python3 bench/run.py --remeasure --target $$target; done
 
-# The research notes: LaTeX sources in docs/research/<note>/paper.tex, their
-# bibliography next to them, the PDF written beside; a French translation,
-# paper.fr.tex, when the note has one, built the same way into paper.fr.pdf.
-NOTES = $(if $(NOTE),docs/research/$(NOTE),$(patsubst %/paper.tex,%,$(wildcard docs/research/*/paper.tex)))
-# The commit a note describes, its \enginecommit: the short hash of HEAD, with
-# "-dirty" when tracked files other than the PDFs differ from it. Written into
-# version.tex beside each note (ignored by git), and only when it changes, so
-# that latexmk does not compile again for nothing. The PDFs are not kept in
-# git: on GitHub, .github/workflows/papers.yml builds them from the commit
-# pushed, and the website serves them.
-PAPER_COMMIT = $(or $(shell git rev-parse --short=12 HEAD 2>/dev/null),unknown)$(shell \
-	git status --porcelain --untracked-files=no -- . ':(exclude,glob)docs/research/*/paper*.pdf' \
-	2>/dev/null | grep -q . && echo -dirty)
-paper-version:
-	@for note in $(NOTES); do \
-		printf '%s\n' '\newcommand{\enginecommit}{$(PAPER_COMMIT)}' > $$note/version.tex.new; \
-		if cmp -s $$note/version.tex.new $$note/version.tex; then rm $$note/version.tex.new; \
-		else mv $$note/version.tex.new $$note/version.tex; fi; \
-	done
-
-paper: paper-version
-	@for note in $(NOTES); do \
-		echo "== $$note"; \
-		for paper in paper $$(test -f $$note/paper.fr.tex && echo paper.fr); do \
-			(cd $$note && latexmk -pdf -interaction=nonstopmode -halt-on-error $$paper.tex >/dev/null) \
-				|| { echo "failed: see $$note/$$paper.log"; exit 1; }; \
-			echo "written: $$note/$$paper.pdf"; \
-		done; \
-	done
-
-# arXiv compiles paper.tex itself and runs no BibTeX: it needs the .bbl, and
-# version.tex, without which \enginecommit reads "unknown".
-paper-arxiv: paper
-	@for note in $(NOTES); do \
-		tar -czf $$note/arxiv.tar.gz -C $$note paper.tex paper.bbl version.tex \
-			&& echo "written: $$note/arxiv.tar.gz, commit $$(sed 's/.*{\(.*\)}$$/\1/' $$note/version.tex)"; \
-	done
-
-paper-clean:
-	@for note in $(NOTES); do (cd $$note && latexmk -c paper.tex >/dev/null \
-		&& { test ! -f paper.fr.tex || latexmk -c paper.fr.tex >/dev/null; } \
-		&& rm -f version.tex arxiv.tar.gz); done
-
-# The proofs checked by Lean: a Lake project per note in docs/research/<note>/lean,
+# The proofs checked by Lean: a Lake project per topic in docs/research/<topic>/lean,
 # on the Mathlib release its lakefile pins. elan installs the toolchain the project
-# names; `lake exe cache get` fetches Mathlib compiled, so that only the note's own
-# files are built.
+# names; `lake exe cache get` fetches Mathlib compiled, so that only the project's
+# own files are built.
 LAKE = $(or $(shell command -v lake 2>/dev/null),$(HOME)/.elan/bin/lake)
 PROOFS = $(if $(NOTE),docs/research/$(NOTE)/lean,$(patsubst %/lakefile.toml,%,$(wildcard docs/research/*/lean/lakefile.toml)))
 proofs:

@@ -3,10 +3,12 @@
 *[English version](theory.md)*
 
 Cette page raconte, pour les artistes 3D et les développeurs curieux, ce que les deux articles de recherche,
-[Closing Edge Loops at Quantization Time](../../docs/research/closing-loops/paper.fr.pdf) (appliqué) et
-[Turns of a T-Mesh](../../docs/research/turns-of-a-t-mesh/paper.pdf) (théorie, en anglais), ont trouvé en apprenant
+*Closing Edge Loops at Quantization Time* (appliqué) et *Turns of a T-Mesh* (théorie), ont trouvé en apprenant
 à openclare à fermer ses boucles d'arêtes : l'idée, les règles qui en sont sorties, ce que cela a
-changé dans le moteur, et ce qui n'a pas marché. Elle se lit en un quart d'heure environ. Les
+changé dans le moteur, et ce qui n'a pas marché. Elle se lit en un quart d'heure environ. Les deux
+brouillons ont été retirés le 16 décembre 2026, pour être réécrits à partir des
+[preuves Lean](../../docs/research/turns-of-a-t-mesh/lean/README.md) ; « la note » ci-dessous est
+le brouillon de théorie tel qu'il était. Les
 mots en *italique* sont définis, avec d'autres images, dans le [glossaire](../../docs/GLOSSARY.fr.md).
 
 Chaque affirmation ci-dessous est de l'une de ces trois sortes, et nous disons laquelle :
@@ -306,7 +308,7 @@ sur le corps masculin.*
   sur des boucles fermées au lieu de 34,1 %, aucun maillage invalide, et une distance moyenne à la
   source plus grande de 1,2 %.
 - **Corps masculin, 10 590 quads.** Avec le moteur d'aujourd'hui, 26,8 % sans fermeture et
-  **1,95 %** avec ([figures de l'article](../../docs/research/closing-loops/figures/README.md), un seul passage) ; le maillage fait à la main a
+  **1,95 %** avec ([figures](../../docs/research/closing-loops/figures/README.md), un seul passage) ; le maillage fait à la main a
   2,55 %. Les moteurs plus anciens donnaient 12,1 % sans fermeture, 2,47 % avec la première version
   de la fermeture, puis 1,15 % à 1,59 %. Un seul modèle est chaotique : c'est une illustration, la
   preuve est le lot ci-dessus.
@@ -459,8 +461,7 @@ note ; l'auteur humain, qui la publie, est responsable de son contenu.
 
 ## Pour aller plus loin
 
-- L'article A, appliqué : [paper.fr.pdf](../../docs/research/closing-loops/paper.fr.pdf) (en anglais : [paper.pdf](../../docs/research/closing-loops/paper.pdf)), source [paper.fr.tex](../../docs/research/closing-loops/paper.fr.tex).
-- L'article B, théorie (en anglais) : [paper.pdf](../../docs/research/turns-of-a-t-mesh/paper.pdf), source [paper.tex](../../docs/research/turns-of-a-t-mesh/paper.tex).
+- Les expériences, leurs scripts et leurs résultats : [docs/research](../../docs/research/README.md).
 - Les preuves vérifiées par la machine : [lean/README.md](../../docs/research/turns-of-a-t-mesh/lean/README.md).
 - Le glossaire, avec toutes les images : [GLOSSARY.fr.md](../../docs/GLOSSARY.fr.md).
 - Les images sont dessinées par [make_figures.py](../../docs/glossary/make_figures.py).

@@ -1,5 +1,8 @@
 # Experiments of "Closing edge loops": the applied figures
 
+> The paper this page names (`../paper.tex`) was withdrawn on 2026-12-16, to be written again from the
+> Lean sources; its last text is in the git history, at commit `954cce7`.
+
 Scripts that make again every applied number and figure of the paper (`../paper.tex`, Section
 `sec:experiments`, Table `tab:dev`, Figures `fig:overview` and `fig:closeups`, Appendix
 `app:provenance`), on one engine given to them. Section `sec:exact` has its own scripts, in
@@ -14,8 +17,7 @@ Each script runs from the root of a clone, takes the engine as `--openclare <bin
 writes its raw output under `--out` (default `scratch/data-package/closing-loops/<group>/`, not
 committed; a run already there is read back, not made again) and its summary to `results/`
 (committed). The sources are the bench's (`bench/out/<model>/source.obj`, `--sources` to read them
-elsewhere); their MD5 sums are kept in the summaries. `compare.py` puts the paper's numbers next
-to the summaries' (the table "paper says / engine gives").
+elsewhere); their MD5 sums are kept in the summaries.
 
 ## The groups of figures
 
@@ -27,7 +29,6 @@ to the summaries' (the table "paper says / engine gives").
 | Male body against the hand-made mesh | `python3 docs/research/closing-loops/experiments/male_body.py` | `results/male_body.json` |
 | Figures `fig:overview`, `fig:closeups` | `WORK=scratch/data-package/closing-loops/figures OPENCLARE=target/release/openclare COMMIT=<commit> docs/research/closing-loops/figures/make_figures.sh`, then `python3 docs/research/closing-loops/experiments/figure_numbers.py scratch/data-package/closing-loops/figures` | `../figures/male-*.png`, `../figures/README.md`, `results/figures.json` |
 | Measures the selection does not use (DT-137), on the bench's stored meshes at 3,000 quads | `python3 -I docs/research/closing-loops/experiments/structure.py [--meshes bench/out]` | `results/structure.json` |
-| The paper's numbers next to the summaries' | `python3 docs/research/closing-loops/experiments/compare.py` | Markdown on the standard output |
 
 What each script does and why:
 

@@ -1,5 +1,8 @@
 # Experiments of "Turns of a T-mesh": the measured statements
 
+> The paper this page names (`../paper.tex`) was withdrawn on 2026-12-16, to be written again from the
+> Lean sources; its last text is in the git history, at commit `954cce7`.
+
 Scripts that make again every measured statement of the paper (`../paper.tex`) that comes from the
 export of the male body: its paragraph "Data", the paragraphs "On the male body" of Sections "Turns
 and singularities", "Conflicts between turns", "Any combination of turns" and "Combs", Tables

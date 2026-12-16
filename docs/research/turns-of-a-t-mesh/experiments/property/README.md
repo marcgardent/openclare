@@ -1,5 +1,8 @@
 # Property tests: T-meshes that do not come from the engine
 
+> The paper this page names (`../../paper.tex`) was withdrawn on 2026-12-16, to be written again from the
+> Lean sources; its last text is in the git history, at commit `954cce7`.
+
 The measured statements of the turns paper (`../../paper.tex`) and the exact checks of
 `../../lean/Check/Main.lean` have so far run on one kind of data: the T-meshes the engine
 exports. The scripts here make T-meshes without the engine, write them in the engine's export

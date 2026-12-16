@@ -1,37 +1,15 @@
-# Figures of "Closing Edge Loops at Quantization Time"
+# Figures of the closing of edge loops
 
-What each figure shows, how to make it again, and the numbers measured on it.
+Renders of the male body that compare openclare with and without the closing of edge loops,
+the hand-made mesh and QuadriFlow: what each shows, how to make it again, and the numbers
+measured on it. The website shows `male-overview.png` on its home page.
 
 | File | What it is | Made by |
 |---|---|---|
-| `turn.tex` | (a) a band of a T-mesh on a cylinder, a turn γ, its corridor, the shift s_γ(ℓ) = ℓ_b − ℓ_c + ℓ_d = 1; (b) the strip it makes, a helix of pitch 1 | hand (TikZ) |
-| `closing.tex` | the same turn before (ℓ_d = 2, s = 1, a helix) and after the lengths close it (ℓ_d = 1, s = 0, three rings) | hand (TikZ) |
 | `male-overview.png` | the male body at 10,590 quads asked for, four meshes, edge loops coloured by kind | `make_figures.sh` |
 | `male-wrist.png` | close-up of the left wrist and hand (the body's left, +X), same four meshes | `make_figures.sh` |
 | `male-eye.png` | close-up of the right eye (the body's right, −X), same four meshes | `make_figures.sh` |
-| `turn.fr.tex`, `closing.fr.tex` | `turn.tex` and `closing.tex` with French labels, for `paper.fr.tex` | hand (TikZ) |
-| `male-*.fr.png` | the three renders with French labels and legend, for `paper.fr.tex` | `make_figures.sh` (`compose.py --lang fr`) |
-
-## The TikZ figures
-
-Each file is a `tikzpicture` only, to `\input` inside a `figure`. They need
-
-```latex
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,decorations.pathreplacing}
-```
-
-They follow Section 3 of the paper: the band is cut open along the first side of P_1, and P_1 is
-drawn again, dashed, past the right side of P_4, where it is glued. Every node is at a whole
-position and the faint grid is the quad mesh at these lengths. The walk at offset o crosses
-P_1 → P_2 → P_3 → P_4; measured from the first corner of each patch its offset grows by ℓ_b,
-drops by ℓ_c, grows by ℓ_d, so it comes back at o + s_γ(ℓ). The corridor is 1 < o < 4 (the walk
-must cross the arc [0, 4] of the side of P_1 and P_2, and [1, 4] at the next two sides); with
-s = 1 the strips at o = 1.5, 2.5, 3.5 are one helix that then leaves the corridor. In
-`closing.tex` the column of P_4 sits one unit higher after quantization: ℓ_d and the arc above
-P_4 on the same side are one shorter, no node passes another (the T-mesh is the same, only its
-lengths changed), and s = 1 − 2 + 1 = 0: three closed rings. Colours: corridor light blue, helix
-vermillion (#D55E00), rings dark blue (#0B3C8C), as in the renders.
+| `male-*.fr.png` | the three renders with French labels and legend | `make_figures.sh` (`compose.py --lang fr`) |
 
 ## The renders
 
@@ -49,7 +27,7 @@ orthographic camera per view:
   and the 1.35-million-triangle sculpt, 1.7 units tall, has such edges (bench/quadriflow.py
   stops with "cancelled" for this reason). QuadriFlow does not depend on the scale.
 
-Edge loops are sorted as `openclare measure` sorts them (Section 5): `loops.py` is a line-by-line
+Edge loops are sorted as `openclare measure` sorts them: `loops.py` is a line-by-line
 port of `Connectivity::edge_loops` in `crates/openclare/src/metrics.rs`, and gives exactly the
 counts and shares of `openclare measure --json` on all four meshes (checked: same
 `loops_closed`, `loops_spiral`, `loops_open`, and shares equal to 1e-15). Colours: closed loops
@@ -77,18 +55,8 @@ of the source's bounding box.
 | Hausdorff distance, ‰ | 4.78 | 4.74 | 6.47 | 31.3 |
 | mean corner deviation, degrees | 4.33 | 4.29 | 9.24 | 8.79 |
 
-Against preprint v1 (Section 6, "Against the hand-made mesh"): v1 gives 1.6% of spiral edges in
-9 spiral loops and 33.2% on closed loops for the engine, from single runs of commits 1b77f7d to
-4db7b42. The engine of these figures, 89232b0, gives 1.95% in 15 spiral loops and 32.6% on closed
-loops: still below the hand-made mesh's 2.55%, by less. The difference is the newer engine (v1
-already says that the later changes, a finer work mesh at thin walls, were not measured on this
-body, and that earlier versions gave 1.1% to 2.4%); like the spiral share of any single model it
-is chaotic (a 1% change of the budget moves it as much), so it is one run, not a trend. The hand-made
-mesh's figures (2.55%, 3 loops, 31.6%) are those of v1. QuadriFlow made 8,844 quads for 10,590
-asked for; v1 has no QuadriFlow figure on this body because the bench's run was refused (above).
-
 Note on the wrist close-up: closing leaves spiral loops on the thumb and the back of the hand
-where the mesh without closing had closed ones; the whole body still goes from 26.8% to 1.95%.
+where the mesh without closing had closed ones.
 
 ## Making them again
 

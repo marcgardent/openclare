@@ -1,5 +1,5 @@
-//! Experiment options of the closing of loops (DT-089), for the research
-//! papers under `docs/research`: each experiment of theirs runs on the
+//! Experiment options of the closing of loops (DT-089), for the experiments
+//! of the research under `docs/research`: each of them runs on the
 //! engine as it is, with some of these set. Switches turn off one stage of
 //! the closing at a time; files let the system it works on be read outside
 //! the engine, and lengths worked out there be given back to it.

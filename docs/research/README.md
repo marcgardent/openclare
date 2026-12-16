@@ -1,17 +1,15 @@
 # Research
 
-Two papers came out of openclare's work on edge loops. Both are drafts, not peer reviewed, under
-CC BY 4.0; each has a best-effort French translation beside it (`paper.fr.tex`), the English
-version being authoritative. The PDFs are on the [website](https://openclare.ludopant.com/research.html).
+openclare's work on edge loops, as machine-checked proofs and measurements. The two papers that
+came out of it were withdrawn on 2026-12-16: they will be written again from the Lean sources.
+Their last text is in the git history, at commit `954cce7`.
 
-| Folder | Paper | What it is |
-|---|---|---|
-| [`closing-loops/`](closing-loops/) | **A, applied.** *Closing Edge Loops at Quantization Time: Helix Constraints for T-Mesh Quantization* | How the engine closes edge loops while it quantizes a T-mesh, measured on the bench and on a human body |
-| [`turns-of-a-t-mesh/`](turns-of-a-t-mesh/) | **B, theory.** *Turns of a T-Mesh: Obstructions to Closing Edge Loops* | Why some loops cannot all close: holonomy, conflicts between turns, forced shifts, NP-hardness; with the Lean proofs in `lean/` |
+| Folder | What it holds |
+|---|---|
+| [`turns-of-a-t-mesh/lean/`](turns-of-a-t-mesh/lean/) | The Lean 4 proofs of the algebraic cores (turns, shifts, holonomy, conflicts, forced shifts), and the program that checks them against the engine's exports (`Check/`) |
+| [`turns-of-a-t-mesh/experiments/`](turns-of-a-t-mesh/experiments/) | The measurements on the export of the male body, and the property tests on T-meshes made without the engine (`property/`) |
+| [`closing-loops/experiments/`](closing-loops/experiments/) | How the engine closes edge loops, measured on the bench and on the male body |
+| [`closing-loops/figures/`](closing-loops/figures/) | The renders of the male body with and without closing, and the scripts that make them |
 
-Each folder holds `paper.tex`, the figures with the scripts that make them, and the
-bibliography. The PDFs are not kept in git: on GitHub,
-[`papers.yml`](../../.github/workflows/papers.yml) builds them from every commit pushed to
-`main`, and the website serves them. Build them here with `make paper` (both, or `NOTE=<folder>` for one), check the proofs with
-`make proofs`; [`turns-of-a-t-mesh/PUBLISHING.md`](turns-of-a-t-mesh/PUBLISHING.md) says how a
-version is released.
+Check the proofs with `make proofs`, and the T-mesh of the proofs against the engine's exports
+with `make lean-check`. The experiments run as jobs of the lab (`lab/jobs.toml`).
