@@ -241,6 +241,7 @@ fn a_host_follows_the_stages_and_can_stop_the_run() {
     assert_eq!(stages.first().map(String::as_str), Some("preprocessing"));
     assert_eq!(stages.last().map(String::as_str), Some("fitting"));
     assert!(stages.len() >= 8, "{stages:?}");
+    assert!(stages.iter().all(|stage| !stage.contains(" = ")), "counts told unwatched: {stages:?}");
 
     let mut stages = vec!["stop".to_string()];
     let (ok, error) = run(&mut stages);
@@ -1616,6 +1617,83 @@ fn a_watched_run_shows_its_stages_and_a_hurried_one_still_gives_quads() {
     assert!(has("quantization/best-grid", OPENCLARE_SHAPE_POLYGONS), "{seen:?}");
     // Not asked for, and never the surface a stage draws on.
     assert!(seen.iter().all(|(path, _, _)| !path.ends_with("/surface") && !path.starts_with("map/")), "{seen:?}");
+}
+
+#[test]
+fn a_watched_run_counts_what_each_stage_makes() {
+    let (positions, triangles) = ball();
+    let settings = CString::new("quads = 600\n").unwrap();
+    let stages = CString::new("quantization").unwrap();
+    let mut told: Vec<String> = Vec::new();
+    unsafe {
+        let result = openclare_remesh_watched(
+            positions.as_ptr(),
+            positions.len() / 3,
+            triangles.as_ptr(),
+            triangles.len() / 3,
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            null(),
+            0,
+            null(),
+            null(),
+            0,
+            c"organic".as_ptr(),
+            settings.as_ptr(),
+            Some(note),
+            Some(ignore_shape),
+            stages.as_ptr(),
+            null_mut(),
+            (&mut told as *mut Vec<String>).cast(),
+        );
+        assert_eq!(openclare_result_ok(result), 1, "{}", text(openclare_result_error(result)));
+        openclare_result_free(result);
+    }
+    // Each count after the stage that made it, in the order of the chain.
+    let at =
+        |line: &str| told.iter().position(|said| said.starts_with(line)).unwrap_or_else(|| panic!("{line}: {told:?}"));
+    let order = [
+        "preprocessing",
+        "tris = ",
+        "singularities",
+        "poles = ",
+        "layout",
+        "rects = ",
+        // The plain search, then how many searches there are in all.
+        "searches = 1",
+        "quantization 1/",
+        "searches at once = ",
+        "lengths = ",
+        "fitting",
+        "quads = ",
+    ];
+    let places: Vec<usize> = order.iter().map(|line| at(line)).collect();
+    assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "{told:?}");
+    let searches: Vec<usize> = told.iter().filter_map(|said| said.strip_prefix("searches = ")?.parse().ok()).collect();
+    assert!(searches.windows(2).all(|pair| pair[0] < pair[1]), "{told:?}");
+    // A host that does not watch the run is told its stages alone
+    // (`a_host_follows_the_stages_and_can_stop_the_run`).
+}
+
+unsafe extern "C" fn ignore_shape(
+    _: *const c_char,
+    _: u32,
+    _: *const f32,
+    _: usize,
+    _: *const u32,
+    _: usize,
+    _: *const u32,
+    _: usize,
+    _: *const f32,
+    _: u32,
+    _: *mut c_void,
+) {
 }
 
 /// `remesh` with `settings` on a box four times as long as it is wide.

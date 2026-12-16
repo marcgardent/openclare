@@ -439,6 +439,10 @@ impl quantization::Progress for Live<'_> {
         self.recorder.begin(step)
     }
 
+    fn count(&mut self, what: &str, value: usize) {
+        self.recorder.count(what, value);
+    }
+
     fn better(&mut self, best: &quantization::Quantization) {
         if !self.recorder.wants(recorder::BEST_GRID_STAGE) || !best.report.is_valid() || best.report.quads == 0 {
             return;
@@ -891,6 +895,7 @@ impl QuadLayout {
         let layout = tmesh::create(tmesh::Kind::Motorcycle).build(&work, &field, &tmesh::Request { edge_length })?;
         let mut shape_let_go = read_map(&work, &layout, &mut report);
         clock.lap(&mut report, "layout");
+        recorder.count(recorder::RECTANGLES, layout.tmesh.patches.len());
         recorder::show_map(recorder, &work, &layout.map);
         recorder::show_tracing(recorder, &work, &layout);
         recorder::show_layout(recorder, &work, &layout);
@@ -913,6 +918,7 @@ impl QuadLayout {
             &mut Live { recorder: &mut *recorder, meshing: &meshing },
         )?;
         clock.lap(&mut report, "quantization");
+        recorder.count(recorder::LENGTHS, layout.tmesh.arcs.len());
         recorder::show_lengths(recorder, &work, &layout.tmesh, &quantized);
         if !quantized.report.is_valid() || quantized.report.quads == 0 {
             return Ok(LayoutOutcome::FallBack { cause: "no sound whole lengths for the layout", underfed: false });
@@ -959,6 +965,7 @@ impl QuadLayout {
         }
         report.turned_over = turned_over(&mesh, input, &work, edge_length);
         report.stats = mesh.stats();
+        recorder.count(recorder::QUADS, mesh.faces.len());
         Ok(LayoutOutcome::Done(mesh, report, shape_let_go))
     }
 

@@ -120,6 +120,7 @@ impl WalkCancelling {
         progress: &mut dyn Progress,
     ) -> Result<()> {
         let at_once = rayon::current_num_threads().max(1);
+        progress.count(super::SEARCHES_AT_ONCE, at_once);
         for (batch, some) in found.ways.chunks(at_once).enumerate() {
             if batch > 0 {
                 progress.step(&format!("quantization {}/{}", 1 + batch * at_once, found.steps))?;
@@ -131,6 +132,7 @@ impl WalkCancelling {
                 quantizer.search_way(problem, way, found.closing, found.admission)
             });
             found.admission.keep_ways(some, searched, kept, report, trace);
+            progress.count(super::SEARCHES, 1 + batch * at_once + some.len());
             best.tell(problem, kept, report, progress);
         }
         Ok(())
@@ -206,6 +208,7 @@ impl WalkCancelling {
         // included.
         let drawer = Self { hurry: problem.request.hurry.clone(), ..self.clone() };
         let mut added = 0;
+        progress.count(super::SEARCHES_AT_ONCE, at_once);
         for some in seeds.chunks(at_once) {
             progress.step(&format!("quantization {}/{}", steps.done + some[0] as usize, steps.all))?;
             if drawer.hurry.is_set() {
@@ -225,6 +228,7 @@ impl WalkCancelling {
                     kept.push(Kept { spirals: Some(spirals), held, ..Kept::new(tried) });
                 }
             }
+            progress.count(super::SEARCHES, steps.done + some[some.len() - 1] as usize);
             best.tell(problem, kept, report, progress);
         }
         let first_before = kept.first().map(|first| first.lengths.whole.clone());

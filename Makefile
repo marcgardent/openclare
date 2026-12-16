@@ -282,7 +282,7 @@ test-windows:
 		cargo test --release --target $(WINDOWS_TARGET) -p openclare -p openclare-capi
 
 # The drawing tools' logic, without Blender: the stroke, the curve fitted on
-# it, the loop a plane cuts.
+# it, the loop a plane cuts; the diagram of a run over the viewport.
 test-trace:
 	python3 blender/test_trace.py
 	python3 blender/test_fit.py
@@ -290,6 +290,7 @@ test-trace:
 	python3 blender/test_loop_quads.py
 	python3 blender/test_bezier.py
 	python3 blender/test_edge_snap.py
+	python3 blender/test_progress.py
 
 # The extension repository that the site serves (scripts/extensions.py, #344).
 extensions-test:

@@ -392,7 +392,7 @@ def shape_of(path, kind, positions, position_count, indices, index_count, counts
 def remesh(
     positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, preset, settings,
     density=None, on_stage=None, uv_layers=(), seams=False, hard_edges=False, creases=False, curves=(),
-    groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None,
+    groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None, on_count=None,
 ):
     """Remeshes into quads the triangle mesh whose arrays sit at the addresses
     given: three floats per vertex at `positions`, three corners per triangle
@@ -422,7 +422,11 @@ def remesh(
 
     `on_stage`, if given, is called with the name of each stage as it begins
     ("cross field", or "piece 3 of 12: cross field"); the run stops if it
-    returns something true, and `EngineError` says so.
+    returns something true, and `EngineError` says so. `on_count`, if given,
+    is called with what a stage counted of what it made, by its name, and
+    how many ("tris", 30164; "piece 3 of 12: poles", 148: see
+    `openclare_remesh_watched`); the engine tells them among its stages,
+    and `on_stage` is never called with one.
 
     `on_shape`, if given, is called with a `Shape` for each thing the
     `stages` named show of their work as they go ("cross-field",
@@ -452,7 +456,13 @@ def remesh(
         # Whatever goes wrong in the host's function must not unwind into
         # the engine: the run goes on.
         try:
-            return 1 if on_stage(stage.decode()) else 0
+            said = stage.decode()
+            what, equals, value = said.rpartition(" = ")
+            if equals and value.isdigit():
+                if on_count is not None:
+                    on_count(what, int(value))
+                return 0
+            return 1 if on_stage is not None and on_stage(said) else 0
         except Exception as error:  # noqa: BLE001
             print(f"openclare: {error!r} while being told of a stage")
             return 0
@@ -496,7 +506,7 @@ def remesh(
             print(f"openclare: {error!r} while being shown a stage")
 
     # Kept in variables: the engine calls them for as long as the run lasts.
-    callback = ON_STAGE(told) if on_stage else ON_STAGE()
+    callback = ON_STAGE(told) if on_stage or on_count else ON_STAGE()
     show = ON_SHAPE(shown) if on_shape else ON_SHAPE()
     result = lib.openclare_remesh_watched(
         positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count,

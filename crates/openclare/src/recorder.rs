@@ -65,7 +65,30 @@ pub trait Recorder {
     fn begin(&mut self, _stage: &str) -> Result<()> {
         Ok(())
     }
+
+    /// Told how many of something a stage has made, as it makes them, by a
+    /// name meant to be read (one of [`COUNTS`], or "piece 3 of 12: tris"),
+    /// for a host to show what passes from one stage to the next. A count
+    /// told again replaces the one before. Nothing by default.
+    fn count(&mut self, _what: &str, _value: usize) {}
 }
+
+/// What the stages count ([`Recorder::count`]), in the order they come: the
+/// triangles of the work mesh, the poles of the cross field, the rectangles
+/// of the T-mesh, its arcs given a whole length, the quads of the mesh; and
+/// for the quantization, [`crate::quantization::SEARCHES`] and
+/// [`crate::quantization::SEARCHES_AT_ONCE`].
+pub const COUNTS: &[&str] = &[TRIS, POLES, RECTANGLES, LENGTHS, QUADS];
+/// The triangles of the work mesh, once it is made.
+pub const TRIS: &str = "tris";
+/// The poles of the cross field, once its singularities are simplified.
+pub const POLES: &str = "poles";
+/// The rectangles of the T-mesh.
+pub const RECTANGLES: &str = "rects";
+/// The arcs of the T-mesh, each given a whole length by the quantization.
+pub const LENGTHS: &str = "lengths";
+/// The quads of the mesh, settled on the surface.
+pub const QUADS: &str = "quads";
 
 /// The recorder that keeps nothing.
 #[derive(Clone, Copy, Debug, Default)]
@@ -109,6 +132,10 @@ impl Recorder for Piece<'_> {
 
     fn begin(&mut self, stage: &str) -> Result<()> {
         self.recorder.begin(&format!("{}: {stage}", self.place))
+    }
+
+    fn count(&mut self, what: &str, value: usize) {
+        self.recorder.count(&format!("{}: {what}", self.place), value);
     }
 }
 
