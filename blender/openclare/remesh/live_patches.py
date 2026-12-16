@@ -31,7 +31,7 @@ from ..base import engine, errors
 from ..base.engine import PATCH_STATES
 from ..base.mesh_surface import cut_surface
 from ..base.viewport import lifted_towards
-from . import curves, loop_rows
+from . import curves, experimental, loop_rows
 from .settings import symmetry_axis
 
 # The colours of the quads: their faces, their edges, and the border of a
@@ -50,7 +50,10 @@ STATE = {"key": None, "owner": None, "patched": None, "error": None, "seconds": 
 
 
 def is_on(context=None):
-    return bool(getattr((context or bpy.context).window_manager, "openclare_live_patches", False))
+    """Whether Live Patches runs: its toggle is on, and the experimental
+    features are shown (it is one of them: hidden, it does nothing)."""
+    wm = (context or bpy.context).window_manager
+    return experimental.shown() and bool(getattr(wm, "openclare_live_patches", False))
 
 
 def key_of(owner):
