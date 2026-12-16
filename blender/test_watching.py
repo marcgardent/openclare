@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import bpy
+import gpu
 import numpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -105,13 +106,41 @@ assert all(how == "points" for how, _ in drawn[1:]) and drawn[1:], drawn
 grid = drawn[0][1]
 assert grid.kind == openclare.engine.SHAPE_POLYGONS and len(grid.counts) > 100
 assert grid is [shape for shape in shapes if shape.path == "quantization/best-grid/piece-000"][-1]
-# Over the viewport: the stage the run is at, and the time it has taken.
-assert view.heading(view.began + 75.4) == "openclare: starting  1:15", view.heading(view.began + 75.4)
-watching.current = view
-watching.tick("quantization 3/21")
-assert view.heading(view.began) == "openclare: quantization 3/21  0:00"
-watching.current = None
 print("PLAN OK")
+
+# In a corner of the viewport, the diagram of where the run is: what the run
+# told, read on the main thread as the operator reads it, both passes, the
+# counts of each stage, the searches of the quantization.
+told = openclare.job.Run(given, draft=True, view=watching.View(original.name))
+assert told.view.progress.passes == 2
+told.thread.start()
+told.thread.join()
+assert told.error is None, told.error
+diagram = told.view.progress
+stages = told.news()
+assert stages and not any(" = " in stage for stage in stages), stages
+assert not diagram.drafting and diagram.piece_count == 3, (diagram.passing, diagram.piece_count)
+diagram.finish(time.monotonic())
+for name in ("tris", "poles", "rects", "lengths", "quads"):
+    assert diagram.count(name), (name, {key: piece.counts for key, piece in diagram.pieces.items()})
+assert diagram.count("quads") == len(openclare.result.mesh_of(told.made, given)[0].polygons)
+cells, _, total = diagram.cells()
+assert total > 1 and cells[0] == "done" and set(cells) <= {"done", "skip"}, cells
+said = ["".join(text for text, _, _ in shape[3]) for shape in openclare.progress.diagram(diagram, time.monotonic())
+        if shape[0] == "text"]
+assert "Remesh to Quads · 3 pieces" in said and "✓ 2 / 2  passes" in said, said
+print("DIAGRAM", said)
+# Drawn by the GPU module, as in a viewport: offscreen, with no window.
+try:
+    offscreen = gpu.types.GPUOffScreen(700, 160)
+except SystemError as error:
+    print("NOT PAINTED, no GPU here:", error)
+else:
+    with offscreen.bind():
+        watching.paint(openclare.progress.diagram(diagram, time.monotonic()), 14, 14, 1.0)
+    offscreen.free()
+    print("PAINTED")
+print("DIAGRAM OK")
 
 # Hurried as the loops are being closed: the run ends with a mesh, the loops
 # it closed so far, and says so.

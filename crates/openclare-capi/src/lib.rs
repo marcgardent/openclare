@@ -58,8 +58,16 @@ use openclare::{GuideCurve, Guides, HardEdgeFinder, ImposedPole, Pole, PolyMesh,
 
 /// Called when a stage of the run begins, with its name ("cross field", or
 /// "piece 3 of 12: cross field") and the `user` pointer given to
-/// [`openclare_remesh`]. Return 0 to go on, anything else to stop the run:
-/// the result then holds the error "stopped on request".
+/// [`openclare_remesh`]; and, in a run watched ([`openclare_remesh_watched`]
+/// with an `on_shape` and stages), with a name, " = " and a number ("tris =
+/// 30164", "piece 3 of 12: poles = 148"), when a stage has counted what it
+/// made: the triangles of the work mesh (`tris`), the poles of the field
+/// (`poles`), the rectangles of the T-mesh (`rects`), its arcs given a
+/// length (`lengths`), the quads (`quads`), the searches of the
+/// quantization ended so far (`searches`) and how many go side by side
+/// (`searches at once`). A count is no stage. Return 0 to go on, anything
+/// else to stop the run: the result then holds the error "stopped on
+/// request".
 pub type OpenclareOnStage = Option<unsafe extern "C" fn(stage: *const c_char, user: *mut c_void) -> i32>;
 
 /// Called with what a stage shows of its work, as it comes, and the `user`
@@ -208,6 +216,15 @@ impl Recorder for Watcher {
         match unsafe { on_stage(name.as_ptr(), self.user) } {
             0 => Ok(()),
             _ => Err(openclare::Error::Cancelled),
+        }
+    }
+
+    fn count(&mut self, what: &str, value: usize) {
+        // Told as a stage line the host tells apart by its " = ", to a host
+        // that watches the run alone; what it says back stops nothing
+        // here: the next stage hears it.
+        if self.is_listening() {
+            let _ = self.begin(&format!("{what} = {value}"));
         }
     }
 }

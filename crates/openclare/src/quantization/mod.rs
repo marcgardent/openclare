@@ -215,7 +215,20 @@ pub trait Progress {
     fn trying(&mut self, lengths: &Quantization) {
         let _ = lengths;
     }
+
+    /// How many of something it has done so far, for a host to show:
+    /// [`SEARCHES`], the searches ended, and [`SEARCHES_AT_ONCE`], how many
+    /// go side by side. Nothing by default.
+    fn count(&mut self, what: &str, value: usize) {
+        let _ = (what, value);
+    }
 }
+
+/// The searches a quantization has ended so far, the plain one first: told
+/// as each batch ends ([`Progress::count`]).
+pub const SEARCHES: &str = "searches";
+/// How many searches go side by side, a batch: told before the first.
+pub const SEARCHES_AT_ONCE: &str = "searches at once";
 
 /// A function told of the steps alone.
 impl<F: FnMut(&str) -> Result<()>> Progress for F {
@@ -341,6 +354,7 @@ impl Quantizer for WalkCancelling {
         };
         let mut report = Report { arcs: tmesh.arcs.len(), scale: 1.0, separated: true, ..Default::default() };
         let plain = self.plain_search(&problem, &mut report, &trace);
+        progress.count(SEARCHES, 1);
         progress.better(&problem.finished(vec![Kept::new(plain.clone())], &report));
         let kept = if let Some((scale, x)) = request.experiment.call_lengths(tmesh) {
             imported_then_plain(tmesh, plain, scale, x)

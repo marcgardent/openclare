@@ -71,6 +71,13 @@ typedef struct OpenclareResult OpenclareResult;
  * "piece 3 of 12: cross field"; valid during the call only) and the `user`
  * pointer given to openclare_remesh. Return 0 to go on, anything else to
  * stop the run: the result then holds the error "stopped on request".
+ * In a run watched (openclare_remesh_watched with an on_shape and stages),
+ * called too with a name, " = " and a number ("tris = 30164", "piece 3 of
+ * 12: poles = 148"), when a stage has counted what it made: the triangles
+ * of the work mesh (tris), the poles of the field (poles), the rectangles of
+ * the T-mesh (rects), its arcs given a length (lengths), the quads (quads),
+ * the searches of the quantization ended so far (searches) and how many go
+ * side by side (searches at once). A count is no stage.
  */
 typedef int32_t (*OpenclareOnStage)(const char *stage, void *user);
 

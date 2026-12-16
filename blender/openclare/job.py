@@ -5,6 +5,7 @@ in (`Run`), and what the operators that remesh do while it goes
 import queue
 import re
 import threading
+import time
 
 import bpy
 
@@ -63,6 +64,8 @@ class Run:
         # run that closes the loops can be hurried: it then keeps the loops
         # it has closed so far. `closing` once it is under way.
         self.view, self.hurry, self.closing = view, engine.Hurry(), not draft
+        if view is not None:
+            view.progress.passes = 2 if draft else 1
         # Read on the main thread, for the panel: where the run is.
         self.stages, self.stage, self.done = [], "starting", 0.0
         self.thread = threading.Thread(target=self.work, name="openclare", daemon=True)
@@ -71,11 +74,12 @@ class Run:
         shown = None if self.view is None else self.view.receive
         try:
             if self.draft:
-                self.drafted = engine_run(drafted(self.given), self.on_stage, shown, watching.STAGES)
+                self.drafted = engine_run(
+                    drafted(self.given), self.on_stage, shown, watching.STAGES, on_count=self.on_count)
                 # The stages start again, for the bar of the run that closes.
                 self.told.put(DRAFT_DONE)
                 self.closing = True
-            self.made = engine_run(self.given, self.on_stage, shown, watching.STAGES, self.hurry)
+            self.made = engine_run(self.given, self.on_stage, shown, watching.STAGES, self.hurry, self.on_count)
         except Exception as error:  # noqa: BLE001
             self.error = error
         finally:
@@ -94,10 +98,18 @@ class Run:
         self.told.put(stage)
         return self.stop.is_set()
 
+    def on_count(self, what, value):
+        # For the diagram of the view alone, in turn with the stages.
+        if self.view is not None:
+            self.told.put((what, value))
+
     def news(self):
         """The stages begun since last asked, in order; `stage` and `done`
-        are brought up to date."""
+        are brought up to date. What the stages counted (("tris", 30164))
+        goes to the diagram of the view alone, in turn with the stages."""
         new = []
+        now = time.monotonic()
+        diagram = None if self.view is None else self.view.progress
         while True:
             try:
                 stage = self.told.get_nowait()
@@ -107,7 +119,14 @@ class Run:
                 # The run that closes the loops starts: the bar from nought.
                 self.stages, new = [], []
                 self.stage, self.done = "closing the loops", 0.0
+                if diagram is not None:
+                    diagram.next_pass(now)
                 continue
+            if isinstance(stage, tuple):
+                diagram.counted(*stage)
+                continue
+            if diagram is not None:
+                diagram.told(stage, now)
             new.append(stage)
         if new:
             self.stages += new
@@ -167,11 +186,12 @@ class Background:
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
         self.read_news(context, job)
-        watching.tick(job.stage)
+        watching.tick()
         redraw_panels()
         if job.thread.is_alive():
             return {"PASS_THROUGH"}
-        self.end(context)
+        made = job.made is not None and job.error is None and not job.stop.is_set()
+        self.end(context, watching.DIAGRAM_LINGER if made else 0.0)
         return self.ended(context, job)
 
     def read_news(self, context, job):
@@ -240,11 +260,11 @@ class Background:
         self.job.stop.set()
         self.end(context)
 
-    def end(self, context):
+    def end(self, context, linger=0.0):
         global RUNNING
         context.window_manager.event_timer_remove(self.timer)
         RUNNING = None
-        watching.stop()
+        watching.stop(linger)
         try:
             self.workspace.status_text_set(None)
         except ReferenceError:

@@ -156,9 +156,9 @@ def engine_input(
     return given
 
 
-def engine_run(given, on_stage=None, on_shape=None, stages=(), hurry=None):
+def engine_run(given, on_stage=None, on_shape=None, stages=(), hurry=None, on_count=None):
     """Runs the engine on an `EngineInput`; `on_stage` as in `quads_of`;
-    `on_shape`, `stages` and `hurry` as in `engine.remesh`. Nothing of
+    `on_shape`, `stages`, `hurry` and `on_count` as in `engine.remesh`. Nothing of
     Blender is touched: with copied arrays, this can run in a thread of its
     own."""
     vertices, triangles, corners = given.counts
@@ -166,7 +166,8 @@ def engine_run(given, on_stage=None, on_shape=None, stages=(), hurry=None):
         given.addresses[0], vertices, given.addresses[1], triangles, given.addresses[2], corners, given.preset,
         given.settings, given.density, on_stage, hard_edges=given.sharp_edges, creases=given.creases,
         curves=given.curves, groups=given.groups, edges=given.edges, curve_edges=bool(given.curve_marks),
-        poles=given.poles, on_shape=on_shape, stages=stages, hurry=hurry, **given.asked,
+        poles=given.poles, on_shape=on_shape, stages=stages, hurry=hurry, on_count=on_count,
+        **given.asked,
     )
 
 
