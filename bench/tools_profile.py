@@ -207,9 +207,9 @@ def inside_blender(mesh, loop_count, addon, record_path):
         spent.append(time.perf_counter() - began)
     times["Draw Loop let go (mean)"] = 1000.0 * sum(spent) / len(spent)
     times["Draw Loop let go (most)"] = 1000.0 * max(spent)
-    items = owner.data.openclare_loops.items
+    items = loops.layer_to_write(owner.data).items
     middle_loop = len(items) // 2
-    owner.data.openclare_loops.active = middle_loop
+    loops.layer_to_write(owner.data).active = middle_loop
 
     screen = [at for at in (project(point) for point in strokes[middle_loop]) if at is not None]
     start = pixels.hit(context, owner, tree, screen[0])

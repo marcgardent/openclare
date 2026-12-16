@@ -1,7 +1,7 @@
-"""The panel of the loops of a mesh in the Properties editor, on the tab of
-the mesh of the object: their list, and the loop chosen. Drawn inside the
-panel `hooks.panel_parent` names, if any; what a row says of its loop and
-what is said above the list come from `hooks`."""
+"""The panels of the overlays of a mesh in the Properties editor, on the tab
+of the mesh of the object: the list of its overlays, and in it the curves of
+the active one and the curve chosen. What a row says of its curve and what
+is said above the list come from `hooks`."""
 
 import bpy
 
@@ -16,6 +16,51 @@ class DataPanel:
     bl_space_type = "PROPERTIES"
     bl_region_type = "WINDOW"
     bl_context = "data"
+
+
+class OPENCLARE_UL_mesh_overlays(bpy.types.UIList):
+    """The overlays of the mesh: the name (double click to rename), the
+    axis of its mirror, and an eye that hides its curves."""
+
+    def draw_item(self, context, layout, data, overlay, icon, active_data, active_property, index=0, flt_flag=0):
+        row = layout.row(align=True)
+        row.prop(overlay, "name", text="", emboss=False, icon="CURVE_BEZCURVE")
+        row.label(text=f"{len(overlay.items)}")
+        if overlay.mirror != "NONE":
+            row.label(text=overlay.mirror, icon="MOD_MIRROR")
+        row.prop(overlay, "show", text="", icon="HIDE_OFF" if overlay.show else "HIDE_ON", emboss=False)
+
+
+class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
+    """The overlays of the mesh: curves drawn on its surface, the tools
+    drawing in the active one"""
+
+    bl_label = "Mesh Overlays"
+    bl_idname = "OPENCLARE_PT_mesh_overlays"
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and owner.type == "MESH" and hooks.source_of(owner) is None
+
+    def draw(self, context):
+        layout = self.layout
+        overlays = object_to_remesh(context).data.mesh_overlays
+        row = layout.row()
+        row.template_list(
+            "OPENCLARE_UL_mesh_overlays", "", overlays, "items", overlays, "active",
+            rows=min(max(len(overlays.items), 2), 6),
+        )
+        side = row.column(align=True)
+        side.operator(loops.OPENCLARE_OT_mesh_overlay_add.bl_idname, text="", icon="ADD")
+        side.operator(loops.OPENCLARE_OT_mesh_overlay_remove.bl_idname, text="", icon="REMOVE")
+        overlay = loops.layer(overlays.id_data)
+        if overlay is loops.NO_OVERLAY:
+            layout.label(text="Draw with the Draw Loop tool (T): it adds one", icon="INFO")
+            return
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        layout.row(heading="Mirror").prop(overlay, "mirror", expand=True)
 
 
 class OPENCLARE_UL_loops(bpy.types.UIList):
@@ -46,17 +91,17 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
 
     bl_label = "Loops"
     bl_idname = "OPENCLARE_PT_loops"
-    bl_options = {"DEFAULT_CLOSED"}
+    bl_parent_id = "OPENCLARE_PT_mesh_overlays"
 
     @classmethod
     def poll(cls, context):
         owner = object_to_remesh(context)
-        return owner is not None and hooks.source_of(owner) is None
+        return owner is not None and owner.type == "MESH" and hooks.source_of(owner) is None
 
     def draw(self, context):
         layout = self.layout
         owner = object_to_remesh(context)
-        project = owner.data.openclare_loops
+        project = loops.layer(owner.data)
         if not project.items:
             layout.label(text="Draw with the Draw Loop tool (T)", icon="INFO")
         else:
@@ -70,7 +115,6 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             gone = side.row()
             gone.enabled = 0 <= project.active < len(project.items)
             gone.operator(draw.OPENCLARE_OT_loop_delete.bl_idname, text="", icon="X").index = project.active
-            layout.prop(project, "show")
             layout.operator(loops.OPENCLARE_OT_loops_clear.bl_idname)
         # The curve objects of before the loops, which a remesh no longer
         # reads: made loops here.
@@ -114,15 +158,11 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
             layout.label(text=f"It crosses the {', '.join(across)} plane: it is its own mirror there", icon="INFO")
 
 
-CLASSES = (OPENCLARE_UL_loops, OPENCLARE_PT_loops, OPENCLARE_PT_loop)
+CLASSES = (OPENCLARE_UL_mesh_overlays, OPENCLARE_PT_mesh_overlays, OPENCLARE_UL_loops, OPENCLARE_PT_loops,
+           OPENCLARE_PT_loop)
 
 
 def register():
-    parent = hooks.panel_parent()
-    if parent is not None:
-        OPENCLARE_PT_loops.bl_parent_id = parent
-    elif "bl_parent_id" in vars(OPENCLARE_PT_loops):
-        del OPENCLARE_PT_loops.bl_parent_id
     for cls in CLASSES:
         bpy.utils.register_class(cls)
 

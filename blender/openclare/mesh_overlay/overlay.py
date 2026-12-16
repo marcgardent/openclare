@@ -37,6 +37,8 @@ CURVE_COLOURS = {"seam": (1.0, 0.35, 0.2, 1.0), "hard": (0.6, 0.25, 1.0, 1.0), "
 SELECTED = (1.0, 0.55, 0.1, 1.0)
 ACTIVE = (1.0, 0.85, 0.5, 1.0)
 SELECTED_WIDTH = 4.0 * LINE_WIDTH
+# The curves of an overlay other than the one edited, fainter by this much.
+OTHER_ALPHA = 0.45
 # The size of the control points drawn, in pixels; the ring of a hard pin
 # (`pins`), in blue.
 POINT_SIZE = 9.0
@@ -60,9 +62,9 @@ def draw_loops():
         # No loop yet: the cut of the mirror alone, while the Loops tool is.
         draw_cut_alone(context)
         return
-    if not owner.data.openclare_loops.show:
+    shown = loops.shown_layers(owner.data)
+    if not shown:
         return
-    axis = mirror.axis_of(owner)
     view = context.region_data
     if view is None:
         return
@@ -81,28 +83,14 @@ def draw_loops():
     shader.uniform_float("lineWidth", LINE_WIDTH)
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
-    project = owner.data.openclare_loops
-    whole = {k for k, points in selection.chosen(owner).items() if len(points) == len(project.items[k].controls)}
-    for k, loop in enumerate(project.items):
-        if len(loop.points) < 2 or not loops.visible(loop):
-            continue
-        if k in whole:
-            # Chosen whole: a wide band of the colour of the selection under
-            # the line, lighter for the active loop.
-            shader.uniform_float("lineWidth", SELECTED_WIDTH)
-            shader.uniform_float("color", ACTIVE if k == project.active else SELECTED)
-            for (line, _, closed, _), matrix in itertools.product(loops.lines_of(loop, axis), places):
-                if closed:
-                    line = numpy.concatenate([line, line[:1]])
-                lifted = lifted_towards(line, matrix, eye, backwards, view.is_perspective, lift)
-                batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
-            shader.uniform_float("lineWidth", LINE_WIDTH)
-        shader.uniform_float("color", curve_colour(*loops.marks_of(loop)) if loop.use else UNUSED)
-        for (line, _, closed, _), matrix in itertools.product(loops.lines_of(loop, axis), places):
-            if closed:
-                line = numpy.concatenate([line, line[:1]])
-            lifted = lifted_towards(line, matrix, eye, backwards, view.is_perspective, lift)
-            batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
+    edited = loops.layer(owner.data)
+    for project in shown:
+        is_edited = project == edited
+        draw_overlay(owner, project, is_edited, places, (eye, backwards, view.is_perspective, lift), shader)
+    if not edited.show:
+        gpu.state.blend_set("NONE")
+        gpu.state.depth_test_set("NONE")
+        return
     if owner.visible_get():
         draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, lift, shader)
     if active is owner:
@@ -113,6 +101,37 @@ def draw_loops():
             drawn(owner, places, eye, backwards, view.is_perspective, lift, shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
+
+
+def draw_overlay(owner, project, is_edited, places, sight, shader):
+    """The curves of the overlay `project` of `owner`, in the colour of their
+    marks; those chosen of the overlay edited on a wide band of the colour
+    of the selection; those of another overlay fainter."""
+    eye, backwards, perspective, lift = sight
+    axis = mirror.axis_of(owner, project)
+    chosen = selection.chosen(owner) if is_edited else {}
+    whole = {k for k, points in chosen.items() if len(points) == len(project.items[k].controls)}
+    for k, loop in enumerate(project.items):
+        if len(loop.points) < 2 or not loops.visible(loop):
+            continue
+        lines = [numpy.concatenate([line, line[:1]]) if closed else line
+                 for line, _, closed, _ in loops.lines_of(loop, axis)]
+        lifted = [lifted_towards(line, matrix, eye, backwards, perspective, lift)
+                  for line, matrix in itertools.product(lines, places)]
+        if k in whole:
+            # Chosen whole: a wide band of the colour of the selection under
+            # the line, lighter for the active loop.
+            shader.uniform_float("lineWidth", SELECTED_WIDTH)
+            shader.uniform_float("color", ACTIVE if k == project.active else SELECTED)
+            for line in lifted:
+                batch_for_shader(shader, "LINE_STRIP", {"pos": line.tolist()}).draw(shader)
+            shader.uniform_float("lineWidth", LINE_WIDTH)
+        colour = curve_colour(*loops.marks_of(loop)) if loop.use else UNUSED
+        if not is_edited:
+            colour = (*colour[:3], colour[3] * OTHER_ALPHA)
+        shader.uniform_float("color", colour)
+        for line in lifted:
+            batch_for_shader(shader, "LINE_STRIP", {"pos": line.tolist()}).draw(shader)
 
 
 def draw_cut(owner, places, eye, backwards, perspective, lift, shader):

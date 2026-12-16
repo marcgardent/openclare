@@ -131,7 +131,7 @@ def take_pressed(context, owner, kind, index, control, whole):
     pen = tool_state.pen_mode(context)
     if pen == "SUBTRACT":
         return
-    controls = owner.data.openclare_loops.items[index].controls
+    controls = loops.layer(owner.data).items[index].controls
     taken = set(range(len(controls))) if kind == "LINE" or whole else {control}
     now = selection.chosen(owner)
     if taken <= now.get(index, set()):
@@ -204,13 +204,13 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if not session.curve:
             self.report({"WARNING"}, "No curve holds this loop: draw it again")
             return {"CANCELLED"}
-        loops.put(owner.data.openclare_loops, "active", index)
+        loops.put(loops.layer(owner.data), "active", index)
         if self.action == "EDIT" and kind != "LINE":
             # The control point pressed is the one V sets the handles of.
-            loops.put(owner.data.openclare_loops, "control", control)
+            loops.put(loops.layer(owner.data), "control", control)
         kind_of = tool_state.select_filter(context)
         if mode == tool_state.LOOPS and kind_of == "PINS" and kind == "POINT" and \
-                not selection.is_pinned(owner.data.openclare_loops.items[index].controls[control]):
+                not selection.is_pinned(loops.layer(owner.data).items[index].controls[control]):
             # Pins (docs/DOM.md R12): a free point is not taken; a click
             # chooses none, a drag draws a lasso.
             return {"PASS_THROUGH"}
@@ -235,7 +235,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             remove = point_edits.delete_points if self.remove == "DELETE" else point_edits.dissolve_points
             if not remove(context, owner, index, {control}, session):
                 point_edits.delete_loops(owner, [index])
-            loops.put(owner.data.openclare_loops, "control", -1)
+            loops.put(loops.layer(owner.data), "control", -1)
             selection.choose(owner, {})
             return {"FINISHED"}
         if self.action in ("ADD", "SIMPLIFY"):
@@ -318,14 +318,14 @@ def draw_controls():
         return
     owner = tool_state.target(context)
     # Show Loops off hides the points and the pins with the loops.
-    if owner is None or not owner.data.openclare_loops.show:
+    if owner is None or not loops.layer(owner.data).show:
         return
     tree = mesh_surface.surface_tree(context, owner)
-    items, active = owner.data.openclare_loops.items, owner.data.openclare_loops.active
+    items, active = loops.layer(owner.data).items, loops.layer(owner.data).active
     points, ends, lines, chosen = [], [], [], []
     pinned, held = [], []
     axis = mirror.axis_of(owner)
-    picked = owner.data.openclare_loops.control
+    picked = loops.layer(owner.data).control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
             continue
@@ -428,7 +428,7 @@ def chosen_control(context):
     owner = tool_state.target(context)
     if owner is None:
         return None
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     if not 0 <= project.active < len(project.items):
         return None
     if not 0 <= project.control < len(project.items[project.active].controls):

@@ -20,6 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import generations, mesh_surface  # noqa: E402
 from openclare.mesh_overlay import anchor, draw, edit, edit_session, loops, pins, selection  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 
@@ -54,7 +55,7 @@ def meridian(count=60):
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 step = mesh_surface.step_of(ball)
 bpy.context.evaluated_depsgraph_get()
 

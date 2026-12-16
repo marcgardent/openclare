@@ -53,8 +53,8 @@ The tool lays every point on the source, even while the artist looks at the resu
 cast against the source's tree whether it is shown or not. The two surfaces are close, so the
 point lands under the mouse.
 
-**Storage (decision D2).** The loops are data of the source mesh, `mesh.openclare_loops`, as the
-poles are (`poles.py`): each loop a list of points in the space of the object, laid on the
+**Storage (decision D2).** The loops are data of the source mesh, in its overlays
+(`mesh.mesh_overlays`, the tools drawing in the active one), as the poles are (`poles.py`): each loop a list of points in the space of the object, laid on the
 surface, `closed`, its marks, and the state of the last remesh. Not curve objects: ten loops are
 not ten objects in the outliner, no Shrinkwrap is evaluated against a sculpt of millions of
 faces, and the tool edits points, not Bezier handles. Points that stray from the surface after

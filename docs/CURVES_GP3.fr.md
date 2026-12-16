@@ -24,7 +24,7 @@ Une boucle d'openclare a le même squelette. Ses points de contrôle, du premier
 
 | | Grease Pencil v3 | Boucle d'openclare |
 |---|---|---|
-| Une courbe | une plage de points d'un dessin | un élément de `mesh.openclare_loops` |
+| Une courbe | une plage de points d'un dessin | une courbe d'un calque de `mesh.mesh_overlays` |
 | Son début et sa fin | premier et dernier point | premier et dernier point de contrôle |
 | Fermée | `cyclic` | `closed` |
 | Genre de courbe | Bezier, Poly, NURBS, Catmull-Rom | Bezier ; Poly pour une boucle sans point de contrôle (plus bas) |

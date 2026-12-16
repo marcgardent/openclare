@@ -21,7 +21,7 @@ class Session:
 
     def __init__(self, context, owner, index):
         self.owner, self.index = owner, index
-        self.loop = owner.data.openclare_loops.items[index]
+        self.loop = loops.layer(owner.data).items[index]
         self.closed = self.loop.closed and len(self.loop.points) > 2
         self.surface = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))
         self.step = mesh_surface.step_of(owner)
@@ -119,7 +119,7 @@ def impose(context, owner, moved, hurried=False, settle=False):
     the shape changed. Returns the loops it moved."""
     if IMPOSING[0]:
         return set()
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     if not pin_cycles.any_pin(project) and not mirror.any_held(owner):
         return set()
     with quiet():
@@ -128,7 +128,7 @@ def impose(context, owner, moved, hurried=False, settle=False):
 
 def remember(owner, found=None):
     """Where the control points of `owner` are now, for the next `impose`."""
-    found = pin_cycles.by_id(owner.data.openclare_loops) if found is None else found
+    found = pin_cycles.by_id(loops.layer(owner.data)) if found is None else found
     LAST[owner.data.as_pointer()] = {one: tuple(control.co) for one, (_, _, control) in found.items()}
 
 

@@ -378,10 +378,11 @@ settings.quads = 800
 # first is a line of edges and nothing more; the second, the ridge, marks its
 # edges sharp and as seams.
 import mathutils  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1.0, location=(4.0, 0.0, 0.0))
 ball = bpy.context.active_object
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 
 
 def circle_at(height, count=96):
@@ -892,7 +893,7 @@ for loop, (points, closed), marked in zip(project.items, curves, marks):
     assert (openclare.mesh_overlay.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
 assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in curves[0][0]), "the circle is not on the ball"
 assert openclare.mesh_overlay.loops.summary(project) == "2 loops: 2 closed, 0 open", openclare.mesh_overlay.loops.summary(project)
-assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"
 with_loops, sharp_with_loops = remeshed_ball()
 print("LOOPS 2 curves made loops:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
 assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
@@ -1259,7 +1260,7 @@ second.openclare.quads = 500
 assert openclare.remesh.results.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
-assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_input"
+assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"
 # The poles are on the result: their panel is under the result's.
 assert openclare.remesh.panels.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_panel"
 assert not bpy.ops.object.openclare_remesh_again.poll()

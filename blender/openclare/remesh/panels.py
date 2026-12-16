@@ -9,12 +9,12 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS
 from ..base.objects import object_to_remesh
-from . import experimental, job, live_patches, picker, poles, preview, shown
+from . import curves, experimental, job, live_patches, picker, poles, preview, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
 from .results import is_source, models_of, poles_owner, source_of
-from .settings import SHAPE_PRESETS, decimating, draft_first
+from .settings import SHAPE_PRESETS, decimating, draft_first, symmetry_axis
 
 
 class DataPanel:
@@ -218,6 +218,10 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         layout.prop(settings, "symmetry", expand=True)
+        drawn = curves.mirror_of(owner)
+        if drawn != symmetry_axis(owner) and (curves.items(owner) or drawn is not None):
+            said = "none" if drawn is None else "XYZ"[drawn]
+            layout.label(text=f"The curves drawn are mirrored across {said}", icon="ERROR")
         # Decimate reads none of the shape.
         shaped = layout.column()
         shaped.active = not decimating(settings)

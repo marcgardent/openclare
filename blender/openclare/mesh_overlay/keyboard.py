@@ -132,7 +132,7 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         if found is not None and kind == "CURVES":
             # A click on a point of a curve takes the curve whole.
             found = ("LINE",) + tuple(found[1:])
-        elif found is not None and kind == "PINS" and not selection.is_pinned(owner.data.openclare_loops.items[found[1]].controls[found[2]]):
+        elif found is not None and kind == "PINS" and not selection.is_pinned(loops.layer(owner.data).items[found[1]].controls[found[2]]):
             found = None
         # Shift toggles; with no key held, the header's mode (a pen).
         mode = "TOGGLE" if self.extend else tool_state.pen_mode(context)
@@ -158,7 +158,7 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"CANCELLED"}
-        items = owner.data.openclare_loops.items
+        items = loops.layer(owner.data).items
         every = selection.filtered(owner, {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)},
                          tool_state.select_filter(context))
         if self.action == "SELECT":
@@ -190,7 +190,7 @@ taking them away"""
         owner = tool_state.target(context)
         if owner is None:
             return {"CANCELLED"}
-        items = owner.data.openclare_loops.items
+        items = loops.layer(owner.data).items
         now = selection.chosen(owner)
         if not self.pick:
             selection.choose(owner, {k: set(range(len(items[k].controls))) for k in now})
@@ -260,7 +260,7 @@ class OPENCLARE_OT_loops_mark(bpy.types.Operator):
             self.report({"WARNING"}, "Mark: choose a point of each loop to mark")
             return {"CANCELLED"}
         name, on, off = MARKS[self.mark]
-        items = owner.data.openclare_loops.items
+        items = loops.layer(owner.data).items
         for k in found:
             setattr(items[k], name, off if self.clear else on)
         count = len(found)
@@ -469,7 +469,7 @@ class OPENCLARE_OT_loops_split(bpy.types.Operator):
 def split_word(owner, k, n):
     """What a click of Split does to point n of loop k: "Unpin point", "Split
     loop", or None for an end that is not pinned."""
-    loop = owner.data.openclare_loops.items[k]
+    loop = loops.layer(owner.data).items[k]
     control = loop.controls[n]
     if control.pin_kind or control.mirror_axis:
         return "Unpin point"
@@ -544,7 +544,7 @@ class OPENCLARE_OT_loops_dissolve(bpy.types.Operator):
 def landing(context, owner, point):
     """How near a point must land on another to meet it: the pixels a press
     takes (`pixels.PICK`), in the space of the object, where it is."""
-    co = tuple(owner.data.openclare_loops.items[point[0]].controls[point[1]].co)
+    co = tuple(loops.layer(owner.data).items[point[0]].controls[point[1]].co)
     return pixels.PICK * pixels.pixel_at(context, owner, co)
 
 
@@ -611,7 +611,7 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
 
     @staticmethod
     def show(owner, point):
-        project = owner.data.openclare_loops
+        project = loops.layer(owner.data)
         loops.put(project, "active", point[0])
         loops.put(project, "control", point[1])
         selection.choose(owner, {point[0]: {point[1]}})
@@ -623,7 +623,7 @@ Alt+click: a point on the loop clicked (docs/PINS.md)"""
         for soft in pins.soft_pins(owner):
             at = pixels.to_screen(context, owner, soft)
             if at is not None and math.dist((at.x, at.y), mouse) <= pixels.PICK:
-                lines = [k for k, loop in enumerate(owner.data.openclare_loops.items)
+                lines = [k for k, loop in enumerate(loops.layer(owner.data).items)
                          if loops.visible(loop) and len(loop.points) >= 2
                          and min(math.dist(soft, tuple(point)) for point in loops.points_of(loop)) < 2.0 * mesh_surface.step_of(owner)]
                 selection.choose(owner, {})
@@ -649,7 +649,7 @@ completed by a new point at the other, pinned with it"""
         if owner is None:
             return {"CANCELLED"}
         taken = sorted((k, n) for k, points in selection.chosen(owner).items() for n in points)
-        project = owner.data.openclare_loops
+        project = loops.layer(owner.data)
         # The point of the loop edited last first: its loop is completed.
         taken.sort(key=lambda point: point[0] != project.active)
         if len(taken) == 2:
@@ -797,7 +797,7 @@ Pin mode: pin what the lasso takes"""
         tree = mesh_surface.surface_tree(context, owner)
         points, lines = {}, []
         xs, ys = [x for x, _ in self.path], [y for _, y in self.path]
-        for k, loop in enumerate(owner.data.openclare_loops.items):
+        for k, loop in enumerate(loops.layer(owner.data).items):
             if not loops.visible(loop):
                 continue
             for n, control in enumerate(loop.controls):
@@ -820,7 +820,7 @@ Pin mode: pin what the lasso takes"""
         found = {} if self.mode == "SET" else {k: set(points) for k, points in selection.chosen(owner).items()}
         taken = {}
         tree = mesh_surface.surface_tree(context, owner)
-        for k, loop in enumerate(owner.data.openclare_loops.items):
+        for k, loop in enumerate(loops.layer(owner.data).items):
             if not loops.visible(loop):
                 continue
             for n, control in enumerate(loop.controls):
@@ -934,7 +934,7 @@ one place"""
     def draw_drag(self):
         context = bpy.context
         k, n = self.point
-        items = self.owner.data.openclare_loops.items
+        items = loops.layer(self.owner.data).items
         if k >= len(items) or n >= len(items[k].controls):
             return
         start = pixels.to_screen(context, self.owner, items[k].controls[n].co)

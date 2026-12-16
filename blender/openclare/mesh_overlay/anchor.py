@@ -383,7 +383,7 @@ def reanchor(context, owner, index, before=None):
     point of the top of a thin plate does not fall on its bottom. Returns how
     many control points or points went, and whether the loop went (no piece
     left). Anchored by the timer a moment later."""
-    loop = owner.data.openclare_loops.items[index]
+    loop = loops.layer(owner.data).items[index]
     tree = mesh_surface.surface_tree(context, owner)
     step = mesh_surface.step_of(owner)
     far, near, reach = ORPHAN * step, CLIP * step, REACH * step
@@ -462,7 +462,7 @@ def reanchor(context, owner, index, before=None):
         pieces = [clip_run(line, run, closed, loose, placed) for run in runs]
         for piece in pieces[1:]:
             loops.add(owner.data, piece, False, loops.marks_of(loop))
-            made, loop = owner.data.openclare_loops.items[-1], owner.data.openclare_loops.items[index]
+            made, loop = loops.layer(owner.data).items[-1], loops.layer(owner.data).items[index]
             for name in point_edits.SETTINGS:
                 loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, pieces[0], False)
@@ -621,7 +621,7 @@ def follow(context, owner):
     mesh = seen(context, owner)
     positions = None
     moved = 0
-    for loop in owner.data.openclare_loops.items:
+    for loop in loops.layer(owner.data).items:
         if not loop.anchored or loop.anchored != key or not len(loop.points):
             continue
         if positions is None:
@@ -649,7 +649,7 @@ def follow(context, owner):
 
 def remove(owner, index):
     """Loop `index` of `owner` taken away, the list keeping its place."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     pin_cycles.forget_loop(project, index)
     project.items.remove(index)
     if project.active > index or project.active >= len(project.items):
@@ -664,7 +664,7 @@ def owners():
         data = owner.data
         if owner.type != "MESH" or data is None or data.as_pointer() in done:
             continue
-        if len(data.openclare_loops.items):
+        if len(loops.layer(data).items):
             done.add(data.as_pointer())
             yield owner
 
@@ -698,12 +698,12 @@ def step(context):
         if owner.mode == "OBJECT" and STATE["numbered"].get(name) != generation and number_faces(owner):
             # The faces numbered: each loop anchored again, its points then
             # knowing their faces.
-            for loop in owner.data.openclare_loops.items:
+            for loop in loops.layer(owner.data).items:
                 loops.put(loop, "anchored", "")
         if owner.mode == "OBJECT":
             STATE["numbered"][name] = generation
         key = key_of(context, owner)
-        items = owner.data.openclare_loops.items
+        items = loops.layer(owner.data).items
         lost = [0, 0]
         for index in reversed(range(len(items))):
             loop = items[index]

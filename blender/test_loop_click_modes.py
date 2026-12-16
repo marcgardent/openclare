@@ -19,6 +19,7 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, edit, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 STATE = {}
@@ -83,7 +84,7 @@ def release(end):
 
 
 def items():
-    return bpy.context.active_object.data.openclare_loops.items
+    return layer_to_write(bpy.context.active_object.data).items
 
 
 def snapshot():

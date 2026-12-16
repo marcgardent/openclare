@@ -7,7 +7,7 @@ from . import edit_session, loops, pin_cycles, pins, selection, tool_state
 
 
 def delete_loops(owner, indices):
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     for index in sorted(indices, reverse=True):
         pin_cycles.forget_loop(project, index)
         project.items.remove(index)
@@ -33,7 +33,7 @@ def take_away(context, action):
             gone.append(k)
     if gone:
         delete_loops(owner, gone)
-    loops.put(owner.data.openclare_loops, "control", -1)
+    loops.put(loops.layer(owner.data), "control", -1)
     selection.choose(owner, {})
     return {"FINISHED"}
 
@@ -60,7 +60,7 @@ def rebuilt(context, owner, k, session, runs, origin=None):
     Whether loop `k` stays."""
     curve = session.curve
     origin = list(range(len(curve))) if origin is None else origin
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     claimed = {origin[n] for n in runs[0] if origin[n] is not None}
     for run in runs[1:]:
         piece = [curve[n] for n in run]
@@ -108,7 +108,7 @@ def split_points(context, owner, k, points, session):
     the pinned ones unpinned, the loop cut at the others that are not ends,
     the point in both pieces; a closed loop opened there. Nothing moves.
     (unpinned, cuts made)."""
-    controls = owner.data.openclare_loops.items[k].controls
+    controls = loops.layer(owner.data).items[k].controls
     pinned = {n for n in points if controls[n].pin_kind or controls[n].mirror_axis}
     unpinned = pins.unpin_chosen(owner, {k: pinned}) if pinned else 0
     count, closed = len(session.curve), session.closed
@@ -141,7 +141,7 @@ def split_chosen(context, owner, found):
             continue
         one, two = split_points(context, owner, k, set(points), session)
         unpinned, cuts = unpinned + one, cuts + two
-    loops.put(owner.data.openclare_loops, "control", -1)
+    loops.put(loops.layer(owner.data), "control", -1)
     selection.choose(owner, {})
     loops.redraw_views()
     return split_said(unpinned, cuts)
@@ -153,5 +153,5 @@ def lone_point(owner, place):
     loop = loops.add(owner.data, [place], False, (False, False))
     control = loop.controls.add()
     control.co = control.left = control.right = place
-    loops.give_ids(owner.data.openclare_loops, (loop,))
-    return len(owner.data.openclare_loops.items) - 1
+    loops.give_ids(loops.layer(owner.data), (loop,))
+    return len(loops.layer(owner.data).items) - 1

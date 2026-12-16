@@ -21,6 +21,7 @@ for module in ("loops", "draw"):
 from openclare.base import bezier, generations, mesh_surface, pixels  # noqa: E402
 from openclare.mesh_overlay import picking  # noqa: E402
 from openclare.mesh_overlay import draw, edit, edit_session, keyboard, loops, point_edits, selection  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 loops.register()
 
@@ -43,7 +44,7 @@ def on_surface(owner, loop):
 
 
 ball = owner_of(bpy.ops.mesh.primitive_ico_sphere_add, subdivisions=5)
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 marks = (True, False)
 
 # A ring: closed, few control points, marks kept, on the surface.
@@ -79,7 +80,7 @@ kept = loops.curve_of(ring)
 path = str(pathlib.Path(tempfile.mkdtemp()) / "loops.blend")
 bpy.ops.wm.save_as_mainfile(filepath=path)
 bpy.ops.wm.open_mainfile(filepath=path)
-assert loops.curve_of(bpy.data.objects["Icosphere"].data.openclare_loops.items[0]) == kept
+assert loops.curve_of(layer_to_write(bpy.data.objects["Icosphere"].data).items[0]) == kept
 
 # The line on one side of a thin plate stays on that side.
 plate = owner_of(bpy.ops.mesh.primitive_cube_add)
@@ -93,7 +94,7 @@ assert surface((0.1, 0.1, -0.015))[1][2] < -0.9
 # The tools that edit a loop, as their mouse drives them.
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
-items = ball.data.openclare_loops.items
+items = layer_to_write(ball.data).items
 draw.kept(bpy.context, ball, latitude(0.0), True, marks, None, 0.02)
 loop = items[0]
 
@@ -267,7 +268,7 @@ keyboard.register()
 bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 count = len(project.items)
 assert bpy.ops.object.openclare_loops_select_all(action="SELECT") == {"FINISHED"}
 assert set(selection.chosen(ball)) == {k for k in range(count) if loops.visible(project.items[k]) and project.items[k].controls}

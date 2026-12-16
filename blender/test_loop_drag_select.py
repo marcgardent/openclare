@@ -20,6 +20,7 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
@@ -86,7 +87,7 @@ def drag(start):
 
 def control(k, n=None):
     """A control point of loop `k`: the one nearest its middle, or `n`."""
-    loop = owner().data.openclare_loops.items[k]
+    loop = layer_to_write(owner().data).items[k]
     if n is None:
         n = min(range(len(loop.controls)), key=lambda m: abs(loop.controls[m].co[0]))
     return n, pixel(tuple(loop.controls[n].co))
@@ -95,14 +96,14 @@ def control(k, n=None):
 def on_line(k):
     """A place of the line of loop `k`, the farthest on screen from its
     control points, so that a press there takes the line."""
-    loop = owner().data.openclare_loops.items[k]
+    loop = layer_to_write(owner().data).items[k]
     points = [pixel(tuple(c.co)) for c in loop.controls]
     return max((pixel(tuple(p.co)) for p in loop.points),
                key=lambda at: min(math.dist(at, p) for p in points))
 
 
 def whole(k):
-    return set(range(len(owner().data.openclare_loops.items[k].controls)))
+    return set(range(len(layer_to_write(owner().data).items[k].controls)))
 
 
 def chosen():
@@ -124,15 +125,15 @@ def points_click():
 
 def drag_line():
     assert chosen() == {0: {STATE["n0"]}}, chosen()
-    STATE["before"] = [tuple(p.co) for p in owner().data.openclare_loops.items[1].points]
+    STATE["before"] = [tuple(p.co) for p in layer_to_write(owner().data).items[1].points]
     drag(on_line(1))
 
 
 def check_line():
-    after = [tuple(p.co) for p in owner().data.openclare_loops.items[1].points]
+    after = [tuple(p.co) for p in layer_to_write(owner().data).items[1].points]
     assert after != STATE["before"], "the line dragged did not move"
     assert chosen() == {1: whole(1)}, chosen()
-    assert owner().data.openclare_loops.active == 1
+    assert layer_to_write(owner().data).active == 1
     print("DRAG: Points, the curve dragged by its line is the one selected, whole")
     n, at = control(0)
     STATE["n0"] = n
@@ -141,7 +142,7 @@ def check_line():
 
 def check_point():
     assert chosen() == {0: {STATE["n0"]}}, chosen()
-    assert owner().data.openclare_loops.active == 0
+    assert layer_to_write(owner().data).active == 0
     print("DRAG: Points, the point dragged is the one selected, alone")
     # Everything selected, then a drag of one point: the choice stays.
     key("A")

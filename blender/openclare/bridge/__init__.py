@@ -10,11 +10,13 @@ What it tells:
 - the remesh reads the curves of a mesh (`remesh.curves`, from
   `mesh_overlay.loops`), and knows when a tool of the curves is the active
   one (the poles are not drawn then);
-- the curves are mirrored across the plane of the remesh's Symmetry, the
-  same setting for both (`mesh_overlay.hooks`, from `remesh.settings`), are
-  those of the original of a result, and have the rows of quads of the
-  remesh drawn along them and said in their list, in the panel of the
-  remesh's input.
+- the remesh knows the mirror of the overlay it reads, to warn when its own
+  Symmetry is another (`remesh.curves.mirror_of`);
+- the curves of a result are those of its original, and have the rows of
+  quads of the remesh drawn along them and said in their list
+  (`mesh_overlay.hooks`);
+- the curves of a file of before the overlays go to an overlay of their
+  own, mirrored as the remesh's Symmetry was (`migrate_overlays`).
 """
 
 import bpy
@@ -30,8 +32,32 @@ from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 
 CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *panels.CLASSES)
 
+
+
+def migrate_overlays():
+    """The curves of the meshes of a file of before the overlays moved to an
+    overlay of their own (`loops.migrate`), mirrored as the remesh's Symmetry
+    of an object of the mesh was: then one setting mirrored both."""
+    for mesh in bpy.data.meshes:
+        made = loops.migrate(mesh)
+        if made is None:
+            continue
+        users = [obj for obj in bpy.data.objects if obj.data == mesh]
+        axis = settings.symmetry_axis(users[0]) if users else None
+        if axis is not None:
+            made.mirror = "XYZ"[axis]
+
+
+@bpy.app.handlers.persistent
+@errors.guarded
+def overlays_after_loading(*_):
+    """Another file: the curves of a file of before the overlays moved."""
+    migrate_overlays()
+
+
 HANDLERS = (
     (bpy.app.handlers.load_post, after_loading),
+    (bpy.app.handlers.load_post, overlays_after_loading),
 )
 
 # The rows of quads along the curves, as the panel of the curves last asked
@@ -70,19 +96,16 @@ def install_hooks():
     )
     hooks.install(
         source_of=original_of,
-        mirror_axis=settings.symmetry_axis,
-        set_mirror_axis=settings.set_symmetry_axis,
         drawn_on_curves=[rows_drawn.draw_along_curves],
         curve_said=curve_said,
         list_header=list_header,
-        panel_parent=panels.OPENCLARE_PT_input.bl_idname,
     )
     curves.install(
         loops_of=loops.loops_of,
         names_of=loops.names_of,
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
-        items=lambda owner: owner.data.openclare_loops.items,
+        items=lambda owner: loops.layer(owner.data).items,
         points_of=loops.points_of,
         sent=loops.sent,
         lines_of=loops.lines_of,
@@ -90,6 +113,7 @@ def install_hooks():
         marks_of=loops.marks_of,
         colour_of=lambda curve: overlay.curve_colour(*loops.marks_of(curve)),
         tool_active=lambda context: tool_state.loop_tool(context) is not None,
+        mirror_of=mirror.axis_of,
     )
 
 
@@ -143,6 +167,7 @@ def register(package, folder):
             adopt_scene_settings(scene)
         for owner in bpy.data.objects:
             adopt_preset(owner.openclare)
+        migrate_overlays()
     except AttributeError:
         pass
 

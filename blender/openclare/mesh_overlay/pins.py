@@ -64,7 +64,7 @@ def soft_pins(owner):
     hard pin (`pin_inside`). Hard pins are those made by the artist and kept
     in the file."""
     mesh = owner.data
-    items = mesh.openclare_loops.items
+    items = loops.layer(mesh).items
     near = 0.5 * mesh_surface.step_of(owner)
     hard = [tuple(control.co) for loop in items for control in loop.controls if control.pin_kind]
     # Written by a tool, or moved by a sculpt: the points say it.
@@ -113,7 +113,7 @@ def pin_inside(context, owner, points, lines, keep):
     if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different loops: points, or loops crossing")
     if taken:
-        place = tuple(sum(owner.data.openclare_loops.items[k].controls[n].co[i] for k, n in taken) / len(taken)
+        place = tuple(sum(loops.layer(owner.data).items[k].controls[n].co[i] for k, n in taken) / len(taken)
                       for i in range(3))
         place = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))(place)[0]
         if lines:
@@ -131,7 +131,7 @@ def one_per_loop(owner, taken, lines):
     (they close it)."""
     if not taken:
         return taken
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     middle = tuple(sum(project.items[k].controls[n].co[i] for k, n in taken) / len(taken) for i in range(3))
     kept = []
     for k in sorted({k for k, _ in taken}):
@@ -149,7 +149,7 @@ def pin_dropped(context, owner, point, target, place):
     loop), brought to a point put on it where it was dropped; then the
     connection rule."""
     k, n = point
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     if target[0] == "MIRROR":
         # On the cut of the mirror: put there, held there (M4).
         hold_points(context, owner, {k: {n}})
@@ -164,7 +164,7 @@ def pin_dropped(context, owner, point, target, place):
 
 def on_loop(context, owner, k, place):
     """The place of the line of loop `k` nearest `place`."""
-    curve, closed = edit_session.curve_now(owner.data.openclare_loops, k)
+    curve, closed = edit_session.curve_now(loops.layer(owner.data), k)
     paper, step = mesh_surface.paper_of(context, owner), mesh_surface.step_of(owner)
     along = paper.along(curve, closed, tuple(place), step)
     on = paper.at(curve, closed, *along, step) if along is not None else None
@@ -174,14 +174,14 @@ def on_loop(context, owner, k, place):
 
 
 def is_end(owner, k, n):
-    loop = owner.data.openclare_loops.items[k]
+    loop = loops.layer(owner.data).items[k]
     return not loop.closed and n in (0, len(loop.controls) - 1)
 
 
 def crossing_of(context, owner, a, b, keep=None):
     """Where the loops `a` and `b` cross (in the lasso, `keep`); raises
     Refused if they do not."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     lines = [(loops.points_of(project.items[k]), project.items[k].closed and len(project.items[k].points) > 2)
              for k in (a, b)]
     places = line_crossings.crossings(lines[0][0], lines[0][1], lines[1][0], lines[1][1], 0.5 * mesh_surface.step_of(owner))
@@ -197,7 +197,7 @@ def pin_together(context, owner, taken, lines, place):
     loop of `lines` at `place`, all brought to `place`, then connected two by
     two by `connect`. Every gesture that brings points together comes here.
     Returns what was done, in words."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different loops")
     for k in {k for k, _ in taken} | set(lines):
@@ -226,7 +226,7 @@ def resolve(context, owner, ids):
     the ends left, of different loops, fuse two by two; what is left (the
     points fused, inner points, an end alone) is pinned as one pin. Returns
     the words of each step."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
 
     def place_of(one):
         k, n, _ = pin_cycles.by_id(project)[one]
@@ -281,7 +281,7 @@ def across_cut(owner, a, b):
     """Whether the control points `a` and `b`, ends of two loops, meet on
     the cut of the mirror from its two sides: fused, the one loop would
     cross the cut (docs/DOM.md M2), so they are pinned there instead."""
-    items = owner.data.openclare_loops.items
+    items = loops.layer(owner.data).items
     (k, n), (j, m) = a, b
     if not (mirror.on_cut(owner, tuple(items[k].controls[n].co)) and mirror.on_cut(owner, tuple(items[j].controls[m].co))):
         return False
@@ -295,7 +295,7 @@ def connect(context, owner, a, b):
     between two ends, or the loop of A (an end first) completed by a new
     point at B, pinned with it. Returns (the id that stands for the place
     joined, what was done in words)."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     found = pin_cycles.by_id(project)
     (k, n, first), (j, m, second) = found[a], found[b]
     together = same_place(first.co, second.co)
@@ -354,7 +354,7 @@ def extrude(context, owner, k, n, place=None):
     the loop goes on; from inside a loop, a new loop from the point, pinned
     to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
     session = session_of(context, owner, k)
-    loop = owner.data.openclare_loops.items[k]
+    loop = loops.layer(owner.data).items[k]
     if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))
             and mirror.across_from(owner, [tuple(control.co) for control in loop.controls], place)):
         # From an end on the cut of the mirror to its other side: a new loop
@@ -379,7 +379,7 @@ def branch(context, owner, k, n, session, to=None):
     """A new open loop from control point `n` of loop `k` to `to`, or a
     little out across it, its first point pinned to that one: the index of
     the new loop."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     point, left, right, _ = session.curve[n]
     if to is None:
         along = bezier.sub(right, left)
@@ -415,7 +415,7 @@ def drawn_pins(owner, points, closed, reach, skip=None):
     near = 0.5 * mesh_surface.step_of(owner)
     found = []
     ends = [] if closed else [points[0], points[-1]]
-    for j, loop in enumerate(owner.data.openclare_loops.items):
+    for j, loop in enumerate(loops.layer(owner.data).items):
         if j == skip or not loops.visible(loop) or len(loop.points) < 2:
             continue
         line = loops.points_of(loop).astype(numpy.float64)
@@ -449,7 +449,7 @@ def nearest_snap(context, owner, k, end, reach):
     `end`, within `reach`: a `Snap`, or None. A line wins over a point only
     if it is nearer."""
     best = None
-    for j, loop in enumerate(owner.data.openclare_loops.items):
+    for j, loop in enumerate(loops.layer(owner.data).items):
         if j == k or not loops.visible(loop) or len(loop.controls) < 2:
             continue
         controls = [tuple(control.co) for control in loop.controls]
@@ -476,7 +476,7 @@ def pin_ends(context, owner, ends, reach):
     """The ends `ends` (ids) of a loop just drawn snapped onto the loop each
     stops within `reach` of and pinned there (`pin_dropped`). Returns the
     places pinned."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     items = project.items
     places = []
     for end_id in ends:
@@ -502,7 +502,7 @@ def pin_ends(context, owner, ends, reach):
 def pin_crossings(context, owner, k, ends, reach):
     """A pin at each crossing of loop `k` with another visible loop, but
     within `reach` of the places `ends` already pinned. Returns how many."""
-    items = owner.data.openclare_loops.items
+    items = loops.layer(owner.data).items
     near = 0.5 * mesh_surface.step_of(owner)
     places = list(ends)
     crossed = 0
@@ -527,7 +527,7 @@ def pin_drawn(context, owner, k, reach):
     within `reach` of another loop snapped onto it and pinned there (to its
     control point if one is that near), and a pin at each crossing with
     another loop. Returns what was done, in words, or None."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     items = project.items
     if not 0 <= k < len(items) or len(items[k].controls) < 2:
         return None
@@ -555,7 +555,7 @@ def land(context, owner, point, reach):
     brought together and connected by the rule; else within `reach` of the
     line of another loop: pinned to a point put on it there (docs/DOM.md P2).
     Returns the words, or None if it landed on nothing."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     k, n = point
     here = tuple(project.items[k].controls[n].co)
     best = None
@@ -582,7 +582,7 @@ def line_near(context, owner, k, here, reach):
     """The loop other than `k` whose line passes nearest `here`, within
     `reach`, and the place on it: (loop, place), or None."""
     best = None
-    for j, loop in enumerate(owner.data.openclare_loops.items):
+    for j, loop in enumerate(loops.layer(owner.data).items):
         if j == k or not loops.visible(loop) or len(loop.points) < 2:
             continue
         # The sampled line first, a step apart, to look closer only near it.
@@ -601,7 +601,7 @@ def line_near(context, owner, k, here, reach):
 def join(context, owner, a, b):
     """F on two points ((loop, index)): the connection rule, the points
     where they are. Returns what was done, in words; raises Refused."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     ids = [project.items[k].controls[n].id for k, n in (a, b)]
     return connect(context, owner, *ids)[1]
 
@@ -610,7 +610,7 @@ def merge_ends(context, owner, a, b, segment=False):
     """Two ends of open loops made one point, at their middle, without a pin:
     the two loops joined into one, or one loop closed. `segment` (F, as in
     Blender): the ends kept, a segment made between them."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     (k, n), (j, m) = a, b
     surface = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))
     first, second = project.items[k].controls[n], project.items[j].controls[m]
@@ -738,7 +738,7 @@ def move_points(context, owner, places):
 def unpin_chosen(owner, chosen):
     """The pins of the points `chosen` taken away, their pins on the cut of
     the mirror too: how many points were pinned."""
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     found = pin_cycles.by_id(project)
     count = 0
     for k, points in chosen.items():
@@ -756,7 +756,7 @@ def snap_ends(context, owner, k, reach):
     """Each end of loop `k` within `reach` of the cut (or on it) put on the
     cut and held there (M4): how many."""
     axis = mirror.axis_of(owner)
-    loop = owner.data.openclare_loops.items[k]
+    loop = loops.layer(owner.data).items[k]
     if axis is None or loop.closed or not len(loop.controls):
         return 0
     ends = sorted({0, len(loop.controls) - 1})
@@ -773,7 +773,7 @@ def hold_points(context, owner, points):
         raise Refused("Turn a mirror on first: X, Y or Z in the header")
     count = 0
     for k, indices in points.items():
-        loop = owner.data.openclare_loops.items[k]
+        loop = loops.layer(owner.data).items[k]
         mirror.hold(loop, indices, axis)
         session = edit_session.Session(context, owner, k)
         if session.curve and session.take(session.curve):
@@ -800,7 +800,7 @@ def land_on_mirror(context, owner, point, reach):
     if axis is None:
         return None
     k, n = point
-    loop = owner.data.openclare_loops.items[k]
+    loop = loops.layer(owner.data).items[k]
     control = loop.controls[n]
     if mirror.is_held(control, axis):
         return "On the mirror"
@@ -823,7 +823,7 @@ def mirror_lasso(context, owner, points, lines, keep, seen):
         return None
     taken = {k: set(found) for k, found in points.items()}
     for k in lines:
-        line = [tuple(map(float, point)) for point in loops.points_of(owner.data.openclare_loops.items[k])]
+        line = [tuple(map(float, point)) for point in loops.points_of(loops.layer(owner.data).items[k])]
         inside = [point for point in line if keep(point)] or line
         nearest = min(inside, key=lambda point: abs(point[axis]))
         taken.setdefault(k, set()).add(put_on(context, owner, k, nearest))

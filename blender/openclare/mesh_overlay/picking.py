@@ -23,8 +23,8 @@ def pick(context, owner, mouse, what):
     edited last. None if there is none. The places are put on the screen all
     at once: the mouse is followed over many loops without a lag."""
     tree = mesh_surface.surface_tree(context, owner)
-    items = owner.data.openclare_loops.items
-    active = owner.data.openclare_loops.active
+    items = loops.layer(owner.data).items
+    active = loops.layer(owner.data).active
 
     def nearest(found, points):
         if not len(found):

@@ -26,6 +26,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import loops  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 
@@ -64,7 +65,7 @@ def warm_up():
 
 def sculpt():
     ball = bpy.context.active_object
-    loop = ball.data.openclare_loops.items[0]
+    loop = layer_to_write(ball.data).items[0]
     assert loop.anchored, "the timer did not anchor the loop"
     STATE["before"] = loops.points_of(loop).astype(numpy.float64)
     window, area, region = view()
@@ -119,7 +120,7 @@ def check():
     sculpted = numpy.abs(numpy.linalg.norm(positions, axis=1) - 1.0).max()
     faces = [tuple(polygon.vertices) for polygon in mesh.polygons]
     tree = BVHTree.FromPolygons([tuple(p) for p in positions], faces)
-    now = loops.points_of(mesh.openclare_loops.items[0]).astype(numpy.float64)
+    now = loops.points_of(layer_to_write(mesh).items[0]).astype(numpy.float64)
     moved = numpy.linalg.norm(now - STATE["before"], axis=1).max()
     gap = max(tree.find_nearest(tuple(point))[3] for point in now)
     print(f"ANCHOR sculpt: the sphere sculpted by {sculpted:.3f}, the ring moved by {moved:.3f}, at most {gap:.1e} off the sculpted surface")

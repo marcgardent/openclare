@@ -74,6 +74,8 @@ HOOKS = {
     "colour_of": white,
     # Whether a tool of the curves is the active tool.
     "tool_active": false,
+    # The axis (0, 1, 2) of the mirror of the curves of an object, or None.
+    "mirror_of": none,
 }
 DEFAULTS = dict(HOOKS)
 
@@ -137,3 +139,7 @@ def colour_of(curve):
 
 def tool_active(context):
     return HOOKS["tool_active"](context)
+
+
+def mirror_of(owner):
+    return HOOKS["mirror_of"](owner)

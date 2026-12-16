@@ -23,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import mesh_surface  # noqa: E402
 from openclare.mesh_overlay import anchor, draw, loops  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 
@@ -57,7 +58,7 @@ def looks():
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = bpy.context.active_object
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 
 # A ring drawn as a curve (control points and handles), and a meridian kept
 # as drawn (points only).
@@ -294,7 +295,7 @@ bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, location=(5.0, 0.0, 0.0))
 edited = bpy.context.active_object
 draw.kept(bpy.context, edited, latitude(0.0), True, (False, False), None, 0.02)
 looks()
-belt = edited.data.openclare_loops.items[0]
+belt = layer_to_write(edited.data).items[0]
 assert belt.anchored and belt.closed
 controls = len(belt.controls)
 bpy.ops.object.mode_set(mode="EDIT")
@@ -307,7 +308,7 @@ bmesh.ops.delete(edit_mesh, geom=[face for face in edit_mesh.faces
 bmesh.update_edit_mesh(edited.data)
 looks()
 looks()
-belt = edited.data.openclare_loops.items[0]
+belt = layer_to_write(edited.data).items[0]
 assert edited.mode == "EDIT"
 assert not belt.closed, "faces deleted in Edit Mode did not cut the loop there"
 assert len(belt.controls) == controls + 2, f"the loop was not cut on the rim ({controls} -> {len(belt.controls)})"
@@ -317,7 +318,7 @@ gaps = ends_on_rim(belt, (True, True))
 assert max(gaps) < 0.1 * mesh_surface.step_of(edited), f"the loop cut in Edit Mode does not end on the rim ({gaps})"
 bpy.ops.object.mode_set(mode="OBJECT")
 looks()
-assert len(edited.data.openclare_loops.items[0].controls) == controls + 2, "the loop changed again in Object Mode"
+assert len(layer_to_write(edited.data).items[0].controls) == controls + 2, "the loop changed again in Object Mode"
 print(f"ANCHOR edit mode: the belt cut on the rim while editing, {controls} -> {controls + 2} control points")
 
 openclare.unregister()

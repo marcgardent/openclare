@@ -115,6 +115,7 @@ sys.path.insert(0, os.environ.get("OPENCLARE_ADDON") or str(ROOT / "blender"))
 import openclare  # noqa: E402
 from openclare.base import mesh_surface, trace  # noqa: E402
 from openclare.mesh_overlay import draw, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 arguments = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 QUADS = int(arguments[0]) if arguments else 3000
@@ -209,9 +210,9 @@ def setup():
         draw.kept(bpy.context, target, trace.resampled(points, step, True), True, (False, False), None, 0.5 * step)
     RECORD["setup"] = time.perf_counter() - began
     RECORD["faces"] = len(target.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
-    RECORD["curves"] = len(target.data.openclare_loops.items)
-    RECORD["controls"] = sum(len(loop.controls) for loop in target.data.openclare_loops.items)
-    RECORD["points"] = sum(len(loop.points) for loop in target.data.openclare_loops.items)
+    RECORD["curves"] = len(layer_to_write(target.data).items)
+    RECORD["controls"] = sum(len(loop.controls) for loop in layer_to_write(target.data).items)
+    RECORD["points"] = sum(len(loop.points) for loop in layer_to_write(target.data).items)
     bpy.types.SpaceView3D.draw_handler_add(frame_drawn, (), "WINDOW", "POST_PIXEL")
 
 
@@ -231,7 +232,7 @@ def seen_place(tree, region, view_3d, point):
 
 def seen_control():
     """A control point of a curve in the middle, seen, far from the borders."""
-    project = owner().data.openclare_loops
+    project = layer_to_write(owner().data)
     _, _, region = view()
     tree = mesh_surface.surface_tree(bpy.context, owner())
     best = None
@@ -367,7 +368,7 @@ def pin():
     end()
     # The front curve and the ring nearest the middle cross: a lasso round
     # the crossing with P pins them.
-    project = owner().data.openclare_loops
+    project = layer_to_write(owner().data)
     front = len(project.items) - 1
     k, n, at = STATE["target"]
     ring = k if k != front else 0
@@ -395,7 +396,7 @@ def pin():
 
 def drag_pin():
     end()
-    project = owner().data.openclare_loops
+    project = layer_to_write(owner().data)
     pinned = [(k, n) for k, loop in enumerate(project.items) for n, c in enumerate(loop.controls) if c.pin_kind]
     RECORD["pinned"] = len(pinned)
     if not pinned:

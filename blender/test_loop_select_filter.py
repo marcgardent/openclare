@@ -21,6 +21,7 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, overlay, pins, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
@@ -85,7 +86,7 @@ def key(kind):
 
 def point_of(k, pinned):
     """A control point of loop `k`, pinned or not, away from the others."""
-    loop = owner().data.openclare_loops.items[k]
+    loop = layer_to_write(owner().data).items[k]
     for n, control in enumerate(loop.controls):
         if selection.is_pinned(control) == pinned and (pinned or abs(control.co[0]) + abs(control.co[2]) > 0.3):
             return n, tuple(control.co)
@@ -136,7 +137,7 @@ def press(kind):
 
 def check_curves():
     assert tool_state.select_filter(bpy.context) == "CURVES"
-    count = len(owner().data.openclare_loops.items[0].controls)
+    count = len(layer_to_write(owner().data).items[0].controls)
     # The point chosen kept as it was: the keys act on it (R12).
     assert selection.chosen(owner()) == {0: {STATE["free"][0]}}, selection.chosen(owner())
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring",
@@ -145,7 +146,7 @@ def check_curves():
 
 
 def check_curve_click():
-    count = len(owner().data.openclare_loops.items[1].controls)
+    count = len(layer_to_write(owner().data).items[1].controls)
     assert selection.chosen(owner()) == {1: set(range(count))}, selection.chosen(owner())
     STATE["orange_curves"] = orange()
     print(f"FILTER: Curves, a click took the curve whole; band of {STATE['orange_curves']} px "
@@ -162,7 +163,7 @@ def check_pins():
     assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS, tool_state.loop_tool(bpy.context)
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_pin", "openclare.loop_split"]
     # The curve chosen kept as it was.
-    assert selection.chosen(owner()) == {1: set(range(len(owner().data.openclare_loops.items[1].controls)))}
+    assert selection.chosen(owner()) == {1: set(range(len(layer_to_write(owner().data).items[1].controls)))}
     click(pixel(point_of(0, False)[1]))
 
 
@@ -174,7 +175,7 @@ def check_pin_free():
 
 def check_pin_click():
     chosen = selection.chosen(owner())
-    items = owner().data.openclare_loops.items
+    items = layer_to_write(owner().data).items
     assert len(chosen) == 1 and all(selection.is_pinned(items[k].controls[n]) for k, p in chosen.items() for n in p), chosen
     print("FILTER: Pins, a free point left, a pinned one taken; Edit gave way to Select")
 

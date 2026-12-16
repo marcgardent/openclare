@@ -1,10 +1,10 @@
 """The mirror of the loops (docs/DOM.md, DOM-24, rules M1 to M4).
 
 The mirror is the plane through the origin of the object across one of its
-axes: the plane of the remesh's Symmetry (`OpenclareSettings.symmetry`), one
-setting for both. With it on, its cut, the line where the plane cuts the
-mesh, is drawn on the mesh, and each loop's image across the plane is drawn
-and followed by the remesh (`loops.mirrors`).
+axes, a setting of each overlay (`MeshOverlay.mirror`). With it on, its cut,
+the line where the plane cuts the mesh, is drawn on the mesh, and each
+loop's image across the plane is drawn (`loops.mirrors`). The remesh has a
+Symmetry of its own, which mirrors the curves it reads.
 
 No loop crosses the cut. A loop stays on its side: the side most of it lies
 on, or for a loop being made, the side it starts on. The one function that
@@ -27,7 +27,7 @@ import bpy
 import numpy
 
 from ..base import bezier, mesh_surface, pixels
-from . import hooks, loops, tool_state
+from . import loops, tool_state
 
 # The colours of the cut, by axis: those of Blender's axes.
 COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9))
@@ -37,10 +37,11 @@ HAIR = 1e-3
 WORD = "Mirror"
 
 
-def axis_of(owner):
-    """The axis of the mirror of `owner`: 0, 1 or 2, or None when it is off
-    (as told by `hooks.mirror_axis`)."""
-    return hooks.mirror_axis(owner)
+def axis_of(owner, overlay=None):
+    """The axis of the mirror of the active overlay of `owner` (or of
+    `overlay`): 0, 1 or 2, or None when it is off."""
+    mirror = (overlay if overlay is not None else loops.layer(owner.data)).mirror
+    return "XYZ".index(mirror) if mirror in ("X", "Y", "Z") else None
 
 
 def hair_of(owner):
@@ -191,7 +192,7 @@ def any_held(owner):
     on."""
     axis = axis_of(owner)
     return axis is not None and any(
-        is_held(control, axis) for loop in owner.data.openclare_loops.items for control in loop.controls)
+        is_held(control, axis) for loop in loops.layer(owner.data).items for control in loop.controls)
 
 
 def strays(context, owner):
@@ -202,7 +203,7 @@ def strays(context, owner):
         return {}
     hair = hair_of(owner)
     return {(k, n): onto_cut(context, owner, axis, tuple(control.co))
-            for k, loop in enumerate(owner.data.openclare_loops.items)
+            for k, loop in enumerate(loops.layer(owner.data).items)
             for n, control in enumerate(loop.controls)
             if is_held(control, axis) and abs(control.co[axis]) > hair}
 
@@ -313,16 +314,16 @@ def near_cut(context, owner, mouse, radius):
 
 
 def toggle(owner, axis):
-    """The mirror of `owner` across `axis` ("X", "Y" or "Z") turned on, or
-    off if it is on."""
-    index = "XYZ".index(axis)
-    hooks.set_mirror_axis(owner, None if axis_of(owner) == index else index)
+    """The mirror of the active overlay of `owner` across `axis` ("X", "Y"
+    or "Z") turned on, or off if it is on."""
+    overlay = loops.layer_to_write(owner.data)
+    overlay.mirror = "NONE" if overlay.mirror == axis else axis
     loops.redraw_views()
 
 
 class OPENCLARE_OT_loops_mirror(bpy.types.Operator):
-    """Mirror the loops across the plane through the origin of the object across this axis: the plane of the remesh's
-Symmetry. Its cut is drawn on the mesh; no loop crosses it, a point taken beyond it is pinned on it"""
+    """Mirror the curves of the active overlay across the plane through the origin of the object across this axis.
+Its cut is drawn on the mesh; no loop crosses it, a point taken beyond it is pinned on it"""
 
     bl_idname = "object.openclare_loops_mirror"
     bl_label = "Mirror"
@@ -342,7 +343,7 @@ Symmetry. Its cut is drawn on the mesh; no loop crosses it, a point taken beyond
 def draw_header(context, layout):
     """The buttons X, Y, Z of the mirror, in the header of the Loops tool."""
     owner = tool_state.target(context)
-    if owner is None or not hooks.has_mirror():
+    if owner is None:
         return
     row = layout.row(align=True)
     row.label(text="Mirror", icon="MOD_MIRROR")

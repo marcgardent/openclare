@@ -22,7 +22,7 @@ from bl_ui.space_toolsystem_common import ToolSelectPanelHelper, _activate_by_it
 from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, glyphs, pixels
-from . import draw, edit, keyboard, mirror, overlay, shortcuts, tool_state
+from . import draw, edit, keyboard, loops, mirror, overlay, shortcuts, tool_state
 from .overlay import curve_colour
 
 # The classes of the modes, in the blocks of the column (`tool_state.BLOCKS`,
@@ -479,12 +479,12 @@ def draw_cursor_hover(mouse):
     if tool == draw.OPENCLARE_TL_loop_delete.bl_idname:
         index, screen = draw.loop_pressed(context, owner, in_region, draw.BRUSH_PIXELS)
         if index is not None:
-            draw.draw_doomed(context, screen + corner, owner.data.openclare_loops.items[index].closed, mouse)
+            draw.draw_doomed(context, screen + corner, loops.layer(owner.data).items[index].closed, mouse)
         return
-    if (tool in edit.IDS or tool == tool_state.LOOPS) and owner.data.openclare_loops.show:
+    if (tool in edit.IDS or tool == tool_state.LOOPS) and loops.layer(owner.data).show:
         edit.draw_hover(context, owner, tool, mouse, corner)
         return
-    if tool == tool_state.SPLIT and owner.data.openclare_loops.show:
+    if tool == tool_state.SPLIT and loops.layer(owner.data).show:
         keyboard.draw_split_hover(context, owner, mouse, corner)
         return
     if tool == tool_state.EXTRUDE:

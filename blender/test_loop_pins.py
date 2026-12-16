@@ -23,6 +23,7 @@ for module in ("loops", "draw"):
     importlib.import_module("openclare.mesh_overlay." + module)
 from openclare.base import bezier  # noqa: E402
 from openclare.mesh_overlay import draw, edit, edit_session, loops, pin_cycles, pins, point_edits  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 loops.register()
 context = bpy.context
@@ -41,7 +42,7 @@ other = [(-math.sqrt(1.0 - z * z), 0.0, z) for z in (-0.6 + 0.4 * k / 40 for k i
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 ball = context.active_object
-project = ball.data.openclare_loops
+project = layer_to_write(ball.data)
 items = project.items
 marks = (False, False)
 # Two short arcs on the front, below the equator, ends facing.
@@ -196,12 +197,12 @@ kept = [(c.id, c.pin_kind, c.pin_target, 0) for loop in items for c in loop.cont
 path = str(pathlib.Path(tempfile.mkdtemp()) / "pins.blend")
 bpy.ops.wm.save_as_mainfile(filepath=path)
 bpy.ops.wm.open_mainfile(filepath=path)
-items = bpy.data.objects["Icosphere"].data.openclare_loops.items
+items = layer_to_write(bpy.data.objects["Icosphere"].data).items
 assert [(c.id, c.pin_kind, c.pin_target, 0) for loop in items for c in loop.controls] == kept
 
 # The meridian taken away: the pins on it go; the pin of three it was in
 # keeps the other two together.
-project = bpy.data.objects["Icosphere"].data.openclare_loops
+project = layer_to_write(bpy.data.objects["Icosphere"].data)
 pin_cycles.forget_loop(project, 1)
 project.items.remove(1)
 left = pin_cycles.groups(pin_cycles.by_id(project))
@@ -218,7 +219,7 @@ draw.kept(context, globe, high, True, marks, None, 0.02)
 stroke = [(0.4, -math.sqrt(1.0 - 0.16 - z * z), z) for z in (0.62 - 1.12 * k / 50 for k in range(51))]
 index = draw.kept(context, globe, stroke, False, marks, None, 0.02)
 said = pins.pin_drawn(context, globe, index, 0.05)
-gl = globe.data.openclare_loops
+gl = layer_to_write(globe.data)
 found_here = pin_cycles.by_id(gl)
 groups = pin_cycles.groups(found_here)
 assert len(groups) == 2 and all(len(group) == 2 for group in groups), (said, groups)
@@ -344,7 +345,7 @@ bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
 plain = context.active_object
 draw.kept(context, plain, equator, True, marks, None, 0.02)
 draw.kept(context, plain, [bezier.unit((-0.3 + 0.01 * k, -0.9, 0.35)) for k in range(41)], False, marks, None, 0.02)
-pl = plain.data.openclare_loops
+pl = layer_to_write(plain.data)
 count = len(pl.items[0].controls)
 on_equator = (math.cos(-1.25), math.sin(-1.25), 0.0)
 new = pins.extrude(context, plain, 1, len(pl.items[1].controls) - 1, on_equator)
@@ -377,7 +378,7 @@ for with_point in (False, True):
     draw.kept(context, three, equator, True, marks, None, 0.02)
     draw.kept(context, three, [bezier.unit((-0.5 + 0.01 * k, -0.9, 0.3)) for k in range(41)], False, marks, None, 0.02)
     draw.kept(context, three, [bezier.unit((0.1 + 0.01 * k, -0.9, 0.3)) for k in range(41)], False, marks, None, 0.02)
-    tp = three.data.openclare_loops
+    tp = layer_to_write(three.data)
     a_end, b_start = len(tp.items[1].controls) - 1, 0
     if with_point:
         front_point = min(range(len(tp.items[0].controls)), key=lambda n: tp.items[0].controls[n].co[1])

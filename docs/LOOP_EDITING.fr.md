@@ -55,8 +55,8 @@ L'outil pose tout point sur la source, même quand l'artiste regarde le résulta
 partent vers l'arbre de la source, affichée ou non. Les deux surfaces sont proches, le point
 tombe sous la souris.
 
-**Stockage (décision D2).** Les loops sont des données du maillage source,
-`mesh.openclare_loops`, comme les pôles (`poles.py`) : chaque loop une liste de points dans
+**Stockage (décision D2).** Les loops sont des données du maillage source, dans ses
+calques (`mesh.mesh_overlays`, les outils dessinant dans le calque actif), comme les pôles (`poles.py`) : chaque loop une liste de points dans
 l'espace de l'objet, posés sur la surface, `closed`, ses marques et l'état du dernier remesh.
 Pas d'objets courbes : dix loops ne font pas dix objets dans l'outliner, aucun Shrinkwrap n'est
 évalué contre une sculpture de millions de faces, et l'outil édite des points, pas des poignées

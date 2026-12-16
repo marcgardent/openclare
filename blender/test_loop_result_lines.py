@@ -18,6 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, overlay  # noqa: E402
 from openclare.remesh import rows_drawn  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
@@ -73,7 +74,7 @@ def check_source():
     # A result, elsewhere so that its lines are told apart, made active.
     ball = STATE["ball"]
     result = bpy.data.objects.new("ball.quads", ball.data.copy())
-    result.data.openclare_loops.items.clear()
+    layer_to_write(result.data).items.clear()
     bpy.context.collection.objects.link(result)
     result.location = (3.0, 0.0, 0.0)
     result.openclare_source = ball

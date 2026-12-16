@@ -156,8 +156,10 @@ class OpenclareLoop(bpy.types.PropertyGroup):
     )
 
 
-class OpenclareLoops(bpy.types.PropertyGroup):
-    """The loops of the retopo project of a mesh."""
+class MeshOverlay(bpy.types.PropertyGroup):
+    """A mesh overlay: curves drawn on the surface of a mesh, kept as data of
+    the mesh. A mesh has several (`MeshOverlays`); the tools draw in the
+    active one."""
 
     items: bpy.props.CollectionProperty(type=OpenclareLoop, options=set())
     active: bpy.props.IntProperty(
@@ -179,11 +181,120 @@ class OpenclareLoops(bpy.types.PropertyGroup):
     next_id: bpy.props.IntProperty(options={"HIDDEN"}, default=1)
     show: bpy.props.BoolProperty(
         options=set(),
-        name="Show Loops",
-        description="Draw the loops on the object and on its results, in the colour of their marks",
+        name="Show",
+        description="Draw the curves of this overlay on the object and on its results, in the colour of their marks",
         default=True,
         update=written,
     )
+    mirror: bpy.props.EnumProperty(
+        options=set(),
+        name="Mirror",
+        description="The plane through the origin of the object the curves of this overlay are mirrored across: its "
+        "cut is drawn on the mesh, no curve crosses it",
+        items=[("NONE", "None", "No mirror"), ("X", "X", "Across X"), ("Y", "Y", "Across Y"), ("Z", "Z", "Across Z")],
+        default="NONE",
+        update=written,
+    )
+
+
+def overlay_chosen(overlays, _context=None):
+    """The update of the active overlay: the views redrawn."""
+    written(overlays)
+
+
+class MeshOverlays(bpy.types.PropertyGroup):
+    """The overlays of a mesh, and the active one."""
+
+    items: bpy.props.CollectionProperty(type=MeshOverlay, options=set())
+    active: bpy.props.IntProperty(
+        options={"HIDDEN"},
+        name="Active Overlay",
+        description="The overlay the tools draw in",
+        default=0,
+        update=overlay_chosen,
+    )
+
+
+class NoOverlay:
+    """What `layer` gives for a mesh with no overlay yet: an overlay with no
+    curve, read only. A tool that writes asks `layer_to_write` instead."""
+
+    __slots__ = ()
+    items = ()
+    active = -1
+    control = -1
+    next_id = 1
+    show = True
+    mirror = "NONE"
+    name = ""
+
+    def __setattr__(self, name, value):
+        raise TypeError(f"no overlay to write {name} in: ask layer_to_write")
+
+    def __setitem__(self, name, value):
+        raise TypeError(f"no overlay to write {name} in: ask layer_to_write")
+
+
+NO_OVERLAY = NoOverlay()
+# The name of the overlay a mesh is given when it has none, and of the one
+# the curves of a file of before the overlays go to (`migrate`).
+FIRST = "Overlay"
+
+
+def layer(mesh):
+    """The active overlay of `mesh`, the one the tools draw in; `NO_OVERLAY`
+    if it has none."""
+    overlays = mesh.mesh_overlays
+    index = overlays.active
+    return overlays.items[index] if 0 <= index < len(overlays.items) else NO_OVERLAY
+
+
+def overlay_of(curve):
+    """The overlay `curve` is a curve of."""
+    path = curve.path_from_id()
+    return curve.id_data.path_resolve(path[: path.rindex(".items[")])
+
+
+def add_layer(mesh, name=FIRST):
+    """A new overlay of `mesh`, named after `name`, made the active one."""
+    overlays = mesh.mesh_overlays
+    taken = {one.name for one in overlays.items}
+    unique, number = name, 1
+    while unique in taken:
+        unique, number = f"{name}.{number:03d}", number + 1
+    made = overlays.items.add()
+    made.name = unique
+    # As the tools write: a new overlay is no change of the mesh.
+    put(overlays, "active", len(overlays.items) - 1)
+    return made
+
+
+def layer_to_write(mesh):
+    """The active overlay of `mesh`, made if it has none."""
+    found = layer(mesh)
+    return add_layer(mesh) if found is NO_OVERLAY else found
+
+
+def shown_layers(mesh):
+    """The overlays of `mesh` whose curves are drawn."""
+    return [one for one in mesh.mesh_overlays.items if one.show]
+
+
+def migrate(mesh):
+    """The curves of a file of before the overlays (`Mesh.openclare_loops`,
+    read as the ID property the file kept) moved to an overlay of their own,
+    named `FIRST`. Returns it; None if `mesh` had none."""
+    old = mesh.get("openclare_loops")
+    if old is None or mesh.library is not None:
+        return None
+    made = None
+    if len(old.get("items", ())):
+        made = add_layer(mesh)
+        for key in old.keys():
+            made[key] = old[key].to_dict() if hasattr(old[key], "to_dict") else (
+                [item.to_dict() for item in old[key]] if key == "items" else old[key])
+    del mesh["openclare_loops"]
+    return made
 
 
 def marks_of(loop):
@@ -234,8 +345,9 @@ def put_points(loop, columns):
 def add(mesh, points, closed, marks, name=None):
     """A new loop of `mesh` through `points` (in the space of the object),
     with the marks (sharp, seam). Returns it."""
-    loop = mesh.openclare_loops.items.add()
-    loop.name = name or f"Loop {len(mesh.openclare_loops.items)}"
+    curves = layer_to_write(mesh).items
+    loop = curves.add()
+    loop.name = name or f"Loop {len(curves)}"
     put(loop, "sharp", bool(marks[0]))
     put(loop, "seam", bool(marks[1]))
     set_points(loop, points, closed)
@@ -292,7 +404,7 @@ def set_curve(loop, curve, line, closed, kept=None):
         if was is not None and was < len(before):
             for name, value in zip(KEPT, before[was][1]):
                 setattr(control, name, value)
-    project = loop.id_data.openclare_loops
+    project = overlay_of(loop)
     give_ids(project, (loop,))
     left = {before[was][1][0] for was in kept if was is not None and was < len(before)}
     gone = {one: (kind, target) for _, (one, kind, target, *_) in before if one > 0 and one not in left}
@@ -413,7 +525,7 @@ def loops_of(mesh, axis=None):
     more, and across the mirror of the object `axis`. Loops of fewer than
     two points, and those taken out of the remesh, are left out."""
     curves, marks = [], []
-    for loop in mesh.openclare_loops.items:
+    for loop in layer(mesh).items:
         if not sent(loop):
             continue
         for points, _, closed, _ in lines_of(loop, axis):
@@ -430,14 +542,14 @@ def owner_shown(context):
         return None
     source = hooks.source_of(active)
     owner = source if source is not None else active
-    if owner.type != "MESH" or not owner.data.openclare_loops.items:
+    if owner.type != "MESH" or not any(one.items for one in owner.data.mesh_overlays.items):
         return None
     return owner
 
 
 def chosen(mesh):
     """The loop chosen in the list of the loops of `mesh`; None if none is."""
-    project = mesh.openclare_loops
+    project = layer(mesh)
     return project.items[project.active] if 0 <= project.active < len(project.items) else None
 
 
@@ -530,7 +642,45 @@ class OPENCLARE_OT_loops_clear(bpy.types.Operator):
         return owner_shown(context) is not None
 
     def execute(self, context):
-        owner_shown(context).data.openclare_loops.items.clear()
+        layer(owner_shown(context).data).items.clear()
+        redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_mesh_overlay_add(bpy.types.Operator):
+    """Add an overlay to this mesh, and draw in it"""
+
+    bl_idname = "object.mesh_overlay_add"
+    bl_label = "Add Overlay"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and owner.type == "MESH" and owner.data.library is None
+
+    def execute(self, context):
+        add_layer(object_to_remesh(context).data)
+        redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_mesh_overlay_remove(bpy.types.Operator):
+    """Remove the active overlay of this mesh, and its curves"""
+
+    bl_idname = "object.mesh_overlay_remove"
+    bl_label = "Remove Overlay"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and owner.type == "MESH" and layer(owner.data) is not NO_OVERLAY
+
+    def execute(self, context):
+        overlays = object_to_remesh(context).data.mesh_overlays
+        overlays.items.remove(overlays.active)
+        overlays.active = min(overlays.active, len(overlays.items) - 1)
         redraw_views()
         return {"FINISHED"}
 
@@ -541,7 +691,7 @@ def names_of(mesh, axis=None):
     return [
         loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
                      else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
-        for loop in mesh.openclare_loops.items
+        for loop in layer(mesh).items
         if sent(loop)
         for _, flip, _, joined in lines_of(loop, axis)
     ]
@@ -564,19 +714,22 @@ CLASSES = (
     OpenclareLoopPoint,
     OpenclareLoopControl,
     OpenclareLoop,
-    OpenclareLoops,
+    MeshOverlay,
+    MeshOverlays,
     OPENCLARE_OT_curves_to_loops,
     OPENCLARE_OT_loops_clear,
+    OPENCLARE_OT_mesh_overlay_add,
+    OPENCLARE_OT_mesh_overlay_remove,
 )
 
 
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Mesh.openclare_loops = bpy.props.PointerProperty(type=OpenclareLoops)
+    bpy.types.Mesh.mesh_overlays = bpy.props.PointerProperty(type=MeshOverlays)
 
 
 def unregister():
-    del bpy.types.Mesh.openclare_loops
+    del bpy.types.Mesh.mesh_overlays
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

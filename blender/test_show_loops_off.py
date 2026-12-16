@@ -17,6 +17,7 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import draw, overlay, pins, tool_state  # noqa: E402
+from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
 openclare.register()
 # No splash over the viewport read off the screen.
@@ -55,7 +56,7 @@ def setup():
         bpy.ops.view3d.view_selected()
         bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
     area.spaces.active.overlay.show_overlays = True
-    STATE["pinned"] = sum(bool(control.pin_kind) for loop in ball.data.openclare_loops.items for control in loop.controls)
+    STATE["pinned"] = sum(bool(control.pin_kind) for loop in layer_to_write(ball.data).items for control in loop.controls)
 
 
 def blue_pixels():
@@ -80,7 +81,7 @@ def steps():
                 window, area, region = view()
                 with bpy.context.temp_override(window=window, area=area, region=region):
                     bpy.ops.object.openclare_loops_mode(mode=mode)
-                bpy.context.active_object.data.openclare_loops.show = show
+                layer_to_write(bpy.context.active_object.data).show = show
                 area.tag_redraw()
 
             def read(mode=mode, show=show):

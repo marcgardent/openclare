@@ -40,17 +40,10 @@ BASE_PRESET = "organic"
 
 def symmetry_axis(owner):
     """The axis of the remesh's Symmetry of `owner`: 0, 1 or 2, or None when
-    it is off. The curves drawn on the mesh are mirrored across it too
-    (`bridge`)."""
+    it is off. The remesh mirrors the curves it reads across it."""
     settings = getattr(owner, "openclare", None)
     symmetry = getattr(settings, "symmetry", "NONE") if settings is not None else "NONE"
     return "XYZ".index(symmetry) if symmetry in ("X", "Y", "Z") else None
-
-
-def set_symmetry_axis(owner, axis):
-    """The remesh's Symmetry of `owner` set to the axis `axis` (0, 1, 2), or
-    off for None."""
-    owner.openclare.symmetry = "NONE" if axis is None else "XYZ"[axis]
 
 
 def is_a_mesh(settings, candidate):

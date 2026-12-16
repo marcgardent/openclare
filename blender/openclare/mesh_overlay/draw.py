@@ -122,11 +122,11 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
     """What a stroke let go makes: a loop of `owner`, or the loop of that
     index `taken` up again, fitted within `tolerance`."""
     if taken is not None:
-        loop = owner.data.openclare_loops.items[taken]
+        loop = loops.layer(owner.data).items[taken]
     else:
         loop = loops.add(owner.data, points, closed, marks)
     loops.made_curve(context, owner, loop, points, closed, tolerance)
-    return taken if taken is not None else len(owner.data.openclare_loops.items) - 1
+    return taken if taken is not None else len(loops.layer(owner.data).items) - 1
 
 
 def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
@@ -139,7 +139,7 @@ def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
     pieces = mirror.clipped_stroke(context, owner, points, closed)
     if not pieces:
         return None
-    project = owner.data.openclare_loops
+    project = loops.layer_to_write(owner.data)
     made_ids = []
     for number, (points, closed) in enumerate(pieces):
         index = kept(context, owner, points, closed, marks, taken if number == 0 else None, tolerance)
@@ -169,7 +169,7 @@ def drawn_loops(owner):
     closed)."""
     return [
         (index, [tuple(point) for point in loops.points_of(loop)], loop.closed)
-        for index, loop in enumerate(owner.data.openclare_loops.items)
+        for index, loop in enumerate(loops.layer(owner.data).items)
         if len(loop.points) >= 2 and loops.visible(loop)
     ]
 
@@ -314,7 +314,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.stroke = trace.Trace(start, step, near, back=back)
         self.colour = curve_colour(self.sharp, self.seam)
         if self.taken is not None:
-            told = self.owner.data.openclare_loops.items[self.taken]
+            told = loops.layer(self.owner.data).items[self.taken]
             self.colour = curve_colour(told.sharp, told.seam)
         # The point that draws, on the screen, and the mouse that pulls it.
         self.head = self.mouse = mouse
@@ -640,7 +640,7 @@ def loop_pressed(context, owner, mouse, near):
     view = getattr(region, "data", None) or context.region_data
     matrix = numpy.array(view.perspective_matrix @ owner.matrix_world)
     best = None
-    for index, loop in enumerate(owner.data.openclare_loops.items):
+    for index, loop in enumerate(loops.layer(owner.data).items):
         points = loops.points_of(loop)
         if not len(points) or not loops.visible(loop):
             continue
@@ -886,7 +886,7 @@ def ring_made(context, owner, points, marks, tolerance, step):
     points, closed = max(pieces, key=lambda piece: len(piece[0]))
     loop = loops.add(owner.data, points, closed, marks)
     loops.made_curve(context, owner, loop, points, closed, tolerance)
-    index = len(owner.data.openclare_loops.items) - 1
+    index = len(loops.layer(owner.data).items) - 1
     if not closed:
         pins.snap_ends(context, owner, index, step)
     return index
@@ -1058,9 +1058,9 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         return self.delete(loops.owner_shown(context))
 
     def delete(self, owner):
-        if owner is None or not 0 <= self.index < len(owner.data.openclare_loops.items):
+        if owner is None or not 0 <= self.index < len(loops.layer(owner.data).items):
             return {"CANCELLED"}
-        project = owner.data.openclare_loops
+        project = loops.layer(owner.data)
         pin_cycles.forget_loop(project, self.index)
         project.items.remove(self.index)
         # The list keeps its place: on the loop after, or the last one.

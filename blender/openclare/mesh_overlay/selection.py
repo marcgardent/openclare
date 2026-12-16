@@ -10,7 +10,7 @@ CHOSEN = {}
 
 def chosen(owner):
     """The points chosen of `owner`, those that still are."""
-    items = owner.data.openclare_loops.items
+    items = loops.layer(owner.data).items
     found = CHOSEN.get(owner.data.as_pointer(), {})
     kept = {k: {n for n in points if n < len(items[k].controls)} for k, points in found.items() if k < len(items)}
     kept = {k: points for k, points in kept.items() if points}
@@ -35,7 +35,7 @@ def filtered(owner, found, kind):
     """The points `found` ({loop: points}) as the filter `kind` takes them
     (docs/DOM.md R12): as they are (POINTS), each loop touched whole
     (CURVES), or the pinned ones only (PINS)."""
-    items = owner.data.openclare_loops.items
+    items = loops.layer(owner.data).items
     if kind == "CURVES":
         return {k: set(range(len(items[k].controls))) for k, points in found.items() if points}
     if kind == "PINS":
@@ -49,7 +49,7 @@ def click_choose(owner, found, mode, now=None):
     away (SUBTRACT), or switched (TOGGLE, Shift)."""
     kind, k, n = found
     now = ({} if mode == "SET" else chosen(owner)) if now is None else now
-    project = owner.data.openclare_loops
+    project = loops.layer(owner.data)
     loops.put(project, "active", k)
     taken = {n} if kind == "POINT" else set(range(len(project.items[k].controls)))
     points = now.setdefault(k, set())
