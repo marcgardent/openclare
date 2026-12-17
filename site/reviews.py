@@ -54,6 +54,34 @@ WORDS = {
         "reviewed": f"Relu & corrigé par {REVIEWER}",
     },
 }
+# The box of the home page that says who writes the site and what the badges mean.
+EXPLANATION = {
+    "en": (
+        "Who writes this site",
+        "This site and its documentation are written by an AI, from the code and the measurements of the "
+        f"repository. {REVIEWER}, the author of openclare, reviews and corrects them page by page.",
+        "Each page says so under its title. <em>Edited by AI</em> gives the day of the AI's last change, "
+        f"<em>Reviewed &amp; corrected by {REVIEWER}</em> the day of his last review. A review date in orange: "
+        "the page changed since. The AI's date in red, with no review badge: the page is not reviewed yet.",
+    ),
+    "fr": (
+        "Qui écrit ce site",
+        "Ce site et sa documentation sont rédigés par une IA, à partir du code et des mesures du dépôt. "
+        f"{REVIEWER}, l'auteur d'openclare, les relit et les corrige page par page.",
+        "Chaque page le dit sous son titre. <em>Édité par IA</em> donne le jour de la dernière modification "
+        f"de l'IA, <em>Relu &amp; corrigé par {REVIEWER}</em> celui de sa dernière relecture. Une date de "
+        "relecture en orange : la page a changé depuis. La date de l'IA en rouge, sans badge de relecture : "
+        "la page n'est pas encore relue.",
+    ),
+}
+
+
+def explanation(language):
+    """The box of the home page on the AI's part and the badges."""
+    title, who, badges = EXPLANATION[language]
+    return f'<aside class="provenance-box"><p class="provenance-title">{title}</p><p>{who}</p><p>{badges}</p></aside>'
+
+
 # The avatars of the two badges, under site/assets.
 AVATARS = {"edited": "assets/avatars/ai-robot.svg", "review": "assets/avatars/marc-gardent.webp"}
 

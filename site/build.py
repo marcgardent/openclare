@@ -967,6 +967,8 @@ class Site:
         root = posixpath.relpath(".", posixpath.dirname(page) or ".")
         root = "" if root == "." else root + "/"
         provenance = self.provenance_line(key, language, sources, root)
+        if kind == "home":
+            provenance = reviews.explanation(language) + "\n" + provenance
         here = posixpath.dirname(page) or "."
         words = WORDS[language]
         other = "fr" if language == "en" else "en"
