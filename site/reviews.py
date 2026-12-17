@@ -12,8 +12,8 @@ top of a README, each with its avatar (a robot for the AI):
   Marc Gardent says a page is reviewed: an AI adds or moves a date there when
   he says so, never on its own.
 
-A page whose sources changed after its last review is to review; the line under
-its title says so.
+A page whose sources changed after its last review is to review: the date of
+its review turns from teal to the hot colour.
 
     python3 site/reviews.py                 the pages to review
     python3 site/reviews.py --all           every page, with its two dates
@@ -46,16 +46,12 @@ WORDS = {
     "en": {
         "edited": "Edited by AI",
         "reviewed": f"Actively reviewed by {REVIEWER}",
-        "stale": f"Last reviewed by {REVIEWER}",
-        "stale_after": "before this edit",
         "never": REVIEWER,
         "never_value": "not yet reviewed",
     },
     "fr": {
         "edited": "Édité par IA",
         "reviewed": f"Relecture active {REVIEWER}",
-        "stale": f"Dernière relecture {REVIEWER}",
-        "stale_after": "avant cette édition",
         "never": REVIEWER,
         "never_value": "pas encore relu",
     },
@@ -134,13 +130,12 @@ def mention(edited, reviewed, language, root=""):
 
     parts = []
     if edited is not None:
-        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "ai"))
+        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "ok"))
     status = state(edited, reviewed)
     avatar = root + AVATARS["review"]
-    if status == "reviewed":
-        parts.append(badge("review", avatar, words["reviewed"], stamp(reviewed), "ok"))
-    elif status == "stale":
-        parts.append(badge("review", avatar, words["stale"], f'{stamp(reviewed)}, {words["stale_after"]}', "wait"))
+    if reviewed is not None:
+        # The date alone: in the hot colour when the page changed after it.
+        parts.append(badge("review", avatar, words["reviewed"], stamp(reviewed), "wait" if status == "stale" else "ok"))
     else:
         parts.append(badge("review", avatar, words["never"], words["never_value"], "wait"))
     return f'<p class="provenance provenance-{status}">{" ".join(parts)}</p>'
