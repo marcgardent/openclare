@@ -13,7 +13,8 @@ top of a README, each with its avatar (a robot for the AI):
   he says so, never on its own.
 
 A page whose sources changed after its last review is to review: the date of
-its review turns from teal to the hot colour.
+its review turns from teal to the hot colour. A page never reviewed has only
+the badge of the AI, in red.
 
     python3 site/reviews.py                 the pages to review
     python3 site/reviews.py --all           every page, with its two dates
@@ -47,14 +48,10 @@ WORDS = {
     "en": {
         "edited": "Edited by AI",
         "reviewed": f"Reviewed & corrected by {REVIEWER}",
-        "never": REVIEWER,
-        "never_value": "not yet reviewed",
     },
     "fr": {
         "edited": "Édité par IA",
         "reviewed": f"Relu & corrigé par {REVIEWER}",
-        "never": REVIEWER,
-        "never_value": "pas encore relu",
     },
 }
 # The avatars of the two badges, under site/assets.
@@ -122,23 +119,21 @@ def badge(kind, avatar, label, value, tone):
 
 
 def mention(edited, reviewed, language, root=""):
-    """The two badges under a page's title: when an AI last edited it, and
-    its review by Marc Gardent. `root` leads from the page to the site's top."""
+    """The badges under a page's title: when an AI last edited it, in red
+    while Marc Gardent has never reviewed the page, and his last review, its
+    date in the hot colour when the page changed after it. `root` leads from
+    the page to the site's top."""
     words = WORDS[language]
 
     def stamp(day):
         return f'<time datetime="{day.isoformat()}">{written(day, language)}</time>'
 
+    status = state(edited, reviewed)
     parts = []
     if edited is not None:
-        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "ok"))
-    status = state(edited, reviewed)
-    avatar = root + AVATARS["review"]
+        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "unread" if status == "never" else "ok"))
     if reviewed is not None:
-        # The date alone: in the hot colour when the page changed after it.
-        parts.append(badge("review", avatar, words["reviewed"], stamp(reviewed), "wait" if status == "stale" else "ok"))
-    else:
-        parts.append(badge("review", avatar, words["never"], words["never_value"], "wait"))
+        parts.append(badge("review", root + AVATARS["review"], words["reviewed"], stamp(reviewed), "wait" if status == "stale" else "ok"))
     return f'<p class="provenance provenance-{status}">{" ".join(parts)}</p>'
 
 

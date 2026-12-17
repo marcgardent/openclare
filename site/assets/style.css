@@ -280,7 +280,8 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 }
 /* When an AI last edited the page and when Marc Gardent reviewed it (site/reviews.py):
    two badges like those at the top of a README, a little bigger, each with its avatar;
-   both dates in teal, the review's in the hot colour while the page waits for one. */
+   both dates in teal, the review's in the hot colour when the page changed after it, and
+   the AI's in red on a page never reviewed, which has no review badge. */
 .provenance {
   display: flex;
   flex-wrap: wrap;
@@ -311,6 +312,7 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .stamp { max-width: 100%; }
 .stamp-ok .stamp-when { background: #0B6E6A; }
 .stamp-wait .stamp-when { background: #B2441C; }
+.stamp-unread .stamp-when { background: #B42318; }
 .band.band-provenance > .wrap { padding-top: 20px; padding-bottom: 20px; }
 .intro .switch,
 .intro .chips { margin-top: 6px; }
