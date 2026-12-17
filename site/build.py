@@ -1358,7 +1358,8 @@ class Site:
                 text = self.drop_language_link(read(ROOT / source))
                 body, headings = self.render(text, source, self.page_path(key, language), language)
                 body = issue_links(body)
-                self.write(key, language, self.title_of(text), body, headings, CATEGORY_OF[key], self.description_of(text))
+                self.write(key, language, self.title_of(text), body, headings, CATEGORY_OF[key], self.description_of(text),
+                           sources=(source,))
 
     # ---- results
 
