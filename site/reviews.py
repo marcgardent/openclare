@@ -27,6 +27,7 @@ folder, as site/build.py does, to learn which sources make each page.
 
 import argparse
 import datetime
+import html
 import re
 import subprocess
 import tempfile
@@ -45,13 +46,13 @@ MONTHS = {
 WORDS = {
     "en": {
         "edited": "Edited by AI",
-        "reviewed": f"Actively reviewed by {REVIEWER}",
+        "reviewed": f"Reviewed & corrected by {REVIEWER}",
         "never": REVIEWER,
         "never_value": "not yet reviewed",
     },
     "fr": {
         "edited": "Édité par IA",
-        "reviewed": f"Relecture active {REVIEWER}",
+        "reviewed": f"Relu & corrigé par {REVIEWER}",
         "never": REVIEWER,
         "never_value": "pas encore relu",
     },
@@ -115,7 +116,7 @@ def badge(kind, avatar, label, value, tone):
     """One badge, as at the top of a README: the avatar and who, then when."""
     return (
         f'<span class="stamp stamp-{kind} stamp-{tone}"><span class="stamp-who">'
-        f'<img src="{avatar}" alt="" width="24" height="24"><span>{label}</span></span>'
+        f'<img src="{avatar}" alt="" width="24" height="24"><span>{html.escape(label)}</span></span>'
         f'<span class="stamp-when"><span>{value}</span></span></span>'
     )
 
