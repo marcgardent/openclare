@@ -24,6 +24,11 @@ Sources:
 Every page but the glossary links the first use of each term of the
 glossary to its entry, the definition in the link's title.
 
+Under its title every page says when an AI last edited it (the last commit
+that changed its sources) and when Marc Gardent last reviewed it
+(site/reviews.toml); python3 site/reviews.py lists the pages to review. The
+dates need the whole history of git, not a shallow clone.
+
     python3 site/build.py [--out DIR]
 """
 
@@ -45,6 +50,7 @@ ROOT = SITE.parent
 sys.path.insert(0, str(SITE))
 sys.path.insert(0, str(ROOT / "scripts"))
 import md  # noqa: E402
+import reviews  # noqa: E402
 import wasm_licences  # noqa: E402
 
 CONTENT = SITE / "content"
@@ -824,6 +830,10 @@ class Site:
             )
         self.linked = {}  # output path -> anchors of the glossary linked on it
         self.meta = {}  # (key, language) -> title and description, for the articles page
+        # When an AI last edited each source (git), and Marc Gardent's reviews (site/reviews.py).
+        self.edited, self.dating_problem = reviews.edits(ROOT)
+        self.reviewed = reviews.reviews()
+        self.provenance = {}  # (key, language) -> date of the last AI edit, date of the review, sources
 
     def model_order(self, name):
         order = list(GROUPS)
@@ -944,12 +954,17 @@ class Site:
         text = re.sub(r'\b(src|href|srcset)="([^"]+)"', attributes, text)
         return md.render(text, resolve)
 
-    def write(self, key, language, title, body, headings, kind, description="", breadcrumb="", toc=True, extra="", scripts=""):
+    def write(self, key, language, title, body, headings, kind, description="", breadcrumb="", toc=True, extra="", scripts="", sources=()):
         """Write one page. Its body loses its title (and subtitle), which go
         into the band at the top of the page with `breadcrumb` or a kicker,
-        and `extra` (a switch, the sections of the glossary). The home page
-        is cut into bands instead, one per section."""
+        the line that dates its last AI edit and its review, and `extra` (a
+        switch, the sections of the glossary). The home page is cut into
+        bands instead, one per section, the dates in the last.
+
+        `sources` are the repository files the page is made from; the page
+        of site/content stands for itself where they are not given."""
         page = self.page_path(key, language)
+        provenance = self.provenance_line(key, language, sources)
         root = posixpath.relpath(".", posixpath.dirname(page) or ".")
         root = "" if root == "." else root + "/"
         here = posixpath.dirname(page) or "."
@@ -1009,10 +1024,10 @@ class Site:
                           f'{words[CATEGORY_OF[key]]}</nav>')
         self.meta[(key, language)] = (title, description)
         if kind == "home":
-            intro, body = home_bands(self.mark_strips(body, here))
+            intro, body = home_bands(self.mark_strips(body, here), provenance)
         else:
             kicker = breadcrumb or f'<p class="kicker">{words.get(kind if kind in words else key, "")}</p>'
-            intro, body = page_intro(body, kicker, extra, self.banner(key))
+            intro, body = page_intro(body, kicker, provenance + extra, self.banner(key))
         values = {
             "lang": language,
             "title": html.escape(title if key == "index" else f"{title} · openclare"),
@@ -1044,6 +1059,19 @@ class Site:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(output, encoding="utf-8")
         self.pages.append((key, language, page))
+
+    def provenance_line(self, key, language, sources):
+        """The line that says when an AI last edited a page, the last commit
+        that changed one of its sources, and when Marc Gardent last reviewed
+        it (site/reviews.toml); kept for site/reviews.py."""
+        if not sources:
+            name = f"site/content/{key}{'' if language == 'en' else '.fr'}.md"
+            sources = (name,) if (ROOT / name).exists() else ()
+        dates = [self.edited[path] for path in sources if path in self.edited]
+        edited = max(dates) if dates else None
+        reviewed = self.reviewed.get(reviews.page_name(key, language))
+        self.provenance[(key, language)] = (edited, reviewed, tuple(sources))
+        return reviews.mention(edited, reviewed, language)
 
     def sitemap(self, language, here):
         """The site map of the footer, with the links of the repository last."""
@@ -1249,7 +1277,7 @@ class Site:
             extra = f'<nav class="chips" aria-label="{WORDS[language]["glossary_sections"]}">{chips}</nav>'
             self.write(
                 "glossary", language, self.title_of(text), body, headings, "glossary", WORDS[language]["glossary_description"],
-                toc=False, extra=extra
+                toc=False, extra=extra, sources=(source,)
             )
 
     def documentation(self):
@@ -1264,7 +1292,7 @@ class Site:
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
                 scripts = "".join(script for figure, script in FIGURE_SCRIPTS if figure in body)
-                self.write(key, language, self.title_of(text), body, headings, "documentation", self.description_of(text), scripts=scripts)
+                self.write(key, language, self.title_of(text), body, headings, "documentation", self.description_of(text), scripts=scripts, sources=(source,))
 
     def entry_anchors(self, body, language, taken):
         """Every entry of the glossary page gets the anchor the other pages
@@ -1629,7 +1657,7 @@ class Site:
                  f'<p class="note">{words["checked"]} {entry["checked"]}</p>']
         breadcrumb = self.market_crumbs(key, language, "retopology", re.split(r" - | [|] |: ", entry["name"])[0])
         body = "\n".join(body)
-        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False)
+        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False, sources=(f"docs/retopology/tools/{slug}.toml",))
 
     def built_on(self, engine_id, tools):
         """The tools that run an engine, the engine's own program first."""
@@ -1716,7 +1744,7 @@ class Site:
         body += [f'<h2 id="sources">{words["sources"]}</h2>', f"<ul>{sources}</ul>",
                  f'<p class="note">{words["checked"]} {engine["checked"]}</p>']
         breadcrumb = self.market_crumbs(key, language, "engines", engine["name"])
-        self.write(key, language, engine["name"], "\n".join(body), [], "engines", engine["method"], breadcrumb, toc=False)
+        self.write(key, language, engine["name"], "\n".join(body), [], "engines", engine["method"], breadcrumb, toc=False, sources=("docs/retopology/engines.toml",))
 
     def market_crumbs(self, key, language, parent=None, name=None):
         """The breadcrumb of a page of the Blender ecosystem: the articles,
@@ -1795,7 +1823,7 @@ class Site:
             body += [f'<h2 id="tools">{words["tools_on"]} ({len(listed)})</h2>', f"<ul>{items}</ul>"]
         body += [f'<h2 id="sources">{words["sources"]}</h2>', f"<ul>{sources}</ul>"]
         breadcrumb = self.market_crumbs(page_key, language, "platforms", p["name"])
-        self.write(page_key, language, p["name"], "\n".join(body), [], "platforms", p.get("seller_share", p["name"]), breadcrumb, toc=False)
+        self.write(page_key, language, p["name"], "\n".join(body), [], "platforms", p.get("seller_share", p["name"]), breadcrumb, toc=False, sources=("docs/retopology/platforms.toml",))
 
     def retopology(self):
         tools, platforms, taxonomy, engines = self.retopology_data()
@@ -1807,12 +1835,15 @@ class Site:
                 "retopology", language, self.title_of(text), body, headings, "retopology", self.description_of(text),
                 toc=False, breadcrumb="",
                 extra=self.market_nav("retopology", language) + self.retopology_filters(taxonomy, language),
+                sources=(f"site/content/retopology{'' if language == 'en' else '.fr'}.md",
+                         *(f"docs/retopology/tools/{e['slug']}.toml" for e in tools)),
             )
             text, body, headings = self.content_page("platforms", language, "platforms")
             body = body.replace("<p>{{platforms}}</p>", self.platforms_list(platforms, tools, language))
             self.write(
                 "platforms", language, self.title_of(text), body, headings, "platforms", self.description_of(text),
                 toc=False, breadcrumb="", extra=self.market_nav("platforms", language),
+                sources=(f"site/content/platforms{'' if language == 'en' else '.fr'}.md", "docs/retopology/platforms.toml"),
             )
             text, body, headings = self.content_page("engines", language, "engines")
             body = body.replace("<p>{{engines}}</p>", self.engines_list(engines, tools, language))
@@ -1820,6 +1851,7 @@ class Site:
             self.write(
                 "engines", language, self.title_of(text), body, headings, "engines", self.description_of(text),
                 toc=False, breadcrumb="", extra=self.market_nav("engines", language),
+                sources=(f"site/content/engines{'' if language == 'en' else '.fr'}.md", "docs/retopology/engines.toml"),
             )
             for engine in engines.values():
                 self.engine_page(engine, tools, language)
@@ -1901,7 +1933,7 @@ class Site:
             end = body.find("</div>", start) + len("</div>") if start >= 0 else -1
             body = body[:end] + viewer + body[end:] if end > 0 else viewer + body
             scripts = VIEWER_SCRIPT
-        self.write(f"models/{name}", language, title, body, headings, "model", description, breadcrumb, toc=False, scripts=scripts)
+        self.write(f"models/{name}", language, title, body, headings, "model", description, breadcrumb, toc=False, scripts=scripts, sources=(f"docs/models/{name}.md",))
 
     def shots(self, text):
         """The table of pictures of a model page as a row of figures, the
@@ -2154,10 +2186,11 @@ def page_intro(body, kicker, extra="", banner=""):
     return intro, body.strip("\n")
 
 
-def home_bands(body):
+def home_bands(body, provenance=""):
     """The home page: its hero at the top, then one band per section,
     numbered; a section marked with NIGHT on a night band. The first
-    paragraph of a section stands beside its title."""
+    paragraph of a section stands beside its title. `provenance`, the
+    dates of the page, has a band of its own at the end."""
     parts = re.split(r'(?=<h2 id=")', body)
     intro = f'<section class="intro"><div class="wrap">\n{parts[0].strip()}\n</div></section>'
     bands = []
@@ -2176,6 +2209,8 @@ def home_bands(body):
             f'<div class="band-head"><h2 id="{identifier}"><span class="num">{number:02d}</span>{title}</h2>{lead}</div>\n'
             f"{rest.strip()}\n</div></section>"
         )
+    if provenance:
+        bands.append(f'<section class="band band-provenance"><div class="wrap">\n{provenance}\n</div></section>')
     return intro, "\n".join(bands)
 
 
@@ -2339,6 +2374,13 @@ def main():
     print(f"pictures left out (licence): {', '.join(sorted(site.withheld)) or 'none'}")
     if not WEBP:
         print("note: Pillow with WebP is not available, pictures copied as they are")
+    if site.dating_problem:
+        print(f"warning: {site.dating_problem}")
+    names = {reviews.page_name(key, language) for key, language, _ in site.pages}
+    for name in sorted(set(site.reviewed) - names):
+        print(f"warning: site/reviews.toml names {name}, which is no page of the site")
+    waiting = sum(reviews.state(edited, reviewed) != "reviewed" for edited, reviewed, _ in site.provenance.values())
+    print(f"to review: {waiting} of {len(site.provenance)} pages (python3 site/reviews.py lists them)")
     print(f"written: {len(site.pages)} pages, {len(site.assets)} files, {size_of(site.out) / 1e6:.1f} MB in {shown(site.out)}")
 
 

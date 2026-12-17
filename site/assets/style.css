@@ -278,6 +278,18 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
   line-height: 1.6;
   text-wrap: pretty;
 }
+/* When an AI last edited the page and when Marc Gardent reviewed it (site/reviews.py):
+   quiet when the review is the latest, in the hot colour when the page waits for one. */
+.provenance {
+  margin: 0;
+  color: var(--slate);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.provenance-stale .review,
+.provenance-never .review { color: var(--hot-text); }
+.band.band-provenance > .wrap { padding-top: 20px; padding-bottom: 20px; }
 .intro .switch,
 .intro .chips { margin-top: 6px; }
 
