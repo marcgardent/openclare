@@ -14,5 +14,5 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 openclare = { path = "../openclare" }
-openclare-blend = { path = "../openclare-blend" }
+blendfile = { path = "../blendfile" }
 rayon.workspace = true

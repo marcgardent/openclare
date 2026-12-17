@@ -78,7 +78,7 @@ et au doigt.
 
 - `crates/openclare-wasm` : une crate mince, sa petite interface binaire (donner des octets,
   lancer, lire le résultat, un appel à chaque étape).
-- `crates/openclare-blend` : lit les fichiers Blender sans Blender, par la disposition qu'ils
+- `crates/blendfile` : lit les fichiers Blender sans Blender, par la disposition qu'ils
   disent d'eux-mêmes ; tout ce qu'ils disent est vérifié.
 - Dans le cœur, une seule chose : une horloge qui lit zéro sur `wasm32-unknown-unknown`.
 - `[profile.wasm]` de l'espace de travail : la release sans ses numéros de ligne.

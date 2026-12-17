@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use openclare_blend::Blend;
+use blendfile::Blend;
 
 fn data(name: &str) -> Vec<u8> {
     std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)).unwrap()
@@ -135,7 +135,7 @@ fn unpack(packed: &[u8], plain: &mut Vec<u8>) {
 /// modifiers shown in the viewport, unapplied, in order.
 #[test]
 fn modifiers_are_read_as_they_are() {
-    use openclare_blend::Modifier;
+    use blendfile::Modifier;
     let blend = Blend::open(data("modifiers.blend")).unwrap();
     let object = blend.objects().iter().find(|object| object.name == "stack").unwrap();
     let source = blend.source(object).unwrap();

@@ -18,6 +18,17 @@
 //!
 //! The file may be anything: whatever it says is checked, and what does not
 //! hold together is an error, never a panic.
+//!
+//! ```no_run
+//! let blend = blendfile::Blend::open(std::fs::read("scene.blend")?)?;
+//! for object in blend.objects() {
+//!     let mesh = blend.mesh(object)?;
+//!     println!("{}: {} vertices, {} faces", object.name, mesh.positions.len(), mesh.faces.len());
+//! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+#![forbid(unsafe_code)]
 
 mod dna;
 mod file;
@@ -55,6 +66,7 @@ pub use stack::Modifier;
 
 /// A mesh object as Blender keeps it, nothing applied.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Source {
     /// Where it stands in the scene, under its parents: four columns.
     pub matrix_world: [[f64; 4]; 4],
@@ -83,11 +95,13 @@ pub struct Object {
 
 /// A mesh, where it stands in the scene.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Mesh {
     pub positions: Vec<[f64; 3]>,
     pub faces: Vec<Vec<u32>>,
 }
 
+/// A Blender file, read.
 pub struct Blend {
     file: File,
     objects: Vec<Object>,

@@ -30,11 +30,11 @@
 
 use std::fmt::Write;
 
+use blendfile::Blend;
 use openclare::math::Vec3;
 use openclare::mesh::obj;
 use openclare::recorder::Shape;
 use openclare::{Error, Guides, Recorder, RemeshConfig, Result, Target};
-use openclare_blend::Blend;
 
 /// Most states the closing of the loops of a piece scans in the module
 /// (`RemeshConfig::closing_work`): Pablo, Blade's parrot, at 1857 quads,
@@ -295,7 +295,7 @@ mod threads {
 mod exports {
     use std::cell::RefCell;
 
-    use openclare_blend::Blend;
+    use blendfile::Blend;
 
     use super::{Outcome, Status, blend_mesh, objects, remesh};
 
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_blender_file_comes_out_as_an_obj() {
-        let file = include_bytes!("../../openclare-blend/tests/data/scene-5.2.blend");
+        let file = include_bytes!("../../blendfile/tests/data/scene-5.2.blend");
         let blend = Blend::open(file.to_vec()).unwrap();
         let text = objects(&blend);
         assert!(text.contains("\"name\": \"XYZ é\", \"vertices\": 8, \"faces\": 7, \"triangles\": 12"), "{text}");

@@ -188,7 +188,9 @@ means by the check, whose angles are measured on the cage. `openclare repair` do
 
 ## Licence
 
-The code: GPL-3.0-or-later, see [LICENSE](LICENSE). The 3D models by the author of the project
+The code: GPL-3.0-or-later, see [LICENSE](LICENSE), except the crate
+[`crates/blendfile`](crates/blendfile), the Blender file reader, published on its own under MIT OR
+Apache-2.0. The 3D models by the author of the project
 (the ogre, the car): CC BY-SA 4.0. Those by others each keep their licence, all listed in
 [CREDITS.md](CREDITS.md).
 

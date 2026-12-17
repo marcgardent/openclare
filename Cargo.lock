@@ -1028,6 +1028,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "blendfile"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "ruzstd",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5966,14 +5974,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "openclare-blend"
-version = "0.44.0"
-dependencies = [
- "flate2",
- "ruzstd",
-]
-
-[[package]]
 name = "openclare-capi"
 version = "0.44.0"
 dependencies = [
@@ -6028,8 +6028,8 @@ dependencies = [
 name = "openclare-wasm"
 version = "0.44.0"
 dependencies = [
+ "blendfile",
  "openclare",
- "openclare-blend",
  "rayon",
 ]
 

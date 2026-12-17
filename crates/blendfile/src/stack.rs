@@ -14,6 +14,7 @@ const RECURSIVE: i64 = 1 << 6;
 
 /// A modifier, with the settings of those a host may take.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Modifier {
     /// Mirrored about the object's own planes, nothing cut away.
     Mirror {
