@@ -2,6 +2,8 @@
 
 *[Version française](MESH_OVERLAY.fr.md)*
 
+<p class="subtitle">A proposal for Blender: curves drawn on a mesh, anchored on its faces so that they follow the sculpt, and pinned on each other so that a drawing stays a graph. The structure first, then the gestures that draw and edit it.</p>
+
 ## Summary
 
 Add to the data of a curve (a list of points, each with two handles) two things, both stored as
