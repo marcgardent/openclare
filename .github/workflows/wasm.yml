@@ -9,7 +9,7 @@ on:
     paths: &paths
       - "crates/openclare/**"
       - "crates/openclare-wasm/**"
-      - "crates/openclare-blend/**"
+      - "crates/blendfile/**"
       - "crates/openclare-cli/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -36,7 +36,7 @@ jobs:
       - name: The native engine
         run: cargo build --release --locked -p openclare-cli --no-default-features
       - name: The crate's tests
-        run: cargo test --release --locked -p openclare-wasm -p openclare-blend
+        run: cargo test --release --locked -p openclare-wasm -p blendfile
       - name: The module with threads (docs/WEB_REMESH.md, section 8)
         run: rustup component add rust-src && scripts/wasm-threads.sh --locked
       - name: The module in Node, against the native engine

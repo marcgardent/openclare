@@ -6,7 +6,8 @@
     python3 scripts/release.py version major    0.1.0 becomes 1.0.0
     python3 scripts/release.py release          draft a release of `main` on GitHub
 
-The number is kept in Cargo.toml (every crate takes it from the workspace), in
+The number is kept in Cargo.toml (every crate takes it from the workspace, but
+blendfile, published on its own with its own number), in
 Cargo.lock and in the manifest of the Blender add-on. `main` changes only
 through pull requests: the number is raised on the branch of a change, with
 the change (a change of the add-on raises it, so that Blender sees a new
