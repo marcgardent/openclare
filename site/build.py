@@ -115,6 +115,7 @@ WORDS = {
         "nav_label": "Main",
         "on_this_page": "On this page",
         "home": "Home",
+        "ai": "Who writes this site",
         "theory": "Theory",
         "glossary": "Glossary",
         "documentation": "Documentation",
@@ -174,6 +175,7 @@ WORDS = {
         "nav_label": "Navigation principale",
         "on_this_page": "Sur cette page",
         "home": "Accueil",
+        "ai": "Qui écrit ce site",
         "theory": "Théorie",
         "glossary": "Glossaire",
         "documentation": "Documentation",
@@ -267,7 +269,7 @@ ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "bl
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
-SITEMAP = (("openclare", ("index", "get", "try", "articles")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
+SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
 SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
@@ -966,10 +968,8 @@ class Site:
         page = self.page_path(key, language)
         root = posixpath.relpath(".", posixpath.dirname(page) or ".")
         root = "" if root == "." else root + "/"
-        provenance = self.provenance_line(key, language, sources, root)
-        if kind == "home":
-            provenance = reviews.explanation(language) + "\n" + provenance
         here = posixpath.dirname(page) or "."
+        provenance = self.provenance_line(key, language, sources, root, posixpath.relpath(self.page_path("ai", language), here))
         words = WORDS[language]
         other = "fr" if language == "en" else "en"
         nav = []
@@ -1062,7 +1062,7 @@ class Site:
         destination.write_text(output, encoding="utf-8")
         self.pages.append((key, language, page))
 
-    def provenance_line(self, key, language, sources, root):
+    def provenance_line(self, key, language, sources, root, about):
         """The line that says when an AI last edited a page, the last commit
         that changed one of its sources, and when Marc Gardent last reviewed
         it (site/reviews.toml); kept for site/reviews.py."""
@@ -1073,7 +1073,7 @@ class Site:
         edited = max(dates) if dates else None
         reviewed = self.reviewed.get(reviews.page_name(key, language))
         self.provenance[(key, language)] = (edited, reviewed, tuple(sources))
-        return reviews.mention(edited, reviewed, language, root)
+        return reviews.mention(edited, reviewed, language, root, about)
 
     def sitemap(self, language, here):
         """The site map of the footer, with the links of the repository last."""
@@ -2064,6 +2064,7 @@ class Site:
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")
+        self.simple("ai", "ai")
         if self.remesh:
             self.try_page()
         self.retopology()

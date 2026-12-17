@@ -290,6 +290,7 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 }
 .stamp {
   display: inline-flex;
+  text-decoration: none;
   align-items: stretch;
   overflow: hidden;
   border-radius: 6px;
@@ -313,18 +314,6 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .stamp-ok .stamp-when { background: #0B6E6A; }
 .stamp-wait .stamp-when { background: #B2441C; }
 .stamp-unread .stamp-when { background: #B42318; }
-.provenance-box {
-  max-width: 52rem;
-  margin: 0 0 20px;
-  padding: 20px 24px;
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--teal);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.provenance-box .provenance-title { margin: 0 0 10px; color: var(--ink); font-family: var(--mono); font-size: 1.125rem; font-weight: 700; }
-.provenance-box p { margin: 0 0 8px; color: var(--slate); line-height: 1.6; }
-.provenance-box p:last-child { margin-bottom: 0; }
 .band.band-provenance > .wrap { padding-top: 20px; padding-bottom: 20px; }
 .intro .switch,
 .intro .chips { margin-top: 6px; }
