@@ -314,6 +314,7 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .stamp-ok .stamp-when { background: #0B6E6A; }
 .stamp-wait .stamp-when { background: #B2441C; }
 .stamp-unread .stamp-when { background: #B42318; }
+.stamp-chevron { margin: 0 2px; color: #9AA8B8; font-size: 16px; }
 .badge-examples { display: flex; flex-direction: column; gap: 18px; margin: 8px 0 24px; }
 .badge-example p { margin: 6px 0 0; color: var(--slate); }
 .band.band-provenance > .wrap { padding-top: 20px; padding-bottom: 20px; }

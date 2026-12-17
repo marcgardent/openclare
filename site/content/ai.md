@@ -12,10 +12,10 @@ Marc Gardent reads the pages and corrects what is wrong or unclear. A page count
 
 ## The badges
 
-Under the title of each page:
+Under the title of each page, one badge:
 
-- **Edited by AI**, with the day of the AI's last change to the page, read from the history of the repository.
-- **Reviewed & corrected by Marc Gardent**, with the day of his last review.
+- **Edited by AI**, with the day of the AI's last change to the page, read from the history of the repository, while the page is not reviewed;
+- **Edited by AI › Reviewed & corrected by Marc Gardent**, with the day of his last review, once it is.
 
 The colour of the date says the rest:
 

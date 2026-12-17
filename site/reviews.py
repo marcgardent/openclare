@@ -110,45 +110,52 @@ def state(edited, reviewed):
     return "reviewed"
 
 
-def badge(kind, avatar, label, value, tone, about):
-    """One badge, as at the top of a README: the avatar and who, then when;
-    it leads to `about`, the page that explains the badges."""
+def badge(kind, who, value, tone, about):
+    """One badge, as at the top of a README: who, each with an avatar, then
+    when; it leads to `about`, the page that explains the badges. `who` is a
+    list of (avatar, label)."""
+    people = '<span class="stamp-chevron" aria-hidden="true">›</span>'.join(
+        f'<img src="{avatar}" alt="" width="24" height="24"><span>{html.escape(label)}</span>' for avatar, label in who
+    )
     return (
-        f'<a class="stamp stamp-{kind} stamp-{tone}" href="{about}"><span class="stamp-who">'
-        f'<img src="{avatar}" alt="" width="24" height="24"><span>{html.escape(label)}</span></span>'
+        f'<a class="stamp stamp-{kind} stamp-{tone}" href="{about}"><span class="stamp-who">{people}</span>'
         f'<span class="stamp-when"><span>{value}</span></span></a>'
     )
 
 
 def mention(edited, reviewed, language, root="", about="ai.html"):
-    """The badges under a page's title: when an AI last edited it, in red
-    while Marc Gardent has never reviewed the page, and his last review, its
-    date in the hot colour when the page changed after it. `root` leads from
-    the page to the site's top, `about` to the page that explains the badges."""
+    """The badge under a page's title. Never reviewed: "Edited by AI" and the
+    day of the AI's last change, in red. Reviewed: "Edited by AI › Reviewed &
+    corrected by Marc Gardent" and the day of his last review, in the hot
+    colour when the page changed after it. `root` leads from the page to the
+    site's top, `about` to the page that explains the badge."""
     words = WORDS[language]
 
     def stamp(day):
         return f'<time datetime="{day.isoformat()}">{written(day, language)}</time>'
 
     status = state(edited, reviewed)
-    parts = []
-    if edited is not None:
-        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "unread" if status == "never" else "ok", about))
+    ai = (root + AVATARS["edited"], words["edited"])
     if reviewed is not None:
-        parts.append(badge("review", root + AVATARS["review"], words["reviewed"], stamp(reviewed), "wait" if status == "stale" else "ok", about))
-    return f'<p class="provenance provenance-{status}">{" ".join(parts)}</p>'
+        tone = "wait" if status == "stale" else "ok"
+        part = badge("review", [ai, (root + AVATARS["review"], words["reviewed"])], stamp(reviewed), tone, about)
+    elif edited is not None:
+        part = badge("edited", [ai], stamp(edited), "unread", about)
+    else:
+        part = ""
+    return f'<p class="provenance provenance-{status}">{part}</p>'
 
 
 EXAMPLES = {
     "en": (
         "Reviewed: the review is later than the last change.",
         "Changed since: the review date in orange, the page changed after it.",
-        "Not reviewed yet: the AI's date in red, and no review badge.",
+        "Not reviewed yet: the date of the AI's last change, in red.",
     ),
     "fr": (
         "Relue : la relecture est postérieure à la dernière modification.",
         "Modifiée depuis : la date de relecture en orange, la page a changé après elle.",
-        "Pas encore relue : la date de l'IA en rouge, et pas de badge de relecture.",
+        "Pas encore relue : la date de la dernière modification par l'IA, en rouge.",
     ),
 }
 

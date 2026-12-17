@@ -12,10 +12,10 @@ Marc Gardent lit les pages et corrige ce qui est faux ou peu clair. Une page ne 
 
 ## Les badges
 
-Sous le titre de chaque page :
+Sous le titre de chaque page, un badge :
 
-- **Édité par IA**, avec le jour de la dernière modification de la page par l'IA, lu dans l'historique du dépôt.
-- **Relu & corrigé par Marc Gardent**, avec le jour de sa dernière relecture.
+- **Édité par IA**, avec le jour de la dernière modification de la page par l'IA, lu dans l'historique du dépôt, tant que la page n'est pas relue ;
+- **Édité par IA › Relu & corrigé par Marc Gardent**, avec le jour de sa dernière relecture, une fois qu'elle l'est.
 
 La couleur de la date dit le reste :
 
