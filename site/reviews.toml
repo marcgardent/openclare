@@ -7,5 +7,3 @@
 # and python3 site/reviews.py --mark grease/fr records a review.
 
 [reviewed]
-"grease/en" = 2026-12-17
-"grease/fr" = 2026-12-17
