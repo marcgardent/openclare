@@ -1,0 +1,10 @@
+# Marc Gardent's reviews of the pages of the site: the day he last reviewed
+# each page, in one language (key/language, as site/reviews.py names them).
+#
+# Only Marc Gardent says a page is reviewed. An AI adds or moves a date here
+# when he says so, never on its own; the date of the last AI edit is not kept
+# here but read from git. python3 site/reviews.py lists the pages to review,
+# and python3 site/reviews.py --mark grease/fr records a review.
+
+[reviewed]
+"index/fr" = 2026-12-17

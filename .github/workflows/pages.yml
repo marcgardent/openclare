@@ -23,7 +23,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
+      # The whole history: each page is dated by the last commit of its sources (site/reviews.py).
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       # The engine of the page that remeshes, from the commit (docs/WEB_REMESH.md).
       - name: The engine in WebAssembly
         run: |
