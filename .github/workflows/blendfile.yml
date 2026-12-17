@@ -1,0 +1,58 @@
+name: blendfile
+
+# Publishes the crate blendfile (crates/blendfile) to crates.io when a tag
+# blendfile-v<version> is pushed, <version> being the one of its Cargo.toml:
+#
+#     git tag blendfile-v0.1.0 origin/main && git push origin blendfile-v0.1.0
+#
+# The tag must be on main and the tests must pass. No secret: crates.io gives
+# a token for this run only (trusted publishing), once this workflow is
+# declared as the crate's trusted publisher on crates.io (Settings › Trusted
+# Publishing: owner marcgardent, repository openclare, workflow
+# blendfile.yml). crates.io only allows that after a first version published
+# by hand.
+on:
+  push:
+    tags: ["blendfile-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blendfile-publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # For the token of crates.io, by OpenID Connect.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag is the crate's version, on main
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "blendfile") | .version')
+          if [ "$GITHUB_REF_NAME" != "blendfile-v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but crates/blendfile/Cargo.toml says $version"
+            exit 1
+          fi
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - run: rustup default stable && rustc --version
+      - run: cargo test --locked -p blendfile
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - run: cargo publish --locked -p blendfile
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
