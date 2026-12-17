@@ -18,7 +18,7 @@ Under the title of each page, one badge:
 - **Edited by AI › Reviewed & corrected by Marc Gardent**, with the day of his last review, once it is;
 - **Reviewed & corrected by Marc Gardent › Edited by AI**, when the AI changed the page after his review.
 
-The colour of the date says the rest:
+The colour shows the three possible states:
 
 {{badges}}
 

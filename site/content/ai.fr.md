@@ -18,7 +18,7 @@ Sous le titre de chaque page, un badge :
 - **Édité par IA › Relu & corrigé par Marc Gardent**, avec le jour de sa dernière relecture, une fois qu'elle l'est ;
 - **Relu & corrigé par Marc Gardent › Édité par IA**, quand l'IA a modifié la page après sa relecture.
 
-La couleur de la date dit le reste :
+La couleur indique les trois statuts possibles :
 
 {{badges}}
 
