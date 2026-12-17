@@ -35,6 +35,7 @@ mod file;
 mod mirror;
 mod place;
 mod stack;
+mod write;
 
 use std::collections::{HashMap, HashSet};
 
@@ -63,6 +64,7 @@ impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub use stack::Modifier;
+pub use write::write_mesh;
 
 /// A mesh object as Blender keeps it, nothing applied.
 #[derive(Debug, Clone, PartialEq)]
