@@ -126,8 +126,9 @@ def badge(kind, who, value, tone, about):
 def mention(edited, reviewed, language, root="", about="ai.html"):
     """The badge under a page's title. Never reviewed: "Edited by AI" and the
     day of the AI's last change, in red. Reviewed: "Edited by AI › Reviewed &
-    corrected by Marc Gardent" and the day of his last review, in the hot
-    colour when the page changed after it. `root` leads from the page to the
+    corrected by Marc Gardent" and the day of his last review; when the page
+    changed after it, the other way round, "Reviewed & corrected by Marc
+    Gardent › Edited by AI", the date in the hot colour. `root` leads from the page to the
     site's top, `about` to the page that explains the badge."""
     words = WORDS[language]
 
@@ -137,8 +138,12 @@ def mention(edited, reviewed, language, root="", about="ai.html"):
     status = state(edited, reviewed)
     ai = (root + AVATARS["edited"], words["edited"])
     if reviewed is not None:
-        tone = "wait" if status == "stale" else "ok"
-        part = badge("review", [ai, (root + AVATARS["review"], words["reviewed"])], stamp(reviewed), tone, about)
+        marc = (root + AVATARS["review"], words["reviewed"])
+        # In the order of the events: an AI edit after the review comes last.
+        if status == "stale":
+            part = badge("review", [marc, ai], stamp(reviewed), "wait", about)
+        else:
+            part = badge("review", [ai, marc], stamp(reviewed), "ok", about)
     elif edited is not None:
         part = badge("edited", [ai], stamp(edited), "unread", about)
     else:
@@ -149,12 +154,12 @@ def mention(edited, reviewed, language, root="", about="ai.html"):
 EXAMPLES = {
     "en": (
         "Reviewed: the review is later than the last change.",
-        "Changed since: the review date in orange, the page changed after it.",
+        "Changed since: the AI edited the page after the review, whose date is in orange.",
         "Not reviewed yet: the date of the AI's last change, in red.",
     ),
     "fr": (
         "Relue : la relecture est postérieure à la dernière modification.",
-        "Modifiée depuis : la date de relecture en orange, la page a changé après elle.",
+        "Modifiée depuis : l'IA a édité la page après la relecture, dont la date passe en orange.",
         "Pas encore relue : la date de la dernière modification par l'IA, en rouge.",
     ),
 }
