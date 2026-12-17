@@ -1,6 +1,6 @@
 [package]
 name = "blendfile"
-description = "Reads Blender files (.blend) without Blender: the mesh objects, where they stand, and their modifiers"
+description = "Reads and writes Blender files (.blend) without Blender: the mesh objects, where they stand, and their modifiers"
 # Published on its own, with its own version: not the workspace's.
 version = "0.1.0"
 edition.workspace = true
@@ -12,7 +12,7 @@ homepage = "https://github.com/marcgardent/openclare/tree/main/crates/blendfile"
 documentation = "https://docs.rs/blendfile"
 readme = "README.md"
 keywords = ["blender", "blend", "mesh", "3d", "parser"]
-categories = ["parser-implementations", "graphics", "game-development", "wasm"]
+categories = ["parser-implementations", "encoding", "graphics", "game-development", "wasm"]
 # The Blender scripts that made the test files stay in the repository.
 exclude = ["tests/*.py"]
 
