@@ -1261,6 +1261,10 @@ class Site:
             text, body, headings = self.content_page(key, language, kind, fallback and fallback[language])
             if kind == "theory":
                 body = theory_marks(body)
+            if key == "ai":
+                page = self.page_path(key, language)
+                root = posixpath.relpath(".", posixpath.dirname(page) or ".")
+                body = body.replace("<p>{{badges}}</p>", reviews.examples(language, "" if root == "." else root + "/", "#"))
             self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities"))
 
     @staticmethod

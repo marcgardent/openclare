@@ -139,6 +139,30 @@ def mention(edited, reviewed, language, root="", about="ai.html"):
     return f'<p class="provenance provenance-{status}">{" ".join(parts)}</p>'
 
 
+EXAMPLES = {
+    "en": (
+        "Reviewed: the review is later than the last change.",
+        "Changed since: the review date in orange, the page changed after it.",
+        "Not reviewed yet: the AI's date in red, and no review badge.",
+    ),
+    "fr": (
+        "Relue : la relecture est postérieure à la dernière modification.",
+        "Modifiée depuis : la date de relecture en orange, la page a changé après elle.",
+        "Pas encore relue : la date de l'IA en rouge, et pas de badge de relecture.",
+    ),
+}
+
+
+def examples(language, root, about):
+    """The three states of the badges, each with what it means, for the page
+    that explains them."""
+    edited, before, after = datetime.date(2026, 12, 16), datetime.date(2026, 12, 10), datetime.date(2026, 12, 17)
+    rows = []
+    for (e, r), caption in zip(((edited, after), (edited, before), (edited, None)), EXAMPLES[language]):
+        rows.append(f'<div class="badge-example">{mention(e, r, language, root, about)}<p>{caption}</p></div>')
+    return '<div class="badge-examples">' + "".join(rows) + "</div>"
+
+
 def mark(names, day, path=REVIEWS):
     """Record a review of these pages on `day`, keeping the file sorted and its
     comments at the top."""

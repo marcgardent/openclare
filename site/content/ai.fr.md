@@ -19,8 +19,6 @@ Sous le titre de chaque page :
 
 La couleur de la date dit le reste :
 
-- vert canard : la relecture est postérieure à la dernière modification ;
-- orange, sur la relecture : la page a changé depuis sa relecture ;
-- rouge, sur l'IA, sans badge de relecture : la page n'est pas encore relue.
+{{badges}}
 
 Les pages relues sont listées dans le dépôt, dans `site/reviews.toml`.

@@ -19,8 +19,6 @@ Under the title of each page:
 
 The colour of the date says the rest:
 
-- teal: the review is later than the last change;
-- orange, on the review: the page changed since it was reviewed;
-- red, on the AI, with no review badge: the page is not reviewed yet.
+{{badges}}
 
 Reviewed pages are listed in the repository, in `site/reviews.toml`.
