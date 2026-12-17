@@ -24,7 +24,7 @@ Sources:
 Every page but the glossary links the first use of each term of the
 glossary to its entry, the definition in the link's title.
 
-Under its title every page says when an AI last edited it (the last commit
+Under its title every page says, in two badges, when an AI last edited it (the last commit
 that changed its sources) and when Marc Gardent last reviewed it
 (site/reviews.toml); python3 site/reviews.py lists the pages to review. The
 dates need the whole history of git, not a shallow clone.
@@ -964,9 +964,9 @@ class Site:
         `sources` are the repository files the page is made from; the page
         of site/content stands for itself where they are not given."""
         page = self.page_path(key, language)
-        provenance = self.provenance_line(key, language, sources)
         root = posixpath.relpath(".", posixpath.dirname(page) or ".")
         root = "" if root == "." else root + "/"
+        provenance = self.provenance_line(key, language, sources, root)
         here = posixpath.dirname(page) or "."
         words = WORDS[language]
         other = "fr" if language == "en" else "en"
@@ -1060,7 +1060,7 @@ class Site:
         destination.write_text(output, encoding="utf-8")
         self.pages.append((key, language, page))
 
-    def provenance_line(self, key, language, sources):
+    def provenance_line(self, key, language, sources, root):
         """The line that says when an AI last edited a page, the last commit
         that changed one of its sources, and when Marc Gardent last reviewed
         it (site/reviews.toml); kept for site/reviews.py."""
@@ -1071,7 +1071,7 @@ class Site:
         edited = max(dates) if dates else None
         reviewed = self.reviewed.get(reviews.page_name(key, language))
         self.provenance[(key, language)] = (edited, reviewed, tuple(sources))
-        return reviews.mention(edited, reviewed, language)
+        return reviews.mention(edited, reviewed, language, root)
 
     def sitemap(self, language, here):
         """The site map of the footer, with the links of the repository last."""

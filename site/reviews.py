@@ -3,7 +3,8 @@
 reviewed it.
 
 The pages of the site are written by AI and reviewed by Marc Gardent. Every
-page carries both dates, under its title:
+page carries both dates under its title, as two badges like those at the
+top of a README, each with its avatar (a robot for the AI):
 
 - edited by AI: the date of the last commit that changed one of the page's
   sources, read from git, so that it cannot be forgotten;
@@ -47,16 +48,20 @@ WORDS = {
         "reviewed": f"Actively reviewed by {REVIEWER}",
         "stale": f"Last reviewed by {REVIEWER}",
         "stale_after": "before this edit",
-        "never": f"Not yet reviewed by {REVIEWER}",
+        "never": REVIEWER,
+        "never_value": "not yet reviewed",
     },
     "fr": {
         "edited": "Édité par IA",
         "reviewed": f"Relecture active {REVIEWER}",
         "stale": f"Dernière relecture {REVIEWER}",
         "stale_after": "avant cette édition",
-        "never": f"Pas encore relu par {REVIEWER}",
+        "never": REVIEWER,
+        "never_value": "pas encore relu",
     },
 }
+# The avatars of the two badges, under site/assets.
+AVATARS = {"edited": "assets/avatars/ai-robot.svg", "review": "assets/avatars/marc-gardent.webp"}
 
 
 def page_name(key, language):
@@ -110,8 +115,18 @@ def state(edited, reviewed):
     return "reviewed"
 
 
-def mention(edited, reviewed, language):
-    """The line under a page's title: when an AI last edited it, and its review."""
+def badge(kind, avatar, label, value, tone):
+    """One badge, as at the top of a README: the avatar and who, then when."""
+    return (
+        f'<span class="stamp stamp-{kind} stamp-{tone}"><span class="stamp-who">'
+        f'<img src="{avatar}" alt="" width="24" height="24"><span>{label}</span></span>'
+        f'<span class="stamp-when"><span>{value}</span></span></span>'
+    )
+
+
+def mention(edited, reviewed, language, root=""):
+    """The two badges under a page's title: when an AI last edited it, and
+    its review by Marc Gardent. `root` leads from the page to the site's top."""
     words = WORDS[language]
 
     def stamp(day):
@@ -119,14 +134,15 @@ def mention(edited, reviewed, language):
 
     parts = []
     if edited is not None:
-        parts.append(f'<span class="edited">[{words["edited"]} – {stamp(edited)}]</span>')
+        parts.append(badge("edited", root + AVATARS["edited"], words["edited"], stamp(edited), "ai"))
     status = state(edited, reviewed)
+    avatar = root + AVATARS["review"]
     if status == "reviewed":
-        parts.append(f'<span class="review">[{words["reviewed"]} – {stamp(reviewed)}]</span>')
+        parts.append(badge("review", avatar, words["reviewed"], stamp(reviewed), "ok"))
     elif status == "stale":
-        parts.append(f'<span class="review">[{words["stale"]} – {stamp(reviewed)}, {words["stale_after"]}]</span>')
+        parts.append(badge("review", avatar, words["stale"], f'{stamp(reviewed)}, {words["stale_after"]}', "wait"))
     else:
-        parts.append(f'<span class="review">[{words["never"]}]</span>')
+        parts.append(badge("review", avatar, words["never"], words["never_value"], "wait"))
     return f'<p class="provenance provenance-{status}">{" ".join(parts)}</p>'
 
 
