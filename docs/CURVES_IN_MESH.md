@@ -37,7 +37,7 @@ We normalise by taking wA + wB + wC = 1, and so:
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-In other words, we set up a UV frame with origin A, AB as the unit vector of U and AC as the unit vector of V: wB and wC are the u and v coordinates of G in this frame.
+In other words, we set up a UV frame with origin A, AB and AC as basis vectors: wB and wC are the u and v coordinates of G in this frame.
 
 Here is the interactive geometric figure, where you can move the points.
 
@@ -68,8 +68,8 @@ As a reminder:
 
 <ul>
 <li>A is the origin of the frame and the first vertex of the array;</li>
-<li>B is the second vertex: <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>;</li>
-<li>C is the last vertex: <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>.</li>
+<li>B is the second vertex: <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>, the first basis vector;</li>
+<li>C is the last vertex: <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>, the second basis vector.</li>
 </ul>
 
 ## From a 3D point to an anchored point

@@ -37,7 +37,7 @@ On normalise en prenant wA + wB + wC = 1, et donc :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-Autrement dit, on établit un repère UV d'origine A, avec AB comme vecteur unité de U et AC comme vecteur unité de V : wB et wC sont les coordonnées u et v de G dans ce repère.
+Autrement dit, on établit un repère UV d'origine A, avec AB et AC comme vecteurs de base : wB et wC sont les coordonnées u et v de G dans ce repère.
 
 Voici la figure géométrique interactive, où vous pouvez déplacer les points.
 
@@ -68,8 +68,8 @@ Pour rappel :
 
 <ul>
 <li>A est l'origine du repère et le premier sommet du tableau ;</li>
-<li>B est le deuxième sommet : <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math> ;</li>
-<li>C est le dernier sommet : <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>.</li>
+<li>B est le deuxième sommet : <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>, le premier vecteur de base ;</li>
+<li>C est le dernier sommet : <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>, le second vecteur de base.</li>
 </ul>
 
 ## Du point 3D au point arrimé
