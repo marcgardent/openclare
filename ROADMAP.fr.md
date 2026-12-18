@@ -30,7 +30,7 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Bords de matériaux** | *Carry* : *Materials*, une ligne d'arêtes entre deux | le plus souvent lâchée sur un vrai modèle (#47) |
 | **Patchs en direct** | *Live Patches*, sous le bouton : les patchs que ferment les courbes, remplis de quads à mesure qu'on les dessine, et *Make Mesh* | les grands patchs ne marchent pas ; cassé sur beaucoup de formes en pratique ([PATCHES.fr.md](docs/PATCHES.fr.md)) |
 | **Pôles** | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
-| **Outil des pôles** | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des tests de charge ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
+| **Outil des pôles** | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
 
 ### Le greffon : le contrôle des reflets
 
