@@ -100,7 +100,7 @@ If the point is off the plane of the triangle, it is a point G′ among the infi
 <figcaption>G′ is dropped perpendicularly onto the plane.</figcaption>
 </figure>
 
-What is left is to find the triangle:
+When the user clicks in the viewport, the triangle is not known yet, so:
 
 1. A BVH tree gives the nearest place G of the surface to G′, and its **face**.
 2. openclare lists that face's triangles from Blender's `loop_triangles`, grouped by `polygon_index`, and solves the system in each.

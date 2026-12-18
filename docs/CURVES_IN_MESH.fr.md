@@ -100,7 +100,7 @@ Si le point est hors du plan du triangle, c'est un point G′ parmi l'infinité 
 <figcaption>G′ est projeté perpendiculairement sur le plan.</figcaption>
 </figure>
 
-Reste à trouver le triangle :
+Quand l'utilisateur clique dans le viewport, le triangle n'est pas encore connu, donc :
 
 1. Un arbre BVH donne le point G de la surface le plus proche de G′, et sa **face**.
 2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`, et résout le système dans chacun.
