@@ -91,7 +91,7 @@ We start from a point X in space. The task is to find the triangle and the two w
 <text x="296" y="182" style="fill:var(--a)">P: nearest place</text>
 <text x="52" y="222">A</text><text x="460" y="108">B</text>
 </svg>
-<figcaption>X is dropped perpendicularly onto the plane. Only P, on the surface, is written in weights.</figcaption>
+<figcaption>X is dropped perpendicularly onto the plane.</figcaption>
 </figure>
 
 1. A BVH tree gives the nearest place P of the surface to X, and its **face**.

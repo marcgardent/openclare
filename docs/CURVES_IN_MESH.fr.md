@@ -91,7 +91,7 @@ On part d'un point X de l'espace. Il s'agit de trouver le triangle et les deux p
 <text x="296" y="182" style="fill:var(--a)">P : le plus proche</text>
 <text x="52" y="222">A</text><text x="460" y="108">B</text>
 </svg>
-<figcaption>X est projeté perpendiculairement sur le plan. Seul P, sur la surface, est écrit en poids.</figcaption>
+<figcaption>X est projeté perpendiculairement sur le plan.</figcaption>
 </figure>
 
 1. Un arbre BVH donne le point P de la surface le plus proche de X, et sa **face**.
