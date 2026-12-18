@@ -19,8 +19,8 @@ Une fonction est **stable** quand tout ce qui suit est vrai :
 - elle fait ce qu'elle dit sur le banc, ou sur un cas dont on connaît la réponse ;
 - aucune issue de sévérité *high* ou *medium* n'est ouverte contre elle.
 
-Sinon elle est **expérimentale** : elle tourne et on peut s'en servir, mais elle peut changer,
-et l'issue citée à côté dit ce qui lui manque. Les issues qui portent sur toute la chaîne plutôt
+Sinon elle est **expérimentale** : une curiosité, aux niveaux de maturité très inégaux. L'issue
+citée à côté dit ce qui lui manque. Les issues qui portent sur toute la chaîne plutôt
 que sur une fonction (petits morceaux, poches profondes, sculptures de millions de triangles)
 sont à part, dans [Limites de la chaîne](#limites-de-la-chaîne) : elles bornent toutes les
 fonctions.

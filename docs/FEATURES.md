@@ -18,8 +18,8 @@ A feature is **stable** when all of the following hold:
 - it does what it says on the bench, or on a case whose answer is known;
 - no issue of severity *high* or *medium* is open against it.
 
-Otherwise it is **experimental**: it runs and can be used, but it may change, and the issue
-named beside it says what it lacks. Issues about the whole chain rather than one feature (small
+Otherwise it is **experimental**: a curiosity, of very uneven maturity. The issue named beside
+it says what it lacks. Issues about the whole chain rather than one feature (small
 pieces, deep pockets, sculpts of millions of triangles) are listed apart, under
 [Limits of the chain](#limits-of-the-chain): they bound every feature.
 
