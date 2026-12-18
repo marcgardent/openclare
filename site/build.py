@@ -29,7 +29,9 @@ that changed its sources) and when Marc Gardent last reviewed it
 (site/reviews.toml); python3 site/reviews.py lists the pages to review. The
 dates need the whole history of git, not a shallow clone.
 
-    python3 site/build.py [--out DIR]
+    python3 site/build.py [--out DIR] [--try]
+
+The page that remeshes in the browser is site/try_page.py's, run after it.
 """
 
 import argparse
@@ -51,7 +53,6 @@ sys.path.insert(0, str(SITE))
 sys.path.insert(0, str(ROOT / "scripts"))
 import md  # noqa: E402
 import reviews  # noqa: E402
-import wasm_licences  # noqa: E402
 
 CONTENT = SITE / "content"
 REPOSITORY = "https://github.com/marcgardent/openclare"
@@ -234,19 +235,6 @@ WORDS = {
 # The logo leads home; the navigation lists the other pages.
 # The menu: the home page is for the artist (the logo), the articles go
 # deeper. "Get it" is a button beside it.
-# The head of the page that remeshes, its body being made by site/try/try.js.
-TRY_WORDS = {
-    "en": {
-        "title": "Remesh in the browser",
-        "description": "Drop a model, say how many vertices, and get the quad mesh. The model never leaves your machine.",
-        "noscript": "This page needs JavaScript. The Blender add-on does not.",
-    },
-    "fr": {
-        "title": "Remailler dans le navigateur",
-        "description": "Déposez un modèle, dites combien de sommets, et prenez le maillage en quads. Le modèle ne quitte jamais votre machine.",
-        "noscript": "Cette page a besoin de JavaScript. Le greffon Blender, non.",
-    },
-}
 
 NAVIGATION = ("documentation", "roadmap", "articles")
 # A menu item with no page of its own leads to this one.
@@ -724,6 +712,12 @@ def read(path):
     return Path(path).read_text(encoding="utf-8")
 
 
+def addon_version():
+    """The version of the add-on the pages describe, that of its manifest."""
+    manifest = read(ROOT / "blender/openclare/blender_manifest.toml")
+    return re.search(r'(?m)^version = "([^"]+)"', manifest).group(1)
+
+
 def credits():
     """From CREDITS.md: a short credit (Markdown) for every model, and the
     models whose licence does not allow passing them on."""
@@ -801,9 +795,9 @@ def scores():
 # ---------------------------------------------------------------- output
 
 class Site:
-    def __init__(self, out, remesh=None):
+    def __init__(self, out, trial=False):
         self.out = Path(out)
-        self.remesh = remesh and Path(remesh)  # the engine in WebAssembly, for the page that tries it
+        self.trial = trial  # the page that remeshes is there: site/try_page.py writes it after
         self.assets = {}  # repository path -> output path
         self.credit, self.withheld = credits()
         self.data = scores()
@@ -982,7 +976,7 @@ class Site:
         nav.append(f'<li><a href="{REPOSITORY}" rel="noopener">{words["github"]}</a></li>')
         # Where the page that remeshes is built with the site.
         button = ""
-        if self.remesh:
+        if self.trial:
             trial = posixpath.relpath(self.page_path("try", language), here)
             nav.append(f'<li class="nav-get nav-try"><a class="button" href="{trial}">{words["try"]}</a></li>')
             button = f' <a class="button" href="{trial}">{words["try_home"]}</a>'
@@ -1084,7 +1078,7 @@ class Site:
         for group, keys in SITEMAP:
             title = group if group == "openclare" else words[group]
             links = "".join(
-                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys if k != "try" or self.remesh
+                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys if k != "try" or self.trial
             )
             columns.append(f"<div><p>{title}</p><ul>{links}</ul></div>")
         links = "".join(
@@ -1208,8 +1202,7 @@ class Site:
             if parts[0] == "theorems":
                 return str(self.theorems())
             if parts[0] == "addon":
-                manifest = read(ROOT / "blender/openclare/blender_manifest.toml")
-                return re.search(r'(?m)^version = "([^"]+)"', manifest).group(1)
+                return addon_version()
             if parts[0] == "shot":
                 return self.shot_caption(parts[1], parts[2], language)
             return match.group(0)
@@ -2059,45 +2052,6 @@ class Site:
 
     # ---- the whole site
 
-    def try_page(self):
-        """The page that remeshes in the browser (docs/WEB_REMESH.md), its
-        modules and the engine in a folder named after what they hold, so that
-        a browser never mixes two versions."""
-        template = read(SITE / "try/page.html")
-        symbols = re.search(r'<svg class="symbols".*?</svg>', read(SITE / "template.html"), re.S).group(0)
-        files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.suffix in (".js", ".css")}
-        files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
-        files["openclare.wasm"] = self.remesh.read_bytes()
-        files |= wasm_licences.files()
-        digest = hashlib.sha256(b"".join(name.encode() + data for name, data in files.items())).hexdigest()[:10]
-        folder = f"assets/try-{digest}"
-        (self.out / folder).mkdir()
-        for name, data in files.items():
-            (self.out / folder / name).write_bytes(data)
-        for language in LANGUAGES:
-            page = self.page_path("try", language)
-            here = posixpath.dirname(page) or "."
-            other = "fr" if language == "en" else "en"
-            root = posixpath.relpath(".", here)
-            values = {
-                **TRY_WORDS[language],
-                "lang": language,
-                "other": other,
-                "other_href": posixpath.relpath(self.page_path("try", other), here),
-                "root": "" if root == "." else root + "/",
-                "folder": folder,
-                "home": posixpath.relpath(self.page_path("index", language), here),
-                "version": self.tokens("{{addon}}", language),
-                "source": f"{REPOSITORY}/tree/{source_commit()}",
-                "addon": posixpath.relpath(self.page_path("get", language), here),
-                "issues": f"{REPOSITORY}/issues/new",
-            }
-            output = re.sub(r"\{(\w+)\}", lambda m: html.escape(values[m.group(1)]), template.replace("{symbols}", "\0"))
-            # The logo, the same symbol as the other pages (site/template.html).
-            output = output.replace("\0", symbols)
-            (self.out / page).write_text(output, encoding="utf-8")
-            self.pages.append(("try", language, page))
-
     def build(self):
         if self.out.exists():
             shutil.rmtree(self.out)
@@ -2118,8 +2072,9 @@ class Site:
         self.simple("blender", "blender")
         self.simple("get", "get")
         self.simple("ai", "ai")
-        if self.remesh:
-            self.try_page()
+        if self.trial:
+            # Written by site/try_page.py; listed here for the sitemap.
+            self.pages += [("try", language, self.page_path("try", language)) for language in LANGUAGES]
         self.retopology()
         self.articles()
         for name in self.models:
@@ -2422,9 +2377,9 @@ def size_of(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=str(SITE / "_build"), help="where to write the site (default: site/_build)")
-    parser.add_argument("--remesh", metavar="WASM", help="also build the page that remeshes (try.html), with this engine (openclare-wasm)")
+    parser.add_argument("--try", dest="trial", action="store_true", help="link the page that remeshes (try.html), which site/try_page.py then writes")
     arguments = parser.parse_args()
-    site = Site(arguments.out, arguments.remesh).build()
+    site = Site(arguments.out, arguments.trial).build()
     for warning in sorted(set(site.warnings)):
         print(f"warning: {warning}")
     print(f"pictures left out (licence): {', '.join(sorted(site.withheld)) or 'none'}")

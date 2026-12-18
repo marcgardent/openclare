@@ -86,7 +86,7 @@ et au doigt.
   du site. OBJ et STL sont lus par la page, et le moteur reçoit un OBJ.
 - `scripts/wasm_licences.py` : les licences des crates compilées dedans, d'après `Cargo.lock`, et
   les mentions de la bibliothèque standard de Rust.
-- `site/build.py --remesh <module>` construit la page, dans un dossier nommé d'après son contenu,
+- `site/try_page.py <module>`, après `site/build.py --try`, écrit la page, dans un dossier nommé d'après son contenu,
   pour qu'un navigateur ne mêle jamais deux versions ; `pages.yml` construit le module du commit.
 - Tests : `crates/openclare-wasm/node/test.mjs` (le module contre le moteur natif),
   `site/test_try.mjs` (la page dans Chrome et Edge, sur ordinateur et à la taille d'un téléphone) et

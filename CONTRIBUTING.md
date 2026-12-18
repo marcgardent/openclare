@@ -53,11 +53,12 @@ cargo build --release && cargo build --profile wasm -p openclare-wasm --target w
 node --test crates/openclare-wasm/node/test.mjs
 ```
 
-The page of the website that runs it, not published yet: built with an option, visited in a headless
+The page of the website that runs it, not published yet: built by its own script, visited in a headless
 Chrome (Node 22 or later), or opened by hand at `http://localhost:8000/try.html`:
 
 ```bash
-python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+python3 site/build.py --try
+python3 site/try_page.py target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
 node --test site/test_try.mjs
 python3 -m http.server --directory site/_build
 ```

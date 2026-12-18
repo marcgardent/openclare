@@ -14,9 +14,11 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/wasm.yml"
-      # The page that remeshes (site/try), not the rest of the site: a change
-      # of site/build.py or site/template.html alone does not run it.
+      # The page that remeshes (site/try_page.py, site/try), not the rest of
+      # the site: site/build.py, which it borrows the logo and the addresses
+      # of the pages from, does not run it.
       - "site/try/**"
+      - "site/try_page.py"
       - "scripts/wasm_licences.py"
       - "site/test_try.mjs"
       - "site/test_try_firefox.mjs"
@@ -49,7 +51,8 @@ jobs:
       # As pages.yml publishes it.
       - name: The page, visited in Chrome
         run: |
-          python3 site/build.py --remesh target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
+          python3 site/build.py --try
+          python3 site/try_page.py target/wasm32-unknown-unknown/wasm/openclare_wasm.wasm
           node --test site/test_try.mjs
       # The runner has both; Safari and a true phone are tried by hand.
       - name: The page, visited in Edge and in Firefox
