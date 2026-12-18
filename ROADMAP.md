@@ -32,14 +32,6 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Poles** | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
 | **Poles tool** | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
 
-### The add-on: reflection check
-
-The panel *Reflection Check* of the Properties editor, on the tab of the mesh, for an object under a Catmull-Clark *Subdivision Surface*, in Edit Mode.
-
-| Name | What it is | What it lacks |
-|---|---|---|
-| **Repair in place** | *Repair in Place*: vertices moved to flatten the n-gons and straighten the folded and thin corner quads, every vertex, edge and face kept; creases proposed on edges folding by *Sharp From* (30°) or more, set only with *Apply the Proposed Creases*; no vertex moved beyond *Bound* (10 % of its shortest edge); each repair kept only if the score gets better; the selected faces, or the whole cage; one undo step; the score before and after per kind, and what is left with its reason | does not work, as Marc found it; new on 16 November 2026, not yet tried on a hand-made car body; "repaired" means by the check, whose angles are measured on the cage, not on the subdivided surface; an n-gon or a pole on a curved zone is listed, not repaired |
-
 ### Platforms
 
 | Name | What it is | What it lacks |
@@ -74,7 +66,6 @@ The panel *Reflection Check* of the Properties editor, on the tab of the mesh, f
 | **Run inspection** | `--skip-pieces-under`, `--no-close-loops`: the small pieces left out, the loops left as they come | tools to look into a run |
 | **Merged poles** | `--merge-singularities`: a 3 and a 5 merged instead of held one quad apart | a 3 and a 5 merged across a strip of no width, off by default; measured on 13 models, fewer arcs held open and no mesh broken |
 | **Multires baseline** | `detail`, `level`: what a subdivision level misses of its source, and a level placed on its source | the measure and the projection of the Multires of openclare PRO ([USAGE.md](USAGE.md)) |
-| **Reflection repair** | `repair`: the reflection repair of a cage in place, `--bound`, `--crease-fold`, `--apply-creases`, `--creases`, `--creases-out` | as *Repair in Place* |
 | **Stages** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess`: the stages of the chain run one at a time | stages of the chain one at a time: their options follow the chain |
 | **Recording** | `--record`, `--record-still`, `openclare-view`: what each stage makes recorded, to open in the Rerun viewer | a version of Rerun behind, stages not shown (#35) |
 

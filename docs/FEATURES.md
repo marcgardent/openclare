@@ -71,13 +71,11 @@ on the tab of the mesh.
 
 ## Measure: the reflection check
 
-A measure of the quality of a remesh: where a cage will make a bad reflection once subdivided. The bench records it for every model (`bench/run.py`, the columns marked (R)), to follow the remeshing from one version to the next. The same check shows in the add-on, on the panel *Reflection Check* of the Properties editor, tab of the mesh, for an object under a Catmull-Clark *Subdivision Surface*, in Edit Mode.
+A measure of the quality of a remesh: where a cage will make a bad reflection once subdivided. The bench records it for every model (`bench/run.py`, the columns marked (R)), to follow the remeshing from one version to the next.
 
 | Name | What it is | Notes |
 |---|---|---|
 | **Reflection measure** | `openclare measure`: the reflection check of a cage, kind by kind, `--creases` | an OBJ carries no crease: without `--creases`, only borders are sharp |
-| **Cage faults** | The faults of the cage, worst first, one angle each: n-gons off their plane, triangles and n-gons that pinch, poles on a curved zone, corner quads that fold or are thin; *Show the N Worst*, the tolerances, a row selects its face or vertex | new on 16 November 2026, not yet tried on a hand-made car body; the angles are measured on the cage, not on the subdivided surface |
-| **Faults overlay** | The overlay of the N worst in the 3D viewport, one colour per kind | the same; not drawn while the cage is being edited, until it has been still for 0.2 s; a cage of more than about 25 000 faces is checked on demand, with *Check*; nothing is read while a move, a slide or another modal operator runs, only once it has ended; out of X-ray a fault is hidden by the cage alone (its faces hidden in Edit Mode left out), not by another object nor by what a modifier adds, the other half of a Mirror say |
 
 ## Platforms
 

@@ -73,13 +73,11 @@ Properties, dans l'onglet du maillage.
 
 ## Mesure : le contrôle des reflets
 
-Une mesure de la qualité d'un remaillage : là où une cage fera un mauvais reflet une fois subdivisée. Le banc la relève pour chaque modèle (`bench/run.py`, les colonnes marquées (R)), pour suivre le remaillage d'une version à l'autre. Le même contrôle se voit dans le greffon, sur le panneau *Reflection Check* de l'éditeur de propriétés, onglet du maillage, pour un objet sous un *Subdivision Surface* Catmull-Clark, en Edit Mode.
+Une mesure de la qualité d'un remaillage : là où une cage fera un mauvais reflet une fois subdivisée. Le banc la relève pour chaque modèle (`bench/run.py`, les colonnes marquées (R)), pour suivre le remaillage d'une version à l'autre.
 
 | Nom | Ce que c'est | Remarques |
 |---|---|---|
 | **Mesure des reflets** | `openclare measure` : le contrôle des reflets d'une cage, sorte par sorte, `--creases` | un OBJ ne porte aucun crease : sans `--creases`, seuls les bords sont vifs |
-| **Fautes de la cage** | Les fautes de la cage, la pire d'abord, un angle chacune : n-gones hors de leur plan, triangles et n-gones qui pincent, pôles sur une zone courbe, quads de coin qui se replient ou s'étirent ; *Show the N Worst*, les tolérances, une ligne sélectionne sa face ou son sommet | nouveau au 16 novembre 2026, pas encore essayé sur une carrosserie modelée à la main ; les angles sont mesurés sur la cage, pas sur la surface subdivisée |
-| **Surimpression des fautes** | La surimpression des N pires dans la vue 3D, une couleur par sorte | la même chose ; rien de dessiné pendant qu'on édite la cage, jusqu'à ce qu'elle soit immobile depuis 0,2 s ; une cage de plus de 25 000 faces environ se contrôle à la demande, avec *Check* ; rien n'est lu tant qu'un déplacement, un glissement ou un autre opérateur modal est en cours, seulement une fois fini ; hors X-ray un défaut n'est caché que par la cage (ses faces cachées en Edit Mode mises à part), pas par un autre objet ni par ce qu'ajoute un modificateur, l'autre moitié d'un Mirror par exemple |
 
 ## Plateformes
 

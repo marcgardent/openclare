@@ -32,14 +32,6 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Pôles** | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
 | **Outil des pôles** | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
 
-### Le greffon : le contrôle des reflets
-
-Le panneau *Reflection Check* de l'éditeur de propriétés, sur l'onglet du maillage, pour un objet sous un *Subdivision Surface* Catmull-Clark, en Edit Mode.
-
-| Nom | Ce que c'est | Ce qui lui manque |
-|---|---|---|
-| **Réparation sur place** | *Repair in Place* : des sommets déplacés pour aplanir les n-gones et redresser les quads de coin repliés ou étirés, chaque sommet, arête et face gardés ; des creases proposés sur les arêtes pliées de *Sharp From* (30°) ou plus, posés seulement avec *Apply the Proposed Creases* ; aucun sommet déplacé de plus de *Bound* (10 % de sa plus courte arête) ; chaque réparation gardée seulement si le score s'améliore ; les faces sélectionnées, ou toute la cage ; une seule étape d'annulation ; le score avant et après par sorte, et ce qui reste avec sa raison | ne marche pas, d'après l'essai de Marc ; nouveau au 16 novembre 2026, pas encore essayé sur une carrosserie modelée à la main ; « réparé » l'est au sens du contrôle, dont les angles sont mesurés sur la cage, pas sur la surface subdivisée ; un n-gone ou un pôle sur une zone courbe est listé, pas réparé |
-
 ### Plateformes
 
 | Nom | Ce que c'est | Ce qui lui manque |
@@ -74,7 +66,6 @@ Le panneau *Reflection Check* de l'éditeur de propriétés, sur l'onglet du mai
 | **Inspection d'un calcul** | `--skip-pieces-under`, `--no-close-loops` : les petits morceaux laissés de côté, les boucles laissées comme elles viennent | des outils pour regarder dans un calcul |
 | **Pôles fusionnés** | `--merge-singularities` : un 3 et un 5 fusionnés au lieu d'être tenus à un quad l'un de l'autre | un 3 et un 5 fusionnés à travers une bande sans largeur, désactivé par défaut ; mesuré sur 13 modèles, moins d'arcs tenus ouverts et aucun maillage cassé |
 | **Base Multires** | `detail`, `level` : ce qu'un niveau de subdivision manque de sa source, et un niveau placé sur sa source | la mesure et la projection du Multires d'openclare PRO ([USAGE.md](USAGE.md)) |
-| **Réparation des reflets** | `repair` : la réparation des reflets d'une cage sur place, `--bound`, `--crease-fold`, `--apply-creases`, `--creases`, `--creases-out` | comme *Repair in Place* |
 | **Étapes** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess` : les étapes de la chaîne lancées une à une | les étapes de la chaîne une à une : leurs options suivent la chaîne |
 | **Enregistrement** | `--record`, `--record-still`, `openclare-view` : ce que fait chaque étape enregistré, à ouvrir dans la visionneuse Rerun | une version de Rerun en retard, des étapes non montrées (#35) |
 
