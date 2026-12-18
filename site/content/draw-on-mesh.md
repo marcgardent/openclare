@@ -4,6 +4,19 @@
 
 <p class="subtitle">Drawing a curve on a 3D model: three ideas, in the order they fit together. This page links them; each idea has its own page.</p>
 
+## What exists
+
+In Blender, two ways let one draw a curve on a model today. Neither keeps the curve on the surface.
+
+**Grease Pencil v3.** A Grease Pencil point is a position in space. It can be placed on the surface when it is drawn, but it is not attached to it: when the mesh is sculpted, the point stays where it was, in the air or inside. Between two points, the cubic goes through space, not along the surface. The details are on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
+
+<figure class="dom-hub"><svg viewBox="0 0 260 200" style="max-width:340px" role="img" aria-label="The same points: the Grease Pencil curve in space, the Mesh Overlay curve rolled on the faces"><g><g transform="translate(0,10)"><g transform="translate(20,52) scale(0.55)"><polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/><path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/><polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/><path d="M10 110C60 80 120 50 157.9 3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/></g><path d="M150 40h14" stroke="currentColor" stroke-dasharray="4 3"/><text x="168" y="44" class="s">GP</text><path d="M150 60h14" style="stroke:var(--teal)" stroke-width="3"/><text x="168" y="64" class="s">MO</text><text x="12" y="150" class="s">Grease Pencil: in space</text><text x="12" y="165" class="s">Mesh Overlay: rolled on the faces</text><text x="12" y="178" class="s">same points, another line</text></g></g>
+</svg></figure>
+
+**A curve held by Shrinkwrap.** An ordinary Bezier curve, held on the model by the Shrinkwrap modifier, is brought back to the surface at each evaluation, to the nearest place or by projection. The projection is fragile: on a thin or hollow part, the nearest place jumps from one face to another. And the curve is hard to edit: one edits the curve before the projection, so its control points and handles are not where the stroke is seen. The point slides as the surface slides under it; it is not carried by it.
+
+Mesh Overlay starts from there: each point is anchored to a face, and the curve is drawn on the surface.
+
 ## The idea
 
 A stroke drawn on a model must stay **on the surface** and follow the model when it moves. For that, openclare answers three questions, each one resting on the one before.
@@ -54,10 +67,3 @@ To go straight ahead on the surface, openclare unfolds flat only the triangles c
 ## 3. Rolling a curve
 
 Between two anchored points, openclare draws a Bezier curve *on a flat sheet*, then rolls the sheet on the mesh, like a wheel on a road, in many small geodesic steps. Where the mesh is flat, the curve is exactly the sheet's. Elsewhere, it comes as close to it as it can. The curve obtained is not a geodesic itself; only its steps are.
-
-## Beside it: Grease Pencil v3
-
-<figure class="dom-hub"><svg viewBox="0 0 260 200" style="max-width:340px" role="img" aria-label="The same points: the Grease Pencil curve in space, the Mesh Overlay curve rolled on the faces"><g><g transform="translate(0,10)"><g transform="translate(20,52) scale(0.55)"><polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/><path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/><polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/><path d="M10 110C60 80 120 50 157.9 3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/></g><path d="M150 40h14" stroke="currentColor" stroke-dasharray="4 3"/><text x="168" y="44" class="s">GP</text><path d="M150 60h14" style="stroke:var(--teal)" stroke-width="3"/><text x="168" y="64" class="s">MO</text><text x="12" y="150" class="s">Grease Pencil: in space</text><text x="12" y="165" class="s">Mesh Overlay: rolled on the faces</text><text x="12" y="178" class="s">same points, another line</text></g></g>
-</svg></figure>
-
-Both are lists of curves, each an ordered run of control points; a Bezier point has a position and two handles. What differs is the line between two points: Grease Pencil draws the cubic in space, Mesh Overlay rolls it on the mesh. The same four numbers, another line. The details are on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
