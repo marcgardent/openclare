@@ -130,7 +130,7 @@ When the user clicks in the viewport, the triangle is not known yet, so:
 
 ## From an anchored point to a 3D point
 
-This way, nothing is searched: the position is read from the three stored vertices, at their current positions, and the two stored weights.
+This way, it comes for free: the position is read from the three stored vertices, at their current positions, and the two stored weights.
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub><mo>=</mo><mi>u</mi><mo>,</mo><mspace width="1em"/><msub><mi>w</mi><mi>C</mi></msub><mo>=</mo><mi>v</mi><mo>,</mo><mspace width="1em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo>−</mo><mi>v</mi></mtd></mtr></mtable></math></div><pre class="notation-code">def located(vertices, weights, positions):
     a, b, c = (positions[vertices[:, k]] for k in range(3))

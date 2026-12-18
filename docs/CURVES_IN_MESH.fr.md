@@ -130,7 +130,7 @@ Quand l'utilisateur clique dans le viewport, le triangle n'est pas encore connu,
 
 ## Du point arrimé vers le point 3D
 
-Dans ce sens, rien n'est cherché : la position se lit dans les trois sommets stockés, à leurs positions actuelles, et les deux poids stockés.
+Dans ce sens, c'est gratuit : la position se lit dans les trois sommets stockés, à leurs positions actuelles, et les deux poids stockés.
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub><mo>=</mo><mi>u</mi><mo>,</mo><mspace width="1em"/><msub><mi>w</mi><mi>C</mi></msub><mo>=</mo><mi>v</mi><mo>,</mo><mspace width="1em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><mi>u</mi><mo>−</mo><mi>v</mi></mtd></mtr></mtable></math></div><pre class="notation-code">def located(vertices, weights, positions):
     a, b, c = (positions[vertices[:, k]] for k in range(3))
