@@ -1,6 +1,8 @@
 """Edges of a mesh given as pairs of vertices: found in the mesh, marked
 (sharp, seam, crease), and told apart by whether they lie along lines."""
 
+from collections import defaultdict
+
 import numpy
 
 
@@ -17,6 +19,70 @@ def marked_sharp(mesh):
     ends = numpy.empty(2 * len(mesh.edges), numpy.int32)
     mesh.edges.foreach_get("vertices", ends)
     return ends.reshape(-1, 2)[sharp].astype(numpy.uint32).ravel()
+
+
+def marked_seams(mesh):
+    """The edges of `mesh` marked as seams, two vertices each, as unsigned
+    32-bit numbers; None if there are none."""
+    if not len(mesh.edges):
+        return None
+    seam = numpy.zeros(len(mesh.edges), bool)
+    mesh.edges.foreach_get("use_seam", seam)
+    if not seam.any():
+        return None
+    ends = numpy.empty(2 * len(mesh.edges), numpy.int32)
+    mesh.edges.foreach_get("vertices", ends)
+    return ends.reshape(-1, 2)[seam].astype(numpy.uint32).ravel()
+
+
+def chains_of(pairs):
+    """The edges given as `pairs` of vertices, joined into runs: each a list
+    of vertices and whether it closes on itself. A run ends where the edges
+    branch or stop; a ring of edges that never branches closes."""
+    pairs = numpy.asarray(pairs, numpy.int64).reshape(-1, 2)
+    around = defaultdict(list)
+    for index, (a, b) in enumerate(pairs):
+        around[int(a)].append(index)
+        around[int(b)].append(index)
+    used = numpy.zeros(len(pairs), bool)
+
+    def walk(start, edge):
+        run, at = [start], start
+        while True:
+            used[edge] = True
+            a, b = pairs[edge]
+            at = int(b if a == at else a)
+            run.append(at)
+            if at == start or len(around[at]) != 2:
+                return run
+            edge = next((e for e in around[at] if not used[e]), None)
+            if edge is None:
+                return run
+
+    runs = []
+    # From the ends and the branches first, then round what is left: rings.
+    for vertex in [v for v, edges in around.items() if len(edges) != 2] + list(around):
+        for edge in around[vertex]:
+            if not used[edge]:
+                run = walk(vertex, edge)
+                closed = len(run) > 2 and run[-1] == run[0]
+                runs.append((run[:-1] if closed else run, closed))
+    return runs
+
+
+def seam_curves(mesh):
+    """The runs of edges of `mesh` marked as seams, as curves the engine
+    follows (see `chains_of`): the points of each, in the space of the
+    object, and whether it closes. None of them sharp, and free to be let
+    go of where the quads cannot follow them, as a hard edge too small for
+    them is."""
+    pairs = marked_seams(mesh)
+    if pairs is None:
+        return []
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
+    mesh.vertices.foreach_get("co", positions)
+    positions = positions.reshape(-1, 3)
+    return [(positions[run].copy(), closed, False, True) for run, closed in chains_of(pairs)]
 
 
 def edge_keys(mesh, pairs):

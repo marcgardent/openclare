@@ -42,6 +42,7 @@ The panel *openclare* of the Properties editor, on the tab of the modifiers, abo
 | *Quads Around Thin Parts* | experimental | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
 | *Hard Edges*, *Angle* | stable | |
 | *Marked Sharp* | stable | |
+| *Marked Seams*: the runs of edges marked as seams followed as curves marked *Seam*, let go of where the quads cannot follow them | experimental | new on 18 December 2026; off by default |
 | *Shading* | stable | |
 | *Follow Curvature* | experimental | default not tuned on the corpus (#13); noisy scans and terrains (#21, #33) |
 | *Fewer Irregular Vertices* | experimental | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |

@@ -9,6 +9,7 @@ from ..base import engine
 from ..base.objects import stretch_of
 from . import curves, experimental, extend, poles, shown
 from .decimate import decimated
+from .edges import seam_curves
 from .job import STAGES
 from .legacy import adopt_preset, adopt_scene_settings
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
@@ -61,6 +62,13 @@ class Remeshing:
             # locked one that could not be held is called.
             self.curves, marks = curves.loops_of(original, symmetry_axis(original))
             self.curve_names = curves.names_of(original, symmetry_axis(original))
+            if experimental.value(settings, "use_marked_seams"):
+                # The runs of edges marked as seams, followed as curves
+                # marked Seam, which the result marks as the loops' marks.
+                seams = seam_curves(source)
+                self.curves = [*self.curves, *seams]
+                marks = [*marks, *[(False, True)] * len(seams)]
+                self.curve_names += [f"marked seam {k + 1}" for k in range(len(seams))]
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
                 sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,

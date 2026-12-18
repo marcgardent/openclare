@@ -43,6 +43,7 @@ Le panneau *openclare* de l'éditeur Properties, dans l'onglet des modificateurs
 | *Quads Around Thin Parts* | expérimental | la borne sur la taille a des limites connues (#38) ; parties plus fines qu'un quad aux petits budgets (#18) |
 | *Hard Edges*, *Angle* | stable | |
 | *Marked Sharp* | stable | |
+| *Marked Seams* : les suites d'arêtes marquées seam suivies comme des courbes marquées *Seam*, lâchées là où les quads ne peuvent pas les suivre | expérimental | nouveau le 18 décembre 2026 ; éteint par défaut |
 | *Shading* | stable | |
 | *Follow Curvature* | expérimental | valeur par défaut pas réglée sur le corpus (#13) ; scans bruités et terrains (#21, #33) |
 | *Fewer Irregular Vertices* | expérimental | une portée entre 3,2 et 3,7 plie un quad sur le corps d'homme (#72) |
