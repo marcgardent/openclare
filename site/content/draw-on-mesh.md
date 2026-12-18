@@ -61,6 +61,8 @@ A stroke drawn on a model must stay **on the surface** and follow the model when
 | 1. Where is a point? | On a triangle, located by three weights. | [Curves in mesh](../../docs/CURVES_IN_MESH.md) |
 | 2. How to go straight ahead on the surface? | By unfolding flat the triangles crossed. | [Geodesics](../../docs/GEODESICS.md) |
 | 3. Which line between two points? | A Bezier curve drawn flat, then rolled on the mesh in geodesic steps. | [Curves on the mesh](../../docs/CURVES_ROLLED.md) |
+| And when the mesh changes? | openclare tells whether the surface was deleted or remade, then cuts the curve or projects it again. | [Lost anchors](../../docs/LOST_ANCHORS.md) |
+| And then? | The curves cut the surface into regions; a small closed region is a patch, filled with quads. | [From curves to patches](../../docs/PATCHES.md) |
 
 ## 1. Anchoring a point
 
