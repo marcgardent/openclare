@@ -74,25 +74,25 @@ As a reminder:
 
 ## From a 3D point to an anchored point
 
-We start from a point X in space. The task is to find the triangle and the two weights that carry it.
+A point of the curve is not always on the surface. It is then a point G′ in space, one of the infinitely many points that project onto the same point G of the triangle. The task is to find this G, its triangle and its two weights.
 
 <figure class="plate">
-<svg viewBox="0 0 520 250" role="img" aria-label="Side view: a point X above the plane of a triangle is dropped perpendicularly onto the plane at P, which is then written in weights">
+<svg viewBox="0 0 520 250" role="img" aria-label="Side view: a point G′ above the plane of a triangle is dropped perpendicularly onto the plane at G, which is then written in weights">
 <path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
 <text x="150" y="238" style="fill:var(--b)">the plane of triangle ABC, seen edge-on</text>
 <path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
 <path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
 <circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
-<text x="274" y="46">X: the 3D point</text>
-<text x="296" y="182" style="fill:var(--a)">P: nearest place</text>
+<text x="274" y="46">G′: the 3D point</text>
+<text x="296" y="182" style="fill:var(--a)">G: nearest place</text>
 <text x="52" y="222">A</text><text x="460" y="108">B</text>
 </svg>
-<figcaption>X is dropped perpendicularly onto the plane.</figcaption>
+<figcaption>G′ is dropped perpendicularly onto the plane.</figcaption>
 </figure>
 
-1. A BVH tree gives the nearest place P of the surface to X, and its **face**.
+1. A BVH tree gives the nearest place G of the surface to G′, and its **face**.
 2. openclare lists that face's triangles from Blender's `loop_triangles`, grouped by `polygon_index`.
-3. In each triangle, write d = P − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
+3. In each triangle, write d = G − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ dot(e1, e1)  dot(e1, e2) ] [wB]   [ dot(d, e1) ]
 [ dot(e1, e2)  dot(e2, e2) ] [wC] = [ dot(d, e2) ]
@@ -109,7 +109,7 @@ wA = 1 - wB - wC</pre></div>
 <polygon points="40,220 200,220 200,60 40,60" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M40,220L200,60" stroke="currentColor"/>
 <circle cx="160" cy="180" r="5" style="fill:var(--a)"/>
-<text x="168" y="178">P</text><text x="24" y="238">0</text><text x="204" y="238">1</text><text x="204" y="52">2</text><text x="24" y="52">3</text>
+<text x="168" y="178">G</text><text x="24" y="238">0</text><text x="204" y="238">1</text><text x="204" y="52">2</text><text x="24" y="52">3</text>
 <text x="40" y="256">convex: diagonal 0–2</text>
 <polygon points="300,220 460,220 460,60 420,180" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M460,220L420,180" stroke="currentColor"/>
@@ -117,7 +117,7 @@ wA = 1 - wB - wC</pre></div>
 <text x="284" y="238">0</text><text x="464" y="238">1</text><text x="464" y="52">2</text><text x="398" y="176">3</text>
 <text x="310" y="256">concave at 3: diagonal 1–3</text>
 </svg>
-<figcaption>Blender's split of a quad, checked in Blender 5.3.1. On the left, with vertex 0 at (0,0) and vertex 2 at (4,4), P = (3,1) gives u = .50, v = .25 in triangle (0,1,2). In triangle (0,2,3) it gives v = −.50, so (0,1,2) wins. N-gons go through the same steps with more triangles.</figcaption>
+<figcaption>Blender's split of a quad, checked in Blender 5.3.1. On the left, with vertex 0 at (0,0) and vertex 2 at (4,4), G = (3,1) gives u = .50, v = .25 in triangle (0,1,2). In triangle (0,2,3) it gives v = −.50, so (0,1,2) wins. N-gons go through the same steps with more triangles.</figcaption>
 </figure>
 
 ## From an anchored point to a 3D point

@@ -74,25 +74,25 @@ Pour rappel :
 
 ## Du point 3D au point arrimé
 
-On part d'un point X de l'espace. Il s'agit de trouver le triangle et les deux poids qui le portent.
+Un point de la courbe n'est pas toujours sur la surface. C'est alors un point G′ de l'espace, un parmi l'infinité de points qui se projettent sur le même point G du triangle. Il s'agit de trouver ce G, son triangle et ses deux poids.
 
 <figure class="plate">
-<svg viewBox="0 0 520 250" role="img" aria-label="Vue de profil : un point X au-dessus du plan d'un triangle est projeté perpendiculairement sur le plan en P, qui est ensuite écrit en poids">
+<svg viewBox="0 0 520 250" role="img" aria-label="Vue de profil : un point G′ au-dessus du plan d'un triangle est projeté perpendiculairement sur le plan en G, qui est ensuite écrit en poids">
 <path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
 <text x="150" y="238" style="fill:var(--b)">le plan du triangle ABC, vu de profil</text>
 <path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
 <path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
 <circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
-<text x="274" y="46">X : le point 3D</text>
-<text x="296" y="182" style="fill:var(--a)">P : le plus proche</text>
+<text x="274" y="46">G′ : le point 3D</text>
+<text x="296" y="182" style="fill:var(--a)">G : le plus proche</text>
 <text x="52" y="222">A</text><text x="460" y="108">B</text>
 </svg>
-<figcaption>X est projeté perpendiculairement sur le plan.</figcaption>
+<figcaption>G′ est projeté perpendiculairement sur le plan.</figcaption>
 </figure>
 
-1. Un arbre BVH donne le point P de la surface le plus proche de X, et sa **face**.
+1. Un arbre BVH donne le point G de la surface le plus proche de G′, et sa **face**.
 2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`.
-3. Dans chaque triangle, on pose d = P − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
+3. Dans chaque triangle, on pose d = G − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ dot(e1, e1)  dot(e1, e2) ] [wB]   [ dot(d, e1) ]
 [ dot(e1, e2)  dot(e2, e2) ] [wC] = [ dot(d, e2) ]
@@ -109,7 +109,7 @@ wA = 1 - wB - wC</pre></div>
 <polygon points="40,220 200,220 200,60 40,60" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M40,220L200,60" stroke="currentColor"/>
 <circle cx="160" cy="180" r="5" style="fill:var(--a)"/>
-<text x="168" y="178">P</text><text x="24" y="238">0</text><text x="204" y="238">1</text><text x="204" y="52">2</text><text x="24" y="52">3</text>
+<text x="168" y="178">G</text><text x="24" y="238">0</text><text x="204" y="238">1</text><text x="204" y="52">2</text><text x="24" y="52">3</text>
 <text x="40" y="256">convexe : diagonale 0–2</text>
 <polygon points="300,220 460,220 460,60 420,180" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M460,220L420,180" stroke="currentColor"/>
@@ -117,7 +117,7 @@ wA = 1 - wB - wC</pre></div>
 <text x="284" y="238">0</text><text x="464" y="238">1</text><text x="464" y="52">2</text><text x="398" y="176">3</text>
 <text x="310" y="256">concave en 3 : diagonale 1–3</text>
 </svg>
-<figcaption>La coupe d'un quad par Blender, vérifiée dans Blender 5.3.1. À gauche, avec le sommet 0 en (0,0) et le sommet 2 en (4,4), P = (3,1) donne u = 0,50 et v = 0,25 dans le triangle (0,1,2). Dans le triangle (0,2,3) il donne v = −0,50 : (0,1,2) l'emporte. Les n-gones suivent les mêmes étapes, avec plus de triangles.</figcaption>
+<figcaption>La coupe d'un quad par Blender, vérifiée dans Blender 5.3.1. À gauche, avec le sommet 0 en (0,0) et le sommet 2 en (4,4), G = (3,1) donne u = 0,50 et v = 0,25 dans le triangle (0,1,2). Dans le triangle (0,2,3) il donne v = −0,50 : (0,1,2) l'emporte. Les n-gones suivent les mêmes étapes, avec plus de triangles.</figcaption>
 </figure>
 
 ## Du point arrimé au point 3D
