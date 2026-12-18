@@ -106,7 +106,7 @@ square in the scene.
 Some features are experimental: they run, but are not tested enough yet, or have a known issue.
 They carry the icon of a flask, *Experimental* starts their tooltip, and an option of the
 add-on's preferences, *Experimental Features* (on by default), hides them all: their settings,
-the *Poles* block, the *Reflection Check* panel, and the tool *Poles*. Hidden,
+the *Poles* block and the tool *Poles*. Hidden,
 a remesh gives their settings the default values, asks for a number of quads, makes triangles
 with Blender's *Decimate*, and follows no pole placed by hand.
 
@@ -154,26 +154,6 @@ part that could not be meshed, hard edges let go, halves of a symmetric result t
 their quads).
 The arrow beside the name of the original selects it; *Remesh Again* remeshes the original with
 the settings it has now, in place of the result, which keeps its name and place.
-
-### Reflection check
-
-For a cage that will be subdivided, a car body say, the *Reflection Check* panel (experimental) lists in
-Edit Mode, under a Catmull-Clark *Subdivision Surface*, what will make a reflection pinch or wobble,
-the worst first, and draws the N worst in the viewport: n-gons off their plane, triangles and n-gons on a
-curved zone whose border is not creased, poles on a curved zone, corner quads that fold or are thin. Each
-fault is ranked by an angle, and an icon says whether moving vertices mends it or the topology must
-change; a click on a row selects the face or the vertex and frames the view on it. The angles are measured
-on the cage, not on the subdivided surface: they rank the faults, they are not the wobble itself. The
-creases count unless the modifier's *Use Creases* is off. `openclare measure` gives the same score.
-
-*Repair in Place*, in the same panel, cleans a hand-made cage up without changing its topology: it
-flattens the n-gons off their plane, straightens the corner quads that fold or are thin, and proposes
-creases on edges that are already sharp edges of the shape (set only with *Apply the Proposed Creases*).
-Each repair is kept only if the score of the check gets better, and no vertex moves further than *Bound*,
-a share of its shortest edge. It works on the selected faces, or on the whole cage when none is selected,
-in one undo step, and the panel then shows the score before and after per kind, and what is left and why:
-an n-gon or a pole on a curved zone needs a change of topology, and is listed, not flattened. "Repaired"
-means by the check, whose angles are measured on the cage. `openclare repair` does the same on a file.
 
 ## Further
 

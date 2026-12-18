@@ -8,10 +8,7 @@ shown, the same panel says what it was made from and how, and remeshes it
 again. A toggle beside the angle of the hard edges shows in the 3D viewport
 the edges the quads will follow, and those left out (see `preview`). Curves
 drawn on the model, with the tools of the toolbar (see `draw`) or by hand,
-give the result lines of edges, or of hard edges, along them. On a cage in
-Edit Mode under a Catmull-Clark Subdivision Surface, the reflection check
-lists and draws what will make a reflection pinch or wobble once it is
-subdivided (see `reflection`).
+give the result lines of edges, or of hard edges, along them.
 
 The add-on is cut in two modules that know nothing of each other: the
 curves drawn on a mesh (`mesh_overlay`) and the remesh (`remesh`), both on
