@@ -17,7 +17,7 @@ In Blender, two ways let one draw a curve on a model today. For a remeshing engi
 
 Mesh Overlay starts from there: each point is anchored to a face, and the curve is edited where it is seen, on the surface.
 
-> **A note from Marc.** I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX. This explains all the energy spent on Mesh Overlay and Draw on Mesh.
+<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>A note from Marc Gardent</strong><br>I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX. This explains all the energy spent on Mesh Overlay and Draw on Mesh.</div></aside>
 
 ## The idea
 
