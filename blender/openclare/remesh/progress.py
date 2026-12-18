@@ -93,6 +93,8 @@ class Progress:
         # The piece last laid out again, whose tries are shown.
         self.trying = None
         self.began, self.ended = [None] * len(GAUGES), [None] * len(GAUGES)
+        # The seconds each gauge took in the tries before the one under way.
+        self.spent = [0.0] * len(GAUGES)
 
     @property
     def drafting(self):
@@ -124,12 +126,21 @@ class Progress:
         if gauge >= QUANTIZE:
             state.tries[-1].quantized = True
         step = STEP.match(rest)
+        if gauge < state.at:
+            # Done again (a try after another): the time of the gauges from
+            # there on is added to what they took before, and starts over.
+            # What they counted stays until told again: a try that gives up
+            # before quantizing leaves the counts of the one the run keeps.
+            for later in range(gauge, len(GAUGES)):
+                if self.began[later] is not None:
+                    self.spent[later] += (self.ended[later] if self.ended[later] is not None else now) - self.began[later]
+                self.began[later] = self.ended[later] = None
+        if gauge == QUANTIZE and state.at < QUANTIZE:
+            # A quantization starts: its searches are told from the first.
+            state.counts.pop(SEARCHES, None)
+            state.counts.pop(AT_ONCE, None)
         if step:
             state.searches = int(step[2])
-        if gauge < state.at:
-            # Done again (a retry): what follows will be told again.
-            state.counts = {name: value for name, value in state.counts.items()
-                            if name not in ARROWS[gauge:] and name not in (SEARCHES, AT_ONCE)}
         state.at, self.latest = gauge, key
         if self.began[gauge] is None:
             self.began[gauge] = now
@@ -219,10 +230,12 @@ class Progress:
                 and piece.at <= LAYOUT)
 
     def seconds(self, gauge, now):
-        began = self.began[gauge]
+        """The seconds spent in a gauge, its tries added up: None before it
+        began."""
+        began, spent = self.began[gauge], self.spent[gauge]
         if began is None:
-            return None
-        return (self.ended[gauge] if self.ended[gauge] is not None else now) - began
+            return spent or None
+        return spent + (self.ended[gauge] if self.ended[gauge] is not None else now) - began
 
 
 # Colours, as (r, g, b, a): one accent for what runs now, greys for the
