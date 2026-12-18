@@ -33,21 +33,18 @@ We take three vertices A, B and C, taken in the order of Blender's vertex array,
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
 
-To find them, join P to the three corners. This cuts the triangle into three small triangles. The weight of a vertex is the area of the small triangle facing it (the one that does not touch it), divided by the total area. Below, each vertex and its small triangle have the same colour.
+To reach P, start from A, go wB of the way along the edge AB, then wC of the way along the edge AC: P = A + wB·AB + wC·AC. This is what the code computes.
 
-<figure id="demo" class="plate" data-words='{"areas": "areas facing A, B, C:", "total": "total", "stored": "stored", "with": "with", "same": "the same point from the three weights"}'>
-<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point P, or move the three weight sliders; the weights and the three areas update">
+<figure id="demo" class="plate" data-words='{"stored": "stored", "with": "with", "same": "the same point from the three weights"}'>
+<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point P, or move the three weight sliders; the weights update">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
-<polygon id="tA" opacity=".28" style="fill:var(--a)"/><polygon id="tB" opacity=".28" style="fill:var(--b)"/><polygon id="tC" opacity=".28" style="fill:var(--c)"/>
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
-<path id="spokes" stroke="currentColor" fill="none"/>
-<g id="vec" style="display:none">
+<g id="vec">
 <marker id="arF" viewBox="0 0 10 10" refX="16" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/>
 <path id="dAQ" style="stroke:var(--b)" stroke-width="3.5" fill="none" marker-end="url(#arB)"/>
 <path id="dQP" style="stroke:var(--c)" stroke-width="3.5" fill="none" marker-end="url(#arC)"/>
 <text id="mB" text-anchor="middle" style="fill:var(--b)"></text><text id="mC" text-anchor="middle" style="fill:var(--c)"></text><path id="hB" fill="none" stroke-width="1.3" style="stroke:var(--b)"/><path id="hC" fill="none" stroke-width="1.3" style="stroke:var(--c)"/>
 </g>
-<text id="aA" text-anchor="middle"></text><text id="aB" text-anchor="middle"></text><text id="aC" text-anchor="middle"></text>
 <g id="vA" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--a)"/></g>
 <g id="vB" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--b)"/></g>
 <g id="vC" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--c)"/></g>
@@ -62,13 +59,12 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 <label for="sB" style="color:var(--b)"><b>wB</b></label><input id="sB" type="range" min="0" max="1" step="0.01"><span id="nB"></span>
 <label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
 </div>
-<div style="margin-top:10px"><button id="mVec" type="button" aria-pressed="true" style="font-weight:700">Vectors</button> <button id="mAreas" type="button" aria-pressed="false">Areas</button></div>
 <div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Reset</button>
-<figcaption>Two views of the same point: Areas (a weight is an area share) and Vectors (P = A + wB·AB + wC·AC: from A, go wB of the way along AB, then wC of the way along AC). Drag the corners, drag P, or move a slider (the other two weights follow, the sum stays 1). Move a corner: the weights stay and P follows. Move P: the weights change. The weights sit on the vertices; the numbers inside the triangle are areas, only a way to compute them. No weight belongs to an edge.</figcaption>
+<figcaption>From A, go wB of the way along AB, then wC of the way along AC. Drag the corners, drag P, or move a slider: the other two weights follow and the sum stays 1. Move a corner: the weights stay and P follows. Move P: the weights change. The weights sit on the vertices, none belongs to an edge.</figcaption>
 </figure>
 
-openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
+openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products, shown below.
 
 ## From a 3D point to an anchored point
 

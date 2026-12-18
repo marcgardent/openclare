@@ -33,21 +33,18 @@ Nous établissons trois sommets A, B et C, pris dans l'ordre du tableau des somm
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
 
-Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois petits triangles. Le poids d'un sommet est l'aire du petit triangle qui lui fait face (celui qui ne le touche pas), divisée par l'aire totale. Ci-dessous, chaque sommet et son petit triangle ont la même couleur.
+Pour atteindre P, on part de A, on avance de wB le long de l'arête AB, puis de wC le long de l'arête AC : P = A + wB·AB + wC·AC. C'est ce que calcule le code.
 
-<figure id="demo" class="plate" data-words='{"areas": "aires en face de A, B, C :", "total": "total", "stored": "stocké", "with": "avec", "same": "le même point à partir des trois poids"}'>
-<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point P, ou bouge les trois curseurs de poids ; les poids et les trois aires se mettent à jour">
+<figure id="demo" class="plate" data-words='{"stored": "stocké", "with": "avec", "same": "le même point à partir des trois poids"}'>
+<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point P, ou bouge les trois curseurs de poids ; les poids se mettent à jour">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
-<polygon id="tA" opacity=".28" style="fill:var(--a)"/><polygon id="tB" opacity=".28" style="fill:var(--b)"/><polygon id="tC" opacity=".28" style="fill:var(--c)"/>
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
-<path id="spokes" stroke="currentColor" fill="none"/>
-<g id="vec" style="display:none">
+<g id="vec">
 <marker id="arF" viewBox="0 0 10 10" refX="16" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/>
 <path id="dAQ" style="stroke:var(--b)" stroke-width="3.5" fill="none" marker-end="url(#arB)"/>
 <path id="dQP" style="stroke:var(--c)" stroke-width="3.5" fill="none" marker-end="url(#arC)"/>
 <text id="mB" text-anchor="middle" style="fill:var(--b)"></text><text id="mC" text-anchor="middle" style="fill:var(--c)"></text><path id="hB" fill="none" stroke-width="1.3" style="stroke:var(--b)"/><path id="hC" fill="none" stroke-width="1.3" style="stroke:var(--c)"/>
 </g>
-<text id="aA" text-anchor="middle"></text><text id="aB" text-anchor="middle"></text><text id="aC" text-anchor="middle"></text>
 <g id="vA" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--a)"/></g>
 <g id="vB" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--b)"/></g>
 <g id="vC" style="cursor:grab"><circle r="16" fill="transparent"/><circle r="7" style="fill:var(--c)"/></g>
@@ -62,13 +59,12 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 <label for="sB" style="color:var(--b)"><b>wB</b></label><input id="sB" type="range" min="0" max="1" step="0.01"><span id="nB"></span>
 <label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
 </div>
-<div style="margin-top:10px"><button id="mVec" type="button" aria-pressed="true" style="font-weight:700">Vecteurs</button> <button id="mAreas" type="button" aria-pressed="false">Aires</button></div>
 <div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Réinitialiser</button>
-<figcaption>Deux vues du même point : Vecteurs (P = A + wB·AB + wC·AC : depuis A, on avance de wB le long de AB, puis de wC le long de AC) et Aires (un poids est une part d'aire). Glisse les sommets, glisse P, ou bouge un curseur (les deux autres poids suivent, la somme reste 1). Quand un sommet bouge, les poids restent et P suit. Quand P bouge, les poids changent. Les poids sont sur les sommets ; les nombres dans le triangle sont des aires, une simple façon de les calculer. Aucun poids n'appartient à une arête.</figcaption>
+<figcaption>Depuis A, on avance de wB le long de AB, puis de wC le long de AC. Glisse les sommets, glisse P, ou bouge un curseur : les deux autres poids suivent et la somme reste 1. Quand un sommet bouge, les poids restent et P suit. Quand P bouge, les poids changent. Les poids sont sur les sommets, aucun n'appartient à une arête.</figcaption>
 </figure>
 
-openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
+openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires, détaillés plus bas.
 
 ## Du point 3D au point arrimé
 
