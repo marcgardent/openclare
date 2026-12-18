@@ -75,7 +75,6 @@ The panel *Reflection Check* of the Properties editor, on the tab of the mesh, f
 | **Merged poles** | `--merge-singularities`: a 3 and a 5 merged instead of held one quad apart | a 3 and a 5 merged across a strip of no width, off by default; measured on 13 models, fewer arcs held open and no mesh broken |
 | **Multires baseline** | `detail`, `level`: what a subdivision level misses of its source, and a level placed on its source | the measure and the projection of the Multires of openclare PRO ([USAGE.md](USAGE.md)) |
 | **Reflection repair** | `repair`: the reflection repair of a cage in place, `--bound`, `--crease-fold`, `--apply-creases`, `--creases`, `--creases-out` | as *Repair in Place* |
-| **Reflection check** | `measure`: the reflection check, `--creases` | as *Reflection Check*; an OBJ carries no crease: without `--creases`, only borders are sharp |
 | **Stages** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess`: the stages of the chain run one at a time | stages of the chain one at a time: their options follow the chain |
 | **Recording** | `--record`, `--record-still`, `openclare-view`: what each stage makes recorded, to open in the Rerun viewer | a version of Rerun behind, stages not shown (#35) |
 

@@ -75,7 +75,6 @@ Le panneau *Reflection Check* de l'éditeur de propriétés, sur l'onglet du mai
 | **Pôles fusionnés** | `--merge-singularities` : un 3 et un 5 fusionnés au lieu d'être tenus à un quad l'un de l'autre | un 3 et un 5 fusionnés à travers une bande sans largeur, désactivé par défaut ; mesuré sur 13 modèles, moins d'arcs tenus ouverts et aucun maillage cassé |
 | **Base Multires** | `detail`, `level` : ce qu'un niveau de subdivision manque de sa source, et un niveau placé sur sa source | la mesure et la projection du Multires d'openclare PRO ([USAGE.md](USAGE.md)) |
 | **Réparation des reflets** | `repair` : la réparation des reflets d'une cage sur place, `--bound`, `--crease-fold`, `--apply-creases`, `--creases`, `--creases-out` | comme *Repair in Place* |
-| **Contrôle des reflets** | `measure` : le contrôle des reflets, `--creases` | comme *Reflection Check* ; un OBJ ne porte aucun crease : sans `--creases`, seuls les bords sont vifs |
 | **Étapes** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess` : les étapes de la chaîne lancées une à une | les étapes de la chaîne une à une : leurs options suivent la chaîne |
 | **Enregistrement** | `--record`, `--record-still`, `openclare-view` : ce que fait chaque étape enregistré, à ouvrir dans la visionneuse Rerun | une version de Rerun en retard, des étapes non montrées (#35) |
 
