@@ -6,7 +6,7 @@
 
 ## What exists
 
-In Blender, two ways let one draw a curve on a model today. Neither keeps the curve on the surface.
+In Blender, two ways let one draw a curve on a model today. For a remeshing engine, what they give is enough: curves roughly on the surface. What falls short is the artist's experience, drawing them and above all editing them.
 
 **Grease Pencil v3.** A Grease Pencil point is a position in space. It can be placed on the surface when it is drawn, but it is not attached to it: when the mesh is sculpted, the point stays where it was, in the air or inside. Between two points, the cubic goes through space, not along the surface. The details are on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
 
@@ -15,7 +15,7 @@ In Blender, two ways let one draw a curve on a model today. Neither keeps the cu
 
 **A curve held by Shrinkwrap.** An ordinary Bezier curve, held on the model by the Shrinkwrap modifier, is brought back to the surface at each evaluation, to the nearest place or by projection. The projection is fragile: on a thin or hollow part, the nearest place jumps from one face to another. And the curve is hard to edit: one edits the curve before the projection, so its control points and handles are not where the stroke is seen. The point slides as the surface slides under it; it is not carried by it.
 
-Mesh Overlay starts from there: each point is anchored to a face, and the curve is drawn on the surface.
+Mesh Overlay starts from there: each point is anchored to a face, and the curve is edited where it is seen, on the surface.
 
 ## The idea
 
