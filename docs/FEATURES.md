@@ -32,7 +32,7 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 |---|---|---|---|
 | **Remesh** | *Remesh to Quads*, *Remesh Again*, *Stop* (or Esc, which keeps the best loops found so far), *Select Original* | stable | |
 | **Draft** | *Draft*, beside *Remesh to Quads*: the same run with its loops left as they come, to try settings quickly; *Remesh to Quads* shows the draft first, then closes the loops | stable | new on 7 December 2026 |
-| **Models in the object** | The models in the object: *Source*, *Draft* and *Refined* under the settings, shown by the modifier *openclare Show*, last in the stack; the mesh of the object is never touched, and *Apply* makes the model shown its mesh | stable | new on 7 December 2026 |
+| **Remesh as a Blender modifier** | The models in the object: *Source*, *Draft* and *Refined* under the settings, shown by the modifier *openclare Show*, last in the stack; the mesh of the object is never touched, and *Apply* makes the model shown its mesh | stable | new on 7 December 2026 |
 | **Progress** | What a run shows while it goes: its stages drawn over the object (the cross field and its poles, the traces, the grid being searched), and a diagram of the stages in a corner of the viewport | stable | new on 14 and 16 December 2026 |
 | **Error reports** | An error of the add-on caught, said once in the header of the 3D viewport, with *Copy Report* and *Report on GitHub* | stable | new on 10 December 2026 |
 | **Followed overlay** | *Input*: the *Mesh Overlay* whose curves the remesh follows | stable | new on 16 December 2026 |

@@ -34,7 +34,7 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 |---|---|---|---|
 | **Remaillage** | *Remesh to Quads*, *Remesh Again*, *Stop* (ou Échap, qui garde les meilleures boucles trouvées jusque-là), *Select Original* | stable | |
 | **Brouillon** | *Draft*, à côté de *Remesh to Quads* : le même calcul avec ses boucles laissées comme elles viennent, pour essayer des réglages vite ; *Remesh to Quads* montre d'abord le brouillon, puis ferme les boucles | stable | nouveau le 7 décembre 2026 |
-| **Modèles dans l'objet** | Les modèles dans l'objet : *Source*, *Draft* et *Refined* sous les réglages, montrés par le modificateur *openclare Show*, dernier de la pile ; le maillage de l'objet n'est jamais touché, et *Apply* fait du modèle montré son maillage | stable | nouveaux le 7 décembre 2026 |
+| **Remesh en modificateur Blender** | Les modèles dans l'objet : *Source*, *Draft* et *Refined* sous les réglages, montrés par le modificateur *openclare Show*, dernier de la pile ; le maillage de l'objet n'est jamais touché, et *Apply* fait du modèle montré son maillage | stable | nouveaux le 7 décembre 2026 |
 | **Progression** | Ce qu'un calcul montre pendant qu'il tourne : ses étapes dessinées sur l'objet (le champ de croix et ses pôles, les tracés, la grille qu'il cherche), et un schéma des étapes dans un coin de la vue | stable | nouveau les 14 et 16 décembre 2026 |
 | **Rapports d'erreur** | Une erreur du greffon attrapée, dite une fois dans l'en-tête de la vue 3D, avec *Copy Report* et *Report on GitHub* | stable | nouveau le 10 décembre 2026 |
 | **Calque suivi** | *Input* : le *Mesh Overlay* dont le remaillage suit les courbes | stable | nouveau le 16 décembre 2026 |
