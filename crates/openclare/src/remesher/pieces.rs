@@ -224,7 +224,7 @@ impl Stitching<'_> {
         while !self.config.drafting() && made as f64 > OVERSHOOT * share.max(4) as f64 && least < chain.min_triangles {
             least = (least * 4).min(chain.min_triangles);
             let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
-            recorder.record("notes/work mesh", Shape::Note(&note));
+            super::piece::again_under(&mut recorder, "notes/work mesh", &note);
             let again = among_given(chain.remesh_piece(piece, &guides, &config, least, &mut recorder), given);
             let Ok((mesh, _)) = &again else { break };
             let off = |quads: usize| quads.abs_diff(share);

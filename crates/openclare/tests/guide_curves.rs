@@ -885,8 +885,9 @@ fn a_draft_lays_its_map_out_once_where_it_folds() {
     // The map folds with the loop: a run lays it out again, on other work
     // meshes and without its lines; on a head whose map folds whatever is
     // tried, a draft took minutes of that. A draft lays it out once, and
-    // keeps that or hands over to the other chain.
-    struct Layouts(usize);
+    // keeps that or hands over to the other chain. Each layout after the
+    // first is told beforehand, with why, for a host to count the tries.
+    struct Layouts(usize, usize);
     impl openclare::recorder::Recorder for Layouts {
         fn is_listening(&self) -> bool {
             false
@@ -894,6 +895,7 @@ fn a_draft_lays_its_map_out_once_where_it_folds() {
         fn record(&mut self, _: &str, _: openclare::recorder::Shape<'_>) {}
         fn begin(&mut self, stage: &str) -> openclare::Result<()> {
             self.0 += usize::from(stage == "layout");
+            self.1 += usize::from(stage.starts_with("again: "));
             Ok(())
         }
     }
@@ -903,13 +905,14 @@ fn a_draft_lays_its_map_out_once_where_it_folds() {
     let guides = Guides { curves: &curves, ..Default::default() };
     let run = |draft: bool| {
         let config = RemeshConfig { adaptivity: 0.0, draft, ..RemeshConfig::for_organic(Target::QuadCount(550)) };
-        let mut layouts = Layouts(0);
+        let mut layouts = Layouts(0, 0);
         let (mesh, _) = config.remesh_recorded(&source, &guides, &mut layouts).unwrap();
-        (mesh, layouts.0)
+        (mesh, layouts.0, layouts.1)
     };
-    let (_, laid_out) = run(false);
+    let (_, laid_out, told) = run(false);
     assert!(laid_out > 1, "laid out {laid_out} times: the case no longer tries again");
-    let (mesh, laid_out) = run(true);
-    assert_eq!(laid_out, 1);
+    assert_eq!(told, laid_out - 1, "every layout after the first is told as a try");
+    let (mesh, laid_out, told) = run(true);
+    assert_eq!((laid_out, told), (1, 0));
     assert!(measure(&source, &mesh, Some(550)).is_valid());
 }

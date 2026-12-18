@@ -383,7 +383,8 @@ def draw_diagram():
     # Over a toolbar that overlaps the viewport, the diagram moves right of it.
     if context.preferences.system.use_region_overlap:
         left += sum(region.width for region in context.area.regions if region.type == "TOOLS" and region.width > 1)
-    paint(progress.diagram(view.progress, time.monotonic()), left, DIAGRAM_MARGIN * scale, scale)
+    run = view.progress
+    paint(progress.diagram(run, time.monotonic()), left, DIAGRAM_MARGIN * scale, scale, progress.height(run))
 
 
 def bezier(p0, p1, p2, p3, steps=16):
@@ -396,11 +397,11 @@ def bezier(p0, p1, p2, p3, steps=16):
     return points
 
 
-def paint(shapes, left, bottom, scale):
+def paint(shapes, left, bottom, scale, height=progress.HEIGHT):
     """Draws the shapes of `progress.diagram`, its top left corner `height`
     above (`left`, `bottom`) in the region."""
     def at(x, y):
-        return (left + x * scale, bottom + (progress.HEIGHT - y) * scale)
+        return (left + x * scale, bottom + (height - y) * scale)
 
     flat = gpu.shader.from_builtin("UNIFORM_COLOR")
     line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")

@@ -91,6 +91,12 @@ pub const LENGTHS: &str = "lengths";
 /// The quads of the mesh, settled on the surface.
 pub const QUADS: &str = "quads";
 
+/// The stage a piece is laid out again by, from its analysis, after a try
+/// whose map let go of a line it holds or folded over: told as "again: "
+/// and how ("again: on another work mesh, of 1.15 times the triangles: ..."),
+/// by [`Recorder::begin`], so that a host counts the tries and says why.
+pub const AGAIN: &str = "again";
+
 /// The recorder that keeps nothing.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Silent;
