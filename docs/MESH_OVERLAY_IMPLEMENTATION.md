@@ -1,5 +1,9 @@
 # Mesh Overlay in openclare and Blade: implementation notes
 
+*[Version française](MESH_OVERLAY_IMPLEMENTATION.fr.md)*
+
+<p class="subtitle">Where each case of the Mesh Overlay proposal lives in the code of openclare and of Blade, what each program does its own way, and the proof of concept behind the proposal.</p>
+
 [MESH_OVERLAY.md](MESH_OVERLAY.md) ([French](MESH_OVERLAY.fr.md)) is the proposal itself: the structure and the interaction of
 Draw On Mesh, with no program in it. This file keeps what is specific to the programs that implement
 it: where each case lives in their code and their own use cases, what they add or name otherwise, and

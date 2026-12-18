@@ -2,6 +2,8 @@
 
 *[English version](MESH_OVERLAY.md)*
 
+<p class="subtitle">Une proposition pour Blender : des courbes dessinées sur un maillage, arrimées à ses faces pour suivre la sculpture, et épinglées entre elles pour qu'un dessin reste un graphe. D'abord la structure, puis les gestes qui la dessinent et l'éditent.</p>
+
 ## Résumé
 
 Ajouter aux données d'une courbe (une liste de points, chacun avec deux poignées) deux choses, toutes
