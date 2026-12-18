@@ -51,7 +51,7 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Matériaux** | *Carry* : *Materials*, chaque quad prend le matériau sous lui |  |
 | **Arêtes vives reportées** | *Carry* : *Sharp*, les arêtes que l'utilisateur a marquées vives et les courbes marquées *Sharp*, rien d'autre ; aucun poids de crease |  |
 | **Ombrage** | *Shading* : les faces du résultat lisses, plates, ou lisses jusqu'à l'angle des arêtes vives |  |
-| **Préréglages de forme** | *Shape Presets*, dans l'en-tête du panneau : les réglages de la forme enregistrés sous un nom, *Default* et les siens |  |
+| **Préréglages de forme** | *Shape Presets*, dans l'en-tête du panneau : les réglages de la forme enregistrés sous un nom : ceux livrés, *Default*, *Organic*, *Hard Surface*, *Animation*, *Scan* et *Low Poly*, et les siens | valeurs de ceux livrés choisies en raisonnant sur l'effet de chaque réglage, pas réglées sur le banc (#13) ; nouveaux le 18 décembre 2026 |
 
 ## Le greffon : Mesh Overlay
 

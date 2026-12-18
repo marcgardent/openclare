@@ -49,7 +49,7 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Materials** | *Carry*: *Materials*, each quad the material under it |  |
 | **Sharp edges carried** | *Carry*: *Sharp*, the edges the user marked sharp and the curves marked *Sharp*, nothing else; no crease weights |  |
 | **Shading** | *Shading*: the faces of the result smooth, flat, or smooth up to the angle of the hard edges |  |
-| **Shape presets** | *Shape Presets*, in the header of the panel: the settings of the shape saved under a name, *Default* and one's own |  |
+| **Shape presets** | *Shape Presets*, in the header of the panel: the settings of the shape saved under a name: those shipped, *Default*, *Organic*, *Hard Surface*, *Animation*, *Scan* and *Low Poly*, and one's own | values of the shipped ones chosen by reasoning on what each setting does, not tuned on the bench (#13); new on 18 December 2026 |
 
 ## The add-on: Mesh Overlay
 
