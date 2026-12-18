@@ -4,6 +4,12 @@
 
 <p class="subtitle">Drawing a curve on a 3D model: three ideas, in the order they fit together. This page links them; each idea has its own page.</p>
 
+## Introduction
+
+I have always liked the vertex color painting tool. It has its faults, which a dense mesh can make up for. This idea of anchoring inside the face to bring solutions has always seemed to me a lead worth digging, to make non-destructive vector tools. I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX.
+
+Today, I present an implementation for the needs of retopology.
+
 ## What exists
 
 In Blender, three ways let one draw a curve on a model today. For a remeshing engine, what they give is enough: curves roughly on the surface. What falls short is the artist's experience, drawing them and above all editing them.
@@ -19,13 +25,9 @@ In Blender, three ways let one draw a curve on a model today. For a remeshing en
 
 Mesh Overlay starts from there: each point is anchored to a face, and the curve is edited where it is seen, on the surface.
 
-<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>A note from Marc Gardent</strong><br>I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX. This explains all the energy spent on Mesh Overlay and Draw on Mesh.</div></aside>
-
 ## The idea
 
 A stroke drawn on a model must stay **on the surface** and follow the model when it moves. For that, openclare answers three questions, each one resting on the one before.
-
-<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>A note from Marc Gardent</strong><br>I have always liked the vertex color painting tool. It has its faults, which a dense mesh can make up for. This idea of anchoring inside the face to bring solutions has always seemed to me a lead worth digging, to make non-destructive vector tools.</div></aside>
 
 <figure class="dom-hub"><style>.dom-hub{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;color:var(--ink)}.dom-hub figcaption{color:var(--slate)}.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}</style>
 <svg viewBox="0 0 780 215" role="img" aria-label="Three panels: a point anchored by three weights on a triangle; two unfolded triangles where the path is a straight line; a flat sheet carrying a curve, rolled over two faces">

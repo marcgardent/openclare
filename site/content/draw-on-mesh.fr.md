@@ -4,6 +4,12 @@
 
 <p class="subtitle">Dessiner une courbe sur un modèle 3D : trois idées, dans l'ordre où elles s'emboîtent. Cette page les relie ; chaque idée a sa page.</p>
 
+## Introduction
+
+J'ai toujours apprécié l'outil de peinture des couleurs de sommets (vertex color). Il a ses défauts, qu'un maillage dense peut compenser. Cette idée de s'arrimer dans la face pour apporter des solutions m'a toujours paru une piste à creuser pour faire des outils vectoriels non destructifs. Je suis particulièrement sensible au pipeline non destructif : c'est lui qui fait une bonne UX.
+
+Aujourd'hui, je vous présente une implémentation pour les besoins de la retopologie.
+
 ## Ce qui existe
 
 Dans Blender, trois voies permettent aujourd'hui de dessiner une courbe sur un modèle. Pour un moteur de remaillage, ce qu'elles produisent suffit : des courbes à peu près sur la surface. Ce qui pèche, c'est l'expérience de l'artiste, pour les dessiner et surtout pour les reprendre.
@@ -19,13 +25,9 @@ Dans Blender, trois voies permettent aujourd'hui de dessiner une courbe sur un m
 
 Mesh Overlay part de là : chaque point est arrimé à une face, et on édite la courbe là où on la voit, sur la surface.
 
-<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>Note de Marc Gardent</strong><br>Je suis particulièrement sensible au pipeline non destructif : c'est lui qui fait une bonne UX. Cela explique toute l'énergie dépensée pour Mesh Overlay et Draw on Mesh.</div></aside>
-
 ## L'idée
 
 Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le modèle quand il bouge. Pour cela, openclare répond à trois questions, chacune s'appuyant sur la précédente.
-
-<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>Note de Marc Gardent</strong><br>J'ai toujours apprécié l'outil de peinture des couleurs de sommets (vertex color). Il a ses défauts, qu'un maillage dense peut compenser. Cette idée de s'arrimer dans la face pour apporter des solutions m'a toujours paru une piste à creuser pour faire des outils vectoriels non destructifs.</div></aside>
 
 <figure class="dom-hub"><style>.dom-hub{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;color:var(--ink)}.dom-hub figcaption{color:var(--slate)}.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}</style>
 <svg viewBox="0 0 780 215" role="img" aria-label="Trois cases : un point arrimé par trois poids sur un triangle ; deux triangles dépliés où le trajet est une droite ; une feuille plane portant une courbe, roulée sur deux faces">
