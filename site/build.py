@@ -121,9 +121,9 @@ WORDS = {
         "glossary": "Glossary",
         "documentation": "Features",
         "features": "Features",
-        "curves": "Curves in mesh",
+        "curves": "Anchoring a point on a face",
         "grease": "Mesh Overlay and Grease Pencil",
-        "rolled": "Curves on the mesh",
+        "rolled": "Rolling a curve on the mesh",
         "geodesics": "Geodesics",
         "lost": "Lost anchors",
         "patches": "From curves to patches",
@@ -185,9 +185,9 @@ WORDS = {
         "glossary": "Glossaire",
         "documentation": "Fonctionnalités",
         "features": "Fonctionnalités",
-        "curves": "Les courbes dans le maillage",
+        "curves": "Arrimer un point à une face",
         "grease": "Mesh Overlay et Grease Pencil",
-        "rolled": "Les courbes sur le maillage",
+        "rolled": "Rouler une courbe sur le maillage",
         "geodesics": "Les géodésiques",
         "lost": "Les arrimages disparus",
         "patches": "Des courbes aux patchs",
@@ -1140,11 +1140,13 @@ class Site:
                 for j, cls, label in ((i - 1, "previous", words["previous"]), (i + 1, "next", words["next"])):
                     if 0 <= j < len(keys):
                         href = posixpath.relpath(self.page_path(keys[j], language), here)
-                        title = html.escape(self.meta[(keys[j], language)][0])
-                        links.append(f'<a class="series-{cls}" href="{href}" style="flex:1;padding:12px 16px;border:1px solid var(--rule);border-radius:8px;text-decoration:none;{"text-align:right" if cls == "next" else ""}"><small style="display:block;color:var(--slate)">{label}</small>{title}</a>')
+                        title, description = self.meta[(keys[j], language)]
+                        links.append(f'<a class="article-card series-{cls}" href="{href}">{self.banner(keys[j])}'
+                                     f'<span class="article-text"><span class="kicker">{label}</span>'
+                                     f'<strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a>')
                     else:
-                        links.append('<span style="flex:1"></span>')
-                nav = f'<nav class="series" aria-label="{words["overlay"]}" style="display:flex;gap:16px;margin-top:3rem">{"".join(links)}</nav>'
+                        links.append('<span></span>')
+                nav = f'<nav class="series article-cards" aria-label="{words["overlay"]}" style="margin-top:3rem">{"".join(links)}</nav>'
                 page = path.read_text(encoding="utf-8")
                 marker = "</div>\n</div>\n</main>"
                 assert page.count(marker) == 1, key
