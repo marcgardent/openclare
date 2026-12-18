@@ -140,6 +140,8 @@ WORDS = {
         "curiosities": "Cabinet of curiosities",
         "overlay": "Mesh Overlay",
         "draw-on-mesh": "Draw on Mesh",
+        "previous": "← Previous",
+        "next": "Next →",
         "slices": "The Slice Method",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
@@ -202,6 +204,8 @@ WORDS = {
         "curiosities": "Cabinet des curiosités",
         "overlay": "Mesh Overlay",
         "draw-on-mesh": "Draw on Mesh",
+        "previous": "← Précédent",
+        "next": "Suivant →",
         "slices": "La méthode des coupes",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
@@ -1121,6 +1125,30 @@ class Site:
             body = body.replace("<p>{{articles}}</p>", "\n".join(parts))
             headings = headings + [(2, words[c], c) for c, _ in ARTICLES]
             self.write("articles", language, self.title_of(text), body, headings, "articles", self.description_of(text), toc=False)
+
+    def series(self):
+        """The Mesh Overlay articles are read in order: each one ends with a
+        link to the one before and the one after, in the order of the articles
+        page."""
+        keys = dict(ARTICLES)["overlay"]
+        for language in LANGUAGES:
+            words = WORDS[language]
+            for i, key in enumerate(keys):
+                path = self.out / self.page_path(key, language)
+                here = posixpath.dirname(self.page_path(key, language)) or "."
+                links = []
+                for j, cls, label in ((i - 1, "previous", words["previous"]), (i + 1, "next", words["next"])):
+                    if 0 <= j < len(keys):
+                        href = posixpath.relpath(self.page_path(keys[j], language), here)
+                        title = html.escape(self.meta[(keys[j], language)][0])
+                        links.append(f'<a class="series-{cls}" href="{href}" style="flex:1;padding:12px 16px;border:1px solid var(--rule);border-radius:8px;text-decoration:none;{"text-align:right" if cls == "next" else ""}"><small style="display:block;color:var(--slate)">{label}</small>{title}</a>')
+                    else:
+                        links.append('<span style="flex:1"></span>')
+                nav = f'<nav class="series" aria-label="{words["overlay"]}" style="display:flex;gap:16px;margin-top:3rem">{"".join(links)}</nav>'
+                page = path.read_text(encoding="utf-8")
+                marker = "</div>\n</div>\n</main>"
+                assert page.count(marker) == 1, key
+                path.write_text(page.replace(marker, nav + "\n" + marker), encoding="utf-8")
 
     def viewers(self, body, here, language):
         """A <div class="viewer" data-models="…"> of a page's source: the 3D
@@ -2083,6 +2111,7 @@ class Site:
             self.pages += [("try", language, self.page_path("try", language)) for language in LANGUAGES]
         self.retopology()
         self.articles()
+        self.series()
         for name in self.models:
             if name in self.withheld:
                 continue
