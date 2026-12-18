@@ -21,6 +21,8 @@ Dans Blender, trois voies permettent aujourd'hui de dessiner une courbe sur un m
 
 **Une courbe plaquée par [Shrinkwrap](https://docs.blender.org/manual/fr/latest/modeling/modifiers/deform/shrinkwrap.html).** Une courbe de Bezier ordinaire, plaquée sur le modèle par le modificateur Shrinkwrap, est ramenée à la surface à chaque évaluation, au point le plus proche ou par projection. La projection est fragile : sur une partie fine ou creuse, le point le plus proche saute d'une face à l'autre. Et la courbe est difficile à éditer : on édite la courbe d'avant la projection, si bien que ses points de contrôle et ses poignées ne sont pas là où l'on voit le trait. Le point glisse quand la surface glisse sous lui ; il n'est pas porté par elle.
 
+Aucune des solutions proposées par Blender ne prend le parti de s'arrimer sur une face de manière naturelle et résiliente.
+
 Mesh Overlay part de là : chaque point est arrimé à une face, et on édite la courbe là où on la voit, sur la surface.
 
 ## L'idée

@@ -21,6 +21,8 @@ In Blender, three ways let one draw a curve on a model today. For a remeshing en
 
 **A curve held by [Shrinkwrap](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/shrinkwrap.html).** An ordinary Bezier curve, held on the model by the Shrinkwrap modifier, is brought back to the surface at each evaluation, to the nearest place or by projection. The projection is fragile: on a thin or hollow part, the nearest place jumps from one face to another. And the curve is hard to edit: one edits the curve before the projection, so its control points and handles are not where the stroke is seen. The point slides as the surface slides under it; it is not carried by it.
 
+None of the solutions Blender offers takes the side of anchoring on a face in a natural and resilient way.
+
 Mesh Overlay starts from there: each point is anchored to a face, and the curve is edited where it is seen, on the surface.
 
 ## The idea
