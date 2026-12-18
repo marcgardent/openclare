@@ -17,9 +17,9 @@ PRESETS = [
     ("hard-surface", "Hard surface", "Mechanical parts: edges sharper than 30 degrees are kept exactly"),
 ]
 # The shapes the engine's presets of these names stand for, as the values of
-# the settings they set. The add-on ships no preset since 0.6: with hard edges
-# followed by default they hardly differ from the defaults. Files of 0.1,
-# which named one of these, are still given its values.
+# the settings they set. Files of 0.1, which named one of these, are still
+# given its values. The add-on's own presets are files (presets/ here), each
+# set apart from Default by a setting that is not experimental.
 SHAPES = {
     "organic": dict(adaptive_size=50.0, quads_per_turn=12, quads_around=6, use_hard_edges=True, hard_edge_angle=math.radians(30.0),
                     follow_curvature=0.05, fewer_irregular=2.0, volume_fit=1.0),
@@ -30,9 +30,9 @@ SHAPES = {
 }
 # The settings a preset of the shape holds, from the three blocks of the panel.
 SHAPE_NAMES = [*SHAPES["organic"], "use_marked_sharp", "use_marked_seams", "shading"]
-# Where the presets of the shape are: the one the add-on ships, Default
-# (presets/ here), and those a user saves, under presets/ in Blender's own
-# folder.
+# Where the presets of the shape are: those the add-on ships, Default and
+# one for each kind of object (presets/ here), and those a user saves, under
+# presets/ in Blender's own folder.
 SHAPE_PRESETS = "openclare_shape"
 # What the engine is given under these values: the shapes are said in full.
 BASE_PRESET = "organic"
