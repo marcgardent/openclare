@@ -295,8 +295,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 **Main scenario**
 
 1. USER opens the preset menu.
-2. SYSTEM lists *Default* (shipped) and the presets USER saved, with a field and a + button to
-   save one.
+2. SYSTEM lists the presets shipped (*Animation*, *Default*, *Hard Surface*, *Low Poly*,
+   *Organic*, *Scan*) and those USER saved, with a field and a + button to save one.
 3. USER clicks a preset.
 4. SYSTEM sets *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts*, *Hard Edges*, *Angle*,
    *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*, *Marked Sharp* and *Shading* from

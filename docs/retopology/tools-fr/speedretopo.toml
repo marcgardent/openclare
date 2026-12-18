@@ -1,0 +1,12 @@
+purpose = "automatiser la mise en place et les étapes répétitives de la retopologie manuelle"
+method = "lance en un clic un objet de retopologie sur la référence, ajoute et met à jour les modificateurs Shrinkwrap et Mirror, règle l'ombrage, et confie le dessin à un outil choisi (son outil Face, Bsurfaces ou Poly Build), avec des outils de relaxation, de centrage et de gel"
+notes = "Ni numéro de version ni journal des modifications daté sur aucune boutique. Superhive indique Blender 2.9 à 5.2 et le dit publié il y a presque 7 ans ; un avis d'il y a environ un an mentionne une mise à jour récente. Bsurfaces, LoopTools et Retopo MT sont des greffons séparés qu'il peut appeler ; l'auteur dit qu'il ne les corrigera pas. Les prix Gumroad sont lus dans les données de la page (5 EUR de base plus 5, 15 ou 45 EUR selon le palier), pas dans la page affichée. Le palier Studio de Superhive couvre jusqu'à 10 utilisateurs, celui de Gumroad jusqu'à 20. blendermarket.com/products/speedretopo mène désormais à Superhive."
+price = "10 USD (Personal, 1 utilisateur), 40 USD (Pro, jusqu'à 5 utilisateurs), 70 USD (Studio, jusqu'à 10 utilisateurs)"
+also_price = ["10 EUR (Personal, 1 utilisateur), 20 EUR (Pro, jusqu'à 5 utilisateurs), 50 EUR (Studio, jusqu'à 20 utilisateurs)"]
+what = [
+  "prix par licence, GPL, Blender 2.9 - 5.2, plus de 9000 ventes, publié il y a presque 7 ans",
+  "utilise Bsurfaces et LoopTools, en option ; tout outil de Blender peut servir",
+  "avis de 4 mois à plus de 2 ans, l'un citant la dernière mise à jour",
+  "vendeur Pitiwazou - Cédric Lepiller, fonctions (démarrage en un clic, Shrinkwrap et Mirror automatiques, outil Face, Bsurface ou Polybuild), paliers en EUR",
+  "relu le 2026-10-29 dans les données de la page : gère automatiquement les modificateurs comme Shrinkwrap et Mirror",
+]

@@ -7,7 +7,7 @@ method = "runs one of four research programs shipped as Windows executables: Ins
 purpose = "four remeshing algorithms in one add-on"
 status = "active"
 checked = 2026-10-29
-notes = "The licences of the engines are not given ('see individual algorithm licenses'). Their public code: Instant Meshes BSD-3-Clause, QuadWild GPL-3.0, CWF AGPL-3.0; AdapTropic is cited as Lv et al. 2022, 'Adaptively Isotropic Remeshing based on Curvature Smoothed Field', whose likely code (vvvwo/Adaptively-Isotropic-Remeshing, Chenlei Lv) is Apache-2.0, but the docs do not link it. Windows 11 x64 only. Input of triangles is required by QuadWild, CWF and AdapTropic; Instant Meshes takes quads and mixes too. The docs say Blender 4.2 or newer in one place and 5.1.1+ in another; the store and the 1.0.2 notes say 5.1 only. Also sold in a Superhive bundle with Autoremesher NOW! (USD 8, USD 20 struck through). No other store."
+notes = "The licences of the engines are not given ('see individual algorithm licenses'). Their public code: Instant Meshes BSD-3-Clause, QuadWild GPL-3.0, CWF AGPL-3.0; AdapTropic is cited as Lv et al. 2022, 'Adaptively Isotropic Remeshing based on Curvature Smoothed Field', whose likely code (vvvwo/Adaptively-Isotropic-Remeshing, Chenlei Lv) is Apache-2.0, but the docs do not link it. Windows 11 x64 only. Input of triangles is required by QuadWild, CWF and AdapTropic; Instant Meshes takes quads and mixes too. The docs say Blender 4.2 or newer in one place and 5.1.1+ in another; the store and the 1.0.2 notes say 5.1 only. Also sold in a Superhive bundle with Autoremesher (USD 8, USD 20 struck through). No other store."
 
 [distribution]
 url = "https://superhivemarket.com/products/mutamesh"
@@ -71,4 +71,4 @@ what = "code of adaptively isotropic remeshing by Chenlei Lv, Apache-2.0"
 
 [[sources]]
 url = "https://superhivemarket.com/products/autoremesher-now--mutamesh"
-what = "bundle with Autoremesher NOW!, USD 8 on sale, USD 20 struck through"
+what = "bundle with Autoremesher, USD 8 on sale, USD 20 struck through"

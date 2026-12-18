@@ -1,0 +1,11 @@
+purpose = "un maillage en quads avec peu de pôles et des boucles d'arêtes qui suivent la courbure"
+method = "quadrangulation alignée sur un champ, dans la lignée d'Instant Meshes, avec des contraintes linéaires et quadratiques résolues par des flots pour limiter les singularités"
+notes = "Livré avec Blender : la version est celle de Blender. La bibliothèque est sous BSD-3-Clause ; Blender dans son ensemble est sous GPL. La bibliothèque d'origine n'a plus eu de commit depuis le 2019-12-07."
+price = "gratuit"
+what = [
+  "le remailleur Quad utilise QuadriFlow, dans le manuel 5.2 LTS",
+  "première version, 2.81",
+  "bibliothèque, BSD-3-Clause, dernier commit le 2019-12-07",
+  "article, SGP 2018",
+  "le remaillage reconstruit le maillage avec une topologie uniforme ; Use Mesh Symmetry ; Preserve Sharp garde les arêtes vives (manuel 5.2 LTS)",
+]

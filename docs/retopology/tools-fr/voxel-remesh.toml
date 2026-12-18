@@ -1,0 +1,12 @@
+purpose = "une topologie régulière et des auto-intersections résolues, surtout pendant la sculpture"
+method = "le maillage est échantillonné sur une grille de voxels 3D (OpenVDB) et un nouveau maillage est construit sur sa surface, avec des faces de taille régulière"
+notes = "Livré avec Blender : sa version est celle de Blender. Quads seulement avec Adaptivity à 0 ; au-dessus, des triangles apparaissent."
+price = "gratuit"
+what = [
+  "méthode et sortie dans le manuel 5.2 LTS",
+  "première version, 2.81, et sortie en quads",
+  "OpenVDB",
+  "dernier Blender, 5.2.3 LTS, 2026-10-22",
+  "relu le 2026-10-29 : topologie uniforme ; Adaptivity simplifie là où le détail n'est pas nécessaire ; Fix Poles réduit les pôles",
+  "relu le 2026-10-29 : Blender pour Windows, macOS et Linux",
+]

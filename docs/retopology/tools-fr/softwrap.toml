@@ -1,0 +1,10 @@
+purpose = "ajuster un maillage de base, et donc sa topologie, sur un scan ou une sculpture"
+method = "une simulation de corps mou, faite pour la retopologie plutôt que pour la physique, qui plaque sur la source un maillage de base choisi par l'utilisateur"
+notes = "Le journal des modifications s'arrête à la 2.1.2 (2024-01-14), mais la boutique indique Blender 5.2 et des avis des derniers mois citent des builds pour 4.5 et 5.1 : état actif sur cette base. La boutique ne propose pas macOS ; le manuel dit qu'un build macOS existe, non testé, et que Linux demande un Python système correspondant à celui de Blender."
+price = "40 USD"
+what = [
+  "prix, licence, Blender 2.83 - 5.2, journal des modifications, Windows et Ubuntu seulement",
+  "avis citant des builds pour Blender 4.5 et 5.1",
+  "Windows et Linux entièrement pris en charge ; un build macOS non testé ; sous Linux, un Python système correspondant à celui de Blender",
+  "panneau Symmetry : axe de miroir du maillage source",
+]

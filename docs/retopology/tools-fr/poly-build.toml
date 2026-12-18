@@ -1,0 +1,11 @@
+purpose = "réunit plusieurs outils d'édition de maillage en un seul, surtout pour la retopologie"
+method = "un outil d'Edit Mode : Ctrl+clic ajoute un sommet et un triangle sur l'arête la plus proche (Create Quads dissout l'arête commune pour laisser un quad), glisser déplace un sommet ou extrude une arête en quad, Shift+clic supprime"
+notes = "Le manuel conseille d'activer Snapping et Auto Merge avec lui."
+price = "gratuit"
+what = [
+  "commandes et option Create Quads, dans le manuel 5.2 LTS",
+  "Poly Build dans la barre d'outils d'Edit Mode de la 2.80",
+  "outil amélioré pour la retopologie dans la 2.81 : extrusion en glissant, aperçu, quads automatiques, suppression par Shift+clic",
+  "source de Blender sous licence GPL 2 ou ultérieure par défaut",
+  "Blender 5.2.3 LTS pour Windows, macOS et Linux",
+]

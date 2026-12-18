@@ -1,0 +1,9 @@
+purpose = "transformer des sculptures denses en quads"
+method = "une chaîne de décimation, de subdivision, de relaxation et de lissage ; AutoFlow appelle un programme QuadriFlow externe"
+notes = "Un seul produit en deux formules, toujours en vente. La dernière version est la 2.5.1 ; la boutique ne lui donne pas de date. DynRemesh 2.5 et AutoFlow demandent Blender 2.8 ou 2.9 ; seul DynRemesh 1.5 tourne sur la 2.79. Aucun Blender 3 ou plus récent n'est indiqué, et la réponse la plus récente de l'auteur date d'environ cinq ans."
+price = "15 USD (DynRemesh), 35 USD (DynRemesh + AutoFlow)"
+also_price = ["35 USD"]
+what = [
+  "prix, licence, Blender 2.79 à 2.91, journal des modifications ; prise en charge de QuadriFlow sous Linux et Windows (lu le 2026-10-29)",
+  "le même produit sur Gumroad, 35 USD",
+]

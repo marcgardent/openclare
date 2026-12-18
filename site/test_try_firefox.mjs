@@ -1,6 +1,7 @@
 // The visit of the page that remeshes, in a headless Firefox:
 //
-//   python3 site/build.py --remesh <openclare_wasm.wasm>
+//   python3 site/build.py --try
+//   python3 site/try_page.py <openclare_wasm.wasm>
 //   node --test site/test_try_firefox.mjs
 //
 // Read from the environment: FIREFOX, the browser (firefox by default), and

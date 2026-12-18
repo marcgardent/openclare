@@ -1,0 +1,8 @@
+purpose = "Instant Meshes depuis Blender"
+method = "exporte l'objet, lance Instant Meshes (en ligne de commande ou avec sa fenêtre), importe le résultat"
+notes = "Un fichier par série de Blender ; le plus récent est commité comme destiné à Blender 4 (2024-01-10). La prise en charge de la 4.1 et des suivantes n'est pas indiquée. Aucune version publiée."
+price = "gratuit"
+what = [
+  "fichiers pour Blender 2.7x, 2.8 et 4, licence, dernier commit le 2024-01-10 ; README : le programme Instant Meshes se télécharge à part, dossier temporaire nommé pour Windows, Linux et Mac ; B40_InstantMeshesRemesh.py : Crease Degree, seuil d'angle dièdre pour les plis",
+  "annoncé pour la première fois le 2018-06-14",
+]

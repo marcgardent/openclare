@@ -1,0 +1,8 @@
+purpose = "réunir des pièces en un seul maillage de base avant la sculpture"
+method = "une session autour du modificateur Remesh de Blender : les pièces sélectionnées sont prévisualisées comme un seul maillage remaillé, réglées, puis appliquées ; un mode Union garde la topologie des pièces"
+notes = "Pas un outil de retopologie : il prépare un maillage de base pour la sculpture. La boutique ne parle pas de quads ; le résultat est en quads parce que le mode voxel du modificateur Remesh fait des quads. Une seule entrée non datée au journal des modifications (1.2) ; publié vers 2023."
+price = "5 USD"
+what = [
+  "prix, licence, Blender 3.0 - 5.2, version 1.2, voxels réglés de la même façon sur toutes les pièces",
+  "méthode",
+]

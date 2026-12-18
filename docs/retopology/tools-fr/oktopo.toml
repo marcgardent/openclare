@@ -1,0 +1,12 @@
+purpose = "retopologie de têtes pour l'animation et le jeu vidéo"
+method = "l'utilisateur place des repères sur le visage d'une tête centrée sur l'origine ; le greffon importe un préréglage de tête low-poly préparé, avec un flux d'arêtes et des UV conçus d'avance, et le déforme sur la source ; des contrôleurs ajustent ensuite des parties du résultat"
+notes = "Têtes seulement ; le corps entier est prévu. Le résultat a la topologie du préréglage du greffon, pas une topologie calculée depuis la source. L'entrée doit être à simple face, sans trous ni épaisseur. Les versions de Blender divergent : 3.3 - 5.0 dans le tableau de Superhive, 3.6 ou plus récent dans les prérequis de Superhive et de Gumroad ; d'où l'absence de champ blender. La date de la documentation, 04.01.2025, est ambiguë (jour ou mois en premier). Statut actif d'après la fiche Superhive qui annonce la prise en charge de la 5.0 ; aucun journal des modifications trouvé. oktoporemesher.com est une page d'attente."
+price = "24 USD (Single User), 63 USD (Studio, 2-5 utilisateurs), 98 USD (Studio, 5+ utilisateurs)"
+also_price = [
+  "24 USD (Single User), 63 USD (Studio, 2-5 utilisateurs), 98 USD (Studio, 5+ utilisateurs)",
+]
+what = [
+  "prix, licence, Blender 3.3 - 5.0 dans le tableau et 3.6 ou plus récent dans les prérequis, Windows, macOS et Linux, publié environ un an plus tôt",
+  "les trois mêmes paliers, Blender 3.6 ou plus récent, Windows, macOS et Linux, conçu pour des maillages surtout propres et manifold, fonctions prévues (corps entier, préréglages de topologie personnalisés, bake de textures)",
+  "version 1.0.0 datée du 04.01.2025 ; déforme un préréglage low-poly préparé ; les cinq étapes (cible, repères, lancement, contrôleurs, finalisation)",
+]

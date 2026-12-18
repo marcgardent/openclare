@@ -1,0 +1,8 @@
+purpose = "une tête en quads avec yeux, dents, langue et UV, ajustée sur une tête réaliste ou semi-réaliste"
+method = "fait un rendu de la tête dans Blender, trouve 478 points du visage avec les modèles de repères faciaux de Google (ou prend 10 points cliqués par l'utilisateur), puis ajuste une tête modèle en quads sur la surface ; l'algorithme d'ajustement n'est pas décrit"
+notes = "Automatique par défaut : les points du visage sont trouvés sans l'utilisateur, qui peut les vérifier et les déplacer ; le mode Guided (10 clics) sert aux têtes stylisées. Le modèle a 4 262 sommets ; Medium (17 000) et High (68 000) le subdivisent sur la surface. La version 1.0.0 a été publiée environ 14 heures avant le 2026-10-29, donc la date de sortie est le 2026-10-28 ou le 2026-10-29. La bibliothèque de repères n'est pas nommée. Le créateur renvoie vers github.com/aratass, où aucune source de HeadWrap n'est publiée. Aucune autre boutique."
+price = "29 USD"
+what = [
+  "prix, GPL 3.0 ou ultérieure, Blender 4.2 - 5.2, 478 points du visage, mode Guided, modèle tiré de MakeHuman (CC0), modèles de repères de Google (Apache 2.0), pur Python pour Windows, macOS et Linux, marche hors ligne, Bake Texture (Full) reporte la couleur sur les UV avec une carte de normales, publié environ 14 heures avant la lecture, vendeur Arminas Attas dans les données de la page",
+  "version 1.0.0 (headwrap-1.0.0.zip), modes Automatic et Guided, niveaux de détail, Bake Texture avec une Normal Map optionnelle dans Cycles, testé sur 4.2 LTS et 5.2 LTS",
+]

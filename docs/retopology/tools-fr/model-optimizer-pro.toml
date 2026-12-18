@@ -1,0 +1,8 @@
+purpose = "remaillage en quads, avec la texture de nouveau bakée sur le nouveau maillage"
+method = "lance le programme AutoRemesher, fourni avec le greffon, comme sous-processus local ; peut déplier le résultat et y baker la texture image de la source dans Cycles"
+notes = "La page ne donne ni l'auteur ni la licence d'AutoRemesher ; autoremesher-quad, du même vendeur, les donne : Jeremy Hu, MIT. Le résultat est présenté comme un maillage en quads ; AutoRemesher lui-même fait des maillages à dominante quad (voir autoremesher). Le nouveau bake exige un nœud Image Texture sur la source. Pas de Linux. Ni numéro de version ni journal des modifications. Aucune autre boutique."
+price = "29 USD"
+what = [
+  "prix, GPL, Blender 3.2 - 5.2, moteur AutoRemesher livré dedans, Re-apply Texture, publié il y a 2 mois, vendeur dans les données de la page ; Adaptivity, angle de Sharp Edge, remaillage d'une moitié puis miroir selon X, Y ou Z, aucun logiciel externe",
+  "sous-processus local, Windows x64 et macOS x64 (Apple Silicon par Rosetta 2), options de bake ; Adaptivity, d'une densité uniforme à plus de quads sur les zones courbes",
+]

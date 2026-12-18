@@ -1,0 +1,10 @@
+purpose = "maillages en quads, en triangles ou à dominante de quads, guidés par des traits"
+method = "des particules réparties sur la surface (fast marching ou grille d'entiers), relaxées, puis maillées ; des traits Grease Pencil peuvent les guider"
+notes = "La boutique n'affiche ni version ni date de mise à jour ; publié vers 2018. Même vendeur que SoftWrap."
+price = "8,50 USD"
+what = [
+  "prix, licence, Blender 2.79 à 3.2",
+  "méthode et sortie",
+  "historique : fil ouvert le 2018-10-26, derniers messages de l'auteur en juillet 2020",
+  "relu le 2026-10-29 : Adaptive densifie les régions courbes et allège les régions plates ; X Mirror impose la symétrie",
+]

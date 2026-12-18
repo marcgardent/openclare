@@ -7,4 +7,15 @@
 # and python3 site/reviews.py --mark grease/fr records a review.
 
 [reviewed]
-"index/fr" = 2026-12-17
+"ai/fr" = 2026-12-17
+"articles/en" = 2026-12-18
+"articles/fr" = 2026-12-18
+"features/en" = 2026-12-18
+"features/fr" = 2026-12-18
+"get/en" = 2026-12-18
+"get/fr" = 2026-12-18
+"index/en" = 2026-12-18
+"index/fr" = 2026-12-18
+"platforms/fr" = 2026-12-17
+"roadmap/en" = 2026-12-18
+"roadmap/fr" = 2026-12-18

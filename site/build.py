@@ -29,7 +29,9 @@ that changed its sources) and when Marc Gardent last reviewed it
 (site/reviews.toml); python3 site/reviews.py lists the pages to review. The
 dates need the whole history of git, not a shallow clone.
 
-    python3 site/build.py [--out DIR]
+    python3 site/build.py [--out DIR] [--try]
+
+The page that remeshes in the browser is site/try_page.py's, run after it.
 """
 
 import argparse
@@ -51,7 +53,6 @@ sys.path.insert(0, str(SITE))
 sys.path.insert(0, str(ROOT / "scripts"))
 import md  # noqa: E402
 import reviews  # noqa: E402
-import wasm_licences  # noqa: E402
 
 CONTENT = SITE / "content"
 REPOSITORY = "https://github.com/marcgardent/openclare"
@@ -118,7 +119,7 @@ WORDS = {
         "ai": "Who writes this site",
         "theory": "Theory",
         "glossary": "Glossary",
-        "documentation": "Documentation",
+        "documentation": "Features",
         "features": "Features",
         "curves": "Curves in mesh",
         "grease": "Mesh Overlay and Grease Pencil",
@@ -138,6 +139,14 @@ WORDS = {
         "insight": "In depth",
         "curiosities": "Cabinet of curiosities",
         "slices": "The Slice Method",
+        "overlay": "Mesh Overlay",
+        "mesh-overlay": "Mesh Overlay, the proposal",
+        "pins": "Pins",
+        "curve-editing": "Editing curves",
+        "draw-on-mesh": "Draw on Mesh",
+        "surface-bezier": "Bezier on the surface",
+        "blade": "openclare and Blade",
+        "overlay-code": "Mesh Overlay in the code",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
         "platforms": "Distribution platforms 2026",
@@ -178,8 +187,8 @@ WORDS = {
         "ai": "Qui écrit ce site",
         "theory": "Théorie",
         "glossary": "Glossaire",
-        "documentation": "Documentation",
-        "features": "Fonctions",
+        "documentation": "Fonctionnalités",
+        "features": "Fonctionnalités",
         "curves": "Les courbes dans le maillage",
         "grease": "Mesh Overlay et Grease Pencil",
         "rolled": "Les courbes sur le maillage",
@@ -198,6 +207,14 @@ WORDS = {
         "insight": "En profondeur",
         "curiosities": "Cabinet des curiosités",
         "slices": "La méthode des coupes",
+        "overlay": "Mesh Overlay (calques)",
+        "mesh-overlay": "Mesh Overlay, la proposition",
+        "pins": "Les pins",
+        "curve-editing": "Éditer les courbes",
+        "draw-on-mesh": "Draw on Mesh",
+        "surface-bezier": "Bézier sur la surface",
+        "blade": "openclare et Blade",
+        "overlay-code": "Mesh Overlay dans le code",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
         "platforms": "Plateformes de distribution 2026",
@@ -234,21 +251,8 @@ WORDS = {
 # The logo leads home; the navigation lists the other pages.
 # The menu: the home page is for the artist (the logo), the articles go
 # deeper. "Get it" is a button beside it.
-# The head of the page that remeshes, its body being made by site/try/try.js.
-TRY_WORDS = {
-    "en": {
-        "title": "Remesh in the browser",
-        "description": "Drop a model, say how many vertices, and get the quad mesh. The model never leaves your machine.",
-        "noscript": "This page needs JavaScript. The Blender add-on does not.",
-    },
-    "fr": {
-        "title": "Remailler dans le navigateur",
-        "description": "Déposez un modèle, dites combien de sommets, et prenez le maillage en quads. Le modèle ne quitte jamais votre machine.",
-        "noscript": "Cette page a besoin de JavaScript. Le greffon Blender, non.",
-    },
-}
 
-NAVIGATION = ("documentation", "articles")
+NAVIGATION = ("documentation", "roadmap", "articles")
 # A menu item with no page of its own leads to this one.
 NAVIGATION_TARGETS = {"documentation": "features"}
 # The documentation: pages of the repository, the source first, then its
@@ -263,15 +267,27 @@ DOCUMENTATION = {
     "patches": ("docs/PATCHES.md", "docs/PATCHES.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
+# The articles that are pages of the repository, rendered as the
+# documentation is: the source first, then its French version.
+REPOSITORY_ARTICLES = {
+    "mesh-overlay": ("docs/MESH_OVERLAY.md", "docs/MESH_OVERLAY.fr.md"),
+    "pins": ("docs/PINS.md", "docs/PINS.fr.md"),
+    "curve-editing": ("docs/CURVE_EDITING.md", "docs/CURVE_EDITING.fr.md"),
+    "draw-on-mesh": ("docs/DRAW_ON_MESH.md", "docs/DRAW_ON_MESH.fr.md"),
+    "surface-bezier": ("docs/SURFACE_BEZIER.md", "docs/SURFACE_BEZIER.fr.md"),
+    "blade": ("docs/UX_COMPARISON_BLADE.md", "docs/UX_COMPARISON_BLADE.fr.md"),
+    "overlay-code": ("docs/MESH_OVERLAY_IMPLEMENTATION.md", "docs/MESH_OVERLAY_IMPLEMENTATION.fr.md"),
+}
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
-ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")), ("curiosities", ("slices",)))
+ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
+            ("overlay", tuple(REPOSITORY_ARTICLES)), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
 SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
-SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
+SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", *CATEGORY_OF)}
 # The lists of the state of the market, in the order they are shown.
 MARKET = ("retopology", "engines", "platforms")
 
@@ -724,6 +740,12 @@ def read(path):
     return Path(path).read_text(encoding="utf-8")
 
 
+def addon_version():
+    """The version of the add-on the pages describe, that of its manifest."""
+    manifest = read(ROOT / "blender/openclare/blender_manifest.toml")
+    return re.search(r'(?m)^version = "([^"]+)"', manifest).group(1)
+
+
 def credits():
     """From CREDITS.md: a short credit (Markdown) for every model, and the
     models whose licence does not allow passing them on."""
@@ -801,9 +823,9 @@ def scores():
 # ---------------------------------------------------------------- output
 
 class Site:
-    def __init__(self, out, remesh=None):
+    def __init__(self, out, trial=False):
         self.out = Path(out)
-        self.remesh = remesh and Path(remesh)  # the engine in WebAssembly, for the page that tries it
+        self.trial = trial  # the page that remeshes is there: site/try_page.py writes it after
         self.assets = {}  # repository path -> output path
         self.credit, self.withheld = credits()
         self.data = scores()
@@ -859,7 +881,7 @@ class Site:
         match = re.fullmatch(r"docs/GLOSSARY(\.fr)?\.md", path)
         if match:
             return "glossary", "fr" if match.group(1) else "en"
-        for key, sources in DOCUMENTATION.items():
+        for key, sources in {**DOCUMENTATION, **REPOSITORY_ARTICLES}.items():
             if path in sources:
                 return key, LANGUAGES[sources.index(path)]
         match = re.fullmatch(r"docs/models/(\w+)\.md", path)
@@ -975,12 +997,14 @@ class Site:
         nav = []
         for item in NAVIGATION:
             target = posixpath.relpath(self.page_path(NAVIGATION_TARGETS.get(item, item), language), here)
-            current = ' aria-current="page"' if item == key or key.split("/")[0] in SECTIONS.get(item, ()) or any(key.startswith(p) for p in SECTIONS.get(item, ()) if p.endswith("/")) else ""
+            # A page that is an item of its own lights that item only.
+            within = key not in NAVIGATION and (key.split("/")[0] in SECTIONS.get(item, ()) or any(key.startswith(p) for p in SECTIONS.get(item, ()) if p.endswith("/")))
+            current = ' aria-current="page"' if item == key or within else ""
             nav.append(f'<li><a href="{target}"{current}>{words[item]}</a></li>')
         nav.append(f'<li><a href="{REPOSITORY}" rel="noopener">{words["github"]}</a></li>')
         # Where the page that remeshes is built with the site.
         button = ""
-        if self.remesh:
+        if self.trial:
             trial = posixpath.relpath(self.page_path("try", language), here)
             nav.append(f'<li class="nav-get nav-try"><a class="button" href="{trial}">{words["try"]}</a></li>')
             button = f' <a class="button" href="{trial}">{words["try_home"]}</a>'
@@ -1082,7 +1106,7 @@ class Site:
         for group, keys in SITEMAP:
             title = group if group == "openclare" else words[group]
             links = "".join(
-                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys if k != "try" or self.remesh
+                f'<li><a href="{posixpath.relpath(self.page_path(k, language), here)}">{words["home" if k == "index" else k]}</a></li>' for k in keys if k != "try" or self.trial
             )
             columns.append(f"<div><p>{title}</p><ul>{links}</ul></div>")
         links = "".join(
@@ -1206,8 +1230,7 @@ class Site:
             if parts[0] == "theorems":
                 return str(self.theorems())
             if parts[0] == "addon":
-                manifest = read(ROOT / "blender/openclare/blender_manifest.toml")
-                return re.search(r'(?m)^version = "([^"]+)"', manifest).group(1)
+                return addon_version()
             if parts[0] == "shot":
                 return self.shot_caption(parts[1], parts[2], language)
             return match.group(0)
@@ -1294,7 +1317,7 @@ class Site:
             for language, source in zip(LANGUAGES, sources):
                 text = self.drop_language_link(read(ROOT / source))
                 body, headings = self.render(text, source, self.page_path(key, language), language)
-                body = re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
+                body = issue_links(body)
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
                 scripts = "".join(script for figure, script in FIGURE_SCRIPTS if figure in body)
@@ -1321,6 +1344,17 @@ class Site:
         if missing:
             raise SystemExit(f"glossary: no paragraph found for the entries {', '.join(missing)}")
         return body
+
+    def repository_articles(self):
+        """The articles that are pages of the repository, rendered as the
+        documentation is, under their category of the articles page."""
+        for key, sources in REPOSITORY_ARTICLES.items():
+            for language, source in zip(LANGUAGES, sources):
+                text = self.drop_language_link(read(ROOT / source))
+                body, headings = self.render(text, source, self.page_path(key, language), language)
+                body = issue_links(body)
+                self.write(key, language, self.title_of(text), body, headings, CATEGORY_OF[key], self.description_of(text),
+                           sources=(source,))
 
     # ---- results
 
@@ -1495,6 +1529,20 @@ class Site:
         platforms = {p["id"]: p for p in tomllib.loads(read(RETOPOLOGY / "platforms.toml"))["platform"]}
         taxonomy = tomllib.loads(read(RETOPOLOGY / "taxonomy.toml"))["facet"]
         engines = {e["id"]: e for e in tomllib.loads(read(RETOPOLOGY / "engines.toml"))["engine"]}
+        self.platforms_fr = tomllib.loads(read(RETOPOLOGY / "platforms.fr.toml"))["platform"]
+        self.tools_fr = {path.stem: tomllib.loads(read(path)) for path in sorted((RETOPOLOGY / "tools-fr").glob("*.toml"))}
+        for entry in tools:
+            french = self.tools_fr.get(entry["slug"])
+            if french is None:
+                self.warnings.append(f"docs/retopology/tools-fr: no French for the tool {entry['slug']}")
+            elif len(french.get("what", [])) != len(entry["sources"]):
+                self.warnings.append(f"docs/retopology/tools-fr/{entry['slug']}.toml: {len(french.get('what', []))} sources, the tool has {len(entry['sources'])}")
+        for key, p in platforms.items():
+            french = self.platforms_fr.get(key)
+            if french is None:
+                self.warnings.append(f"docs/retopology/platforms.fr.toml: no French for the platform {key}")
+            elif len(french.get("what", [])) != len(p["sources"]):
+                self.warnings.append(f"docs/retopology/platforms.fr.toml: {key} has {len(french.get('what', []))} sources, platforms.toml {len(p['sources'])}")
         return sorted(tools, key=lambda e: e["name"].lower()), platforms, taxonomy, engines
 
     @staticmethod
@@ -1559,13 +1607,14 @@ class Site:
         tiles = []
         old = 0
         for entry in tools:
+            entry = self.tool_in(entry, language)
             slug, dist = entry["slug"], entry["distribution"]
             data = " ".join(f'data-{facet}="{" ".join(self.tag_values(entry, facet))}"' for facet in FILTERS + MORE_FILTERS)
             if entry["status"] in ("stale", "abandoned"):
                 data += " data-old"
                 old += 1
             stores = [dist] + dist.get("also", [])
-            where = ", ".join(dict.fromkeys(re.sub(r" \(.*\)$", "", platforms[s["channel"]]["name"]) for s in stores))
+            where = ", ".join(dict.fromkeys(re.sub(r" \(.*\)$", "", self.platform_in(platforms[s["channel"]], language)["name"]) for s in stores))
             short = html.escape(re.split(r" - | \| |: ", entry["name"])[0])
             target = posixpath.relpath(self.page_path(f"retopology/{slug}", language), here)
             status = self.status_label(entry, language)
@@ -1605,6 +1654,8 @@ class Site:
         """The page of one tool: what it is, where to get it, its tags and
         the pages its facts come from."""
         words = RETOPOLOGY_WORDS[language]
+        translated = language == "fr" and entry["slug"] in self.tools_fr
+        entry = self.tool_in(entry, language)
         slug, dist, blender = entry["slug"], entry["distribution"], entry.get("blender", {})
         key = f"retopology/{slug}"
         here = posixpath.dirname(self.page_path(key, language))
@@ -1629,7 +1680,7 @@ class Site:
         facts.append((words["status"], self.status_label(entry, language)))
         store_items = "".join(
             f'<li><a href="{posixpath.relpath(self.page_path("platforms/" + s["channel"], language), here)}">'
-            f'{html.escape(platforms[s["channel"]]["name"])}</a>' + (f': {html.escape(s["price"])}' if s.get("price") else "")
+            f'{html.escape(self.platform_in(platforms[s["channel"]], language)["name"])}</a>' + (f': {html.escape(s["price"])}' if s.get("price") else "")
             + f' · {link(s["url"], words["get_it"] + " ↗")}</li>'
             for s in stores)
         facts.append((words["stores"], f"<ul>{store_items}</ul>"))
@@ -1651,7 +1702,7 @@ class Site:
                 f'<p><a class="button primary" href="{html.escape(dist["url"])}" rel="noopener">{words["get_it"]} ↗</a> '
                 f'{html.escape(dist["price"])}</p>']
         body.append(self.tag_chips(entry, language))
-        if language == "fr":
+        if language == "fr" and not translated:
             body.append(f'<p class="note">{words["prose_en"]}</p>')
         body += [f'<h2 id="facts">{words["facts"]}</h2>', f'<dl class="facts">{rows}</dl>']
         if same:
@@ -1663,7 +1714,8 @@ class Site:
                  f'<p class="note">{words["checked"]} {entry["checked"]}</p>']
         breadcrumb = self.market_crumbs(key, language, "retopology", re.split(r" - | [|] |: ", entry["name"])[0])
         body = "\n".join(body)
-        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False, sources=(f"docs/retopology/tools/{slug}.toml",))
+        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False,
+                   sources=(f"docs/retopology/tools/{slug}.toml",) + ((f"docs/retopology/tools-fr/{slug}.toml",) if language == "fr" else ()))
 
     def built_on(self, engine_id, tools):
         """The tools that run an engine, the engine's own program first."""
@@ -1780,6 +1832,32 @@ class Site:
                 found[store["channel"]].append((entry, store))
         return found
 
+    def tool_in(self, entry, language):
+        """A tool with its texts in `language`: the French ones from
+        docs/retopology/tools-fr/<slug>.toml, the English where one is missing."""
+        french = self.tools_fr.get(entry["slug"]) if language == "fr" else None
+        if not french:
+            return entry
+        whats = french.get("what", [])
+        sources = [dict(s, what=whats[i]) if i < len(whats) else s for i, s in enumerate(entry["sources"])]
+        dist = dict(entry["distribution"])
+        if french.get("price"):
+            dist["price"] = french["price"]
+        also = french.get("also_price", [])
+        dist["also"] = [dict(a, price=also[i]) if i < len(also) and also[i] else a for i, a in enumerate(dist.get("also", []))]
+        texts = {k: french[k] for k in ("purpose", "method", "notes") if french.get(k)}
+        return {**entry, **texts, "distribution": dist, "sources": sources}
+
+    def platform_in(self, p, language):
+        """A platform with its texts in `language`: the French ones from
+        docs/retopology/platforms.fr.toml, the English where one is missing."""
+        french = self.platforms_fr.get(p["id"]) if language == "fr" else None
+        if not french:
+            return p
+        whats = french.get("what", [])
+        sources = [dict(s, what=whats[i]) if i < len(whats) else s for i, s in enumerate(p["sources"])]
+        return {**p, **{k: v for k, v in french.items() if k != "what"}, "sources": sources}
+
     def platforms_list(self, platforms, tools, language):
         """The platforms page: one band per platform, leading to its page."""
         words = RETOPOLOGY_WORDS[language]
@@ -1787,6 +1865,7 @@ class Site:
         on = self.tools_on(platforms, tools)
         bands = []
         for key, p in platforms.items():
+            p = self.platform_in(p, language)
             target = posixpath.relpath(self.page_path(f"platforms/{key}", language), here)
             chips = [(words["kind"].lower(), p["kind"]), (words["sells"].lower(), words["yes"] if p["paid"] else words["no"]),
                      (words["tools_here"].lower(), str(len({e["slug"] for e, _ in on[key]})))]
@@ -1801,6 +1880,8 @@ class Site:
     def platform_page(self, key, p, tools, platforms, language):
         """The page of one platform: its terms, and the tools it distributes."""
         words = RETOPOLOGY_WORDS[language]
+        translated = language == "fr" and p["id"] in self.platforms_fr
+        p = self.platform_in(p, language)
         page_key = f"platforms/{key}"
         here = posixpath.dirname(self.page_path(page_key, language))
         link = lambda url, text=None: f'<a href="{html.escape(url)}" rel="noopener">{html.escape(text or url)}</a>'
@@ -1822,14 +1903,14 @@ class Site:
         body = [f'<h1 id="{html.escape(key)}">{html.escape(p["name"])}</h1>', f'<p class="subtitle">{subtitle}</p>']
         if p.get("url"):
             body.append(f'<p><a class="button primary" href="{html.escape(p["url"])}" rel="noopener">{words["visit"]} ↗</a></p>')
-        if language == "fr":
+        if language == "fr" and not translated:
             body.append(f'<p class="note">{words["prose_en"]}</p>')
         body += [f'<h2 id="facts">{words["facts"]}</h2>', f'<dl class="facts">{rows}</dl>']
         if items:
             body += [f'<h2 id="tools">{words["tools_on"]} ({len(listed)})</h2>', f"<ul>{items}</ul>"]
         body += [f'<h2 id="sources">{words["sources"]}</h2>', f"<ul>{sources}</ul>"]
         breadcrumb = self.market_crumbs(page_key, language, "platforms", p["name"])
-        self.write(page_key, language, p["name"], "\n".join(body), [], "platforms", p.get("seller_share", p["name"]), breadcrumb, toc=False, sources=("docs/retopology/platforms.toml",))
+        self.write(page_key, language, p["name"], "\n".join(body), [], "platforms", p.get("seller_share", p["name"]), breadcrumb, toc=False, sources=("docs/retopology/platforms.toml",) + (("docs/retopology/platforms.fr.toml",) if language == "fr" else ()))
 
     def retopology(self):
         tools, platforms, taxonomy, engines = self.retopology_data()
@@ -1849,7 +1930,7 @@ class Site:
             self.write(
                 "platforms", language, self.title_of(text), body, headings, "platforms", self.description_of(text),
                 toc=False, breadcrumb="", extra=self.market_nav("platforms", language),
-                sources=(f"site/content/platforms{'' if language == 'en' else '.fr'}.md", "docs/retopology/platforms.toml"),
+                sources=(f"site/content/platforms{'' if language == 'en' else '.fr'}.md", "docs/retopology/platforms.toml", *(("docs/retopology/platforms.fr.toml",) if language == "fr" else ())),
             )
             text, body, headings = self.content_page("engines", language, "engines")
             body = body.replace("<p>{{engines}}</p>", self.engines_list(engines, tools, language))
@@ -2010,45 +2091,6 @@ class Site:
 
     # ---- the whole site
 
-    def try_page(self):
-        """The page that remeshes in the browser (docs/WEB_REMESH.md), its
-        modules and the engine in a folder named after what they hold, so that
-        a browser never mixes two versions."""
-        template = read(SITE / "try/page.html")
-        symbols = re.search(r'<svg class="symbols".*?</svg>', read(SITE / "template.html"), re.S).group(0)
-        files = {path.name: path.read_bytes() for path in sorted((SITE / "try").iterdir()) if path.suffix in (".js", ".css")}
-        files["engine.js"] = (ROOT / "crates/openclare-wasm/node/engine.mjs").read_bytes()
-        files["openclare.wasm"] = self.remesh.read_bytes()
-        files |= wasm_licences.files()
-        digest = hashlib.sha256(b"".join(name.encode() + data for name, data in files.items())).hexdigest()[:10]
-        folder = f"assets/try-{digest}"
-        (self.out / folder).mkdir()
-        for name, data in files.items():
-            (self.out / folder / name).write_bytes(data)
-        for language in LANGUAGES:
-            page = self.page_path("try", language)
-            here = posixpath.dirname(page) or "."
-            other = "fr" if language == "en" else "en"
-            root = posixpath.relpath(".", here)
-            values = {
-                **TRY_WORDS[language],
-                "lang": language,
-                "other": other,
-                "other_href": posixpath.relpath(self.page_path("try", other), here),
-                "root": "" if root == "." else root + "/",
-                "folder": folder,
-                "home": posixpath.relpath(self.page_path("index", language), here),
-                "version": self.tokens("{{addon}}", language),
-                "source": f"{REPOSITORY}/tree/{source_commit()}",
-                "addon": posixpath.relpath(self.page_path("get", language), here),
-                "issues": f"{REPOSITORY}/issues/new",
-            }
-            output = re.sub(r"\{(\w+)\}", lambda m: html.escape(values[m.group(1)]), template.replace("{symbols}", "\0"))
-            # The logo, the same symbol as the other pages (site/template.html).
-            output = output.replace("\0", symbols)
-            (self.out / page).write_text(output, encoding="utf-8")
-            self.pages.append(("try", language, page))
-
     def build(self):
         if self.out.exists():
             shutil.rmtree(self.out)
@@ -2062,6 +2104,7 @@ class Site:
         self.simple("theory", "theory", {language: WORDS[language]["placeholder_theory"] for language in LANGUAGES})
         self.glossary()
         self.documentation()
+        self.repository_articles()
         self.results()
         self.simple("research", "research")
         self.simple("slices", "curiosities")
@@ -2069,8 +2112,9 @@ class Site:
         self.simple("blender", "blender")
         self.simple("get", "get")
         self.simple("ai", "ai")
-        if self.remesh:
-            self.try_page()
+        if self.trial:
+            # Written by site/try_page.py; listed here for the sitemap.
+            self.pages += [("try", language, self.page_path("try", language)) for language in LANGUAGES]
         self.retopology()
         self.articles()
         for name in self.models:
@@ -2159,6 +2203,11 @@ def night_sections(body):
 
 # The copy buttons of the code blocks, on the pages that hold one.
 COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
+
+def issue_links(body):
+    """The issues a page cites by number (#253), linked to the issue."""
+    return re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
+
 
 # The script of the 3D viewer, on the pages that hold one.
 FIGURE_SCRIPTS = (
@@ -2373,9 +2422,9 @@ def size_of(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=str(SITE / "_build"), help="where to write the site (default: site/_build)")
-    parser.add_argument("--remesh", metavar="WASM", help="also build the page that remeshes (try.html), with this engine (openclare-wasm)")
+    parser.add_argument("--try", dest="trial", action="store_true", help="link the page that remeshes (try.html), which site/try_page.py then writes")
     arguments = parser.parse_args()
-    site = Site(arguments.out, arguments.remesh).build()
+    site = Site(arguments.out, arguments.trial).build()
     for warning in sorted(set(site.warnings)):
         print(f"warning: {warning}")
     print(f"pictures left out (licence): {', '.join(sorted(site.withheld)) or 'none'}")

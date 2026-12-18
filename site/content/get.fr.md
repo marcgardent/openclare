@@ -30,9 +30,9 @@
 
 1. Sélectionnez un maillage.
 2. Ouvrez le panneau *openclare* : éditeur Properties, onglet des modificateurs (la clé), au-dessus de la pile.
-3. Appuyez sur *Remesh to Quads*.
+3. Appuyez sur *Remesh to Quads*, ou sur *Draft* à côté pour un essai rapide.
 
-Le résultat est un nouvel objet à côté de l'original, qui reste tel quel. Blender reste libre pendant le calcul ; Échap l'arrête.
+Le maillage de l'objet n'est jamais touché : le modificateur *openclare Show*, dernier de la pile, montre le résultat, et *Source*, *Draft* et *Refined*, sous les réglages, passent de l'un à l'autre. Blender reste libre pendant le calcul ; Échap l'arrête et garde les meilleures boucles trouvées jusque-là.
 
 ## Ce qu'elle fait
 
@@ -45,7 +45,7 @@ Le résultat est un nouvel objet à côté de l'original, qui reste tel quel. Bl
 | **Pôles** | des pôles déplacés ou ajoutés sur un résultat, gardés par le remaillage suivant (expérimental) |
 | **Résultat** | symétrie, vos marques sharp reportées, ombrage, préréglages, *Remesh Again* |
 
-Chaque réglage, stable ou expérimental : [Fonctions](../../docs/FEATURES.fr.md). Réglage par réglage : le [README](../../README.md), en anglais.
+Les fonctionnalités stables : [Fonctionnalités](../../docs/FEATURES.fr.md) ; les expérimentales : la [feuille de route](../../ROADMAP.fr.md). Réglage par réglage : le [README](../../README.md), en anglais.
 
 ## Systèmes
 

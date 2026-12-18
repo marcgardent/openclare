@@ -1,0 +1,15 @@
+purpose = "voir un nouveau maillage et le garder sur une sculpture pendant qu'on place les faces à la main"
+method = "la surcouche Retopology dessine le maillage édité en transparence, décalé vers la caméra ; Snap Target for Individual Elements (Face Project, Face Nearest) pose chaque sommet déplacé sur la surface ; le modificateur Shrinkwrap amène chaque sommet sur la surface cible"
+notes = "Trois fonctions, une seule entrée, donc pas une seule version la plus ancienne : la surcouche Retopology depuis la 3.6, Face Nearest depuis la 3.3, le modificateur Shrinkwrap au moins depuis la 2.80. Avant la 3.6, l'option la plus proche était Hidden Wire, que la surcouche a remplacée."
+price = "gratuit"
+what = [
+  "la surcouche Retopology et son Offset, dans le manuel de la 5.2 LTS",
+  "surcouche Retopology ajoutée dans la 3.6, en remplacement de Hidden Wire",
+  "pull request de la surcouche Retopology, fusionnée le 2023-03-03",
+  "Face Project et Face Nearest, Face Nearest Steps, Backface Culling",
+  "accrochage à Nearest Face ajouté dans la 3.3",
+  "modificateur Shrinkwrap, dans le manuel de la 5.2 LTS",
+  "modificateur Shrinkwrap présent dans la 2.80",
+  "source de Blender sous GPL 2 ou ultérieure par défaut",
+  "Blender tourne sous Windows, macOS et Linux",
+]
