@@ -72,7 +72,7 @@ Pour rappel :
 <li>C est le dernier sommet : <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>, le second vecteur de base.</li>
 </ul>
 
-## Du point 3D au point arrimé
+## Du point 3D vers le point arrimé
 
 On a un point G = (x, y, z) et un triangle ABC. On cherche u et v tels que :
 
@@ -128,7 +128,7 @@ Quand l'utilisateur clique dans le viewport, le triangle n'est pas encore connu,
 <figcaption>La coupe d'un quad par Blender, vérifiée dans Blender 5.3.1. À gauche, avec le sommet 0 en (0,0) et le sommet 2 en (4,4), G = (3,1) donne u = 0,50 et v = 0,25 dans le triangle (0,1,2). Dans le triangle (0,2,3) il donne v = −0,50 : (0,1,2) l'emporte. Les n-gones suivent les mêmes étapes, avec plus de triangles.</figcaption>
 </figure>
 
-## Du point arrimé au point 3D
+## Du point arrimé vers le point 3D
 
 Dans ce sens, rien n'est cherché : la position se lit dans les trois sommets stockés, à leurs positions actuelles, et les deux poids stockés.
 
