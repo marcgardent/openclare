@@ -1276,3 +1276,8 @@ label.tag:hover { border-color: var(--ink); }
 .notation-switch { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
 .notation-switch button { font: 1rem var(--mono); width: 32px; height: 28px; color: var(--slate); background: transparent; border: 1px solid var(--rule); border-radius: 4px; cursor: pointer; }
 .notation-switch button[aria-pressed="true"] { color: var(--ink); border-color: var(--teal); }
+.notation .notation-math { overflow-x: auto; }
+.notation math[display="block"] { text-align: left; }
+.plate .notation math { font-size: 1em; }
+.plate .notation-switch button { background: transparent; color: var(--slate); border-color: var(--rule); padding: 0; }
+.plate .notation-switch button[aria-pressed="true"] { color: var(--ink); border-color: var(--teal); }

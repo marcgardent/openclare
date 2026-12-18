@@ -33,7 +33,7 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path id="spokes" stroke="currentColor" fill="none"/>
 <g id="vec" style="display:none">
-<path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".35" fill="none"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".35" fill="none"/>
+<marker id="arF" viewBox="0 0 10 10" refX="16" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/>
 <path id="dAQ" style="stroke:var(--b)" stroke-width="3.5" fill="none" marker-end="url(#arB)"/>
 <path id="dQP" style="stroke:var(--c)" stroke-width="3.5" fill="none" marker-end="url(#arC)"/>
 <text id="mB" text-anchor="middle" style="fill:var(--b)"></text><text id="mC" text-anchor="middle" style="fill:var(--c)"></text>
@@ -54,7 +54,7 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 <label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
 </div>
 <div style="margin-top:10px"><button id="mVec" type="button" aria-pressed="true" style="font-weight:700">Vecteurs</button> <button id="mAreas" type="button" aria-pressed="false">Aires</button></div>
-<pre id="calc" style="margin:10px 0 0"></pre>
+<div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Réinitialiser</button>
 <figcaption>Deux vues du même point : Vecteurs (P = A + wB·AB + wC·AC : depuis A, on avance de wB le long de AB, puis de wC le long de AC) et Aires (un poids est une part d'aire). Glisse les sommets, glisse P, ou bouge un curseur (les deux autres poids suivent, la somme reste 1). Quand un sommet bouge, les poids restent et P suit. Quand P bouge, les poids changent. Les poids sont sur les sommets ; les nombres dans le triangle sont des aires, une simple façon de les calculer. Aucun poids n'appartient à une arête.</figcaption>
 </figure>

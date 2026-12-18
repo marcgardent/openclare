@@ -33,7 +33,7 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path id="spokes" stroke="currentColor" fill="none"/>
 <g id="vec" style="display:none">
-<path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".35" fill="none"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".35" fill="none"/>
+<marker id="arF" viewBox="0 0 10 10" refX="16" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><path id="fAB" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/><path id="fAC" stroke="currentColor" stroke-dasharray="5 4" opacity=".5" fill="none" marker-end="url(#arF)"/>
 <path id="dAQ" style="stroke:var(--b)" stroke-width="3.5" fill="none" marker-end="url(#arB)"/>
 <path id="dQP" style="stroke:var(--c)" stroke-width="3.5" fill="none" marker-end="url(#arC)"/>
 <text id="mB" text-anchor="middle" style="fill:var(--b)"></text><text id="mC" text-anchor="middle" style="fill:var(--c)"></text>
@@ -54,7 +54,7 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 <label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
 </div>
 <div style="margin-top:10px"><button id="mVec" type="button" aria-pressed="true" style="font-weight:700">Vectors</button> <button id="mAreas" type="button" aria-pressed="false">Areas</button></div>
-<pre id="calc" style="margin:10px 0 0"></pre>
+<div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Reset</button>
 <figcaption>Two views of the same point: Areas (a weight is an area share) and Vectors (P = A + wB·AB + wC·AC: from A, go wB of the way along AB, then wC of the way along AC). Drag the corners, drag P, or move a slider (the other two weights follow, the sum stays 1). Move a corner: the weights stay and P follows. Move P: the weights change. The weights sit on the vertices; the numbers inside the triangle are areas, only a way to compute them. No weight belongs to an edge.</figcaption>
 </figure>

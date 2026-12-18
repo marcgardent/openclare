@@ -12,6 +12,15 @@ function pts(l){return l.map(function(q){return q[0].toFixed(1)+','+q[1].toFixed
 function u(q){return '('+((q[0]-100)/U).toFixed(1)+','+((360-q[1])/U).toFixed(1)+')'}
 function u2(v){return '('+(v[0]/U).toFixed(1)+','+(-v[1]/U).toFixed(1)+')'}
 function f(x){return x.toFixed(2)}
+// The same computation in mathematical notation (MathML), shown by default beside the code notation.
+function mi(x){return '<mi>'+x+'</mi>'}
+function mn(x){return '<mn>'+x+'</mn>'}
+function mo(x){return '<mo>'+x+'</mo>'}
+function ws(n){return '<msub><mi>w</mi><mi>'+n+'</mi></msub>'}
+function arrow(a){return '<mover><mrow><mi>'+a+'</mi></mrow><mo>→</mo></mover>'}
+function pair(t){var m=t.match(/\((.*),(.*)\)/);return '<mo stretchy="false">(</mo>'+mn(m[1])+mo(',')+mn(m[2])+'<mo stretchy="false">)</mo>'}
+function txt(t){return '<mtext>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</mtext>'}
+function rows(l){return l.map(function(r){return '<div style="margin:4px 0"><math>'+r+'</math></div>'}).join('')}
 function render(){
   var p=P(),A=V[0],B=V[1],C=V[2];
   $('tA').setAttribute('points',pts([p,B,C]));$('tB').setAttribute('points',pts([p,C,A]));$('tC').setAttribute('points',pts([p,A,B]));
@@ -40,15 +49,26 @@ function render(){
   show(['tA','tB','tC','spokes','aA','aB','aC'],!vec);show(['vec'],vec);
   var q=[p[0],p[1]];
   var st=words.stored+': u = wB = '+f(w[1])+', v = wC = '+f(w[2])+'   (wA = 1 − u − v = '+f(1-w[1]-w[2])+')';
+  var stored=txt(words.stored+' :')+'<mspace width="0.5em"/>'+'<mi>u</mi>'+mo('=')+ws('B')+mo('=')+mn(f(w[1]))+mo(',')+'<mspace width="1em"/><mi>v</mi>'+mo('=')+ws('C')+mo('=')+mn(f(w[2]));
+  var rest=ws('A')+mo('=')+mn(1)+mo('−')+ws('B')+mo('−')+ws('C')+mo('=')+mn(f(1-w[1]-w[2]));
   if(vec){
     var AB=[B[0]-A[0],B[1]-A[1]],AC=[C[0]-A[0],C[1]-A[1]];
     $('calc').textContent='AB = B − A = '+u2(AB)+'   AC = C − A = '+u2(AC)+'\n'
      +'P = A + wB·AB + wC·AC\n'
      +'  = '+u(A)+' + '+f(w[1])+'·'+u2(AB)+' + '+f(w[2])+'·'+u2(AC)+' = '+u(p)+'\n'
      +'= wA·A + wB·B + wC·C  '+words.with+' wA = 1 − wB − wC = '+f(1-w[1]-w[2])+'\n'+st;
+    $('calcMath').innerHTML=rows([
+      arrow('AB')+mo('=')+mi('B')+mo('−')+mi('A')+mo('=')+pair(u2(AB))+'<mspace width="2em"/>'+arrow('AC')+mo('=')+mi('C')+mo('−')+mi('A')+mo('=')+pair(u2(AC)),
+      mi('P')+mo('=')+mi('A')+mo('+')+ws('B')+arrow('AB')+mo('+')+ws('C')+arrow('AC')+'</math></div><div style="margin:4px 0 4px 1.2em"><math>'+mo('=')+pair(u(A))+mo('+')+mn(f(w[1]))+pair(u2(AB))+mo('+')+mn(f(w[2]))+pair(u2(AC))+mo('=')+pair(u(p)),
+      mi('P')+mo('=')+ws('A')+mi('A')+mo('+')+ws('B')+mi('B')+mo('+')+ws('C')+mi('C')+'<mspace width="1em"/>'+txt(words.with)+'<mspace width="0.5em"/>'+rest,
+      stored]);
   }else{
     $('calc').textContent=words.areas+' '+['A','B','C'].map(function(n,i){return (area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1)}).join(', ')+'  ('+words.total+' '+tot.toFixed(1)+')\n'
      +'P = '+f(w[0])+'·A + '+f(w[1])+'·B + '+f(w[2])+'·C = '+u(p)+'\n'+st;
+    $('calcMath').innerHTML=rows([
+      txt(words.areas)+'<mspace width="0.5em"/>'+['A','B','C'].map(function(n,i){return mn((area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1))}).join(mo(','))+'<mspace width="1em"/>'+txt('('+words.total+' '+tot.toFixed(1)+')'),
+      mi('P')+mo('=')+mn(f(w[0]))+mi('A')+mo('+')+mn(f(w[1]))+mi('B')+mo('+')+mn(f(w[2]))+mi('C')+mo('=')+pair(u(p)),
+      stored]);
   }
 }
 function setWeight(i,val){
