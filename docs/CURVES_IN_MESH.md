@@ -70,6 +70,12 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
 
+## How is A chosen?
+
+It is not chosen. A, B and C are the three vertices of the triangle in the order Blender gives them (`loop_triangles`), and A is simply the first.
+
+This choice changes nothing about the point: each weight belongs to its vertex, not to the order. Taking C as the origin, P = C + wA·CA + wB·CB gives the same P with the same weights, since wC = 1 − wA − wB. The order only decides which weight is not stored: the one of A, which is 1 − u − v.
+
 ## From a 3D point to an anchored point
 
 We start from a point X in space. The task is to find the triangle and the two weights that carry it.

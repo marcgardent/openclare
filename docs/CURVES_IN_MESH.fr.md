@@ -70,6 +70,12 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
 
+## Comment choisir A ?
+
+On ne le choisit pas. A, B et C sont les trois sommets du triangle dans l'ordre où Blender les donne (`loop_triangles`), et A est simplement le premier.
+
+Ce choix ne change rien au point : chaque poids appartient à son sommet, pas à l'ordre. En prenant C comme origine, P = C + wA·CA + wB·CB redonne le même P avec les mêmes poids, puisque wC = 1 − wA − wB. L'ordre décide seulement quel poids n'est pas stocké : celui de A, qui vaut 1 − u − v.
+
 ## Du point 3D au point arrimé
 
 On part d'un point X de l'espace. Il s'agit de trouver le triangle et les deux poids qui le portent.
