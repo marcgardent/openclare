@@ -71,14 +71,6 @@ Properties, dans l'onglet du maillage.
 | **Marques des courbes** | Les marques *Sharp* et *Seam* : posées dans l'en-tête des outils qui dessinent, avant de tracer une courbe, ou sur les courbes choisies avec *Curve* > *Mark* ou Ctrl E ; une courbe prend la couleur de sa marque, et les arêtes du résultat le long d'elle sont marquées |  |
 | **Rangées de quads** | Les quads le long des courbes : une rangée de chaque côté, à la taille de quad du projet (une seule taille : le *Largest* avec *Sizes*, l'arête d'autant de carrés que de *Quads*) ; le nombre d'arêtes autour d'une courbe fermée ; rouge là où un virage est plus serré qu'un quad ou qu'une courbe, un bord ou la courbe elle-même passe à côté à moins d'un quad ; un point à chaque bout ouvert ; sur un résultat, les courbes ne sont dessinées que comme des lignes | les arêtes dures ne rendent pas une rangée rouge, le moteur ne reçoit pas la demande de quads plus petits qu'une rangée rouge appelle (#196). Stables par décision de Marc, 1er décembre 2026, les issues nommées restant ouvertes |
 
-## Mesure : le contrôle des reflets
-
-Une mesure de la qualité d'un remaillage : là où une cage fera un mauvais reflet une fois subdivisée. Le banc la relève pour chaque modèle (`bench/run.py`, les colonnes marquées (R)), pour suivre le remaillage d'une version à l'autre.
-
-| Nom | Ce que c'est | Remarques |
-|---|---|---|
-| **Mesure des reflets** | `openclare measure` : le contrôle des reflets d'une cage, sorte par sorte, `--creases` | un OBJ ne porte aucun crease : sans `--creases`, seuls les bords sont vifs |
-
 ## Plateformes
 
 | Nom | Ce que c'est | Remarques |

@@ -69,14 +69,6 @@ on the tab of the mesh.
 | **Curve marks** | The marks *Sharp* and *Seam*: set in the header of the tools that draw, before a curve is drawn, or on the curves chosen with *Curve* > *Mark* or Ctrl E; a curve takes the colour of its mark, and the edges of the result along it are marked |  |
 | **Quad rows** | The quads along the curves: a row either side, of the quad size of the project (one size: the *Largest* with *Sizes*, the edge of as many squares as *Quads*); the number of edges round a closed curve; red where a bend is tighter than a quad or a curve, a border or the curve itself runs alongside closer than one; a dot at each open end; on a result, the curves are drawn as lines alone | hard edges do not make a row red, the engine is not asked for the smaller quads a red row needs (#196). Stable by decision of Marc, 1 December 2026, the issues named still open |
 
-## Measure: the reflection check
-
-A measure of the quality of a remesh: where a cage will make a bad reflection once subdivided. The bench records it for every model (`bench/run.py`, the columns marked (R)), to follow the remeshing from one version to the next.
-
-| Name | What it is | Notes |
-|---|---|---|
-| **Reflection measure** | `openclare measure`: the reflection check of a cage, kind by kind, `--creases` | an OBJ carries no crease: without `--creases`, only borders are sharp |
-
 ## Platforms
 
 | Name | What it is | Notes |
