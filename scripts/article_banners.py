@@ -444,11 +444,57 @@ def overlay_code():
     return svg(body)
 
 
+def sphere_point(lat, lon, cx, cy, r, tilt=0.45):
+    """A point of a sphere seen from the front, tilted towards the viewer: (x, y, depth)."""
+    x, y, z = math.cos(lat) * math.sin(lon), math.sin(lat), math.cos(lat) * math.cos(lon)
+    y, z = y * math.cos(tilt) - z * math.sin(tilt), y * math.sin(tilt) + z * math.cos(tilt)
+    return cx + r * x, cy - r * y, z
+
+
+def visible_path(points, colour, width):
+    """The parts of a line on the sphere that face the viewer."""
+    out, run = "", []
+    for x, y, z in points + [(0, 0, -1)]:
+        if z > 0:
+            run.append((x, y))
+        elif len(run) > 1:
+            out += f'<path style="{style(colour, width)}" d="{polyline(run)}"/>'
+            run = []
+        else:
+            run = []
+    return out
+
+
+def mesh_on_sphere():
+    """Draw on Mesh: curves drawn on a mesh of quads, held on its faces, pinned where they cross."""
+    cx, cy, r = 760, 180, 150
+    body = ""
+    steps = [i / 64 for i in range(65)]
+    for k in range(1, 12):  # the quads of the mesh: parallels and meridians
+        lat = -math.pi / 2 + k * math.pi / 12
+        body += visible_path([sphere_point(lat, 2 * math.pi * t, cx, cy, r) for t in steps], "--rule", 2)
+    for k in range(24):
+        lon = k * 2 * math.pi / 24
+        body += visible_path([sphere_point(-math.pi / 2 + math.pi * t, lon, cx, cy, r) for t in steps], "--rule", 2)
+    # Two curves drawn on the surface, wavy, and the crossing pinned.
+    a = [sphere_point(0.35 + 0.18 * math.sin(6 * t), -1.3 + 2.6 * t, cx, cy, r) for t in steps]
+    b = [sphere_point(-0.4 + 1.4 * t, 0.15 + 0.25 * math.sin(5 * t), cx, cy, r) for t in steps]
+    body += visible_path(a, "--teal", 5) + visible_path(b, "--teal", 5)
+    for x, y in crossings([(x, y) for x, y, _ in a], [(x, y) for x, y, _ in b]):
+        body += pin(x, y)
+    for t in (0.1, 0.9):
+        x, y, _ = a[int(t * 64)]
+        body += control(x, y)
+    x, y, _ = b[4]
+    body += control(x, y)
+    return svg(body)
+
+
 BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
            # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
-           "draw-on-mesh": draw_on_mesh, "curves": curve_editing, "rolled": surface_bezier,
+           "draw-on-mesh": mesh_on_sphere, "curves": curve_editing, "rolled": surface_bezier,
            "geodesics": blade, "grease": mesh_overlay, "lost": pins, "patches": overlay_code}
 
 
