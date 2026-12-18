@@ -33,6 +33,7 @@ function render(){
     $('s'+NAMES[i]).value=w[i];$('n'+NAMES[i]).textContent=f(w[i]);
   }
   $('pp').setAttribute('transform','translate('+p+')');
+  $('dAG').setAttribute('d','M'+A+'L'+p);$('lG').setAttribute('x',p[0]+10);$('lG').setAttribute('y',p[1]-10);
   var Q=[A[0]+w[1]*(B[0]-A[0]),A[1]+w[1]*(B[1]-A[1])];
   $('fAB').setAttribute('d','M'+A+'L'+B);$('fAC').setAttribute('d','M'+A+'L'+C);
   $('dAQ').setAttribute('d','M'+A+'L'+Q);$('dQP').setAttribute('d','M'+Q+'L'+p);
@@ -61,15 +62,15 @@ function render(){
     var AB=[B[0]-A[0],B[1]-A[1]],AC=[C[0]-A[0],C[1]-A[1]];
     $('calc').textContent=program(head.concat([
       ['AB = B - A',null,'# '+arr2(AB)],['AC = C - A',null,'# '+arr2(AC)],
-      ['P = A + u * AB + v * AC',null,'# '+arr(p)],
+      ['G = A + u * AB + v * AC',null,'# '+arr(p)],
       [''],
       ['# '+words.same],
       ['wA = 1 - u - v',null,'# '+f(1-w[1]-w[2])],
-      ['P = wA * A + u * B + v * C',null,'# '+arr(p)]]));
+      ['G = wA * A + u * B + v * C',null,'# '+arr(p)]]));
     $('calcMath').innerHTML=rows([cornersMath,
       arrow('AB')+mo('=')+mi('B')+mo('−')+mi('A')+mo('=')+pair(u2(AB))+'<mspace width="2em"/>'+arrow('AC')+mo('=')+mi('C')+mo('−')+mi('A')+mo('=')+pair(u2(AC)),
-      mi('P')+mo('=')+mi('A')+mo('+')+ws('B')+arrow('AB')+mo('+')+ws('C')+arrow('AC')+'</math></div><div style="margin:4px 0 4px 1.2em"><math>'+mo('=')+pair(u(A))+mo('+')+mn(f(w[1]))+pair(u2(AB))+mo('+')+mn(f(w[2]))+pair(u2(AC))+mo('=')+pair(u(p)),
-      mi('P')+mo('=')+ws('A')+mi('A')+mo('+')+ws('B')+mi('B')+mo('+')+ws('C')+mi('C')+'<mspace width="1em"/>'+txt(words.with)+'<mspace width="0.5em"/>'+rest,
+      mi('G')+mo('=')+mi('A')+mo('+')+ws('B')+arrow('AB')+mo('+')+ws('C')+arrow('AC')+'</math></div><div style="margin:4px 0 4px 1.2em"><math>'+mo('=')+pair(u(A))+mo('+')+mn(f(w[1]))+pair(u2(AB))+mo('+')+mn(f(w[2]))+pair(u2(AC))+mo('=')+pair(u(p)),
+      mi('G')+mo('=')+ws('A')+mi('A')+mo('+')+ws('B')+mi('B')+mo('+')+ws('C')+mi('C')+'<mspace width="1em"/>'+txt(words.with)+'<mspace width="0.5em"/>'+rest,
       stored]);
   }
 }
