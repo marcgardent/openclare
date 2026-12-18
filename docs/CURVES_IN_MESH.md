@@ -67,7 +67,7 @@ Here is the interactive geometric figure, where you can move the points.
 As a reminder:
 
 <ul>
-<li>A is the origin of the frame and the first vertex of the array;</li>
+<li>A is the first vertex of the array, the origin O of the frame;</li>
 <li>B is the second vertex: <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>, the first basis vector;</li>
 <li>C is the last vertex: <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>, the second basis vector.</li>
 </ul>

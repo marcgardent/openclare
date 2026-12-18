@@ -67,7 +67,7 @@ Voici la figure géométrique interactive, où vous pouvez déplacer les points.
 Pour rappel :
 
 <ul>
-<li>A est l'origine du repère et le premier sommet du tableau ;</li>
+<li>A est le premier sommet du tableau, l'origine O du repère ;</li>
 <li>B est le deuxième sommet : <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>, le premier vecteur de base ;</li>
 <li>C est le dernier sommet : <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>, le second vecteur de base.</li>
 </ul>
