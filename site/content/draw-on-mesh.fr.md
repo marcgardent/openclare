@@ -30,9 +30,7 @@ Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le mod
 <polygon points="120.0,150.0 60.0,40.0 170.0,60.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M30 125L160 75" style="stroke:var(--teal)" stroke-width="3"/>
 <text x="12" y="178" class="s">triangles traversés dépliés → une droite</text></g></g>
-<g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><rect x="10" y="30" width="200" height="100" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
-<text x="110" y="75" text-anchor="middle" class="n">Grease Pencil v3</text>
-<text x="110" y="97" text-anchor="middle" class="s">voir sa page</text></g></g>
+<g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><g transform="translate(20,52) scale(0.55)"><polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/><path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/><polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/><path d="M10 110C60 80 120 50 157.9 3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/></g><path d="M150 40h14" stroke="currentColor" stroke-dasharray="4 3"/><text x="168" y="44" class="s">GP</text><path d="M150 60h14" style="stroke:var(--teal)" stroke-width="3"/><text x="168" y="64" class="s">MO</text><text x="12" y="150" class="s">Grease Pencil : dans l'espace</text><text x="12" y="165" class="s">Mesh Overlay : roulée sur les faces</text><text x="12" y="178" class="s">mêmes points, autre ligne</text></g></g>
 </svg>
 <figcaption>Les poids de la case 1 sont calculés, pour un triangle A(0,0) B(4,0) C(0,3) et un point P(1,1) : wA·A + wB·B + wC·C redonne bien P. Dans la case 2, la courbe de la feuille est repliée sans être déformée.</figcaption>
 </figure>
@@ -42,7 +40,7 @@ Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le mod
 | 1. Où est un point ? | Sur un triangle, repéré par trois poids. | [Les courbes dans le maillage](../../docs/CURVES_IN_MESH.fr.md) |
 | 2. Quelle ligne entre deux points ? | Une courbe de Bezier dessinée à plat, puis roulée sur le maillage. | [Les courbes sur le maillage](../../docs/CURVES_ROLLED.fr.md) |
 | 3. Comment avancer tout droit sur la surface ? | En dépliant à plat les triangles que l'on traverse. | [Les géodésiques](../../docs/GEODESICS.fr.md) |
-| 4. Est-ce compatible avec Grease Pencil v3 ? | La comparaison est sur sa page. | [Mesh Overlay et Grease Pencil](../../docs/CURVES_GP3.fr.md) |
+| 4. Est-ce compatible avec Grease Pencil v3 ? | Oui dans leurs données ; non pour la ligne entre deux points. | [Mesh Overlay et Grease Pencil](../../docs/CURVES_GP3.fr.md) |
 
 ## 1. Ancrer un point
 
@@ -58,4 +56,4 @@ Rouler la feuille revient à faire beaucoup de petits pas. Chaque pas est une **
 
 ## 4. Grease Pencil v3
 
-La comparaison est sur la page [Mesh Overlay et Grease Pencil](../../docs/CURVES_GP3.fr.md).
+Les deux sont des listes de courbes, chacune une suite ordonnée de points de contrôle ; un point de Bezier a une position et deux poignées. Ce qui change, c'est la ligne entre deux points : Grease Pencil trace la cubique dans l'espace, Mesh Overlay la roule sur le maillage. Les mêmes quatre nombres, une autre ligne. Le détail est sur la page [Mesh Overlay et Grease Pencil](../../docs/CURVES_GP3.fr.md).

@@ -30,9 +30,7 @@ A stroke drawn on a model must stay **on the surface** and follow the model when
 <polygon points="120.0,150.0 60.0,40.0 170.0,60.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M30 125L160 75" style="stroke:var(--teal)" stroke-width="3"/>
 <text x="12" y="178" class="s">crossed triangles unfolded → a straight line</text></g></g>
-<g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><rect x="10" y="30" width="200" height="100" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
-<text x="110" y="75" text-anchor="middle" class="n">Grease Pencil v3</text>
-<text x="110" y="97" text-anchor="middle" class="s">see its page</text></g></g>
+<g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><g transform="translate(20,52) scale(0.55)"><polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/><path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/><polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/><path d="M10 110C60 80 120 50 157.9 3" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/></g><path d="M150 40h14" stroke="currentColor" stroke-dasharray="4 3"/><text x="168" y="44" class="s">GP</text><path d="M150 60h14" style="stroke:var(--teal)" stroke-width="3"/><text x="168" y="64" class="s">MO</text><text x="12" y="150" class="s">Grease Pencil: in space</text><text x="12" y="165" class="s">Mesh Overlay: rolled on the faces</text><text x="12" y="178" class="s">same points, another line</text></g></g>
 </svg>
 <figcaption>The weights of panel 1 are computed, for a triangle A(0,0) B(4,0) C(0,3) and a point P(1,1): wA·A + wB·B + wC·C gives back P. In panel 2, the curve of the sheet is folded without being distorted.</figcaption>
 </figure>
@@ -42,7 +40,7 @@ A stroke drawn on a model must stay **on the surface** and follow the model when
 | 1. Where is a point? | On a triangle, located by three weights. | [Curves in mesh](../../docs/CURVES_IN_MESH.md) |
 | 2. Which line between two points? | A Bezier curve drawn flat, then rolled on the mesh. | [Curves on the mesh](../../docs/CURVES_ROLLED.md) |
 | 3. How to go straight ahead on the surface? | By unfolding flat the triangles crossed. | [Geodesics](../../docs/GEODESICS.md) |
-| 4. Does it fit Grease Pencil v3? | The comparison is on its page. | [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md) |
+| 4. Does it fit Grease Pencil v3? | Yes in their data; no for the line between two points. | [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md) |
 
 ## 1. Anchoring a point
 
@@ -58,4 +56,4 @@ Rolling the sheet amounts to taking many small steps. Each step is a **geodesic*
 
 ## 4. Grease Pencil v3
 
-The comparison is on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
+Both are lists of curves, each an ordered run of control points; a Bezier point has a position and two handles. What differs is the line between two points: Grease Pencil draws the cubic in space, Mesh Overlay rolls it on the mesh. The same four numbers, another line. The details are on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
