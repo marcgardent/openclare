@@ -59,20 +59,34 @@ function render(){
   var rest=ws('A')+mo('=')+mn(1)+mo('−')+ws('B')+mo('−')+ws('C')+mo('=')+mn(f(1-w[1]-w[2]));
   var corners='A = '+u(A)+', B = '+u(B)+', C = '+u(C)+'\n';
   var cornersMath=mi('A')+mo('=')+pair(u(A))+mo(',')+'<mspace width="1em"/>'+mi('B')+mo('=')+pair(u(B))+mo(',')+'<mspace width="1em"/>'+mi('C')+mo('=')+pair(u(C));
+  // The code notation: the same computation as a short Python program, its values in comments.
+  function arr(q){return '['+((q[0]-100)/U).toFixed(1)+', '+((360-q[1])/U).toFixed(1)+']'}
+  function arr2(v){return '['+(v[0]/U).toFixed(1)+', '+(-v[1]/U).toFixed(1)+']'}
+  function program(lines){var width=Math.max.apply(null,lines.filter(function(l){return l[2]}).map(function(l){return l[0].length}))+2;
+    return lines.map(function(l){return l[2]?(l[0]+' '.repeat(Math.max(1,width-l[0].length))+l[2]):l[0]}).join('\n')}
+  var head=[['A = np.array('+arr(A)+')'],['B = np.array('+arr(B)+')'],['C = np.array('+arr(C)+')'],
+    ['u, v = '+f(w[1])+', '+f(w[2]),null,'# wB, wC ('+words.stored+')'],['']];
   if(vec){
     var AB=[B[0]-A[0],B[1]-A[1]],AC=[C[0]-A[0],C[1]-A[1]];
-    $('calc').textContent=corners+'AB = B - A = '+u2(AB)+'   AC = C - A = '+u2(AC)+'\n'
-     +'P = A + wB * AB + wC * AC\n'
-     +'  = '+u(A)+' + '+f(w[1])+' * '+u2(AB)+' + '+f(w[2])+' * '+u2(AC)+' = '+u(p)+'\n'
-     +'= wA * A + wB * B + wC * C  '+words.with+' wA = 1 - wB - wC = '+f(1-w[1]-w[2])+'\n'+st;
+    $('calc').textContent=program(head.concat([
+      ['AB = B - A',null,'# '+arr2(AB)],['AC = C - A',null,'# '+arr2(AC)],
+      ['P = A + u * AB + v * AC',null,'# '+arr(p)],
+      [''],
+      ['# '+words.same],
+      ['wA = 1 - u - v',null,'# '+f(1-w[1]-w[2])],
+      ['P = wA * A + u * B + v * C',null,'# '+arr(p)]]));
     $('calcMath').innerHTML=rows([cornersMath,
       arrow('AB')+mo('=')+mi('B')+mo('−')+mi('A')+mo('=')+pair(u2(AB))+'<mspace width="2em"/>'+arrow('AC')+mo('=')+mi('C')+mo('−')+mi('A')+mo('=')+pair(u2(AC)),
       mi('P')+mo('=')+mi('A')+mo('+')+ws('B')+arrow('AB')+mo('+')+ws('C')+arrow('AC')+'</math></div><div style="margin:4px 0 4px 1.2em"><math>'+mo('=')+pair(u(A))+mo('+')+mn(f(w[1]))+pair(u2(AB))+mo('+')+mn(f(w[2]))+pair(u2(AC))+mo('=')+pair(u(p)),
       mi('P')+mo('=')+ws('A')+mi('A')+mo('+')+ws('B')+mi('B')+mo('+')+ws('C')+mi('C')+'<mspace width="1em"/>'+txt(words.with)+'<mspace width="0.5em"/>'+rest,
       stored]);
   }else{
-    $('calc').textContent=corners+words.areas+' '+['A','B','C'].map(function(n,i){return (area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1)}).join(', ')+'  ('+words.total+' '+tot.toFixed(1)+')\n'
-     +'P = '+f(w[0])+' * A + '+f(w[1])+' * B + '+f(w[2])+' * C = '+u(p)+'\n'+st;
+    var ar=[0,1,2].map(function(i){return (area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1)});
+    $('calc').textContent=program([['A = np.array('+arr(A)+')'],['B = np.array('+arr(B)+')'],['C = np.array('+arr(C)+')'],[''],
+      ['# '+words.areas.replace(/\s*:$/,'')],['area_A, area_B, area_C = '+ar.join(', ')],['total = area_A + area_B + area_C',null,'# '+tot.toFixed(1)],
+      ['wA, wB, wC = area_A / total, area_B / total, area_C / total',null,'# '+[f(w[0]),f(w[1]),f(w[2])].join(', ')],
+      ['P = wA * A + wB * B + wC * C',null,'# '+arr(p)],
+      ['u, v = wB, wC',null,'# '+words.stored]]);
     $('calcMath').innerHTML=rows([cornersMath,
       txt(words.areas)+'<mspace width="0.5em"/>'+['A','B','C'].map(function(n,i){return mn((area(opp[i][0],opp[i][1],opp[i][2])/(U*U)).toFixed(1))}).join(mo(','))+'<mspace width="1em"/>'+txt('('+words.total+' '+tot.toFixed(1)+')'),
       mi('P')+mo('=')+mn(f(w[0]))+mi('A')+mo('+')+mn(f(w[1]))+mi('B')+mo('+')+mn(f(w[2]))+mi('C')+mo('=')+pair(u(p)),

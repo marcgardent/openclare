@@ -35,7 +35,7 @@ Il y a **un poids par sommet**. Le point est la moyenne pondérée des trois coi
 
 Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois petits triangles. Le poids d'un sommet est l'aire du petit triangle qui lui fait face (celui qui ne le touche pas), divisée par l'aire totale. Ci-dessous, chaque sommet et son petit triangle ont la même couleur.
 
-<figure id="demo" class="plate" data-words='{"areas": "aires en face de A, B, C :", "total": "total", "stored": "stocké", "with": "avec"}'>
+<figure id="demo" class="plate" data-words='{"areas": "aires en face de A, B, C :", "total": "total", "stored": "stocké", "with": "avec", "same": "le même point à partir des trois poids"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point P, ou bouge les trois curseurs de poids ; les poids et les trois aires se mettent à jour">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
 <polygon id="tA" opacity=".28" style="fill:var(--a)"/><polygon id="tB" opacity=".28" style="fill:var(--b)"/><polygon id="tC" opacity=".28" style="fill:var(--c)"/>

@@ -35,7 +35,7 @@ There is **one weight per vertex**. The point is the weighted average of the thr
 
 To find them, join P to the three corners. This cuts the triangle into three small triangles. The weight of a vertex is the area of the small triangle facing it (the one that does not touch it), divided by the total area. Below, each vertex and its small triangle have the same colour.
 
-<figure id="demo" class="plate" data-words='{"areas": "areas facing A, B, C:", "total": "total", "stored": "stored", "with": "with"}'>
+<figure id="demo" class="plate" data-words='{"areas": "areas facing A, B, C:", "total": "total", "stored": "stored", "with": "with", "same": "the same point from the three weights"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point P, or move the three weight sliders; the weights and the three areas update">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
 <polygon id="tA" opacity=".28" style="fill:var(--a)"/><polygon id="tB" opacity=".28" style="fill:var(--b)"/><polygon id="tC" opacity=".28" style="fill:var(--c)"/>
