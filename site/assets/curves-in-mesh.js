@@ -44,7 +44,13 @@ function render(){
   $('fAB').setAttribute('d','M'+A+'L'+B);$('fAC').setAttribute('d','M'+A+'L'+C);
   $('dAQ').setAttribute('d','M'+A+'L'+Q);$('dQP').setAttribute('d','M'+Q+'L'+p);
   var mm=function(id,a,b,t){var e=$(id);e.setAttribute('x',(a[0]+b[0])/2+(id==='mB'?0:44));e.setAttribute('y',(a[1]+b[1])/2+(id==='mB'?22:4));e.textContent=t};
-  mm('mB',A,Q,'wB·AB');mm('mC',Q,p,'wC·AC');
+  mm('mB',A,Q,'');mm('mC',Q,p,'');
+  // wB·AB and wC·AC: the weight with its index, the vector with its arrow above.
+  [['mB','B','AB','hB'],['mC','C','AC','hC']].forEach(function(t){
+    var e=$(t[0]);e.innerHTML='w<tspan baseline-shift="sub" font-size="10">'+t[1]+'</tspan>·'+t[2];
+    var n=e.textContent.length,x0=e.getStartPositionOfChar(n-2).x,x1=e.getEndPositionOfChar(n-1).x,y=e.getStartPositionOfChar(n-1).y-14;
+    $(t[3]).setAttribute('d','M'+x0+' '+y+'H'+x1+'M'+(x1-4)+' '+(y-3)+'L'+x1+' '+y+'L'+(x1-4)+' '+(y+3));
+  });
   var show=function(ids,on){ids.forEach(function(i){$(i).style.display=on?'':'none'})};
   show(['tA','tB','tC','spokes','aA','aB','aC'],!vec);show(['vec'],vec);
   var q=[p[0],p[1]];
