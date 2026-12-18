@@ -564,11 +564,36 @@ def deformed():
     return svg(body + pin(px, py, 11))
 
 
+
+def subdivided():
+    """The topology changes: a triangle, then the same triangle subdivided in four; the curve and its point stay where they were."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    def side(a, b, c, dx):
+        a, b, c = [(x + dx, y) for x, y in (a, b, c)]
+        return a, b, c
+    def mid(p, q):
+        return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+    base = ((40, 320), (500, 320), (270, 40))
+    for k, dx in ((0, 60), (1, 620)):
+        a, b, c = side(*base, dx)
+        body += tri((a, b, c), "--ink", 4, "--surface")
+        if k:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            body += tri((ab, bc, ca), "--ink", 3)
+            for x, y in (ab, bc, ca):
+                body += control(x, y, 8)
+        curve = bezier((a[0] + 60, 290), (a[0] + 170, 150), (a[0] + 280, 280), (a[0] + 360, 230))
+        body += f'<path style="{style("--teal", 6)}" d="{polyline(curve)}"/>'
+        body += pin(a[0] + 230, 222, 11)
+    body += f'<path style="{style("--ink", 3)}" d="M575 190H645M627 176L645 190L627 204"/>'
+    return svg(body)
+
+
 BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
            # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
-           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "deform": deformed, "topology": lost_anchors, "rolled": surface_bezier,
+           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "deform": deformed, "topology": subdivided, "rolled": surface_bezier,
            "geodesics": geodesic, "grease": grease_compare, "lost": lost_anchors, "patches": draw_on_mesh}
 
 
