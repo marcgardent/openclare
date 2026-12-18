@@ -30,7 +30,7 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Material borders** | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
 | **Live patches** | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
 | **Poles** | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
-| **Poles tool** | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | the same (#450) |
+| **Poles tool** | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
 
 ### The add-on: reflection check
 
