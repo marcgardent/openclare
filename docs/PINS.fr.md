@@ -1,13 +1,9 @@
 # Pins : cas d'utilisation
 
-*[English version](PINS.md)*
-
-<p class="subtitle">Comment les pins d'openclare se font, se montrent et se défont, geste par geste : les cas d'utilisation que suit son code.</p>
-
 Les règles de Marc, 4 et 5 décembre 2026, écrites en cas d'utilisation Unified Process : un dialogue numéroté entre
 l'USER et le SYSTEM, puis les variantes. Le code (`blender/openclare/mesh_overlay/pins.py`, `keyboard.py`, `draw.py`) suit ce
-fichier ; un changement de comportement change d'abord ce fichier. Contexte : [MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md) (la proposition), [MESH_OVERLAY_IMPLEMENTATION.fr.md](MESH_OVERLAY_IMPLEMENTATION.fr.md),
-[DRAW_ON_MESH.fr.md](DRAW_ON_MESH.fr.md) section 3 bis.
+fichier ; un changement de comportement change d'abord ce fichier. Contexte : [MESH_OVERLAY.md](MESH_OVERLAY.md) (la proposition), [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md),
+[DRAW_ON_MESH.md](DRAW_ON_MESH.md) section 3 bis.
 
 ## Termes et règles
 
@@ -20,7 +16,7 @@ fichier ; un changement de comportement change d'abord ce fichier. Contexte : [M
 - **R3.** Deux points mis en contact suivent la règle de connexion ci-dessous : deux bouts fusionnent, un bout et un
   point intérieur s'épinglent.
 - **R4.** Un **hard pin** est déclaré par l'USER (UC1 à UC5, UC7), gardé dans le fichier, et tient à travers les
-  éditions, la sculpture et le réarrimage. Un **soft pin** est un croisement de deux courbes qu'aucun hard pin ne tient
+  éditions, la sculpture et le réancrage. Un **soft pin** est un croisement de deux courbes qu'aucun hard pin ne tient
   (UC9).
 - **R5.** Aucun geste n'attend un second clic.
 
@@ -168,7 +164,7 @@ Variante : 1a. Les courbes ne se croisent plus : SYSTEM ne montre plus le soft p
 ## Comment c'est gardé
 
 - Chaque point a un `id` à lui, jamais redonné, gardé à travers les points ajoutés ou retirés, les courbes
-  fusionnées, le réarrimage.
+  fusionnées, le réancrage.
 - Un pin, ce sont deux attributs de chaque point qu'il tient : `pin_kind` (0 aucun, 2 épinglé) et `pin_target`, l'id
   du point suivant sur un cycle (A → B → A, ou A → B → C → A). Aucune position. Les soft pins ne sont pas gardés.
 

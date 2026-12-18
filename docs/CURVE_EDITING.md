@@ -2,8 +2,6 @@
 
 *[Version française](CURVE_EDITING.fr.md)*
 
-<p class="subtitle">The specification of the tools that put the curves on the model and edit them there, with the quads seen along them while drawing. Validated in November 2026; the state at the top says what has changed since.</p>
-
 **State (B1 to B4 of section 6 bis: *Move*, *Push* and *Smooth* are gone):** validated on 27 November 2026; milestones 1 to 3 written (add-on 0.29.0); then, on Marc's word, one tool for each action, with Move and Delete brought forward and Smooth added (0.30.0), and Push, a brush where Move grabs (0.31.0); the others not yet. Milestone 2 departs from section 1 and 5 in three ways, for now: the analysis is the one *Analyse* made, not started by itself; with *Sizes* the one size before it is the *Largest*; hard edges do not make a row red.
 
 Before this specification, a line of edges was asked for by drawing a curve object: the old

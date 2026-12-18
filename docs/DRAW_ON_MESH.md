@@ -1,9 +1,5 @@
 # Draw on Mesh: a retopology drawn on the model
 
-*[Version française](DRAW_ON_MESH.fr.md)*
-
-<p class="subtitle">The design study of December 2026: curves that cross on the model make a graph whose regions are patches filled with quads, from a fully automatic remesh to a retopology drawn by hand.</p>
-
 **State: study, 3 December 2026. The principle below and every decision of section 9 are settled
 (Marc); section 10 gives the milestones.** UVs are out of scope (openclare PRO).
 

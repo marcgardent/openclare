@@ -139,14 +139,6 @@ WORDS = {
         "insight": "In depth",
         "curiosities": "Cabinet of curiosities",
         "slices": "The Slice Method",
-        "overlay": "Mesh Overlay",
-        "mesh-overlay": "Mesh Overlay, the proposal",
-        "pins": "Pins",
-        "curve-editing": "Editing curves",
-        "draw-on-mesh": "Draw on Mesh",
-        "surface-bezier": "Bezier on the surface",
-        "blade": "openclare and Blade",
-        "overlay-code": "Mesh Overlay in the code",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
         "platforms": "Distribution platforms 2026",
@@ -207,14 +199,6 @@ WORDS = {
         "insight": "En profondeur",
         "curiosities": "Cabinet des curiosités",
         "slices": "La méthode des coupes",
-        "overlay": "Mesh Overlay (calques)",
-        "mesh-overlay": "Mesh Overlay, la proposition",
-        "pins": "Les pins",
-        "curve-editing": "Éditer les courbes",
-        "draw-on-mesh": "Draw on Mesh",
-        "surface-bezier": "Bézier sur la surface",
-        "blade": "openclare et Blade",
-        "overlay-code": "Mesh Overlay dans le code",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
         "platforms": "Plateformes de distribution 2026",
@@ -267,27 +251,15 @@ DOCUMENTATION = {
     "patches": ("docs/PATCHES.md", "docs/PATCHES.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
-# The articles that are pages of the repository, rendered as the
-# documentation is: the source first, then its French version.
-REPOSITORY_ARTICLES = {
-    "mesh-overlay": ("docs/MESH_OVERLAY.md", "docs/MESH_OVERLAY.fr.md"),
-    "pins": ("docs/PINS.md", "docs/PINS.fr.md"),
-    "curve-editing": ("docs/CURVE_EDITING.md", "docs/CURVE_EDITING.fr.md"),
-    "draw-on-mesh": ("docs/DRAW_ON_MESH.md", "docs/DRAW_ON_MESH.fr.md"),
-    "surface-bezier": ("docs/SURFACE_BEZIER.md", "docs/SURFACE_BEZIER.fr.md"),
-    "blade": ("docs/UX_COMPARISON_BLADE.md", "docs/UX_COMPARISON_BLADE.fr.md"),
-    "overlay-code": ("docs/MESH_OVERLAY_IMPLEMENTATION.md", "docs/MESH_OVERLAY_IMPLEMENTATION.fr.md"),
-}
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
-ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
-            ("overlay", tuple(REPOSITORY_ARTICLES)), ("curiosities", ("slices",)))
+ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
 SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
-SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", *CATEGORY_OF)}
+SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
 MARKET = ("retopology", "engines", "platforms")
 
@@ -881,7 +853,7 @@ class Site:
         match = re.fullmatch(r"docs/GLOSSARY(\.fr)?\.md", path)
         if match:
             return "glossary", "fr" if match.group(1) else "en"
-        for key, sources in {**DOCUMENTATION, **REPOSITORY_ARTICLES}.items():
+        for key, sources in DOCUMENTATION.items():
             if path in sources:
                 return key, LANGUAGES[sources.index(path)]
         match = re.fullmatch(r"docs/models/(\w+)\.md", path)
@@ -1317,7 +1289,7 @@ class Site:
             for language, source in zip(LANGUAGES, sources):
                 text = self.drop_language_link(read(ROOT / source))
                 body, headings = self.render(text, source, self.page_path(key, language), language)
-                body = issue_links(body)
+                body = re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
                 scripts = "".join(script for figure, script in FIGURE_SCRIPTS if figure in body)
@@ -1344,17 +1316,6 @@ class Site:
         if missing:
             raise SystemExit(f"glossary: no paragraph found for the entries {', '.join(missing)}")
         return body
-
-    def repository_articles(self):
-        """The articles that are pages of the repository, rendered as the
-        documentation is, under their category of the articles page."""
-        for key, sources in REPOSITORY_ARTICLES.items():
-            for language, source in zip(LANGUAGES, sources):
-                text = self.drop_language_link(read(ROOT / source))
-                body, headings = self.render(text, source, self.page_path(key, language), language)
-                body = issue_links(body)
-                self.write(key, language, self.title_of(text), body, headings, CATEGORY_OF[key], self.description_of(text),
-                           sources=(source,))
 
     # ---- results
 
@@ -2104,7 +2065,6 @@ class Site:
         self.simple("theory", "theory", {language: WORDS[language]["placeholder_theory"] for language in LANGUAGES})
         self.glossary()
         self.documentation()
-        self.repository_articles()
         self.results()
         self.simple("research", "research")
         self.simple("slices", "curiosities")
@@ -2203,11 +2163,6 @@ def night_sections(body):
 
 # The copy buttons of the code blocks, on the pages that hold one.
 COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
-
-def issue_links(body):
-    """The issues a page cites by number (#253), linked to the issue."""
-    return re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
-
 
 # The script of the 3D viewer, on the pages that hold one.
 FIGURE_SCRIPTS = (

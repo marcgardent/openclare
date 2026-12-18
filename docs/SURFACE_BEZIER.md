@@ -1,9 +1,5 @@
 # Surface Bezier: one curve model for openclare and Blade
 
-*[Version française](SURFACE_BEZIER.fr.md)*
-
-<p class="subtitle">One curve model for openclare and Blade: Bezier curves edited as if the surface were a sheet of paper, their segments rolled on the mesh, in one Rust implementation.</p>
-
 **State: settled with Blade's `curve-sets.md` and Marc, 3 December 2026; S1 and S2 done** (`openclare::surface`, its C interface, the add-on 0.38.0), S3 and S4 not yet.
 
 Marc, 3 December 2026: the Bezier curves of a curve are edited as if the surface were a sheet of

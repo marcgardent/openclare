@@ -2,8 +2,6 @@
 
 *[English version](UX_COMPARISON_BLADE.md)*
 
-<p class="subtitle">Ce que font openclare et Blade pour dessiner des courbes sur un maillage, ligne par ligne, où ils diffèrent, et comment en faire une seule UX.</p>
-
 Une ligne par chose que l'utilisateur veut faire, ce que chaque projet fait pour elle, où ils diffèrent,
 et une proposition pour les rendre pareils. Le but est une seule UX pour les deux, pour qu'un artiste
 qui connaît l'un connaisse l'autre.
@@ -11,7 +9,7 @@ qui connaît l'un connaisse l'autre.
 Sources, chacune lue en entier :
 
 - openclare : [UX_USE_CASES.md](UX_USE_CASES.md) (PR #417, greffon 0.40.0 sur `main`), cas cités
-  `CURVES-DRAW`, `KEYS-ADD`… ; et [PINS.fr.md](PINS.fr.md) (PR #414, pas encore fusionnée), cas cités
+  `CURVES-DRAW`, `KEYS-ADD`… ; et [PINS.md](PINS.md) (PR #414, pas encore fusionnée), cas cités
   `PIN-UC1`… Les lignes marquées **(#414)** décrivent cette PR, pas `main`.
 - Blade : `docs/ux/draw-on-mesh-use-cases.md` dans le dépôt de Blade (lu dans le code à `fcfe23d`), cas
   cités `UC-DOM-05`… et ses propres écarts `INC-nn`.
