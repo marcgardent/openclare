@@ -28,7 +28,7 @@ Control points add `left_frame` and `right_frame` for their handles. The curve s
 
 ## Barycentric coordinates
 
-We take three vertices A, B and C, taken in the order of Blender's vertex array, and give each a weight; the weights add up to 1. The point is the centre of gravity of the three vertices so weighted: these weights are its **barycentric coordinates**.
+We take three vertices A, B and C, taken in the order of Blender's vertex array, and give each a weight; the weights add up to 1. The point P is the centre of gravity of the three vertices so weighted: these weights are its **barycentric coordinates**.
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
