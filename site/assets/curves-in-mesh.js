@@ -9,17 +9,7 @@ var U=40; // pixels per unit
 function P(){return [0,1].map(function(k){return w[0]*V[0][k]+w[1]*V[1][k]+w[2]*V[2][k]})}
 function pts(l){return l.map(function(q){return q[0].toFixed(1)+','+q[1].toFixed(1)}).join(' ')}
 function u(q){return '('+((q[0]-100)/U).toFixed(1)+','+((360-q[1])/U).toFixed(1)+')'}
-function u2(v){return '('+(v[0]/U).toFixed(1)+','+(-v[1]/U).toFixed(1)+')'}
 function f(x){return x.toFixed(2)}
-// The same computation in mathematical notation (MathML), shown by default beside the code notation.
-function mi(x){return '<mi>'+x+'</mi>'}
-function mn(x){return '<mn>'+x+'</mn>'}
-function mo(x){return '<mo>'+x+'</mo>'}
-function ws(n){return '<msub><mi>w</mi><mi>'+n+'</mi></msub>'}
-function arrow(a){return '<mover><mrow><mi>'+a+'</mi></mrow><mo>→</mo></mover>'}
-function pair(t){var m=t.match(/\((.*),(.*)\)/);return '<mo stretchy="false">(</mo>'+mn(m[1])+mo(',')+mn(m[2])+'<mo stretchy="false">)</mo>'}
-function txt(t){return '<mtext>'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</mtext>'}
-function rows(l){return l.map(function(r){return '<div style="margin:4px 0"><math>'+r+'</math></div>'}).join('')}
 function render(){
   var p=P(),A=V[0],B=V[1],C=V[2];
   $('tri').setAttribute('points',pts(V));
@@ -44,34 +34,6 @@ function render(){
     var n=e.textContent.length,x0=e.getStartPositionOfChar(n-2).x,x1=e.getEndPositionOfChar(n-1).x,y=e.getStartPositionOfChar(n-1).y-14;
     $(t[3]).setAttribute('d','M'+x0+' '+y+'H'+x1+'M'+(x1-4)+' '+(y-3)+'L'+x1+' '+y+'L'+(x1-4)+' '+(y+3));
   });
-  var q=[p[0],p[1]];
-  var st=words.stored+': u = wB = '+f(w[1])+', v = wC = '+f(w[2])+'   (wA = 1 - u - v = '+f(1-w[1]-w[2])+')';
-  var stored=txt(words.stored+' :')+'<mspace width="0.5em"/>'+'<mi>u</mi>'+mo('=')+ws('B')+mo('=')+mn(f(w[1]))+mo(',')+'<mspace width="1em"/><mi>v</mi>'+mo('=')+ws('C')+mo('=')+mn(f(w[2]));
-  var rest=ws('A')+mo('=')+mn(1)+mo('−')+ws('B')+mo('−')+ws('C')+mo('=')+mn(f(1-w[1]-w[2]));
-  var corners='A = '+u(A)+', B = '+u(B)+', C = '+u(C)+'\n';
-  var cornersMath=mi('A')+mo('=')+pair(u(A))+mo(',')+'<mspace width="1em"/>'+mi('B')+mo('=')+pair(u(B))+mo(',')+'<mspace width="1em"/>'+mi('C')+mo('=')+pair(u(C));
-  // The code notation: the same computation as a short Python program, its values in comments.
-  function arr(q){return '['+((q[0]-100)/U).toFixed(1)+', '+((360-q[1])/U).toFixed(1)+']'}
-  function arr2(v){return '['+(v[0]/U).toFixed(1)+', '+(-v[1]/U).toFixed(1)+']'}
-  function program(lines){var width=Math.max.apply(null,lines.filter(function(l){return l[2]}).map(function(l){return l[0].length}))+2;
-    return lines.map(function(l){return l[2]?(l[0]+' '.repeat(Math.max(1,width-l[0].length))+l[2]):l[0]}).join('\n')}
-  var head=[['A = np.array('+arr(A)+')'],['B = np.array('+arr(B)+')'],['C = np.array('+arr(C)+')'],
-    ['u, v = '+f(w[1])+', '+f(w[2]),null,'# wB, wC ('+words.stored+')'],['']];
-  {
-    var AB=[B[0]-A[0],B[1]-A[1]],AC=[C[0]-A[0],C[1]-A[1]];
-    $('calc').textContent=program(head.concat([
-      ['AB = B - A',null,'# '+arr2(AB)],['AC = C - A',null,'# '+arr2(AC)],
-      ['G = A + u * AB + v * AC',null,'# '+arr(p)],
-      [''],
-      ['# '+words.same],
-      ['wA = 1 - u - v',null,'# '+f(1-w[1]-w[2])],
-      ['G = wA * A + u * B + v * C',null,'# '+arr(p)]]));
-    $('calcMath').innerHTML=rows([cornersMath,
-      arrow('AB')+mo('=')+mi('B')+mo('−')+mi('A')+mo('=')+pair(u2(AB))+'<mspace width="2em"/>'+arrow('AC')+mo('=')+mi('C')+mo('−')+mi('A')+mo('=')+pair(u2(AC)),
-      mi('G')+mo('=')+mi('A')+mo('+')+ws('B')+arrow('AB')+mo('+')+ws('C')+arrow('AC')+'</math></div><div style="margin:4px 0 4px 1.2em"><math>'+mo('=')+pair(u(A))+mo('+')+mn(f(w[1]))+pair(u2(AB))+mo('+')+mn(f(w[2]))+pair(u2(AC))+mo('=')+pair(u(p)),
-      mi('G')+mo('=')+ws('A')+mi('A')+mo('+')+ws('B')+mi('B')+mo('+')+ws('C')+mi('C')+'<mspace width="1em"/>'+txt(words.with)+'<mspace width="0.5em"/>'+rest,
-      stored]);
-  }
 }
 function local(e){var r=svg.getBoundingClientRect();return [(e.clientX-r.left)*520/r.width,(e.clientY-r.top)*450/r.height-30]}
 function bary(q){
@@ -93,6 +55,5 @@ var drag=null;
   });
   var end=function(){drag=null};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
 });
-$('reset').addEventListener('click',function(){V=START.map(function(v){return v.slice()});w=W0.slice();render()});
 render();
 })();

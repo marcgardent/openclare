@@ -62,9 +62,6 @@ Voici la figure géométrique interactive, où vous pouvez déplacer les points.
 <text id="wB" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--b)"></text>
 <text id="wC" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--c)"></text>
 </svg>
-<div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
-<button id="reset" type="button" style="margin-top:8px">Réinitialiser</button>
-<figcaption>Depuis A, on avance de wB le long de AB, puis de wC le long de AC. Glisse les sommets ou G. Quand un sommet bouge, les poids restent et G suit. Quand G bouge, les poids changent. Les poids sont sur les sommets, aucun n'appartient à une arête.</figcaption>
 </figure>
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires, détaillés plus bas.

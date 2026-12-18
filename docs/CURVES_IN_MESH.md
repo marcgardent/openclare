@@ -62,9 +62,6 @@ Here is the interactive geometric figure, where you can move the points.
 <text id="wB" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--b)"></text>
 <text id="wC" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--c)"></text>
 </svg>
-<div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
-<button id="reset" type="button" style="margin-top:8px">Reset</button>
-<figcaption>From A, go wB of the way along AB, then wC of the way along AC. Drag the corners or G. Move a corner: the weights stay and G follows. Move G: the weights change. The weights sit on the vertices, none belongs to an edge.</figcaption>
 </figure>
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products, shown below.
