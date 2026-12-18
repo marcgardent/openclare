@@ -70,7 +70,9 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
 
-## How is A chosen?
+## How is the origin of the barycentric coordinates chosen?
+
+In other words, how is the vertex whose weight is not kept chosen?
 
 It is not chosen. A, B and C are the three vertices of the triangle in the order Blender gives them (`loop_triangles`), and A is simply the first.
 

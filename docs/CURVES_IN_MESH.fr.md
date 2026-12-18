@@ -70,7 +70,9 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
 
-## Comment choisir A ?
+## Comment choisir l'origine des coordonnées barycentriques ?
+
+Autrement dit, comment choisir le sommet dont on ne retient pas le poids.
 
 On ne le choisit pas. A, B et C sont les trois sommets du triangle dans l'ordre où Blender les donne (`loop_triangles`), et A est simplement le premier.
 
