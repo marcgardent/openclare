@@ -8,7 +8,7 @@
 
 Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le modèle quand il bouge. Pour cela, openclare répond à quatre questions, chacune s'appuyant sur la précédente.
 
-<figure class="plate dom-hub"><style>.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}</style>
+<figure class="dom-hub"><style>.dom-hub{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;color:var(--ink)}.dom-hub figcaption{color:var(--slate)}.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}</style>
 <svg viewBox="0 0 520 430" role="img" aria-label="Quatre cases : un point ancré par trois poids sur un triangle ; une feuille plane portant une courbe, roulée sur deux faces ; deux triangles dépliés où le trajet est une droite ; Grease Pencil v3">
 <defs><marker id="dom-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
 <g transform="translate(0,0)"><text x="10" y="16" class="h">1. Ancrer un point</text><g transform="translate(0,10)"><polygon points="30,150 174,150 30,42" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -19,16 +19,16 @@ Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le mod
 <text x="20" y="178" class="s">wA=0.42  wB=0.25  wC=0.33  (somme 1.00)</text></g></g>
 <g transform="translate(260,0)"><text x="10" y="16" class="h">2. Rouler une courbe</text><g transform="translate(0,10)"><g transform="translate(10,20) scale(0.55)">
 <polygon points="0.0,0.0 100.0,0.0 200.0,0.0 200.0,100.0 100.0,100.0 0.0,100.0" fill="none" stroke="currentColor" opacity=".5"/>
-<polyline points="10.0,70.0 13.8,65.1 17.6,60.7 21.4,57.0 25.3,53.8 29.2,51.0 33.2,48.8 37.2,47.0 41.2,45.6 45.3,44.6 49.4,44.0 53.5,43.6 57.7,43.6 61.9,43.8 66.2,44.2 70.5,44.8 74.8,45.5 79.2,46.4 83.6,47.3 88.0,48.3 92.5,49.4 97.0,50.4 101.6,51.4 106.2,52.3 110.8,53.1 115.5,53.7 120.2,54.2 124.9,54.5 129.7,54.6 134.5,54.3 139.4,53.8 144.3,53.0 149.2,51.8 154.2,50.1 159.2,48.1 164.2,45.6 169.3,42.6 174.4,39.1 179.6,35.0 184.8,30.3 190.0,25.0" fill="none" style="stroke:var(--b)" stroke-width="3"/></g>
+<polyline points="10.0,70.0 13.8,65.1 17.6,60.7 21.4,57.0 25.3,53.8 29.2,51.0 33.2,48.8 37.2,47.0 41.2,45.6 45.3,44.6 49.4,44.0 53.5,43.6 57.7,43.6 61.9,43.8 66.2,44.2 70.5,44.8 74.8,45.5 79.2,46.4 83.6,47.3 88.0,48.3 92.5,49.4 97.0,50.4 101.6,51.4 106.2,52.3 110.8,53.1 115.5,53.7 120.2,54.2 124.9,54.5 129.7,54.6 134.5,54.3 139.4,53.8 144.3,53.0 149.2,51.8 154.2,50.1 159.2,48.1 164.2,45.6 169.3,42.6 174.4,39.1 179.6,35.0 184.8,30.3 190.0,25.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/></g>
 <path d="M130 70h18" stroke="currentColor" marker-end="url(#dom-ar)"/>
 <g transform="translate(155,50) scale(0.55)">
 <polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/>
 <path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/>
-<polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--b)" stroke-width="3"/></g>
+<polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--teal)" stroke-width="3"/></g>
 <text x="12" y="178" class="s">feuille plane → roulée sur deux faces</text></g></g>
 <g transform="translate(0,215)"><text x="10" y="16" class="h">3. La géodésique, pas à pas</text><g transform="translate(0,10)"><polygon points="20.0,150.0 120.0,150.0 60.0,40.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <polygon points="120.0,150.0 60.0,40.0 170.0,60.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
-<path d="M30 125L160 75" style="stroke:var(--b)" stroke-width="3"/>
+<path d="M30 125L160 75" style="stroke:var(--teal)" stroke-width="3"/>
 <text x="12" y="178" class="s">triangles traversés dépliés → une droite</text></g></g>
 <g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><rect x="10" y="30" width="200" height="100" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
 <text x="110" y="75" text-anchor="middle" class="n">Grease Pencil v3</text>
