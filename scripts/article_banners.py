@@ -548,11 +548,27 @@ def lost_anchors():
     return svg(body)
 
 
+
+def deformed():
+    """A triangle and the same triangle deformed: the anchored point keeps its weights and follows."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    a, b, c = (140, 300), (480, 300), (330, 60)
+    body += tri((a, b, c), "--ink", 4, "--surface") + pin(345, 220, 11)
+    body += f'<path style="{style("--ink", 3)}" d="M560 190H640M622 176L640 190L622 204"/>'
+    a2, b2, c2 = (720, 260), (1120, 320), (900, 40)
+    body += tri((a2, b2, c2), "--ink", 4, "--surface")
+    px = .25 * a2[0] + .5 * b2[0] + .25 * c2[0]
+    py = .25 * a2[1] + .5 * b2[1] + .25 * c2[1]
+    for x, y in (a, b, c, a2, b2, c2):
+        body += control(x, y, 9)
+    return svg(body + pin(px, py, 11))
+
+
 BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
            # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
-           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "rolled": surface_bezier,
+           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "topology": deformed, "rolled": surface_bezier,
            "geodesics": geodesic, "grease": grease_compare, "lost": lost_anchors, "patches": draw_on_mesh}
 
 

@@ -84,7 +84,7 @@ A Mesh Overlay point also keeps its anchor: the three vertices of a triangle, tw
 <figcaption>A point on a face that a sculpt stroke lifts. Grease Pencil keeps the position (violet, now inside). Mesh Overlay keeps the triangle and the weights (orange) and reads the new position from them.</figcaption>
 </figure>
 
-Where faces are deleted, a Grease Pencil stroke is untouched. A Mesh Overlay curve loses what was drawn on them: it is cut where its line leaves the surface, each piece ending on the rim of the hole, and a piece under two points is removed ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Anchoring a point on a face](CURVES_IN_MESH.md#when-the-topology-changes)).
+Where faces are deleted, a Grease Pencil stroke is untouched. A Mesh Overlay curve loses what was drawn on them: it is cut where its line leaves the surface, each piece ending on the rim of the hole, and a piece under two points is removed ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Anchoring a point on a face](TOPOLOGY_CHANGES.md#when-the-topology-changes)).
 
 ## Pins: curves held on curves
 
