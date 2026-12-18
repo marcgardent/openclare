@@ -265,7 +265,7 @@ DOCUMENTATION = {
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
 ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
-            ("overlay", ("draw-on-mesh", "anchor", "topology", "geodesics", "rolled", "grease", "lost", "patches")), ("curiosities", ("slices",)))
+            ("overlay", ("draw-on-mesh", "anchor", "geodesics", "rolled", "topology", "lost", "patches", "grease")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
