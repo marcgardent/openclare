@@ -95,6 +95,8 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 
 ## Crossing a vertex
 
+Let us deal with the special case where the geodesic passes exactly through a vertex.
+
 A path that arrives **exactly** on a vertex crosses no edge. Several faces meet there, and nothing says in advance which one the path leaves into, or in which direction. This chapter gives the rule we settled on, with the numbers of one worked case.
 
 Go round the vertex over the faces that meet there, in order. Each face has a corner at the vertex, with an angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, where `uᵢ` and `uᵢ₊₁` are the unit vectors of its two edges leaving the vertex. Their sum is the **total angle** `Θ = Σ θᵢ`.

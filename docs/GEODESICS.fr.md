@@ -95,6 +95,8 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 
 ## Traverser un sommet
 
+Traitons du cas particulier où la géodésique passe exactement par un sommet.
+
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête. Plusieurs faces s'y rejoignent, et rien ne dit d'avance dans laquelle il repart, ni dans quelle direction. Ce chapitre donne la règle sur laquelle on s'est mis d'accord, avec les chiffres d'un cas travaillé.
 
 On fait le tour du sommet sur les faces qui s'y rejoignent, dans l'ordre. Chaque face a un coin au sommet, d'angle `θᵢ = acos(uᵢ · uᵢ₊₁)`, où `uᵢ` et `uᵢ₊₁` sont les vecteurs unitaires de ses deux arêtes qui partent du sommet. Leur somme est l'**angle total** `Θ = Σ θᵢ`.
