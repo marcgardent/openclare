@@ -19,14 +19,14 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 
 | Name | What it is | What it lacks |
 |---|---|---|
-| **Density from shape** | *Density from Shape* | reads the shape with the sizes (#253) |
-| **Thin parts** | *Quads Around Thin Parts* | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
-| **Curvature** | *Follow Curvature* | noisy scans and terrains (#21, #33) |
-| **Fewer poles** | *Fewer Irregular Vertices* | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
-| **Volume fit** | *Volume Fit* | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
-| **Simulation triangles** | *Output: Triangles*, for *Simulation* | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](docs/TRIANGLES.md)) |
-| **N-gons** | *Output: N-gons* | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
-| **SubD cage** | *Output: SubD Cage* | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
+| **Density from shape** | *Density from Shape*: a density painted from the shape, smaller quads where it calls for them | reads the shape with the sizes (#253) |
+| **Thin parts** | *Quads Around Thin Parts*: the fewest quads round a finger or the tip of an ear, for it to keep its volume | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
+| **Curvature** | *Follow Curvature*: how strongly the edges follow the directions in which the shape bends, against how smoothly they flow | noisy scans and terrains (#21, #33) |
+| **Fewer poles** | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
+| **Volume fit** | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
+| **Simulation triangles** | *Output: Triangles*, for *Simulation*: triangles of even size and shape, for simulation, 3D printing and collision | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](docs/TRIANGLES.md)) |
+| **N-gons** | *Output: N-gons*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
+| **SubD cage** | *Output: SubD Cage*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
 | **Material borders** | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
 | **Live patches** | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
 | **Poles** | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
@@ -55,37 +55,37 @@ The panel *Reflection Check* of the Properties editor, on the tab of the mesh, f
 | Name | What it is | What it lacks |
 |---|---|---|
 | **Shipped presets** | The presets shipped, `organic`, `animation`, `hard-surface` (`presets`) | measured on 22 models, not tuned |
-| **Quads per turn** | `--quads-a-turn` | as *Quads per Turn* |
-| **Alignment** | `--alignment` | as *Follow Curvature* (#21, #33) |
-| **Fewer poles** | `--singularity-reach`, `--singularity-tolerance` | as *Fewer Irregular Vertices* (#72) |
-| **Volume fit** | `--volume-fit` | as *Volume Fit* (#448) |
-| **Limit surface fit** | `--fitter limit-surface` | off by default, on the command line only; creases not taken into account (#448) |
-| **Thin parts** | `--quads-around` | as *Quads Around Thin Parts* (#38, #18) |
-| **Quad sizes** | `--largest`, `--smallest`, `--most-quads`, `analyse` | as *Ask For: Sizes* (#253) |
-| **Edge length** | `--edge-length` | older than sizes, not on the bench |
+| **Quads per turn** | `--quads-a-turn`: the quads that go round a cylinder, whatever its radius | as *Quads per Turn* |
+| **Alignment** | `--alignment`: the pull of the edges towards the directions of curvature | as *Follow Curvature* (#21, #33) |
+| **Fewer poles** | `--singularity-reach`, `--singularity-tolerance`: opposite irregular vertices closer than a reach cancelled, and what that may cost | as *Fewer Irregular Vertices* (#72) |
+| **Volume fit** | `--volume-fit`: how far the vertices leave the surface to keep the volume | as *Volume Fit* (#448) |
+| **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default, on the command line only; creases not taken into account (#448) |
+| **Thin parts** | `--quads-around`: the fewest quads round a thin part | as *Quads Around Thin Parts* (#38, #18) |
+| **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as *Ask For: Sizes* (#253) |
+| **Edge length** | `--edge-length`: a length of edge instead of a number of quads | older than sizes, not on the bench |
 | **Group borders** | `--groups`: a line of edges between two | as *Materials* (#47) |
-| **Curves** | `--curves` | as the curves (#196, #44) |
-| **Poles** | `--poles`, `--poles-out` | as the poles of the add-on (#450) |
-| **N-gons** | `--faces ngons`, `--creases-out` | as *Output: N-gons* |
-| **SubD cage** | `--chain slices` | as *Output: SubD Cage* |
-| **Sharp work edges** | `--edge-angle` | sharp edges of the work mesh, off by default, not yet the add-on's |
-| **Triangles** | `--method triangles` | as *Output: Triangles*, for *Simulation* (#449) |
-| **Other chains** | `--method integer-grid`, `--method instant-meshes` | other chains, kept for comparison (#9) |
+| **Curves** | `--curves`: lines for the quad mesh to have edges along, read from a file | as the curves (#196, #44) |
+| **Poles** | `--poles`, `--poles-out`: poles placed by hand, read from a file, and the poles of the result written | as the poles of the add-on (#450) |
+| **N-gons** | `--faces ngons`, `--creases-out`: the flat parts as faces of many sides, and the creases to set on them | as *Output: N-gons* |
+| **SubD cage** | `--chain slices`: the prototype chain of *Output: SubD Cage* | as *Output: SubD Cage* |
+| **Sharp work edges** | `--edge-angle`: the sharp edges of the work mesh | sharp edges of the work mesh, off by default, not yet the add-on's |
+| **Triangles** | `--method triangles`: even triangles instead of quads | as *Output: Triangles*, for *Simulation* (#449) |
+| **Other chains** | `--method integer-grid`, `--method instant-meshes`: other remeshing chains | other chains, kept for comparison (#9) |
 | **Slow quality** | `--quality slow`, `--slow-work-limit`, `--slow-time-limit` | a research track, on the command line only (#138, #144) |
-| **Closing bound** | `--closing-work` | a bound on the work of closing the loops, in millions of states |
-| **Run inspection** | `--skip-pieces-under`, `--no-close-loops` | tools to look into a run |
-| **Merged poles** | `--merge-singularities` | a 3 and a 5 merged across a strip of no width, off by default; measured on 13 models, fewer arcs held open and no mesh broken |
+| **Closing bound** | `--closing-work`: the most work the closing of the loops of a piece may do | a bound on the work of closing the loops, in millions of states |
+| **Run inspection** | `--skip-pieces-under`, `--no-close-loops`: the small pieces left out, the loops left as they come | tools to look into a run |
+| **Merged poles** | `--merge-singularities`: a 3 and a 5 merged instead of held one quad apart | a 3 and a 5 merged across a strip of no width, off by default; measured on 13 models, fewer arcs held open and no mesh broken |
 | **Multires baseline** | `detail`, `level`: what a subdivision level misses of its source, and a level placed on its source | the measure and the projection of the Multires of openclare PRO ([USAGE.md](USAGE.md)) |
 | **Reflection repair** | `repair`: the reflection repair of a cage in place, `--bound`, `--crease-fold`, `--apply-creases`, `--creases`, `--creases-out` | as *Repair in Place* |
 | **Reflection check** | `measure`: the reflection check, `--creases` | as *Reflection Check*; an OBJ carries no crease: without `--creases`, only borders are sharp |
-| **Stages** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess` | stages of the chain one at a time: their options follow the chain |
-| **Recording** | `--record`, `--record-still`, `openclare-view` (Rerun) | a version of Rerun behind, stages not shown (#35) |
+| **Stages** | `field`, `parametrize`, `tmesh`, `quantize`, `preprocess`: the stages of the chain run one at a time | stages of the chain one at a time: their options follow the chain |
+| **Recording** | `--record`, `--record-still`, `openclare-view`: what each stage makes recorded, to open in the Rerun viewer | a version of Rerun behind, stages not shown (#35) |
 
 ### Libraries
 
 | Name | What it is | What it lacks |
 |---|---|---|
-| **Rust library** | The Rust library, `openclare` | version 0: its interface changes from one version to the next |
+| **Rust library** | The Rust library `openclare`: the engine, for a program in Rust | version 0: its interface changes from one version to the next |
 | **Blender files** | The Rust library `blendfile`: the mesh objects of a Blender file read and written, without Blender | new on 17 December 2026, version 0 |
 
 ## 2. Experimental to stable

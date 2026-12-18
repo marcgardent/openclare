@@ -39,19 +39,19 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Rapports d'erreur** | Une erreur du greffon attrapée, dite une fois dans l'en-tête de la vue 3D, avec *Copy Report* et *Report on GitHub* | nouveau le 10 décembre 2026 |
 | **Courbes suivies** | *Input* : le *Mesh Overlay* dont le remaillage suit les courbes | nouveau le 16 décembre 2026 |
 | **Arêtes vives** | *Hard Edges*, *Angle*, et l'œil qui montre dans la vue les arêtes qu'ils trouvent |  |
-| **Arêtes marquées** | *Marked Sharp* |  |
-| **Densité peinte** | *Density* (un groupe de sommets) et *Factor* |  |
-| **Symétrie** | *Symmetry* |  |
-| **Taille adaptative** | *Adaptive Size* |  |
-| **Quads** | *Output: Quads* |  |
-| **Triangles décimés** | *Output: Triangles*, pour *Shape* (le *Decimate* de Blender) | ne suit ni arête vive, ni courbe, ni matériau, comme le panneau le dit |
-| **Nombre de quads** | *Ask For: Number* |  |
+| **Arêtes marquées** | *Marked Sharp* : les arêtes marquées vives sur l'objet, suivies par les quads et gardées dures, quel que soit leur angle |  |
+| **Densité peinte** | *Density* et *Factor* : un groupe de sommets peint en Weight Paint, les quads les plus petits là où son poids vaut 1 ; *Factor* dit combien de fois plus de quads reçoit un poids de 1 |  |
+| **Symétrie** | *Symmetry* : les quads identiques des deux côtés d'un plan de l'objet, X, Y ou Z |  |
+| **Taille adaptative** | *Adaptive Size* : avec un nombre de quads, combien leur taille suit la courbure, plus petits là où la forme se plie, plus grands là où elle est plate |  |
+| **Quads** | *Output: Quads* : des quads seulement, avec des boucles d'arêtes qui suivent la forme, pour modeler, sculpter et animer |  |
+| **Triangles décimés** | *Output: Triangles*, pour *Shape* : moins de triangles, au plus près de la forme, faits par le *Decimate* (Collapse) de Blender | ne suit ni arête vive, ni courbe, ni matériau, comme le panneau le dit |
+| **Nombre de quads** | *Ask For: Number* : le nombre de quads demandé, ou sa part des faces de l'objet |  |
 | **Tailles de quads** | *Ask For: Sizes* (*Largest*, *Smallest* en pourcentage de lui), avec *Quads per Turn* | stable par décision de Marc, 2 décembre 2026 : le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253), pas encore mesuré sur le banc (batch `analyse-sizes`) ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour avec *Quads per Turn* (tous avec *Output: N-gons*) |
 | **Pipette de quad** | *Quad Picker*, la pipette à côté de *Largest* : un carré dessiné sur la face pressée, sa taille réglée en glissant, son côté devient *Largest* au relâché | stable avec *Ask For: Sizes*, par décision de Marc, 2 décembre 2026 |
 | **Matériaux** | *Carry* : *Materials*, chaque quad prend le matériau sous lui |  |
 | **Arêtes vives reportées** | *Carry* : *Sharp*, les arêtes que l'utilisateur a marquées vives et les courbes marquées *Sharp*, rien d'autre ; aucun poids de crease |  |
-| **Ombrage** | *Shading* |  |
-| **Préréglages de forme** | *Shape Presets* : *Default* et les siens |  |
+| **Ombrage** | *Shading* : les faces du résultat lisses, plates, ou lisses jusqu'à l'angle des arêtes vives |  |
+| **Préréglages de forme** | *Shape Presets*, dans l'en-tête du panneau : les réglages de la forme enregistrés sous un nom, *Default* et les siens |  |
 
 ## Le greffon : Mesh Overlay
 
@@ -84,12 +84,12 @@ Properties, dans l'onglet du maillage.
 
 | Nom | Ce que c'est | Remarques |
 |---|---|---|
-| **Remaillage** | `remesh` avec `--quads`, `--seed`, `--notes` |  |
-| **Brouillon** | `--draft` | comme *Draft* |
-| **Fichiers de réglages** | `--preset`, `--config`, `--save-config` |  |
+| **Remaillage** | `remesh` : un OBJ remaillé en quads, `--quads` d'entre eux ; `--seed` la graine du hasard, `--notes` ce que les étapes remarquent |  |
+| **Brouillon** | `--draft` : un calcul qui finit vite, la première disposition gardée, comme *Draft* | comme *Draft* |
+| **Fichiers de réglages** | `--preset`, `--config`, `--save-config` : partir d'un préréglage livré ou d'une configuration enregistrée, et enregistrer celle utilisée |  |
 | **Réglages de forme** | `--adaptivity`, `--crease-angle`, `--density`, `--density-contrast`, `--symmetry` |  |
-| **Groupes** | `--groups` : le groupe de chaque quad |  |
-| **Mesures** | `measure`, `layout`, `primitive` |  |
+| **Groupes** | `--groups` : un groupe par triangle d'entrée (son matériau par exemple), et le groupe de chaque quad écrit à côté du résultat |  |
+| **Mesures** | `measure` la qualité d'un maillage de quads, `layout` ses patchs, `primitive` une forme de test (tore, sphère, cube…) |  |
 
 ## Bibliothèques
 

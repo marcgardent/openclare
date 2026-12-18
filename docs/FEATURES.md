@@ -37,19 +37,19 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Error reports** | An error of the add-on caught, said once in the header of the 3D viewport, with *Copy Report* and *Report on GitHub* | new on 10 December 2026 |
 | **Followed curves** | *Input*: the *Mesh Overlay* whose curves the remesh follows | new on 16 December 2026 |
 | **Hard edges** | *Hard Edges*, *Angle*, and the eye that shows in the viewport the edges they find |  |
-| **Marked sharp** | *Marked Sharp* |  |
-| **Painted density** | *Density* (a vertex group) and *Factor* |  |
-| **Symmetry** | *Symmetry* |  |
-| **Adaptive size** | *Adaptive Size* |  |
-| **Quads** | *Output: Quads* |  |
-| **Decimated triangles** | *Output: Triangles*, for *Shape* (Blender's *Decimate*) | follows no hard edge, curve or material, as the panel says |
-| **Quad count** | *Ask For: Number* |  |
+| **Marked sharp** | *Marked Sharp*: the edges marked sharp on the object followed by the quads and kept hard, whatever their angle |  |
+| **Painted density** | *Density* and *Factor*: a vertex group painted in Weight Paint, the quads smallest where its weight is 1; *Factor* says how many times more quads a weight of 1 gets |  |
+| **Symmetry** | *Symmetry*: the quads the same on both sides of a plane of the object, X, Y or Z |  |
+| **Adaptive size** | *Adaptive Size*: with a number of quads, how far their size follows the curvature, smaller where the shape bends, larger where it is flat |  |
+| **Quads** | *Output: Quads*: quads only, with edge loops that follow the shape, to model, sculpt on and animate |  |
+| **Decimated triangles** | *Output: Triangles*, for *Shape*: fewer triangles keeping closest to the shape, made by Blender's *Decimate* (Collapse) | follows no hard edge, curve or material, as the panel says |
+| **Quad count** | *Ask For: Number*: the number of quads asked for, or its share of the faces of the object |  |
 | **Quad sizes** | *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253), not measured on the bench yet (batch `analyse-sizes`); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*) |
 | **Quad picker** | *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable with *Ask For: Sizes*, by decision of Marc, 2 December 2026 |
 | **Materials** | *Carry*: *Materials*, each quad the material under it |  |
 | **Sharp edges carried** | *Carry*: *Sharp*, the edges the user marked sharp and the curves marked *Sharp*, nothing else; no crease weights |  |
-| **Shading** | *Shading* |  |
-| **Shape presets** | *Shape Presets*: *Default* and one's own |  |
+| **Shading** | *Shading*: the faces of the result smooth, flat, or smooth up to the angle of the hard edges |  |
+| **Shape presets** | *Shape Presets*, in the header of the panel: the settings of the shape saved under a name, *Default* and one's own |  |
 
 ## The add-on: Mesh Overlay
 
@@ -82,12 +82,12 @@ on the tab of the mesh.
 
 | Name | What it is | Notes |
 |---|---|---|
-| **Remesh** | `remesh` with `--quads`, `--seed`, `--notes` |  |
-| **Draft** | `--draft` | as *Draft* |
-| **Settings files** | `--preset`, `--config`, `--save-config` |  |
+| **Remesh** | `remesh`: an OBJ remeshed into quads, `--quads` of them; `--seed` the random seed, `--notes` what the stages remark on |  |
+| **Draft** | `--draft`: a run that ends soon, the first layout kept, as *Draft* | as *Draft* |
+| **Settings files** | `--preset`, `--config`, `--save-config`: start from a shipped preset or a saved configuration, and save the one used |  |
 | **Shape settings** | `--adaptivity`, `--crease-angle`, `--density`, `--density-contrast`, `--symmetry` |  |
-| **Groups** | `--groups`: the group of each quad |  |
-| **Measures** | `measure`, `layout`, `primitive` |  |
+| **Groups** | `--groups`: a group per input triangle (its material, say), and the group of each quad written next to the result |  |
+| **Measures** | `measure` the quality of a quad mesh, `layout` its patches, `primitive` a test shape (torus, sphere, cube…) |  |
 
 ## Libraries
 
