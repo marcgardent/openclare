@@ -1224,6 +1224,11 @@ label.tag:hover { border-color: var(--ink); }
 .roll-controls { display: grid; grid-template-columns: auto 1fr 3.5em; gap: 4px 10px; align-items: center; }
 .roll-out { font: 0.85rem var(--mono); white-space: pre-wrap; background: rgba(203, 217, 222, 0.45); color: #101828; margin: 10px 0 0; padding: 10px 14px; }
 
+/* The Grease Pencil v3 schema of site/content/draw-on-mesh.md: its labels use
+   the page font in the secondary colour, readable in light and dark. */
+.dom-hub svg { display: block; width: 100%; height: auto; }
+.dom-hub svg text { font: 11px var(--mono); fill: var(--slate); }
+
 /* ------------------------------------------- the Slice Method (site/content/slices.md) */
 
 /* The five steps under the hero drawing, the three numbers of the verdict,
