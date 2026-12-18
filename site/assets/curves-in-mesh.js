@@ -30,7 +30,6 @@ function render(){
     var lx=V[i][0]+dx/d*46,ly=V[i][1]+dy/d*46;
     var l=$('l'+NAMES[i]);l.setAttribute('x',lx);l.setAttribute('y',ly-4);l.textContent=NAMES[i]+' '+u(V[i]);
     var m=$('w'+NAMES[i]);m.setAttribute('x',lx);m.setAttribute('y',ly+15);m.textContent='w'+NAMES[i]+' = '+f(w[i]);
-    $('s'+NAMES[i]).value=w[i];$('n'+NAMES[i]).textContent=f(w[i]);
   }
   $('pp').setAttribute('transform','translate('+p+')');
   $('dAG').setAttribute('d','M'+A+'L'+p);$('lG').setAttribute('x',p[0]+10);$('lG').setAttribute('y',p[1]-10);
@@ -74,12 +73,6 @@ function render(){
       stored]);
   }
 }
-function setWeight(i,val){
-  val=Math.min(1,Math.max(0,val));var rest=1-val,s=1-w[i],o=[0,1,2].filter(function(k){return k!==i});
-  if(s>1e-9){o.forEach(function(k){w[k]=w[k]/s*rest})}else{o.forEach(function(k){w[k]=rest/2})}
-  w[i]=val;
-}
-['A','B','C'].forEach(function(n,i){$('s'+n).addEventListener('input',function(e){setWeight(i,parseFloat(e.target.value));render()})});
 function local(e){var r=svg.getBoundingClientRect();return [(e.clientX-r.left)*520/r.width,(e.clientY-r.top)*450/r.height-30]}
 function bary(q){
   var A=V[0],B=V[1],C=V[2],d=(B[1]-C[1])*(A[0]-C[0])+(C[0]-B[0])*(A[1]-C[1]);

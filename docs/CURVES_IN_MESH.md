@@ -37,10 +37,12 @@ We normalise by taking wA + wB + wC = 1, and so:
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-In other words, we set up a UV frame with origin A, AB as the unit vector of U and AC as the unit vector of V: wB and wC are the u and v coordinates of G in this frame. This is what the code computes, and what the figure shows.
+In other words, we set up a UV frame with origin A, AB as the unit vector of U and AC as the unit vector of V: wB and wC are the u and v coordinates of G in this frame.
+
+Here is the interactive geometric figure, where you can move the points.
 
 <figure id="demo" class="plate" data-words='{"stored": "stored", "with": "with", "same": "the same point from the three weights"}'>
-<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point G, or move the three weight sliders; the weights update">
+<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point G; the weights update">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <g id="vec">
@@ -60,14 +62,9 @@ In other words, we set up a UV frame with origin A, AB as the unit vector of U a
 <text id="wB" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--b)"></text>
 <text id="wC" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--c)"></text>
 </svg>
-<div style="display:grid;grid-template-columns:auto 1fr 3.5em;gap:4px 10px;align-items:center;margin-top:10px">
-<label for="sA" style="color:var(--a)"><b>wA</b></label><input id="sA" type="range" min="0" max="1" step="0.01"><span id="nA"></span>
-<label for="sB" style="color:var(--b)"><b>wB</b></label><input id="sB" type="range" min="0" max="1" step="0.01"><span id="nB"></span>
-<label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
-</div>
 <div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Reset</button>
-<figcaption>From A, go wB of the way along AB, then wC of the way along AC. Drag the corners, drag G, or move a slider: the other two weights follow and the sum stays 1. Move a corner: the weights stay and G follows. Move G: the weights change. The weights sit on the vertices, none belongs to an edge.</figcaption>
+<figcaption>From A, go wB of the way along AB, then wC of the way along AC. Drag the corners or G. Move a corner: the weights stay and G follows. Move G: the weights change. The weights sit on the vertices, none belongs to an edge.</figcaption>
 </figure>
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products, shown below.

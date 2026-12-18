@@ -37,10 +37,12 @@ On normalise en prenant wA + wB + wC = 1, et donc :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-Autrement dit, on établit un repère UV d'origine A, avec AB comme vecteur unité de U et AC comme vecteur unité de V : wB et wC sont les coordonnées u et v de G dans ce repère. C'est ce que calcule le code, et ce que montre la figure.
+Autrement dit, on établit un repère UV d'origine A, avec AB comme vecteur unité de U et AC comme vecteur unité de V : wB et wC sont les coordonnées u et v de G dans ce repère.
+
+Voici la figure géométrique interactive, où vous pouvez déplacer les points.
 
 <figure id="demo" class="plate" data-words='{"stored": "stocké", "with": "avec", "same": "le même point à partir des trois poids"}'>
-<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point G, ou bouge les trois curseurs de poids ; les poids se mettent à jour">
+<svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point G ; les poids se mettent à jour">
 <defs><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--b)"/></marker><marker id="arC" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--c)"/></marker></defs>
 <polygon id="tri" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <g id="vec">
@@ -60,14 +62,9 @@ Autrement dit, on établit un repère UV d'origine A, avec AB comme vecteur unit
 <text id="wB" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--b)"></text>
 <text id="wC" text-anchor="middle" style="font-size:17px;font-weight:700;fill:var(--c)"></text>
 </svg>
-<div style="display:grid;grid-template-columns:auto 1fr 3.5em;gap:4px 10px;align-items:center;margin-top:10px">
-<label for="sA" style="color:var(--a)"><b>wA</b></label><input id="sA" type="range" min="0" max="1" step="0.01"><span id="nA"></span>
-<label for="sB" style="color:var(--b)"><b>wB</b></label><input id="sB" type="range" min="0" max="1" step="0.01"><span id="nB"></span>
-<label for="sC" style="color:var(--c)"><b>wC</b></label><input id="sC" type="range" min="0" max="1" step="0.01"><span id="nC"></span>
-</div>
 <div class="notation" data-view="math" style="margin:10px 0 0"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math" id="calcMath"></div><pre class="notation-code" id="calc"></pre></div>
 <button id="reset" type="button" style="margin-top:8px">Réinitialiser</button>
-<figcaption>Depuis A, on avance de wB le long de AB, puis de wC le long de AC. Glisse les sommets, glisse G, ou bouge un curseur : les deux autres poids suivent et la somme reste 1. Quand un sommet bouge, les poids restent et G suit. Quand G bouge, les poids changent. Les poids sont sur les sommets, aucun n'appartient à une arête.</figcaption>
+<figcaption>Depuis A, on avance de wB le long de AB, puis de wC le long de AC. Glisse les sommets ou G. Quand un sommet bouge, les poids restent et G suit. Quand G bouge, les poids changent. Les poids sont sur les sommets, aucun n'appartient à une arête.</figcaption>
 </figure>
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires, détaillés plus bas.
