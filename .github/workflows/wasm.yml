@@ -14,12 +14,10 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/wasm.yml"
-      # The page that remeshes, as site/build.py makes it from site/try and
-      # the symbols of site/template.html: not the rest of the site.
+      # The page that remeshes (site/try), not the rest of the site: a change
+      # of site/build.py or site/template.html alone does not run it.
       - "site/try/**"
-      - "site/build.py"
       - "scripts/wasm_licences.py"
-      - "site/template.html"
       - "site/test_try.mjs"
       - "site/test_try_firefox.mjs"
       - "scripts/wasm-threads.sh"
