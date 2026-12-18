@@ -4,6 +4,16 @@
 
 <p class="subtitle">A curve is anchored to the faces of its mesh (<a href="CURVES_IN_MESH.md">Anchoring a point on a face</a>). What happens to its points when the mesh deforms while its faces stay the same. Read from the code at commit <code>c552d2f</code>.</p>
 
+## The short answer
+
+| The question | The answer |
+|---|---|
+| What changes? | The positions of the vertices. The faces stay the same: sculpt without Dyntopo, Grab, shape key, armature. |
+| What does openclare do? | Nothing is searched: each point is read again from its three vertices and its weights, and follows the mesh. |
+| And the handles of the control points? | They are stored on the axes of the triangle (two edges and the normal) and turn with it. |
+
+## The details
+
 While the faces stay the same (sculpt without Dyntopo, Grab, shape key, armature), nothing is searched: the new position is read from the stored vertices and weights, P = wA·A + wB·B + wC·C.
 
 <figure class="plate">

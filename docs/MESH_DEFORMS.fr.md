@@ -4,6 +4,16 @@
 
 <p class="subtitle">Une courbe est arrimée aux faces de son maillage (<a href="CURVES_IN_MESH.fr.md">Arrimer un point à une face</a>). Ce qui arrive à ses points quand le maillage se déforme sans que ses faces changent. Lu dans le code au commit <code>c552d2f</code>.</p>
 
+## En bref
+
+| La question | La réponse |
+|---|---|
+| Qu'est-ce qui change ? | Les positions des sommets. Les faces restent les mêmes : sculpt sans Dyntopo, Grab, shape key, armature. |
+| Que fait openclare ? | Rien n'est cherché : chaque point se relit à partir de ses trois sommets et de ses poids, et suit le maillage. |
+| Et les poignées des points de contrôle ? | Elles sont stockées sur les axes du triangle (deux arêtes et la normale) et tournent avec lui. |
+
+## Le détail
+
 Tant que les faces restent les mêmes (sculpt sans Dyntopo, Grab, shape key, armature), rien n'est cherché : la nouvelle position se lit à partir des sommets et des poids stockés, P = wA·A + wB·B + wC·C.
 
 <figure class="plate">

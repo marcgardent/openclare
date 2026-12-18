@@ -4,6 +4,15 @@
 
 <p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
+## The short answer
+
+| The question | The answer |
+|---|---|
+| When are anchors lost? | When an edit changes the faces under a curve. |
+| The surface is deleted (Delete)? | The curve is **cut**: each piece ends on the rim of the hole. |
+| The surface is rebuilt (Dissolve, Subdivide, Knife…)? | The curve is **reprojected** onto the nearby surface. |
+| Both at once? | It can happen on one curve: each point is judged on its own. |
+
 > **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Anchoring a point on a face](CURVES_IN_MESH.md).
 
 An edit that changes the faces leaves two cases: the surface under the curve is **deleted** (Delete), and the curve is cut; or it is **remade** with new faces (Dissolve, Subdivide, Knife…), and the curve is projected again. Both may happen on one curve.

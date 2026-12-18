@@ -4,6 +4,17 @@
 
 <p class="subtitle">A curve is anchored to the faces of its mesh (<a href="CURVES_IN_MESH.md">Anchoring a point on a face</a>). What happens to its points when the faces of the mesh change. Read from the code at commit <code>c552d2f</code>.</p>
 
+## The short answer
+
+| The question | The answer |
+|---|---|
+| How does openclare see the change? | By a **key** of the topology. If it changes, the stored vertices are no longer reliable and the curve is anchored again. |
+| How to tell a cut face from a deleted one? | Each face carries a hidden number, `.openclare_face`, which Blender copies onto the faces cut from it. |
+| Which points stay? | Those whose face still exists, or that a face facing the same way covers. The others are lost. |
+| And the curve? | It is cut where points are lost. The kept points are anchored again. |
+
+## The details
+
 The key is `vertices:faces:corners:crc(corner vertices):crc(face sizes)`. A different key means the stored vertex indices cannot be trusted, and the curve is anchored again from its positions. This happens at the end of an action in Edit Mode, or back in Object Mode after Sculpt Mode.
 
 Each face carries a hidden integer, `.openclare_face`, which Blender copies to the faces cut from it. It tells a cut face from a deleted one. Below, one *step* is 1% of the object's bounding box diagonal.

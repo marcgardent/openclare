@@ -4,6 +4,14 @@
 
 <p class="subtitle">Curves drawn on the mesh cut its surface into regions. A region closed by the curves, of one piece and small, is a patch: openclare fills it with quads. The model of the curves is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.3.1).</p>
 
+## The short answer
+
+| The question | The answer |
+|---|---|
+| What is a patch? | A region of the surface closed by the curves, in one piece, without a hole, small enough to be filled with a grid of quads. |
+| And a ring? | The region between two loops: a patch with a hole. |
+| How do curves become quads? | In five steps: cut the curves into a graph, walk around the borders, gather the borders of one region, judge each region, then count and fill. |
+
 > **Patch**: a region of the surface closed by the curves, of one piece, without a hole and small enough to be filled by a grid of quads. A **ring** is the region between two curves: a patch with one hole.
 
 <figure class="plate">

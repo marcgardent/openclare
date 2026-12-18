@@ -4,6 +4,15 @@
 
 <p class="subtitle">Comment openclare arrime un point d'une courbe sur une face. Lu dans le code au commit <code>c552d2f</code>.</p>
 
+## En bref
+
+| La question | La réponse |
+|---|---|
+| Que garde un point ? | Les **trois sommets** d'un triangle et **deux poids**, u et v. Le troisième poids vaut 1 − u − v. |
+| Comment passer d'un point 3D à un point arrimé ? | On cherche le point de la surface le plus proche et sa face, puis le triangle de cette face où il est le plus à l'intérieur, et ses poids dans ce triangle. |
+| Et dans l'autre sens ? | Rien n'est cherché : P = wA·A + wB·B + wC·C, avec les positions actuelles des trois sommets. |
+| Pourquoi des sommets plutôt qu'un numéro de triangle ? | Pour qu'un changement de diagonale d'un quad ne déplace pas l'arrimage. |
+
 ## Ce que stocke un point
 
 Un point garde les **trois sommets d'un triangle** et **deux de ses trois poids**.

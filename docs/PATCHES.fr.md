@@ -4,6 +4,14 @@
 
 <p class="subtitle">Les courbes dessinées sur le maillage découpent sa surface en régions. Une région fermée par les courbes, d'un seul morceau et petite, est un patch : openclare la remplit de quads. Le modèle des courbes est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.3.1).</p>
 
+## En bref
+
+| La question | La réponse |
+|---|---|
+| Qu'est-ce qu'un patch ? | Une région de la surface fermée par les courbes, d'un seul morceau, sans trou, assez petite pour être remplie d'une grille de quads. |
+| Et un anneau ? | La région entre deux boucles : un patch percé d'un trou. |
+| Comment passe-t-on des courbes aux quads ? | En cinq étapes : couper les courbes en graphe, faire le tour des bords, réunir les bords d'une même région, juger chaque région, puis compter et remplir. |
+
 > **Patch** : une région de la surface fermée par les courbes, d'un seul morceau, sans trou et assez petite pour être remplie d'une grille de quads. Un **anneau** est la région entre deux boucles : un patch percé d'un trou.
 
 <figure class="plate">
