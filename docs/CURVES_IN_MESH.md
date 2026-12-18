@@ -74,7 +74,12 @@ As a reminder:
 
 ## From a 3D point to an anchored point
 
-A point of the curve is not always on the surface. It is then a point G′ in space, one of the infinitely many points that project onto the same point G of the triangle. The task is to find this G, its triangle and its two weights.
+We have a point G = (x, y, z) and a triangle ABC. We look for u and v such that AG = u·AB + v·AC. These are three equations, one per axis, for two unknowns. Taking their dot product with AB and then with AC leaves two equations:
+
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover></mtd><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr><mtr><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd><mtd><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><mi>u</mi></mtd></mtr><mtr><mtd><mi>v</mi></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover></mtd></mtr><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable><mo>]</mo></mrow></math></div><pre class="notation-code">[ dot(AB, AB)  dot(AB, AC) ] [u]   [ dot(AG, AB) ]
+[ dot(AB, AC)  dot(AC, AC) ] [v] = [ dot(AG, AC) ]</pre></div>
+
+If the point is off the plane of the triangle, it is a point G′ among the infinitely many that project onto the same G, and this system directly gives the weights of G.
 
 <figure class="plate">
 <svg viewBox="0 0 520 250" role="img" aria-label="Side view: a point G′ above the plane of a triangle is dropped perpendicularly onto the plane at G, which is then written in weights">
@@ -90,16 +95,12 @@ A point of the curve is not always on the surface. It is then a point G′ in sp
 <figcaption>G′ is dropped perpendicularly onto the plane.</figcaption>
 </figure>
 
+What is left is to find the triangle:
+
 1. A BVH tree gives the nearest place G of the surface to G′, and its **face**.
-2. openclare lists that face's triangles from Blender's `loop_triangles`, grouped by `polygon_index`.
-3. In each triangle, write d = G − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
-
-<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ dot(e1, e1)  dot(e1, e2) ] [wB]   [ dot(d, e1) ]
-[ dot(e1, e2)  dot(e2, e2) ] [wC] = [ dot(d, e2) ]
-wA = 1 - wB - wC</pre></div>
-
-4. The triangle where the smallest of wA, wB, wC is largest is kept: the one the point is most inside. For a flat triangle (determinant 0) both weights are 0.
-5. The position is recomputed from the weights, so the stored point lies exactly on its triangle. The weights are not clamped.
+2. openclare lists that face's triangles from Blender's `loop_triangles`, grouped by `polygon_index`, and solves the system in each.
+3. The triangle where the smallest of wA, wB, wC is largest is kept: the one the point is most inside. For a flat triangle (determinant 0) both weights are 0.
+4. The position is recomputed from the weights, so the stored point lies exactly on its triangle. The weights are not clamped.
 
 **No corner is chosen.** A, B, C are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 

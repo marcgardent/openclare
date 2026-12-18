@@ -74,7 +74,12 @@ Pour rappel :
 
 ## Du point 3D au point arrimé
 
-Un point de la courbe n'est pas toujours sur la surface. C'est alors un point G′ de l'espace, un parmi l'infinité de points qui se projettent sur le même point G du triangle. Il s'agit de trouver ce G, son triangle et ses deux poids.
+On a un point G = (x, y, z) et un triangle ABC. On cherche u et v tels que AG = u·AB + v·AC. Cela fait trois équations, une par axe, pour deux inconnues. On les multiplie par AB puis par AC avec le produit scalaire, et il reste deux équations :
+
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover></mtd><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr><mtr><mtd><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd><mtd><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><mi>u</mi></mtd></mtr><mtr><mtd><mi>v</mi></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover></mtd></mtr><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>·</mo><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable><mo>]</mo></mrow></math></div><pre class="notation-code">[ dot(AB, AB)  dot(AB, AC) ] [u]   [ dot(AG, AB) ]
+[ dot(AB, AC)  dot(AC, AC) ] [v] = [ dot(AG, AC) ]</pre></div>
+
+Si le point est hors du plan du triangle, c'est un point G′ parmi l'infinité de points qui se projettent sur le même G, et ce système donne directement les poids de G.
 
 <figure class="plate">
 <svg viewBox="0 0 520 250" role="img" aria-label="Vue de profil : un point G′ au-dessus du plan d'un triangle est projeté perpendiculairement sur le plan en G, qui est ensuite écrit en poids">
@@ -90,16 +95,12 @@ Un point de la courbe n'est pas toujours sur la surface. C'est alors un point G�
 <figcaption>G′ est projeté perpendiculairement sur le plan.</figcaption>
 </figure>
 
+Reste à trouver le triangle :
+
 1. Un arbre BVH donne le point G de la surface le plus proche de G′, et sa **face**.
-2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`.
-3. Dans chaque triangle, on pose d = G − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
-
-<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ dot(e1, e1)  dot(e1, e2) ] [wB]   [ dot(d, e1) ]
-[ dot(e1, e2)  dot(e2, e2) ] [wC] = [ dot(d, e2) ]
-wA = 1 - wB - wC</pre></div>
-
-4. On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand : celui où le point est le plus à l'intérieur. Pour un triangle plat (déterminant nul), les deux poids valent 0.
-5. La position est recalculée à partir des poids : le point stocké est exactement sur son triangle. Les poids ne sont pas bornés.
+2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`, et résout le système dans chacun.
+3. On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand : celui où le point est le plus à l'intérieur. Pour un triangle plat (déterminant nul), les deux poids valent 0.
+4. La position est recalculée à partir des poids : le point stocké est exactement sur son triangle. Les poids ne sont pas bornés.
 
 **Aucun coin n'est choisi.** A, B, C sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
