@@ -1,4 +1,4 @@
-# Les courbes sur le maillage
+# Rouler une courbe sur le maillage
 
 *[English version](CURVES_ROLLED.md)*
 
@@ -19,7 +19,7 @@ Un segment est une courbe de Bezier dessinée sur une feuille de papier, et la f
 
 Deux points de contrôle, chacun avec :
 
-- une **place** sur le maillage : un triangle, deux poids barycentriques et la position qu'ils donnent ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)). Le greffon ne passe au moteur que des positions, et le moteur arrime chacune sur la place la plus proche à chaque appel ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075)) ;
+- une **place** sur le maillage : un triangle, deux poids barycentriques et la position qu'ils donnent ([Arrimer un point à une face](CURVES_IN_MESH.fr.md)). Le greffon ne passe au moteur que des positions, et le moteur arrime chacune sur la place la plus proche à chaque appel ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075)) ;
 - deux **poignées**, stockées par le greffon comme des points de l'espace et données au moteur comme des vecteurs partant du point de contrôle (`left − co`, `right − co`), puis **aplaties dans le plan du triangle du point de contrôle** : ce sont des vecteurs tangents ;
 - un drapeau **angle** : désactivé, les deux poignées restent opposées.
 

@@ -9,8 +9,8 @@
 | La question | La réponse |
 |---|---|
 | Est-ce le même genre de courbe ? | **Oui, dans leurs données.** Les deux sont des listes de courbes, chacune une suite ordonnée de points de contrôle d'un début à une fin, ou fermée. Un point de contrôle de Bezier a une position et deux poignées, rangées comme des points de l'espace des deux côtés. |
-| La ligne entre deux points est-elle la même ? | **Non.** Grease Pencil trace la cubique dans l'espace. Mesh Overlay la roule sur le maillage : les mêmes quatre nombres, une autre ligne ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). |
-| Suivent-elles le maillage ? | Grease Pencil garde des positions. Mesh Overlay garde aussi où chaque point se trouve sur le maillage, un triangle et deux poids ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)), et suit une sculpture. |
+| La ligne entre deux points est-elle la même ? | **Non.** Grease Pencil trace la cubique dans l'espace. Mesh Overlay la roule sur le maillage : les mêmes quatre nombres, une autre ligne ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). |
+| Suivent-elles le maillage ? | Grease Pencil garde des positions. Mesh Overlay garde aussi où chaque point se trouve sur le maillage, un triangle et deux poids ([Arrimer un point à une face](CURVES_IN_MESH.fr.md)), et suit une sculpture. |
 | Une courbe peut-elle partir d'une autre ? | Pas dans Grease Pencil : un trait qui finit sur un autre ne fait que le toucher. Dans Mesh Overlay, une extrémité peut être **épinglée** sur une autre courbe : les deux forment un T et bougent ensemble, et ferment ainsi les patchs. |
 | Que se passe-t-il quand des faces sont supprimées ? | La question n'a pas de sens pour Grease Pencil : un trait n'est lié à aucun maillage. Une courbe de Mesh Overlay est coupée au bord du trou. |
 
@@ -66,7 +66,7 @@ Mesh Overlay garde cette ligne dans le fichier, à côté des points de contrôl
 
 Un point de Grease Pencil est une position. Quand le maillage dessous est sculpté, le point reste où il était, dans le vide ou à l'intérieur. Grease Pencil peut être gardé sur une surface par son modificateur Shrinkwrap (présent parmi ses modificateurs dans Blender 5.3.1), qui amène chaque point sur la surface à l'évaluation, au plus proche ou par projection : le point glisse quand la surface glisse sous lui, il n'est pas porté par elle.
 
-Un point de Mesh Overlay garde aussi son arrimage : les trois sommets d'un triangle, deux poids, et le numéro de la face (`anchor_vertices`, `anchor_weights`, `anchor_face`). Tant que les faces restent les mêmes, sa position se lit à partir d'eux : il suit son triangle partout où la sculpture l'emmène, et ses poignées tournent avec le triangle. Quand les faces changent, il est arrimé de nouveau à partir de sa position ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)).
+Un point de Mesh Overlay garde aussi son arrimage : les trois sommets d'un triangle, deux poids, et le numéro de la face (`anchor_vertices`, `anchor_weights`, `anchor_face`). Tant que les faces restent les mêmes, sa position se lit à partir d'eux : il suit son triangle partout où la sculpture l'emmène, et ses poignées tournent avec le triangle. Quand les faces changent, il est arrimé de nouveau à partir de sa position ([Arrimer un point à une face](CURVES_IN_MESH.fr.md)).
 
 <figure class="plate">
 <svg viewBox="0 0 560 200" role="img" aria-label="La surface est sculptée vers le haut. Le point de Grease Pencil reste à son ancienne hauteur, sous la nouvelle surface ; le point de Mesh Overlay suit son triangle jusqu'au sommet">
@@ -84,7 +84,7 @@ Un point de Mesh Overlay garde aussi son arrimage : les trois sommets d'un trian
 <figcaption>Un point sur une face qu'un coup de sculpture soulève. Grease Pencil garde la position (violet, désormais à l'intérieur). Mesh Overlay garde le triangle et les poids (orange) et en relit la nouvelle position.</figcaption>
 </figure>
 
-Là où des faces sont supprimées, un trait de Grease Pencil n'est pas touché. Une courbe de Mesh Overlay perd ce qui était dessiné dessus : elle est coupée où sa ligne quitte la surface, chaque morceau finissant au bord du trou, et un morceau de moins de deux points est retiré ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Les courbes dans le maillage](CURVES_IN_MESH.fr.md)).
+Là où des faces sont supprimées, un trait de Grease Pencil n'est pas touché. Une courbe de Mesh Overlay perd ce qui était dessiné dessus : elle est coupée où sa ligne quitte la surface, chaque morceau finissant au bord du trou, et un morceau de moins de deux points est retiré ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Arrimer un point à une face](CURVES_IN_MESH.fr.md)).
 
 ## Les épingles : des courbes tenues par des courbes
 

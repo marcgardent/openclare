@@ -9,8 +9,8 @@
 | The question | The answer |
 |---|---|
 | Are they the same kind of curve? | **Yes, in their data.** Both are lists of curves, each an ordered run of control points from a start to an end, or closed. A Bezier control point has a position and two handles, stored as points in space in both. |
-| Is the line between two points the same? | **No.** Grease Pencil draws the cubic in space. Mesh Overlay rolls it on the mesh: the same four numbers, another line ([Curves on the mesh](CURVES_ROLLED.md)). |
-| Do they follow the mesh? | Grease Pencil keeps positions. Mesh Overlay also keeps where each point sits on the mesh, a triangle and two weights ([Curves in mesh](CURVES_IN_MESH.md)), and follows a sculpt. |
+| Is the line between two points the same? | **No.** Grease Pencil draws the cubic in space. Mesh Overlay rolls it on the mesh: the same four numbers, another line ([Rolling a curve on the mesh](CURVES_ROLLED.md)). |
+| Do they follow the mesh? | Grease Pencil keeps positions. Mesh Overlay also keeps where each point sits on the mesh, a triangle and two weights ([Anchoring a point on a face](CURVES_IN_MESH.md)), and follows a sculpt. |
 | Can a curve start from another? | Not in Grease Pencil: a stroke that ends on another only touches it. In Mesh Overlay an end can be **pinned** on another curve: the two form a T and move together, and so close patches. |
 | What happens when faces are deleted? | The question has no meaning for Grease Pencil: a stroke is tied to no mesh. A Mesh Overlay curve is cut on the rim of the hole. |
 
@@ -66,7 +66,7 @@ Mesh Overlay keeps that line in the file, beside the controls: each curve stores
 
 A Grease Pencil point is a position. When the mesh under it is sculpted, the point stays where it was, in the air or inside. Grease Pencil can be kept on a surface by its Shrinkwrap modifier (listed among its modifiers in Blender 5.3.1), which takes each point to the surface at evaluation, by nearest place or projection: a point slides as the surface slides under it, and is not carried by it.
 
-A Mesh Overlay point also keeps its anchor: the three vertices of a triangle, two weights, and the number of the face (`anchor_vertices`, `anchor_weights`, `anchor_face`). While the faces stay the same, its position is read from them, so it rides its triangle wherever the sculpt takes it, and its handles turn with the triangle. When the faces change, it is anchored again from its position ([Curves in mesh](CURVES_IN_MESH.md)).
+A Mesh Overlay point also keeps its anchor: the three vertices of a triangle, two weights, and the number of the face (`anchor_vertices`, `anchor_weights`, `anchor_face`). While the faces stay the same, its position is read from them, so it rides its triangle wherever the sculpt takes it, and its handles turn with the triangle. When the faces change, it is anchored again from its position ([Anchoring a point on a face](CURVES_IN_MESH.md)).
 
 <figure class="plate">
 <svg viewBox="0 0 560 200" role="img" aria-label="The surface is sculpted up. The Grease Pencil point stays at its old height, under the new surface; the Mesh Overlay point rides its triangle to the top">
@@ -84,7 +84,7 @@ A Mesh Overlay point also keeps its anchor: the three vertices of a triangle, tw
 <figcaption>A point on a face that a sculpt stroke lifts. Grease Pencil keeps the position (violet, now inside). Mesh Overlay keeps the triangle and the weights (orange) and reads the new position from them.</figcaption>
 </figure>
 
-Where faces are deleted, a Grease Pencil stroke is untouched. A Mesh Overlay curve loses what was drawn on them: it is cut where its line leaves the surface, each piece ending on the rim of the hole, and a piece under two points is removed ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Curves in mesh](CURVES_IN_MESH.md#when-the-topology-changes)).
+Where faces are deleted, a Grease Pencil stroke is untouched. A Mesh Overlay curve loses what was drawn on them: it is cut where its line leaves the surface, each piece ending on the rim of the hole, and a piece under two points is removed ([reanchor()](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/mesh_overlay/anchor.py#L368), [Anchoring a point on a face](CURVES_IN_MESH.md#when-the-topology-changes)).
 
 ## Pins: curves held on curves
 

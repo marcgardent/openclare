@@ -1,4 +1,4 @@
-# Curves in mesh
+# Anchoring a point on a face
 
 *[Version française](CURVES_IN_MESH.fr.md)*
 

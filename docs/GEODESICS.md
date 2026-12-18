@@ -14,7 +14,7 @@ A **geodesic** is the straightest path you can follow on a surface without leavi
 | What is a geodesic on it? | A line that is **straight in the Euclidean plane** once the triangles it crosses are unfolded into that plane. |
 | What does unfolding cost? | Nothing across an **edge**: two triangles laid in one plane keep every length and angle. |
 | What needs a rule? | A path that lands exactly on a **vertex**: several triangles meet there, and we must say which one it goes on in (below). |
-| Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Curves on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
+| Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Rolling a curve on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
 
 ## From 3D polygons to the plane
 
@@ -75,13 +75,13 @@ Close ideas, not the same. The **shortest path** between two points is a questio
 
 A Bezier segment between two points of the mesh is not a geodesic: a cubic bends, its handles are there to make it bend. Only a segment without handles, straight in the chart, would be one.
 
-What openclare does ([Curves on the mesh](CURVES_ROLLED.md)):
+What openclare does ([Rolling a curve on the mesh](CURVES_ROLLED.md)):
 
 1. The cubic is drawn in the plane of the first triangle, on a sheet.
 2. The cubic is cut into short steps, each nearly straight.
 3. Each step is **walked on the mesh** by `trace()` as above, from where the last one ended, with a frame carried along so that the next step knows which way is "left".
 
-The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex whose angles do not add up to 360° the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Curves on the mesh](CURVES_ROLLED.md)). Not everything in the add-on is geodesic. The geodesic walk is in the Rust engine only (`trace()`), which the Python add-on calls through the C interface. When the user drags a control point, the Python code (`walk()` in [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) goes by short steps in the plane of the surface where the point is, and puts the point back on the surface after each step. That is a projection, not a geodesic.
+The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex whose angles do not add up to 360° the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Rolling a curve on the mesh](CURVES_ROLLED.md)). Not everything in the add-on is geodesic. The geodesic walk is in the Rust engine only (`trace()`), which the Python add-on calls through the C interface. When the user drags a control point, the Python code (`walk()` in [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) goes by short steps in the plane of the surface where the point is, and puts the point back on the surface after each step. That is a projection, not a geodesic.
 
 <figure class="plate">
 <svg viewBox="0 0 560 180" role="img" aria-label="A bent curve cut into short straight steps; each step is straight, the curve is not">

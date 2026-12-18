@@ -14,7 +14,7 @@ Une **géodésique** est le chemin le plus droit que l'on puisse suivre sur une 
 | Qu'est-ce qu'une géodésique sur ce maillage ? | Une ligne qui devient une **droite** quand on déplie dans un plan les triangles qu'elle traverse. |
 | Que perd-on en dépliant ? | Rien quand on passe une **arête** : deux triangles mis dans un même plan gardent toutes leurs longueurs et tous leurs angles. |
 | Qu'est-ce qui demande une règle ? | Un trajet qui tombe exactement sur un **sommet** : plusieurs triangles s'y rejoignent, et il faut dire dans lequel il continue (plus bas). |
-| À quoi sert-elle dans openclare ? | Aux **pas** d'un segment de Bezier posé sur le maillage ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque pas est une géodésique ; la courbe formée par les pas n'en est pas une. |
+| À quoi sert-elle dans openclare ? | Aux **pas** d'un segment de Bezier posé sur le maillage ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). Chaque pas est une géodésique ; la courbe formée par les pas n'en est pas une. |
 
 ## Des polygones 3D au plan
 
@@ -75,13 +75,13 @@ Deux idées voisines, pas les mêmes. Le **plus court chemin** entre deux points
 
 Un segment de Bezier entre deux points du maillage n'est pas une géodésique : une cubique se courbe, c'est le rôle de ses poignées. Seul un segment sans poignées, droit sur le patron, en serait une.
 
-Voici ce que fait openclare ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)) :
+Voici ce que fait openclare ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)) :
 
 1. La cubique est tracée sur une feuille, dans le plan du premier triangle.
 2. Elle est découpée en petits pas, chacun presque droit.
 3. Chaque pas est **posé sur le maillage** par `trace()`, comme ci-dessus, à partir de l'endroit où le précédent s'est arrêté. Un repère suit le trajet, pour que le pas suivant sache où est la gauche.
 
-Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet dont les angles ne font pas 360°, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Tout n'est pas géodésique dans le greffon. La marche géodésique n'est que dans le moteur Rust (`trace()`), que le greffon Python appelle par l'interface C. Quand l'utilisateur déplace un point de contrôle, le code Python (`walk()` dans [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) avance par petits pas dans le plan de la surface où se trouve le point, et remet le point sur la surface après chaque pas. C'est une projection, pas une géodésique.
+Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet dont les angles ne font pas 360°, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). Tout n'est pas géodésique dans le greffon. La marche géodésique n'est que dans le moteur Rust (`trace()`), que le greffon Python appelle par l'interface C. Quand l'utilisateur déplace un point de contrôle, le code Python (`walk()` dans [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) avance par petits pas dans le plan de la surface où se trouve le point, et remet le point sur la surface après chaque pas. C'est une projection, pas une géodésique.
 
 <figure class="plate">
 <svg viewBox="0 0 560 180" role="img" aria-label="Une courbe qui se plie, coupée en petits pas droits ; chaque pas est droit, la courbe ne l'est pas">

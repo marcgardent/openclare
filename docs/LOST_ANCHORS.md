@@ -4,7 +4,7 @@
 
 <p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
 
-> **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Curves in mesh](CURVES_IN_MESH.md).
+> **Anchor**, a term of openclare's own: a point given in barycentric coordinates on a designated triangle of a polygon of the mesh. It holds **3 vertex indices** (the corners of the triangle), **2 weights** (the third follows from them) and the **number of the polygon**: topology only. Beside it, each point keeps its **3D position**, computed again from the anchor as long as the faces do not change. When they change, the indices no longer name the same vertices and the anchor is lost; only the 3D position is left, and everything starts again from it. Details: [Anchoring a point on a face](CURVES_IN_MESH.md).
 
 An edit that changes the faces leaves two cases: the surface under the curve is **deleted** (Delete), and the curve is cut; or it is **remade** with new faces (Dissolve, Subdivide, Knife…), and the curve is projected again. Both may happen on one curve.
 
@@ -233,7 +233,7 @@ An edit that changes the faces leaves two cases: the surface under the curve is 
 
 ## 1. Observing the change
 
-A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Curves on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line has its anchor.
+A curve is a chain of cubic Bezier segments, laid on the mesh in small steps: its **line** ([Rolling a curve on the mesh](CURVES_ROLLED.md)). Each control point and each point of the line has its anchor.
 
 - The number follows the face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L240)): the faces cut from a face receive it, a face deleted takes it away, a merge keeps only one.
 - Before each edit, the **normal** of each face is kept, by number ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L229-L237)).

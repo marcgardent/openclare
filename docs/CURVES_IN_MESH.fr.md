@@ -1,4 +1,4 @@
-# Les courbes dans le maillage
+# Arrimer un point à une face
 
 *[English version](CURVES_IN_MESH.md)*
 
