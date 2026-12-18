@@ -118,7 +118,7 @@ WORDS = {
         "ai": "Who writes this site",
         "theory": "Theory",
         "glossary": "Glossary",
-        "documentation": "Documentation",
+        "documentation": "Features",
         "features": "Features",
         "curves": "Curves in mesh",
         "grease": "Mesh Overlay and Grease Pencil",
@@ -178,8 +178,8 @@ WORDS = {
         "ai": "Qui écrit ce site",
         "theory": "Théorie",
         "glossary": "Glossaire",
-        "documentation": "Documentation",
-        "features": "Fonctions",
+        "documentation": "Fonctionnalités",
+        "features": "Fonctionnalités",
         "curves": "Les courbes dans le maillage",
         "grease": "Mesh Overlay et Grease Pencil",
         "rolled": "Les courbes sur le maillage",
@@ -248,7 +248,7 @@ TRY_WORDS = {
     },
 }
 
-NAVIGATION = ("documentation", "articles")
+NAVIGATION = ("documentation", "roadmap", "articles")
 # A menu item with no page of its own leads to this one.
 NAVIGATION_TARGETS = {"documentation": "features"}
 # The documentation: pages of the repository, the source first, then its
@@ -975,7 +975,9 @@ class Site:
         nav = []
         for item in NAVIGATION:
             target = posixpath.relpath(self.page_path(NAVIGATION_TARGETS.get(item, item), language), here)
-            current = ' aria-current="page"' if item == key or key.split("/")[0] in SECTIONS.get(item, ()) or any(key.startswith(p) for p in SECTIONS.get(item, ()) if p.endswith("/")) else ""
+            # A page that is an item of its own lights that item only.
+            within = key not in NAVIGATION and (key.split("/")[0] in SECTIONS.get(item, ()) or any(key.startswith(p) for p in SECTIONS.get(item, ()) if p.endswith("/")))
+            current = ' aria-current="page"' if item == key or within else ""
             nav.append(f'<li><a href="{target}"{current}>{words[item]}</a></li>')
         nav.append(f'<li><a href="{REPOSITORY}" rel="noopener">{words["github"]}</a></li>')
         # Where the page that remeshes is built with the site.
