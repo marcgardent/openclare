@@ -550,19 +550,27 @@ def lost_anchors():
 
 
 def deformed():
-    """A triangle and the same triangle deformed: the anchored point keeps its weights and follows."""
-    body = faint_mesh(60, 20, 18, 5, 62, 8)
-    a, b, c = (140, 300), (480, 300), (330, 60)
-    body += tri((a, b, c), "--ink", 4, "--surface") + pin(345, 220, 11)
-    body += f'<path style="{style("--ink", 3)}" d="M560 190H640M622 176L640 190L622 204"/>'
-    a2, b2, c2 = (720, 260), (1120, 320), (900, 40)
-    body += tri((a2, b2, c2), "--ink", 4, "--surface")
-    px = .25 * a2[0] + .5 * b2[0] + .25 * c2[0]
-    py = .25 * a2[1] + .5 * b2[1] + .25 * c2[1]
-    for x, y in (a, b, c, a2, b2, c2):
-        body += control(x, y, 9)
-    return svg(body + pin(px, py, 11))
-
+    """The mesh deforms: a flat grid with a curve on it, then the same grid pushed up by a sculpt bump; the curve follows."""
+    import math
+    def flat(u, v, ox):
+        return (ox + 400 * u, 300 - 200 * v + 60 * u)
+    def bumped(u, v, ox):
+        x, y = flat(u, v, ox)
+        h = 150 * math.exp(-((u - .5) ** 2 + (v - .5) ** 2) / .06)
+        return (x + 40 * (u - .5) * h / 150, y - h)
+    body = ""
+    for f, ox in ((flat, 80), (bumped, 700)):
+        lines = []
+        for k in range(7):
+            t = k / 6
+            lines.append("M" + "L".join("%.1f %.1f" % f(t, i / 24, ox) for i in range(25)))
+            lines.append("M" + "L".join("%.1f %.1f" % f(i / 24, t, ox) for i in range(25)))
+        body += f'<path style="{style("--rule", 2)}" d="{"".join(lines)}"/>'
+        curve = [f(.1 + .8 * i / 40, .3 + .4 * (i / 40) ** 1.5, ox) for i in range(41)]
+        body += f'<path style="{style("--teal", 6)}" d="{polyline(curve)}"/>'
+        body += pin(*f(.5, .3 + .4 * .5 ** 1.5, ox), 11)
+    body += f'<path style="{style("--ink", 3)}" d="M545 200H615M597 186L615 200L597 214"/>'
+    return svg(body)
 
 
 def subdivided():
