@@ -1,0 +1,11 @@
+purpose = "remaillage en quads, surtout pour des modèles hard-surface suivis d'un modificateur Multires"
+method = "une interface dans la barre latérale pour deux remailleurs : le programme Instant Meshes, avec ses options (dominant, intrinsic, boundaries, smoothing, crease angle, vertex count), et l'opérateur QuadriFlow intégré à Blender"
+notes = "La page du produit dit qu'Instant Meshes doit être téléchargé à part ; la FAQ dit qu'il est inclus pour Windows, Linux et macOS. Les pages de Superhive ne montrent ni numéro de version ni journal des modifications ; la version 5 est citée dans le billet de Blender Artists du 2026-08-07. Le dépôt d'origine github.com/jayanam/jremesh-tools n'existe plus ; une copie de la version 0.3.0.2 faite par un tiers subsiste sur github.com/angjminer/jremesh-tools."
+price = "19,99 USD"
+what = [
+  "prix, licence, Blender 2.8 - 5.2, Instant Meshes téléchargé à part, opérateur QuadriFlow, source disponible sur demande",
+  "options d'Instant Meshes (Crease Degree : seuil d'angle dièdre pour les plis), l'application Instant Meshes indiquée dans les préférences, QuadriFlow appelé comme opérateur de Blender",
+  "Blender 2.8 - 5.x ; Instant Meshes inclus pour Windows, Linux et macOS",
+  "JRemesh Tools 5 annoncé par jayanam le 2026-08-07, mis à jour pour Blender 5.2 sans autre changement indiqué",
+  "une copie (pas un fork GitHub) de l'ancien dépôt de jayanam : GPL-3.0, commits de jayanam jusqu'à la 0.3.0.2 (2022-02-25), README pour Blender 2.8 - 3.x",
+]

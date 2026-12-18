@@ -1,0 +1,9 @@
+purpose = "AutoRemesher depuis Blender"
+method = "exporte un OBJ, lance AutoRemesher installé à part, importe le résultat comme nouvel objet ; transfert optionnel des UV et des matériaux"
+notes = "Non officiel. Un greffon plus ancien de Nicolas Constanty (github.com/Nicolas-Constanty/AutoRemesher-Blender) compilait le moteur bêta GPL de 2020 pour Blender 2.91 ; il est abandonné depuis février 2021."
+price = "gratuit"
+what = [
+  "méthode, licence, Blender 4.2 ou plus récent, testé avec la 5.2 LTS, dernier commit le 2026-08-07 ; AutoRemesher installé séparément, réglages d'adaptativité et d'angle des arêtes vives",
+  "pont non officiel, juillet 2026",
+  "infobulles d'origine des réglages que le pont expose : Adaptivity 0 = uniforme à 1 = quads plus fins sur la courbure ; arêtes vives conservées comme arêtes caractéristiques",
+]

@@ -1,0 +1,8 @@
+purpose = "remaillage en quads en un clic de sculptures, de scans et de résultats booléens"
+method = "envoie le maillage au programme AutoRemesher de Jeremy Hu (MIT), exécuté en local, et construit comme nouvel objet le maillage surtout en quads qu'il renvoie"
+notes = "Deux téléchargements : autoremesher_quad.zip embarque le moteur (Windows x64) ; AutoQuadRemesher.zip le télécharge une fois depuis la version publiée d'AutoRemesher sur GitHub (Windows x64, macOS x86_64, Apple Silicon par Rosetta 2). Sous Linux, il faut une compilation fournie par l'utilisateur. La boutique indique Blender 3.3 - 5.2, la documentation 4.2 ou plus récent. Les UV, les matériaux et les groupes de sommets ne sont pas transférés. Ni numéro de version ni journal des modifications. Même vendeur que model-optimizer-pro, qui lance aussi AutoRemesher. Aucune autre boutique."
+price = "29 USD"
+what = [
+  "prix, GPL, Blender 3.3 - 5.2, moteur embarqué compilé pour Windows x64, aucun transfert d'UV ni de matériaux, publié il y a 4 mois, vendeur dans les données de la page",
+  "deux fichiers (moteur embarqué, Windows x64 ; moteur téléchargé une fois depuis GitHub, Windows x64 et macOS x86_64), AutoRemesher MIT © 2020 Jeremy HU / dust3d, Blender 4.2 ou plus récent requis ; Adaptivity 0 uniforme à 1 plus de quads sur les zones courbes, Sharp Edge gardée vive, symétrie X/Y/Z, Linux seulement avec un moteur fourni par l'utilisateur (lu le 2026-10-29)",
+]

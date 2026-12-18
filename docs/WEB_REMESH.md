@@ -82,7 +82,7 @@ and links the source and the licences. English and French; usable by keyboard an
   OBJ and STL are read by the page, and the engine is handed an OBJ.
 - `scripts/wasm_licences.py`: the licences of the crates compiled in, from `Cargo.lock`, and the
   notices of the Rust standard library.
-- `site/build.py --remesh <module>` builds the page, in a folder named after what it holds, so
+- `site/try_page.py <module>`, after `site/build.py --try`, writes the page, in a folder named after what it holds, so
   that a browser never mixes two versions; `pages.yml` builds the module from the commit.
 - Tests: `crates/openclare-wasm/node/test.mjs` (the module against the native engine),
   `site/test_try.mjs` (the page in Chrome and Edge, on a computer and on a phone's screen) and

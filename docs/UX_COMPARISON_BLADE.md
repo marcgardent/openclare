@@ -2,6 +2,8 @@
 
 *[Version française](UX_COMPARISON_BLADE.fr.md)*
 
+<p class="subtitle">What openclare and Blade each do to draw curves on a mesh, row by row, where they differ, and how to make them one UX.</p>
+
 One row per thing the user wants to do, what each project does for it, where they differ, and a proposal to make
 them the same. The aim is one UX for both, so that an artist who learns one knows the other.
 

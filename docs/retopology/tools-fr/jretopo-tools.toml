@@ -1,0 +1,10 @@
+purpose = "une retopologie manuelle plus rapide, sans mode à part"
+method = "des outils pointer-cliquer sur la source en Edit Mode : Create, Quad Strip, Face Fill (triangles, quads ou bouchons, avec un quatrième sommet suggéré), Grid, Loops et un outil Edit à pinceau avec aimantation, plus un shader qui dessine le maillage de retopologie par-dessus la source"
+notes = "La version 5, annoncée par l'auteur sur Blender Artists le 2026-08-07, a refait l'interface et ajouté la prise en charge de Blender 5.2. La page Superhive n'indique que Blender 5.2 ; sa FAQ et sa description disent encore Blender 4 et plus. Aussi vendu en lot avec JBake à 29,99 USD."
+price = "19,99 USD"
+what = [
+  "outils, 19,99 USD, GPL, Blender 5.2, plus de 80 ventes, lot avec JBake, Windows, macOS et Linux, boucles ajoutées en traçant une ligne",
+  "outils Create, Edit, Quad Strip, Grid et Face Fill ; le shader",
+  "pas de mode de retopologie à part, Blender 4 et plus, mises à jour gratuites",
+  "JRetopo Tools 5 pour Blender 5.2, publié par jayanam le 2026-08-07",
+]

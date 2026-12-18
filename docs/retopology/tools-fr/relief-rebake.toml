@@ -1,0 +1,10 @@
+purpose = "reconstruire des maillages de reliefs désordonnés (panneaux générés par IA, scannés ou remaillés) en champs de hauteur propres en quads"
+method = "lance des rayons sur l'objet depuis le dessus, sur une grille régulière, nettoie la carte de hauteur, et construit une grille de quads étanche avec des parois latérales droites et une base plane"
+notes = "Pour les reliefs seulement : le relief doit faire face à +Z et les surplombs sont perdus, car un champ de hauteur ne garde qu'un Z par XY. Le coût croît avec le carré de la résolution (1575 par défaut). Ne demande que numpy, livré avec Blender. Une seule version, aucun commit depuis le 2026-08-29."
+price = "gratuit"
+also_price = ["gratuit"]
+what = [
+  "auteur, GPL-3.0-or-later, 1.0.0 (2026-08-29), Blender 4.2 LTS et plus récent, méthode",
+  "README (méthode, +Z seulement, surplombs perdus), GPL-3.0, le zip de l'extension, dernier commit le 2026-08-29",
+  "échantillonné sur une grille régulière, quads réguliers ; ne demande que numpy",
+]

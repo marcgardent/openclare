@@ -1,0 +1,11 @@
+purpose = "remailler l'objet sélectionné avec l'algorithme CWF"
+method = "simplification de maillage CWF (consolidating weak features), compilée en un module Python que le greffon charge ; l'échantillonnage fixe le nombre de faces, une pré-simplification optionnelle l'accélère"
+notes = "Abandonné, d'après l'issue #3 : le module compilé ne se charge pas sous Blender 5.1, un utilisateur dit qu'il ne marche qu'avec la 3.6, et les auteurs n'ont pas répondu ; les binaires livrés visent Python 3.10 et 3.11 sous Windows et macOS, aucun sous Linux. Aucune version publiée depuis la V0.0.3 (2024-06-15) ; le dernier commit, le 2025-05-23, corrigeait l'issue #1. Le dépôt n'a pas de licence, alors que le code CWF sur lequel il s'appuie est en AGPL-3.0. CWF simplifie en triangles."
+price = "gratuit"
+what = [
+  "README (CWF dans Blender 3.6+), aucun fichier de licence, binaires pour Python 3.10 et 3.11 sous Windows et macOS seulement, dernier commit le 2025-05-23 ; conseil du README : éviter les maillages non-variétés ; cxxlibs ne contient que des compilations windows et macosx",
+  "V0.0.1 à V0.0.3 (du 2024-06-03 au 2024-06-15)",
+  "ImportError du module compilé sous Blender 5.1 (2026-04-15), un commentaire disant qu'il ne marche qu'avec la 3.6, aucune réponse des auteurs",
+  "l'article de CWF et son code, AGPL-3.0",
+  "résumé de CWF : la QEM garde les lignes caractéristiques fortes, le poids décroissant aligne les caractéristiques faibles",
+]

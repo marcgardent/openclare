@@ -1,0 +1,12 @@
+purpose = "retopologie en quads pilotée par l'artiste, pour personnages, créatures et maillages organiques"
+method = "des traits dessinés sur la source deviennent des bandes de quads, des bandes guides, des patchs (lignes et colonnes réglées pendant le tracé), des boucles de contour et des capuchons circulaires ; des outils d'extension, de couture et de soudure joignent les morceaux, et des brosses d'affinage et de déplacement gardent les sommets sur la surface"
+notes = "Version 2.0.0, sans date de sortie ; publié sur Superhive il y a environ 2 mois. Selon le guide, testé avec Blender 4.2 et 5.2.2, sous Windows, macOS et Linux. La FAQ le dit piloté par l'artiste plutôt que remailleur en un clic."
+price = "18 USD (promotion de lancement ; 24 USD sinon)"
+what = [
+  "outils de la V2, 18 USD en promotion au lieu de 24 USD, GPL, Blender 4.2 - 5.2, plus de 50 ventes, publié il y a environ 2 mois",
+  "version 2.0.0, Blender 4.2 ou plus récent, testé sur 4.2 et 5.2.2, liste des outils",
+  "interactif et piloté par l'artiste, pas automatique",
+  "avis d'il y a environ 2 mois et 22 jours",
+  "exigences de la V2.0.0 : Windows, macOS, Linux ; symétrie en Y et Z ajoutée en V2 ; Contour Loop autour des formes arrondies",
+  "Windows, macOS et Linux ; boucles de topologie contrôlées autour des formes cylindriques ou arrondies ; insertion et retrait de boucles",
+]

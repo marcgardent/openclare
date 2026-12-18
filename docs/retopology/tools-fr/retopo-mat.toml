@@ -1,0 +1,11 @@
+purpose = "un affichage plus lisible et une projection rapide pour la retopologie manuelle"
+method = "règle l'affichage de la référence et du maillage de retopologie (matériau, épaisseur du filaire, taille des sommets), projette un maillage sur une surface par un Shrinkwrap rapide dont le décalage et l'épaisseur changent en temps réel, et ajoute un modificateur Mirror rapide"
+notes = "État déduit : Superhive n'indique que Blender 2.83 à 3.0, le produit a été publié il y a environ 5 ans, et les deux avis ont environ 5 ans ; le journal des modifications (1_5_2, 1_5_3) n'est pas daté. Les pages lues ne mentionnent ni shaders, ni matcaps, ni contraste."
+price = "20 USD"
+also_price = ["20 USD"]
+what = [
+  "description, 20 USD, GPL, Blender 2.83 - 3.0, journal des modifications jusqu'à 1_5_3, publié il y a environ 5 ans",
+  "deux avis, tous deux d'environ 5 ans",
+  "20 USD, vendeur luwizart",
+  "modificateur Mirror rapide (1_5_3)",
+]

@@ -1,0 +1,9 @@
+purpose = "patchs de retopologie où l'utilisateur maîtrise le flux des arêtes et la place des pôles"
+method = "l'utilisateur dessine sur la source un bord fermé de 2 à 6 côtés ; l'outil le remplit d'un patch de quads dont les seuls pôles sont des N-pôles et des E-pôles, et l'utilisateur change le motif, la position des pôles et le nombre de boucles intérieures avant d'appliquer"
+notes = "Le journal des mises à jour n'a pas de dates. Son historique dans le dépôt de la documentation date les entrées : 2.1.0 (Blender 5.0) au plus tard le 2025-10-09, 2.1.1 au plus tard le 2026-02-21, 2.1.2 au plus tard le 2026-09-02. Interface en anglais, chinois et japonais. Accroche aussi les sommets sélectionnés à la surface sans modificateur."
+price = "14,90 USD"
+what = [
+  "description, journal des mises à jour jusqu'à la 2.1.0, 14,90 USD, GPL, Blender 3.3 - 5.2, plus de 900 ventes ; l'utilisateur change la position des pôles (lu le 2026-10-29)",
+  "journal des mises à jour jusqu'à la 2.1.2",
+  "dates des commits du journal des mises à jour (2025-10-09, 2026-02-21, 2026-09-02), lues avec gh api",
+]

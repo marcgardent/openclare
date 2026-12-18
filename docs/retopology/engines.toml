@@ -278,7 +278,7 @@ kind = "library"
 method = "a library of geometric algorithms; its surface remesher places points by a centroidal Voronoi tessellation (CVT) and builds triangles, isotropic or adapted to curvature"
 licence = "BSD-3-Clause"
 source = "https://github.com/BrunoLevy/geogram"
-notes = "Development started in 2000; no first release date was found. Symposium on Geometry Processing Software Award 2023. AutoRemesher used it until 1.1.0; Autoremesher NOW! names Geogram CVT for its Tris → Tris operation."
+notes = "Development started in 2000; no first release date was found. Symposium on Geometry Processing Software Award 2023. AutoRemesher used it until 1.1.0; Autoremesher names Geogram CVT for its Tris → Tris operation."
 checked = 2026-10-29
 
 [[engine.papers]]

@@ -1,0 +1,14 @@
+purpose = "retopologie automatique en quads, édition Community"
+method = "T-mesh de boucles d'arêtes fermées, quantifié et fermé ; voir docs/research"
+notes = "L'archive Windows a été lancée dans un Blender pour Windows ; les archives macOS passent les tests de l'interface C mais n'ont pas encore été lancées dans un Blender. Les boucles tracées sur le modèle avec l'outil Loops donnent au résultat des lignes d'arêtes, marquées sharp, seam ou crease ; les pôles déplacés ou ajoutés sur un résultat sont gardés par le remaillage suivant. Blender propose chaque version depuis le dépôt d'extensions du site."
+price = "gratuit"
+also_price = [
+  "gratuit",
+]
+what = [
+  "dernière version publiée et sa date",
+  "licence et plus ancienne version de Blender",
+  "archives pour linux-x64, windows-x64, macos-arm64 et macos-x64, macOS pas encore lancé dans un Blender ; le dépôt d'extensions ; rien d'autre à installer ni à télécharger ; Adaptive Size (0 % : une seule taille), Hard Edges, Follow Curvature, Fewer Irregular Vertices ; les outils Loops et Poles",
+  "--adaptivity, de quads d'une seule taille à des tailles qui suivent la courbure ; --curves pour les boucles en ligne de commande",
+  "le greffon ne bake rien ; les boucles gardées sur le maillage et l'outil Loops (pull requests #354, #404, #437)",
+]

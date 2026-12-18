@@ -1,0 +1,10 @@
+purpose = "remaillage qui garde les arêtes le long des bords ouverts"
+method = "remaillage local avec les opérateurs de Blender (split, collapse, dissolve), sommets tirés selon la direction de l'arête de bord la plus proche (KD-tree), reprojetés sur la source ; triangles réunis en quads en option"
+notes = "L'original de Jean Da Costa (jeacom25b) est gratuit sur GitHub et n'a reçu aucun commit depuis le 2021-04-14."
+price = "10 USD"
+also_price = ["prix libre (10 USD suggérés)", "gratuit (l'original, de Jean Da Costa)"]
+what = [
+  "prix, licence, Blender 2.81 - 5.2 ; garde les arêtes repérées par angle, seam, sharp, bevel weight et crease, miroir sur X/Y/Z après le remaillage (lu le 2026-10-29)",
+  "prix libre, 10 USD suggérés",
+  "le greffon original : méthode, dernier commit le 2021-04-14, aucune licence déclarée",
+]
