@@ -25,6 +25,8 @@ Mesh Overlay part de là : chaque point est arrimé à une face, et on édite la
 
 Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le modèle quand il bouge. Pour cela, openclare répond à trois questions, chacune s'appuyant sur la précédente.
 
+<aside class="author-note" style="display:flex;gap:14px;align-items:flex-start;border-left:3px solid var(--teal);padding:10px 14px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="" width="48" height="48" style="border-radius:50%;flex:none"><div><strong>Note de Marc Gardent</strong><br>J'ai toujours apprécié l'outil de peinture des couleurs de sommets (vertex color). Il a ses défauts, qu'un maillage dense peut compenser. Cette idée de s'arrimer dans la face pour apporter des solutions m'a toujours paru une piste à creuser pour faire des outils vectoriels non destructifs.</div></aside>
+
 <figure class="dom-hub"><style>.dom-hub{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;color:var(--ink)}.dom-hub figcaption{color:var(--slate)}.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}</style>
 <svg viewBox="0 0 780 215" role="img" aria-label="Trois cases : un point arrimé par trois poids sur un triangle ; deux triangles dépliés où le trajet est une droite ; une feuille plane portant une courbe, roulée sur deux faces">
 <defs><marker id="dom-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
