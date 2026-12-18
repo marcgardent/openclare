@@ -61,14 +61,35 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
 
-## Anchoring a point
+## From a 3D point to an anchored point
 
-1. A BVH tree gives the nearest place of the surface, and its **face**.
+We start from a point X in space. The task is to find the triangle and the two weights that carry it.
+
+<figure class="plate">
+<svg viewBox="0 0 520 250" role="img" aria-label="Side view: a point X above the plane of a triangle is dropped perpendicularly onto the plane at P, which is then written in weights">
+<path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
+<text x="150" y="238" style="fill:var(--b)">the plane of triangle ABC, seen edge-on</text>
+<path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
+<path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
+<circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
+<text x="274" y="46">X: the 3D point</text>
+<text x="296" y="182" style="fill:var(--a)">P: nearest place</text>
+<text x="52" y="222">A</text><text x="460" y="108">B</text>
+</svg>
+<figcaption>X is dropped perpendicularly onto the plane. Only P, on the surface, is written in weights.</figcaption>
+</figure>
+
+1. A BVH tree gives the nearest place P of the surface to X, and its **face**.
 2. openclare lists that face's triangles from Blender's `loop_triangles`, grouped by `polygon_index`.
-3. For each triangle it computes (u, v), with the point projected on the triangle's plane, and keeps the one with the largest `min(1−u−v, u, v)`: the triangle the point is most inside.
-4. The point is moved onto that place: `co = a·(1−u−v) + b·u + c·v`. The weights are not clamped.
+3. In each triangle, write d = P − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
 
-**No corner is chosen.** a, b, c are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
+[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
+
+4. The triangle where the smallest of wA, wB, wC is largest is kept: the one the point is most inside. For a flat triangle (determinant 0) both weights are 0.
+5. The position is recomputed from the weights, so the stored point lies exactly on its triangle. The weights are not clamped.
+
+**No corner is chosen.** A, B, C are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">
 <svg viewBox="0 0 520 260" role="img" aria-label="A convex quad is split along vertices 0 and 2; a quad concave at vertex 3 is split along vertices 1 and 3">
@@ -87,35 +108,9 @@ openclare stores only two of them, u = wB and v = wC. The third is not needed: w
 <figcaption>Blender's split of a quad, checked in Blender 5.3.1. On the left, with vertex 0 at (0,0) and vertex 2 at (4,4), P = (3,1) gives u = .50, v = .25 in triangle (0,1,2). In triangle (0,2,3) it gives v = −.50, so (0,1,2) wins. N-gons go through the same steps with more triangles.</figcaption>
 </figure>
 
-## The other way: from a click to the weights
+## From an anchored point to a 3D point
 
-Drawing starts from a position, not from weights. The position is **projected onto the surface**, then written in the weights of the triangle it lands in. Dragging P in the figure above is this second step.
-
-<figure class="plate">
-<svg viewBox="0 0 520 250" role="img" aria-label="Side view: a point X above the plane of a triangle is dropped perpendicularly onto the plane at P, which is then written in weights">
-<path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
-<text x="150" y="238" style="fill:var(--b)">the plane of triangle ABC, seen edge-on</text>
-<path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
-<path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
-<circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
-<text x="274" y="46">X: the click</text>
-<text x="296" y="182" style="fill:var(--a)">P: nearest place</text>
-<text x="52" y="222">A</text><text x="460" y="108">B</text>
-</svg>
-<figcaption>X is dropped perpendicularly onto the plane. Only P, on the surface, is written in weights.</figcaption>
-</figure>
-
-1. A BVH tree gives the nearest place P of the surface to X, and its face. The triangles of that face are then tried one by one.
-2. In one triangle, write d = P − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
-
-<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
-[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
-
-The triangle where the smallest of wA, wB, wC is largest is kept. For a flat triangle (determinant 0) both weights are 0. The position is then recomputed from the weights, so the stored point lies exactly on its triangle. Source: [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
-
-## Following a deformation
-
-While the faces stay the same (sculpt without Dyntopo, Grab, shape key, armature), nothing is searched: the new position is read from the stored vertices and weights.
+This way, nothing is searched: P = wA·A + wB·B + wC·C, with the current positions of the three stored vertices. This is why the point follows the mesh while its faces stay the same (sculpt without Dyntopo, Grab, shape key, armature).
 
 <figure class="plate">
 <svg viewBox="0 0 600 250" role="img" aria-label="The triangle deforms; the point keeps the same weights and its handle turns with the triangle">

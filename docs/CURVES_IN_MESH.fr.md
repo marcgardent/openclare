@@ -61,14 +61,35 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
 
-## Arrimer un point
+## Du point 3D au point arrimé
 
-1. Un arbre BVH donne le point le plus proche de la surface, et sa **face**.
+On part d'un point X de l'espace. Il s'agit de trouver le triangle et les deux poids qui le portent.
+
+<figure class="plate">
+<svg viewBox="0 0 520 250" role="img" aria-label="Vue de profil : un point X au-dessus du plan d'un triangle est projeté perpendiculairement sur le plan en P, qui est ensuite écrit en poids">
+<path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
+<text x="150" y="238" style="fill:var(--b)">le plan du triangle ABC, vu de profil</text>
+<path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
+<path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
+<circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
+<text x="274" y="46">X : le point 3D</text>
+<text x="296" y="182" style="fill:var(--a)">P : le plus proche</text>
+<text x="52" y="222">A</text><text x="460" y="108">B</text>
+</svg>
+<figcaption>X est projeté perpendiculairement sur le plan. Seul P, sur la surface, est écrit en poids.</figcaption>
+</figure>
+
+1. Un arbre BVH donne le point P de la surface le plus proche de X, et sa **face**.
 2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`.
-3. Pour chaque triangle il calcule (u, v), le point étant projeté sur le plan du triangle, et garde celui où `min(1−u−v, u, v)` est le plus grand : le triangle où le point est le plus à l'intérieur.
-4. Le point est ramené à cet endroit : `co = a·(1−u−v) + b·u + c·v`. Les poids ne sont pas bornés.
+3. Dans chaque triangle, on pose d = P − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
 
-**Aucun coin n'est choisi.** a, b, c sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
+[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
+
+4. On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand : celui où le point est le plus à l'intérieur. Pour un triangle plat (déterminant nul), les deux poids valent 0.
+5. La position est recalculée à partir des poids : le point stocké est exactement sur son triangle. Les poids ne sont pas bornés.
+
+**Aucun coin n'est choisi.** A, B, C sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">
 <svg viewBox="0 0 520 260" role="img" aria-label="Un quad convexe est coupé selon les sommets 0 et 2 ; un quad concave au sommet 3 est coupé selon les sommets 1 et 3">
@@ -87,35 +108,9 @@ openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas néces
 <figcaption>La coupe d'un quad par Blender, vérifiée dans Blender 5.3.1. À gauche, avec le sommet 0 en (0,0) et le sommet 2 en (4,4), P = (3,1) donne u = 0,50 et v = 0,25 dans le triangle (0,1,2). Dans le triangle (0,2,3) il donne v = −0,50 : (0,1,2) l'emporte. Les n-gones suivent les mêmes étapes, avec plus de triangles.</figcaption>
 </figure>
 
-## Dans l'autre sens : du clic aux poids
+## Du point arrimé au point 3D
 
-Le dessin part d'une position, pas de poids. La position est **projetée sur la surface**, puis écrite dans les poids du triangle où elle tombe. Glisser P dans la figure ci-dessus est cette seconde étape.
-
-<figure class="plate">
-<svg viewBox="0 0 520 250" role="img" aria-label="Vue de profil : un point X au-dessus du plan d'un triangle est projeté perpendiculairement sur le plan en P, qui est ensuite écrit en poids">
-<path d="M60,200L460,120" style="stroke:var(--b)" stroke-width="3"/>
-<text x="150" y="238" style="fill:var(--b)">le plan du triangle ABC, vu de profil</text>
-<path d="M260,50L281.1,155.8" stroke="currentColor" stroke-dasharray="5 4"/>
-<path d="M269.3,158.2L267.1,146.4L278.8,144.2" fill="none" stroke="currentColor" opacity=".6"/>
-<circle cx="260" cy="50" r="6" style="fill:var(--c)"/><circle cx="281.1" cy="155.8" r="6" style="fill:var(--a)"/>
-<text x="274" y="46">X : le clic</text>
-<text x="296" y="182" style="fill:var(--a)">P : le plus proche</text>
-<text x="52" y="222">A</text><text x="460" y="108">B</text>
-</svg>
-<figcaption>X est projeté perpendiculairement sur le plan. Seul P, sur la surface, est écrit en poids.</figcaption>
-</figure>
-
-1. Un arbre BVH donne le point P de la surface le plus proche de X, et sa face. Les triangles de cette face sont alors essayés un à un.
-2. Dans un triangle, on pose d = P − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
-
-<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
-[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
-
-On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand. Pour un triangle plat (déterminant nul), les deux poids valent 0. La position est ensuite recalculée à partir des poids : le point stocké est exactement sur son triangle. Source : [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
-
-## Suivre une déformation
-
-Tant que les faces restent les mêmes (sculpt sans Dyntopo, Grab, shape key, armature), rien n'est cherché : la nouvelle position se lit à partir des sommets et des poids stockés.
+Dans ce sens, rien n'est cherché : P = wA·A + wB·B + wC·C, avec les positions actuelles des trois sommets stockés. C'est pour cela que le point suit le maillage tant que ses faces restent les mêmes (sculpt sans Dyntopo, Grab, shape key, armature).
 
 <figure class="plate">
 <svg viewBox="0 0 600 250" role="img" aria-label="Le triangle se déforme ; le point garde les mêmes poids et sa poignée tourne avec le triangle">
