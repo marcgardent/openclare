@@ -14,7 +14,7 @@ Marks on the bench exist only for the tools that `bench` names: see [the models]
 |---|---|---|---|---|---|---|---|
 | [AutoRemesher](tools/autoremesher.toml) | automatic | quad-dominant | own | free | GitHub | — | active |
 | [AutoRemesher Bridge](tools/autoremesher-bridge.toml) | automatic | quad-dominant | autoremesher | free | GitHub | 4.2–5.2 | active |
-| [Autoremesher NOW! \| Automatic Remeshing](tools/autoremesher-now.toml) | automatic | quad-dominant, triangles | geogram | paid | Superhive (formerly Blender Market) | 5.1 | active |
+| [Autoremesher](tools/autoremesher-now.toml) | automatic | quad-dominant, triangles | geogram | paid | Superhive (formerly Blender Market) | 5.1 | active |
 | [AutoRemesher Quad: One-Click Quad Remesh](tools/autoremesher-quad.toml) | automatic | quad-dominant | autoremesher | paid | Superhive (formerly Blender Market) | 3.3–5.2 | active |
 | [Blender CWF Remesher](tools/cwf-remesher.toml) | automatic | triangles | cwf | free | GitHub | 3.6+ | abandoned |
 | [Blender Instant Mesh Bridge](tools/instant-mesh-bridge.toml) | automatic | quads, quad-dominant, triangles | instant-meshes | free | GitHub | 2.90–4.1 | stale |
