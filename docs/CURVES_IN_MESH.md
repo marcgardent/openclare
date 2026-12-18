@@ -64,7 +64,11 @@ Here is the interactive geometric figure, where you can move the points.
 </svg>
 </figure>
 
-openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products, shown below.
+As a reminder:
+
+- A is the origin of the frame and the first vertex of the array;
+- B is the second vertex, AB gives the vector u;
+- C is the last vertex, AC gives the vector v.
 
 ## From a 3D point to an anchored point
 

@@ -64,7 +64,11 @@ Voici la figure géométrique interactive, où vous pouvez déplacer les points.
 </svg>
 </figure>
 
-openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires, détaillés plus bas.
+Pour rappel :
+
+- A est l'origine du repère et le premier sommet du tableau ;
+- B est le deuxième sommet, AB donne le vecteur u ;
+- C est le dernier sommet, AC donne le vecteur v.
 
 ## Du point 3D au point arrimé
 
