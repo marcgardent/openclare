@@ -9,9 +9,9 @@
 Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le modèle quand il bouge. Pour cela, openclare répond à trois questions, chacune s'appuyant sur la précédente.
 
 <figure class="dom-hub"><style>.dom-hub{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;color:var(--ink)}.dom-hub figcaption{color:var(--slate)}.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:760px;height:auto;display:block;margin:0 auto}</style>
-<svg viewBox="0 0 780 215" role="img" aria-label="Trois cases : un point ancré par trois poids sur un triangle ; deux triangles dépliés où le trajet est une droite ; une feuille plane portant une courbe, roulée sur deux faces">
+<svg viewBox="0 0 780 215" role="img" aria-label="Trois cases : un point arrimé par trois poids sur un triangle ; deux triangles dépliés où le trajet est une droite ; une feuille plane portant une courbe, roulée sur deux faces">
 <defs><marker id="dom-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
-<g transform="translate(0,0)"><text x="10" y="16" class="h">1. Ancrer un point</text><g transform="translate(0,10)"><polygon points="30,150 174,150 30,42" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<g transform="translate(0,0)"><text x="10" y="16" class="h">1. Arrimer un point</text><g transform="translate(0,10)"><polygon points="30,150 174,150 30,42" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M66,114L30,150M66,114L174,150M66,114L30,42" stroke="currentColor" stroke-dasharray="4 3" opacity=".6"/>
 <circle cx="66" cy="114" r="5" fill="currentColor"/>
 <text x="26" y="166" class="n">A</text><text x="170" y="166" class="n">B</text><text x="12" y="46" class="n">C</text>
@@ -43,7 +43,7 @@ Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le mod
 | 2. Comment avancer tout droit sur la surface ? | En dépliant à plat les triangles que l'on traverse. | [Les géodésiques](../../docs/GEODESICS.fr.md) |
 | 3. Quelle ligne entre deux points ? | Une courbe de Bezier dessinée à plat, puis roulée sur le maillage par des pas géodésiques. | [Les courbes sur le maillage](../../docs/CURVES_ROLLED.fr.md) |
 
-## 1. Ancrer un point
+## 1. Arrimer un point
 
 Un point de la courbe ne mémorise pas seulement sa position dans l'espace : il retient **un triangle** du maillage et **trois poids** qui placent le point dans ce triangle. Si le triangle bouge, le point le suit. C'est la brique de base : tout le reste parle de points ainsi posés.
 
@@ -53,7 +53,7 @@ Pour avancer tout droit sur la surface, openclare déplie à plat seulement les 
 
 ## 3. Rouler une courbe
 
-Entre deux points ancrés, openclare dessine une courbe de Bezier *sur une feuille plane*, puis roule la feuille sur le maillage, comme une roue sur une route, par beaucoup de petits pas géodésiques. Là où le maillage est plat, la courbe est exactement celle de la feuille. Ailleurs, elle s'en approche au mieux. La courbe obtenue, elle, n'est pas une géodésique ; seuls ses pas le sont.
+Entre deux points arrimés, openclare dessine une courbe de Bezier *sur une feuille plane*, puis roule la feuille sur le maillage, comme une roue sur une route, par beaucoup de petits pas géodésiques. Là où le maillage est plat, la courbe est exactement celle de la feuille. Ailleurs, elle s'en approche au mieux. La courbe obtenue, elle, n'est pas une géodésique ; seuls ses pas le sont.
 
 ## À côté : Grease Pencil v3
 
