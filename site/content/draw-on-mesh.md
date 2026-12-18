@@ -10,6 +10,8 @@
 
 ## What exists
 
+None of the solutions Blender offers takes the side of anchoring on a face in a natural and resilient way.
+
 In Blender, three ways let one draw a curve on a model today. For a remeshing engine, what they give is enough: curves roughly on the surface. What falls short is the artist's experience, drawing them and above all editing them.
 
 **[Grease Pencil v3](https://docs.blender.org/manual/en/latest/grease_pencil/index.html).** A Grease Pencil point is a position in space. It can be placed on the surface when it is drawn, but it is not attached to it: when the mesh is sculpted, the point stays where it was, in the air or inside. Between two points, the cubic goes through space, not along the surface. The details are on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
@@ -20,8 +22,6 @@ In Blender, three ways let one draw a curve on a model today. For a remeshing en
 **[Annotations](https://docs.blender.org/manual/en/latest/interface/annotate_tool.html).** The Annotate tool draws free-hand, in lines or in polygons. With the *Surface* placement, the stroke is laid on the object under the mouse when it is drawn. After that, it does not move with the model. And it cannot be edited: the only way back is the eraser, then a new stroke.
 
 **A curve held by [Shrinkwrap](https://docs.blender.org/manual/en/latest/modeling/modifiers/deform/shrinkwrap.html).** An ordinary Bezier curve, held on the model by the Shrinkwrap modifier, is brought back to the surface at each evaluation, to the nearest place or by projection. The projection is fragile: on a thin or hollow part, the nearest place jumps from one face to another. And the curve is hard to edit: one edits the curve before the projection, so its control points and handles are not where the stroke is seen. The point slides as the surface slides under it; it is not carried by it.
-
-None of the solutions Blender offers takes the side of anchoring on a face in a natural and resilient way.
 
 Mesh Overlay starts from there: each point is anchored to a face, and the curve is edited where it is seen, on the surface.
 

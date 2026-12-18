@@ -10,6 +10,8 @@
 
 ## Ce qui existe
 
+Aucune des solutions proposées par Blender ne prend le parti de s'arrimer sur une face de manière naturelle et résiliente.
+
 Dans Blender, trois voies permettent aujourd'hui de dessiner une courbe sur un modèle. Pour un moteur de remaillage, ce qu'elles produisent suffit : des courbes à peu près sur la surface. Ce qui pèche, c'est l'expérience de l'artiste, pour les dessiner et surtout pour les reprendre.
 
 **[Grease Pencil v3](https://docs.blender.org/manual/fr/latest/grease_pencil/index.html).** Un point de Grease Pencil est une position dans l'espace. On peut le poser sur la surface au moment du tracé, mais il n'y est pas attaché : quand le maillage est sculpté, le point reste où il était, dans le vide ou à l'intérieur. Entre deux points, la cubique passe dans l'espace, pas sur la surface. Le détail est sur la page [Mesh Overlay et Grease Pencil](../../docs/CURVES_GP3.fr.md).
@@ -20,8 +22,6 @@ Dans Blender, trois voies permettent aujourd'hui de dessiner une courbe sur un m
 **Les [annotations](https://docs.blender.org/manual/fr/latest/interface/annotate_tool.html).** L'outil Annotate trace à main levée, en ligne ou en polygone. Avec le placement *Surface*, le trait est posé sur l'objet sous la souris au moment où on le dessine. Ensuite, il ne bouge plus avec le modèle. Et il ne s'édite pas : la seule reprise possible est la gomme, puis un nouveau trait.
 
 **Une courbe plaquée par [Shrinkwrap](https://docs.blender.org/manual/fr/latest/modeling/modifiers/deform/shrinkwrap.html).** Une courbe de Bezier ordinaire, plaquée sur le modèle par le modificateur Shrinkwrap, est ramenée à la surface à chaque évaluation, au point le plus proche ou par projection. La projection est fragile : sur une partie fine ou creuse, le point le plus proche saute d'une face à l'autre. Et la courbe est difficile à éditer : on édite la courbe d'avant la projection, si bien que ses points de contrôle et ses poignées ne sont pas là où l'on voit le trait. Le point glisse quand la surface glisse sous lui ; il n'est pas porté par elle.
-
-Aucune des solutions proposées par Blender ne prend le parti de s'arrimer sur une face de manière naturelle et résiliente.
 
 Mesh Overlay part de là : chaque point est arrimé à une face, et on édite la courbe là où on la voit, sur la surface.
 
