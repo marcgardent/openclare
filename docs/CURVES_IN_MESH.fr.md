@@ -26,7 +26,7 @@ Un point garde les **trois sommets d'un triangle** et **deux de ses trois poids*
 
 Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La courbe stocke `anchored`, une clé de la topologie. Source : [courbes.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
-## Les trois poids
+## Les coordonnées barycentriques
 
 Ce sont les **coordonnées barycentriques** du point. On prend les sommets A, B et C du triangle dans l'ordre de Blender. Un poids est attribué à chaque sommet, et le point est le centre de gravité des trois sommets ainsi pesés. Les poids font 1 à eux trois :
 

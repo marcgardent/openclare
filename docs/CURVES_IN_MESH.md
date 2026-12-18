@@ -26,7 +26,7 @@ A point keeps the **three vertices of one triangle** and **two of its three weig
 
 Control points add `left_frame` and `right_frame` for their handles. The curve stores `anchored`, a key of the topology. Source: [curves.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 
-## The three weights
+## Barycentric coordinates
 
 These are the **barycentric coordinates** of the point. The vertices A, B and C of the triangle are taken in Blender's order. A weight is given to each vertex, and the point is the centre of gravity of the three vertices so weighted. The weights add up to 1:
 
