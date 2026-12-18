@@ -6,9 +6,6 @@ The experimental features, and what is left to do. The stable features are in
 [Features](docs/FEATURES.md); the tickets are the
 [issues](https://github.com/marcgardent/openclare/issues), cited by their number.
 
-Rewritten on 31 October 2026 from the features as they are, brought up to date on 18 December 2026. The rule since 8 October 2026
-stands: what improves the mesh comes before side features.
-
 ## 1. Experimental features
 
 Curiosities of very uneven maturity: they run and can be tried, but they may change. In the

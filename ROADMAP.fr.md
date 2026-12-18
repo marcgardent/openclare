@@ -6,9 +6,6 @@ Les fonctionnalités expérimentales, et ce qui reste à faire. Les fonctionnali
 [Fonctionnalités](docs/FEATURES.fr.md) ; les tickets sont les
 [issues](https://github.com/marcgardent/openclare/issues), citées par leur numéro.
 
-Réécrite le 31 octobre 2026 à partir des fonctions telles qu'elles sont, mise à jour le 18 décembre 2026. La règle du 8 octobre
-2026 tient : ce qui améliore le maillage passe avant les fonctions annexes.
-
 ## 1. Fonctionnalités expérimentales
 
 Des curiosités aux niveaux de maturité très inégaux : elles tournent et on peut les essayer, mais
