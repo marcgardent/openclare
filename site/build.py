@@ -1145,8 +1145,10 @@ class Site:
                                      f'<span class="article-text"><span class="kicker">{label}</span>'
                                      f'<strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a>')
                     else:
-                        links.append('<span></span>')
-                nav = f'<nav class="series article-cards" aria-label="{words["overlay"]}" style="margin-top:3rem">{"".join(links)}</nav>'
+                        links.append('<span aria-hidden="true"></span>')
+                nav = (f'<nav class="series" aria-label="Draw on Mesh" style="margin-top:3rem;padding:16px 20px 20px;border:1px solid var(--rule);border-radius:10px;background:var(--surface)">'
+                       f'<p class="kicker" style="margin:0 0 12px">Draw on Mesh</p>'
+                       f'<div class="article-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">{"".join(links)}</div></nav>')
                 page = path.read_text(encoding="utf-8")
                 marker = "</div>\n</div>\n</main>"
                 assert page.count(marker) == 1, key
