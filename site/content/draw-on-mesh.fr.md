@@ -17,6 +17,8 @@ Dans Blender, deux voies permettent aujourd'hui de dessiner une courbe sur un mo
 
 Mesh Overlay part de là : chaque point est arrimé à une face, et on édite la courbe là où on la voit, sur la surface.
 
+> **Note de Marc.** Je suis particulièrement sensible au pipeline non destructif : c'est lui qui fait une bonne UX. Cela explique toute l'énergie dépensée pour Mesh Overlay et Draw on Mesh.
+
 ## L'idée
 
 Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le modèle quand il bouge. Pour cela, openclare répond à trois questions, chacune s'appuyant sur la précédente.
