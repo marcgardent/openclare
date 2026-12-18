@@ -122,11 +122,12 @@ WORDS = {
         "documentation": "Features",
         "features": "Features",
         "anchor": "Anchoring a point on a face",
-        "topology": "When the topology deforms or changes",
+        "deform": "When the mesh deforms",
+        "topology": "When the topology changes",
         "grease": "Mesh Overlay and Grease Pencil",
         "rolled": "Rolling a curve on the mesh",
         "geodesics": "Geodesics",
-        "lost": "Lost anchors",
+        "lost": "When anchors are lost",
         "patches": "From curves to patches",
         "roadmap": "Roadmap",
         "results": "Results",
@@ -187,11 +188,12 @@ WORDS = {
         "documentation": "Fonctionnalités",
         "features": "Fonctionnalités",
         "anchor": "Arrimer un point à une face",
-        "topology": "Quand la topologie se déforme ou change",
+        "deform": "Quand le maillage se déforme",
+        "topology": "Quand la topologie change",
         "grease": "Mesh Overlay et Grease Pencil",
         "rolled": "Rouler une courbe sur le maillage",
         "geodesics": "Les géodésiques",
-        "lost": "Les arrimages disparus",
+        "lost": "Quand les arrimages disparaissent",
         "patches": "Des courbes aux patchs",
         "roadmap": "Feuille de route",
         "results": "Résultats",
@@ -254,6 +256,7 @@ NAVIGATION_TARGETS = {"documentation": "features"}
 DOCUMENTATION = {
     "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
     "anchor": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "deform": ("docs/MESH_DEFORMS.md", "docs/MESH_DEFORMS.fr.md"),
     "topology": ("docs/TOPOLOGY_CHANGES.md", "docs/TOPOLOGY_CHANGES.fr.md"),
     "grease": ("docs/CURVES_GP3.md", "docs/CURVES_GP3.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
@@ -265,7 +268,7 @@ DOCUMENTATION = {
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
 ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
-            ("overlay", ("draw-on-mesh", "anchor", "geodesics", "rolled", "topology", "lost", "patches", "grease")), ("curiosities", ("slices",)))
+            ("overlay", ("draw-on-mesh", "anchor", "geodesics", "rolled", "deform", "topology", "lost", "patches", "grease")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.

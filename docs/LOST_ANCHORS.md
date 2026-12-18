@@ -1,4 +1,4 @@
-# Lost anchors
+# When anchors are lost
 
 *[Version française](LOST_ANCHORS.fr.md)*
 

@@ -1,4 +1,4 @@
-# Les arrimages disparus
+# Quand les arrimages disparaissent
 
 *[English version](LOST_ANCHORS.md)*
 

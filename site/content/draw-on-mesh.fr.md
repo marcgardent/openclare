@@ -69,7 +69,7 @@ Un trait dessiné sur un modèle doit rester **sur la surface** et suivre le mod
 | 1. Où est un point ? | Sur un triangle, repéré par trois poids. | [Arrimer un point à une face](../../docs/CURVES_IN_MESH.fr.md) |
 | 2. Comment avancer tout droit sur la surface ? | En dépliant à plat les triangles que l'on traverse. | [Les géodésiques](../../docs/GEODESICS.fr.md) |
 | 3. Quelle ligne entre deux points ? | Une courbe de Bezier dessinée à plat, puis roulée sur le maillage par des pas géodésiques. | [Rouler une courbe sur le maillage](../../docs/CURVES_ROLLED.fr.md) |
-| Et quand le maillage change ? | openclare voit si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. | [Les arrimages disparus](../../docs/LOST_ANCHORS.fr.md) |
+| Et quand le maillage change ? | openclare voit si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. | [Quand les arrimages disparaissent](../../docs/LOST_ANCHORS.fr.md) |
 | Et ensuite ? | Les courbes découpent la surface en régions ; une région fermée et petite est un patch, rempli de quads. | [Des courbes aux patchs](../../docs/PATCHES.fr.md) |
 
 ## 1. Arrimer un point
