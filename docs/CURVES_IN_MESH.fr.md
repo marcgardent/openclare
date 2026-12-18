@@ -37,7 +37,7 @@ On normalise en prenant wA + wB + wC = 1, et donc :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-Autrement dit, depuis A, on avance de wB le long de l'arête AB, puis de wC le long de l'arête AC. C'est ce que calcule le code, et ce que montre la figure.
+Autrement dit, on établit un repère UV d'origine A, avec AB comme vecteur unité de U et AC comme vecteur unité de V : wB et wC sont les coordonnées u et v de G dans ce repère. C'est ce que calcule le code, et ce que montre la figure.
 
 <figure id="demo" class="plate" data-words='{"stored": "stocké", "with": "avec", "same": "le même point à partir des trois poids"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point G, ou bouge les trois curseurs de poids ; les poids se mettent à jour">

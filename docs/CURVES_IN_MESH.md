@@ -37,7 +37,7 @@ We normalise by taking wA + wB + wC = 1, and so:
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mover><mrow><mi>AG</mi></mrow><mo>→</mo></mover><mo>=</mo><msub><mi>w</mi><mi>B</mi></msub><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover></mtd></mtr></mtable></math></div><pre class="notation-code">AG = wB*AB + wC*AC</pre></div>
 
-In other words, from A, go wB of the way along the edge AB, then wC of the way along the edge AC. This is what the code computes, and what the figure shows.
+In other words, we set up a UV frame with origin A, AB as the unit vector of U and AC as the unit vector of V: wB and wC are the u and v coordinates of G in this frame. This is what the code computes, and what the figure shows.
 
 <figure id="demo" class="plate" data-words='{"stored": "stored", "with": "with", "same": "the same point from the three weights"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point G, or move the three weight sliders; the weights update">
