@@ -185,8 +185,3 @@ Là où des points disparaissent, la courbe est coupée et chaque morceau finit 
 </figure>
 
 Source : [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
-
-## Deux choses à ne pas confondre
-
-- Le moteur Rust a son propre `SurfacePoint` : un indice de triangle et (v, w). Le greffon se sert de la surface du moteur pour poser les courbes sur le maillage, mais une courbe enregistrée dans le fichier garde les sommets et les poids ci-dessus. [surface.rs, lignes 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
-- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réarrimage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.

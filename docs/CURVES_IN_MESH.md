@@ -185,8 +185,3 @@ Where points go, the curve is cut and each piece ends on the rim. A piece with f
 </figure>
 
 Source: [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L87-L99), [number_faces()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L250-L272), [reanchor()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L388-L573), [PR 469](https://github.com/marcgardent/openclare/pull/469).
-
-## Two things not to confuse
-
-- The Rust engine has its own `SurfacePoint`: a triangle index and (v, w). The add-on uses the engine's surface to lay curves on the mesh, but a curve saved in the file keeps the vertices and weights above. [surface.rs, lines 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
-- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) was written as a plan: it names `surface_face` and `surface_bary`, and a re-anchoring that follows the old normal. The G0 row of its milestones says what was built. In the code, a surviving control point goes to the plain nearest place ([lines 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)); the facing test serves the deleted faces and the rim.
