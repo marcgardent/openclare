@@ -34,7 +34,7 @@ from ..mesh_overlay import (
 )
 from ..remesh import (
     curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles, preview,
-    reflection, rows_drawn, settings, shown,
+    rows_drawn, settings, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 
@@ -264,7 +264,6 @@ def register(package, folder):
     loops.register()
     overlay.register()
     anchor.register()
-    reflection.register()
     shown.register()
     live_patches.register()
     column.tools(True)
@@ -307,7 +306,6 @@ def unregister(folder):
     overlay.unregister()
     loop_rows.unregister()
     loops.unregister()
-    reflection.unregister()
     live_patches.unregister()
     shown.unregister()
     picker.unregister()

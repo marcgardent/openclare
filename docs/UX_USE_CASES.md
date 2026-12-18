@@ -7,7 +7,7 @@ gesture or tool, grouped by tool.
 
 It describes the code of `main` at add-on 0.40.0 (`blender/openclare/`), read line by line, not
 the specifications: what a spec asks for and the code does not do is left out, and listed in
-[section 8](#8-gaps-found-while-reading-the-code). The same document is to be written for Blade,
+[section 7](#7-gaps-found-while-reading-the-code). The same document is to be written for Blade,
 the web edition, so that the two can be brought together: the format is kept the same in every
 case for that.
 
@@ -22,8 +22,7 @@ merged), the PRO edition, the command line and the libraries.
 4. [The Draw on Mesh tool](#4-the-curves-tool)
 5. [The Curves panel](#5-the-curves-panel)
 6. [The Poles tool and panel](#6-the-poles-tool-and-panel)
-7. [Reflection Check](#7-reflection-check)
-8. [Gaps found while reading the code](#8-gaps-found-while-reading-the-code)
+7. [Gaps found while reading the code](#7-gaps-found-while-reading-the-code)
 
 Index of the cases:
 
@@ -73,10 +72,6 @@ Index of the cases:
 | [POLES-PIN](#poles-pin--pin-or-free-a-pole) | Pin or free a pole | Poles tool |
 | [POLES-REMOVE](#poles-remove--remove-a-pole) | Remove a pole | Poles tool |
 | [POLES-PANEL](#poles-panel--free-all-clear-show) | Free all, clear, show | Poles panel |
-| [REFLECT-SHOW](#reflect-show--turn-the-check-on) | Turn the check on | Reflection Check |
-| [REFLECT-CHECK](#reflect-check--check-on-demand) | Check on demand | Reflection Check |
-| [REFLECT-SELECT](#reflect-select--go-to-a-fault) | Go to a fault | Reflection Check |
-| [REFLECT-REPAIR](#reflect-repair--repair-in-place) | Repair in Place | Reflection Check |
 | [PREFS-EXPERIMENTAL](#prefs-experimental--show-or-hide-the-experimental-features) | Show or hide the experimental features | preferences |
 
 ## 1. Conventions
@@ -147,8 +142,6 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
   *Ask For*, *Remesh*, *Carry*, *Shading*).
 - 2b. *Ask For* is *Sizes*: *Adaptive Size* is greyed.
 - 2c. Output is *N-gons*: *Creases* is replaced by "Creases: always, for N-gons".
-- 2d. The object is in Edit Mode under a Catmull-Clark Subdivision Surface: the panel
-  *Reflection Check* is shown below ([section 7](#7-reflection-check)).
 
 ### REMESH-RUN · Remesh to Quads
 
@@ -504,7 +497,7 @@ Blender's Object Mode):
 **Extensions**
 
 - 3a. USER presses off the object: nothing is drawn (see also
-  [section 8](#8-gaps-found-while-reading-the-code), item 1).
+  [section 7](#7-gaps-found-while-reading-the-code), item 1).
 - 3b. USER presses within *Close* pixels (15) of an end of an open curve: SYSTEM takes that curve
   up again from there, in its own colour; going back along it erases it from that end; at 8 the
   curve keeps its name and marks.
@@ -1322,110 +1315,7 @@ The tool *Poles (openclare)* works on the active result.
 - *Show Poles* off: the poles are not drawn.
 - A result of triangles, which has no poles: the panel says "A result of triangles has no poles".
 
-## 7. Reflection Check
-
-Experimental. A panel for a mesh under a Catmull-Clark Subdivision Surface, closed at first, with
-its toggle in its header. It works on the cage in Edit Mode. Each kind of fault has its colour,
-the same in the list and the viewport: folded corner quads red, thin ones orange, faces off their
-plane yellow, pinches violet, poles on a curved zone blue, faces of no area magenta. Angles are
-measured on the cage, not on the subdivided surface.
-
-### REFLECT-SHOW · Turn the check on
-
-| | |
-|---|---|
-| Place | Properties, Object Data, *Reflection Check* |
-| Preconditions | Experimental features shown; the object is a mesh with a Catmull-Clark Subdivision Surface |
-| Result | The faults listed and drawn, kept up to date while the cage is edited |
-| Undo | none |
-| Code | `reflection.py`: `OPENCLARE_PT_reflection`, `draw_panel`, the handlers and the overlay |
-
-**Main scenario**
-
-1. USER ticks the checkbox in the header of *Reflection Check* and enters Edit Mode.
-2. SYSTEM shows "Angles are measured on the cage, not on the subdivided surface", *Show the N
-   Worst* (20), *Off the Plane*, *Fold*.
-3. SYSTEM checks the cage and lists "*n* shown out of *m*; *p* poles looked at", then the worst
-   first, one row each, with an icon saying whether it is mended by moving vertices or needs a
-   change of topology, and a legend of the two icons.
-4. SYSTEM draws the N worst in the viewport, each in its colour.
-5. USER edits the cage: SYSTEM draws nothing while the cage is out of date, and checks it again
-   once it has been still for 0.2 s.
-
-**Extensions**
-
-- 1a. Not in Edit Mode: the panel says "In Edit Mode, the faults of the cage are listed here".
-- 3a. *Use Creases* is off on the modifier: SYSTEM says "Use Creases is off: only borders are
-  sharp".
-- 5a. A check of this cage takes longer than 0.05 s (above some 25 000 faces): SYSTEM does not
-  check it by itself; it shows *Check* and "Out of date: a check takes *t* ms"
-  ([REFLECT-CHECK](#reflect-check--check-on-demand)).
-- 5b. A move, a slide or a view being turned is under way: SYSTEM waits for it to end.
-- 4a. Out of X-ray, a fault the cage hides is not drawn.
-
-### REFLECT-CHECK · Check on demand
-
-| | |
-|---|---|
-| Place | *Reflection Check*, *Check* |
-| Preconditions | Edit Mode, the check on, the list out of date |
-| Result | The list and the overlay up to date |
-| Undo | none |
-| Code | `reflection.py`: `OPENCLARE_OT_reflection_check` |
-
-**Main scenario**
-
-1. USER clicks *Check*: SYSTEM checks the cage and says "*n* faults, *t* ms".
-
-### REFLECT-SELECT · Go to a fault
-
-| | |
-|---|---|
-| Place | *Reflection Check*, a row of the list |
-| Preconditions | Edit Mode, faults listed |
-| Result | The face (or vertex) of the fault selected alone and active, in face (or vertex) select mode, the view framed on it |
-| Undo | one step |
-| Code | `reflection.py`: `OPENCLARE_OT_reflection_select` |
-
-**Main scenario**
-
-1. USER clicks a row.
-2. SYSTEM switches the select mode, selects that face or vertex alone, and frames the view on it.
-
-**Extensions**
-
-- 2a. The cage changed since the list was made: SYSTEM checks it again first; if the fault is gone,
-  it warns "No such fault: the cage was checked again".
-
-### REFLECT-REPAIR · Repair in Place
-
-| | |
-|---|---|
-| Place | *Reflection Check*, the box *Repair in Place* |
-| Preconditions | Edit Mode on a cage under Catmull-Clark |
-| Result | Vertices of the cage moved, every vertex, edge and face kept; creases set if asked; a table of what changed |
-| Undo | one step |
-| Code | `reflection.py`: `OPENCLARE_OT_reflection_repair`, `draw_repair`, `RepairSummary` |
-
-**Main scenario**
-
-1. USER selects faces, or none for the whole cage, sets *Bound* (10 %), *Apply the Proposed
-   Creases* (off) and *Sharp From* (30°), and clicks *Repair in Place*.
-2. SYSTEM moves vertices, no further than *Bound* of the shortest of its edges, to flatten the
-   n-gons and straighten the folded and thin corner quads, keeping each repair only if the score
-   of the check gets better.
-3. SYSTEM says what it did in one line, and shows in the box a table, per kind of fault, before
-   and after, and what is left, the worst first, with the reason each was not repaired.
-
-**Extensions**
-
-- 1a. *Apply the Proposed Creases* on: SYSTEM also sets a full crease on each edge folding by
-  *Sharp From* or more where a crease cures a pinch or a pole on a curved zone. If *Use Creases*
-  is off on the modifier, it warns "Use Creases is off on the Subdivision Surface: the creases
-  set do not count".
-- 2a. The engine fails or the cage cannot be read: SYSTEM reports it; nothing is written.
-
-## 8. Gaps found while reading the code
+## 7. Gaps found while reading the code
 
 What the code of `main` does that looks unintended, or what the documents say that it does not do.
 
