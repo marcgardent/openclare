@@ -6,7 +6,7 @@
 
 ## Introduction
 
-<aside class="author-note" style="display:flex;gap:16px;align-items:flex-start;border-left:3px solid var(--teal);padding:12px 16px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="Marc Gardent" width="64" height="64" style="border-radius:50%;flex:none"><div><strong>Marc Gardent</strong><p style="margin:.4em 0 0">I have always liked the vertex color painting tool. It has its faults, which a dense mesh can make up for. This idea of anchoring inside the face to bring solutions has always seemed to me a lead worth digging, to make non-destructive vector tools. I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX.</p><p style="margin:.6em 0 0">Today, I present an implementation for the needs of retopology.</p></div></aside>
+<aside class="author-note" style="display:flex;gap:16px;align-items:flex-start;border-left:3px solid var(--teal);padding:12px 16px;margin:1.5rem 0;background:var(--surface)"><img src="../assets/avatars/marc-gardent.webp" alt="Marc Gardent" width="64" height="64" style="border-radius:50%;flex:none"><div><strong>Marc Gardent</strong><p style="margin:.4em 0 0">I have always liked the vertex color painting tool. It has its faults, which a dense mesh can make up for. This idea of anchoring inside the face to bring solutions has always seemed to me a lead worth digging, to make non-destructive vector tools. I am particularly sensitive to a non-destructive pipeline: it is what makes a good UX.</p><p style="margin:.6em 0 0">Today, I present an implementation for the needs of retopology. It anchors curves on the faces to draw the structure of the retopology set by the artist.</p></div></aside>
 
 ## What exists
 
