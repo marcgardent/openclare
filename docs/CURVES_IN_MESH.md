@@ -74,7 +74,7 @@ openclare stores only two of them, u = wB and v = wC. The third is not needed: w
 
 In other words, how is the vertex whose weight is not kept chosen?
 
-It is not chosen. A, B and C are the three vertices of the triangle in the order Blender gives them (`loop_triangles`), and A is simply the first.
+openclare takes the first of the list: A, B and C are the three vertices of the triangle in the order Blender gives them (`loop_triangles`), and A is the first.
 
 This choice changes nothing about the point: each weight belongs to its vertex, not to the order. Taking C as the origin, P = C + wA·CA + wB·CB gives the same P with the same weights, since wC = 1 − wA − wB. The order only decides which weight is not stored: the one of A, which is 1 − u − v.
 

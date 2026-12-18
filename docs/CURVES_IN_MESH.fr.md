@@ -74,7 +74,7 @@ openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas néces
 
 Autrement dit, comment choisir le sommet dont on ne retient pas le poids.
 
-On ne le choisit pas. A, B et C sont les trois sommets du triangle dans l'ordre où Blender les donne (`loop_triangles`), et A est simplement le premier.
+openclare prend le premier de la liste : A, B et C sont les trois sommets du triangle dans l'ordre où Blender les donne (`loop_triangles`), et A est le premier.
 
 Ce choix ne change rien au point : chaque poids appartient à son sommet, pas à l'ordre. En prenant C comme origine, P = C + wA·CA + wB·CB redonne le même P avec les mêmes poids, puisque wC = 1 − wA − wB. L'ordre décide seulement quel poids n'est pas stocké : celui de A, qui vaut 1 − u − v.
 
