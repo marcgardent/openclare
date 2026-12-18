@@ -83,3 +83,9 @@ Pour avancer tout droit sur la surface, openclare déplie à plat seulement les 
 ## 3. Rouler une courbe
 
 Entre deux points arrimés, openclare dessine une courbe de Bezier *sur une feuille plane*, puis roule la feuille sur le maillage, comme une roue sur une route, par beaucoup de petits pas géodésiques. Là où le maillage est plat, la courbe est exactement celle de la feuille. Ailleurs, elle s'en approche au mieux. La courbe obtenue, elle, n'est pas une géodésique ; seuls ses pas le sont.
+
+## Conclusion
+
+Voici le processus expliqué point par point, en détail :
+
+SERIES_CARDS

@@ -83,3 +83,9 @@ To go straight ahead on the surface, openclare unfolds flat only the triangles c
 ## 3. Rolling a curve
 
 Between two anchored points, openclare draws a Bezier curve *on a flat sheet*, then rolls the sheet on the mesh, like a wheel on a road, in many small geodesic steps. Where the mesh is flat, the curve is exactly the sheet's. Elsewhere, it comes as close to it as it can. The curve obtained is not a geodesic itself; only its steps are.
+
+## Conclusion
+
+Here is the process explained step by step, in detail:
+
+SERIES_CARDS
