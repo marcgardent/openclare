@@ -107,6 +107,8 @@ When the user clicks in the viewport, the triangle is not known yet, so:
 3. The triangle where the smallest of wA, wB, wC is largest is kept: the one the point is most inside. For a flat triangle (determinant 0) both weights are 0.
 4. The position is recomputed from the weights, so the stored point lies exactly on its triangle. The weights are not clamped.
 
+## When the face is a quad or an n-gon, how to find the triangle?
+
 **No corner is chosen.** A, B, C are the vertices of the winning triangle in the order Blender gives them. Source: [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() and located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">

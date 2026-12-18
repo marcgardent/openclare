@@ -107,6 +107,8 @@ Quand l'utilisateur clique dans le viewport, le triangle n'est pas encore connu,
 3. On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand : celui où le point est le plus à l'intérieur. Pour un triangle plat (déterminant nul), les deux poids valent 0.
 4. La position est recalculée à partir des poids : le point stocké est exactement sur son triangle. Les poids ne sont pas bornés.
 
+## Quand la face est un quad ou un n-gone, comment trouver le triangle ?
+
 **Aucun coin n'est choisi.** A, B, C sont les sommets du triangle gagnant, dans l'ordre que donne Blender. Source : [places()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L174-L213), [barycentrics() et located()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L298), [cut_surface()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/draw.py#L171-L187).
 
 <figure class="plate">
