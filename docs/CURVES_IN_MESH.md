@@ -66,9 +66,11 @@ Here is the interactive geometric figure, where you can move the points.
 
 As a reminder:
 
-- A is the origin of the frame and the first vertex of the array;
-- B is the second vertex, AB gives the vector u;
-- C is the last vertex, AC gives the vector v.
+<ul>
+<li>A is the origin of the frame and the first vertex of the array;</li>
+<li>B is the second vertex: <math><mover><mrow><mi>AB</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>u</mi></mrow><mo>→</mo></mover></math>;</li>
+<li>C is the last vertex: <math><mover><mrow><mi>AC</mi></mrow><mo>→</mo></mover><mo>=</mo><mover><mrow><mi>v</mi></mrow><mo>→</mo></mover></math>.</li>
+</ul>
 
 ## From a 3D point to an anchored point
 
