@@ -999,8 +999,8 @@ div.card:hover { border-color: var(--rule); }
 .prose .option:not(.recommended) .option-tag { color: var(--slate); }
 .prose .option ol { margin: 0 0 1rem; padding-left: 1.3rem; }
 .prose .option li::marker { color: var(--teal-text); font-family: var(--mono); font-weight: 700; }
-.prose .option li > code:only-of-type { display: block; margin-top: 6px; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
-.prose .option .copyable > code { display: block; padding: 8px 10px; overflow-x: auto; white-space: nowrap; }
+.prose .option li > code:only-of-type { display: block; margin-top: 6px; padding: 8px 10px; white-space: normal; overflow-wrap: anywhere; }
+.prose .option .copyable > code { display: block; padding: 8px 10px; white-space: normal; overflow-wrap: anywhere; }
 
 /* The Copy button (assets/copy.js): beside the block, never inside what scrolls. */
 .copyable { display: flex; align-items: stretch; max-width: 100%; }
