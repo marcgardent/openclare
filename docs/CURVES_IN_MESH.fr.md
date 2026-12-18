@@ -8,8 +8,8 @@
 
 | La question | La réponse |
 |---|---|
-| Que garde un point ? | Les **trois sommets** d'un triangle et **deux poids**, u et v. Le troisième poids vaut 1 − u − v. |
-| Comment passer d'un point 3D à un point arrimé ? | On cherche le point de la surface le plus proche et sa face, puis le triangle de cette face où il est le plus à l'intérieur, et ses poids dans ce triangle. |
+| Que garde un point arrimé ? | Les **trois sommets** d'un triangle et **deux poids**, u et v. Le troisième poids vaut 1 − u − v. |
+| Comment passer d'un point 3D à un point arrimé ? | On projette le point sur la surface, ce qui donne la face qu'il touche. Dans cette face, on prend le triangle qui le contient, puis on calcule ses poids dans ce triangle. |
 | Et dans l'autre sens ? | Rien n'est cherché : P = wA·A + wB·B + wC·C, avec les positions actuelles des trois sommets. |
 | Pourquoi des sommets plutôt qu'un numéro de triangle ? | Pour qu'un changement de diagonale d'un quad ne déplace pas l'arrimage. |
 

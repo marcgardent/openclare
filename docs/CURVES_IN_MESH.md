@@ -8,8 +8,8 @@
 
 | The question | The answer |
 |---|---|
-| What does a point keep? | The **three vertices** of a triangle and **two weights**, u and v. The third weight is 1 − u − v. |
-| How does a 3D point become an anchored point? | The nearest place of the surface and its face are found, then the triangle of that face the point is most inside, and its weights in that triangle. |
+| What does an anchored point keep? | The **three vertices** of a triangle and **two weights**, u and v. The third weight is 1 − u − v. |
+| How does a 3D point become an anchored point? | The point is projected onto the surface, which gives the face it touches. In that face, the triangle that contains it is taken, then its weights in that triangle are computed. |
 | And the other way? | Nothing is searched: P = wA·A + wB·B + wC·C, with the current positions of the three vertices. |
 | Why vertices rather than a triangle index? | So that a change of diagonal in a quad does not move the anchor. |
 
