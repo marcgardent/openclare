@@ -14,7 +14,7 @@ Une **géodésique** est le chemin le plus droit que l'on puisse suivre sur une 
 | Qu'est-ce qu'une géodésique sur ce maillage ? | Une ligne qui devient une **droite** quand on déplie dans un plan les triangles qu'elle traverse. |
 | Que perd-on en dépliant ? | Rien quand on passe une **arête** : deux triangles mis dans un même plan gardent toutes leurs longueurs et tous leurs angles. |
 | Qu'est-ce qui demande une règle ? | Un trajet qui tombe exactement sur un **sommet** : plusieurs triangles s'y rejoignent, et il faut dire dans lequel il continue (plus bas). |
-| À quoi sert-elle dans openclare ? | Aux **pas** d'un segment de Bezier posé sur le maillage ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque pas est une géodésique ; la courbe formée par les pas n'en est pas une. |
+| À quoi sert-elle dans openclare ? | Aux **pas** d'un segment de Bezier posé sur le maillage ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). Chaque pas est une géodésique ; la courbe formée par les pas n'en est pas une. |
 
 ## Des polygones 3D au plan
 
@@ -75,13 +75,13 @@ Deux idées voisines, pas les mêmes. Le **plus court chemin** entre deux points
 
 Un segment de Bezier entre deux points du maillage n'est pas une géodésique : une cubique se courbe, c'est le rôle de ses poignées. Seul un segment sans poignées, droit sur le patron, en serait une.
 
-Voici ce que fait openclare ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)) :
+Voici ce que fait openclare ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)) :
 
 1. La cubique est tracée sur une feuille, dans le plan du premier triangle.
 2. Elle est découpée en petits pas, chacun presque droit.
 3. Chaque pas est **posé sur le maillage** par `trace()`, comme ci-dessus, à partir de l'endroit où le précédent s'est arrêté. Un repère suit le trajet, pour que le pas suivant sache où est la gauche.
 
-Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet dont les angles ne font pas 360°, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Tout n'est pas géodésique dans le greffon. La marche géodésique n'est que dans le moteur Rust (`trace()`), que le greffon Python appelle par l'interface C. Quand l'utilisateur déplace un point de contrôle, le code Python (`walk()` dans [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) avance par petits pas dans le plan de la surface où se trouve le point, et remet le point sur la surface après chaque pas. C'est une projection, pas une géodésique.
+Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, roulée sur le maillage. Plus il y a de pas, plus les deux sont proches. Sur une zone qui se déplie à plat (deux faces d'un cube, avec `Θ = 360°` à chaque sommet intérieur), le résultat est exactement la Bezier de la feuille dépliée. Près d'un sommet dont les angles ne font pas 360°, la feuille ne peut pas être exacte : c'est pourquoi le tracé est corrigé par le tir et laisse un petit reste ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). Tout n'est pas géodésique dans le greffon. La marche géodésique n'est que dans le moteur Rust (`trace()`), que le greffon Python appelle par l'interface C. Quand l'utilisateur déplace un point de contrôle, le code Python (`walk()` dans [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) avance par petits pas dans le plan de la surface où se trouve le point, et remet le point sur la surface après chaque pas. C'est une projection, pas une géodésique.
 
 <figure class="plate">
 <svg viewBox="0 0 560 180" role="img" aria-label="Une courbe qui se plie, coupée en petits pas droits ; chaque pas est droit, la courbe ne l'est pas">
@@ -94,6 +94,8 @@ Les **pas** sont des géodésiques ; la **courbe** est la Bezier de la feuille, 
 </figure>
 
 ## Traverser un sommet
+
+Traitons du cas particulier où la géodésique passe exactement par un sommet.
 
 Un trajet qui arrive **exactement** sur un sommet ne traverse aucune arête. Plusieurs faces s'y rejoignent, et rien ne dit d'avance dans laquelle il repart, ni dans quelle direction. Ce chapitre donne la règle sur laquelle on s'est mis d'accord, avec les chiffres d'un cas travaillé.
 
@@ -156,12 +158,4 @@ Sur une partie plate, aller tout droit veut dire que l'angle à gauche du trajet
 
 Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. Il n'y a donc pas de gauche ou de droite à choisir, et rien ne dépend de la numérotation du maillage.
 
-### Pourquoi pas la normale du sommet
-
-Une idée vient tout de suite : prendre la normale `n` du sommet (la moyenne des normales de ses faces), aplatir la direction sur le plan perpendiculaire à `n`, et repartir dans la face vers laquelle pointe cette direction aplatie. C'est une bonne image mentale, le plan tangent. Comme calcul, ce n'est pas exact. Sur le solide de la figure, il sort aussi dans la face 2, mais à 58,7° de son arête au lieu de 50°, soit 8,7° d'écart. Il ne tombe juste que pour des directions symétriques, le long d'une arête ou de la bissectrice d'une face. Le partage égal utilise les angles eux-mêmes : il n'a pas cette erreur.
-
-## Ce qui n'est pas vérifié ici
-
-- La règle du partage égal est la règle publiée (Polthier et Schmies). Les chiffres de la figure (170°, 50°) ont été recalculés sur le solide à partir des coordonnées : cinq angles de 60°, `Θ = 300°`, sortie à 170°, dans la face 2, à 50° de son arête, dans les deux sens de rotation. `trace()` fait le tour du sommet par la table de voisinage du maillage, et ses tests parcourent le cas de la figure avec les faces numérotées dans les deux sens (`a_step_through_a_vertex_leaves_at_half_the_total_angle` dans `surface.rs`).
-- À un sommet du bord, les faces ne font pas le tour complet et la moitié de `Θ` n'a pas de sens. Là, `trace()` repart à 180° de la direction d'arrivée, du côté qui reste sur la surface, comme sur une zone plate, et s'arrête si aucun ne le fait. C'est un choix d'openclare, pas une règle de l'article.
-- Que chaque pas soit une géodésique se lit dans `trace()` : un trajet droit dans chaque triangle, déplié à chaque arête. Rien ici ne mesure à quel point un trajet est proche d'une vraie géodésique sur un sculpt donné.
+À un sommet du bord, les faces ne font pas le tour complet. `trace()` repart alors à 180° de la direction d'arrivée, du côté qui reste sur la surface, et s'arrête si aucun ne le fait. Source : `through_vertex()` dans `surface.rs`, testé par `a_step_through_a_vertex_leaves_at_half_the_total_angle` et `a_step_along_the_border_goes_through_its_vertices`.

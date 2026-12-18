@@ -29,7 +29,7 @@ async function copy(text) {
   }
 }
 
-for (const element of document.querySelectorAll(".prose pre, .prose .option li > code:only-of-type")) {
+for (const element of document.querySelectorAll(".prose pre:not(.notation-code):not(.plate pre), .prose .option li > code:only-of-type")) {
   const wrap = Object.assign(document.createElement("div"), { className: element.tagName === "PRE" ? "copyable block" : "copyable inline" });
   element.before(wrap);
   const button = Object.assign(document.createElement("button"), { type: "button", className: "copy", textContent: words.copy });

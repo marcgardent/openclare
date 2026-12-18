@@ -2,8 +2,6 @@
 
 *[English version](CURVE_EDITING.md)*
 
-<p class="subtitle">Le cahier des charges des outils qui posent les courbes sur le modèle et les y éditent, avec les quads vus le long d'elles pendant le dessin. Validé en novembre 2026 ; l'état en tête dit ce qui a changé depuis.</p>
-
 **État (B1 à B4 de la section 6 bis : *Move*, *Push* et *Smooth* n'existent plus) :** validé le 27 novembre 2026 ; jalons 1 à 3 écrits (greffon 0.29.0) ; puis, à la demande de Marc, un outil par action, avec Move et Delete avancés et Smooth ajouté (0.30.0), et Push, un pinceau là où Move attrape (0.31.0) ; les autres pas encore. Le jalon 2 s'écarte des sections 1 et 5 sur trois points, pour l'instant : l'analyse est celle qu'a faite *Analyse*, pas lancée d'elle-même ; avec *Sizes*, la taille unique d'avant elle est le *Largest* ; les arêtes dures ne rendent pas une rangée rouge.
 
 Aujourd'hui, une courbe se demande en traçant une courbe : *Draw Curve* ou *Cut Volume* crée un
@@ -102,7 +100,7 @@ depuis le point choisi, le nouveau point suivant la souris (depuis l'intérieur 
 nouvelle courbe épinglée à lui). Les pins : [PINS.fr.md](PINS.fr.md).
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
 Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
-([MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
+([MESH_OVERLAY.md](MESH_OVERLAY.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
 d'une même courbe : un seul endroit, cerclés de bleu, en glisser un glisse les autres. Le lasso
 épingle les points dedans et un point de contrôle posé sur chaque autre courbe qui le traverse ; sans
 point dedans, là où deux courbes s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :
@@ -113,7 +111,7 @@ pins**, déclarés et gardés dans le fichier ; là où des courbes se croisent 
 **soft pin**, un point pâle retrouvé quand les courbes bougent et qui disparaît quand elles ne se
 croisent plus ; un lasso autour le durcit. Un
 pin nomme ses points par des numéros à eux, jamais par une position : il survit aux points ajoutés
-ou retirés, à une sculpture et au réarrimage après un changement de faces, les pins étant imposés
+ou retirés, à une sculpture et au réancrage après un changement de faces, les pins étant imposés
 de nouveau ensuite. Les modes de la colonne restent pour le stylet et les gestes plus rares. Dans
 ceux-ci, aucune touche de modification, aucun raccourci à apprendre au-delà de ceux
 des outils de Blender (F pour un rayon, Échap pour défaire un glisser). Ce qu'un appui ferait se

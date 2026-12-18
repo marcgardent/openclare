@@ -444,11 +444,165 @@ def overlay_code():
     return svg(body)
 
 
+def sphere_point(lat, lon, cx, cy, r, tilt=0.45):
+    """A point of a sphere seen from the front, tilted towards the viewer: (x, y, depth)."""
+    x, y, z = math.cos(lat) * math.sin(lon), math.sin(lat), math.cos(lat) * math.cos(lon)
+    y, z = y * math.cos(tilt) - z * math.sin(tilt), y * math.sin(tilt) + z * math.cos(tilt)
+    return cx + r * x, cy - r * y, z
+
+
+def visible_path(points, colour, width):
+    """The parts of a line on the sphere that face the viewer."""
+    out, run = "", []
+    for x, y, z in points + [(0, 0, -1)]:
+        if z > 0:
+            run.append((x, y))
+        elif len(run) > 1:
+            out += f'<path style="{style(colour, width)}" d="{polyline(run)}"/>'
+            run = []
+        else:
+            run = []
+    return out
+
+
+def mesh_on_sphere():
+    """Draw on Mesh: curves drawn on a mesh of quads, held on its faces, pinned where they cross."""
+    cx, cy, r = 760, 180, 150
+    body = ""
+    steps = [i / 64 for i in range(65)]
+    for k in range(1, 12):  # the quads of the mesh: parallels and meridians
+        lat = -math.pi / 2 + k * math.pi / 12
+        body += visible_path([sphere_point(lat, 2 * math.pi * t, cx, cy, r) for t in steps], "--rule", 2)
+    for k in range(24):
+        lon = k * 2 * math.pi / 24
+        body += visible_path([sphere_point(-math.pi / 2 + math.pi * t, lon, cx, cy, r) for t in steps], "--rule", 2)
+    # Two curves drawn on the surface, wavy, and the crossing pinned.
+    a = [sphere_point(0.35 + 0.18 * math.sin(6 * t), -1.3 + 2.6 * t, cx, cy, r) for t in steps]
+    b = [sphere_point(-0.4 + 1.4 * t, 0.15 + 0.25 * math.sin(5 * t), cx, cy, r) for t in steps]
+    body += visible_path(a, "--teal", 5) + visible_path(b, "--teal", 5)
+    for x, y in crossings([(x, y) for x, y, _ in a], [(x, y) for x, y, _ in b]):
+        body += pin(x, y)
+    for t in (0.1, 0.9):
+        x, y, _ = a[int(t * 64)]
+        body += control(x, y)
+    x, y, _ = b[4]
+    body += control(x, y)
+    return svg(body)
+
+
+def tri(points, colour="--ink", width=3, fill="none"):
+    d = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in points) + "Z"
+    return f'<path style="{style(colour, width, fill)}" d="{d}"/>'
+
+
+def anchor_point():
+    """Anchoring a point: a triangle of the mesh, the point inside, joined to the three corners, its weights on them."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    a, b, c = (360, 320), (860, 320), (560, 50)
+    p = (600, 230)
+    body += tri((a, b, c), "--ink", 4, "--surface")
+    for v in (a, b, c):
+        body += f'<path style="{style("--teal", 2.5)}; stroke-dasharray: 8 8" d="M{p[0]} {p[1]}L{v[0]} {v[1]}"/>'
+    for (x, y) in (a, b, c):
+        body += control(x, y, 10)
+    body += pin(*p, 12)
+    return svg(body)
+
+
+def geodesic():
+    """The geodesic: a strip of triangles folded in space (left), unfolded flat (right), where the path is a straight line."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    folded = [((120, 280), (300, 80), (330, 300)), ((300, 80), (330, 300), (470, 120)), ((330, 300), (470, 120), (560, 320))]
+    for t in folded:
+        body += tri(t, "--ink", 3, "--surface")
+    body += f'<path style="{style("--teal", 6)}" d="M160 250L315 190L415 215L520 270"/>'
+    body += f'<path style="{style("--ink", 3)}" d="M610 190H680M662 176L680 190L662 204"/>'
+    flat = [((720, 300), (840, 60), (900, 300)), ((840, 60), (900, 300), (1020, 60)), ((900, 300), (1020, 60), (1100, 300))]
+    for t in flat:
+        body += tri(t, "--ink", 3, "--surface")
+    body += f'<path style="{style("--teal", 6)}" d="M760 250L1070 130"/>'
+    return svg(body)
+
+
+def grease_compare():
+    """Grease Pencil and Mesh Overlay: the same two points; a stroke through space (dashed) and a curve on the surface (teal)."""
+    top = "M180 90L620 90L760 190L320 190Z"
+    side = "M320 190L760 190L760 330L320 330Z"
+    body = f'<path style="{style("--ink", 3, "--surface")}" d="{top}"/><path style="{style("--ink", 3, "--tint")}" d="{side}"/>'
+    on = bezier((280, 120), (430, 110), (520, 170), (560, 190), 24) + bezier((560, 190), (600, 220), (640, 270), (700, 300), 24)[1:]
+    body += f'<path style="{style("--teal", 6)}" d="{polyline(on)}"/>'
+    body += f'<path style="{style("--ink", 4)}; stroke-dasharray: 14 10" d="{polyline(bezier((280, 120), (500, 60), (760, 120), (700, 300)))}"/>'
+    body += control(280, 120, 10) + control(700, 300, 10)
+    body += f'<path style="{style("--ink", 4)}; stroke-dasharray: 14 10" d="M860 150H960"/><path style="{style("--teal", 6)}" d="M860 230H960"/>'
+    return svg(body)
+
+
+def lost_anchors():
+    """Lost anchors: faces deleted from a mesh (a hole), the curve drawn across it cut in two."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    body += f'<path style="{style("--hot", 4, "--bg")}; stroke-dasharray: 10 8" d="M500 90L760 80L780 280L520 290Z"/>'
+    left = bezier((120, 260), (260, 120), (400, 220), (500, 180))
+    right = bezier((780, 170), (880, 140), (1000, 260), (1110, 120))
+    body += f'<path style="{style("--teal", 6)}" d="{polyline(left)}"/><path style="{style("--teal", 6)}" d="{polyline(right)}"/>'
+    body += control(120, 260, 9) + control(1110, 120, 9) + pin(500, 180, 10) + pin(780, 170, 10)
+    return svg(body)
+
+
+
+def deformed():
+    """The mesh deforms: a flat grid with a curve on it, then the same grid pushed up by a sculpt bump; the curve follows."""
+    import math
+    def flat(u, v, ox):
+        return (ox + 400 * u, 300 - 200 * v + 60 * u)
+    def bumped(u, v, ox):
+        x, y = flat(u, v, ox)
+        h = 150 * math.exp(-((u - .5) ** 2 + (v - .5) ** 2) / .06)
+        return (x + 40 * (u - .5) * h / 150, y - h)
+    body = ""
+    for f, ox in ((flat, 80), (bumped, 700)):
+        lines = []
+        for k in range(7):
+            t = k / 6
+            lines.append("M" + "L".join("%.1f %.1f" % f(t, i / 24, ox) for i in range(25)))
+            lines.append("M" + "L".join("%.1f %.1f" % f(i / 24, t, ox) for i in range(25)))
+        body += f'<path style="{style("--slate", 2.5)}" d="{"".join(lines)}"/>'
+        curve = [f(.1 + .8 * i / 40, .3 + .4 * (i / 40) ** 1.5, ox) for i in range(41)]
+        body += f'<path style="{style("--teal", 6)}" d="{polyline(curve)}"/>'
+        body += pin(*f(.5, .3 + .4 * .5 ** 1.5, ox), 11)
+    body += f'<path style="{style("--ink", 3)}" d="M545 200H615M597 186L615 200L597 214"/>'
+    return svg(body)
+
+
+def subdivided():
+    """The topology changes: a triangle, then the same triangle subdivided in four; the curve and its point stay where they were."""
+    body = faint_mesh(60, 20, 18, 5, 62, 8)
+    def side(a, b, c, dx):
+        a, b, c = [(x + dx, y) for x, y in (a, b, c)]
+        return a, b, c
+    def mid(p, q):
+        return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+    base = ((40, 320), (500, 320), (270, 40))
+    for k, dx in ((0, 60), (1, 620)):
+        a, b, c = side(*base, dx)
+        body += tri((a, b, c), "--ink", 4, "--surface")
+        if k:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            body += tri((ab, bc, ca), "--ink", 3)
+            for x, y in (ab, bc, ca):
+                body += control(x, y, 8)
+        curve = bezier((a[0] + 60, 290), (a[0] + 170, 150), (a[0] + 280, 280), (a[0] + 360, 230))
+        body += f'<path style="{style("--teal", 6)}" d="{polyline(curve)}"/>'
+        body += pin(a[0] + 230, 222, 11)
+    body += f'<path style="{style("--ink", 3)}" d="M575 190H645M627 176L645 190L627 204"/>'
+    return svg(body)
+
+
 BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
-           "mesh-overlay": mesh_overlay, "draw-on-mesh": draw_on_mesh, "surface-bezier": surface_bezier,
-           "pins": pins, "curve-editing": curve_editing, "blade": blade, "overlay-code": overlay_code}
+           # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
+           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "deform": deformed, "topology": subdivided, "rolled": surface_bezier,
+           "geodesics": geodesic, "grease": grease_compare, "lost": lost_anchors, "patches": draw_on_mesh}
 
 
 def main():

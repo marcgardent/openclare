@@ -1,10 +1,19 @@
-# Les arrimages disparus
+# Quand les arrimages disparaissent
 
 *[English version](LOST_ANCHORS.md)*
 
 <p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
 
-> **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage. Il tient en **3 index de sommets** (les coins du triangle), **2 poids** (le troisième s'en déduit) et le **numéro du polygone** : rien que de la topologie. À côté, chaque point garde sa **position 3D**, recalculée depuis l'arrimage tant que les faces ne changent pas. Quand elles changent, les index ne désignent plus les mêmes sommets et l'arrimage est perdu ; seule la position 3D reste, et tout repart d'elle. Détails : [Les courbes dans le maillage](CURVES_IN_MESH.fr.md).
+## En bref
+
+| La question | La réponse |
+|---|---|
+| Quand les arrimages disparaissent-ils ? | Quand une édition change les faces sous une courbe. |
+| La surface est supprimée (Delete) ? | La courbe est **coupée** : chaque morceau finit sur le bord du trou. |
+| La surface est refaite (Dissolve, Subdivide, Knife…) ? | La courbe est **reprojetée** sur la surface proche. |
+| Les deux à la fois ? | C'est possible sur une même courbe : chaque point est jugé à part. |
+
+> **Arrimage**, un terme propre à openclare : un point donné en coordonnées barycentriques sur un triangle désigné d'un polygone du maillage. Il tient en **3 index de sommets** (les coins du triangle), **2 poids** (le troisième s'en déduit) et le **numéro du polygone** : rien que de la topologie. À côté, chaque point garde sa **position 3D**, recalculée depuis l'arrimage tant que les faces ne changent pas. Quand elles changent, les index ne désignent plus les mêmes sommets et l'arrimage est perdu ; seule la position 3D reste, et tout repart d'elle. Détails : [Arrimer un point à une face](CURVES_IN_MESH.fr.md).
 
 Une édition qui change les faces laisse deux cas : la surface sous la courbe est **supprimée** (Delete), et la courbe est coupée ; ou elle est **refaite** avec de nouvelles faces (Dissolve, Subdivide, Knife…), et la courbe est reprojetée. Les deux peuvent se produire sur une même courbe.
 
@@ -233,7 +242,7 @@ Une édition qui change les faces laisse deux cas : la surface sous la courbe es
 
 ## 1. Observer le changement
 
-Une courbe est une suite de segments de Bézier cubiques, posée sur le maillage en petits pas : sa **ligne** ([Les courbes sur le maillage](CURVES_ROLLED.fr.md)). Chaque point de contrôle et chaque point de la ligne a son arrimage.
+Une courbe est une suite de segments de Bézier cubiques, posée sur le maillage en petits pas : sa **ligne** ([Rouler une courbe sur le maillage](CURVES_ROLLED.fr.md)). Chaque point de contrôle et chaque point de la ligne a son arrimage.
 
 - Le numéro suit la face ([number_faces()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L240)) : les faces découpées dans une face le reçoivent, une face supprimée l'emporte, une fusion n'en garde qu'un.
 - Avant chaque édition, on garde la **normale** de chaque face, rangée par numéro ([faces_facing()](https://github.com/marcgardent/openclare/blob/21057d7dc8826f3daccca5f914ffdfc2a505cbed/blender/openclare/mesh_overlay/anchor.py#L229-L237)).

@@ -14,7 +14,7 @@ A **geodesic** is the straightest path you can follow on a surface without leavi
 | What is a geodesic on it? | A line that is **straight in the Euclidean plane** once the triangles it crosses are unfolded into that plane. |
 | What does unfolding cost? | Nothing across an **edge**: two triangles laid in one plane keep every length and angle. |
 | What needs a rule? | A path that lands exactly on a **vertex**: several triangles meet there, and we must say which one it goes on in (below). |
-| Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Curves on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
+| Where does openclare use it? | In the **steps** of a rolled Bezier segment ([Rolling a curve on the mesh](CURVES_ROLLED.md)). Each step is a geodesic; the curve made of the steps is not. |
 
 ## From 3D polygons to the plane
 
@@ -75,13 +75,13 @@ Close ideas, not the same. The **shortest path** between two points is a questio
 
 A Bezier segment between two points of the mesh is not a geodesic: a cubic bends, its handles are there to make it bend. Only a segment without handles, straight in the chart, would be one.
 
-What openclare does ([Curves on the mesh](CURVES_ROLLED.md)):
+What openclare does ([Rolling a curve on the mesh](CURVES_ROLLED.md)):
 
 1. The cubic is drawn in the plane of the first triangle, on a sheet.
 2. The cubic is cut into short steps, each nearly straight.
 3. Each step is **walked on the mesh** by `trace()` as above, from where the last one ended, with a frame carried along so that the next step knows which way is "left".
 
-The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex whose angles do not add up to 360° the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Curves on the mesh](CURVES_ROLLED.md)). Not everything in the add-on is geodesic. The geodesic walk is in the Rust engine only (`trace()`), which the Python add-on calls through the C interface. When the user drags a control point, the Python code (`walk()` in [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) goes by short steps in the plane of the surface where the point is, and puts the point back on the surface after each step. That is a projection, not a geodesic.
+The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two. On a part that unfolds flat (two faces of a cube, `Θ = 360°` at every vertex inside) the result is exactly the Bezier of the unfolded sheet. Near a vertex whose angles do not add up to 360° the sheet cannot be exact, which is why the walk is corrected by shooting and leaves a small rest ([Rolling a curve on the mesh](CURVES_ROLLED.md)). Not everything in the add-on is geodesic. The geodesic walk is in the Rust engine only (`trace()`), which the Python add-on calls through the C interface. When the user drags a control point, the Python code (`walk()` in [bezier.py](https://github.com/marcgardent/openclare/blob/f684acc1092fc081830efe6e69108e93cddf8f94/blender/openclare/base/bezier.py#L216-L226)) goes by short steps in the plane of the surface where the point is, and puts the point back on the surface after each step. That is a projection, not a geodesic.
 
 <figure class="plate">
 <svg viewBox="0 0 560 180" role="img" aria-label="A bent curve cut into short straight steps; each step is straight, the curve is not">
@@ -94,6 +94,8 @@ The **steps** are geodesics and the **curve** is the Bezier of the sheet rolled 
 </figure>
 
 ## Crossing a vertex
+
+Let us deal with the special case where the geodesic passes exactly through a vertex.
 
 A path that arrives **exactly** on a vertex crosses no edge. Several faces meet there, and nothing says in advance which one the path leaves into, or in which direction. This chapter gives the rule we settled on, with the numbers of one worked case.
 
@@ -156,12 +158,4 @@ On a flat part, going straight means that the angle on the left of the path equa
 
 The two sides give the same answer: going round the other way, `α_in − Θ / 2 = 20° − 150° = −130°`, which is `170°` modulo `300°`. So there is no left or right to choose, and nothing depends on how the mesh is numbered.
 
-### Why not the normal of the vertex
-
-An idea that comes at once: take the normal `n` of the vertex (the mean of the normals of its faces), flatten the direction onto the plane perpendicular to `n`, and leave by the face that this flat direction points into. It is a good mental picture, the tangent plane. As a calculation it is not exact. On the solid of the figure it exits in face 2 as well, but at 58.7° from its edge instead of 50°, 8.7° off. It agrees exactly only for symmetric directions, along an edge or along the bisector of a face. The equal split uses the angles themselves, so it has no such error.
-
-## Not checked here
-
-- The equal-split rule is the published one (Polthier and Schmies). The numbers of the figure (170°, 50°) were recomputed on the solid from its coordinates: five angles of 60°, `Θ = 300°`, exit at 170°, in face 2, 50° from its edge, in both directions of rotation. `trace()` goes round the vertex through the neighbour table of the mesh, and its tests walk the case of the figure with the faces numbered both ways round (`a_step_through_a_vertex_leaves_at_half_the_total_angle` in `surface.rs`).
-- At a vertex of the border the faces do not go all the way round, and half of `Θ` means nothing. There `trace()` goes on 180° from the way in, on the side that stays on the surface, as on a flat part, and stops if neither does. This is a choice of openclare, not a rule of the paper.
-- That each step is a geodesic is read from `trace()`: a straight walk in each triangle, unfolded at each edge. Nothing here measures how near to a true geodesic a walk is on a given sculpt.
+At a vertex of the border, the faces do not go all the way round. `trace()` then leaves at 180° from the way in, on the side that stays on the surface, and stops if neither does. Source: `through_vertex()` in `surface.rs`, tested by `a_step_through_a_vertex_leaves_at_half_the_total_angle` and `a_step_along_the_border_goes_through_its_vertices`.

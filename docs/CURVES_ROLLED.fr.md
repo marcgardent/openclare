@@ -1,4 +1,4 @@
-# Les courbes sur le maillage
+# Rouler une courbe sur le maillage
 
 *[English version](CURVES_ROLLED.md)*
 
@@ -10,7 +10,7 @@
 |---|---|
 | Une [géodésique](GEODESICS.fr.md) ? | Seulement les **pas**. Chaque petit pas de la courbe est la ligne la plus droite possible à travers les triangles. La courbe elle-même n'est pas une géodésique : seul un segment droit en serait une. |
 | La Bezier 3D, projetée sur la surface ? | **Non.** Rien n'est déposé sur un point le plus proche. C'est l'ancienne méthode, gardée en secours (plus bas). |
-| Une interpolation dans l'espace des ancres (faces et poids) ? | **Non.** Une ancre dit seulement où se trouve un point de contrôle. Rien n'est interpolé entre deux ancres. |
+| Une interpolation dans l'espace des arrimages (faces et poids) ? | **Non.** Un arrimage dit seulement où se trouve un point de contrôle. Rien n'est interpolé entre deux arrimages. |
 | Échantillonnée, puis reprojetée ? | La courbe plane est découpée en pas, mais chaque pas est **marché** sur le maillage, depuis l'endroit où le précédent s'est arrêté. |
 
 Un segment est une courbe de Bezier dessinée sur une feuille de papier, et la feuille est **roulée** sur le maillage sans glisser, comme une roue sur une route. Sur une partie du maillage qui se déplie à plat, comme deux faces d'un cube, le résultat est exactement la Bezier dessinée sur les faces dépliées. Sur un maillage courbe, c'est ce qui s'en approche le mieux. Source : [surface.rs, en-tête](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare/src/surface.rs#L1-L18), [docs/SURFACE_BEZIER.md](SURFACE_BEZIER.md).
@@ -19,7 +19,7 @@ Un segment est une courbe de Bezier dessinée sur une feuille de papier, et la f
 
 Deux points de contrôle, chacun avec :
 
-- une **place** sur le maillage : un triangle, deux poids barycentriques et la position qu'ils donnent ([Les courbes dans le maillage](CURVES_IN_MESH.fr.md)). Le greffon ne passe au moteur que des positions, et le moteur ancre chacune sur la place la plus proche à chaque appel ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075)) ;
+- une **place** sur le maillage : un triangle, deux poids barycentriques et la position qu'ils donnent ([Arrimer un point à une face](CURVES_IN_MESH.fr.md)). Le greffon ne passe au moteur que des positions, et le moteur arrime chacune sur la place la plus proche à chaque appel ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075)) ;
 - deux **poignées**, stockées par le greffon comme des points de l'espace et données au moteur comme des vecteurs partant du point de contrôle (`left − co`, `right − co`), puis **aplaties dans le plan du triangle du point de contrôle** : ce sont des vecteurs tangents ;
 - un drapeau **angle** : désactivé, les deux poignées restent opposées.
 

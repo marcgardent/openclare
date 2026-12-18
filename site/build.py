@@ -121,11 +121,13 @@ WORDS = {
         "glossary": "Glossary",
         "documentation": "Features",
         "features": "Features",
-        "curves": "Curves in mesh",
+        "anchor": "Anchoring a point on a face",
+        "deform": "When the mesh deforms",
+        "topology": "When the topology changes",
         "grease": "Mesh Overlay and Grease Pencil",
-        "rolled": "Curves on the mesh",
+        "rolled": "Rolling a curve on the mesh",
         "geodesics": "Geodesics",
-        "lost": "Lost anchors",
+        "lost": "When anchors are lost",
         "patches": "From curves to patches",
         "roadmap": "Roadmap",
         "results": "Results",
@@ -138,15 +140,11 @@ WORDS = {
         "ecosystem": "Blender ecosystem",
         "insight": "In depth",
         "curiosities": "Cabinet of curiosities",
-        "slices": "The Slice Method",
         "overlay": "Mesh Overlay",
-        "mesh-overlay": "Mesh Overlay, the proposal",
-        "pins": "Pins",
-        "curve-editing": "Editing curves",
         "draw-on-mesh": "Draw on Mesh",
-        "surface-bezier": "Bezier on the surface",
-        "blade": "openclare and Blade",
-        "overlay-code": "Mesh Overlay in the code",
+        "previous": "← Previous",
+        "next": "Next →",
+        "slices": "The Slice Method",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
         "platforms": "Distribution platforms 2026",
@@ -189,11 +187,13 @@ WORDS = {
         "glossary": "Glossaire",
         "documentation": "Fonctionnalités",
         "features": "Fonctionnalités",
-        "curves": "Les courbes dans le maillage",
+        "anchor": "Arrimer un point à une face",
+        "deform": "Quand le maillage se déforme",
+        "topology": "Quand la topologie change",
         "grease": "Mesh Overlay et Grease Pencil",
-        "rolled": "Les courbes sur le maillage",
+        "rolled": "Rouler une courbe sur le maillage",
         "geodesics": "Les géodésiques",
-        "lost": "Les arrimages disparus",
+        "lost": "Quand les arrimages disparaissent",
         "patches": "Des courbes aux patchs",
         "roadmap": "Feuille de route",
         "results": "Résultats",
@@ -206,15 +206,11 @@ WORDS = {
         "ecosystem": "Écosystème Blender",
         "insight": "En profondeur",
         "curiosities": "Cabinet des curiosités",
-        "slices": "La méthode des coupes",
-        "overlay": "Mesh Overlay (calques)",
-        "mesh-overlay": "Mesh Overlay, la proposition",
-        "pins": "Les pins",
-        "curve-editing": "Éditer les courbes",
+        "overlay": "Mesh Overlay",
         "draw-on-mesh": "Draw on Mesh",
-        "surface-bezier": "Bézier sur la surface",
-        "blade": "openclare et Blade",
-        "overlay-code": "Mesh Overlay dans le code",
+        "previous": "← Précédent",
+        "next": "Suivant →",
+        "slices": "La méthode des coupes",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
         "platforms": "Plateformes de distribution 2026",
@@ -259,7 +255,9 @@ NAVIGATION_TARGETS = {"documentation": "features"}
 # French version.
 DOCUMENTATION = {
     "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
-    "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "anchor": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "deform": ("docs/MESH_DEFORMS.md", "docs/MESH_DEFORMS.fr.md"),
+    "topology": ("docs/TOPOLOGY_CHANGES.md", "docs/TOPOLOGY_CHANGES.fr.md"),
     "grease": ("docs/CURVES_GP3.md", "docs/CURVES_GP3.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
     "geodesics": ("docs/GEODESICS.md", "docs/GEODESICS.fr.md"),
@@ -267,27 +265,16 @@ DOCUMENTATION = {
     "patches": ("docs/PATCHES.md", "docs/PATCHES.fr.md"),
     "roadmap": ("ROADMAP.md", "ROADMAP.fr.md"),
 }
-# The articles that are pages of the repository, rendered as the
-# documentation is: the source first, then its French version.
-REPOSITORY_ARTICLES = {
-    "mesh-overlay": ("docs/MESH_OVERLAY.md", "docs/MESH_OVERLAY.fr.md"),
-    "pins": ("docs/PINS.md", "docs/PINS.fr.md"),
-    "curve-editing": ("docs/CURVE_EDITING.md", "docs/CURVE_EDITING.fr.md"),
-    "draw-on-mesh": ("docs/DRAW_ON_MESH.md", "docs/DRAW_ON_MESH.fr.md"),
-    "surface-bezier": ("docs/SURFACE_BEZIER.md", "docs/SURFACE_BEZIER.fr.md"),
-    "blade": ("docs/UX_COMPARISON_BLADE.md", "docs/UX_COMPARISON_BLADE.fr.md"),
-    "overlay-code": ("docs/MESH_OVERLAY_IMPLEMENTATION.md", "docs/MESH_OVERLAY_IMPLEMENTATION.fr.md"),
-}
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
 ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
-            ("overlay", tuple(REPOSITORY_ARTICLES)), ("curiosities", ("slices",)))
+            ("overlay", ("draw-on-mesh", "anchor", "geodesics", "rolled", "deform", "topology", "lost", "patches", "grease")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
 SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
-SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", *CATEGORY_OF)}
+SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "draw-on-mesh", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
 MARKET = ("retopology", "engines", "platforms")
 
@@ -836,7 +823,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js", "notation.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -881,7 +868,7 @@ class Site:
         match = re.fullmatch(r"docs/GLOSSARY(\.fr)?\.md", path)
         if match:
             return "glossary", "fr" if match.group(1) else "en"
-        for key, sources in {**DOCUMENTATION, **REPOSITORY_ARTICLES}.items():
+        for key, sources in DOCUMENTATION.items():
             if path in sources:
                 return key, LANGUAGES[sources.index(path)]
         match = re.fullmatch(r"docs/models/(\w+)\.md", path)
@@ -1145,6 +1132,42 @@ class Site:
             headings = headings + [(2, words[c], c) for c, _ in ARTICLES]
             self.write("articles", language, self.title_of(text), body, headings, "articles", self.description_of(text), toc=False)
 
+    def series(self):
+        """The Mesh Overlay articles are read in order: each one ends with a
+        link to the one before and the one after, in the order of the articles
+        page."""
+        keys = dict(ARTICLES)["overlay"]
+        for language in LANGUAGES:
+            words = WORDS[language]
+            for i, key in enumerate(keys):
+                path = self.out / self.page_path(key, language)
+                here = posixpath.dirname(self.page_path(key, language)) or "."
+                links = []
+                for j, cls, label in ((i - 1, "previous", words["previous"]), (i + 1, "next", words["next"])):
+                    if 0 <= j < len(keys):
+                        href = posixpath.relpath(self.page_path(keys[j], language), here)
+                        title, description = self.meta[(keys[j], language)]
+                        links.append(f'<a class="article-card series-{cls}" href="{href}">{self.banner(keys[j])}'
+                                     f'<span class="article-text"><span class="kicker">{label}</span>'
+                                     f'<strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a>')
+                    else:
+                        links.append('<span aria-hidden="true"></span>')
+                nav = (f'<nav class="series" aria-label="Draw on Mesh" style="margin-top:3rem;padding:16px 20px 20px;border:1px solid var(--rule);border-radius:10px;background:var(--surface)">'
+                       f'<p class="kicker" style="margin:0 0 12px">Draw on Mesh</p>'
+                       f'<div class="article-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">{"".join(links)}</div></nav>')
+                page = path.read_text(encoding="utf-8")
+                # The introduction shows, under each step, the card of its article.
+                def card(match):
+                    other = match.group(1)
+                    title, description = self.meta[(other, language)]
+                    href = posixpath.relpath(self.page_path(other, language), here)
+                    return (f'<div class="article-cards" style="grid-template-columns:minmax(0,24rem)"><a class="article-card" href="{href}">{self.banner(other)}'
+                            f'<span class="article-text"><strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a></div>')
+                page = re.sub(r"<p>CARD_([a-z-]+)</p>", card, page)
+                marker = "</div>\n</div>\n</main>"
+                assert page.count(marker) == 1, key
+                path.write_text(page.replace(marker, nav + "\n" + marker), encoding="utf-8")
+
     def viewers(self, body, here, language):
         """A <div class="viewer" data-models="…"> of a page's source: the 3D
         viewer with a choice of models ("all": every model with meshes), given
@@ -1288,7 +1311,7 @@ class Site:
                 page = self.page_path(key, language)
                 root = posixpath.relpath(".", posixpath.dirname(page) or ".")
                 body = body.replace("<p>{{badges}}</p>", reviews.examples(language, "" if root == "." else root + "/", "#"))
-            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities"))
+            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities", "overlay"))
 
     @staticmethod
     def glossary_source(language):
@@ -1317,7 +1340,7 @@ class Site:
             for language, source in zip(LANGUAGES, sources):
                 text = self.drop_language_link(read(ROOT / source))
                 body, headings = self.render(text, source, self.page_path(key, language), language)
-                body = issue_links(body)
+                body = re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
                 body = re.sub(r"<td>(stable|experimental|expérimental)</td>", lambda m: (
                     f'<td><span class="badge badge-{"stable" if m.group(1) == "stable" else "experimental"}">{m.group(1)}</span></td>'), body)
                 scripts = "".join(script for figure, script in FIGURE_SCRIPTS if figure in body)
@@ -1344,17 +1367,6 @@ class Site:
         if missing:
             raise SystemExit(f"glossary: no paragraph found for the entries {', '.join(missing)}")
         return body
-
-    def repository_articles(self):
-        """The articles that are pages of the repository, rendered as the
-        documentation is, under their category of the articles page."""
-        for key, sources in REPOSITORY_ARTICLES.items():
-            for language, source in zip(LANGUAGES, sources):
-                text = self.drop_language_link(read(ROOT / source))
-                body, headings = self.render(text, source, self.page_path(key, language), language)
-                body = issue_links(body)
-                self.write(key, language, self.title_of(text), body, headings, CATEGORY_OF[key], self.description_of(text),
-                           sources=(source,))
 
     # ---- results
 
@@ -2104,10 +2116,10 @@ class Site:
         self.simple("theory", "theory", {language: WORDS[language]["placeholder_theory"] for language in LANGUAGES})
         self.glossary()
         self.documentation()
-        self.repository_articles()
         self.results()
         self.simple("research", "research")
         self.simple("slices", "curiosities")
+        self.simple("draw-on-mesh", "overlay")
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")
@@ -2117,6 +2129,7 @@ class Site:
             self.pages += [("try", language, self.page_path("try", language)) for language in LANGUAGES]
         self.retopology()
         self.articles()
+        self.series()
         for name in self.models:
             if name in self.withheld:
                 continue
@@ -2204,13 +2217,9 @@ def night_sections(body):
 # The copy buttons of the code blocks, on the pages that hold one.
 COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></script>'
 
-def issue_links(body):
-    """The issues a page cites by number (#253), linked to the issue."""
-    return re.sub(r"(?<![\w&;/\"'#])#(\d+)\b", rf'<a href="{REPOSITORY}/issues/\1">#\1</a>', body)
-
-
 # The script of the 3D viewer, on the pages that hold one.
 FIGURE_SCRIPTS = (
+    ('class="notation"', '<script src="{root}assets/notation.js?v={version}" defer></script>'),
     ('id="bary"', '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'),
     ('id="roll"', '<script src="{root}assets/curves-rolled.js?v={version}" defer></script>'),
     ('id="geo"', '<script src="{root}assets/geodesics.js?v={version}" defer></script>'),

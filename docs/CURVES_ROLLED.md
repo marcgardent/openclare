@@ -1,4 +1,4 @@
-# Curves on the mesh
+# Rolling a curve on the mesh
 
 *[Version française](CURVES_ROLLED.fr.md)*
 
@@ -19,7 +19,7 @@ A segment is a Bezier curve drawn on a sheet of paper, and the sheet is **rolled
 
 Two control points, each with:
 
-- a **place** on the mesh: a triangle, two barycentric weights and the position they give ([Curves in mesh](CURVES_IN_MESH.md)). The add-on passes the engine positions only, and the engine anchors each on the nearest place at every call ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075));
+- a **place** on the mesh: a triangle, two barycentric weights and the position they give ([Anchoring a point on a face](CURVES_IN_MESH.md)). The add-on passes the engine positions only, and the engine anchors each on the nearest place at every call ([curve_at()](https://github.com/marcgardent/openclare/blob/4de02b2fa0c7d77faf632931d1e3a14e13eb5799/crates/openclare-capi/src/lib.rs#L3075));
 - two **handles**, stored by the add-on as points in space and given to the engine as vectors from the control point (`left − co`, `right − co`), then **flattened into the plane of the control point's triangle**: they are tangent vectors;
 - a **corner** flag: off, the two handles stay opposite.
 
