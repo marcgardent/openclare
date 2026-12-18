@@ -1,0 +1,8 @@
+purpose = "remaillage rapide aligné sur un champ, autonome, avec une ligne de commande"
+method = "lissage local d'un champ d'orientation et d'un champ de position, puis extraction du maillage"
+notes = "Aucune version publiée sur GitHub ; les binaires sont liés depuis le README. Quads purs ou triangles purs, ou à dominante de quads ou de triangles avec -D. La licence est BSD-3-Clause avec une clause supplémentaire sur les améliorations. Dans Blender par instant-meshes-remesh, son fork instant-mesh-bridge, ou embarqué dans des greffons payants."
+price = "gratuit"
+what = [
+  "licence, options de ligne de commande, dernier commit le 2019-11-03, binaires pour Windows, Mac OS X et Linux",
+  "article ; résumé : arêtes alignées et accrochées aux arêtes vives",
+]

@@ -1,0 +1,14 @@
+purpose = "une retopologie plus rapide, avec une topologie régulière à base de quads"
+method = "des outils de tracé en Edit Mode dont la nouvelle géométrie s'accroche à la surface high-poly : Contours (boucles autour des cylindres), PolyStrips, Strokes (grilles de quads entre des traits), PolyPen, Patches (remplit un trou bordé par des arêtes sélectionnées), brosses Relax et Tweak"
+notes = "La version 4 (octobre 2025) est une réécriture au sein de l'Edit Mode. GitHub publie le code source de la version 4 dans des branches (v4.0.0 à v4.3.0) mais ne publie de releases que pour RetopoFlow 3 (3.4.x, Blender 3.6 ou plus récent selon le README). Le fichier de licence dit GPL 3 ou ultérieure ; le blender_manifest.toml des branches v4 dit GPL-2.0-or-later. Strokes et Patches remplissent les zones entre des traits dessinés ou des arêtes sélectionnées, ce qui est proche du semi-automatique ; la suite est classée manuelle car l'utilisateur place chaque boucle ou bande. Systèmes d'exploitation non indiqués sur la boutique ; le README dit que chaque version tourne sur tout système pris en charge par Blender."
+price = "59,99 USD"
+also_price = ["gratuit (builds de RetopoFlow 3 ; RetopoFlow 4 seulement en branches de code source)"]
+what = [
+  "nom, vendeur Orange Turbine et ses développeurs, prix 59,99 USD avec 12 mois de mises à jour, licence GPL, Blender 4.2 - 5.2, les outils",
+  "4.2.1 (2026-09-16), la 4.1.9 a ajouté la compatibilité avec Blender 5.2",
+  "RetopoFlow.LICENSE (GPL 3 ou ultérieure pour le code ; ressources hors code non libres), README des branches master et v4.2.2, manifestes, dernier push le 2026-10-08 sur la branche v4.2.2",
+  "dernière release GitHub 3.4.10 (2026-01-29), RetopoFlow 3",
+  "documentation officielle, réécrite pour la version 4 ; ne renvoie qu'à Superhive et GitHub",
+  "README : toutes les versions fonctionnent sur tout système d'exploitation pris en charge par Blender",
+  "dessin à travers la ligne médiane et modificateur Mirror rapide ; placer et ajuster des boucles autour de toute forme cylindrique",
+]

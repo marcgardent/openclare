@@ -1,0 +1,15 @@
+purpose = "des quads à partir de scans, de modèles générés par IA et de CAO tessellée"
+method = "Base apparie les triangles en quads par heuristiques ; Premium ajoute une quadrangulation par champ projetée sur la source ; Ultra classe le maillage et lance l'une de plusieurs chaînes (QuadWild avec Bi-MDF, QuadriFlow, voxel), en gardant le meilleur résultat d'après des contrôles"
+notes = "Quatre éditions dont les versions de Blender diffèrent, et les boutiques divergent : Base 5.0+ (ou 4.2 - 5.2 dans son propre tableau), Premium et Pro 4.4+, Ultra 5.0+, la fiche principale de Superhive 3.6 - 5.0 ; d'où l'absence de champ blender. Dernières mises à jour en août et septembre 2026. Le solveur de champ de Premium et la voie QuadWild d'Ultra ne tournent que sous Windows. Pro et Ultra ont un mode optionnel qui appelle la clé d'API Claude ou GPT de l'utilisateur. Superhive affiche la moitié des prix catalogue, sans promotion indiquée. engine:ml, density:adaptive et edge-flow:curvature viennent de la page d'Ultra."
+price = "gratuit (Base), 25 USD (Premium), 50 USD (Pro), 150 USD (Ultra)"
+also_price = [
+  "prix catalogue 25, 50 et 150 USD ; affichés 12,50, 25 et 75 USD, sans promotion indiquée",
+  "gratuit (Base)",
+]
+what = [
+  "éditions et prix",
+  "licence, exemples de 79 à 94 % de quads, Blender 3.6 - 5.0",
+  "Premium : Blender 4.2 - 5.2, solveur de champ sous Windows seulement",
+  "Ultra : un moteur de ML aiguille entre les chaînes, Blender 5.0 ou plus récent, plus de faces là où la surface se courbe, arêtes vives détectées, un champ de flux selon la courbure, tout maillage abîmé, binaire QuadWild sous Windows seulement, clé d'API optionnelle pour Agent Mode",
+  "chaque édition marquée macOS, Windows et Linux",
+]

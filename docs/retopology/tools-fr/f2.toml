@@ -1,0 +1,10 @@
+purpose = "modélisation et retopologie quad par quad avec la touche F"
+method = "étend Make Edge/Face (F) : à partir d'un sommet ou d'une arête sélectionnés, crée le quad que suggèrent les arêtes ouvertes autour, choisi selon la position de la souris"
+notes = "L'en-tête du fichier source indique encore GPL-2.0-or-later ; le manifeste est passé à GPL 3 ou ultérieure le 2025-01-19. Livré avec Blender jusqu'à la 4.1 ; extension depuis la 4.2. Aucune version publiée depuis 21 mois : statut « ancien »."
+price = "gratuit"
+what = [
+  "auteurs, GPL-3.0-or-later, Blender 4.2 LTS et plus récent, livré avec Blender jusqu'à la 4.1, proposé avec un support limité",
+  "1.8.4 (2024-05-14) et 1.8.5 (2025-01-19)",
+  "README (livré avec la 4.1, entretenu par la communauté, sans support à attendre), manifeste, code source (quad à partir d'une arête), dernier commit le 2025-03-09",
+  "F2 1.8.5 n'indique aucune plateforme ; le manuel de Blender (advanced/extensions/getting_started) dit qu'une extension sans platforms est disponible sur tous les systèmes d'exploitation",
+]

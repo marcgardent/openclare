@@ -1,0 +1,13 @@
+purpose = "modélisation et retopologie"
+method = "crée une grille de faces à travers des traits dessinés en annotations ou en Grease Pencil, des courbes de Bézier ou des arêtes libres ; les traits donnent les rangées et l'ordre des splines les colonnes"
+notes = "Livré avec Blender jusqu'à la 4.1, puis passé sur Blender Extensions. La version 1.8.2 (2024-05-14) servait Blender 4.2 et est maintenant marquée non prise en charge ; la 1.8.3 (2025-01-06) a relevé le minimum à la 4.3 pour l'API Grease Pencil v3. Le dernier commit date du 2025-03-09 ; le README dit qu'il est entretenu par la communauté, sans support à attendre. La sortie est en quads dominants plutôt qu'en quads : le code source remplit aussi des vides triangulaires. La licence du manifeste est GPL-3.0-or-later ; l'en-tête du fichier source indique encore GPL-2.0-or-later."
+price = "gratuit"
+what = [
+  "nom, accroche, licence, Blender 4.3 et plus récent, mainteneur Community, environ 133 000 téléchargements",
+  "versions 1.8.2 (2024-05-14, Blender 4.2, non prise en charge), 1.8.3 (2025-01-06) et 1.8.4 (2025-02-28), toutes deux pour la 4.3 et plus récent",
+  "README (livré jusqu'à la 4.1, entretenu par la communauté), blender_manifest.toml (copyright Eclectiel et Vladimir Spivak), descriptions des opérateurs dans source/__init__.py, dernier commit le 2025-03-09 (lu par l'API Gitea)",
+  "le greffon livré, dans le manuel de Blender 4.1, crédits Eclectiel et Spivak Vladimir (cwolf3d)",
+  "le manifeste n'a pas de clé platforms",
+  "un manifeste sans platforms est disponible sur tous les systèmes d'exploitation",
+  "option « Make the loops match the paths of the strokes » ; l'opérateur de préparation ajoute les modificateurs Mirror, Shrinkwrap, Subdivision et Solidify",
+]

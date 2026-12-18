@@ -1,0 +1,11 @@
+purpose = "un remaillage avec préréglages et zones de raffinement local, sans script"
+method = "adaptation de maillage de surface avec la bibliothèque MMG (MmgTools), pilotée par une carte de tailles ou une métrique, par les liaisons Python mmgpy"
+notes = "L'extension est sous GPL-3.0-or-later parce qu'elle embarque MMG (LGPL-3.0-or-later) ; la bibliothèque mmgpy seule est sous MIT. macOS sur Apple Silicon seulement."
+price = "gratuit"
+what = [
+  "distribution, prix, plus ancienne version de Blender, remaillage de surface adaptatif, plateformes macOS Apple Silicon, Windows et Linux",
+  "source, licences, dernier commit",
+  "triangles seulement ; Blender 4.2 LTS à 4.5 et 5.x",
+  "dernière version publiée et sa date",
+  "Use Angle Detection : détection des crêtes par l'angle, seuil de 45 degrés par défaut",
+]

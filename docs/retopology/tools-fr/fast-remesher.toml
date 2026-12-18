@@ -1,0 +1,9 @@
+purpose = "retopologie qui garde les UV, les matériaux et le rigging, avec restauration de l'original"
+method = "embarque Instant Meshes ; la 2.0 remaille chaque partie séparément, vérifie chacune par rapport à la source et ramène les arêtes vives sur les plis, Auto choisissant Hard Surface ou Organic ; la page de la 1.0 sur l'Anvil Store présente Organic comme QuadriFlow avec repli sur le voxel, Garment comme Instant Meshes, et Hard Surface choisi par région selon la courbure"
+notes = "Dernière version : 2.0, non datée. La page produit Superhive décrit la 2.0 (testée sous Windows ; compilations macOS et Linux expérimentales), alors que sa FAQ et sa documentation décrivent encore la 1.0 (Windows seulement). La page de la 2.0 ne dit pas quel moteur remaille ; la description de la 1.0 figure dans la méthode. Le rapport donne un pourcentage de quads, d'où l'étiquette « quads dominants ». Même éditeur que Quadify."
+price = "12 USD"
+what = [
+  "prix, GPL-3.0-or-later, Blender 4.2 - 5.2, 2.0 avec un moteur reconstruit, Instant Meshes inclus, compilations macOS (Intel et Apple Silicon) et Linux incluses comme Experimental, pas besoin d'internet, pourcentage de quads dans le rapport, Organic fait des quads de taille égale, arêtes vives ramenées sur les plis",
+  "1.0 pour Blender 5.2, Windows 64 bits seulement, Instant Meshes embarqué, hors ligne, un modèle à la fois",
+  "12 USD, moteurs de la 1.0 par mode, Windows x64 seulement (la page de l'Anvil Store qui le disait a disparu, décembre 2026)",
+]

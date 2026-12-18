@@ -1,0 +1,15 @@
+purpose = "une retopologie à la main plus rapide, proche de Retopology Flow et de Quad Draw"
+method = "un seul outil d'Edit Mode qui associe le clic, le glisser, l'appui long et l'appui long avec glisser, sur des sommets, des arêtes, des faces ou le vide, à la création de faces, au déplacement, à la suppression, aux boucles d'arêtes et aux coupes au couteau"
+notes = "La fiche dit qu'il marche mieux avec le backend OpenGL ; Vulkan et Metal ne sont pas officiellement pris en charge. Autres versions : l'original sakana3/PolyQuilt (1.3.1, Blender 2.83, aucun commit depuis le 2021-12-05) et le fork d'AIGODLIKE (1.5.3, Blender 4.0, aucun commit depuis le 2024-01-11), tous deux à l'abandon."
+price = "gratuit"
+also_price = [
+  "gratuit (1.5.2 seulement, pour Blender 4.1 et antérieur)",
+]
+what = [
+  "nom, auteur Dan-Gry, fork de Sakana3, licence GPL-3.0-or-later, 1.46.8, Blender 4.5 LTS et plus récent, passage de BGL au module gpu, problème connu avec Vulkan et Metal",
+  "versions 1.45.0 (2024-07-11) à 1.46.8 (2026-08-22) ; minimum relevé de 4.2 à 4.5 avec la 1.45.9 (2025-11-22)",
+  "fork de sakana3/PolyQuilt, manifeste (mainteneurs Sakana3, Dan-Gry ; GPL-3.0-or-later ; Blender 4.5.0), dernier push le 2026-08-10, README qui renvoie à l'extension",
+  "l'original : 1.3.1 (2020-06-18) pour Blender 2.83, dernier commit le 2021-12-05, GPL 3 ou ultérieure dans l'en-tête du fichier, le tableau des opérations à la souris",
+  "un autre fork : 1.5.3 pour Blender 4.0, auteurs Sakana3, Dangry, Atticus, dernier commit le 2024-01-11",
+  "un manifeste sans plateformes rend l'extension disponible sur tous les systèmes ; le manifeste du fork n'en a pas",
+]

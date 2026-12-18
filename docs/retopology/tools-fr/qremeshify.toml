@@ -1,0 +1,15 @@
+purpose = "un remailleur en quads gratuit dans Blender, guidé par des arêtes marquées"
+method = "QuadWild avec la quantification Bi-MDF, fourni avec le greffon ; flux d'arêtes guidé par les arêtes marquées seam ou sharp et par les limites de matériaux et de face sets"
+notes = "Aucun commit depuis le 2024-10-08 et aucune réponse aux tickets de 2026 ; le ticket #49 (2026-09-21) signale que l'installation échoue sur Blender 5.2. Le README dit Windows, Linux et macOS étant encore en test ; chaque version a des archives pour les trois."
+price = "gratuit"
+also_price = [
+  "prix libre (5 SGD suggérés)",
+  "7 USD",
+]
+what = [
+  "méthode, licence, plus ancienne version de Blender, dernier commit le 2024-10-08, ticket #49 ; Windows, Linux et macOS en test ; symétrie ; Detect Sharp ; aucun programme externe",
+  "dernière version publiée et sa date",
+  "prix libre",
+  "prix sur Superhive",
+  "archives pour Windows, Linux et macOS",
+]

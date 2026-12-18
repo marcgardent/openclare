@@ -1,0 +1,11 @@
+purpose = "remaillage en quads ou en triangles réguliers de maillages triangulés comme les sculptures, les scans et les maillages générés par IA"
+method = "lance un processus externe en ligne de commande pour quatre opérations : Tris → Quads (surtout des quads, moteur non nommé), Tris → Tris avec le CVT de Geogram, décimation et réparation"
+notes = "Le moteur de Tris → Quads n'est pas nommé, et on ne sait pas s'il est embarqué ; la licence de Geogram n'est pas donnée. Même vendeur que mutamesh, avec lequel il est vendu dans un lot Superhive (8 USD, 20 USD barré). La page de description indique Blender 4.2 et plus récent et renvoie vers la GPL-3.0 ; la boutique et les notes de la 1.0.1 indiquent Blender 5.1.1 seulement. Testé sous Windows 11 x64, pas sous macOS arm64. Aucune autre boutique."
+price = "6 USD (en promotion, 15 USD barré)"
+what = [
+  "prix, GPL, Blender 5.1, étiquettes Geogram remesher et CVT remesh, publié il y a 11 mois, vendeur Jhon Cabezas dans les données de la page",
+  "1.0.1 (2026-05-09), Blender 5.1.1 seulement",
+  "les quatre opérations, Tris → Tris (CVT de Geogram), sortie surtout en quads, mécanisme en ligne de commande, testé sous Windows 11 x64, pas sous macOS arm64 ; Size Adaptation 0 = uniforme, au-delà = triangles plus petits dans les zones détaillées ; Hard Surface garde les arêtes vives ; Shape Adaptation allonge selon les directions de courbure ; attend des triangles ; marche mieux sur les maillages 2-variétés (lu le 2026-10-29)",
+  "la description affichée sur la boutique : opérations, processus externe, Windows 11 et macOS arm64, Blender 4.2 et plus récent, lien vers la GPL-3.0",
+  "lot avec Mutamesh, 8 USD en promotion, 20 USD barré",
+]

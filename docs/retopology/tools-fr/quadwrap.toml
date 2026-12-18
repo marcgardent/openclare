@@ -1,0 +1,14 @@
+purpose = "retopologie des bras, jambes, doigts, cornes et autres formes cylindriques"
+method = "un trait en cliquer-glisser le long d'une partie cylindrique extrude autour d'elle des anneaux de quads, avec un nombre fixé de sommets par anneau, le pontage d'anneaux, la relaxation de boucles et le remplissage des extrémités"
+notes = "Les journaux des modifications ne sont pas datés. La version 1.4 a ajouté la prise en charge de Blender 5.0 (sorti le 2025-11-18) et la 1.5 est venue après : une version est donc sortie dans les 12 derniers mois. Superhive n'indique que Blender 5.1 ; la page Gumroad le présente comme un outil pour Blender 5.0+ et affiche encore la 1.4. Aussi vendu sur FlippedNormals (https://library.flippednormals.com/product/quad-wrap-retopology-tool-67984), cité par Digital Production le 2026-02-12 à 19 USD ; cette page ne s'est pas chargée."
+price = "10 USD (Personal), 24 USD (Small Team, 2 à 5 utilisateurs), 59 USD (Indie, 6 à 20 utilisateurs), 149 USD (Studio, plus de 20 utilisateurs)"
+also_price = ["20 USD"]
+what = [
+  "description, journal des mises à jour jusqu'à la v1.5, prix par licence, GPL, Blender 5.1, plus de 1200 ventes, publié il y a plus de 6 ans",
+  "méthode de travail : anneaux, capes, pontage, capuchons d'extrémité",
+  "réponses de l'auteur signées Alberto Gonzalez ; avis jusqu'à environ 1 mois",
+  "vendeur AFX, 20 USD, Blender 5.0+, journal des mises à jour",
+  "greffon de retopologie manuelle d'AFX Lab, vendu sur FlippedNormals à 19 USD (2026-02-12)",
+  "Blender 5.0 sorti le 2025-11-18",
+  "prise en charge de Symmetry/Bisect (v1.2) ; contrôle des boucles d'arêtes, pontage de boucles, nombre d'anneaux (v1.5)",
+]

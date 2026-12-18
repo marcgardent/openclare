@@ -1,0 +1,11 @@
+purpose = "ajuster un maillage de base, et donc sa topologie, sur un autre modèle, en alternative à Wrap de Faceform"
+method = "plaque sur la cible un maillage de base choisi par l'utilisateur, guidé par des paires de points que l'utilisateur place sur les deux ; l'algorithme n'est pas décrit"
+notes = "Windows 11 seulement ; pas encore de macOS. Le greffon fonctionne sous un compte utilisateur : un compte de démonstration partagé est intégré, et un compte privé est créé sur demande via le Discord de l'éditeur. Ni l'algorithme d'enveloppement ni une éventuelle bibliothèque ne sont nommés. Pas d'autre boutique. La boutique dit qu'il fonctionne avec tout modèle ; les notes de la 1.1.0 ajoutent un avertissement sur les maillages qui mêlent triangles et quads."
+price = "29 USD"
+what = [
+  "prix, GPL, Blender 5.0 - 5.2, Windows 11 seulement, paires de points, compte partagé intégré, publié il y a 4 mois, vendeur Hui Liu dans les données de la page",
+  "notes de version de la 1.0.2 (2026-06-30) à la 2.1.0 (2026-08-30)",
+  "la page de l'éditeur : paires de points, Attract et Stick, scènes de démonstration ; pas de prix, pas d'autre boutique",
+  "relu le 2026-10-29 : Windows 11 seulement ; compte intégré avec e-mail et mot de passe, compte privé sur demande ; fonctionne avec tout modèle",
+  "relu le 2026-10-29 : la 2.1.0 ajoute la symétrie en x ; la 1.1.0 avertit pour un maillage mêlant triangles et quads",
+]

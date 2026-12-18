@@ -1,0 +1,12 @@
+purpose = "construire des patchs de quads low-poly sur une surface high-poly, seuls ou reliés à une géométrie existante"
+method = "l'utilisateur clique des lignes de contrôle sur la surface source ; chaque boucle fermée de lignes, jusqu'à six côtés, devient un patch de quads, le nombre de sommets par côté se règle à la molette et les côtés se façonnent par des points de Bézier"
+notes = "Deux paquets par version : un pour Blender 3.6 à 4.2, un empaqueté comme extension pour la 4.2 et après. Le texte du produit dit encore Blender 2.93 et plus ; Superhive indique 3.6 à 5.0. La version 2.0.4 a ajouté Petik Line, une commande à la manière d'un lattice pour les boucles d'arêtes."
+price = "12 USD"
+also_price = [
+  "11,50 EUR",
+]
+what = [
+  "description, 12 USD, GPL, Blender 3.6 - 5.0, plus de 800 ventes",
+  "versions 1.2 (2024-08-28) à 2.0.7 Vulkan (2026-03-05), paquets pour 3.6-4.2 et 4.2+",
+  "vendeur Mihai Dobrin, 11,50 EUR",
+]

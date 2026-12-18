@@ -1,0 +1,9 @@
+purpose = "assets de jeu : un maillage en quads, ses LOD et ses cartes bakées depuis un modèle high-poly"
+method = "un pipeline au-dessus de solveurs existants : QuadriFlow de Blender par défaut, ou le programme Instant Meshes installé par l'utilisateur ; une pré-passe voxel optionnelle sur une copie de la source ; puis une chaîne de 2 à 6 LOD et des bakes de normales et d'AO avec Cycles"
+notes = "Dernière version : 1.0.2, non datée. Depuis la 1.0.2, Instant Meshes n'est plus livré : l'utilisateur le télécharge et indique son chemin. Les boucles du visage et des articulations pour la déformation restent à faire à la main, dit l'éditeur. Mis en vente environ deux mois avant le 2026-10-29. Aucune autre boutique trouvée."
+price = "29 USD"
+what = [
+  "prix, GPL, Blender 4.5 - 5.2, solveurs, profils de LOD, bakes, Windows, macOS et Linux",
+  "journal des modifications de 1.0.0 à 1.0.2 sans dates, binaires d'Instant Meshes plus livrés depuis la 1.0.2, pré-passe voxel, GPL-3.0-or-later",
+  "Windows, macOS ou Linux ; ni réseau, ni compte ; Instant Meshes optionnel ; les arêtes vives deviennent des contraintes du solveur (Preserve Sharp Edges, Mark Hard Edges par angle) ; guides Mark Loop et Mark Ring ; Mesh Symmetry (QuadriFlow seulement)",
+]

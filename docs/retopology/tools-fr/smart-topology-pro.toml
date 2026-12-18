@@ -1,0 +1,9 @@
+purpose = "remaillage en quads de personnages riggés, sculptures, scans et pièces hard-surface, en gardant UV, poids et shape keys"
+method = "un portage en Python pur d'Instant Meshes dans Blender, avec QuadriFlow de Blender en repli ; Auto lance plusieurs variantes en parallèle et garde le meilleur score ; boucles aux articulations tenant compte de l'armature, symétrie, densité peinte par groupes de sommets, remaillage d'une sélection"
+notes = "Dernière version : 1.2.0, non datée. Mis en vente sur Superhive 22 jours avant le 2026-10-29. Le banc d'essai de l'éditeur lui-même (2026-10-06, Blender 5.2) le compare à Smart Remesh 3.0.0 ; non vérifié ici. Aucune autre boutique trouvée."
+price = "34,99 USD, affiché 17,50 USD en promotion"
+what = [
+  "prix et promotion, GPL, Blender 4.2 - 5.2, moteur en Python pur, Windows, macOS et Linux",
+  "version 1.2.0, portage d'Instant Meshes sous BSD-3-Clause, options du moteur, GPL-3.0-or-later, outils en Edit Mode",
+  "relu le 2026-10-29 : Windows, macOS et Linux, rien d'autre à installer ; Curvature Adaptive ; arêtes vives et coutures UV deviennent des boucles ; Exact Loops et Joint Loops",
+]

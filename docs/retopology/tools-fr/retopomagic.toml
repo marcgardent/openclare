@@ -1,0 +1,9 @@
+purpose = "retopologie manuelle rapide pilotée par des gestes de la souris"
+method = "dans son propre mode de dessin, un clic place un sommet accroché à la source, Shift+clic crée le quad prévisualisé entre quatre points, Ctrl+clic insère une boucle d'arêtes qui suit la surface, un glisser du bouton du milieu extrude une arête de bord, et deux traits parallèles avec D créent un pont de quads"
+notes = "Ni numéro de version ni journal des modifications ; publié sur Superhive il y a environ 7 mois, avec trois avis d'il y a environ 6 mois."
+price = "60 USD"
+what = [
+  "documentation en guise de description, 60 USD, GPL, Blender 4.1 - 5.1, publié il y a 7 mois",
+  "trois avis d'il y a environ 6 mois",
+  "relu le 2026-10-29 : Ctrl+clic insère une boucle d'arêtes qui suit la surface ; ni système, ni densité, ni bake indiqués",
+]

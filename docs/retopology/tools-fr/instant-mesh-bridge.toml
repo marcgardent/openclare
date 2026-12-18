@@ -1,0 +1,8 @@
+purpose = "Instant Meshes depuis Blender"
+method = "appelle le programme Instant Meshes installé à part et importe son résultat"
+notes = "Aucune version publiée n'indique Blender 4.2 ou plus récent ; dernier commit le 2024-04-18."
+price = "gratuit"
+what = [
+  "version v29 pour la 2.9 à la 4.0, version v41 pour la 4.1",
+  "README : indiquer au greffon l'exécutable d'Instant Meshes ; Instant_Meshes_Remesh.py : Crease Degree, seuil d'angle dièdre pour les plis",
+]

@@ -1,0 +1,8 @@
+purpose = "une surcouche de retopologie plus lisible que celle de Blender, avec accrochage et tracé de bandes dans la version payante"
+method = "une surcouche qui dessine le maillage de retopologie par-dessus le maillage high-poly et montre quelles parties sont au-dessus ou au-dessous de sa surface ; la version payante ajoute un moteur d'accrochage qui suit la courbure (s'enfonce dans les creux, ressort sur les bosses, compense le rétrécissement de la subdivision) et les outils Quad Stroke, Strip Stroke et Wrap Limbs, qui tracent des bandes de quads"
+notes = "La boutique n'indique aucune licence. La licence Studio est demandée aux entreprises de plus de 180k USD de revenus ; les deux licences permettent l'usage commercial. La version gratuite ne fait que dessiner la surcouche (une aide) ; la payante crée des faces, d'où l'étiquette « manuel ». La boutique livre un F2 corrigé (F2 Xray Fix) qui ne plante pas avec Draw Xray. Dernière mise à jour le 2025-04-15, donc « ancien » selon la règle des 12 mois."
+price = "0+ USD (surcouche seule, sans accrochage), 18+ USD (avec accrochage et outils de retopologie, licence Standard), 32+ USD (licence Studio, 2-6 postes)"
+what = [
+  "les trois prix, Blender 4.2+, fonctions gratuites et payantes, historique des mises à jour de la 2.3 (2019-08-23) à la 4.2.3 (2025-04-15), F2 corrigé inclus ; lu dans un navigateur",
+  "fil ouvert le 2016-06-09 par JoseConseco, le pseudonyme de l'auteur sur le forum ; premières versions gratuites, avec un don",
+]

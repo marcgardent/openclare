@@ -1496,6 +1496,13 @@ class Site:
         taxonomy = tomllib.loads(read(RETOPOLOGY / "taxonomy.toml"))["facet"]
         engines = {e["id"]: e for e in tomllib.loads(read(RETOPOLOGY / "engines.toml"))["engine"]}
         self.platforms_fr = tomllib.loads(read(RETOPOLOGY / "platforms.fr.toml"))["platform"]
+        self.tools_fr = {path.stem: tomllib.loads(read(path)) for path in sorted((RETOPOLOGY / "tools-fr").glob("*.toml"))}
+        for entry in tools:
+            french = self.tools_fr.get(entry["slug"])
+            if french is None:
+                self.warnings.append(f"docs/retopology/tools-fr: no French for the tool {entry['slug']}")
+            elif len(french.get("what", [])) != len(entry["sources"]):
+                self.warnings.append(f"docs/retopology/tools-fr/{entry['slug']}.toml: {len(french.get('what', []))} sources, the tool has {len(entry['sources'])}")
         for key, p in platforms.items():
             french = self.platforms_fr.get(key)
             if french is None:
@@ -1566,13 +1573,14 @@ class Site:
         tiles = []
         old = 0
         for entry in tools:
+            entry = self.tool_in(entry, language)
             slug, dist = entry["slug"], entry["distribution"]
             data = " ".join(f'data-{facet}="{" ".join(self.tag_values(entry, facet))}"' for facet in FILTERS + MORE_FILTERS)
             if entry["status"] in ("stale", "abandoned"):
                 data += " data-old"
                 old += 1
             stores = [dist] + dist.get("also", [])
-            where = ", ".join(dict.fromkeys(re.sub(r" \(.*\)$", "", platforms[s["channel"]]["name"]) for s in stores))
+            where = ", ".join(dict.fromkeys(re.sub(r" \(.*\)$", "", self.platform_in(platforms[s["channel"]], language)["name"]) for s in stores))
             short = html.escape(re.split(r" - | \| |: ", entry["name"])[0])
             target = posixpath.relpath(self.page_path(f"retopology/{slug}", language), here)
             status = self.status_label(entry, language)
@@ -1612,6 +1620,8 @@ class Site:
         """The page of one tool: what it is, where to get it, its tags and
         the pages its facts come from."""
         words = RETOPOLOGY_WORDS[language]
+        translated = language == "fr" and entry["slug"] in self.tools_fr
+        entry = self.tool_in(entry, language)
         slug, dist, blender = entry["slug"], entry["distribution"], entry.get("blender", {})
         key = f"retopology/{slug}"
         here = posixpath.dirname(self.page_path(key, language))
@@ -1636,7 +1646,7 @@ class Site:
         facts.append((words["status"], self.status_label(entry, language)))
         store_items = "".join(
             f'<li><a href="{posixpath.relpath(self.page_path("platforms/" + s["channel"], language), here)}">'
-            f'{html.escape(platforms[s["channel"]]["name"])}</a>' + (f': {html.escape(s["price"])}' if s.get("price") else "")
+            f'{html.escape(self.platform_in(platforms[s["channel"]], language)["name"])}</a>' + (f': {html.escape(s["price"])}' if s.get("price") else "")
             + f' · {link(s["url"], words["get_it"] + " ↗")}</li>'
             for s in stores)
         facts.append((words["stores"], f"<ul>{store_items}</ul>"))
@@ -1658,7 +1668,7 @@ class Site:
                 f'<p><a class="button primary" href="{html.escape(dist["url"])}" rel="noopener">{words["get_it"]} ↗</a> '
                 f'{html.escape(dist["price"])}</p>']
         body.append(self.tag_chips(entry, language))
-        if language == "fr":
+        if language == "fr" and not translated:
             body.append(f'<p class="note">{words["prose_en"]}</p>')
         body += [f'<h2 id="facts">{words["facts"]}</h2>', f'<dl class="facts">{rows}</dl>']
         if same:
@@ -1670,7 +1680,8 @@ class Site:
                  f'<p class="note">{words["checked"]} {entry["checked"]}</p>']
         breadcrumb = self.market_crumbs(key, language, "retopology", re.split(r" - | [|] |: ", entry["name"])[0])
         body = "\n".join(body)
-        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False, sources=(f"docs/retopology/tools/{slug}.toml",))
+        self.write(key, language, entry["name"], body, [], "retopology", subtitle, breadcrumb, toc=False,
+                   sources=(f"docs/retopology/tools/{slug}.toml",) + ((f"docs/retopology/tools-fr/{slug}.toml",) if language == "fr" else ()))
 
     def built_on(self, engine_id, tools):
         """The tools that run an engine, the engine's own program first."""
@@ -1786,6 +1797,22 @@ class Site:
             for store in [dist] + dist.get("also", []):
                 found[store["channel"]].append((entry, store))
         return found
+
+    def tool_in(self, entry, language):
+        """A tool with its texts in `language`: the French ones from
+        docs/retopology/tools-fr/<slug>.toml, the English where one is missing."""
+        french = self.tools_fr.get(entry["slug"]) if language == "fr" else None
+        if not french:
+            return entry
+        whats = french.get("what", [])
+        sources = [dict(s, what=whats[i]) if i < len(whats) else s for i, s in enumerate(entry["sources"])]
+        dist = dict(entry["distribution"])
+        if french.get("price"):
+            dist["price"] = french["price"]
+        also = french.get("also_price", [])
+        dist["also"] = [dict(a, price=also[i]) if i < len(also) and also[i] else a for i, a in enumerate(dist.get("also", []))]
+        texts = {k: french[k] for k in ("purpose", "method", "notes") if french.get(k)}
+        return {**entry, **texts, "distribution": dist, "sources": sources}
 
     def platform_in(self, p, language):
         """A platform with its texts in `language`: the French ones from
