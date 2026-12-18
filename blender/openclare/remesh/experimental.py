@@ -25,6 +25,7 @@ SETTINGS = {
     "follow_curvature": None,
     "fewer_irregular": None,
     "volume_fit": None,
+    "use_marked_seams": None,
 }
 # The values of a setting that are experimental where its others are not,
 # each with the value the engine is given in its place while they are hidden.

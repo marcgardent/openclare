@@ -10,4 +10,5 @@ settings.follow_curvature = 0.03
 settings.fewer_irregular = 3.0
 settings.volume_fit = 1.0
 settings.use_marked_sharp = True
+settings.use_marked_seams = False
 settings.shading = 'SMOOTH'

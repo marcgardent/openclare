@@ -29,7 +29,7 @@ SHAPES = {
                          follow_curvature=0.02, fewer_irregular=2.0, volume_fit=1.0),
 }
 # The settings a preset of the shape holds, from the three blocks of the panel.
-SHAPE_NAMES = [*SHAPES["organic"], "use_marked_sharp", "shading"]
+SHAPE_NAMES = [*SHAPES["organic"], "use_marked_sharp", "use_marked_seams", "shading"]
 # Where the presets of the shape are: those the add-on ships, Default and
 # one for each kind of object (presets/ here), and those a user saves, under
 # presets/ in Blender's own folder.
@@ -386,6 +386,16 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         description=(
             "Edges of the object marked sharp (Mark Sharp, or a Smooth by Angle modifier) are followed by "
             "the quads and kept as hard edges, whatever their angle and size"
+        ),
+        default=False,
+    )
+    use_marked_seams: bpy.props.BoolProperty(
+        options=set(),
+        name="Marked Seams",
+        description=(
+            "Edges of the object marked as seams (Mark Seam) are followed by lines of edges of the result, "
+            "marked as seams: the cuts of the UVs, drawn once on the original. Where the quads cannot follow a "
+            "seam, they let go of it"
         ),
         default=False,
     )
