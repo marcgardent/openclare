@@ -552,7 +552,7 @@ BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
            # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
-           "draw-on-mesh": mesh_on_sphere, "curves": anchor_point, "rolled": surface_bezier,
+           "draw-on-mesh": mesh_on_sphere, "anchor": anchor_point, "rolled": surface_bezier,
            "geodesics": geodesic, "grease": grease_compare, "lost": lost_anchors, "patches": draw_on_mesh}
 
 

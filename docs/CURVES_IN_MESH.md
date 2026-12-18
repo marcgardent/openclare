@@ -6,7 +6,7 @@
 
 ## What a point stores
 
-Neither a face index nor a triangle index. A point keeps the **three vertices of one triangle** and **two of its three weights**.
+A point keeps the **three vertices of one triangle** and **two of its three weights**.
 
 | Property | Type | Meaning |
 |---|---|---|
@@ -21,10 +21,8 @@ Control points add `left_frame` and `right_frame` for their handles. The curve s
 
 There is **one weight per vertex**. The point is the weighted average of the three corners, and the weights add up to 1:
 
-```
-P = wA·A + wB·B + wC·C
-1 = wA + wB + wC
-```
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA·A + wB·B + wC·C
+1 = wA + wB + wC</pre></div>
 
 To find them, join P to the three corners. This cuts the triangle into three small triangles. The weight of a vertex is the area of the small triangle facing it (the one that does not touch it), divided by the total area. Below, each vertex and its small triangle have the same colour.
 
@@ -110,10 +108,8 @@ Drawing starts from a position, not from weights. The position is **projected on
 1. A BVH tree gives the nearest place P of the surface to X, and its face. The triangles of that face are then tried one by one.
 2. In one triangle, write d = P − A, e1 = AB, e2 = AC. Solving d = wB·e1 + wC·e2 in the least-squares sense (the projection on the plane comes with it) gives:
 
-```
-[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
-[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC
-```
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
+[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
 
 The triangle where the smallest of wA, wB, wC is largest is kept. For a flat triangle (determinant 0) both weights are 0. The position is then recomputed from the weights, so the stored point lies exactly on its triangle. Source: [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
 

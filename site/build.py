@@ -121,7 +121,7 @@ WORDS = {
         "glossary": "Glossary",
         "documentation": "Features",
         "features": "Features",
-        "curves": "Anchoring a point on a face",
+        "anchor": "Anchoring a point on a face",
         "grease": "Mesh Overlay and Grease Pencil",
         "rolled": "Rolling a curve on the mesh",
         "geodesics": "Geodesics",
@@ -185,7 +185,7 @@ WORDS = {
         "glossary": "Glossaire",
         "documentation": "Fonctionnalités",
         "features": "Fonctionnalités",
-        "curves": "Arrimer un point à une face",
+        "anchor": "Arrimer un point à une face",
         "grease": "Mesh Overlay et Grease Pencil",
         "rolled": "Rouler une courbe sur le maillage",
         "geodesics": "Les géodésiques",
@@ -251,7 +251,7 @@ NAVIGATION_TARGETS = {"documentation": "features"}
 # French version.
 DOCUMENTATION = {
     "features": ("docs/FEATURES.md", "docs/FEATURES.fr.md"),
-    "curves": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
+    "anchor": ("docs/CURVES_IN_MESH.md", "docs/CURVES_IN_MESH.fr.md"),
     "grease": ("docs/CURVES_GP3.md", "docs/CURVES_GP3.fr.md"),
     "rolled": ("docs/CURVES_ROLLED.md", "docs/CURVES_ROLLED.fr.md"),
     "geodesics": ("docs/GEODESICS.md", "docs/GEODESICS.fr.md"),
@@ -262,7 +262,7 @@ DOCUMENTATION = {
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
 ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
-            ("overlay", ("draw-on-mesh", "curves", "geodesics", "rolled", "grease", "lost", "patches")), ("curiosities", ("slices",)))
+            ("overlay", ("draw-on-mesh", "anchor", "geodesics", "rolled", "grease", "lost", "patches")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
@@ -817,7 +817,7 @@ class Site:
         self.pages = []  # (key, language, output path)
         # A digest of the style and the viewer, so that a browser does not keep an old one.
         self.version = hashlib.sha256(
-            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js"))
+            b"".join((SITE / "assets" / name).read_bytes() for name in ("style.css", "viewer.js", "copy.js", "curves-in-mesh.js", "curves-rolled.js", "geodesics.js", "notation.js"))
         ).hexdigest()[:10]
         self.warnings = []
         self.terms = {}
@@ -2205,6 +2205,7 @@ COPY_SCRIPT = '<script type="module" src="{root}assets/copy.js?v={version}"></sc
 
 # The script of the 3D viewer, on the pages that hold one.
 FIGURE_SCRIPTS = (
+    ('class="notation"', '<script src="{root}assets/notation.js?v={version}" defer></script>'),
     ('id="bary"', '<script src="{root}assets/curves-in-mesh.js?v={version}" defer></script>'),
     ('id="roll"', '<script src="{root}assets/curves-rolled.js?v={version}" defer></script>'),
     ('id="geo"', '<script src="{root}assets/geodesics.js?v={version}" defer></script>'),

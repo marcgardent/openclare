@@ -6,7 +6,7 @@
 
 ## Ce que stocke un point
 
-Ni un indice de face, ni un indice de triangle. Un point garde les **trois sommets d'un triangle** et **deux de ses trois poids**.
+Un point garde les **trois sommets d'un triangle** et **deux de ses trois poids**.
 
 | Propriété | Type | Sens |
 |---|---|---|
@@ -21,10 +21,8 @@ Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poign�
 
 Il y a **un poids par sommet**. Le point est la moyenne pondérée des trois coins, et les poids font 1 à eux trois :
 
-```
-P = wA·A + wB·B + wC·C
-1 = wA + wB + wC
-```
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA·A + wB·B + wC·C
+1 = wA + wB + wC</pre></div>
 
 Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois petits triangles. Le poids d'un sommet est l'aire du petit triangle qui lui fait face (celui qui ne le touche pas), divisée par l'aire totale. Ci-dessous, chaque sommet et son petit triangle ont la même couleur.
 
@@ -110,10 +108,8 @@ Le dessin part d'une position, pas de poids. La position est **projetée sur la 
 1. Un arbre BVH donne le point P de la surface le plus proche de X, et sa face. Les triangles de cette face sont alors essayés un à un.
 2. Dans un triangle, on pose d = P − A, e1 = AB, e2 = AC. Résoudre d = wB·e1 + wC·e2 au sens des moindres carrés (la projection sur le plan vient avec) donne :
 
-```
-[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
-[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC
-```
+<div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr><mtr><mtd><msub><mi>e</mi><mn>1</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd><mtd><msub><mi>e</mi><mn>2</mn></msub><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mrow><mo>[</mo><mtable><mtr><mtd><msub><mi>w</mi><mi>B</mi></msub></mtd></mtr><mtr><mtd><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable><mo>]</mo></mrow><mo>=</mo><mrow><mo>[</mo><mtable><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>1</mn></msub></mtd></mtr><mtr><mtd><mi>d</mi><mo>·</mo><msub><mi>e</mi><mn>2</mn></msub></mtd></mtr></mtable><mo>]</mo></mrow><mspace width="2em"/><msub><mi>w</mi><mi>A</mi></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>w</mi><mi>B</mi></msub><mo>−</mo><msub><mi>w</mi><mi>C</mi></msub></math></div><pre class="notation-code">[ e1·e1  e1·e2 ] [wB]   [ d·e1 ]
+[ e1·e2  e2·e2 ] [wC] = [ d·e2 ]       wA = 1 − wB − wC</pre></div>
 
 On garde le triangle où le plus petit des poids wA, wB, wC est le plus grand. Pour un triangle plat (déterminant nul), les deux poids valent 0. La position est ensuite recalculée à partir des poids : le point stocké est exactement sur son triangle. Source : [barycentrics()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L275-L291).
 
