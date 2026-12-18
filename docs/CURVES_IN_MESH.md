@@ -28,7 +28,7 @@ Control points add `left_frame` and `right_frame` for their handles. The curve s
 
 ## The three weights
 
-There is **one weight per vertex**. The point is the weighted average of the three corners, and the weights add up to 1:
+These are the **barycentric coordinates** of the point. The vertices A, B and C of the triangle are taken in Blender's order. A weight is given to each vertex, and the point is the centre of gravity of the three vertices so weighted. The weights add up to 1:
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Mathematical notation" aria-label="Mathematical notation">∫</button><button type="button" data-view="code" aria-pressed="false" title="Code notation" aria-label="Code notation">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
@@ -69,14 +69,6 @@ To find them, join P to the three corners. This cuts the triangle into three sma
 </figure>
 
 openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
-
-## How is the origin of the barycentric coordinates chosen?
-
-In other words, how is the vertex whose weight is not kept chosen?
-
-openclare takes the first of the list: A, B and C are the three vertices of the triangle in the order Blender gives them (`loop_triangles`), and A is the first.
-
-This choice changes nothing about the point: each weight belongs to its vertex, not to the order. Taking C as the origin, P = C + wA·CA + wB·CB gives the same P with the same weights, since wC = 1 − wA − wB. The order only decides which weight is not stored: the one of A, which is 1 − u − v.
 
 ## From a 3D point to an anchored point
 

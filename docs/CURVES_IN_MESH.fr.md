@@ -28,7 +28,7 @@ Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poign�
 
 ## Les trois poids
 
-Il y a **un poids par sommet**. Le point est la moyenne pondérée des trois coins, et les poids font 1 à eux trois :
+Ce sont les **coordonnées barycentriques** du point. On prend les sommets A, B et C du triangle dans l'ordre de Blender. Un poids est attribué à chaque sommet, et le point est le centre de gravité des trois sommets ainsi pesés. Les poids font 1 à eux trois :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
@@ -69,14 +69,6 @@ Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois
 </figure>
 
 openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
-
-## Comment choisir l'origine des coordonnées barycentriques ?
-
-Autrement dit, comment choisir le sommet dont on ne retient pas le poids.
-
-openclare prend le premier de la liste : A, B et C sont les trois sommets du triangle dans l'ordre où Blender les donne (`loop_triangles`), et A est le premier.
-
-Ce choix ne change rien au point : chaque poids appartient à son sommet, pas à l'ordre. En prenant C comme origine, P = C + wA·CA + wB·CB redonne le même P avec les mêmes poids, puisque wC = 1 − wA − wB. L'ordre décide seulement quel poids n'est pas stocké : celui de A, qui vaut 1 − u − v.
 
 ## Du point 3D au point arrimé
 
