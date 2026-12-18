@@ -1,0 +1,11 @@
+purpose = "transformer des maillages scannés ou générés par IA en assets plus légers et texturés"
+method = "remaillage voxel (SDF), décimation MeshLab avec Alpha Wrap, UV par xatlas, nouveau bake Cycles de l'albédo, de la rugosité, des normales et de l'AO ; quads par un Instant Meshes intégré, ou par AutoRemesher en programme externe"
+notes = "Absent d'extensions.blender.org : installé depuis un ZIP des releases GitHub. Une préversion, 2.7.0-beta.1 (2026-10-25), ajoute la génération de maillages à partir d'images. Les téléchargements de la 2.0.0 laissent de côté Linux de bureau, les Mac Intel et Windows ARM64."
+price = "greffon gratuit ; optimisation dans le cloud à crédits (10 gratuits, un par optimisation ; prix des forfaits non publiés)"
+what = [
+  "méthode, objectif, prix du greffon et du cloud",
+  "licence et plus ancienne version de Blender",
+  "dernière version stable ; Blender 5.1 ou 5.2 ; cartes rebakées : albédo, rugosité, normales, AO",
+  "Windows x64 et macOS Apple Silicon ; sélectionner un seul maillage en Object Mode ; Closing Volume se cale sur les surfaces et les plis de la source ; AutoRemesher en option ; compte seulement pour Remi Cloud",
+  "téléchargements pour Windows x64 et macOS arm64 seulement ; ni Windows ARM64, ni Mac Intel, ni Linux de bureau",
+]

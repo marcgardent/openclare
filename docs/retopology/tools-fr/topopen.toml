@@ -1,0 +1,10 @@
+purpose = "dessiner une topologie en quads directement sur une sculpture ou un scan, qui reste intact"
+method = "sur un objet cible séparé, posé sur la source : Precise Draw place des sommets accrochés et remplit des quads un à un, Draw prévisualise et construit une grille de quads à l'intérieur de quatre lignes guides, Edge Flow tire une bande d'un quad de large le long d'un trait, Circle Loop enroule des boucles autour des formes arrondies, et les brosses Move et Relax gardent les sommets sur la source"
+notes = "Publié sur Superhive il y a environ 2 mois. La page produit donne la version 1.14.2 et la documentation la 2.0.1 ; aucune n'est datée. Testé sur Blender 4.5.5, 5.0.1 et 5.2.0 ; la documentation cite Windows. La boutique nomme le créateur TopoPen et le vendeur Shellblend. La page produit dit que les systèmes autres que Windows x64 tournent sur le Python de Blender ; la documentation ne propose qu'un ZIP Windows : seul Windows est étiqueté."
+price = "16,24 USD (en promotion ; 24,99 USD sinon)"
+what = [
+  "outils, 16,24 USD en promotion au lieu de 24,99 USD, GPL-3.0-or-later, Blender 4.5 ou plus récent, version 1.14.2, de plus de 300 à plus de 400 ventes, publié il y a environ 2 mois",
+  "version 2.0.1, Blender 4.5 à 5.2, Windows, remplissage de grille par guides puis Entrée, avec Auto Match",
+  "relu le 2026-10-29 : bibliothèque native intégrée sous Windows x64, les autres systèmes utilisent le Python de Blender ; ni internet ni compte ; miroir selon les axes locaux ; Circle Loop",
+  "relu le 2026-10-29 : TopoPen 2.0.1, ZIP Windows ; miroir X, Y ou Z ; Ctrl+glisser du bouton gauche insère une boucle",
+]

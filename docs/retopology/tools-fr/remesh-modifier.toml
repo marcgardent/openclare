@@ -1,0 +1,11 @@
+purpose = "un remaillage non destructif dans la pile de modificateurs"
+method = "quatre modes : Blocks, Smooth et Sharp sur un octree (Octree Depth), Voxel sur OpenVDB comme Voxel Remesh"
+notes = "Antérieur à la 2.80 ; la 2.80 est la plus ancienne version vérifiée. Mode Voxel depuis la 2.83 ; son Adaptivity ajoute des triangles."
+price = "gratuit"
+what = [
+  "modes et sortie en quads seulement, dans le manuel 5.2 LTS",
+  "Blocks, Smooth et Sharp en 2.80",
+  "mode Voxel ajouté en 2.83",
+  "le mode Sharp préserve les arêtes vives et les coins ; l'Adaptivity du mode Voxel simplifie là où le détail n'est pas nécessaire (manuel 5.2 LTS)",
+  "le remailleur voxel, que le modificateur exécute de façon non destructive, produit une topologie uniforme",
+]

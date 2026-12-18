@@ -1,0 +1,10 @@
+purpose = "une version en quads d'un maillage dense ou irrégulier, comme base de travail"
+method = "exporte le maillage vers l'un de deux programmes externes fournis, Instant Meshes ou un moteur nommé QuadAnneal, et importe le résultat comme nouvel objet ; les matériaux, les UV maps et les poids des vertex groups peuvent être reprojetés"
+notes = "Ni l'algorithme ni l'origine du moteur QuadAnneal ne sont indiqués (ses réglages : angle des arêtes vives, adaptivité, mise à l'échelle des arêtes, lissage des normales) ; un résumé de la documentation par un moteur de recherche disait qu'il lance la CLI d'AutoRemesher, mais les pages lues aujourd'hui ne le disent pas. La licence de l'Instant Meshes fourni (BSD-3-Clause, voir instant-meshes) n'est pas donnée. Versions de Blender : le tableau dit 3.6 - 5.2, le texte 4.2 ou plus récent ; le minimum retenu est celui du texte. Ni numéro de version ni journal des modifications. Les données de la page donnent 15,00 USD alors que la page affiche 12 USD. Une version gratuite est mentionnée dans les avis mais sans lien. Aucune autre boutique."
+price = "12 USD (Plus), 20 USD (Pro)"
+what = [
+  "prix, MIT, Blender 3.6 - 5.2 dans le tableau et 4.2 ou plus récent dans le texte, les deux moteurs, Windows x64, macOS Apple Silicon, Linux x64, publié il y a 2 mois, vendeur han yue dans les données de la page ; contrôle des arêtes vives et de la symétrie ; adaptivité",
+  "deux moteurs externes fournis pour Windows x64, macOS Apple Silicon et Linux x64, les réglages de chacun (angle des arêtes vives, adaptivité), exige Blender 4.2 ou plus récent",
+  "exporte le maillage et lance un moteur externe ; n'utilise pas QuadriFlow",
+  "quatre notes ; un avis et la réponse du vendeur citent une version gratuite avec des limites",
+]

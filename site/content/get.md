@@ -30,9 +30,9 @@
 
 1. Select a mesh.
 2. Open the *openclare* panel: Properties editor, tab of the modifiers (the wrench), above the stack.
-3. Press *Remesh to Quads*.
+3. Press *Remesh to Quads*, or *Draft* beside it for a quick try.
 
-The result is a new object beside the original, which is left as it is. Blender stays free while it runs; Esc stops it.
+The mesh of the object is never touched: the modifier *openclare Show*, last in the stack, shows the result, and *Source*, *Draft* and *Refined*, under the settings, switch from one to another. Blender stays free while it runs; Esc stops it and keeps the best loops found so far.
 
 ## What it does
 
@@ -45,7 +45,7 @@ The result is a new object beside the original, which is left as it is. Blender 
 | **Poles** | poles moved or added on a result, kept by the next remesh (experimental) |
 | **Result** | symmetry, your sharp marks carried over, shading, presets, *Remesh Again* |
 
-Every setting, stable or experimental: [Features](../../docs/FEATURES.md). Setting by setting: the [README](../../README.md).
+The stable features: [Features](../../docs/FEATURES.md); the experimental ones: the [roadmap](../../ROADMAP.md). Setting by setting: the [README](../../README.md).
 
 ## Platforms
 

@@ -1,0 +1,10 @@
+purpose = "un remaillage dans un arbre de nœuds, non destructif et procédural"
+method = "Mesh to Volume fait une grille de densité du maillage, Volume to Mesh construit une surface à une isovaleur ; Dual Mesh peut suivre pour échanger faces et sommets"
+notes = "Un chemin de nœuds, pas un outil unique. Le manuel ne dit pas quelles faces Volume to Mesh produit ; quads ou triangles n'est pas vérifié. Volume to Mesh existe depuis la 2.93, Dual Mesh depuis la 3.1, Mesh to Volume depuis la 3.3. Après Dual Mesh, les faces ont autant de côtés que la valence des anciens sommets."
+price = "gratuit"
+what = [
+  "Mesh to Volume dans le manuel de la 5.2 LTS",
+  "Volume to Mesh, isovaleur, taille de voxel fixe ou nombre de voxels, Adaptivity qui simplifie là où le détail n'est pas nécessaire",
+  "Dual Mesh, maillage d'entrée variété seulement",
+  "nœud Mesh to Volume ajouté dans la 3.3",
+]

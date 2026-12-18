@@ -1,0 +1,11 @@
+purpose = "remailler des sculptures et des scans (Organic) et nettoyer des modèles hard-surface (Hardsurface) dans Blender"
+method = "deux modes : Organic lance Instant Meshes, intégré sans modification, pour une grille de quads régulière à un nombre de faces choisi ; Hardsurface garde les sommets d'origine, reconstruit chaque panneau plat en un seul n-gone et supprime les boucles qui ne portent aucune forme (algorithme non nommé)"
+notes = "Dernière version : 3, non datée. Sortie en quads en mode Organic seulement ; le mode Hardsurface sort des panneaux en n-gones. Instant Meshes est redistribué avec le greffon ; la page ne dit pas si c'est en exécutable ou en bibliothèque. La fiche ArtStation n'a été vue que dans les résultats de recherche : la page a refusé la lecture automatisée, son prix n'est donc pas relevé. Le journal des modifications ne donne pas de dates ; la fiche le dit publié deux mois avant le 2026-10-29. Les étiquettes de bake reposent sur « chaque canal PBR et les normales bakés sur le résultat » ; les canaux ne sont pas listés un par un."
+price = "17 USD"
+also_price = [""]
+what = [
+  "prix, licence, Blender 4.2 - 5.2, les deux modes, Instant Meshes sous BSD-3-Clause, journal des modifications jusqu'à la version 3 sans dates, macOS et Linux depuis la 1.2.2",
+  "Hardsurface garde les sommets d'origine et sort des n-gones ; un zip ancien pour Blender 4.0 - 4.1",
+  "première version en août 2026, version 2.02 et 15 USD le 2026-08-25, Windows, Linux et macOS",
+  "relu le 2026-10-29 : WIN, MAC, LINUX ; Organic pose une surface uniforme ; Hardsurface garde vives les vraies arêtes ; retopologie symétrique ; chaque canal PBR et les normales bakés sur le résultat",
+]

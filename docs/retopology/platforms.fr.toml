@@ -1,0 +1,211 @@
+# French version of platforms.toml, for the French pages of the site: the same
+# platforms by id, each text field translated, and the "what" of each source in
+# the same order, and the name where it is not a proper noun. A field left out
+# here is shown in English.
+
+[platform.blender]
+operator = "Blender Foundation"
+kind = "intégré"
+install = "Rien à télécharger : un greffon du cœur est livré avec Blender."
+notes = "Depuis Blender 4.2, la plupart des greffons livrés avec Blender sont passés sur extensions.blender.org ; quelques-uns restent livrés comme greffons du cœur. Les greffons non convertis en extensions marchent encore comme greffons hérités, installés depuis le disque comme avant."
+what = [
+  "Blender lui-même",
+  "notes de version 4.2 : la plupart des greffons livrés avec Blender sont maintenant sur la plateforme d'extensions ; les greffons hérités s'installent encore depuis le disque ; un paquet des greffons de la 4.1 est proposé",
+]
+
+[platform."extensions.blender.org"]
+operator = "Blender Foundation"
+kind = "officielle"
+licence_rule = "Les greffons doivent être entièrement conformes à la GNU GPL v3 ou ultérieure ; thèmes et autres extensions compatibles GPL v3 ; binaires et ressources embarqués (images, polices) en CC0. Libre et open source seulement : aucune fonction derrière un achat, aucun supplément commercial optionnel, ni publicité ni lien vers une version commerciale dans l'interface de Blender."
+install = "Dans Blender, Préférences > Get Extensions (autoriser l'accès en ligne), chercher, Install ; ou cliquer sur Get sur le site et glisser le bouton dans Blender."
+updates = "Dans Blender, pas automatiques : chercher les mises à jour à la main (ou activer Check for Updates on Startup), puis mettre à jour une extension ou Update All."
+blender = "4.2 LTS ou ultérieure"
+notes = "Les liens vers des plateformes de financement sont permis sur une fiche, pas dans l'interface de Blender. La plateforme a ouvert le 2024-05-15 et est arrivée avec Blender 4.2 LTS (juillet 2024). Montrer les fonctions d'une version commerciale sur une fiche compte comme une publicité et n'est pas permis."
+what = [
+  "annuaire libre et open source, logiciels conformes à la GNU GPL seulement ; installation avec Blender 4.2 LTS ou plus récent par Get Extensions, ou en glissant le bouton Get ; mises à jour cherchées à la main",
+  "conditions (mises à jour le 2026-08-10) : greffons en GPL v3 ou ultérieure (1.1), ressources en CC0 (1.2), aucune fonction payante (3.10), aucun supplément commercial (4.3), ni publicité ni lien commercial dans l'interface, liens de financement permis sur la fiche (6.1-6.3)",
+  "préférences Get Extensions : installation depuis le site en glissant, depuis Blender par le nom, ou depuis le disque ; mises à jour cherchées à la main, vérification au démarrage en option, Update All",
+  "bêta du 2024-05-15, livrée avec Blender 4.2 LTS ; vise des extensions gratuites entretenues par la communauté",
+]
+
+[platform.superhive]
+name = "Superhive (anciennement Blender Market)"
+operator = "Autotroph, la société derrière CG Cookie, qui a lancé Blender Market en 2014"
+kind = "place de marché"
+seller_share = "Commission de 70 % avec l'offre gratuite, 80 % avec Pro (49 $/mois), 90 % avec Ultimate (199 $/mois) ; sur chaque vente, des frais marchands (5,5 %, 5,0 %, 4,0 %) et des frais de transaction de 0,49 $ « ajoutés par nos prestataires de paiement » (page des tarifs ; elle ne dit pas si le créateur ou l'acheteur les paie)."
+licence_rule = "Aucune règle pour les greffons dans la politique des créateurs : le créateur répond des licences nécessaires ; seuls les produits autonomes avec leur propre exécutable doivent être compatibles GPL."
+install = "L'acheteur télécharge le ZIP depuis la page de son compte et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : télécharger la nouvelle version depuis la page du compte et la réinstaller, sauf si le greffon a son propre système de mise à jour."
+notes = "Renommée de Blender Market en Superhive en avril 2025, pour la marque Blender : l'ancien nom faisait croire qu'elle appartenait à la Blender Foundation ; pas vendue, même équipe ; les liens blendermarket.com renvoient vers superhivemarket.com. Les produits sont examinés avant d'être mis en vente. Un créateur peut reverser une part de ses gains au Blender Development Fund."
+what = [
+  "offres des créateurs : commission 70/80/90 %, frais marchands 5,5/5,0/4,0 %, frais de transaction de 0,49 $ par article",
+  "les mêmes paliers, en date du 2024-07-15",
+  "politique des créateurs : compatibilité GPL exigée des seuls exécutables autonomes ; le créateur répond des licences",
+  "lancée en 2014 par Autotroph, détenue et gérée de façon indépendante, sans lien avec la Blender Foundation",
+  "annonce 2024 d'un nouveau nom, pour les règles de la marque Blender ; Autotroph gère la place de marché",
+  "le billet du changement (non daté) : raison, pas vendue, même équipe, anciens liens renvoyés pour toujours",
+  "extrait de moteur de recherche : le compte Blender félicite Autotroph pour le nouveau nom Superhive ; l'identifiant du message le date du 2025-05-07",
+  "extrait de moteur de recherche : un utilisateur réagit au nouveau nom Superhive ; l'identifiant du message le date du 2025-04-03",
+  "jusqu'à 90 % de commission, produits examinés pour la compatibilité, la licence, la qualité et le support, don facultatif au Blender Development Fund",
+  "un exemple : mises à jour en téléchargeant de nouveau depuis la page du compte Superhive et en réinstallant",
+]
+
+[platform.gumroad]
+operator = "Gumroad"
+kind = "boutique de créateur"
+seller_share = "Gumroad prend « 10 % + 0,50 $ » par transaction sur les ventes par le profil du créateur ou des liens directs, et « 30 % » sur les ventes qu'il apporte par sa place de marché Discover ; pas d'abonnement mensuel. La page ne dit pas si les frais de carte sont compris."
+install = "L'acheteur télécharge le ZIP et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "Gumroad est le vendeur officiel : depuis le 2025-01-01, il collecte et reverse la taxe de vente, la TVA et la GST dans le monde entier."
+what = [
+  "frais : 10 % + 0,50 $ en direct, 30 % par Discover, pas d'abonnement ; vendeur officiel qui gère les taxes depuis le 2025-01-01",
+  "un ZIP installé depuis le disque va dans un dépôt local, sans mises à jour",
+]
+
+[platform.github]
+operator = "GitHub (Microsoft)"
+kind = "hébergeur de code"
+install = "Télécharger le ZIP joint à une release et l'installer dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main, sauf si le greffon a son propre système de mise à jour ; on peut s'abonner aux notifications de releases d'un dépôt."
+notes = "Une release emballe un logiciel avec des notes et des fichiers binaires (moins de 2 Gio chacun, jusqu'à 1 000 par release) ; GitHub propose aussi un ZIP des sources au tag. Sources et releases seulement : rien n'y est vendu."
+what = [
+  "page d'accueil",
+  "releases : notes et fichiers binaires, 2 Gio par fichier, 1 000 fichiers, archives des sources, notifications de releases",
+  "un ZIP installé depuis le disque va dans un dépôt local, sans mises à jour",
+]
+
+[platform.vendor]
+name = "Site de l'éditeur"
+operator = "chaque éditeur"
+kind = "éditeur"
+install = "En général un ZIP installé depuis le disque ; certains éditeurs hébergent plutôt un dépôt distant (voir Dépôt d'extensions tiers)."
+updates = "À la main pour un ZIP installé depuis le disque, ou par le système de mise à jour de le greffon ; dans Blender quand l'éditeur héberge un dépôt distant."
+notes = "Pas une plateforme : l'éditeur vend depuis son propre site, comme Exoside ou The Anvil Store, à ses propres conditions ; la page de chaque outil dit ce qui s'applique."
+what = [
+  "un exemple : Exoside vend depuis son propre site",
+  "un ZIP installé depuis le disque va dans un dépôt local, sans mises à jour",
+]
+
+[platform.remote-repository]
+name = "Dépôt d'extensions tiers"
+operator = "chaque éditeur, dans un format défini par le projet Blender"
+kind = "éditeur"
+install = "Dans Blender, Préférences > Get Extensions > Repositories > [+] > Add Remote Repository, coller l'URL du dépôt (et un jeton d'accès s'il en demande un) ; puis installer depuis Get Extensions comme depuis la plateforme officielle."
+updates = "Dans Blender, comme pour extensions.blender.org : chercher à la main ou au démarrage, puis mettre à jour une extension ou Update All."
+blender = "4.2 LTS ou ultérieure"
+notes = "Comment un éditeur en héberge un : statique, un fichier JSON que `blender --command extension server-generate --repo-dir=...` construit à partir des ZIP (`--html` ajoute une page pour installer en glissant), servi par un serveur web ; dynamique, un serveur qui répond par les dernières versions compatibles avec le blender_version et la plateforme que Blender envoie ; ou une copie de tout le site Extensions. Un dépôt peut demander un jeton d'accès, que Blender envoie dans un en-tête Authorization Bearer ; les développeurs de Blender citent les dépôts tenus par les développeurs comme la façon de proposer des greffons commerciaux. Le manuel ne décrit aucune étape de paiement : vendre par un dépôt revient à donner un accès à chaque acheteur, par exemple un jeton (notre lecture). Aucune règle de licence n'est posée."
+what = [
+  "trois façons d'héberger : JSON statique, dynamique, copie du site Extensions",
+  "server-generate construit index.json (et index.html avec --html) ; on l'ajoute par Add Remote Repository",
+  "liste dynamique selon blender_version et la plateforme ; jeton d'accès envoyé en Authorization: Bearer",
+  "Add Remote Repository depuis une URL ; champ Access Token, exigé par certains dépôts",
+  "les développeurs peuvent tenir leurs propres dépôts pour proposer des greffons commerciaux ; un seul fichier JSON suffit",
+]
+
+[platform.blendkit]
+name = "Blendkit (anciennement BlenderKit)"
+operator = "Blendkit"
+kind = "place de marché"
+seller_share = "Greffons payants : « commission : 75 % », « frais marchands : 4 % », « frais de transaction par achat : 0,5 $ », « frais supplémentaires : 0 % » ; la remise de 15 % sur tous les greffons payants ne baisse pas la commission. Les greffons gratuits sont rémunérés par le « système de redistribution équitable »."
+install = "Avec le greffon Blendkit : dans son panneau de la barre latérale de la vue 3D, chercher avec le type de ressource réglé sur add-on, puis glisser un greffon gratuit dans Blender ; un greffon payant renvoie d'abord l'acheteur sur le site de Blendkit. Installation permanente ou pour une session."
+notes = "Connue pour sa bibliothèque de ressources ; elle distribue aussi des greffons gratuits et payants d'autres auteurs, listés sur le site depuis janvier 2025 et installables depuis Blender depuis février 2026. N'accepte que des greffons au format des extensions Blender (ZIP), validés par l'équipe de Blendkit ; aucune règle de licence trouvée sur les pages lues. Renommée de BlenderKit en Blendkit le 2026-06-23 (annoncé le 2026-06-10) pour respecter la marque Blender."
+what = [
+  "greffons gratuits et payants d'autres auteurs ; installation depuis le panneau latéral, glisser-déposer, achat des payants sur le site",
+  "conditions des créateurs : commission 75 %, frais marchands 4 %, 0,5 $ par achat, format des extensions, redistribution équitable pour les greffons gratuits",
+  "nouveau nom annoncé le 2026-06-10, en service sous le nom Blendkit depuis le 23 juin, pour la marque Blender",
+  "greffons installables depuis Blender, glisser-déposer, installation permanente ou pour une session",
+  "extrait de moteur de recherche : greffons listés sur BlenderKit depuis janvier 2025",
+]
+
+[platform.itch-io]
+operator = "itch.io"
+kind = "place de marché"
+seller_share = "Partage des revenus ouvert : le créateur fixe la part d'itch.io de 0 % à 100 %, 10 % par défaut ; les frais du prestataire de paiement s'y ajoutent (exemple d'itch.io : une vente de 10 $ laisse 8,41 $ par défaut)."
+install = "L'acheteur télécharge le ZIP et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "Des greffons Blender sont listés parmi ses outils, sous des étiquettes comme blender et blender-addon, gratuits, payants ou à prix libre avec un prix minimum."
+what = [
+  "extrait de moteur de recherche : part de 10 % par défaut, frais du prestataire à part, l'exemple des 10 $",
+  "extrait de moteur de recherche : partage des revenus ouvert, le vendeur choisit la part d'itch.io avec un curseur",
+  "extrait de moteur de recherche : des greffons Blender listés comme outils",
+  "extrait de moteur de recherche : un exemple, un greffon Blender vendu à prix libre avec un prix minimum",
+]
+
+[platform.ko-fi]
+name = "Ko-fi (boutique)"
+operator = "Ko-fi"
+kind = "boutique de créateur"
+seller_share = "Offre gratuite : 0 % sur les pourboires et les dons ponctuels, 5 % sur les ventes de la boutique, les abonnements et les commandes ; Ko-fi Gold (payé au mois) supprime les frais de la plateforme ; les frais de Stripe ou PayPal s'y ajoutent."
+install = "L'acheteur télécharge le fichier et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "D'abord une page de pourboires ; sa boutique vend des téléchargements numériques, et certains auteurs y vendent ou y donnent des greffons Blender."
+what = [
+  "extrait de moteur de recherche : tableau des frais, 0 % sur les pourboires, 5 % sur les ventes de la boutique avec l'offre gratuite, frais des prestataires en plus, Gold sans frais de plateforme",
+  "extrait de moteur de recherche : un exemple, Auto T-Pose Blender Addon vendu dans une boutique Ko-fi",
+]
+
+[platform.patreon]
+operator = "Patreon"
+kind = "dons"
+seller_share = "Les créateurs qui publient leur page après le 2025-08-04 paient des frais de plateforme standard de 10 %, les mêmes sur les ventes de produits numériques de la boutique ; le traitement des paiements s'y ajoute (par exemple 2,9 % + 0,30 $ par paiement par carte de plus de 3 $). Les créateurs publiés avant gardent leur ancienne offre (5 % à 12 %)."
+install = "Le mécène ou l'acheteur télécharge le ZIP joint à un billet ou acheté dans la boutique du créateur, et l'installe dans Blender depuis le disque."
+updates = "À la main : télécharger la nouvelle version depuis le billet du créateur et la réinstaller, sauf si le greffon a son propre système de mise à jour."
+notes = "D'abord des abonnements : les greffons arrivent en fichiers ZIP joints à des billets pour les mécènes d'un palier, ou en produits à l'unité dans la boutique Patreon du créateur."
+what = [
+  "extrait de moteur de recherche : frais de plateforme standard de 10 % pour les créateurs publiés après le 2025-08-04",
+  "extrait de moteur de recherche : frais sur les produits numériques et les ventes à l'unité, frais de traitement selon le moyen de paiement",
+  "extrait de moteur de recherche : un exemple, un greffon Blender vendu dans une boutique Patreon",
+  "un exemple : le greffon Poly Haven, donné aux mécènes, mis à jour en téléchargeant de nouveau depuis le billet Patreon",
+]
+
+[platform.artstation]
+operator = "KitBash (racheté à Epic Games, annoncé le 2026-08-10)"
+kind = "place de marché"
+seller_share = "Ventes sur la place de marché : des frais de vente de 5 % pour les membres Pro, 12 % pour les autres, plus 0,30 $ de frais de transaction par article ; les ventes par le site du vendeur propulsé par ArtStation lui rapportent 95 % de la vente."
+install = "L'acheteur télécharge le ZIP et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "Site de portfolios avec une place de marché ; des greffons Blender y sont vendus sous Dev Tools > Plugins (Smart Remesh, par exemple). Le passage de la place de marché sur Fab, annoncé en 2023 pour 2025, n'avait pas eu lieu en août 2026, quand KitBash a racheté ArtStation et gardé sa Digital Marketplace ; Epic garde Fab."
+what = [
+  "frais des vendeurs : 5 % Pro, 12 % non Pro, 0,30 $ par article ; 95 % sur un site propulsé par ArtStation",
+  "KitBash rachète ArtStation et Sketchfab, annoncé le 2026-08-10 ; la Digital Marketplace reste ; Fab n'en fait pas partie",
+  "extrait de moteur de recherche : projet de 2023 de passer l'ArtStation Marketplace sur Fab en 2025, portfolios et tirages restant",
+  "extrait de moteur de recherche : un exemple, un greffon Blender de retopologie qui y est vendu",
+]
+
+[platform.fab]
+operator = "Epic Games"
+kind = "place de marché"
+seller_share = "« Les créateurs qui vendent leur travail sur Fab touchent une part des revenus de 88 %, la meilleure du secteur » (documentation de Fab)."
+install = "L'acheteur télécharge les fichiers et installe le greffon dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "La place de marché d'Epic depuis octobre 2024, qui succède à l'Unreal Engine Marketplace et au Sketchfab Store, surtout des ressources pour moteurs de jeu ; quelques greffons Blender y sont listés. fab.com a refusé d'être lu, donc ses règles pour les greffons Blender ne sont pas vérifiées."
+what = [
+  "part des revenus de 88 % ; formats des moteurs de jeu et divers formats 3D",
+  "extrait de moteur de recherche : un exemple, Export Individual FBX (Blender Addon) listé sur Fab",
+  "Fab lancée en octobre 2024 pour succéder à l'Unreal Engine Marketplace et au Sketchfab Store ; Epic la garde",
+]
+
+[platform.payhip]
+operator = "Payhip"
+kind = "boutique de créateur"
+seller_share = "Offre gratuite : 5 % de frais de transaction ; Plus (29 $/mois) : 2 % ; Pro (99 $/mois) : aucun frais de transaction ; PayPal et Stripe prennent leurs tarifs habituels en plus."
+install = "L'acheteur télécharge le ZIP et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "Payhip collecte, déclare et reverse pour le vendeur la TVA numérique de l'UE et du Royaume-Uni et les taxes de vente des États-Unis et du Canada. Certains auteurs de greffons Blender l'utilisent, Imphenzia par exemple, à prix libre à partir de 0 $."
+what = [
+  "offres et frais de transaction 5/2/0 %, frais des prestataires en plus, TVA et taxes de vente gérées",
+  "un exemple : deux greffons Blender à partir de 0,00 $",
+]
+
+[platform.lemon-squeezy]
+operator = "Link, LLC (anciennement Lemon Squeezy LLC), affichée avec un badge Stripe"
+kind = "boutique de créateur"
+seller_share = "« des frais de transaction uniques et simples de 5 % + 50 cents », avec de petits frais en plus dans des cas limites comme les transactions hors des États-Unis."
+install = "L'acheteur télécharge le ZIP et l'installe dans Blender depuis le disque (glisser-déposer, ou Install from Disk)."
+updates = "À la main : Blender ne met pas à jour un greffon installé depuis le disque."
+notes = "Vendeur officiel : il calcule, collecte et paie les taxes. Peut fournir une clé de licence avec chaque vente. Depuis un billet du 2026-01-28, l'équipe construit sur Stripe Managed Payments et veut y faire passer les utilisateurs de Lemon Squeezy. Certains auteurs de greffons Blender l'utilisent : Enrich, un greffon GPL pour Blender 4.2+, vendu 20 $."
+what = [
+  "frais de 5 % + 50 cents, frais en plus dans des cas limites, vendeur officiel, clés de licence, pied de page au nom de Link, LLC",
+  "2026-01-28 : construction sur Stripe Managed Payments, passage prévu pour les utilisateurs de Lemon Squeezy",
+  "un exemple : Enrich, un greffon Blender GPL pour 4.2+, 20 $",
+]

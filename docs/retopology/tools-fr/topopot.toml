@@ -1,0 +1,11 @@
+purpose = "retopologie minimale en Edit Mode"
+method = "un outil Pen (Ctrl+clic place des sommets et des faces, mode quads seulement, Ctrl+glisser trace des bandes de quads), un outil Brush pour déplacer et lisser avec accrochage à une collection de référence, et un mode Fill Hole (quads seulement, ou quads et triangles, avec aperçu)"
+notes = "La fiche date la 1.1.2 du 2026-10-19 dans What's New et affiche Published 2026-09-12. Le fichier LICENSE du dépôt contient le texte de l'AGPL-3.0 alors que le manifeste, le README et la fiche disent GPL-3.0-or-later. La fiche renvoie à une page de dons sur Ko-fi, https://ko-fi.com/artvit, qui n'a pas pu être lue (HTTP 403)."
+price = "gratuit"
+what = [
+  "nom, auteur ArtVit, GPL-3.0-or-later, 1.1.2, Blender 5.0 et plus récent, les outils, le lien Ko-fi",
+  "README (Blender 5.0, GPL-3.0-or-later, utilisation), manifeste (1.1.2, mainteneur ArtVit), fichier LICENSE avec le texte de l'AGPL-3.0, créé le 2026-09-17, dernier push le 2026-10-25",
+  "manifeste 1.1.2 sans champ platforms",
+  "un manifeste sans platforms est disponible sur tous les systèmes d'exploitation",
+  "relu le 2026-10-29 : Ctrl+glisser sur une arête ajoute une boucle d'arêtes",
+]

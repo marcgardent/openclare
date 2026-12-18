@@ -1,6 +1,7 @@
 // The page that remeshes, visited in a headless Chrome:
 //
-//   python3 site/build.py --remesh <openclare_wasm.wasm>
+//   python3 site/build.py --try
+//   python3 site/try_page.py <openclare_wasm.wasm>
 //   node --test site/test_try.mjs
 //
 // Read from the environment: CHROME, the browser (google-chrome by default),

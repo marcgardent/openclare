@@ -1,0 +1,10 @@
+purpose = "des maillages en quads à partir de modèles générés par IA et de scans"
+method = "répare l'entrée (soude les coutures séparées, retire les morceaux flottants, fusionne les pièces en une seule surface fermée), lance Instant Meshes (fourni, par la liaison pynanoinstantmeshes) et QuadriFlow et garde le résultat le mieux noté (mode Fast : QuadriFlow seul), le recale sur la source et bake les textures"
+notes = "Dernière version : 0.10.8, non datée. Windows 10/11 et Linux x64 pris en charge ; macOS Apple Silicon en bêta ; les Mac Intel n'ont que le mode Fast (QuadriFlow). La page du produit cite la 0.10.8 mais une ligne cite encore le zip de la 0.10.7 ; la documentation cite la 0.10.8. Mis en vente sur Superhive 28 jours avant le 2026-10-29. La notation du meilleur résultat n'est pas expliquée au-delà des mesures du rapport (distance, pire 1 %, part de quads). Aucune autre boutique trouvée."
+price = "15 USD ; aussi dans le lot MendWorks Toolkit de 3 produits, 32 USD"
+what = [
+  "prix, lot, licences (GPL ; Instant Meshes BSD-3-Clause ; oneTBB Apache-2.0), Blender 4.2 - 5.2, chaîne de traitement, systèmes pris en charge",
+  "téléchargement 0.10.8, première version publique 0.10.2, Instant Meshes par pynanoinstantmeshes, options de réparation, rapport de qualité",
+  "Windows 10/11 et Linux x64 entièrement pris en charge, macOS Apple Silicon en bêta, Mac Intel en mode Fast seulement ; sans compte, hors ligne, sans GPU ; bake la couleur de base, la rugosité, le métallique, l'alpha, l'émission et une normal map de détail",
+  "Symmetry X/Y/Z (QuadriFlow seulement) ; un objet à la fois (Remesh Each Selected pour plusieurs) ; Sharp Edges est une option d'ombrage",
+]

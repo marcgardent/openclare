@@ -1,0 +1,9 @@
+purpose = "remaillage automatique en quads, autonome, avec une ligne de commande"
+method = "remaillage isotrope, un champ de croix (QuadCover), puis extraction des quads, avec son propre paramétriseur depuis la 1.1.0"
+notes = "Un programme à part entière pour Windows, Linux et macOS ; dans Blender par autoremesher-bridge. Le README cite encore Geogram, que la 1.1.0 a remplacé. Les bêtas de 2020 étaient en GPL-3.0."
+price = "gratuit"
+what = [
+  "licence, journal des modifications (MIT depuis la 1.0.0, Geogram remplacé dans la 1.1.0, sortie en quads dominants) ; téléchargements Windows, macOS et Linux dans Quick Start",
+  "dernière version publiée et sa date",
+  "infobulles : Adaptivity 0 = uniforme à 1 = quads plus fins dans les zones de forte courbure ; Sharp Edge : les arêtes plus vives que le seuil sont conservées comme arêtes caractéristiques",
+]

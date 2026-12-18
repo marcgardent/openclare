@@ -1,0 +1,12 @@
+method = "remaillage automatique en quads propriétaire ; aucun article"
+notes = "Exoside ne dit rien de Blender 5.x. Documentation la plus récente : 1.3 (PDF du 2024-01-03) ; le What's New d'Exoside liste la 1.4 (juillet 2025), et un utilisateur dit que la 1.4.1 est le dernier téléchargement (2026-07-15). La documentation utilisateur de la 1.3 n'a pas d'option de symétrie ; le What's New ajoute Keep Symmetry dans Blender en 1.21."
+price = "59,90 USD (Indie, non commerciale, perpétuelle), 109,90 USD (Pro, perpétuelle), 15,99 USD par 3 mois (abonnement) ; une seule application hôte, hors TVA"
+what = [
+  "prix",
+  "Blender depuis la 2.8, vérifié avec la 2.93 LTS et de la 3.0 à la 4.0, compatibilité future annoncée",
+  "options : peinture de densité de quads, guides depuis les limites de matériaux et les arêtes dures, arêtes dures détectées par l'angle",
+  "disponible pour Windows, macOS et Linux",
+  "Windows, macOS, Linux (testé sur Ubuntu et CentOS) ; essai en ligne seulement, versions payantes utilisables hors ligne",
+  "tout maillage d'entrée en triangles ou en polygones ; un seul maillage sélectionné, pas plus ; Adaptive Size (0 = quads de même taille, plus haut = quads plus petits sur les zones courbes) ; les guides placent des boucles d'arêtes sur les limites de matériaux et sur les arêtes dures détectées par l'angle",
+  "1.4 (juillet 2025) ; options Keep Symmetry dans Blender depuis la 1.21 ; version Linux depuis la 1.2",
+]
