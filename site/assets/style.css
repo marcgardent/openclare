@@ -1206,6 +1206,16 @@ label.tag:hover { border-color: var(--ink); }
 }
 .plate button[aria-pressed="true"] { border-color: #0B6E6A; }
 .plate input[type="range"] { width: 100%; accent-color: #0A8F8A; }
+/* The figures of the Mesh Overlay articles follow the theme, light or dark,
+   as the pages Marc Gardent reviewed; the Slice Method keeps its light plate. */
+.plate:not(.sl-hero) { background: var(--surface); color: var(--ink); }
+.plate:not(.sl-hero) figcaption { color: var(--slate); }
+.plate:not(.sl-hero) pre, .plate:not(.sl-hero) .roll-out { background: var(--code-bg); color: var(--ink); }
+.plate:not(.sl-hero) button { color: var(--button-ink); background: var(--button-bg); border-color: var(--rule); }
+.plate:not(.sl-hero) button[aria-pressed="true"] { border-color: var(--teal); }
+@media (prefers-color-scheme: dark) {
+  .plate:not(.sl-hero) { --a: #F07A4E; --b: #2EC4BC; --c: #8C98F2; }
+}
 
 /* The figure of docs/CURVES_ROLLED.md: the sheet and the folded faces side by side. */
 .roll-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; }
