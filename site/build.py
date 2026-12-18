@@ -1156,17 +1156,14 @@ class Site:
                        f'<p class="kicker" style="margin:0 0 12px">Draw on Mesh</p>'
                        f'<div class="article-cards" style="display:grid;grid-template-columns:1fr 1fr;gap:16px">{"".join(links)}</div></nav>')
                 page = path.read_text(encoding="utf-8")
-                if "<p>SERIES_CARDS</p>" in page:
-                    # The introduction ends with every article of the series but itself and Grease Pencil.
-                    cards = []
-                    for other in keys:
-                        if other in (key, "grease"):
-                            continue
-                        title, description = self.meta[(other, language)]
-                        href = posixpath.relpath(self.page_path(other, language), here)
-                        cards.append(f'<a class="article-card" href="{href}">{self.banner(other)}<span class="article-text">'
-                                     f'<strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a>')
-                    page = page.replace("<p>SERIES_CARDS</p>", f'<div class="article-cards">{"".join(cards)}</div>')
+                # The introduction shows, under each step, the card of its article.
+                def card(match):
+                    other = match.group(1)
+                    title, description = self.meta[(other, language)]
+                    href = posixpath.relpath(self.page_path(other, language), here)
+                    return (f'<div class="article-cards" style="grid-template-columns:minmax(0,24rem)"><a class="article-card" href="{href}">{self.banner(other)}'
+                            f'<span class="article-text"><strong>{html.escape(title)}</strong><span>{html.escape(description)}</span></span></a></div>')
+                page = re.sub(r"<p>CARD_([a-z-]+)</p>", card, page)
                 marker = "</div>\n</div>\n</main>"
                 assert page.count(marker) == 1, key
                 path.write_text(page.replace(marker, nav + "\n" + marker), encoding="utf-8")
