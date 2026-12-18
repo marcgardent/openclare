@@ -2,7 +2,7 @@
 
 *[Version française](CURVES_IN_MESH.fr.md)*
 
-<p class="subtitle">How openclare anchors a point of a curve on a face of the mesh it is drawn on. Read from the code at commit <code>c552d2f</code>.</p>
+<p class="subtitle">How openclare anchors a point of a curve on a face. Read from the code at commit <code>c552d2f</code>.</p>
 
 ## What a point stores
 
@@ -26,7 +26,7 @@ P = wA·A + wB·B + wC·C
 1 = wA + wB + wC
 ```
 
-The same point can be built from vectors. From A, go a share **wB** of the way along AB, then a share **wC** of the way along AC: `P = A + wB·AB + wC·AC`. This is why only wB and wC are stored, and `wA = 1 − wB − wC`. A weight is also the area of the small triangle facing its vertex (P joined to the other two), divided by the total area. Switch between the two views in the figure. Colours match: a vertex, its weight, and the triangle facing it.
+To find them, join P to the three corners. This cuts the triangle into three small triangles. The weight of a vertex is the area of the small triangle facing it (the one that does not touch it), divided by the total area. Below, each vertex and its small triangle have the same colour.
 
 <figure id="demo" class="plate" data-words='{"areas": "areas facing A, B, C:", "total": "total", "stored": "stored", "with": "with"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Interactive triangle: drag the corners A, B, C or the point P, or move the three weight sliders; the weights and the three areas update">
@@ -61,7 +61,7 @@ The same point can be built from vectors. From A, go a share **wB** of the way a
 <figcaption>Two views of the same point: Areas (a weight is an area share) and Vectors (P = A + wB·AB + wC·AC: from A, go wB of the way along AB, then wC of the way along AC). Drag the corners, drag P, or move a slider (the other two weights follow, the sum stays 1). Move a corner: the weights stay and P follows. Move P: the weights change. The weights sit on the vertices; the numbers inside the triangle are areas, only a way to compute them. No weight belongs to an edge.</figcaption>
 </figure>
 
-The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
+openclare stores only two of them, u = wB and v = wC. The third is not needed: wA = 1 − u − v = 1 − .50 − .25 = .25. The code gets u and v with dot products rather than areas; for a point of the triangle the result is the same.
 
 ## Anchoring a point
 

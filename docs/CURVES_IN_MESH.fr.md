@@ -2,7 +2,7 @@
 
 *[English version](CURVES_IN_MESH.md)*
 
-<p class="subtitle">Comment openclare ancre un point d'une courbe sur une face du maillage où elle est dessinée. Lu dans le code au commit <code>c552d2f</code>.</p>
+<p class="subtitle">Comment openclare arrime un point d'une courbe sur une face. Lu dans le code au commit <code>c552d2f</code>.</p>
 
 ## Ce que stocke un point
 
@@ -26,7 +26,7 @@ P = wA·A + wB·B + wC·C
 1 = wA + wB + wC
 ```
 
-On peut construire le même point avec des vecteurs. Depuis A, on avance d'une part **wB** le long de AB, puis d'une part **wC** le long de AC : `P = A + wB·AB + wC·AC`. C'est pourquoi seuls wB et wC sont stockés, et `wA = 1 − wB − wC`. Un poids est aussi l'aire du petit triangle en face de son sommet (P relié aux deux autres), divisée par l'aire totale. La figure permet de passer d'une vue à l'autre. Les couleurs se correspondent : un sommet, son poids et le triangle en face.
+Pour les trouver, on relie P aux trois coins. Cela découpe le triangle en trois petits triangles. Le poids d'un sommet est l'aire du petit triangle qui lui fait face (celui qui ne le touche pas), divisée par l'aire totale. Ci-dessous, chaque sommet et son petit triangle ont la même couleur.
 
 <figure id="demo" class="plate" data-words='{"areas": "aires en face de A, B, C :", "total": "total", "stored": "stocké", "with": "avec"}'>
 <svg id="bary" viewBox="0 -30 520 450" role="img" aria-label="Triangle interactif : glisse les sommets A, B, C ou le point P, ou bouge les trois curseurs de poids ; les poids et les trois aires se mettent à jour">
@@ -61,9 +61,9 @@ On peut construire le même point avec des vecteurs. Depuis A, on avance d'une p
 <figcaption>Deux vues du même point : Vecteurs (P = A + wB·AB + wC·AC : depuis A, on avance de wB le long de AB, puis de wC le long de AC) et Aires (un poids est une part d'aire). Glisse les sommets, glisse P, ou bouge un curseur (les deux autres poids suivent, la somme reste 1). Quand un sommet bouge, les poids restent et P suit. Quand P bouge, les poids changent. Les poids sont sur les sommets ; les nombres dans le triangle sont des aires, une simple façon de les calculer. Aucun poids n'appartient à une arête.</figcaption>
 </figure>
 
-Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
+openclare n'en stocke que deux, u = wB et v = wC. Le troisième n'est pas nécessaire : wA = 1 − u − v = 1 − 0,50 − 0,25 = 0,25. Le code obtient u et v avec des produits scalaires plutôt qu'avec des aires ; pour un point du triangle, le résultat est le même.
 
-## Ancrer un point
+## Arrimer un point
 
 1. Un arbre BVH donne le point le plus proche de la surface, et sa **face**.
 2. openclare liste les triangles de cette face d'après les `loop_triangles` de Blender, groupés par `polygon_index`.
@@ -140,10 +140,10 @@ Tant que les faces restent les mêmes (sculpt sans Dyntopo, Grab, shape key, arm
 
 Source : [frame()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L161-L171), [follow()](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L646-L678).
 
-Stocker des sommets plutôt qu'un indice de triangle fait qu'un changement de diagonale ne déplace pas l'ancre vers un autre triangle.
+Stocker des sommets plutôt qu'un indice de triangle fait qu'un changement de diagonale ne déplace pas l'arrimage vers un autre triangle.
 
 <figure class="plate">
-<svg viewBox="0 0 520 260" role="img" aria-label="Après une déformation Blender coupe le quad selon 1-3, mais l'ancre utilise toujours le triangle 0 1 2">
+<svg viewBox="0 0 520 260" role="img" aria-label="Après une déformation Blender coupe le quad selon 1-3, mais l'arrimage utilise toujours le triangle 0 1 2">
 <polygon points="100,200 330,230 420,70" style="fill:var(--b)" opacity=".22"/>
 <polygon points="100,200 330,230 420,70 250,150" fill="none" stroke="currentColor" stroke-width="1.6"/>
 <path d="M330,230L250,150" stroke="currentColor"/>
@@ -156,7 +156,7 @@ Stocker des sommets plutôt qu'un indice de triangle fait qu'un changement de di
 
 ## Quand la topologie change
 
-La clé est `sommets:faces:coins:crc(sommets des coins):crc(tailles des faces)`. Une clé différente veut dire que les indices de sommets stockés ne sont plus fiables, et la courbe est ancrée de nouveau à partir de ses positions. Cela arrive à la fin d'une action en mode Édition, ou de retour en mode Objet après le mode Sculpt.
+La clé est `sommets:faces:coins:crc(sommets des coins):crc(tailles des faces)`. Une clé différente veut dire que les indices de sommets stockés ne sont plus fiables, et la courbe est arrimée de nouveau à partir de ses positions. Cela arrive à la fin d'une action en mode Édition, ou de retour en mode Objet après le mode Sculpt.
 
 Chaque face porte un entier caché, `.openclare_face`, que Blender copie sur les faces qui en sont découpées. Il distingue une face coupée d'une face supprimée. Ci-dessous, un *pas* vaut 1 % de la diagonale de la boîte englobante de l'objet.
 
@@ -168,7 +168,7 @@ Chaque face porte un entier caché, `.openclare_face`, que Blender copie sur les
 | Numéro disparu, une face orientée pareil passe dessous (Dissolve) | Gardé |
 | Pas de numéros de faces (ancien fichier, source remaillée) : à plus de 2 pas, et plus proche endroit au bord d'un trou | Disparaît |
 
-Là où des points disparaissent, la courbe est coupée et chaque morceau finit sur le bord. Un morceau de moins de deux points est supprimé. Les points gardés sont posés sur le plus proche endroit, puis ancrés de nouveau comme ci-dessus.
+Là où des points disparaissent, la courbe est coupée et chaque morceau finit sur le bord. Un morceau de moins de deux points est supprimé. Les points gardés sont posés sur le plus proche endroit, puis arrimés de nouveau comme ci-dessus.
 
 <figure class="plate">
 <svg viewBox="0 0 560 200" role="img" aria-label="Des faces sont supprimées sous une courbe ; la courbe est coupée et chaque morceau finit sur le bord du trou">
@@ -189,4 +189,4 @@ Source : [topology_key()](https://github.com/marcgardent/openclare/blob/c552d2f7
 ## Deux choses à ne pas confondre
 
 - Le moteur Rust a son propre `SurfacePoint` : un indice de triangle et (v, w). Le greffon se sert de la surface du moteur pour poser les courbes sur le maillage, mais une courbe enregistrée dans le fichier garde les sommets et les poids ci-dessus. [surface.rs, lignes 34–42](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/crates/openclare/src/surface.rs#L34-L42).
-- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réancrage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.
+- [DRAW_ON_MESH.md](DRAW_ON_MESH.md) a été écrit comme un plan : il parle de `surface_face` et `surface_bary`, et d'un réarrimage qui suit l'ancienne normale. La ligne G0 de ses jalons dit ce qui a été fait. Dans le code, un point de contrôle qui survit va au plus proche endroit, sans test d'orientation ([lignes 539–546](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/anchor.py#L539-L546)) ; ce test sert aux faces supprimées et au bord.
