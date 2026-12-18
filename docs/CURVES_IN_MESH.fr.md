@@ -28,7 +28,7 @@ Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poign�
 
 ## Les coordonnées barycentriques
 
-Ce sont les **coordonnées barycentriques** du point. On prend les sommets A, B et C du triangle dans l'ordre de Blender. Un poids est attribué à chaque sommet, et le point est le centre de gravité des trois sommets ainsi pesés. Les poids font 1 à eux trois :
+Un point d'un triangle se repère par trois poids, un par sommet : ce sont ses **coordonnées barycentriques**. Le point est le centre de gravité des sommets A, B et C (dans l'ordre de Blender) pesés par ces poids, qui font 1 à eux trois :
 
 <div class="notation" data-view="math"><div class="notation-switch"><button type="button" data-view="math" aria-pressed="true" title="Notation mathématique" aria-label="Notation mathématique">∫</button><button type="button" data-view="code" aria-pressed="false" title="Notation code" aria-label="Notation code">&lt;/&gt;</button></div><div class="notation-math"><math display="block"><mtable><mtr><mtd><mi>P</mi><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mi>A</mi><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mi>B</mi><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub><mi>C</mi></mtd></mtr><mtr><mtd><mn>1</mn><mo>=</mo><msub><mi>w</mi><mi>A</mi></msub><mo>+</mo><msub><mi>w</mi><mi>B</mi></msub><mo>+</mo><msub><mi>w</mi><mi>C</mi></msub></mtd></mtr></mtable></math></div><pre class="notation-code">P = wA * A + wB * B + wC * C
 1 = wA + wB + wC</pre></div>
