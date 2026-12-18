@@ -288,14 +288,40 @@ except RuntimeError as error:
 assert not openclare.remesh.report.last_report, "a run that failed left a report"
 settings.density_group = ""
 
-# The presets of the shape: the add-on ships one, Default, which gives every
-# setting of the shape its default value; the others are those a user saved.
+# The presets of the shape: the add-on ships Default, which gives every
+# setting of the shape its default value, and one for each kind of object;
+# the others are those a user saved.
 import os
 
 shipped = os.path.join(openclare.ADDON_FOLDER, "presets", openclare.remesh.settings.SHAPE_PRESETS)
 assert shipped in bpy.utils.preset_paths(openclare.remesh.settings.SHAPE_PRESETS), bpy.utils.preset_paths(openclare.remesh.settings.SHAPE_PRESETS)
-assert sorted(f for f in os.listdir(shipped) if f.endswith(".py")) == ["Default.py"], os.listdir(shipped)
+assert sorted(f for f in os.listdir(shipped) if f.endswith(".py")) == [
+    "Animation.py", "Default.py", "Hard_Surface.py", "Low_Poly.py", "Organic.py", "Scan.py",
+], os.listdir(shipped)
 properties = openclare.remesh.settings.OpenclareSettings.bl_rna.properties
+# Each sets every setting of the shape, whatever was set before, and differs
+# from Default in a setting that is not experimental: it does something with
+# the experimental features hidden too.
+stable = [n for n in openclare.remesh.settings.SHAPE_NAMES if n not in openclare.remesh.experimental.SETTINGS]
+for preset in sorted(f for f in os.listdir(shipped) if f.endswith(".py")):
+    applied = []
+    for first in (False, True):
+        for name in openclare.remesh.settings.SHAPE_NAMES:
+            prop = properties[name]
+            if prop.type == "ENUM":
+                setattr(settings, name, prop.enum_items[-1 if first else 0].identifier)
+            elif prop.type == "BOOLEAN":
+                setattr(settings, name, first)
+            else:
+                setattr(settings, name, prop.soft_max if first else prop.hard_min)
+        with bpy.context.temp_override(object=original):
+            assert bpy.ops.script.execute_preset(
+                filepath=os.path.join(shipped, preset), menu_idname="OPENCLARE_PT_shape_presets"
+            ) == {"FINISHED"}, preset
+        applied.append({name: getattr(settings, name) for name in openclare.remesh.settings.SHAPE_NAMES})
+    assert applied[0] == applied[1], (preset, applied)
+    differs = [n for n in stable if applied[0][n] != properties[n].default]
+    assert (preset == "Default.py") == (not differs), (preset, differs)
 settings.quads_around, settings.shading, settings.use_marked_sharp = 11, "FLAT", True
 with bpy.context.temp_override(object=original):
     assert bpy.ops.script.execute_preset(
