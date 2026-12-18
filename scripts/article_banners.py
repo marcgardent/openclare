@@ -447,8 +447,9 @@ def overlay_code():
 BANNERS = {"theory": theory, "results": results, "research": research,
            "retopology": retopology, "engines": engines, "platforms": platforms,
            "glossary": glossary, "blender": blender, "pipeline": pipeline,
-           "mesh-overlay": mesh_overlay, "draw-on-mesh": draw_on_mesh, "surface-bezier": surface_bezier,
-           "pins": pins, "curve-editing": curve_editing, "blade": blade, "overlay-code": overlay_code}
+           # The Mesh Overlay articles: Marc Gardent's reviewed pages on curves.
+           "draw-on-mesh": draw_on_mesh, "curves": curve_editing, "rolled": surface_bezier,
+           "geodesics": blade, "grease": mesh_overlay, "lost": pins, "patches": overlay_code}
 
 
 def main():

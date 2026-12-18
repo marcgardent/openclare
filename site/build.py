@@ -138,6 +138,8 @@ WORDS = {
         "ecosystem": "Blender ecosystem",
         "insight": "In depth",
         "curiosities": "Cabinet of curiosities",
+        "overlay": "Mesh Overlay",
+        "draw-on-mesh": "Draw on Mesh",
         "slices": "The Slice Method",
         "retopology": "Retopology Tools 2026",
         "engines": "Retopology Engines 2026",
@@ -198,6 +200,8 @@ WORDS = {
         "ecosystem": "Écosystème Blender",
         "insight": "En profondeur",
         "curiosities": "Cabinet des curiosités",
+        "overlay": "Mesh Overlay",
+        "draw-on-mesh": "Draw on Mesh",
         "slices": "La méthode des coupes",
         "retopology": "Outils de retopologie 2026",
         "engines": "Moteurs de retopologie 2026",
@@ -253,13 +257,14 @@ DOCUMENTATION = {
 }
 # The articles, by category, as tiles on the articles page; each has a banner,
 # site/assets/articles/<key>.svg (scripts/article_banners.py).
-ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")), ("curiosities", ("slices",)))
+ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "blender")), ("insight", ("theory", "results", "research", "glossary")),
+            ("overlay", ("draw-on-mesh", "curves", "rolled", "geodesics", "grease", "lost", "patches")), ("curiosities", ("slices",)))
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
 SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
-SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
+SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "draw-on-mesh", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
 MARKET = ("retopology", "engines", "platforms")
 
@@ -2068,6 +2073,7 @@ class Site:
         self.results()
         self.simple("research", "research")
         self.simple("slices", "curiosities")
+        self.simple("draw-on-mesh", "overlay")
         self.simple("pipeline", "blender")
         self.simple("blender", "blender")
         self.simple("get", "get")

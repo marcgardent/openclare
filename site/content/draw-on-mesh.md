@@ -1,0 +1,61 @@
+# Draw on Mesh
+
+*[Version française](draw-on-mesh.fr.md)*
+
+<p class="subtitle">Drawing a curve on a 3D model: four ideas, in the order they fit together. This page links them; each idea has its own page.</p>
+
+## The idea
+
+A stroke drawn on a model must stay **on the surface** and follow the model when it moves. For that, openclare answers four questions, each one resting on the one before.
+
+<figure class="plate dom-hub"><style>.dom-hub svg .n{font:14px system-ui;fill:currentColor}.dom-hub svg .s{font:12px system-ui;fill:var(--slate)}.dom-hub svg .h{font:600 14px system-ui;fill:var(--teal)}.dom-hub svg{width:100%;max-width:560px;height:auto;display:block;margin:0 auto}</style>
+<svg viewBox="0 0 520 430" role="img" aria-label="Four panels: a point anchored by three weights on a triangle; a flat sheet carrying a curve, rolled over two faces; two unfolded triangles where the path is a straight line; Grease Pencil v3">
+<defs><marker id="dom-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+<g transform="translate(0,0)"><text x="10" y="16" class="h">1. Anchoring a point</text><g transform="translate(0,10)"><polygon points="30,150 174,150 30,42" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<path d="M66,114L30,150M66,114L174,150M66,114L30,42" stroke="currentColor" stroke-dasharray="4 3" opacity=".6"/>
+<circle cx="66" cy="114" r="5" fill="currentColor"/>
+<text x="26" y="166" class="n">A</text><text x="170" y="166" class="n">B</text><text x="12" y="46" class="n">C</text>
+<text x="74" y="108" class="n">P</text>
+<text x="20" y="178" class="s">wA=0.42  wB=0.25  wC=0.33  (sum 1.00)</text></g></g>
+<g transform="translate(260,0)"><text x="10" y="16" class="h">2. Rolling a curve</text><g transform="translate(0,10)"><g transform="translate(10,20) scale(0.55)">
+<polygon points="0.0,0.0 100.0,0.0 200.0,0.0 200.0,100.0 100.0,100.0 0.0,100.0" fill="none" stroke="currentColor" opacity=".5"/>
+<polyline points="10.0,70.0 13.8,65.1 17.6,60.7 21.4,57.0 25.3,53.8 29.2,51.0 33.2,48.8 37.2,47.0 41.2,45.6 45.3,44.6 49.4,44.0 53.5,43.6 57.7,43.6 61.9,43.8 66.2,44.2 70.5,44.8 74.8,45.5 79.2,46.4 83.6,47.3 88.0,48.3 92.5,49.4 97.0,50.4 101.6,51.4 106.2,52.3 110.8,53.1 115.5,53.7 120.2,54.2 124.9,54.5 129.7,54.6 134.5,54.3 139.4,53.8 144.3,53.0 149.2,51.8 154.2,50.1 159.2,48.1 164.2,45.6 169.3,42.6 174.4,39.1 179.6,35.0 184.8,30.3 190.0,25.0" fill="none" style="stroke:var(--b)" stroke-width="3"/></g>
+<path d="M130 70h18" stroke="currentColor" marker-end="url(#dom-ar)"/>
+<g transform="translate(155,50) scale(0.55)">
+<polygon points="0.0,40.0 100.0,40.0 164.3,-28.9 164.3,71.1 100.0,140.0 0.0,140.0" fill="none" stroke="currentColor" opacity=".5"/>
+<path d="M100 40V140" stroke="currentColor" opacity=".5" stroke-dasharray="4 3"/>
+<polyline points="10.0,110.0 13.8,105.1 17.6,100.7 21.4,97.0 25.3,93.8 29.2,91.0 33.2,88.8 37.2,87.0 41.2,85.6 45.3,84.6 49.4,84.0 53.5,83.6 57.7,83.6 61.9,83.8 66.2,84.2 70.5,84.8 74.8,85.5 79.2,86.4 83.6,87.3 88.0,88.3 92.5,89.4 97.0,90.4 101.0,90.3 104.0,88.0 106.9,85.6 109.9,83.1 113.0,80.3 116.0,77.3 119.1,74.1 122.2,70.5 125.3,66.7 128.5,62.5 131.6,57.8 134.8,52.8 138.0,47.3 141.3,41.3 144.5,34.8 147.8,27.8 151.1,20.1 154.5,11.9 157.9,3.0" fill="none" style="stroke:var(--b)" stroke-width="3"/></g>
+<text x="12" y="178" class="s">flat sheet → rolled over two faces</text></g></g>
+<g transform="translate(0,215)"><text x="10" y="16" class="h">3. The geodesic, step by step</text><g transform="translate(0,10)"><polygon points="20.0,150.0 120.0,150.0 60.0,40.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<polygon points="120.0,150.0 60.0,40.0 170.0,60.0" fill="none" stroke="currentColor" stroke-width="1.6"/>
+<path d="M30 125L160 75" style="stroke:var(--b)" stroke-width="3"/>
+<text x="12" y="178" class="s">crossed triangles unfolded → a straight line</text></g></g>
+<g transform="translate(260,215)"><text x="10" y="16" class="h">4. Grease Pencil v3</text><g transform="translate(0,10)"><rect x="10" y="30" width="200" height="100" rx="6" fill="none" stroke="currentColor" stroke-dasharray="5 4"/>
+<text x="110" y="75" text-anchor="middle" class="n">Grease Pencil v3</text>
+<text x="110" y="97" text-anchor="middle" class="s">see its page</text></g></g>
+</svg>
+<figcaption>The weights of panel 1 are computed, for a triangle A(0,0) B(4,0) C(0,3) and a point P(1,1): wA·A + wB·B + wC·C gives back P. In panel 2, the curve of the sheet is folded without being distorted.</figcaption>
+</figure>
+
+| The question | The answer | The page |
+|---|---|---|
+| 1. Where is a point? | On a triangle, located by three weights. | [Curves in mesh](../../docs/CURVES_IN_MESH.md) |
+| 2. Which line between two points? | A Bezier curve drawn flat, then rolled on the mesh. | [Curves on the mesh](../../docs/CURVES_ROLLED.md) |
+| 3. How to go straight ahead on the surface? | By unfolding flat the triangles crossed. | [Geodesics](../../docs/GEODESICS.md) |
+| 4. Does it fit Grease Pencil v3? | The comparison is on its page. | [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md) |
+
+## 1. Anchoring a point
+
+A point of the curve does not only remember its position in space: it keeps **a triangle** of the mesh and **three weights** that place the point in that triangle. If the triangle moves, the point follows it. This is the base brick: everything else speaks of points placed this way.
+
+## 2. Rolling a curve
+
+Between two points, openclare draws a Bezier curve *on a flat sheet*, then rolls the sheet on the mesh, like a wheel on a road. Where the mesh is flat, the curve is exactly the sheet's. Elsewhere, it comes as close to it as it can.
+
+## 3. The geodesic, step by step
+
+Rolling the sheet amounts to taking many small steps. Each step is a **geodesic**: the straightest possible line on the surface, found by unfolding flat only the triangles crossed. Never the whole object: this is not a UV unwrap. The curve obtained is not a geodesic itself; only its steps are.
+
+## 4. Grease Pencil v3
+
+The comparison is on the page [Mesh Overlay and Grease Pencil](../../docs/CURVES_GP3.md).
