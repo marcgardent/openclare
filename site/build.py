@@ -1297,7 +1297,7 @@ class Site:
                 page = self.page_path(key, language)
                 root = posixpath.relpath(".", posixpath.dirname(page) or ".")
                 body = body.replace("<p>{{badges}}</p>", reviews.examples(language, "" if root == "." else root + "/", "#"))
-            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities"))
+            self.write(key, language, self.title_of(text), body, headings, kind, self.description_of(text), toc=kind in ("theory", "blender", "curiosities", "overlay"))
 
     @staticmethod
     def glossary_source(language):
