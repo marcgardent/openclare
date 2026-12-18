@@ -565,7 +565,7 @@ def deformed():
             t = k / 6
             lines.append("M" + "L".join("%.1f %.1f" % f(t, i / 24, ox) for i in range(25)))
             lines.append("M" + "L".join("%.1f %.1f" % f(i / 24, t, ox) for i in range(25)))
-        body += f'<path style="{style("--rule", 2)}" d="{"".join(lines)}"/>'
+        body += f'<path style="{style("--slate", 2.5)}" d="{"".join(lines)}"/>'
         curve = [f(.1 + .8 * i / 40, .3 + .4 * (i / 40) ** 1.5, ox) for i in range(41)]
         body += f'<path style="{style("--teal", 6)}" d="{polyline(curve)}"/>'
         body += pin(*f(.5, .3 + .4 * .5 ** 1.5, ox), 11)
