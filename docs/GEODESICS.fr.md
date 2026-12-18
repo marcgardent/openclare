@@ -158,10 +158,6 @@ Sur une partie plate, aller tout droit veut dire que l'angle à gauche du trajet
 
 Les deux côtés donnent la même réponse : en faisant le tour dans l'autre sens, `α_in − Θ / 2 = 20° − 150° = −130°`, soit `170°` modulo `300°`. Il n'y a donc pas de gauche ou de droite à choisir, et rien ne dépend de la numérotation du maillage.
 
-### Pourquoi pas la normale du sommet
-
-Une idée vient tout de suite : prendre la normale `n` du sommet (la moyenne des normales de ses faces), aplatir la direction sur le plan perpendiculaire à `n`, et repartir dans la face vers laquelle pointe cette direction aplatie. C'est une bonne image mentale, le plan tangent. Comme calcul, ce n'est pas exact. Sur le solide de la figure, il sort aussi dans la face 2, mais à 58,7° de son arête au lieu de 50°, soit 8,7° d'écart. Il ne tombe juste que pour des directions symétriques, le long d'une arête ou de la bissectrice d'une face. Le partage égal utilise les angles eux-mêmes : il n'a pas cette erreur.
-
 ## Ce qui n'est pas vérifié ici
 
 - La règle du partage égal est la règle publiée (Polthier et Schmies). Les chiffres de la figure (170°, 50°) ont été recalculés sur le solide à partir des coordonnées : cinq angles de 60°, `Θ = 300°`, sortie à 170°, dans la face 2, à 50° de son arête, dans les deux sens de rotation. `trace()` fait le tour du sommet par la table de voisinage du maillage, et ses tests parcourent le cas de la figure avec les faces numérotées dans les deux sens (`a_step_through_a_vertex_leaves_at_half_the_total_angle` dans `surface.rs`).

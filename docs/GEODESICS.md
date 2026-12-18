@@ -158,10 +158,6 @@ On a flat part, going straight means that the angle on the left of the path equa
 
 The two sides give the same answer: going round the other way, `α_in − Θ / 2 = 20° − 150° = −130°`, which is `170°` modulo `300°`. So there is no left or right to choose, and nothing depends on how the mesh is numbered.
 
-### Why not the normal of the vertex
-
-An idea that comes at once: take the normal `n` of the vertex (the mean of the normals of its faces), flatten the direction onto the plane perpendicular to `n`, and leave by the face that this flat direction points into. It is a good mental picture, the tangent plane. As a calculation it is not exact. On the solid of the figure it exits in face 2 as well, but at 58.7° from its edge instead of 50°, 8.7° off. It agrees exactly only for symmetric directions, along an edge or along the bisector of a face. The equal split uses the angles themselves, so it has no such error.
-
 ## Not checked here
 
 - The equal-split rule is the published one (Polthier and Schmies). The numbers of the figure (170°, 50°) were recomputed on the solid from its coordinates: five angles of 60°, `Θ = 300°`, exit at 170°, in face 2, 50° from its edge, in both directions of rotation. `trace()` goes round the vertex through the neighbour table of the mesh, and its tests walk the case of the figure with the faces numbered both ways round (`a_step_through_a_vertex_leaves_at_half_the_total_angle` in `surface.rs`).
