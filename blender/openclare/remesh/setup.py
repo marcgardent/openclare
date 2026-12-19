@@ -459,11 +459,12 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
 
     def invoke(self, context, event):
         owner = object_to_remesh(context)
-        if not (self.resume and STATE["open"] and STATE["owner"] == owner.name):
+        # One left by moving the mouse away is taken up where it was.
+        if not (STATE["open"] and STATE["owner"] == owner.name):
             restart(owner)
-        label = "Enable Project" if STATE["step"] == LAST else "Next"
-        return context.window_manager.invoke_props_dialog(self, width=600, title="Set Up Remesh Project",
-                                                          confirm_text=label)
+        # A popup, not a dialog: a dialog has an OK and a Cancel of its own, and
+        # Back and Next are to stand side by side.
+        return context.window_manager.invoke_popup(self, width=600)
 
     def draw(self, context):
         owner = current()
@@ -478,33 +479,25 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
         DRAWERS[STATE["step"]](layout.column(), owner, state, context)
         layout.separator()
         foot = layout.row()
-        skip = foot.operator(OPENCLARE_OT_setup_go.bl_idname,
-                             text="Skip: Default settings" if STATE["step"] == 0 else "Skip: enable with these answers")
-        skip.action = "SKIP"
+        foot.operator(OPENCLARE_OT_setup_go.bl_idname,
+                      text="Skip: Default settings" if STATE["step"] == 0 else "Skip: enable with these answers"
+                      ).action = "SKIP"
+        buttons = foot.row(align=True)
         if STATE["step"] > 0:
-            foot.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
-
-    def execute(self, context):
-        owner = current()
-        if owner is None:
-            return {"CANCELLED"}
-        if STATE["step"] < LAST:
-            STATE["step"] += 1
-            reopen()
-            return {"FINISHED"}
-        enable(owner, answers_of(owner, context.window_manager.openclare_setup))
-        close()
-        return {"FINISHED"}
+            buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
+        buttons.operator(OPENCLARE_OT_setup_go.bl_idname,
+                         text="Enable Project" if STATE["step"] == LAST else "Next").action = "NEXT"
 
 
 class OPENCLARE_OT_setup_go(bpy.types.Operator):
-    """Back, or enable with the answers given so far"""
+    """Back, Next, or enable with the answers given so far"""
 
     bl_idname = "object.openclare_setup_go"
     bl_label = "Set Up Remesh Project"
     bl_options = {"INTERNAL"}
 
-    action: bpy.props.EnumProperty(items=[("BACK", "Back", ""), ("SKIP", "Skip", "")], options={"SKIP_SAVE"})
+    action: bpy.props.EnumProperty(
+        items=[("BACK", "Back", ""), ("NEXT", "Next", ""), ("SKIP", "Skip", "")], options={"SKIP_SAVE"})
 
     def execute(self, context):
         owner = current()
@@ -513,6 +506,12 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
         if self.action == "BACK":
             STATE["step"] = max(0, STATE["step"] - 1)
             reopen()
+        elif self.action == "NEXT" and STATE["step"] < LAST:
+            STATE["step"] += 1
+            reopen()
+        elif self.action == "NEXT":
+            enable(owner, answers_of(owner, context.window_manager.openclare_setup))
+            close(restore=False)
         elif STATE["step"] == 0:
             enable(owner, default_answers())
             close(restore=False)
