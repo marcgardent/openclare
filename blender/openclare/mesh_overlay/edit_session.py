@@ -45,11 +45,19 @@ class Session:
         was. `hurried` while the mouse moves; `kept` as for `loops.set_curve`."""
         if not curve:
             return False
-        # Clipped at the cut of the mirror, the points beyond it held there.
-        curve, held, axis = mirror.clipped(self, curve)
-        line, torn = self.lay(curve, self.closed)
-        if torn or len(line) < 2:
+        # Clipped at the cut of the mirror, the points beyond it held there,
+        # an end held there leaving it square, by a shorter handle where a
+        # long one cannot be laid.
+        for share in mirror.SQUARED_SHARES:
+            clipped, held, axis = mirror.clipped(self, curve, share)
+            line, torn = self.lay(clipped, self.closed)
+            if not torn and len(line) >= 2:
+                break
+            if not held:
+                return False
+        else:
             return False
+        curve = clipped
         self.curve = curve
         loops.set_curve(self.loop, curve, line, self.closed, kept if kept is not None and len(kept) == len(curve) else None)
         if held:

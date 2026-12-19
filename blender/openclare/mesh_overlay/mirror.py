@@ -219,10 +219,19 @@ def on_cut(owner, point):
     return axis is not None and abs(point[axis]) <= hair_of(owner)
 
 
-def squared(curve, closed, index, axis, side, surface):
+# The shares of its length the handle of an end held on the cut is given,
+# square to the plane, until the curve can be laid: a long handle turned
+# square makes the curve bulge, across a hole of the mesh or off a thin
+# part of it; at 0 the end keeps its handle as it was.
+SQUARED_SHARES = (1.0, 0.5, 0.25, 0.1, 0.0)
+
+
+def squared(curve, closed, index, axis, side, surface, share=1.0):
     """The curve with the handle of its end `index` square to the plane,
-    towards `side`, along the surface: the loop and its image meet there
-    without a kink."""
+    towards `side`, along the surface, `share` of its length: the loop and
+    its image meet there without a kink. The curve as it is at 0."""
+    if share <= 0.0:
+        return curve
     if closed or len(curve) < 2 or index not in (0, len(curve) - 1):
         return curve
     point, left, right, corner = curve[index]
@@ -236,17 +245,18 @@ def squared(curve, closed, index, axis, side, surface):
     across = bezier.sub(tuple(across), bezier.scale(normal, bezier.dot(tuple(across), normal)))
     if bezier.norm(across) < 1e-9:
         return curve
-    handle = bezier.add(point, bezier.scale(bezier.unit(across), length))
+    handle = bezier.add(point, bezier.scale(bezier.unit(across), share * length))
     after = list(curve)
     after[index] = (point, handle, right, corner) if index == len(curve) - 1 else (point, left, handle, corner)
     return after
 
 
-def clipped(session, curve):
+def clipped(session, curve, share=1.0):
     """`curve` for the loop of `session` with the mirror's rules (M2, M3):
     each control point beyond the cut, or held on it, put on the cut, held
-    there. Returns (curve, the indices held, the axis); the curve as it was
-    when the mirror is off."""
+    there, an end there leaving it square by `share` of its handle
+    (`squared`). Returns (curve, the indices held, the axis); the curve as
+    it was when the mirror is off."""
     owner = session.owner
     axis = axis_of(owner)
     if axis is None or not curve:
@@ -268,7 +278,7 @@ def clipped(session, curve):
         if n in held and (beyond or abs(point[axis]) > 1e-9):
             curve = bezier.moved(curve, session.closed, n, onto_cut(context, owner, axis, point), session.surface)
     for n in held:
-        curve = squared(curve, session.closed, n, axis, side, session.surface)
+        curve = squared(curve, session.closed, n, axis, side, session.surface, share)
     return curve, held, axis
 
 

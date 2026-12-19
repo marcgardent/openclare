@@ -2,8 +2,8 @@
 real events: the mirror turned on by its operator (the X of the header), the
 curves drawn on +X; in the Draw mode, a stroke held across the cut lights
 "Mirror" there before the release, and let go it is kept on +X, its end
-pinned on the cut; a stroke pressed on -X, the side of the images, makes
-nothing; from the end on the cut, a stroke to -X makes no new curve there;
+pinned on the cut; a stroke pressed on -X, the side of the images, and kept
+there makes nothing; drawn onto the side drawn on, it starts on the cut; from the end on the cut, a stroke to -X makes no new curve there;
 in the keyboard mode, a point chosen and moved by G beyond the cut stops on
 it and is pinned there; the side flipped, a stroke on -X is a curve; the
 mirror turned off by the same button.
@@ -157,7 +157,7 @@ def side_shown():
         left, right = side(on_sphere(-0.08, -1.0, -0.3)), side(on_sphere(0.08, -1.0, -0.3))
         on_end, far, far_left = side(end), side(on_sphere(0.9, -0.4, 0.0)), side(on_sphere(-0.9, -0.4, 0.0))
     assert (left, right, on_end, far, far_left) == (0, 1, 1, None, 0), (left, right, on_end, far, far_left)
-    print("MIRROR: the cursor of Draw shows +X near the cut, and refuses -X")
+    print("MIRROR: the cursor of Draw shows +X near the cut, and on -X that the stroke starts on +X")
 
 
 def stroke_on_image():
@@ -173,7 +173,7 @@ def stroke_on_image():
 
 def check_nothing():
     assert len(items()) == 1, len(items())
-    print("MIRROR: a stroke pressed on -X makes nothing")
+    print("MIRROR: a stroke pressed on -X and kept there makes nothing")
 
 
 def stroke_from_end():
@@ -246,6 +246,27 @@ def check_flipped():
     print("MIRROR: flipped, a stroke on -X is a curve")
 
 
+def stroke_into():
+    """A stroke pressed on +X, now the side of the images, drawn onto -X."""
+    start, end = pixel(on_sphere(0.6, -0.7, -0.35)), pixel(on_sphere(-0.6, -0.7, -0.35))
+    STATE["end"] = end
+    event("MOUSEMOVE", "NOTHING", start)
+    event("LEFTMOUSE", "PRESS", start)
+    for k in range(1, 41):
+        event("MOUSEMOVE", "NOTHING", (start[0] + (end[0] - start[0]) * k // 40, start[1] + (end[1] - start[1]) * k // 40))
+    event("LEFTMOUSE", "RELEASE", end)
+
+
+def check_into():
+    assert len(items()) == 3, len(items())
+    loop = items()[2]
+    assert all(c.co[0] <= 1e-5 for c in loop.controls), "the curve is not on -X"
+    first = loop.controls[0]
+    assert mirror.is_held(first, 0) and abs(first.co[0]) < 1e-5, tuple(first.co)
+    assert loop.controls[len(loop.controls) - 1].co[0] < -0.3, "the curve does not reach the mouse"
+    print("MIRROR: pressed on the side of the images, the stroke starts on the cut where the mouse crosses it")
+
+
 def mirror_off():
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
@@ -265,7 +286,7 @@ STEPS = ([warm_up, wait, mirror_on] + PAUSE + [draw_mode] + PAUSE + [stroke_acro
          + [stroke_from_end, wait, check_across] + PAUSE
          + [check_new_loop, keys_mode] + PAUSE + [choose_first] + PAUSE + [press_g] + PAUSE + [move_beyond] + PAUSE
          + [confirm] + PAUSE + [check_moved, flip, draw_mode] + PAUSE + [stroke_on_image] + PAUSE
-         + [check_flipped, mirror_off])
+         + [check_flipped, stroke_into] + PAUSE + [check_into, mirror_off])
 
 
 def run():
