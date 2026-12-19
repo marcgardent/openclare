@@ -579,3 +579,43 @@ fn asked_for_a_number_a_bend_takes_a_quad_no_farther_than_the_range_from_the_lev
     let wide = span(&Curvature::default());
     assert!(wide > narrow + 0.2, "sizes over a span of {wide} with a range of 3, {narrow} with 1.5");
 }
+
+/// Suzanne is mirror symmetric across x, and is sized so: the work mesh the
+/// analysis reads her on is not, which the curvature and the size, diffused
+/// over a length of the surface rather than averaged with the neighbours of
+/// a vertex so many times, do not see. Each vertex is read against its
+/// mirror, as the logarithm of the size: the mean and the largest gap. The
+/// thin parts are left out: their thickness, read by rays, is not
+/// symmetric yet.
+#[test]
+fn a_symmetric_shape_is_sized_symmetrically() {
+    let source =
+        openclare::mesh::obj::read_obj(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/suzanne.obj")).unwrap();
+    let mut config = RemeshConfig::preset("organic", RemeshConfig::default().target).unwrap();
+    config.apply_text("adaptivity = 0.5\nquads_a_turn = 12\nquads_around = 0").unwrap();
+    let analysis = openclare::Analysis::of(&source, &Guides::default(), &config).unwrap();
+    let sizes = analysis.at_vertices_for(800.0);
+    // Vertices by where they are; a place two vertices share is left out.
+    let key = |p: Vec3| ((p.x * 1e5).round() as i64, (p.y * 1e5).round() as i64, (p.z * 1e5).round() as i64);
+    let mut at = std::collections::HashMap::new();
+    for (v, &p) in source.positions.iter().enumerate() {
+        at.entry(key(p)).and_modify(|found: &mut Option<usize>| *found = None).or_insert(Some(v));
+    }
+    let gaps: Vec<f64> = (0..source.positions.len())
+        .filter_map(|v| {
+            let p = source.positions[v];
+            let mirror = (*at.get(&key(Vec3::new(-p.x, p.y, p.z)))?)?;
+            Some((sizes[v] / sizes[mirror]).ln().abs())
+        })
+        .collect();
+    assert!(
+        gaps.len() > source.positions.len() * 9 / 10,
+        "{} of {} vertices paired",
+        gaps.len(),
+        source.positions.len()
+    );
+    let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+    let largest = gaps.iter().copied().fold(0.0, f64::max);
+    // Averaged with the neighbours so many times instead: 0.0058 and 0.053.
+    assert!(mean < 0.003 && largest < 0.025, "mean gap {mean:.4}, largest {largest:.4}");
+}
