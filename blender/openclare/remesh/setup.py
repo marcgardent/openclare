@@ -279,17 +279,6 @@ def reopen():
     bpy.app.timers.register(run, first_interval=0.0)
 
 
-def dismiss(context):
-    """Shuts the popup: a popup stays while a button of it is pressed and goes
-    when the mouse leaves it, so the mouse is put in the middle of the 3D
-    viewport."""
-    window = context.window
-    for area in window.screen.areas if window is not None else ():
-        if area.type == "VIEW_3D":
-            window.cursor_warp(area.x + area.width // 2, area.y + area.height // 2)
-            return
-
-
 def picked(_owner, size):
     """A size picked on the object while the dialog is shut."""
     if STATE["open"]:
@@ -470,12 +459,11 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
 
     def invoke(self, context, event):
         owner = object_to_remesh(context)
-        # One left by moving the mouse away is taken up where it was.
-        if not (STATE["open"] and STATE["owner"] == owner.name):
+        if not (self.resume and STATE["open"] and STATE["owner"] == owner.name):
             restart(owner)
-        # A popup, not a dialog: a dialog has an OK and a Cancel of its own, and
-        # Back and Next are to stand side by side.
-        return context.window_manager.invoke_popup(self, width=600)
+        label = "Enable Project" if STATE["step"] == LAST else "Next"
+        return context.window_manager.invoke_props_dialog(self, width=600, title="Set Up Remesh Project",
+                                                          confirm_text=label)
 
     def draw(self, context):
         owner = current()
@@ -493,11 +481,20 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
         foot.operator(OPENCLARE_OT_setup_go.bl_idname,
                       text="Skip: Default settings" if STATE["step"] == 0 else "Skip: enable with these answers"
                       ).action = "SKIP"
-        buttons = foot.row(align=True)
         if STATE["step"] > 0:
-            buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
-        buttons.operator(OPENCLARE_OT_setup_go.bl_idname,
-                         text="Enable Project" if STATE["step"] == LAST else "Next").action = "NEXT"
+            foot.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
+
+    def execute(self, context):
+        owner = current()
+        if owner is None:
+            return {"CANCELLED"}
+        if STATE["step"] < LAST:
+            STATE["step"] += 1
+            reopen()
+            return {"FINISHED"}
+        enable(owner, answers_of(owner, context.window_manager.openclare_setup))
+        close(restore=False)
+        return {"FINISHED"}
 
 
 class OPENCLARE_OT_setup_go(bpy.types.Operator):
@@ -514,23 +511,20 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
         owner = current()
         if owner is None:
             return {"CANCELLED"}
-        # The popup stays open and draws the next step: no second one is opened.
         if self.action == "BACK":
             STATE["step"] = max(0, STATE["step"] - 1)
-        elif self.action == "NEXT" and STATE["step"] < LAST:
-            STATE["step"] += 1
+            reopen()
+            return {"FINISHED"}
+        if self.action == "SKIP" and STATE["step"] == 0:
+            enable(owner, default_answers())
         else:
-            if self.action == "SKIP" and STATE["step"] == 0:
-                enable(owner, default_answers())
-            else:
-                enable(owner, answers_of(owner, context.window_manager.openclare_setup))
-            close(restore=False)
-            dismiss(context)
+            enable(owner, answers_of(owner, context.window_manager.openclare_setup))
+        close(restore=False)
         return {"FINISHED"}
 
 
 class OPENCLARE_OT_setup_pick(bpy.types.Operator):
-    """Pick the size of the largest quads on the object: the popup shuts while the Quad Picker runs, then opens
+    """Pick the size of the largest quads on the object: the dialog shuts while the Quad Picker runs, then opens
     again at this step"""
 
     bl_idname = "object.openclare_setup_pick"
@@ -539,13 +533,10 @@ class OPENCLARE_OT_setup_pick(bpy.types.Operator):
 
     def execute(self, context):
         STATE["picking"] = True
-        if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") == {"RUNNING_MODAL"}:
-            # The popup would lie over the object: it is shut, and opened again
-            # when the picker ends.
-            dismiss(context)
-        else:
-            # The picker could not start (the object is hidden): the popup stays.
+        if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") != {"RUNNING_MODAL"}:
+            # The picker could not start (the object is hidden): the dialog stays.
             STATE["picking"] = False
+            reopen()
         return {"FINISHED"}
 
 
