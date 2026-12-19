@@ -146,6 +146,11 @@ impl Recorder for Piece<'_> {
     }
 }
 
+/// The stage a piece of a surface in several begins once it is meshed
+/// ("piece 3 of 12: done"): the pieces are meshed at the same time, and a host
+/// that follows the run tells those done from those still under way by it.
+pub const PIECE_DONE: &str = "done";
+
 /// The stages that prepare what they show only when it is wanted
 /// ([`Recorder::wants`]). Other stages record what they have at hand anyway.
 pub const STAGES: &[&str] =

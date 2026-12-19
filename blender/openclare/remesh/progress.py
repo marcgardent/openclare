@@ -38,6 +38,10 @@ PIECE = re.compile(r"piece (\d+) of (\d+): (.*)$")
 STEP = re.compile(r"quantization (\d+)/(\d+)$")
 #: How the engine tells that a piece is laid out again, and why.
 AGAIN = "again: "
+#: How the engine tells that a piece of a model in several is meshed
+#: (`PIECE_DONE` in the engine): the pieces are meshed at the same time, and
+#: a small one is done while a large one is still being prepared.
+PIECE_DONE = "done"
 #: The work mesh a try is made on, where the engine says it changes.
 WORK_MESH = re.compile(r"another work mesh, of ([\d.]+) times the triangles|a work mesh of (\d+) triangles")
 LAYOUT = 2
@@ -115,6 +119,14 @@ class Progress:
     def told(self, line, now):
         """Takes in a stage the engine began ("piece 2 of 3: layout")."""
         key, state, rest = self.piece(line)
+        if rest == PIECE_DONE:
+            # Past the last gauge: no longer at Mesh, which is done once
+            # every piece is.
+            state.at = len(GAUGES)
+            for gauge, began in enumerate(self.began):
+                if began is not None and self.ended[gauge] is None and self.state(gauge) == "done":
+                    self.ended[gauge] = now
+            return
         if rest.startswith(AGAIN):
             why = rest[len(AGAIN):]
             state.tries.append(Try(why, mesh_of(why, state.tries[-1].mesh)))
@@ -173,6 +185,10 @@ class Progress:
         if len(heard) >= self.piece_count and heard and all(piece.at > gauge for piece in heard):
             return "done"
         return "wait"
+
+    def pieces_done(self):
+        """How many pieces are meshed, of a model in several."""
+        return sum(1 for piece in self.pieces.values() if piece.at == len(GAUGES))
 
     def count(self, name):
         """What the pieces counted of `name`, all told: None before any did."""
@@ -323,6 +339,8 @@ def diagram(progress, now):
         shapes += quantize(progress, now) if gauge == QUANTIZE else bar(gauge, state, now)
         colour = {"run": TEXT_HI, "done": TEXT_MID}.get(state, TEXT_LO)
         runs = [(name, NAME, colour)]
+        if gauge == len(GAUGES) - 1 and progress.piece_count > 1 and progress.finished is None:
+            runs.append((f"  {progress.pieces_done()} / {progress.piece_count}", SMALL, TEXT_MID))
         seconds = progress.seconds(gauge, now)
         if seconds is not None and state != "wait":
             runs.append(("  " + duration(seconds), SMALL, TEXT_LO))

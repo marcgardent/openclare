@@ -154,6 +154,11 @@ fn the_stages_of_a_piece_say_which_piece() {
     // The pieces run side by side: either may begin first.
     assert!(stages.begun.contains(&"piece 1 of 2: preprocessing".to_string()), "{:?}", stages.begun);
     assert!(stages.begun.contains(&"piece 2 of 2: fitting".to_string()), "{:?}", stages.begun);
+    // Each piece says when it is done, after its last stage.
+    for piece in ["piece 1 of 2", "piece 2 of 2"] {
+        let of_it: Vec<&String> = stages.begun.iter().filter(|stage| stage.starts_with(piece)).collect();
+        assert_eq!(of_it.last().map(|stage| stage.as_str()), Some(format!("{piece}: done").as_str()), "{of_it:?}");
+    }
 }
 
 #[test]
