@@ -133,8 +133,8 @@ No corner is chosen: A, B, C are the corners of the winning triangle, in the ord
   as modelled, the half a Mirror modifier mirrors, else +. With a mirror on, the cut is drawn in the
   colour of the axis, the side drawn on tinted in that colour while the tool is, and the image of each
   curve across the plane (2.3).
-- **M2.** No curve crosses the cut: every gesture is clipped there, and none starts on the side of the
-  images. A curve stays on its side, the side it lies on, or for a curve being made, the side drawn on.
+- **M2.** No curve crosses the cut: every gesture is clipped there, and no curve starts on the side of
+  the images. A curve stays on its side, the side it lies on, or for a curve being made, the side drawn on.
   A point a gesture takes beyond the cut lands on it, at its nearest place, and is pinned there (M3); a
   stroke that crosses the cut is cut there, and its parts beyond are dropped.
 - **M3.** A **mirror pin** holds a point on the cut: moved, the point slides along the cut; an end held
@@ -634,8 +634,8 @@ Settings a program needs per curve are its own and outside this proposal.
 
 | Gesture | At the cut |
 |---|---|
-| Draw (DOM-03) | a stroke pressed on the side of the images makes nothing, and SYSTEM says on which side to draw; the stroke stops at the cut: its parts beyond are dropped, each part left on the side drawn on is a curve; an end on the cut, or let go within 12 pixels of it, is pinned there. Before the press, within 60 pixels of the cut, the cursor shows by an arrow and "Mirror: +X" the side drawn on; on the side of the images, a circle struck through and "Mirror: draw on +X". Before the release, SYSTEM rings the place with the word "Mirror"; while the stroke goes beyond the cut, SYSTEM draws what is dropped faded in the colour of the axis, rings where it stops on the cut and ties the mouse to it, "Mirror: stops here". A stroke taken up from an end held on the cut and drawn to the other side stops at the cut. |
-| Ring (DOM-05) | a ring the plane cuts keeps the side drawn on: an open curve, both ends pinned on the cut; a ring all on the side of the images makes nothing |
+| Draw (DOM-03) | a stroke pressed on the side of the images starts where the mouse comes onto the side drawn on, on the cut, its start pinned there; let go before, it makes nothing; the stroke stops at the cut: its parts beyond are dropped, each part left on the side drawn on is a curve; an end on the cut, or let go within 12 pixels of it, is pinned there. Before the press, within 60 pixels of the cut, the cursor shows by an arrow and "Mirror: +X" the side drawn on; on the side of the images, the arrow and "Mirror: starts on +X". Before the release, SYSTEM rings the place with the word "Mirror"; while the stroke goes beyond the cut, SYSTEM draws what is dropped faded in the colour of the axis, rings where it stops on the cut and ties the mouse to it, "Mirror: stops here". A stroke taken up from an end held on the cut and drawn to the other side stops at the cut. |
+| Ring (DOM-05) | a ring the plane cuts keeps the side drawn on: an open curve, both ends pinned on the cut; a ring all on the side of the images makes its image, on the side drawn on |
 | Move, rotate, scale (DOM-08), reshape (DOM-09), slide (DOM-10) | a point taken beyond the cut stops on it and is pinned there; a point pinned there slides along the cut |
 | Extrude (DOM-13) | a new point on the side of the images is refused; one within 12 pixels of the cut lands on it and is pinned there |
 | Join (DOM-14), pins (DOM-17 to DOM-19) | a pin with a point on the cut is held on it; two ends on the cut fused stay on it |

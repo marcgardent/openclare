@@ -143,8 +143,8 @@ Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ord
   sinon le plus du maillage tel que modelé, la moitié qu'un modificateur Mirror reflète, sinon +.
   Miroir allumé, la coupe est dessinée dans la couleur de l'axe, le côté dessiné teinté de cette
   couleur tant que l'outil est actif, et l'image de chaque courbe de l'autre côté du plan (2.3).
-- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé, et aucun ne commence du côté
-  des images. Une courbe reste de son côté, celui où elle est, ou pour une courbe en train d'être
+- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé, et aucune courbe ne commence du
+  côté des images. Une courbe reste de son côté, celui où elle est, ou pour une courbe en train d'être
   faite, le côté dessiné. Un point qu'un
   geste emmène au-delà de la coupe se pose dessus, à son endroit le plus proche, et y est épinglé (M3) ;
   un trait qui traverse la coupe y est coupé, et ses parties au-delà sont jetées.
@@ -662,8 +662,8 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 
 | Geste | À la coupe |
 |---|---|
-| Draw (DOM-03) | un trait commencé du côté des images ne fait rien, et le SYSTEM dit de quel côté dessiner ; le trait s'arrête à la coupe : ses parties au-delà sont jetées, chaque partie restée du côté dessiné est une courbe ; un bout sur la coupe, ou lâché à moins de 12 pixels d'elle, y est épinglé. Avant le relâchement, le SYSTEM entoure l'endroit avec le mot « Mirror ». |
-| Ceinture (DOM-05) | une ceinture que le plan coupe garde le côté dessiné : une courbe ouverte, ses deux bouts épinglés sur la coupe ; une ceinture toute du côté des images ne fait rien |
+| Draw (DOM-03) | un trait commencé du côté des images part là où la souris arrive du côté dessiné, sur la coupe, son départ y est épinglé ; lâché avant, il ne fait rien ; le trait s'arrête à la coupe : ses parties au-delà sont jetées, chaque partie restée du côté dessiné est une courbe ; un bout sur la coupe, ou lâché à moins de 12 pixels d'elle, y est épinglé. Avant le relâchement, le SYSTEM entoure l'endroit avec le mot « Mirror ». |
+| Ceinture (DOM-05) | une ceinture que le plan coupe garde le côté dessiné : une courbe ouverte, ses deux bouts épinglés sur la coupe ; une ceinture toute du côté des images donne son image, du côté dessiné |
 | Déplacer, tourner, mettre à l'échelle (DOM-08), remodeler (DOM-09), faire glisser (DOM-10) | un point emmené au-delà de la coupe s'arrête dessus et y est épinglé ; un point épinglé là glisse le long de la coupe |
 | Extruder (DOM-13) | un nouveau point du côté des images est refusé ; un point à moins de 12 pixels de la coupe se pose dessus et y est épinglé |
 | Joindre (DOM-14), pins (DOM-17 à DOM-19) | un pin qui tient un point sur la coupe y est tenu ; deux bouts sur la coupe fusionnés y restent |
