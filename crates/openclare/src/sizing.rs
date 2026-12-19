@@ -32,6 +32,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::curvature::TensorField;
+use crate::diffusion::{self, Heat};
 use crate::error::{Error, Result};
 use crate::mesh::{Topology, TriMesh};
 use crate::preprocess::WorkMesh;
@@ -138,9 +139,11 @@ pub struct Curvature {
     /// are asked for the largest quad is what is flat, and nothing is added.
     pub felt: f64,
     /// Length, in edges asked for, over which curvature is read: details
-    /// smaller than that do not call for smaller quads.
+    /// smaller than that do not call for smaller quads. It is diffused that
+    /// far (see [`crate::diffusion`]).
     pub reading_scale: f64,
-    /// Length, in edges asked for, over which the size is smoothed.
+    /// Length, in edges asked for, over which the size is smoothed: it is
+    /// diffused that far.
     pub smoothing_scale: f64,
     /// How far across a part is looked for its other side, in edges asked
     /// for and for each quad wanted round it: thicker than that, a part is
@@ -220,8 +223,11 @@ pub struct Demand {
     /// sizes are asked for, half way at most for a number (the adaptivity),
     /// none (0) when the bends are not looked at.
     follow: f64,
-    /// How many times the size is smoothed over the neighbours.
-    passes: usize,
+    /// What the size is diffused along, and for how long: as far as the
+    /// smoothing scale, the same on any triangles of the surface, for a
+    /// symmetric shape to be sized symmetrically on a work mesh that is not.
+    heat: Heat,
+    spreading: f64,
     gradation: f64,
 }
 
@@ -251,9 +257,6 @@ impl Demand {
         let mesh = &work.mesh;
         let vertices = mesh.positions.len();
         let topology = Topology::build(mesh);
-        let work_edge = mesh.edge_length_stats().1.max(f64::MIN_POSITIVE);
-        // n smoothing passes reach about sqrt(n) edges.
-        let passes_over = |length: f64| ((length / work_edge).powi(2).round() as usize).clamp(1, 400);
 
         // For a number the quads to a turn cancel out, the bends being
         // measured against the typical one: any number does.
@@ -268,9 +271,8 @@ impl Demand {
                 mesh,
                 &work.normals,
                 &work.areas,
-                &topology.neighbors,
                 &work.feature_edges,
-                passes_over(tuning.reading_scale * request.edge_length),
+                tuning.reading_scale * request.edge_length,
             )
             .principal(&work.normals);
             // For a number, curvature below what the quads can feel does
@@ -334,7 +336,8 @@ impl Demand {
             thin,
             paint,
             follow,
-            passes: passes_over(tuning.smoothing_scale * request.edge_length),
+            heat: Heat::new(mesh, &work.areas),
+            spreading: diffusion::time_for(tuning.smoothing_scale * request.edge_length),
             gradation: tuning.gradation,
         })
     }
@@ -349,28 +352,12 @@ impl Demand {
     /// size that changes gently. The level itself does not come into it,
     /// but for how far under it the largest quad is.
     fn asked(&self, reading: &Reading) -> Vec<f64> {
-        let areas = &self.areas;
         let vertices = self.positions.len();
         let most = (reading.largest / reading.level).ln();
-        let mut asked: Vec<f64> =
+        let asked: Vec<f64> =
             (0..vertices).map(|v| self.by_bend(v, reading).ln().min(most) + self.paint[v].ln()).collect();
         let first = asked.first().copied().unwrap_or(0.0);
-        if asked.iter().any(|&a| a != first) {
-            for _ in 0..self.passes {
-                let previous = asked.clone();
-                for v in 0..vertices {
-                    let (mut sum, mut weight) = (previous[v] * areas[v], areas[v]);
-                    for &nb in &self.topology.neighbors[v] {
-                        sum += previous[nb as usize] * areas[nb as usize];
-                        weight += areas[nb as usize];
-                    }
-                    if weight > 0.0 {
-                        asked[v] = sum / weight;
-                    }
-                }
-            }
-        }
-        asked
+        if asked.iter().any(|&a| a != first) { self.heat.spread(&asked, self.spreading) } else { asked }
     }
 
     /// The sizes that go with what is `asked`, at the level of `reading`.
