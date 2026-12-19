@@ -75,11 +75,11 @@ across = [(x, -math.sqrt(1.0 - x * x - 0.01), 0.1) for x in numpy.linspace(-0.6,
 for stroke in (across, across[::-1]):
     pieces = mirror.clipped_stroke(bpy.context, ball, stroke, False)
     assert len(pieces) == 1 and all(point[0] >= -1e-3 for point in pieces[0][0]), pieces
-# A ring on the other side makes nothing; one across the cut keeps the side
-# drawn on.
-assert draw.ring_made(bpy.context, ball, left, (False, False), 0.02, 0.02) is None
-assert not overlay.items
-print("SIDE: + by itself; nothing drawn on the side of the images")
+# A ring on the other side makes its image, on the side drawn on.
+assert draw.ring_made(bpy.context, ball, left, (False, False), 0.02, 0.02) == 0
+assert all(control.co[0] > 0 for control in overlay.items[0].controls)
+overlay.items.remove(0)
+print("SIDE: + by itself; nothing drawn on the side of the images, a ring there made on +X")
 
 # Flipped: drawn on -X; a curve drawn there.
 mirror.flip(ball)
