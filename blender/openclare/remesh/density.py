@@ -199,15 +199,12 @@ def switch_shape_off(settings, adaptive, turn):
 def said_written(read_with, weights, beyond, enough):
     """What is said of the weights written, read with `read_with`; `beyond`
     and `enough` as `unpainted` gives them."""
-    message = (
-        f"openclare: '{SHAPE_DENSITY}' written from the shape ({read_with}), "
-        f"weights {weights.min():.2f} to {weights.max():.2f}; it is the Density now, and Adaptive Size "
-        "and Quads per Turn are off"
-    )
+    message = f"openclare: Density painted from the shape, {read_with}."
     if beyond >= 0.005:
-        message += f"; {100.0 * beyond:.0f} % of it asks for smaller quads than the Factor gives"
+        message += f" {100.0 * beyond:.0f} % of it wants smaller quads than the Factor allows"
         if enough <= OpenclareSettings.bl_rna.properties["density_factor"].hard_max:
-            message += f" (a Factor of {math.ceil(enough)} would give them all)"
+            message += f", raise the Factor to {math.ceil(enough)}"
+        message += "."
     return message
 
 
