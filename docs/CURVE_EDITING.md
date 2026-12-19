@@ -2,7 +2,7 @@
 
 *[Version française](CURVE_EDITING.fr.md)*
 
-**State (B1 to B4 of section 6 bis: *Move*, *Push* and *Smooth* are gone):** validated on 27 November 2026; milestones 1 to 3 written (add-on 0.29.0); then, on Marc's word, one tool for each action, with Move and Delete brought forward and Smooth added (0.30.0), and Push, a brush where Move grabs (0.31.0); the others not yet. Milestone 2 departs from section 1 and 5 in three ways, for now: the analysis is the one *Analyse* made, not started by itself; with *Sizes* the one size before it is the *Largest*; hard edges do not make a row red.
+**State (B1 to B4 of section 6 bis: *Move*, *Push* and *Smooth* are gone):** validated on 27 November 2026; milestones 1 to 3 written (add-on 0.29.0); then, on Marc's word, one tool for each action, with Move and Delete brought forward and Smooth added (0.30.0), and Push, a brush where Move grabs (0.31.0); the others not yet. Milestone 2 departs from section 1 and 5 in two ways, for now: with *Sizes* the one size before the analysis is the *Largest*; hard edges do not make a row red.
 
 Before this specification, a line of edges was asked for by drawing a curve object: the old
 *Draw Curve* or *Cut Volume* made one, child of the mesh and held on it by a Shrinkwrap, which the engine lays into the work
@@ -25,11 +25,14 @@ of the project, by the analysis of the engine (`engine.Analysis`):
 - with *Quads*, from the number asked for and the shape (`Analysis.at_vertices_for`).
 
 `h(p)` is read at the vertices of the source and taken between them along the surface. The
-analysis is kept while the shape and the settings stay the same (`ANALYSES`), so it is
-measured once; on a sculpt of millions of faces that takes seconds, and is done away from the
-viewport. Until it is ready the size is one for the whole surface, the edge of as many equal
-squares as the quads asked for, `sqrt(area / quads)` (decision D1). Since add-on 0.34.0, which removed *Analyse*, the rows are
-drawn with that one size, or the *Largest* with *Sizes*.
+analysis is kept while the shape and the settings of the shape stay the same (`shape_sizes`), so
+it is measured once; on a sculpt of millions of faces that takes seconds, and is done in a
+thread of its own, away from the viewport, as is each reading of it for a number or for sizes.
+Until it is ready the size is one for the whole surface, the edge of as many equal squares as
+the quads asked for, `sqrt(area / quads)`, or the *Largest* with *Sizes* (decision D1); the
+panel says which. Add-on 0.34.0, which removed *Analyse*, drew the rows with that one size
+alone: on the camera of the bench, a hard surface, it was within a fifth of `h(p)` over 45 % of
+the surface only. The rows take `h(p)` again, measured by themselves.
 
 `h(p)` is what the project asks for, not what the engine makes: the quads of the result are
 near that size, not of it.

@@ -17,8 +17,9 @@ Curves to Loops makes those of a file of before loops, one per stretch, and
 takes the curve objects away.
 
 Each loop is drawn with the quads along it (`loop_quads`): a row either
-side, of the size the project asks for, `h` (`SizeField`): one size for the
-whole surface. The quads are worked out away from the
+side, of the size the project asks for, `h(p)` (`SizeField`): the sizes the
+shape calls for as the engine reads it, one size for the whole surface until
+they are ready. The quads are worked out away from the
 draw, by a timer, and kept while the loops, the shape and the sizes stay
 the same.
 """

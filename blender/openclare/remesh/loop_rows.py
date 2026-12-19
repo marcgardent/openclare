@@ -1,8 +1,9 @@
 """The rows of quads along the loops (`loop_quads`), as the panel lists them
 and the viewport draws them (`overlay`): a row either side of each loop, of
-the size the project asks for, `h` (`SizeField`), worked out away from the
-draw, by a timer, and kept while the loops, the shape and the sizes stay the
-same."""
+the size the project asks for, `h(p)` (`SizeField`): the sizes the shape
+calls for as the engine reads it (`shape_sizes`), one size for the whole
+surface until they are ready. Worked out away from the draw, by a timer,
+and kept while the loops, the shape and the sizes stay the same."""
 
 import math
 
@@ -12,20 +13,24 @@ from mathutils import Vector
 
 from ..base import errors, generations, mesh_surface
 from ..base.objects import scale_of
-from . import curves, loop_quads, shown
-from .settings import symmetry_axis
+from . import curves, loop_quads, shape_sizes, shown
+from .settings import shape_of, symmetry_axis
 
 
 class SizeField:
-    """The size the project asks for, `h`, on the surface of `owner` as it
-    is seen, in the units of its mesh: one size everywhere, the Largest
-    asked for with Sizes, or the edge of as many equal squares as the quads
-    asked for. Also the borders of the
-    surface, which crowd the rows of quads as other loops do."""
+    """The size the project asks for, `h(p)`, on the surface of `owner` as it
+    is seen, in the units of its mesh: the size the shape calls for at the
+    vertex nearest a point (`shape_sizes`), with the number of quads asked
+    for as with sizes. Until those are worked out, or if the shape could not
+    be measured, one size everywhere, `uniform`: the Largest asked for with
+    Sizes, or the edge of as many equal squares as the quads asked for.
+    Also the borders of the surface, which crowd the rows of quads as other
+    loops do."""
 
     def __init__(self, context, owner):
         settings = owner.openclare
-        mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
+        evaluated = shown.evaluated(owner, context.evaluated_depsgraph_get())
+        mesh = evaluated.data
         scale = scale_of(owner)
         area = numpy.empty(len(mesh.polygons), numpy.float64)
         mesh.polygons.foreach_get("area", area)
@@ -34,7 +39,19 @@ class SizeField:
         self.scale = scale
         positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
         mesh.vertices.foreach_get("co", positions)
-        positions = positions.reshape(-1, 3)
+        self.positions = positions.reshape(-1, 3)
+        sizes = shape_sizes.sizes_of(owner, evaluated, mesh)
+        self.error = shape_sizes.error_of(owner, mesh)
+        self.sizes = sizes if sizes is not None and len(sizes) == len(mesh.vertices) else None
+        if self.sizes is not None:
+            self.corners = numpy.empty(len(mesh.loops), numpy.int64)
+            mesh.loops.foreach_get("vertex_index", self.corners)
+            self.starts = numpy.empty(len(mesh.polygons), numpy.int64)
+            mesh.polygons.foreach_get("loop_start", self.starts)
+            self.totals = numpy.empty(len(mesh.polygons), numpy.int64)
+            mesh.polygons.foreach_get("loop_total", self.totals)
+            seen = self.sizes[numpy.isfinite(self.sizes) & (self.sizes > 0.0)]
+            self.span = (float(seen.min()), float(seen.max())) if len(seen) else (self.uniform, self.uniform)
         # The borders: the edges of one face, as their middles and directions.
         edges = numpy.empty(len(mesh.loops), numpy.int64)
         mesh.loops.foreach_get("edge_index", edges)
@@ -42,17 +59,29 @@ class SizeField:
         ends = numpy.empty(2 * len(mesh.edges), numpy.int64)
         mesh.edges.foreach_get("vertices", ends)
         ends = ends.reshape(-1, 2)[faces == 1]
-        a, b = positions[ends[:, 0]], positions[ends[:, 1]]
+        a, b = self.positions[ends[:, 0]], self.positions[ends[:, 1]]
         self.borders = (0.5 * (a + b), b - a)
 
     def at(self, polygon, point):
-        """The size at `point`, on the polygon of that index: the same
-        everywhere."""
-        return self.uniform
+        """The size at `point`, on the polygon of that index: that of its
+        vertex nearest the point; `uniform` where none is known."""
+        if self.sizes is None or polygon is None or not 0 <= polygon < len(self.starts):
+            return self.uniform
+        start, total = self.starts[polygon], self.totals[polygon]
+        vertices = self.corners[start : start + total]
+        offsets = self.positions[vertices] - numpy.asarray(point, numpy.float64)
+        nearest = vertices[int((offsets * offsets).sum(axis=1).argmin())]
+        size = float(self.sizes[nearest])
+        return size if math.isfinite(size) and size > 0.0 else self.uniform
 
     def said(self):
         """The size, in words, in the units of the scene."""
-        return f"Quad size {self.uniform * self.scale:.4g} everywhere"
+        if self.sizes is not None:
+            low, high = self.span
+            return f"Quad size {low * self.scale:.4g} to {high * self.scale:.4g}, as the shape calls for"
+        if self.error is not None:
+            return f"Quad size {self.uniform * self.scale:.4g} everywhere: the shape could not be read ({self.error})"
+        return f"Quad size {self.uniform * self.scale:.4g} everywhere, until the shape is read"
 
 
 # The quads along the loops of the object shown, and the size field they were
@@ -64,7 +93,9 @@ QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field"
 def field_key(owner):
     settings = owner.openclare
     return (
-        owner.name, settings.target, settings.quads, round(settings.largest_quad, 9),
+        owner.name, settings.target, settings.quads, round(settings.largest_quad, 9), round(settings.smallest_share, 6),
+        tuple(sorted(shape_of(settings).items())), settings.density_group, round(settings.density_factor, 6),
+        shape_sizes.STATE["done"],
         generations.generation_of(owner.name), len(owner.data.vertices), tuple(round(x, 6) for x in owner.matrix_world.to_scale()),
     )
 
@@ -218,6 +249,7 @@ def row_text(row):
 
 
 def unregister():
+    shape_sizes.unregister()
     if bpy.app.timers.is_registered(refresh):
         bpy.app.timers.unregister(refresh)
     QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})

@@ -31,7 +31,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, generations
 from ..base.objects import stretch_of
-from . import experimental, shown
+from . import experimental, shape_sizes, shown
 from .request import engine_input, engine_settings_of
 from .results import source_of
 from .settings import BASE_PRESET
@@ -522,6 +522,7 @@ def file_loaded(*_):
     """Another file: what was drawn was of the objects of the one before."""
     clear()
     generations.forget()
+    shape_sizes.forget()
     if is_on() and not bpy.app.timers.is_registered(tick):
         bpy.app.timers.register(tick, first_interval=0.0, persistent=True)
 

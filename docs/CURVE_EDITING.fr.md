@@ -2,7 +2,7 @@
 
 *[English version](CURVE_EDITING.md)*
 
-**État (B1 à B4 de la section 6 bis : *Move*, *Push* et *Smooth* n'existent plus) :** validé le 27 novembre 2026 ; jalons 1 à 3 écrits (greffon 0.29.0) ; puis, à la demande de Marc, un outil par action, avec Move et Delete avancés et Smooth ajouté (0.30.0), et Push, un pinceau là où Move attrape (0.31.0) ; les autres pas encore. Le jalon 2 s'écarte des sections 1 et 5 sur trois points, pour l'instant : l'analyse est celle qu'a faite *Analyse*, pas lancée d'elle-même ; avec *Sizes*, la taille unique d'avant elle est le *Largest* ; les arêtes dures ne rendent pas une rangée rouge.
+**État (B1 à B4 de la section 6 bis : *Move*, *Push* et *Smooth* n'existent plus) :** validé le 27 novembre 2026 ; jalons 1 à 3 écrits (greffon 0.29.0) ; puis, à la demande de Marc, un outil par action, avec Move et Delete avancés et Smooth ajouté (0.30.0), et Push, un pinceau là où Move attrape (0.31.0) ; les autres pas encore. Le jalon 2 s'écarte des sections 1 et 5 sur deux points, pour l'instant : avec *Sizes*, la taille unique d'avant l'analyse est le *Largest* ; les arêtes dures ne rendent pas une rangée rouge.
 
 Aujourd'hui, une courbe se demande en traçant une courbe : *Draw Curve* ou *Cut Volume* crée un
 objet courbe, enfant du maillage et tenu dessus par un Shrinkwrap, que le moteur pose dans le
@@ -25,11 +25,15 @@ des réglages du projet, par l'analyse du moteur (`engine.Analysis`) :
 - avec *Quads*, du nombre demandé et de la forme (`Analysis.at_vertices_for`).
 
 `h(p)` se lit aux sommets de la source et se prend entre eux le long de la surface. L'analyse
-est gardée tant que la forme et les réglages ne changent pas (`ANALYSES`) : elle se mesure une
-fois ; sur une sculpture de millions de faces cela prend des secondes, faites hors de la vue 3D.
-Tant qu'elle n'est pas prête, la taille est une seule pour toute la surface, l'arête d'autant de
-carrés égaux que de quads demandés, `sqrt(aire / quads)` (décision D1). Depuis le greffon 0.34.0, qui a retiré *Analyse*, les rangées
-sont dessinées à cette seule taille, ou au *Largest* avec *Sizes*.
+est gardée tant que la forme et les réglages de la forme ne changent pas (`shape_sizes`) : elle
+se mesure une fois ; sur une sculpture de millions de faces cela prend des secondes, faites dans
+un fil à part, hors de la vue 3D, comme chaque lecture pour un nombre ou pour des tailles. Tant
+qu'elle n'est pas prête, la taille est une seule pour toute la surface, l'arête d'autant de
+carrés égaux que de quads demandés, `sqrt(aire / quads)`, ou le *Largest* avec *Sizes*
+(décision D1) ; le panneau dit laquelle. Le greffon 0.34.0, qui a retiré *Analyse*, dessinait les
+rangées à cette seule taille : sur l'appareil photo du banc, une surface dure, elle n'était à un
+cinquième près de `h(p)` que sur 45 % de la surface. Les rangées reprennent `h(p)`, mesurée
+d'elle-même.
 
 `h(p)` est ce que le projet demande, pas ce que le moteur fait : les quads du résultat sont
 proches de cette taille, pas de cette taille.
