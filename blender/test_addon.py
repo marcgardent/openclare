@@ -1285,7 +1285,13 @@ assert openclare.mesh_overlay.panels.OPENCLARE_PT_mesh_overlays.bl_context == "d
 assert not hasattr(bpy.types, "VIEW3D_PT_openclare") and all(p.bl_region_type == "WINDOW" for p in panels)
 alone(second)
 second.openclare.quads = 500
-assert openclare.remesh.results.is_source(bpy.context) and all(block.poll(bpy.context) for block in blocks)
+# Not set up yet (Enable Remesh Project): the panel has its button, not its blocks.
+assert openclare.remesh.results.is_source(bpy.context) and not any(block.poll(bpy.context) for block in blocks)
+openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
+# The tests ask for numbers of quads.
+second.openclare.target = "COUNT"
+second.openclare.quads = 500
+assert all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"

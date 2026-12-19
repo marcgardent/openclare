@@ -12,11 +12,11 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS
 from ..base.objects import object_to_remesh
-from . import curves, experimental, job, live_patches, picker, poles, preview, shown
+from . import curves, experimental, job, live_patches, picker, poles, preview, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
-from .results import is_source, models_of, poles_owner, source_of
+from .results import is_enabled, is_source, models_of, poles_owner, source_of
 from .settings import SHAPE_PRESETS, decimating, draft_first, symmetry_axis
 
 
@@ -92,7 +92,7 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
 
     def draw_header_preset(self, context):
         # The presets set settings of each block below: they are the panel's.
-        if is_source(context):
+        if is_source(context) and is_enabled(object_to_remesh(context)):
             OPENCLARE_PT_shape_presets.draw_panel_header(self.layout)
 
     def draw(self, context):
@@ -102,6 +102,26 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
         owner = object_to_remesh(context)
         if source_of(owner) is not None:
             self.draw_result(context, owner)
+        elif setup.asking(owner):
+            setup.draw_wizard(self.layout, context)
+        elif not is_enabled(owner):
+            self.draw_enable(context)
+        elif is_source(context):
+            # The questions again, to set the object up anew.
+            self.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Setup Wizard", icon="PRESET").wizard = True
+
+    def draw_enable(self, context):
+        """An object not set up yet has the one button: its questions set the
+        remesh up, and the settings come after."""
+        column = self.layout.column(align=True)
+        row = column.row(align=True)
+        row.scale_y = 2.0
+        logo = ICONS.get("openclare")
+        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Default",
+                     icon_value=logo.icon_id if logo is not None else 0).wizard = False
+        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Wizard", icon="PRESET").wizard = True
+        setup.wrapped(column, "Enable Remesh Project: the Default settings at once, or a few questions that set the "
+                      "remesh up for this object. Its own mesh is never changed.", dim=True)
 
     def draw_result(self, context, owner):
         layout = self.layout
@@ -147,7 +167,8 @@ class SourcePanel(StackPanel):
 
     @classmethod
     def poll(cls, context):
-        return is_source(context)
+        owner = object_to_remesh(context)
+        return is_source(context) and is_enabled(owner) and not setup.asking(owner)
 
     def draw(self, context):
         layout = self.layout

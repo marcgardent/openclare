@@ -60,13 +60,14 @@ def smallest_of(settings):
     return settings.largest_quad * settings.smallest_share / 100.0
 
 
-def size_of_quads(owner, depsgraph=None):
+def size_of_quads(owner, depsgraph=None, count=None):
     """The edge, in the scene, of as many equal squares as the Quads of
-    `owner` covering its surface: the Largest when Sizes is first asked for."""
+    `owner` (or as `count`) covering its surface: the Largest when Sizes is
+    first asked for."""
     mesh = shown.evaluated(owner, depsgraph).data if depsgraph is not None else owner.data
     area = numpy.empty(len(mesh.polygons), numpy.float64)
     mesh.polygons.foreach_get("area", area)
-    return (float(area.sum()) / max(owner.openclare.quads, 1)) ** 0.5 * scale_of(owner)
+    return (float(area.sum()) / max(count or owner.openclare.quads, 1)) ** 0.5 * scale_of(owner)
 
 
 def fill_largest(settings, depsgraph=None):
@@ -157,6 +158,12 @@ def draft_first(settings):
 
 
 class OpenclareSettings(bpy.types.PropertyGroup):
+    project_enabled: bpy.props.BoolProperty(
+        options=set(),
+        name="Remesh Project",
+        description="The object has been set up for a remesh: its settings are shown. Enable Remesh Project sets it",
+        default=False,
+    )
     overlay: bpy.props.StringProperty(
         options=set(),
         name="Mesh Overlay",

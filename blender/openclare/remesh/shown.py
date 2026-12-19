@@ -27,12 +27,15 @@ CHOICES = ("Source", "Draft", "Refined")
 WRITTEN = set()
 
 
-def group():
-    """The node group of the modifier, made once per file."""
-    there = bpy.data.node_groups.get(GROUP)
+def group(choices=CHOICES):
+    """The node group of the modifier for the models `choices` (the source
+    and those held), made once per file: the menu offers no model that
+    does not exist."""
+    name = GROUP if choices == CHOICES else f"{GROUP} ({', '.join(choices[1:])})"
+    there = bpy.data.node_groups.get(name)
     if there is not None and there.bl_idname == "GeometryNodeTree":
         return there
-    tree = bpy.data.node_groups.new(GROUP, "GeometryNodeTree")
+    tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
     sockets = tree.interface
     sockets.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     shown = sockets.new_socket("Show", in_out="INPUT", socket_type="NodeSocketMenu")
@@ -45,22 +48,41 @@ def group():
     switch = nodes.new("GeometryNodeMenuSwitch")
     switch.data_type = "GEOMETRY"
     switch.enum_items.clear()
-    for name in CHOICES:
-        switch.enum_items.new(name)
-    draft, refined = nodes.new("GeometryNodeObjectInfo"), nodes.new("GeometryNodeObjectInfo")
-    for info in (draft, refined):
+    for item in choices:
+        switch.enum_items.new(item)
+    links.new(given.outputs["Show"], switch.inputs["Menu"])
+    links.new(given.outputs["Geometry"], switch.inputs["Source"])
+    links.new(switch.outputs[0], made.inputs["Geometry"])
+    for row, item in enumerate(("Draft", "Refined")):
+        if item not in choices:
+            continue
+        info = nodes.new("GeometryNodeObjectInfo")
         # Where the holder is, seen from the object: the same place.
         info.transform_space = "RELATIVE"
-    links.new(given.outputs["Show"], switch.inputs["Menu"])
-    links.new(given.outputs["Draft"], draft.inputs["Object"])
-    links.new(given.outputs["Refined"], refined.inputs["Object"])
-    links.new(given.outputs["Geometry"], switch.inputs["Source"])
-    links.new(draft.outputs["Geometry"], switch.inputs["Draft"])
-    links.new(refined.outputs["Geometry"], switch.inputs["Refined"])
-    links.new(switch.outputs[0], made.inputs["Geometry"])
-    given.location, draft.location, refined.location = (-500, 0), (-250, 150), (-250, -150)
-    switch.location, made.location = (50, 0), (300, 0)
+        links.new(given.outputs[item], info.inputs["Object"])
+        links.new(info.outputs["Geometry"], switch.inputs[item])
+        info.location = (-250, 150 - 300 * row)
+    given.location, switch.location, made.location = (-500, 0), (50, 0), (300, 0)
     return tree
+
+
+def models_held(owner):
+    """The models `owner` offers: its source and those it holds."""
+    return ("Source",) + tuple(name for name in CHOICES[1:] if holder(owner, name) is not None)
+
+
+def applied(owner):
+    """Whether the modifier was applied (or removed) after a remesh: the
+    holders are there, the modifier is not."""
+    return (owner is not None and owner.type == "MESH" and modifier_of(owner) is None
+            and (owner.openclare_draft is not None or owner.openclare_refined is not None))
+
+
+def forget(owner):
+    """Drops the models of an object whose modifier was applied."""
+    if applied(owner):
+        _drop(owner, "Draft")
+        _drop(owner, "Refined")
 
 
 def socket(modifier, name):
@@ -200,11 +222,14 @@ def adopt(owner, made, name, keep_draft=True):
     modifier = modifier_of(owner)
     if modifier is None:
         modifier = owner.modifiers.new(MODIFIER, "NODES")
-        modifier.node_group = group()
         # Edited, the object's own mesh is what is seen.
         modifier.show_in_editmode = False
         # Last whatever is added after it, for Apply to give the model shown.
         modifier.use_pin_to_last = True
+    # The menu offers the models there are.
+    wanted = group(models_held(owner))
+    if modifier.node_group != wanted:
+        modifier.node_group = wanted
     socket(modifier, "Draft").value = owner.openclare_draft
     socket(modifier, "Refined").value = owner.openclare_refined
     choose(owner, name)

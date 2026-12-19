@@ -17,6 +17,7 @@ def load_icons():
     ICONS["openclare"] = collection["openclare"]
 
 
+
 def free_icons():
     collection = ICONS.pop("collection", None)
     ICONS.clear()
