@@ -120,6 +120,16 @@ setup.close()
 assert (owner.openclare.largest_quad, owner.openclare.target) == before, "a given-up dialog left the pick"
 assert not owner.openclare.project_enabled
 
+# Start Default enables at once, Start Wizard asks; the wizard again on an
+# object that is enabled.
+owner = fresh()
+assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"} and owner.openclare.project_enabled
+assert not setup.asking(owner)
+assert bpy.ops.object.openclare_setup(wizard=True) == {"FINISHED"} and setup.asking(owner)
+assert not bpy.types.OPENCLARE_PT_input.poll(bpy.context), "the blocks hide while the questions are asked"
+setup.close()
+assert bpy.types.OPENCLARE_PT_input.poll(bpy.context)
+
 # The panel: an object not set up has the one button; once it is, the blocks.
 owner = fresh()
 panel = bpy.types.OPENCLARE_PT_panel

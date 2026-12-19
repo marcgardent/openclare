@@ -102,22 +102,26 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
         owner = object_to_remesh(context)
         if source_of(owner) is not None:
             self.draw_result(context, owner)
+        elif setup.asking(owner):
+            setup.draw_wizard(self.layout, context)
         elif not is_enabled(owner):
             self.draw_enable(context)
+        elif is_source(context):
+            # The questions again, to set the object up anew.
+            self.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Setup Wizard", icon="PRESET").wizard = True
 
     def draw_enable(self, context):
         """An object not set up yet has the one button: its questions set the
         remesh up, and the settings come after."""
-        if setup.STATE["open"] and setup.STATE["owner"] == object_to_remesh(context).name:
-            setup.draw_wizard(self.layout, context)
-            return
         column = self.layout.column(align=True)
-        button = column.row()
-        button.scale_y = 2.4
+        row = column.row(align=True)
+        row.scale_y = 2.0
         logo = ICONS.get("openclare")
-        button.operator(setup.OPENCLARE_OT_setup.bl_idname, icon_value=logo.icon_id if logo is not None else 0)
-        setup.wrapped(column, "A few questions set the remesh up for this object. Its own mesh is never changed.",
-                      width=36, dim=True)
+        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Default",
+                     icon_value=logo.icon_id if logo is not None else 0).wizard = False
+        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Wizard", icon="PRESET").wizard = True
+        setup.wrapped(column, "Enable Remesh Project: the Default settings at once, or a few questions that set the "
+                      "remesh up for this object. Its own mesh is never changed.", width=36, dim=True)
 
     def draw_result(self, context, owner):
         layout = self.layout
@@ -163,7 +167,8 @@ class SourcePanel(StackPanel):
 
     @classmethod
     def poll(cls, context):
-        return is_source(context) and is_enabled(object_to_remesh(context))
+        owner = object_to_remesh(context)
+        return is_source(context) and is_enabled(owner) and not setup.asking(owner)
 
     def draw(self, context):
         layout = self.layout

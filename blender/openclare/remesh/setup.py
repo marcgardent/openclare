@@ -234,6 +234,11 @@ def answers_of(owner, state):
     )
 
 
+def asking(owner):
+    """Whether the questions are being asked about `owner`."""
+    return owner is not None and STATE["open"] and STATE["owner"] == owner.name
+
+
 def current():
     """The object the questions are about, or None."""
     return bpy.data.objects.get(STATE["owner"]) if STATE["open"] else None
@@ -258,7 +263,7 @@ def restart(owner):
 def close(restore=True):
     """The questions are over. Given up, what the Quad Picker changed is put back."""
     owner = current()
-    if restore and owner is not None and STATE["before"] is not None and not owner.openclare.project_enabled:
+    if restore and owner is not None and STATE["before"] is not None:
         # The target first: a Largest of 0 under Sizes is filled in.
         largest, target = STATE["before"]
         owner.openclare.target = target
@@ -459,12 +464,25 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
     bl_label = "Enable Remesh Project"
     bl_options = {"INTERNAL"}
 
+    # The Default settings at once, or the questions.
+    wizard: bpy.props.BoolProperty(default=True, options={"SKIP_SAVE"})
+
     @classmethod
     def poll(cls, context):
         return object_to_remesh(context) is not None
 
+    @classmethod
+    def description(cls, context, properties):
+        if properties.wizard:
+            return "Ask a few questions that set the remesh up for this object, and explain the pipeline"
+        return "Set the remesh up with the Default settings, no question asked"
+
     def execute(self, context):
-        restart(object_to_remesh(context))
+        owner = object_to_remesh(context)
+        if self.wizard:
+            restart(owner)
+        else:
+            enable(owner, default_answers())
         return {"FINISHED"}
 
 
