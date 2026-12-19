@@ -279,6 +279,17 @@ def reopen():
     bpy.app.timers.register(run, first_interval=0.0)
 
 
+def dismiss(context):
+    """Shuts the popup: a popup stays while a button of it is pressed and goes
+    when the mouse leaves it, so the mouse is put in the middle of the 3D
+    viewport."""
+    window = context.window
+    for area in window.screen.areas if window is not None else ():
+        if area.type == "VIEW_3D":
+            window.cursor_warp(area.x + area.width // 2, area.y + area.height // 2)
+            return
+
+
 def picked(_owner, size):
     """A size picked on the object while the dialog is shut."""
     if STATE["open"]:
@@ -503,26 +514,23 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
         owner = current()
         if owner is None:
             return {"CANCELLED"}
+        # The popup stays open and draws the next step: no second one is opened.
         if self.action == "BACK":
             STATE["step"] = max(0, STATE["step"] - 1)
-            reopen()
         elif self.action == "NEXT" and STATE["step"] < LAST:
             STATE["step"] += 1
-            reopen()
-        elif self.action == "NEXT":
-            enable(owner, answers_of(owner, context.window_manager.openclare_setup))
-            close(restore=False)
-        elif STATE["step"] == 0:
-            enable(owner, default_answers())
-            close(restore=False)
         else:
-            enable(owner, answers_of(owner, context.window_manager.openclare_setup))
+            if self.action == "SKIP" and STATE["step"] == 0:
+                enable(owner, default_answers())
+            else:
+                enable(owner, answers_of(owner, context.window_manager.openclare_setup))
             close(restore=False)
+            dismiss(context)
         return {"FINISHED"}
 
 
 class OPENCLARE_OT_setup_pick(bpy.types.Operator):
-    """Pick the size of the largest quads on the object: the dialog shuts while the Quad Picker runs, then opens
+    """Pick the size of the largest quads on the object: the popup shuts while the Quad Picker runs, then opens
     again at this step"""
 
     bl_idname = "object.openclare_setup_pick"
@@ -531,10 +539,13 @@ class OPENCLARE_OT_setup_pick(bpy.types.Operator):
 
     def execute(self, context):
         STATE["picking"] = True
-        if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") != {"RUNNING_MODAL"}:
-            # The picker could not start (the object is hidden): the dialog stays.
+        if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") == {"RUNNING_MODAL"}:
+            # The popup would lie over the object: it is shut, and opened again
+            # when the picker ends.
+            dismiss(context)
+        else:
+            # The picker could not start (the object is hidden): the popup stays.
             STATE["picking"] = False
-            reopen()
         return {"FINISHED"}
 
 
