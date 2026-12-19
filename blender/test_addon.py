@@ -976,8 +976,9 @@ assert bpy.ops.object.openclare_loops_clear() == {"FINISHED"} and not project.it
 
 # The quads along the loops (milestone 2): a loop round the equator of the
 # ball, of radius r = 1, has 2πr / h edges round it, h the quad size of the
-# project; a second loop closer than h is red on the side facing the other,
-# one further away is not.
+# project, the size the shape calls for once the engine has read it; a
+# second loop closer than h is red on the side facing the other, one further
+# away is not.
 def latitude(height, count=360):
     ring = (1.0 - height ** 2) ** 0.5
     return [(ring * math.cos(2 * math.pi * k / count), ring * math.sin(2 * math.pi * k / count), height)
@@ -985,24 +986,59 @@ def latitude(height, count=360):
 
 
 def quads_now():
+    """The rows and the size field once the sizes of the shape are read: the
+    first rows, laid with one size, ask for them, in a thread. The updates
+    of Blender come first: a loop added here is a change of the mesh it
+    counts, as one drawn by a tool is not."""
+    bpy.context.view_layer.update()
     rows = openclare.remesh.loop_rows.quads_along(bpy.context, ball)
+    # A measure at work for an earlier shape is taken in, and asks again.
+    while openclare.remesh.shape_sizes.STATE["thread"] is not None:
+        openclare.remesh.shape_sizes.wait()
+        rows = openclare.remesh.loop_rows.quads_along(bpy.context, ball)
     return rows, openclare.remesh.loop_rows.size_field(bpy.context, ball)
 
 
 equator = openclare.mesh_overlay.loops.add(ball.data, latitude(0.0), True, (False, False))
 settings.target, settings.quads = "COUNT", 600
+# Before the shape is read: one size, the edge of as many equal squares.
+openclare.remesh.shape_sizes.forget()
+before = openclare.remesh.loop_rows.size_field(bpy.context, ball)
+assert before.sizes is None and "everywhere, until the shape is read" in before.said(), before.said()
 rows, field = quads_now()
+assert field.sizes is not None and "as the shape calls for" in field.said(), field.said()
 round_it = 2 * math.pi / field.uniform
-print("LOOP QUADS uniform size %.4f:" % field.uniform, rows[0]["edges"], "edges round, 2πr/h = %.1f" % round_it)
-assert abs(rows[0]["edges"] - round_it) <= 1.5 and not rows[0]["red_left"].any() and not rows[0]["red_right"].any()
+print("LOOP QUADS", field.said(), ", one size %.4f:" % field.uniform, rows[0]["edges"], "edges round, 2πr/h = %.1f" % round_it)
+# A ball bends the same everywhere: the sizes of its shape are about the one size.
+assert abs(rows[0]["edges"] - round_it) <= 0.1 * round_it and not rows[0]["red_left"].any() and not rows[0]["red_right"].any()
 assert openclare.remesh.loop_rows.row_text(rows[0]) == f"{rows[0]['edges']} round"
-# With Sizes: the Largest, 0.1, everywhere.
+# With Sizes: the Largest, 0.1, everywhere, the ball bending less than 12
+# quads round, Quads per Turn, ask for.
 shape(settings, "organic")
 settings.target, settings.largest_quad, settings.smallest_share, settings.adaptive_size = "SIZE", 0.1, 50.0, 0.0
 rows, field = quads_now()
-assert abs(field.uniform - 0.1) < 1e-6 and "0.1 everywhere" in field.said(), field.said()
+assert abs(field.uniform - 0.1) < 1e-6 and "0.1 to 0.1, as the shape calls for" in field.said(), field.said()
 print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2πr/h = %.1f" % (2 * math.pi / 0.1))
 assert abs(rows[0]["edges"] - 2 * math.pi / 0.1) <= 3, rows[0]["edges"]
+# The sizes are the engine's, not one size: with a number asked for and a
+# density painted, 1 on the top half of the ball and 0 below, a Factor of 4
+# makes the quads of the top half about half as large, and a loop round it
+# has about twice the edges of the same loop below.
+settings.target = "COUNT"
+top = ball.vertex_groups.new(name="top")
+top.add([vertex.index for vertex in ball.data.vertices if vertex.co.z > 0.0], 1.0, "REPLACE")
+settings.density_group, settings.density_factor = "top", 4.0
+project.items.remove(0)
+for height in (0.5, -0.5):
+    openclare.mesh_overlay.loops.add(ball.data, latitude(height), True, (False, False))
+rows, field = quads_now()
+print("LOOP QUADS painted:", field.said(), ";", rows[0]["edges"], "edges round above,", rows[1]["edges"], "below")
+assert 1.6 <= rows[0]["edges"] / rows[1]["edges"] <= 2.4, (rows[0]["edges"], rows[1]["edges"], field.said())
+settings.density_group = ""
+ball.vertex_groups.remove(top)
+project.items.clear()
+equator = openclare.mesh_overlay.loops.add(ball.data, latitude(0.0), True, (False, False))
+settings.target = "SIZE"
 # A second loop 0.05 above: red between the two; 0.4 above, not.
 for height, red in ((0.05, True), (0.4, False)):
     beside = openclare.mesh_overlay.loops.add(ball.data, latitude(height), True, (False, False))

@@ -1022,8 +1022,11 @@ Blender's Object Mode):
    orange red if it is a seam, else violet if it is sharp or creased, else cyan; grey if it is
    left out of the remesh; with its mirrors.
 3. SYSTEM draws a row of quads either side of each curve the remesh follows, of the size the
-   project asks for: one size for the whole surface, the *Largest* with *Sizes*, else the edge of
-   as many equal squares as *Quads*; beside a closed curve, the number of edges round it.
+   project asks for: the size the shape calls for where the row lies, smaller in bends and round
+   thin parts, as the engine reads it for *Quads* or for *Sizes*; until that is read, a moment
+   after a change of the shape or its settings, one size for the whole surface, the *Largest*
+   with *Sizes*, else the edge of as many equal squares as *Quads*, and the panel says so; beside
+   a closed curve, the number of edges round it.
 4. SYSTEM fills in red the quads that cannot be laid (a bend tighter than a quad; another curve, a
    border or the curve itself closer than a quad), and puts a red dot at each open end.
 5. USER edits a curve: SYSTEM works the rows out again a moment later, showing those of before
