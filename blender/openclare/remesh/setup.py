@@ -423,7 +423,8 @@ def draw_pipeline_step(layout, owner, state, context):
     wrapped(box, project_summary(owner, state, context))
     row = layout.row(align=True)
     row.scale_y = 1.4
-    row.operator(OPENCLARE_OT_setup_go.bl_idname, text="Compute Draft").action = "DRAFT"
+    if not answers_of(owner, state).triangles:
+        row.operator(OPENCLARE_OT_setup_go.bl_idname, text="Compute Draft").action = "DRAFT"
     row.operator(OPENCLARE_OT_setup_go.bl_idname, text="Compute Refined").action = "REFINED"
 
 

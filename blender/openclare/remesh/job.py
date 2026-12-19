@@ -159,7 +159,7 @@ class Background:
         if begun is None:
             return {"CANCELLED"}
         self.original, (given, _) = original, begun
-        drafts = self.in_place(original) and not getattr(self, "draft", False)
+        drafts = self.in_place(original) and draft_first(original.openclare) and not getattr(self, "draft", False)
         view = watching.start(original, getattr(given, "stretch", None))
         self.job = RUNNING = Run(given, draft=drafts, view=view)
         # The holder of the draft, once it is shown.
@@ -243,10 +243,11 @@ class Background:
         """Whether the models of the remesh of `original` go into it (see
         `shown`), rather than into an object of their own: for a click, not
         a script (the bench, the tests read the result as an object); not for
-        Remesh Again on a result of an earlier version, not for triangles,
-        nor while an extension (the PRO edition) is to take the result on."""
-        return (getattr(self, "clicked", False) and self.drafts and draft_first(original.openclare)
-                and not extend.EXTENSIONS)
+        Remesh Again on a result of an earlier version, nor while an extension (the PRO edition) is to take the result on."""
+        settings = original.openclare
+        # Triangles (Decimate) have no draft: they are the Refined model.
+        return (getattr(self, "clicked", False) and self.drafts
+                and (draft_first(settings) or settings.output == "TRIANGLES") and not extend.EXTENSIONS)
 
     def adopted(self, context, original, made, name, keep_draft=True):
         """Takes the object `made` into `original` as its model `name`, shown;

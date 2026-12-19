@@ -177,4 +177,18 @@ assert panel.poll(bpy.context)
 setup.enable(owner, setup.default_answers())
 assert owner.openclare_draft is None and owner.openclare_refined is None and is_enabled(owner)
 
+# Triangles go into the object as its Refined model, in the Show modifier.
+owner = fresh()
+answers = setup.default_answers()
+answers.preset = setup.TRIANGLES
+setup.enable(owner, answers)
+from types import SimpleNamespace  # noqa: E402
+from openclare.remesh.job import Background  # noqa: E402
+click = SimpleNamespace(clicked=True, drafts=True)
+assert Background.in_place(click, owner), "triangles go into the object, as its Refined model"
+owner.openclare.output = "QUADS"
+assert Background.in_place(click, owner)
+owner.openclare.output = "CAGE"
+assert not Background.in_place(click, owner)
+
 print("SETUP OK")
