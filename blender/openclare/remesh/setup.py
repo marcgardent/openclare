@@ -207,6 +207,10 @@ class OpenclareSetup(bpy.types.PropertyGroup):
         default="NONE")
     hard: bpy.props.BoolProperty(name="Hard edges")
     sharp: bpy.props.BoolProperty(name="Edges marked Sharp")
+    size_mode: bpy.props.EnumProperty(
+        name="Size", items=[("KEEP", "Keep this size", "Next goes on to the guides"),
+                            ("PICK", "Pick on the object", "Next opens the Quad Picker on the object")],
+        default="KEEP")
     curves: bpy.props.BoolProperty(name="Curves drawn on the mesh", default=True)
     materials: bpy.props.BoolProperty(name="Materials", default=True)
 
@@ -251,6 +255,7 @@ def restart(owner):
     state = bpy.context.window_manager.openclare_setup
     state.source, state.use, state.density, state.symmetry = "sculpt", "subdiv", "3000", "NONE"
     # Curves are followed where the mesh has some.
+    state.size_mode = "KEEP"
     state.curves = bool(overlay_names(owner))
     preset_changed(state, None)
 
@@ -368,7 +373,11 @@ def draw_size(layout, owner, state, context):
     row = layout.row(align=True)
     row.label(text="Largest")
     row.label(text=picker.length_text(context, size))
-    row.operator(OPENCLARE_OT_setup_pick.bl_idname, text="Pick on the object", icon="EYEDROPPER")
+    modes = layout.row(align=True)
+    modes.prop(state, "size_mode", expand=True)
+    if state.size_mode == "PICK":
+        wrapped(layout, "Press Next, then press on the object and drag to size a quad there; Enter keeps it. The "
+                "questions come back after.", dim=True, icon="EYEDROPPER")
     box = layout.box().column(align=True)
     box.label(text=f"≈ {round(area / (size * size) / 10.0) * 10:,} quads of this size would cover {owner.name}.")
     turn = values_of(name)["quads_per_turn"]
@@ -468,6 +477,8 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
     def draw(self, context):
         owner = current()
         if owner is None:
+            # Skip enabled the project while the dialog was open.
+            self.layout.label(text="Remesh project enabled. Its settings are in the panel.", icon="CHECKMARK")
             return
         state = context.window_manager.openclare_setup
         layout = self.layout
@@ -488,34 +499,45 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
         owner = current()
         if owner is None:
             return {"CANCELLED"}
+        state = context.window_manager.openclare_setup
+        if STATE["step"] == 2 and state.size_mode == "PICK" and preset_of(state.source, state.use) != TRIANGLES:
+            # The dialog is shut now: the picker runs on the object, and the
+            # dialog comes back at this step, with the size picked kept.
+            state.size_mode = "KEEP"
+            STATE["picking"] = True
+            if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") != {"RUNNING_MODAL"}:
+                STATE["picking"] = False
+                reopen()
+            return {"FINISHED"}
         if STATE["step"] < LAST:
             STATE["step"] += 1
             reopen()
             return {"FINISHED"}
-        enable(owner, answers_of(owner, context.window_manager.openclare_setup))
+        enable(owner, answers_of(owner, state))
         close(restore=False)
         return {"FINISHED"}
 
 
 class OPENCLARE_OT_setup_go(bpy.types.Operator):
-    """Back, Next, or enable with the answers given so far"""
+    """Back, or enable with the answers given so far"""
 
     bl_idname = "object.openclare_setup_go"
     bl_label = "Set Up Remesh Project"
     bl_options = {"INTERNAL"}
 
     action: bpy.props.EnumProperty(
-        items=[("BACK", "Back", ""), ("NEXT", "Next", ""), ("SKIP", "Skip", "")], options={"SKIP_SAVE"})
+        items=[("BACK", "Back", ""), ("SKIP", "Skip", "")], options={"SKIP_SAVE"})
 
     def execute(self, context):
         owner = current()
         if owner is None:
             return {"CANCELLED"}
+        # A button of a dialog leaves it open: Back draws the step before in it.
+        # Skip enables, and the dialog says so until it is closed.
         if self.action == "BACK":
             STATE["step"] = max(0, STATE["step"] - 1)
-            reopen()
             return {"FINISHED"}
-        if self.action == "SKIP" and STATE["step"] == 0:
+        if STATE["step"] == 0:
             enable(owner, default_answers())
         else:
             enable(owner, answers_of(owner, context.window_manager.openclare_setup))
@@ -523,24 +545,7 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OPENCLARE_OT_setup_pick(bpy.types.Operator):
-    """Pick the size of the largest quads on the object: the dialog shuts while the Quad Picker runs, then opens
-    again at this step"""
-
-    bl_idname = "object.openclare_setup_pick"
-    bl_label = "Pick on the object"
-    bl_options = {"INTERNAL"}
-
-    def execute(self, context):
-        STATE["picking"] = True
-        if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") != {"RUNNING_MODAL"}:
-            # The picker could not start (the object is hidden): the dialog stays.
-            STATE["picking"] = False
-            reopen()
-        return {"FINISHED"}
-
-
-CLASSES = (OpenclareSetup, OPENCLARE_OT_setup, OPENCLARE_OT_setup_go, OPENCLARE_OT_setup_pick)
+CLASSES = (OpenclareSetup, OPENCLARE_OT_setup, OPENCLARE_OT_setup_go)
 
 
 def register():
