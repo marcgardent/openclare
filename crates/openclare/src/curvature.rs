@@ -9,6 +9,7 @@
 use glam::{DMat3, DQuat};
 use rayon::prelude::*;
 
+use crate::diffusion::{Heat, time_for};
 use crate::math::{Vec3, tangent_frame};
 use crate::mesh::TriMesh;
 
@@ -128,6 +129,43 @@ impl TensorField {
         Self { tensors }
     }
 
+    /// Heat diffusion of the tensors as far as `length` (see
+    /// [`crate::diffusion`]): the same on any triangles of the surface,
+    /// where [`Self::smoothed`] spreads as the graph of the mesh reaches.
+    /// A tensor flowing along an edge is turned into the tangent plane of
+    /// the vertex it flows into.
+    pub fn diffused(&self, mesh: &TriMesh, normals: &[Vec3], areas: &[f64], length: f64) -> Self {
+        let heat = Heat::new(mesh, areas);
+        let turn = |from: usize, to: usize| {
+            if normals[from] != Vec3::ZERO && normals[to] != Vec3::ZERO {
+                DMat3::from_quat(DQuat::from_rotation_arc(normals[from], normals[to]))
+            } else {
+                DMat3::IDENTITY
+            }
+        };
+        // Into a from b, into b from a.
+        let turns: Vec<(DMat3, DMat3)> = heat
+            .edges
+            .iter()
+            .map(|&([a, b], _)| (turn(b as usize, a as usize), turn(a as usize, b as usize)))
+            .collect();
+        let (steps, each) = heat.steps(time_for(length));
+        let mut tensors = self.tensors.clone();
+        let mut flow = vec![DMat3::ZERO; tensors.len()];
+        for _ in 0..steps {
+            flow.iter_mut().for_each(|f| *f = DMat3::ZERO);
+            for (&([a, b], weight), (into_a, into_b)) in heat.edges.iter().zip(&turns) {
+                let (a, b) = (a as usize, b as usize);
+                flow[a] += (*into_a * tensors[b] * into_a.transpose() - tensors[a]) * weight;
+                flow[b] += (*into_b * tensors[a] * into_b.transpose() - tensors[b]) * weight;
+            }
+            for ((tensor, flow), &each) in tensors.iter_mut().zip(&flow).zip(&each) {
+                *tensor += *flow * each;
+            }
+        }
+        Self { tensors }
+    }
+
     /// Estimates and smooths the curvature tensor field without differentiating
     /// or averaging normals across `feature_edges`: a sharp crease is a jump in
     /// the normal, not a tight smooth bend of the surface on either side.
@@ -142,6 +180,38 @@ impl TensorField {
         if feature_edges.is_empty() || mesh.triangles.is_empty() {
             return Self::estimate(mesh, normals, areas).smoothed(neighbors, normals, areas, iterations);
         }
+        Self::on_patches(mesh, normals, feature_edges, |mesh, normals, areas| {
+            let neighbors = crate::mesh::Topology::build(mesh).neighbors;
+            Self::estimate(mesh, normals, areas).smoothed(&neighbors, normals, areas, iterations)
+        })
+    }
+
+    /// As [`Self::on_smooth_patches`], the field diffused as far as `length`
+    /// (see [`Self::diffused`]) instead of averaged with the one-ring so many
+    /// times: the same on any triangles of the surface.
+    pub fn diffused_on_smooth_patches(
+        mesh: &TriMesh,
+        normals: &[Vec3],
+        areas: &[f64],
+        feature_edges: &[[u32; 2]],
+        length: f64,
+    ) -> Self {
+        if feature_edges.is_empty() || mesh.triangles.is_empty() {
+            return Self::estimate(mesh, normals, areas).diffused(mesh, normals, areas, length);
+        }
+        Self::on_patches(mesh, normals, feature_edges, |mesh, normals, areas| {
+            Self::estimate(mesh, normals, areas).diffused(mesh, normals, areas, length)
+        })
+    }
+
+    /// The field of each patch between `feature_edges`, as `field` makes it
+    /// on the mesh cut along them, brought back to the vertices of `mesh`.
+    fn on_patches(
+        mesh: &TriMesh,
+        normals: &[Vec3],
+        feature_edges: &[[u32; 2]],
+        field: impl Fn(&TriMesh, &[Vec3], &[f64]) -> Self,
+    ) -> Self {
         let features: std::collections::HashSet<(u32, u32)> =
             feature_edges.iter().map(|&[a, b]| (a.min(b), a.max(b))).collect();
         let topology = crate::mesh::Topology::build(mesh);
@@ -192,13 +262,7 @@ impl TensorField {
         let cut_mesh = TriMesh { positions: cut_positions, triangles: cut_triangles };
         let cut_normals = crate::geometry::vertex_normals(&cut_mesh);
         let cut_areas = crate::geometry::vertex_areas(&cut_mesh);
-        let cut_neighbors = crate::mesh::Topology::build(&cut_mesh).neighbors;
-        let cut_field = Self::estimate(&cut_mesh, &cut_normals, &cut_areas).smoothed(
-            &cut_neighbors,
-            &cut_normals,
-            &cut_areas,
-            iterations,
-        );
+        let cut_field = field(&cut_mesh, &cut_normals, &cut_areas);
 
         let mut tensors = vec![DMat3::ZERO; mesh.positions.len()];
         let mut weights = vec![0.0; mesh.positions.len()];

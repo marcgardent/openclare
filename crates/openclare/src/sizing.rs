@@ -32,6 +32,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::curvature::TensorField;
+use crate::diffusion::{self, Heat};
 use crate::error::{Error, Result};
 use crate::mesh::{Topology, TriMesh};
 use crate::preprocess::WorkMesh;
@@ -142,6 +143,8 @@ pub struct Curvature {
     pub reading_scale: f64,
     /// Length, in edges asked for, over which the size is smoothed.
     pub smoothing_scale: f64,
+    /// How the curvature and the size are smoothed over those lengths.
+    pub spread: Spread,
     /// How far across a part is looked for its other side, in edges asked
     /// for and for each quad wanted round it: thicker than that, a part is
     /// thick enough whatever the size there.
@@ -166,11 +169,27 @@ impl Default for Curvature {
             felt: 0.05,
             reading_scale: 0.5,
             smoothing_scale: 1.5,
+            spread: Spread::Passes,
             thin_reach: 3.0,
             sheet: 4.0,
             gradation: 0.5,
         }
     }
+}
+
+/// How the curvature and the size are smoothed over a length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spread {
+    /// Each vertex averaged with its one-ring, as many times as reach the
+    /// length on the work mesh: what a run sizes with. Diffusing measured
+    /// no better on the twelve models of the bench, slightly worse (PR
+    /// #525, batch three-budgets-525 of lab).
+    Passes,
+    /// Diffused as heat that far (see [`crate::diffusion`]): the same on any
+    /// triangles of the surface, so that a symmetric shape is measured
+    /// symmetrically on a work mesh that is not. What the analysis reads
+    /// (see [`crate::Analysis`]), Density from Shape writing it as weights.
+    Heat,
 }
 
 /// How what the shape calls for is read into sizes.
@@ -197,6 +216,13 @@ impl Reading {
     }
 }
 
+/// How a [`Demand`] smooths the size: so many passes over the one-ring, or
+/// heat for so long.
+enum Smoothing {
+    Passes(usize),
+    Heat(Heat, f64),
+}
+
 /// What the shape calls for at each vertex of a work mesh, before any bound
 /// on the size of the quads. Measuring it is the long part; what a pair of
 /// bounds makes of it is then told at once.
@@ -220,8 +246,8 @@ pub struct Demand {
     /// sizes are asked for, half way at most for a number (the adaptivity),
     /// none (0) when the bends are not looked at.
     follow: f64,
-    /// How many times the size is smoothed over the neighbours.
-    passes: usize,
+    /// How the size is smoothed as far as the smoothing scale.
+    smoothing: Smoothing,
     gradation: f64,
 }
 
@@ -264,14 +290,24 @@ impl Demand {
         };
         let mut bend = vec![f64::INFINITY; vertices];
         if follow > 0.0 {
-            let bending = TensorField::on_smooth_patches(
-                mesh,
-                &work.normals,
-                &work.areas,
-                &topology.neighbors,
-                &work.feature_edges,
-                passes_over(tuning.reading_scale * request.edge_length),
-            )
+            let reading = tuning.reading_scale * request.edge_length;
+            let bending = match tuning.spread {
+                Spread::Passes => TensorField::on_smooth_patches(
+                    mesh,
+                    &work.normals,
+                    &work.areas,
+                    &topology.neighbors,
+                    &work.feature_edges,
+                    passes_over(reading),
+                ),
+                Spread::Heat => TensorField::diffused_on_smooth_patches(
+                    mesh,
+                    &work.normals,
+                    &work.areas,
+                    &work.feature_edges,
+                    reading,
+                ),
+            }
             .principal(&work.normals);
             // For a number, curvature below what the quads can feel does
             // not count. For sizes the largest quad says what is flat.
@@ -334,7 +370,13 @@ impl Demand {
             thin,
             paint,
             follow,
-            passes: passes_over(tuning.smoothing_scale * request.edge_length),
+            smoothing: match tuning.spread {
+                Spread::Passes => Smoothing::Passes(passes_over(tuning.smoothing_scale * request.edge_length)),
+                Spread::Heat => Smoothing::Heat(
+                    Heat::new(mesh, &work.areas),
+                    diffusion::time_for(tuning.smoothing_scale * request.edge_length),
+                ),
+            },
             gradation: tuning.gradation,
         })
     }
@@ -355,17 +397,23 @@ impl Demand {
         let mut asked: Vec<f64> =
             (0..vertices).map(|v| self.by_bend(v, reading).ln().min(most) + self.paint[v].ln()).collect();
         let first = asked.first().copied().unwrap_or(0.0);
-        if asked.iter().any(|&a| a != first) {
-            for _ in 0..self.passes {
-                let previous = asked.clone();
-                for v in 0..vertices {
-                    let (mut sum, mut weight) = (previous[v] * areas[v], areas[v]);
-                    for &nb in &self.topology.neighbors[v] {
-                        sum += previous[nb as usize] * areas[nb as usize];
-                        weight += areas[nb as usize];
-                    }
-                    if weight > 0.0 {
-                        asked[v] = sum / weight;
+        if asked.iter().all(|&a| a == first) {
+            return asked;
+        }
+        match &self.smoothing {
+            Smoothing::Heat(heat, time) => return heat.spread(&asked, *time),
+            &Smoothing::Passes(passes) => {
+                for _ in 0..passes {
+                    let previous = asked.clone();
+                    for v in 0..vertices {
+                        let (mut sum, mut weight) = (previous[v] * areas[v], areas[v]);
+                        for &nb in &self.topology.neighbors[v] {
+                            sum += previous[nb as usize] * areas[nb as usize];
+                            weight += areas[nb as usize];
+                        }
+                        if weight > 0.0 {
+                            asked[v] = sum / weight;
+                        }
                     }
                 }
             }

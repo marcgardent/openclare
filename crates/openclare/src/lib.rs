@@ -22,6 +22,7 @@ pub mod config;
 pub mod creases;
 pub mod crossfield;
 pub mod curvature;
+pub mod diffusion;
 pub mod error;
 pub mod extract;
 pub mod field;

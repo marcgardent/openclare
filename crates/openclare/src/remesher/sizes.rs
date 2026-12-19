@@ -91,7 +91,10 @@ impl Analysis {
                 quads_around: config.quads_around,
                 quads_a_turn: config.quads_a_turn,
             };
-            let demand = sizing::Demand::measure(&sizing::Curvature::default(), &work, &request)?;
+            // Diffused: a symmetric shape is measured symmetrically, which
+            // Density from Shape writes as weights.
+            let tuning = sizing::Curvature { spread: sizing::Spread::Heat, ..Default::default() };
+            let demand = sizing::Demand::measure(&tuning, &work, &request)?;
             // Each vertex of the piece reads the work mesh where it is nearest.
             let surface = Bvh::build(&work.mesh);
             let index = pieces.len() as u32;
