@@ -16,6 +16,8 @@ drawn but the curves, nothing said in their list but their names.
 - `overlay_added(mesh, overlay)`: a new overlay of `mesh`.
 - `overlay_renamed(mesh, old, new)`: an overlay of `mesh` named `old` is now
   named `new`.
+- `mirror_followed(owner)`: the axis (0, 1, 2) a mirror set to none follows
+  for the object `owner` (the remesh's Symmetry), or None.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -40,6 +42,7 @@ HOOKS = {
     "list_header": nothing,
     "overlay_added": nothing,
     "overlay_renamed": nothing,
+    "mirror_followed": nothing,
 }
 DEFAULTS = dict(HOOKS, drawn_on_curves=[])
 
@@ -79,3 +82,7 @@ def overlay_added(mesh, overlay):
 
 def overlay_renamed(mesh, old, new):
     HOOKS["overlay_renamed"](mesh, old, new)
+
+
+def mirror_followed(owner):
+    return HOOKS["mirror_followed"](owner)

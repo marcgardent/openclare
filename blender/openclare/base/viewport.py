@@ -33,17 +33,25 @@ def lifted_towards(points, matrix, eye, backwards, perspective, lift):
     return points + lift * towards
 
 
+def nudged_projection(context, offset):
+    """The projection of the view, everything drawn with it brought towards
+    the eye by `offset`, so that the surface what is drawn lies on does
+    not hide it."""
+    view = context.region_data
+    projection = gpu.matrix.get_projection_matrix().copy()
+    if projection[3][3] > 0.5:
+        projection[2][3] -= 0.00001 * offset * view.view_distance
+    else:
+        projection[2][3] -= 0.0005 * offset
+    return projection
+
+
 def draw_stroke(context, matrix_world, points, closed, colour, width=RIBBON_WIDTH):
     """The ribbon of a stroke over the surface, hidden behind it, and a dot
     at each end of a stroke that is not closed."""
     if len(points) < 2:
         return
-    view = context.region_data
-    projection = gpu.matrix.get_projection_matrix().copy()
-    if projection[3][3] > 0.5:
-        projection[2][3] -= 0.00001 * OFFSET * view.view_distance
-    else:
-        projection[2][3] -= 0.0005 * OFFSET
+    projection = nudged_projection(context, OFFSET)
     size = (context.region.width, context.region.height)
     line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     ribbon = batch_for_shader(line, "LINE_LOOP" if closed else "LINE_STRIP", {"pos": points})

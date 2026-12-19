@@ -598,6 +598,10 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
             # Nothing chosen: a point alone, a new loop to extrude from.
             if place is None:
                 return {"CANCELLED"}
+            if mirror.on_image(owner, tuple(place)):
+                # On the side of the mirror's images: nothing is drawn there.
+                self.report({"WARNING"}, mirror.refusal(owner))
+                return {"CANCELLED"}
             point = (point_edits.lone_point(owner, place), 0)
             self.show(owner, point)
             # Near the cut of the mirror: on it (docs/MESH_OVERLAY.md M4).
@@ -1001,6 +1005,9 @@ def extrude_word(owner, mouse_in_region, context):
     found = picking.pick(context, owner, mouse_in_region, ("POINT",))
     if found is not None and not selection.is_chosen(owner, found[1], found[2]):
         return "Select point"
+    place = pixels.hit(context, owner, mesh_surface.surface_tree(context, owner), mouse_in_region)
+    if place is not None and mirror.on_image(owner, tuple(place)):
+        return f"Mirror: draw on {mirror.side_name(owner)}"
     return "Extrude point" if selection.one_chosen(owner) is not None else "New point"
 
 

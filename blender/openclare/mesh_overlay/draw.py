@@ -282,6 +282,12 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if start is None:
             # Off the object: the click is the tool's, and does nothing.
             return {"CANCELLED"}
+        if mirror.on_image(self.owner, tuple(start)):
+            # On the side of the mirror's images: nothing starts there
+            # (docs/MESH_OVERLAY.md M2).
+            tool_state.DRAWING.discard(self)
+            self.report({"WARNING"}, mirror.refusal(self.owner))
+            return {"CANCELLED"}
         pixel = pixels.pixel_at(context, self.owner, start)
         self.pixel = pixel
         step, near, back = self.spacing * pixel, self.close * pixel, self.back_band * pixel
@@ -676,16 +682,16 @@ DOOMED = (1.0, 0.25, 0.2, 1.0)
 
 
 # How near the cut of the mirror, in pixels, the cursor of Draw shows the
-# side a stroke pressed there starts on.
+# side a stroke pressed there keeps to.
 SIDE_PIXELS = 60.0
 
 
-def mirror_side(context, owner, in_region, close):
-    """The side of the mirror's plane a stroke pressed at `in_region` starts
-    on, for the cursor of Draw: (place under the mouse, side 1 or -1, or 0
-    when the direction of the stroke chooses it: pressed on the cut or on an
-    end of a loop held there), or None when the mirror is off or the mouse
-    is not near its cut."""
+def mirror_side(context, owner, in_region):
+    """What the cursor of Draw shows of the mirror at `in_region`: (place
+    under the mouse, 1 or -1 the side drawn on, which a stroke pressed near
+    the cut keeps to; or 0 on the side of the images, where no stroke
+    starts), or None when the mirror is off, the mouse is off the mesh, or
+    far from the cut on the side drawn on."""
     axis = mirror.axis_of(owner)
     if axis is None:
         return None
@@ -693,56 +699,55 @@ def mirror_side(context, owner, in_region, close):
     place = pixels.hit(context, owner, tree, in_region)
     if place is None:
         return None
-    pixel = pixels.pixel_at(context, owner, place)
-    if abs(place[axis]) > SIDE_PIXELS * pixel:
-        return None
-    if mirror.on_cut(owner, tuple(place)):
+    if mirror.on_image(owner, tuple(place)):
         return place, 0
-    curves = drawn_loops(owner)
-    end = trace.end_near([(points, closed) for _, points, closed in curves], place, close * pixel)
-    if end is not None:
-        index, at_start = end
-        points = curves[index][1]
-        if mirror.on_cut(owner, tuple(points[0] if at_start else points[-1])):
-            return place, 0
-        # The loop taken up: its side.
-        return place, mirror.side_of(points, axis, mirror.hair_of(owner)) or (1 if place[axis] > 0 else -1)
-    return place, 1 if place[axis] > 0 else -1
+    if abs(place[axis]) > SIDE_PIXELS * pixels.pixel_at(context, owner, place):
+        return None
+    return place, mirror.drawn_side(owner)
 
 
 def draw_mirror_side(context, owner, mouse, corner, properties):
-    """Near the cut of the mirror, with Draw, the side a stroke pressed here
-    starts on, and so keeps to (docs/MESH_OVERLAY.md M2): an arrow from the mouse
-    towards that side, in the colour of the axis, with its name, "+X" or
-    "-X"; two arrows, "+X or -X", where the way the stroke goes chooses."""
+    """The mirror at the cursor of Draw (docs/MESH_OVERLAY.md DOM-24): near
+    the cut, an arrow from the mouse towards the side drawn on, in the
+    colour of the axis, with its name, "+X" or "-X"; on the side of the
+    images, a circle struck through and the side to draw on."""
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
-    found = mirror_side(context, owner, in_region, properties.close)
+    found = mirror_side(context, owner, in_region)
     if found is None:
         return
     place, side = found
     axis = mirror.axis_of(owner)
-    at = pixels.to_screen(context, owner, tuple(place))
-    ahead = list(place)
-    ahead[axis] += 20.0 * pixels.pixel_at(context, owner, place)
-    to = pixels.to_screen(context, owner, tuple(ahead))
-    if at is None or to is None:
-        return
-    way = (to.x - at.x, to.y - at.y)
-    length = math.hypot(*way)
-    if length < 1e-6:
-        return
-    way = (way[0] / length, way[1] / length)
     colour = mirror.COLOURS[axis][:3] + (1.0,)
     start = properties.snap_radius + 4.0
     lines = []
-    for sign in ((1, -1) if side == 0 else (side,)):
-        d = (sign * way[0], sign * way[1])
+    if side == 0:
+        # No entry: a circle struck through, beside the mouse.
+        centre, radius = (mouse[0] + start + 12.0, mouse[1] + start + 12.0), 10.0
+        ring = [(centre[0] + radius * math.cos(a), centre[1] + radius * math.sin(a))
+                for a in (2.0 * math.pi * k / 24 for k in range(25))]
+        lines += [p for pair in zip(ring, ring[1:]) for p in pair]
+        slash = 0.7071 * radius
+        lines += [(centre[0] - slash, centre[1] + slash), (centre[0] + slash, centre[1] - slash)]
+        word = f"draw on {mirror.side_name(owner)}"
+    else:
+        at = pixels.to_screen(context, owner, tuple(place))
+        ahead = list(place)
+        ahead[axis] += 20.0 * pixels.pixel_at(context, owner, place)
+        to = pixels.to_screen(context, owner, tuple(ahead))
+        if at is None or to is None:
+            return
+        way = (to.x - at.x, to.y - at.y)
+        length = math.hypot(*way)
+        if length < 1e-6:
+            return
+        d = (side * way[0] / length, side * way[1] / length)
         a = (mouse[0] + start * d[0], mouse[1] + start * d[1])
         b = (mouse[0] + (start + 28.0) * d[0], mouse[1] + (start + 28.0) * d[1])
         across = (-d[1], d[0])
         lines += [a, b]
         for turn in (1, -1):
             lines += [b, (b[0] - 9.0 * d[0] + turn * 6.0 * across[0], b[1] - 9.0 * d[1] + turn * 6.0 * across[1])]
+        word = mirror.side_name(owner)
     line = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     gpu.state.blend_set("ALPHA")
     line.bind()
@@ -750,8 +755,6 @@ def draw_mirror_side(context, owner, mouse, corner, properties):
     line.uniform_float("lineWidth", 2.5)
     line.uniform_float("color", colour)
     batch_for_shader(line, "LINES", {"pos": [(x, y, 0.0) for x, y in lines]}).draw(line)
-    name = "XYZ"[axis]
-    word = f"+{name} or -{name}" if side == 0 else f"{'+' if side > 0 else '-'}{name}"
     font = 0
     blf.size(font, 14.0)
     blf.color(font, *colour[:3], 1.0)
@@ -875,9 +878,12 @@ class Cutter:
 
 def ring_made(context, owner, points, marks, tolerance, step):
     """The loop a ring makes (Ring, DOM-05): closed; cut by the mirror, the
-    side holding most of it, an open loop, its ends held on the cut
-    (docs/MESH_OVERLAY.md DOM-24). Returns its index."""
+    part on the side drawn on, an open loop, its ends held on the cut
+    (docs/MESH_OVERLAY.md DOM-24). Returns its index; None when it all lies
+    on the side of the images."""
     pieces = mirror.clipped_stroke(context, owner, points, True, mirror.ring_side(owner, points))
+    if not pieces:
+        return None
     points, closed = max(pieces, key=lambda piece: len(piece[0]))
     loop = loops.add(owner.data, points, closed, marks)
     loops.made_curve(context, owner, loop, points, closed, tolerance)
@@ -987,7 +993,9 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = pixels.STEP_PIXELS * pixels.pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        ring_made(context, self.owner, points, attributes.marks_of(self), FIT_STEPS * step, step)
+        if ring_made(context, self.owner, points, attributes.marks_of(self), FIT_STEPS * step, step) is None:
+            self.report({"WARNING"}, mirror.refusal(self.owner))
+            return {"CANCELLED"}
         return {"FINISHED"}
 
     def stop(self, context):

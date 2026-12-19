@@ -136,10 +136,16 @@ Aucun coin n'est choisi : A, B, C sont les coins du triangle gagnant, dans l'ord
 
   Deux bouts et une courbe : les bouts fusionnent, puis le point fusionné est épinglé sur la courbe.
 - **M1.** Un **miroir** est le plan qui passe par l'origine de l'objet en travers de son axe X, Y ou
-  Z. Sa **coupe** est la ligne où le plan coupe le maillage. Miroir allumé, la coupe est dessinée dans
-  la couleur de l'axe, et l'image de chaque courbe de l'autre côté du plan (2.3).
-- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé. Une courbe reste de son côté,
-  celui où elle est, ou pour une courbe en train d'être faite, celui où elle commence. Un point qu'un
+  Z. Sa **coupe** est la ligne où le plan coupe le maillage. Sans axe choisi, le miroir suit la
+  Symmetry du remesh, sinon le premier modificateur Mirror de l'objet affiché dans la vue, jusqu'à ce
+  que son bouton allumé l'éteigne. Les courbes se dessinent d'un seul côté du plan, le **côté dessiné** :
+  choisi, *Draw +X* dans l'en-tête l'inverse, ou de lui-même le côté qui porte le plus de courbes,
+  sinon le plus du maillage tel que modelé, la moitié qu'un modificateur Mirror reflète, sinon +.
+  Miroir allumé, la coupe est dessinée dans la couleur de l'axe, le côté dessiné teinté de cette
+  couleur tant que l'outil est actif, et l'image de chaque courbe de l'autre côté du plan (2.3).
+- **M2.** Aucune courbe ne traverse la coupe : chaque geste y est coupé, et aucun ne commence du côté
+  des images. Une courbe reste de son côté, celui où elle est, ou pour une courbe en train d'être
+  faite, le côté dessiné. Un point qu'un
   geste emmène au-delà de la coupe se pose dessus, à son endroit le plus proche, et y est épinglé (M3) ;
   un trait qui traverse la coupe y est coupé, et ses parties au-delà sont jetées.
 - **M3.** Un **pin de miroir** tient un point sur la coupe : déplacé, le point glisse le long de la
@@ -314,7 +320,7 @@ Curve ; Mirror X, Y, Z).
 | Un anneau à chaque endroit où un trait se connectera, avec « Pin », « Fuse » ou « Mirror » ; à son départ, « Close » | pendant un trait | DOM-03, DOM-24 |
 | Le rayon d'accroche autour de la souris | un trait tenu sur un pli ou une arête | DOM-04 |
 | La courbe fermée que ferait une ceinture, ou pourquoi il n'y en a pas | pendant *Ring* | DOM-05 |
-| La coupe dans la couleur de l'axe, et l'image de chaque courbe de l'autre côté du plan | miroir allumé | DOM-24 |
+| La coupe dans la couleur de l'axe, le côté dessiné teinté de cette couleur, et l'image de chaque courbe de l'autre côté du plan | miroir allumé ; la teinte tant que l'outil est actif | DOM-24 |
 | Les touches du geste en cours | pendant un geste | R4 |
 | Pourquoi un geste n'a rien fait, ou une courbe n'a pas pu être posée | après le geste | R6, R11 |
 | Combien de points sont perdus avec leurs faces | après un changement du maillage | DOM-22 |
@@ -648,17 +654,18 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 
 1. USER allume le miroir : X, Y ou Z dans l'en-tête de l'outil ; le même bouton une seconde fois
    l'éteint.
-2. SYSTEM dessine la coupe sur le maillage dans la couleur de l'axe, et l'image de chaque courbe de
+2. SYSTEM dessine la coupe sur le maillage dans la couleur de l'axe, teinte le côté dessiné de cette
+   couleur, le nomme dans l'en-tête, *Draw +X* ou *Draw -X*, et dessine l'image de chaque courbe de
    l'autre côté du plan (M1).
 3. USER dessine, édite et épingle comme dans DOM-03 à DOM-21.
 4. SYSTEM coupe chaque geste à la coupe (M2) et épingle sur la coupe ce qui l'atteint (M3, M4) :
 
 | Geste | À la coupe |
 |---|---|
-| Draw (DOM-03) | le trait s'arrête à la coupe : ses parties au-delà sont jetées, chaque partie restée du côté où il a commencé est une courbe ; un bout sur la coupe, ou lâché à moins de 12 pixels d'elle, y est épinglé. Avant le relâchement, le SYSTEM entoure l'endroit avec le mot « Mirror ». |
-| Ceinture (DOM-05) | une ceinture que le plan coupe garde le côté qui en porte le plus : une courbe ouverte, ses deux bouts épinglés sur la coupe |
+| Draw (DOM-03) | un trait commencé du côté des images ne fait rien, et le SYSTEM dit de quel côté dessiner ; le trait s'arrête à la coupe : ses parties au-delà sont jetées, chaque partie restée du côté dessiné est une courbe ; un bout sur la coupe, ou lâché à moins de 12 pixels d'elle, y est épinglé. Avant le relâchement, le SYSTEM entoure l'endroit avec le mot « Mirror ». |
+| Ceinture (DOM-05) | une ceinture que le plan coupe garde le côté dessiné : une courbe ouverte, ses deux bouts épinglés sur la coupe ; une ceinture toute du côté des images ne fait rien |
 | Déplacer, tourner, mettre à l'échelle (DOM-08), remodeler (DOM-09), faire glisser (DOM-10) | un point emmené au-delà de la coupe s'arrête dessus et y est épinglé ; un point épinglé là glisse le long de la coupe |
-| Extruder (DOM-13) | un nouveau point au-delà de la coupe, ou à moins de 12 pixels d'elle, se pose dessus et y est épinglé ; une nouvelle courbe partie d'un point de la coupe peut aller d'un côté ou de l'autre |
+| Extruder (DOM-13) | un nouveau point du côté des images est refusé ; un point à moins de 12 pixels de la coupe se pose dessus et y est épinglé |
 | Joindre (DOM-14), pins (DOM-17 à DOM-19) | un pin qui tient un point sur la coupe y est tenu ; deux bouts sur la coupe fusionnés y restent |
 | Glisser-déposer en *Pin* (DOM-17) | un point déposé sur la coupe s'y pose et y est épinglé |
 | Lasso (DOM-19) | un point dedans avec un bout de la coupe va sur la coupe et y est épinglé |
@@ -667,6 +674,8 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 
 - 1a. Le miroir est éteint : les pins de miroir sont gardés, pas imposés, et tiennent de nouveau quand
   il est rallumé (M3).
+- 1b. USER clique *Draw +X* : le côté dessiné est maintenant -X, teinté. Les courbes déjà dessinées
+  sur +X y restent, avec leurs images.
 - 4a. Une courbe faite avant le miroir traverse la coupe : le SYSTEM la laisse jusqu'à ce qu'un geste
   la prenne ; elle est alors coupée du côté qui en porte le plus.
 

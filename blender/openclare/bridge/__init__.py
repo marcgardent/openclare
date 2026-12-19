@@ -218,6 +218,7 @@ def install_hooks():
         list_header=list_header,
         overlay_added=overlay_added,
         overlay_renamed=overlay_renamed,
+        mirror_followed=settings.symmetry_axis,
     )
     curves.install(
         loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),

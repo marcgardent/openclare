@@ -6,7 +6,7 @@ is said above the list come from `hooks`."""
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import attributes, draw, hooks, loops
+from . import attributes, draw, hooks, loops, mirror
 
 
 class DataPanel:
@@ -26,8 +26,9 @@ class OPENCLARE_UL_mesh_overlays(bpy.types.UIList):
         row = layout.row(align=True)
         row.prop(overlay, "name", text="", emboss=False, icon="CURVE_BEZCURVE")
         row.label(text=f"{len(overlay.items)}")
-        if overlay.mirror != "NONE":
-            row.label(text=overlay.mirror, icon="MOD_MIRROR")
+        axis = mirror.axis_of(object_to_remesh(context), overlay)
+        if axis is not None:
+            row.label(text="XYZ"[axis], icon="MOD_MIRROR")
         row.prop(overlay, "show", text="", icon="HIDE_OFF" if overlay.show else "HIDE_ON", emboss=False)
 
 
@@ -61,6 +62,15 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.row(heading="Mirror").prop(overlay, "mirror", expand=True)
+        owner = object_to_remesh(context)
+        if overlay.mirror == "NONE":
+            layout.prop(overlay, "mirror_follow")
+            followed = mirror.axis_of(owner, overlay)
+            if followed is not None:
+                layout.label(text=f"Mirrored across {'XYZ'[followed]}, as the Symmetry or the Mirror modifier",
+                             icon="MOD_MIRROR")
+        if mirror.axis_of(owner, overlay) is not None:
+            layout.row(heading="Draw On").prop(overlay, "mirror_side", expand=True)
 
 
 class OPENCLARE_UL_loops(bpy.types.UIList):

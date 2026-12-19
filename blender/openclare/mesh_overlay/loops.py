@@ -187,6 +187,26 @@ class MeshOverlay(bpy.types.PropertyGroup):
         default="NONE",
         update=written,
     )
+    mirror_follow: bpy.props.BoolProperty(
+        options=set(),
+        name="Follow Symmetry",
+        description="With no mirror set, mirror the curves as the remesh's Symmetry or the object's Mirror modifier "
+        "does",
+        default=True,
+        update=written,
+    )
+    mirror_side: bpy.props.EnumProperty(
+        options=set(),
+        name="Side Drawn On",
+        description="The side of the mirror the curves are drawn on; the other side holds their images",
+        items=[
+            ("AUTO", "Auto", "The side holding most of the curves, else most of the mesh as modelled, else +"),
+            ("POSITIVE", "+", "The + side of the axis"),
+            ("NEGATIVE", "-", "The - side of the axis"),
+        ],
+        default="AUTO",
+        update=written,
+    )
 
 
 def overlay_chosen(overlays, _context=None):
@@ -218,6 +238,8 @@ class NoOverlay:
     next_id = 1
     show = True
     mirror = "NONE"
+    mirror_follow = True
+    mirror_side = "AUTO"
     name = ""
 
     def __setattr__(self, name, value):
