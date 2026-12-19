@@ -1,8 +1,10 @@
 """Where a run of Remesh to Quads is, as the diagram drawn over the 3D
 viewport shows it while the run goes: the stages as gauges joined by
 arrows that carry what passes from one to the next, the loop of the
-quantization over its searches, and the loop of the two passes (the
-draft, then the run that closes the loops).
+quantization over its searches, the loop of the tries of a piece laid out
+again from its analysis (where the map let go of a line it holds, or
+folded over), and the loop of the two passes (the draft, then the run
+that closes the loops).
 
 `Progress` is told what the engine tells (its stages, and what they
 counted: "tris", 30164) and says where the run is; `diagram` lays that out as
@@ -34,6 +36,11 @@ ALL_SEARCHES = 1 + 8 + DRAWS
 
 PIECE = re.compile(r"piece (\d+) of (\d+): (.*)$")
 STEP = re.compile(r"quantization (\d+)/(\d+)$")
+#: How the engine tells that a piece is laid out again, and why.
+AGAIN = "again: "
+#: The work mesh a try is made on, where the engine says it changes.
+WORK_MESH = re.compile(r"another work mesh, of ([\d.]+) times the triangles|a work mesh of (\d+) triangles")
+LAYOUT = 2
 
 
 def gauge_of(stage):
@@ -44,12 +51,31 @@ def gauge_of(stage):
     return None
 
 
+class Try:
+    """One layout of a piece: why it was made again (None for the first),
+    the work mesh it is on as the engine names it, and whether its map was
+    quantized; one that was not let go of a line or folded over."""
+
+    def __init__(self, why=None, mesh="×1"):
+        self.why, self.mesh, self.quantized = why, mesh, False
+
+
+def mesh_of(why, previous):
+    """The work mesh a try made again for `why` is on: the one before unless
+    `why` names another."""
+    named = WORK_MESH.search(why)
+    if named is None:
+        return previous
+    return f"×{named[1]}" if named[1] else f"{thousands(int(named[2]))} tris"
+
+
 class Piece:
     """Where one piece of the model is: the gauge it is at (-1 before the
-    first), what it counted, and how many searches it has in all."""
+    first), what it counted, how many searches it has in all, and its tries."""
 
     def __init__(self):
         self.at, self.counts, self.searches = -1, {}, 0
+        self.tries = [Try()]
 
 
 class Progress:
@@ -64,7 +90,11 @@ class Progress:
 
     def reset(self, now):
         self.pieces, self.piece_count, self.latest = {}, 1, None
+        # The piece last laid out again, whose tries are shown.
+        self.trying = None
         self.began, self.ended = [None] * len(GAUGES), [None] * len(GAUGES)
+        # The seconds each gauge took in the tries before the one under way.
+        self.spent = [0.0] * len(GAUGES)
 
     @property
     def drafting(self):
@@ -85,16 +115,32 @@ class Progress:
     def told(self, line, now):
         """Takes in a stage the engine began ("piece 2 of 3: layout")."""
         key, state, rest = self.piece(line)
+        if rest.startswith(AGAIN):
+            why = rest[len(AGAIN):]
+            state.tries.append(Try(why, mesh_of(why, state.tries[-1].mesh)))
+            self.trying = key
+            return
         gauge = gauge_of(rest)
         if gauge is None:
             return
+        if gauge >= QUANTIZE:
+            state.tries[-1].quantized = True
         step = STEP.match(rest)
+        if gauge < state.at:
+            # Done again (a try after another): the time of the gauges from
+            # there on is added to what they took before, and starts over.
+            # What they counted stays until told again: a try that gives up
+            # before quantizing leaves the counts of the one the run keeps.
+            for later in range(gauge, len(GAUGES)):
+                if self.began[later] is not None:
+                    self.spent[later] += (self.ended[later] if self.ended[later] is not None else now) - self.began[later]
+                self.began[later] = self.ended[later] = None
+        if gauge == QUANTIZE and state.at < QUANTIZE:
+            # A quantization starts: its searches are told from the first.
+            state.counts.pop(SEARCHES, None)
+            state.counts.pop(AT_ONCE, None)
         if step:
             state.searches = int(step[2])
-        if gauge < state.at:
-            # Done again (a retry): what follows will be told again.
-            state.counts = {name: value for name, value in state.counts.items()
-                            if name not in ARROWS[gauge:] and name not in (SEARCHES, AT_ONCE)}
         state.at, self.latest = gauge, key
         if self.began[gauge] is None:
             self.began[gauge] = now
@@ -171,11 +217,25 @@ class Progress:
         draws = min(DRAWS, max(total - 1, 0))
         return [1, max(total - 1 - draws, 0), draws]
 
+    def tried(self):
+        """The piece whose tries are shown: the last laid out again, None
+        while none was."""
+        return self.pieces.get(self.trying)
+
+    def retrying(self):
+        """Whether a piece is being laid out again: its latest try not yet
+        past its layout, the run not over."""
+        piece = self.tried()
+        return (self.finished is None and piece is not None and not piece.tries[-1].quantized
+                and piece.at <= LAYOUT)
+
     def seconds(self, gauge, now):
-        began = self.began[gauge]
+        """The seconds spent in a gauge, its tries added up: None before it
+        began."""
+        began, spent = self.began[gauge], self.spent[gauge]
         if began is None:
-            return None
-        return (self.ended[gauge] if self.ended[gauge] is not None else now) - began
+            return spent or None
+        return spent + (self.ended[gauge] if self.ended[gauge] is not None else now) - began
 
 
 # Colours, as (r, g, b, a): one accent for what runs now, greys for the
@@ -201,6 +261,11 @@ X0, GAP = 34, 44
 BOX_Y, BOX_H = 38, 18
 MID = BOX_Y + BOX_H / 2
 NAME_Y, SUB_Y, LANE_Y = 73, 84, 98
+# The row of the tries, under the names, once a piece is laid out again:
+# a cell per try, grouped by work mesh, each group named under it.
+TRIES_H = 28
+TRY_Y, TRY_H, TRY_W, TRY_GAP, MESH_GAP, MESH_MIN = 92, 9, 7, 2, 8, 30
+MESH_Y = TRY_Y + TRY_H + 11
 WIDTHS = (50, 50, 50, 118, 50)
 CELL, CELL_GAP, GROUP_GAP, PAD = 4, 1, 5, 3
 XS = tuple(X0 + sum(WIDTHS[:index]) + index * GAP for index in range(len(WIDTHS)))
@@ -226,6 +291,16 @@ def thousands(value):
     return f"{value / 1000:.1f}k" if value >= 10000 else f"{value:,}"
 
 
+def height(progress):
+    """How high the diagram is: taller by the row of the tries once a piece
+    is laid out again."""
+    return HEIGHT + (TRIES_H if progress.tried() is not None else 0)
+
+
+def lane_y(progress):
+    return LANE_Y + (TRIES_H if progress.tried() is not None else 0)
+
+
 def diagram(progress, now):
     """What to draw, in order: ("rect", x, y, w, h, colour) filled,
     ("frame", x, y, w, h, colour) outlined, ("lines", points, colour) a
@@ -234,7 +309,7 @@ def diagram(progress, now):
     a cubic Bézier, and ("text", x, y, runs, anchor) a line of
     text at its baseline, `runs` being (text, size, colour) pieces one after
     the other and `anchor` "start", "middle" or "end"."""
-    shapes = [("rect", 0, 0, WIDTH, HEIGHT, PANEL)]
+    shapes = [("rect", 0, 0, WIDTH, height(progress), PANEL)]
     title = "Remesh to Quads"
     if progress.piece_count > 1:
         title += f" · {progress.piece_count} pieces"
@@ -242,6 +317,7 @@ def diagram(progress, now):
     ended = now if progress.finished is None else progress.finished
     shapes.append(("text", TURN, 21, [(clock(ended - progress.started), NORMAL, TEXT_MID)], "end"))
     shapes += lane(progress)
+    shapes += tries(progress, now)
     for gauge, (name, _) in enumerate(GAUGES):
         state = "done" if progress.finished is not None else progress.state(gauge)
         shapes += quantize(progress, now) if gauge == QUANTIZE else bar(gauge, state, now)
@@ -266,12 +342,12 @@ def lane(progress):
     else:
         said = "draft" if progress.drafting else "closing the loops"
         label = [(f"Pass {progress.passing} / {progress.passes}", NORMAL, TEXT_HI), ("  " + said, SMALL, TEXT_LO)]
-    left = X0 + 8
+    left, y = X0 + 8, lane_y(progress)
     width = sum(len(text) * size * 0.52 for text, size, _ in label)
-    shapes.append(("lines", [(TURN, MID), (TURN, LANE_Y), (left + width + 8, LANE_Y)], LINE))
-    shapes.append(("lines", [(left - 6, LANE_Y), (16, LANE_Y), (16, MID), (X0 - 4, MID)], LINE))
+    shapes.append(("lines", [(TURN, MID), (TURN, y), (left + width + 8, y)], LINE))
+    shapes.append(("lines", [(left - 6, y), (16, y), (16, MID), (X0 - 4, MID)], LINE))
     shapes.append(("head", X0 - 3, MID, 0.0, LINE))
-    shapes.append(("text", left, LANE_Y + 4, label, "start"))
+    shapes.append(("text", left, y + 4, label, "start"))
     return shapes
 
 
@@ -359,6 +435,79 @@ def quantize(progress, now):
     else:
         label = [(f"{total}", NORMAL, TEXT_LO), ("  searches", SMALL, TEXT_LO)]
     shapes.append(("text", (a + b) / 2, top - 1, label, "middle"))
+    return shapes
+
+
+def try_xs(meshes):
+    """x of each cell of the row of the tries, and the span of each group of
+    cells on one work mesh, `meshes` being how many tries each had."""
+    x, xs, spans = X0, [], []
+    for count in meshes:
+        start = x
+        for _ in range(count):
+            xs.append(x)
+            x += TRY_W + TRY_GAP
+        end = max(x - TRY_GAP, start + MESH_MIN)
+        spans.append((start, end))
+        x = end + MESH_GAP
+    return xs, spans
+
+
+def clipped(text, room, size):
+    """`text`, cut to fit `room` pixels at `size`, with an ellipsis."""
+    most = int(room / (size * 0.52))
+    return text if len(text) <= most else text[:max(most - 1, 0)] + "…"
+
+
+def tries(progress, now):
+    """The loop of the tries of a piece laid out again: from Layout, over
+    Field, back into Prepare, with how many there were; under the names, a
+    cell per try grouped by work mesh, and why the one under way was made,
+    or once they are over how many were quantized."""
+    piece = progress.tried()
+    if piece is None:
+        return []
+    made = piece.tries
+    live = progress.retrying()
+    colour = ACCENT if live else LINE
+    a, b, top = XS[0] + WIDTHS[0] / 2, XS[LAYOUT] + WIDTHS[LAYOUT] / 2, BOX_Y - 14
+    shapes = [("curve", (b, BOX_Y - 2), (b, top), (a, top), (a, BOX_Y - 4), colour, False),
+              ("head", a, BOX_Y - 3, math.pi / 2, colour)]
+    if live:
+        label = [(f"{len(made)}", BIG, ACCENT), ("  tries", SMALL, TEXT_LO)]
+    elif progress.finished is not None:
+        label = [(f"✓ {len(made)}", NORMAL, TEXT_MID), ("  tries", SMALL, TEXT_LO)]
+    else:
+        label = [(f"{len(made)}", NORMAL, TEXT_MID), ("  tries", SMALL, TEXT_LO)]
+    shapes.append(("text", (a + b) / 2 + 20, top - 1, label, "middle"))
+
+    meshes = []
+    for one in made:
+        if meshes and meshes[-1][0] == one.mesh:
+            meshes[-1][1] += 1
+        else:
+            meshes.append([one.mesh, 1])
+    xs, spans = try_xs([count for _, count in meshes])
+    pulse = 0.35 + 0.65 * (0.5 + 0.5 * math.cos(2 * math.pi * now / 1.2))
+    for index, (x, one) in enumerate(zip(xs, made)):
+        if live and index == len(made) - 1:
+            shapes.append(("rect", x, TRY_Y, TRY_W, TRY_H, ACCENT[:3] + (pulse,)))
+        elif one.quantized:
+            shapes.append(("rect", x, TRY_Y, TRY_W, TRY_H, TEXT_MID))
+        else:
+            shapes.append(("frame", x, TRY_Y, TRY_W, TRY_H, LINE))
+    for (start, end), (mesh, _) in zip(spans, meshes):
+        shapes.append(("text", (start + end) / 2, MESH_Y, [(mesh, SMALL, TEXT_LO)], "middle"))
+
+    left = spans[-1][1] + 12
+    if live:
+        why = clipped(made[-1].why, END - left - 40, SMALL)
+        said = [(f"Try {len(made)}  ", NORMAL, TEXT_HI), (why, SMALL, TEXT_MID)]
+    else:
+        quantized = sum(one.quantized for one in made)
+        said = [(f"{quantized} of {len(made)} quantized", NORMAL, TEXT_MID),
+                ("  the others let go of a line or folded over", SMALL, TEXT_LO)]
+    shapes.append(("text", left, TRY_Y + TRY_H - 1, said, "start"))
     return shapes
 
 

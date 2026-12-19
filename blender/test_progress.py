@@ -1,8 +1,8 @@
 """The diagram of a run of Remesh to Quads drawn over the viewport, without
 Blender: what the engine tells taken in, where the run is said to be, and
 what is laid out to be drawn, at the four moments of the mockup (the draft
-under way, the searches going round, the draws skipped, the run done), on
-one piece and on three. Run with python3 blender/test_progress.py (make
+under way, the searches going round, the draws skipped, the run done), at
+a fifth where a piece is laid out again, on one piece and on three. Run with python3 blender/test_progress.py (make
 test-trace); with an argument, a folder, each moment is written there as an
 SVG to look at."""
 
@@ -93,13 +93,58 @@ moments["d"] = shapes
 print("ONE PIECE OK")
 
 # A layout made again (a retry): what came after it waits again, its counts
-# forgotten.
+# kept until told again, its time added up; a quantization that starts
+# again tells its searches from the first.
 again = progress.Progress(0.0)
 tell(again, PREPARE + FIELD + LAYOUT + ["quantization", "quantization 1/21", ("searches", 1)], 1.0)
-tell(again, ["layout"], 2.0)
-assert again.state(progress.QUANTIZE) == "wait" and again.count("searches") is None
-assert again.count("poles") == 148 and again.count("rects") is None and again.state(2) == "run"
+tell(again, ["layout"], 3.0)
+assert again.state(progress.QUANTIZE) == "wait" and again.count("searches") == 1
+assert again.count("poles") == 148 and again.count("rects") == 1030 and again.state(2) == "run"
+assert again.seconds(progress.QUANTIZE, 4.0) == 2.0 and again.seconds(2, 4.0) == 1.0
+tell(again, ["quantization"], 5.0)
+assert again.count("searches") is None and again.seconds(progress.QUANTIZE, 6.0) == 3.0
 print("RETRY OK")
+
+# A piece laid out again from its analysis, as monkey2.blend with Symmetry X
+# was: a first try quantized, then tries whose map let go of a line, the
+# work mesh changed every third. The row of the tries shows, the diagram
+# grows by it, and the loop is live while a try is laid out.
+tries = progress.Progress(0.0, passes=2)
+tries.next_pass(0.5)
+assert progress.height(tries) == progress.HEIGHT
+FULL = PREPARE + FIELD + LAYOUT + ["quantization", "quantization 1/21", ("searches", 9), "meshing", "relaxation",
+                                   "fitting", ("quads", 18022)]
+tell(tries, FULL, 1.0)
+assert tries.tried() is None and not tries.retrying()
+again = ["analysis", "preprocessing", "sizing", "cross field", "singularities", "layout"]
+WAYS = ["with no singularities cancelled across its lines", "with its curves let go round acute corners",
+        "with its curves let go round acute corners and no singularities cancelled across its lines"]
+OTHER = "on another work mesh, of 1.15 times the triangles: lines were let go, or quads turned over"
+tell(tries, ["again: " + WAYS[0]] + again[:3], 2.0)
+assert tries.retrying() and progress.height(tries) == progress.HEIGHT + progress.TRIES_H
+assert tries.state(0) == "run" and tries.state(progress.QUANTIZE) == "wait"
+tell(tries, again[3:] + ["again: " + WAYS[1]] + again + ["again: " + WAYS[2]] + again + ["again: " + OTHER] + again[:2],
+     3.0)
+piece = tries.tried()
+assert [one.mesh for one in piece.tries] == ["×1"] * 4 + ["×1.15"], [one.mesh for one in piece.tries]
+assert [one.quantized for one in piece.tries] == [True] + [False] * 4
+shapes = progress.diagram(tries, 4.0)
+said = texts(shapes)
+assert "5  tries" in said and "×1" in said and "×1.15" in said, said
+assert any(text.startswith("Try 5  on another work mesh") for text in said), said
+assert shapes[0][4] == progress.HEIGHT + progress.TRIES_H
+moments["e"] = shapes
+# The tries that gave up before quantizing leave the counts of the first,
+# the one a run like this keeps.
+tell(tries, again[2:], 4.5)
+tries.finish(5.0)
+said = texts(progress.diagram(tries, 5.0))
+assert "✓ 5  tries" in said and any(text.startswith("1 of 5 quantized") for text in said), said
+assert "✓ 9/21  searches" in said and "18.0k" in said, said
+# A pass starts with no try.
+tries.next_pass(7.0)
+assert tries.tried() is None and progress.height(tries) == progress.HEIGHT
+print("TRIES OK")
 
 # Three pieces: a gauge is done once every piece is past it, the counts
 # are summed, the searches shown are those of a piece searching.
@@ -160,8 +205,9 @@ def svg(shapes):
                             for text, size, c in runs)
             out.append(f'<text x="{x}" y="{y}" text-anchor="{anchor}" xml:space="preserve" '
                        f'font-family="DejaVu Sans, sans-serif">{spans}</text>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{progress.WIDTH * 2}" height="{progress.HEIGHT * 2}" '
-            f'viewBox="0 0 {progress.WIDTH} {progress.HEIGHT}" style="background:#3d3d3d">{"".join(out)}</svg>')
+    height = shapes[0][4]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{progress.WIDTH * 2}" height="{height * 2}" '
+            f'viewBox="0 0 {progress.WIDTH} {height}" style="background:#3d3d3d">{"".join(out)}</svg>')
 
 
 if len(sys.argv) > 1:

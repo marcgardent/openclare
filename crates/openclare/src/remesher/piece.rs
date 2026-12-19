@@ -94,6 +94,27 @@ const CURVE_LOST: &str = "a curve came out with no edge along it";
 
 const UNDERFED: &str = "the layout has more rectangles than quads asked for";
 
+/// Why a piece is laid out again with its curves let go round acute
+/// corners, with singularities cancelled across its lines, then without.
+const RELEASED: &str = "done again with its curves let go round acute corners";
+const RELEASED_NOT_CANCELLED: &str =
+    "done again with its curves let go round acute corners and no singularities cancelled across its lines";
+
+/// Tells that the piece is laid out again, and why: as a note, and to the
+/// host as a stage of its own, [`recorder::AGAIN`] then `why`, by which it
+/// counts the tries of a piece. A stop asked for here is heard by the
+/// first stage of the try, a moment later.
+fn again(recorder: &mut dyn Recorder, why: &str) {
+    again_under(recorder, "notes/lines", why);
+}
+
+/// [`again`], the note filed under `path`.
+pub(super) fn again_under(recorder: &mut dyn Recorder, path: &str, why: &str) {
+    recorder.record(path, Shape::Note(why));
+    let said = why.strip_prefix("done again ").unwrap_or(why);
+    let _ = recorder.begin(&format!("{}: {said}", recorder::AGAIN));
+}
+
 /// The work meshes a piece is tried again on, when a line drawn on it is let
 /// go: how many times the triangles of the first. Whether the map folds with
 /// the lines hangs on how the triangles fall more than on the size of the
@@ -599,7 +620,7 @@ impl QuadLayout {
                 if locked.let_go(&kept).is_empty() {
                     break;
                 }
-                recorder.record("notes/lines", Shape::Note(&phase_note(config, *clearance)));
+                again(recorder, &phase_note(config, *clearance));
                 let other = base.remesh_piece_once(piece, retried, Tries::LastOnly, recorder);
                 if let ControlFlow::Break(end) = locked.weigh(&mut kept, other) {
                     return end;
@@ -630,7 +651,7 @@ impl QuadLayout {
             let note = format!(
                 "done again on another work mesh, of {times} times the triangles: lines were let go, or quads turned over"
             );
-            recorder.record("notes/lines", Shape::Note(&note));
+            again(recorder, &note);
             let scaled = |triangles: usize| (triangles as f64 * times) as usize;
             let chain = Self {
                 triangles_per_quad: self.triangles_per_quad * times,
@@ -689,14 +710,10 @@ impl QuadLayout {
         let attempt = |corners| Attempt { across_lines: true, corners, hold };
         match self.layout_piece(piece, attempt(Corners::Held), recorder) {
             Err(Error::Numerical(cause)) if piece.drawn() && !piece.config.drafting() => {
-                recorder
-                    .record("notes/lines", Shape::Note(&format!("done again without its acute corners held: {cause}")));
+                again(recorder, &format!("done again without its acute corners held: {cause}"));
                 match self.layout_piece(piece, attempt(Corners::Free), recorder) {
                     Err(Error::Numerical(cause)) => {
-                        recorder.record(
-                            "notes/lines",
-                            Shape::Note(&format!("done again with its curves let go round acute corners: {cause}")),
-                        );
+                        again(recorder, &format!("done again with its curves let go round acute corners: {cause}"));
                         self.layout_piece(piece, attempt(Corners::Released), recorder)
                     }
                     again => again,
@@ -714,7 +731,7 @@ impl QuadLayout {
         if !(outcome.misses() && outcome.held_corners()) {
             return outcome;
         }
-        recorder.record("notes/lines", Shape::Note("done again without its acute corners held: the map let go"));
+        again(recorder, "done again without its acute corners held: the map let go");
         match self.layout_piece(piece, Attempt::strict(true, Corners::Free), recorder) {
             Ok(again) if !again.misses() => again,
             _ => outcome,
@@ -735,7 +752,7 @@ impl QuadLayout {
         if !(outcome.misses() && piece.config.singularity_reach > 0.0) {
             return Ok(outcome);
         }
-        recorder.record("notes/lines", Shape::Note("done again with no singularities cancelled across its lines"));
+        again(recorder, "done again with no singularities cancelled across its lines");
         match self.layout_piece(piece, Attempt::strict(false, Corners::Held), recorder) {
             Err(Error::Numerical(_)) => Ok(outcome),
             again => {
@@ -758,11 +775,11 @@ impl QuadLayout {
         if !(outcome.near_acute_corners() && outcome.misses()) {
             return outcome;
         }
-        recorder.record("notes/lines", Shape::Note("done again with its curves let go round acute corners"));
         for across_lines in [true, false] {
             if !across_lines && piece.config.singularity_reach <= 0.0 {
                 break;
             }
+            again(recorder, if across_lines { RELEASED } else { RELEASED_NOT_CANCELLED });
             if let Ok(again) = self.layout_piece(piece, Attempt::strict(across_lines, Corners::Released), recorder)
                 && matches!(again, LayoutOutcome::Done(..))
                 && !again.misses()
@@ -864,7 +881,7 @@ impl QuadLayout {
         note: &str,
         recorder: &mut dyn Recorder,
     ) -> Result<Option<(PolyMesh, Report, usize)>> {
-        recorder.record("notes/lines", Shape::Note(note));
+        again(recorder, note);
         match self.layout_piece(piece, Attempt::PLAIN, recorder)? {
             LayoutOutcome::Done(mesh, report, shape) => Ok(Some((mesh, report, shape))),
             _ => Ok(None),
