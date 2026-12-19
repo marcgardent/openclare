@@ -135,7 +135,8 @@ def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
     the loop `taken` up (M2); their ends on the cut, or within `reach` of it,
     held there (M4); pinned where they cross the other loops and where an end
     stops on one (`pins.pin_drawn`). Returns what was done, in words, or None
-    if nothing was made."""
+    if nothing was made. Where a pin cannot be laid, the loop stays as
+    drawn."""
     pieces = mirror.clipped_stroke(context, owner, points, closed)
     if not pieces:
         return None
@@ -151,14 +152,23 @@ def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
         where = next((found[one][0] for one in ids if one in found), None)
         if where is None:
             continue
-        held = pins.snap_ends(context, owner, where, reach)
+        try:
+            held = pins.snap_ends(context, owner, where, reach)
+        except pins.Refused:
+            # The curve cannot be laid with its end on the cut: it stays as
+            # drawn, its end near the cut.
+            held = 0
         if held:
             said.append(f"{held} end{'s' if held != 1 else ''} pinned on the mirror")
         found = pin_cycles.by_id(project)
         where = next((found[one][0] for one in ids if one in found), None)
         if where is None:
             continue
-        words = pins.pin_drawn(context, owner, where, reach)
+        try:
+            words = pins.pin_drawn(context, owner, where, reach)
+        except pins.Refused:
+            # Not pinned where it cannot be laid: the curve stays as drawn.
+            words = None
         if words:
             said.append(words)
     return "; ".join(said)
@@ -457,8 +467,13 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         return {"FINISHED"}
 
     def stop(self, context):
+        """The stroke ended: once only, though an error after the release
+        ends it again (`errors.guarded`)."""
         tool_state.DRAWING.discard(self)
-        for handle in self.handles:
+        handles, self.handles = self.handles, ()
+        if not handles:
+            return
+        for handle in handles:
             bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
         context.region.tag_redraw()
         self.timings.report()
@@ -889,7 +904,11 @@ def ring_made(context, owner, points, marks, tolerance, step):
     loops.made_curve(context, owner, loop, points, closed, tolerance)
     index = len(loops.layer(owner.data).items) - 1
     if not closed:
-        pins.snap_ends(context, owner, index, step)
+        try:
+            pins.snap_ends(context, owner, index, step)
+        except pins.Refused:
+            # Its ends not held on the cut: the loop stays as it was made.
+            pass
     return index
 
 
@@ -999,10 +1018,15 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         return {"FINISHED"}
 
     def stop(self, context):
+        """The ring ended: once only, though an error after the release ends
+        it again (`errors.guarded`)."""
+        handles, self.handles = self.handles, ()
+        if not handles:
+            return
         self.cutter.close()
         context.window_manager.event_timer_remove(self.timer)
-        bpy.types.SpaceView3D.draw_handler_remove(self.handles[0], "WINDOW")
-        bpy.types.SpaceView3D.draw_handler_remove(self.handles[1], "WINDOW")
+        for handle in handles:
+            bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
         context.area.header_text_set(None)
         context.region.tag_redraw()
         self.timings.report(self.cutter.times)

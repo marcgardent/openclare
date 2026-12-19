@@ -97,6 +97,54 @@ overlay.mirror_side = "AUTO"
 assert mirror.drawn_side(ball) == -1
 print("FLIP: the other side drawn on; by itself, the side holding the curves")
 
+# A stroke let go near the cut whose end cannot be laid on it with a long
+# handle turned square: laid with a shorter one, held there. Where it cannot
+# be laid at all, the curve stays as drawn and nothing is said of it.
+shares = []
+real_clipped, real_laying = mirror.clipped, mesh_surface.laying
+
+
+def clipped(session, curve, share=1.0):
+    shares.append(share)
+    return real_clipped(session, curve, share)
+
+
+def laying(context, owner, step):
+    lay = real_laying(context, owner, step)
+    return lambda curve, closed: (lay(curve, closed)[0], [0]) if shares and shares[-1] == 1.0 else lay(curve, closed)
+
+
+mirror.clipped, mesh_surface.laying = clipped, laying
+near = [tuple(numpy.array(p) / numpy.linalg.norm(p)) for p in
+        [(x, -math.sqrt(max(1.0 - x * x - 0.04, 0.0)), -0.2) for x in numpy.linspace(-0.6, -0.004, 30)]]
+count = len(overlay.items)
+said = draw.stroke_made(bpy.context, ball, near, False, (False, False), None, 0.01, 0.03)
+mirror.clipped, mesh_surface.laying = real_clipped, real_laying
+made = overlay.items[count]
+end = made.controls[len(made.controls) - 1]
+assert 1.0 in shares and 0.5 in shares, shares
+assert mirror.is_held(end, 0) and abs(end.co[0]) < 1e-5, (tuple(end.co), said)
+real_snap = pins.snap_ends
+
+
+def refused(*_):
+    raise pins.Refused("The curve cannot be laid with that point on the mirror")
+
+
+pins.snap_ends = refused
+higher = [(x, y, -z) for x, y, z in near]
+said = draw.stroke_made(bpy.context, ball, higher, False, (False, False), None, 0.01, 0.03)
+pins.snap_ends = real_snap
+assert len(overlay.items) == count + 2 and "mirror" not in said, (len(overlay.items), count, said)
+# A stroke ended twice, by its release then by an error after it, removes
+# its handlers once.
+class Ended:
+    handles = ()
+
+
+draw.OPENCLARE_OT_draw_loop.stop(Ended(), None)
+print("NEAR THE CUT: a shorter square handle where a long one cannot be laid; else the curve as drawn, silently")
+
 # A mesh modelled on one side (the half a Mirror modifier mirrors): that side.
 bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16)
 half = bpy.context.active_object
