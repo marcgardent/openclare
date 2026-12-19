@@ -59,15 +59,14 @@ SAYS = {
 }
 TRIANGLES = "Triangles"
 # What the last step says.
-CURVES_SAY = ("You can now add curves to structure the remesher: draw them on the object in the 3D view, and the "
-              "quads follow them.")
-MODELS_SAY = "The result is in a modifier of the object, Show, with up to three models:"
+CURVES_SAY = "Add curves to structure the remesher: draw them on the object in the 3D view, and the quads follow them."
+MODELS_SAY = "In the Show modifier of the object, up to three models to switch between:"
 MODELS = (
-    ("Source", "the original, shown as it is."),
-    ("Draft", "the first cast, in seconds: it judges the settings."),
-    ("Refined", "the optimized model, with its loops closed."),
+    ("Source", "The original, shown as it is."),
+    ("Draft", "The first cast, in seconds: it judges the settings."),
+    ("Refined", "The optimized model, with its loops closed."),
 )
-APPLY_SAY = "When it is right, Apply the modifier: the model shown becomes the mesh of the object."
+APPLY_SAY = "Apply the modifier: the model shown becomes the mesh of the object."
 
 # The questions under way: whether they are asked, the object it is about, its step,
 # the size picked on the object (None while none was), and what the object
@@ -277,12 +276,19 @@ def picked(_owner, size):
 # The questions in the panel ---------------------------------------------------
 
 
-def wrapped(layout, text, width=30, icon="NONE", dim=False):
+def chars_across():
+    """How many characters of the text of the interface fit across the region drawn."""
+    region = bpy.context.region
+    scale = bpy.context.preferences.system.ui_scale
+    return 40 if region is None else max(20, int(region.width / (7.0 * scale)) - 6)
+
+
+def wrapped(layout, text, width=None, icon="NONE", dim=False):
     """`text` in as many lines as the width of the panel takes."""
     column = layout.column(align=True)
     column.scale_y = 0.85
     column.active = not dim
-    for number, line in enumerate(textwrap.wrap(text, width) or [""]):
+    for number, line in enumerate(textwrap.wrap(text, width or chars_across()) or [""]):
         column.label(text=line, icon=icon if number == 0 else "NONE")
 
 
@@ -305,7 +311,7 @@ def draw_options(layout, state, prop, options, columns=1):
         row = box.row()
         row.scale_y = 1.3
         row.prop_enum(state, prop, identifier, text=label)
-        wrapped(box, sub, width=30, dim=True)
+        wrapped(box, sub, dim=True)
 
 
 def draw_shape(layout, owner, state, context):
@@ -412,12 +418,21 @@ def project_summary(owner, state, context):
 
 def draw_pipeline_step(layout, owner, state, context):
     layout.label(text="Structure it, then compute")
-    wrapped(layout, CURVES_SAY, icon="CURVE_BEZCURVE")
-    wrapped(layout, MODELS_SAY, icon="MODIFIER")
+    layout.separator()
+    layout.label(text="Curves", icon="CURVE_BEZCURVE")
+    wrapped(layout, CURVES_SAY, dim=True)
+    layout.separator()
+    layout.label(text="Result", icon="MODIFIER")
+    wrapped(layout, MODELS_SAY, dim=True)
     box = layout.box().column(align=True)
     for name, does in MODELS:
-        wrapped(box, f"{name}: {does}", dim=True)
-    wrapped(layout, APPLY_SAY, icon="CHECKMARK")
+        row = box.row()
+        row.label(text=name, icon={"Source": "MESH_DATA", "Draft": "SHADING_WIRE", "Refined": "MOD_REMESH"}[name])
+        wrapped(box, does, dim=True)
+    layout.separator()
+    layout.label(text="When it is right", icon="CHECKMARK")
+    wrapped(layout, APPLY_SAY, dim=True)
+    layout.separator()
     box = layout.box().column(align=True)
     box.label(text="Your project")
     wrapped(box, project_summary(owner, state, context))
@@ -448,8 +463,6 @@ def draw_wizard(layout, context):
     foot = box.row()
     foot.operator(OPENCLARE_OT_setup_go.bl_idname,
                   text="Skip", icon="FF").action = "SKIP"
-    wrapped(box, "Skip: " + ("Default settings, no question asked." if STATE["step"] == 0
-                             else "enable with the answers given so far."), dim=True)
     buttons = foot.row(align=True)
     if STATE["step"] > 0:
         buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
@@ -497,6 +510,13 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
     action: bpy.props.EnumProperty(
         items=[(name, name.title(), "") for name in ("BACK", "NEXT", "SKIP", "PICK", "CLOSE", "DRAFT", "REFINED")],
         options={"SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.action == "SKIP":
+            return ("Enable with the Default settings, no question asked" if STATE["step"] == 0
+                    else "Enable with the answers given so far, the rest from their preset")
+        return cls.bl_description if hasattr(cls, "bl_description") else (cls.__doc__ or "").strip()
 
     def execute(self, context):
         owner = current()

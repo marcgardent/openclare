@@ -121,7 +121,7 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
                      icon_value=logo.icon_id if logo is not None else 0).wizard = False
         row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Wizard", icon="PRESET").wizard = True
         setup.wrapped(column, "Enable Remesh Project: the Default settings at once, or a few questions that set the "
-                      "remesh up for this object. Its own mesh is never changed.", width=36, dim=True)
+                      "remesh up for this object. Its own mesh is never changed.", dim=True)
 
     def draw_result(self, context, owner):
         layout = self.layout
