@@ -166,11 +166,30 @@ impl TensorField {
         Self { tensors }
     }
 
-    /// Estimates the curvature tensor field and diffuses it as far as
-    /// `length` (see [`Self::diffused`]), without differentiating or
-    /// spreading normals across `feature_edges`: a sharp crease is a jump in
+    /// Estimates and smooths the curvature tensor field without differentiating
+    /// or averaging normals across `feature_edges`: a sharp crease is a jump in
     /// the normal, not a tight smooth bend of the surface on either side.
     pub fn on_smooth_patches(
+        mesh: &TriMesh,
+        normals: &[Vec3],
+        areas: &[f64],
+        neighbors: &[Vec<u32>],
+        feature_edges: &[[u32; 2]],
+        iterations: usize,
+    ) -> Self {
+        if feature_edges.is_empty() || mesh.triangles.is_empty() {
+            return Self::estimate(mesh, normals, areas).smoothed(neighbors, normals, areas, iterations);
+        }
+        Self::on_patches(mesh, normals, feature_edges, |mesh, normals, areas| {
+            let neighbors = crate::mesh::Topology::build(mesh).neighbors;
+            Self::estimate(mesh, normals, areas).smoothed(&neighbors, normals, areas, iterations)
+        })
+    }
+
+    /// As [`Self::on_smooth_patches`], the field diffused as far as `length`
+    /// (see [`Self::diffused`]) instead of averaged with the one-ring so many
+    /// times: the same on any triangles of the surface.
+    pub fn diffused_on_smooth_patches(
         mesh: &TriMesh,
         normals: &[Vec3],
         areas: &[f64],
@@ -180,6 +199,19 @@ impl TensorField {
         if feature_edges.is_empty() || mesh.triangles.is_empty() {
             return Self::estimate(mesh, normals, areas).diffused(mesh, normals, areas, length);
         }
+        Self::on_patches(mesh, normals, feature_edges, |mesh, normals, areas| {
+            Self::estimate(mesh, normals, areas).diffused(mesh, normals, areas, length)
+        })
+    }
+
+    /// The field of each patch between `feature_edges`, as `field` makes it
+    /// on the mesh cut along them, brought back to the vertices of `mesh`.
+    fn on_patches(
+        mesh: &TriMesh,
+        normals: &[Vec3],
+        feature_edges: &[[u32; 2]],
+        field: impl Fn(&TriMesh, &[Vec3], &[f64]) -> Self,
+    ) -> Self {
         let features: std::collections::HashSet<(u32, u32)> =
             feature_edges.iter().map(|&[a, b]| (a.min(b), a.max(b))).collect();
         let topology = crate::mesh::Topology::build(mesh);
@@ -230,8 +262,7 @@ impl TensorField {
         let cut_mesh = TriMesh { positions: cut_positions, triangles: cut_triangles };
         let cut_normals = crate::geometry::vertex_normals(&cut_mesh);
         let cut_areas = crate::geometry::vertex_areas(&cut_mesh);
-        let cut_field =
-            Self::estimate(&cut_mesh, &cut_normals, &cut_areas).diffused(&cut_mesh, &cut_normals, &cut_areas, length);
+        let cut_field = field(&cut_mesh, &cut_normals, &cut_areas);
 
         let mut tensors = vec![DMat3::ZERO; mesh.positions.len()];
         let mut weights = vec![0.0; mesh.positions.len()];
