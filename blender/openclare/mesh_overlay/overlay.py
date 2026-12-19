@@ -1,6 +1,6 @@
 """What the tools of the loops draw over the viewport: the loops of the
-object shown with the rows of quads along them and the cut of the mirror
-(`draw_loops`, a handler of the viewport), and what the modes share: the
+object shown with the rows of quads along them, the cut of the mirror and,
+while the tool is, the side drawn on tinted (`draw_loops`, a handler of the viewport), and what the modes share: the
 colour of a loop, the circle of the brush (`draw_brush`), the size and
 colour of the points and pins."""
 
@@ -84,6 +84,9 @@ def draw_loops():
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
     edited = loops.layer(owner.data)
+    if edited.show and tool_on(context, owner):
+        # Under the curves: the side of the mirror drawn on, tinted.
+        mirror.draw_tint(context, owner)
     for project in shown:
         is_edited = project == edited
         draw_overlay(owner, project, is_edited, places, (eye, backwards, view.is_perspective, lift), shader)
@@ -149,6 +152,12 @@ def draw_cut(owner, places, eye, backwards, perspective, lift, shader):
             batch_for_shader(shader, "LINE_STRIP", {"pos": lifted.tolist()}).draw(shader)
 
 
+def tool_on(context, owner):
+    """Whether the Loops tool is the active tool and draws on `owner`."""
+    tool = tool_state.active_tool(context)
+    return tool is not None and tool.idname == tool_state.LOOPS and tool_state.target(context) is owner
+
+
 def draw_cut_alone(context):
     """The cut of the mirror of the mesh drawn on, while the Loops tool is
     the active tool and the mesh has no loop yet (`overlay.draw_loops` draws it
@@ -167,6 +176,7 @@ def draw_cut_alone(context):
     gpu.state.blend_set("ALPHA")
     eye = view.view_matrix.inverted().translation
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
+    mirror.draw_tint(context, owner)
     draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, 0.002 * max(owner.dimensions), shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")

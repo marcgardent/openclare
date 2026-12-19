@@ -1,13 +1,22 @@
 """The mirror of the loops (docs/MESH_OVERLAY.md, DOM-24, rules M1 to M4).
 
 The mirror is the plane through the origin of the object across one of its
-axes, a setting of each overlay (`MeshOverlay.mirror`). With it on, its cut,
-the line where the plane cuts the mesh, is drawn on the mesh, and each
-loop's image across the plane is drawn (`loops.mirrors`). The remesh has a
-Symmetry of its own, which mirrors the curves it reads.
+axes, a setting of each overlay (`MeshOverlay.mirror`); set to none, it
+follows the remesh's Symmetry or a Mirror modifier of the object
+(`followed_axis`), unless it was turned off (`MeshOverlay.mirror_follow`).
+With it on, its cut, the line where the plane cuts the mesh, is drawn on
+the mesh, and each loop's image across the plane is drawn (`loops.mirrors`).
+
+The curves are drawn on one side of the plane, the side drawn on
+(`drawn_side`): set (`MeshOverlay.mirror_side`), or by itself the side
+holding most of the curves, else most of the mesh as modelled (the half a
+Mirror modifier mirrors), else +. That side is tinted in the colour of the
+axis while the tool is (`draw_tint`); the other side holds only the images
+of the curves, and no gesture starts there (`on_image`).
 
 No loop crosses the cut. A loop stays on its side: the side most of it lies
-on, or for a loop being made, the side it starts on. The one function that
+on (a loop made before the side was set may lie on the other one), or for
+a loop being made, the side drawn on. The one function that
 writes a loop's curve (`edit_session.Session.take`) clips it here (`clipped`): a
 control point taken beyond the cut lands on it, at its nearest place, and is
 held there, a mirror pin (`OpenclareLoopControl.mirror_axis`); a point held
@@ -24,10 +33,12 @@ points held there are put back on it after the mesh changed (`strays`, from
 import math
 
 import bpy
+import gpu
 import numpy
+from gpu_extras.batch import batch_for_shader
 
-from ..base import bezier, mesh_surface, pixels
-from . import loops, tool_state
+from ..base import bezier, mesh_surface, pixels, viewport
+from . import hooks, loops, tool_state
 
 # The colours of the cut, by axis: those of Blender's axes.
 COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9))
@@ -35,13 +46,94 @@ COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9)
 HAIR = 1e-3
 # The word of the connection with the cut, lit before a release.
 WORD = "Mirror"
+# How opaque the tint of the side drawn on is.
+TINT_ALPHA = 0.14
+# How far the tint is drawn towards the eye, so that the surface it lies on
+# does not hide it (as `viewport.draw_stroke` draws a stroke).
+TINT_OFFSET = 2.0
+
+
+def followed_axis(owner):
+    """The axis a mirror set to none follows: the remesh's Symmetry
+    (`hooks.mirror_followed`), else the first Mirror modifier of `owner`
+    shown in the viewport that mirrors across its own origin, by its first
+    axis; None for none."""
+    axis = hooks.mirror_followed(owner)
+    if axis is not None:
+        return axis
+    for modifier in getattr(owner, "modifiers", ()):
+        if modifier.type == "MIRROR" and modifier.show_viewport and modifier.mirror_object is None:
+            for k in range(3):
+                if modifier.use_axis[k]:
+                    return k
+    return None
 
 
 def axis_of(owner, overlay=None):
     """The axis of the mirror of the active overlay of `owner` (or of
-    `overlay`): 0, 1 or 2, or None when it is off."""
-    mirror = (overlay if overlay is not None else loops.layer(owner.data)).mirror
-    return "XYZ".index(mirror) if mirror in ("X", "Y", "Z") else None
+    `overlay`): 0, 1 or 2, or None when it is off. Set to none, the axis it
+    follows (`followed_axis`), unless it was turned off."""
+    overlay = overlay if overlay is not None else loops.layer(owner.data)
+    mirror = overlay.mirror
+    if mirror in ("X", "Y", "Z"):
+        return "XYZ".index(mirror)
+    return followed_axis(owner) if overlay.mirror_follow else None
+
+
+# The side of the mesh as modelled, by the name of its object and its number
+# of vertices: read once, not at each frame.
+MODELLED = {}
+
+
+def modelled_side(owner, axis, hair):
+    """The side of the plane most of the mesh of `owner` lies on as modelled,
+    before its modifiers: 1, -1, or 0 when it is even."""
+    mesh = owner.data
+    key = (owner.name, mesh.name, len(mesh.vertices), axis)
+    if key not in MODELLED:
+        positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
+        mesh.vertices.foreach_get("co", positions)
+        along = positions.reshape(-1, 3)[:, axis]
+        ahead, behind = int((along > hair).sum()), int((along < -hair).sum())
+        # Even within a tenth: a symmetric mesh, which says nothing.
+        MODELLED.clear()
+        MODELLED[key] = 0 if abs(ahead - behind) <= 0.1 * max(ahead + behind, 1) else (1 if ahead > behind else -1)
+    return MODELLED[key]
+
+
+def drawn_side(owner, overlay=None):
+    """The side of the plane of the mirror the curves of the active overlay
+    of `owner` (or of `overlay`) are drawn on: 1 or -1; None when the mirror
+    is off. Set (`MeshOverlay.mirror_side`), or by itself: the side holding
+    most of the curves, else most of the mesh as modelled, else +."""
+    overlay = overlay if overlay is not None else loops.layer(owner.data)
+    axis = axis_of(owner, overlay)
+    if axis is None:
+        return None
+    if overlay.mirror_side != "AUTO":
+        return 1 if overlay.mirror_side == "POSITIVE" else -1
+    hair = hair_of(owner)
+    points = [tuple(control.co) for loop in overlay.items for control in loop.controls]
+    return side_of(points, axis, hair) or modelled_side(owner, axis, hair) or 1
+
+
+def side_name(owner, overlay=None):
+    """The name of the side drawn on, "+X" or "-X"; None when the mirror is
+    off."""
+    side = drawn_side(owner, overlay)
+    return None if side is None else ("+" if side > 0 else "-") + "XYZ"[axis_of(owner, overlay)]
+
+
+def on_image(owner, point):
+    """Whether `point` lies on the side of the mirror that holds only the
+    images of the curves, beyond the cut: no gesture starts there."""
+    side = drawn_side(owner)
+    return side is not None and point[axis_of(owner)] * side < -hair_of(owner)
+
+
+def refusal(owner):
+    """What a gesture on the side of the images is told."""
+    return f"Draw on the {side_name(owner)} side: the other side is its mirror image"
 
 
 def hair_of(owner):
@@ -114,7 +206,7 @@ def across_from(owner, points, point):
     cut to `point` makes a new loop there, rather than going on with that
     one, which would stop on the cut (M2, M3)."""
     axis = axis_of(owner)
-    if axis is None:
+    if axis is None or on_image(owner, point):
         return False
     hair = hair_of(owner)
     side = side_of(points, axis, hair)
@@ -165,7 +257,7 @@ def clipped(session, curve):
     kept = loops.kept_controls(was, curve) if was else [None] * len(curve)
     held = {n for n, k in enumerate(kept) if k is not None and k < len(loop.controls)
             and is_held(loop.controls[k], axis)}
-    side = side_of(was, axis, hair) or side_of([point for point, *_ in curve], axis, hair)
+    side = side_of(was, axis, hair) or drawn_side(owner)
     if side == 0:
         return curve, held, axis
     context = bpy.context
@@ -224,17 +316,18 @@ def crossing(a, b, axis):
 
 
 def clipped_stroke(context, owner, points, closed, side=0, project=True):
-    """A stroke clipped at the cut (M2): the parts of `points` on the side it
-    starts on (or `side`), each [(points, closed)], each end made at the cut
+    """A stroke clipped at the cut (M2): the parts of `points` on the side
+    drawn on (or `side`), each [(points, closed)], each end made at the cut
     put on it (`project`) or where the stroke meets the plane. The stroke as
-    it is when the mirror is off or it crosses nothing."""
+    it is when the mirror is off or it crosses nothing; nothing when it all
+    lies on the other side."""
     axis = axis_of(owner)
     points = [tuple(map(float, point)) for point in points]
     if axis is None or len(points) < 2:
         return [(points, closed)]
     hair = hair_of(owner)
-    side = side or next((1 if point[axis] > 0 else -1 for point in points if abs(point[axis]) > hair), 0)
-    if side == 0 or all(point[axis] * side >= -hair for point in points):
+    side = side or drawn_side(owner)
+    if all(point[axis] * side >= -hair for point in points):
         return [(points, closed)]
 
     def inside(point):
@@ -268,12 +361,8 @@ def clipped_stroke(context, owner, points, closed, side=0, project=True):
 
 
 def ring_side(owner, points):
-    """The side of the plane that holds most of a ring: 1 or -1 (0 off)."""
-    axis = axis_of(owner)
-    if axis is None:
-        return 0
-    ahead = sum(1 for point in points if point[axis] > 0)
-    return 1 if 2 * ahead >= len(points) else -1
+    """The side of the plane a ring keeps: the side drawn on (0 off)."""
+    return drawn_side(owner) or 0
 
 
 def drawn(context, owner, points, closed, reach):
@@ -315,15 +404,94 @@ def near_cut(context, owner, mouse, radius):
 
 def toggle(owner, axis):
     """The mirror of the active overlay of `owner` across `axis` ("X", "Y"
-    or "Z") turned on, or off if it is on."""
+    or "Z") turned on, or off if it is on (set or followed): off, it no
+    longer follows the Symmetry or a Mirror modifier."""
     overlay = loops.layer_to_write(owner.data)
-    overlay.mirror = "NONE" if overlay.mirror == axis else axis
+    if axis_of(owner, overlay) == "XYZ".index(axis):
+        overlay.mirror, overlay.mirror_follow = "NONE", False
+    else:
+        overlay.mirror, overlay.mirror_follow = axis, True
     loops.redraw_views()
+
+
+def flip(owner):
+    """The curves of the active overlay of `owner` drawn on the other side
+    of its mirror from now on."""
+    overlay = loops.layer_to_write(owner.data)
+    side = drawn_side(owner, overlay)
+    if side is not None:
+        overlay.mirror_side = "NEGATIVE" if side > 0 else "POSITIVE"
+    loops.redraw_views()
+
+
+def clipped_triangle(corners, along):
+    """The part of the triangle `corners` (3 by 3) where `along` (each
+    corner's signed distance to the plane, + on the side kept) is not
+    below 0: its corners, a polygon of 3 or 4, in order."""
+    kept = []
+    for k in range(3):
+        a, b = k, (k + 1) % 3
+        if along[a] >= 0.0:
+            kept.append(corners[a])
+        if (along[a] >= 0.0) != (along[b] >= 0.0):
+            t = along[a] / (along[a] - along[b])
+            kept.append(corners[a] + t * (corners[b] - corners[a]))
+    return kept
+
+
+def half_of(positions, triangles, axis, side):
+    """The triangles of the mesh on the `side` of the plane across `axis`,
+    those the plane cuts clipped there: n by 3 corners, three by three."""
+    along = positions[:, axis] * side
+    inside = along[triangles] >= 0.0
+    whole = positions[triangles[inside.all(axis=1)]].reshape(-1, 3)
+    cut = []
+    for triangle in triangles[inside.any(axis=1) & ~inside.all(axis=1)]:
+        polygon = clipped_triangle(positions[triangle], along[triangle])
+        for k in range(1, len(polygon) - 1):
+            cut += [polygon[0], polygon[k], polygon[k + 1]]
+    return numpy.concatenate([whole, numpy.array(cut).reshape(-1, 3)]).astype(numpy.float32)
+
+
+def tint_batch(context, owner, axis, side, shader):
+    """The batch of the side drawn on of the mesh of `owner` as it is seen:
+    made once per shape, axis and side."""
+    surface = mesh_surface.cut_surface(context, owner)
+    found = mesh_surface.SURFACE.setdefault("mirror tint", {})
+    if found.get("surface") is not surface:
+        found.clear()
+        found["surface"] = surface
+    if (axis, side) not in found:
+        found[(axis, side)] = batch_for_shader(
+            shader, "TRIS", {"pos": half_of(surface.positions, surface.triangles, axis, side)})
+    return found[(axis, side)]
+
+
+def draw_tint(context, owner):
+    """The side drawn on of the mesh of `owner` tinted in the colour of the
+    axis of its mirror, which is on, over the surface, behind what hides
+    it (docs/MESH_OVERLAY.md M1)."""
+    axis, side = axis_of(owner), drawn_side(owner)
+    if axis is None or not owner.visible_get():
+        return
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    batch = tint_batch(context, owner, axis, side, shader)
+    gpu.state.depth_test_set("LESS_EQUAL")
+    gpu.state.depth_mask_set(False)
+    gpu.state.blend_set("ALPHA")
+    with gpu.matrix.push_pop_projection():
+        gpu.matrix.load_projection_matrix(viewport.nudged_projection(context, TINT_OFFSET))
+        with gpu.matrix.push_pop():
+            gpu.matrix.multiply_matrix(owner.matrix_world)
+            shader.bind()
+            shader.uniform_float("color", COLOURS[axis][:3] + (TINT_ALPHA,))
+            batch.draw(shader)
+    gpu.state.depth_mask_set(True)
 
 
 class OPENCLARE_OT_loops_mirror(bpy.types.Operator):
     """Mirror the curves of the active overlay across the plane through the origin of the object across this axis.
-Its cut is drawn on the mesh; no curve crosses it, a point taken beyond it is pinned on it"""
+Its cut is drawn on the mesh and the side drawn on tinted; the other side holds the images of the curves"""
 
     bl_idname = "object.openclare_loops_mirror"
     bl_label = "Mirror"
@@ -340,21 +508,51 @@ Its cut is drawn on the mesh; no curve crosses it, a point taken beyond it is pi
         return {"FINISHED"}
 
 
-def draw_header(context, layout):
-    """The buttons X, Y, Z of the mirror, in the header of the Loops tool."""
-    owner = tool_state.target(context)
-    if owner is None:
-        return
+class OPENCLARE_OT_loops_mirror_side(bpy.types.Operator):
+    """The side of the mirror the curves are drawn on, tinted: click to draw on the other side.
+The other side holds the images of the curves, and no curve is drawn there"""
+
+    bl_idname = "object.openclare_loops_mirror_side"
+    bl_label = "Side Drawn On"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = tool_state.target(context)
+        return owner is not None and axis_of(owner) is not None
+
+    def execute(self, context):
+        flip(tool_state.target(context))
+        return {"FINISHED"}
+
+
+def draw_buttons(owner, layout):
+    """The buttons X, Y, Z of the mirror, lit for the axis it has (set or
+    followed), and the side drawn on."""
     row = layout.row(align=True)
     row.label(text="Mirror", icon="MOD_MIRROR")
     current = axis_of(owner)
     for index, axis in enumerate("XYZ"):
         row.operator(OPENCLARE_OT_loops_mirror.bl_idname, text=axis, depress=current == index).axis = axis
+    if current is not None:
+        row.operator(OPENCLARE_OT_loops_mirror_side.bl_idname, text=f"Draw {side_name(owner)}", icon="ARROW_LEFTRIGHT")
+
+
+def draw_header(context, layout):
+    """The buttons of the mirror in the header of the Loops tool."""
+    owner = tool_state.target(context)
+    if owner is not None:
+        draw_buttons(owner, layout)
+
+
+CLASSES = (OPENCLARE_OT_loops_mirror, OPENCLARE_OT_loops_mirror_side)
 
 
 def register():
-    bpy.utils.register_class(OPENCLARE_OT_loops_mirror)
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
 
 
 def unregister():
-    bpy.utils.unregister_class(OPENCLARE_OT_loops_mirror)
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)

@@ -353,6 +353,9 @@ def extrude(context, owner, k, n, place=None):
     control point `n` of loop `k`, at `place` or a little out: from an end
     the loop goes on; from inside a loop, a new loop from the point, pinned
     to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
+    if place is not None and mirror.on_image(owner, tuple(place)):
+        # On the side of the mirror's images: nothing is drawn there (M2).
+        raise Refused(mirror.refusal(owner))
     session = session_of(context, owner, k)
     loop = loops.layer(owner.data).items[k]
     if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))

@@ -32,6 +32,7 @@ A French version is in [USE_CASES.fr.md](USE_CASES.fr.md).
 | A mesh to paint vertex colours on | texture artists, game artists | vertices spread evenly, so the paint has the same resolution everywhere rather than blotches where the sculpt is coarse and waste where it is dense | the remesh with quads of one size (Adaptive Size at 0), or Output: Triangles, For: Simulation, for even triangles | Community | done |
 | Poles where the artist wants them | character artists | a pole moved off a joint or the face, pinned, the others placed round it | the poles of the last result kept on the object, drawn and edited on the result, those touched given to the next remesh; the tool to move them | Community | done, experimental (#249) |
 | A symmetric model | character artists | the same quads on both sides | Symmetry | Community | done |
+| Curves drawn on a symmetric model | character artists | curves drawn once, on one half, mirrored on the other | the mirror of Draw on Mesh: one side drawn on, tinted, the other holding the images; it follows the Symmetry or a Mirror modifier ([MESH_OVERLAY.md](MESH_OVERLAY.md) DOM-24) | Community | done |
 | Materials kept apart | all | each quad of the material under it, a line of edges between two | Materials | Community | done |
 | Primitives with the right poles | modellers | a quad sphere, cylinder or disc | Quad Shape menu | Community | planned (#159) |
 
