@@ -1,5 +1,5 @@
 """Enable Remesh Project: the one button an object to remesh has, and the
-dialog of five questions it opens, which sets the object up.
+five questions it asks in the panel, which set the object up.
 
 Shape, Use, Size, Guides, Pipeline. Each answer only picks settings the panel
 has already (a preset of the shape, Ask For Sizes and its Largest, Symmetry,
@@ -11,11 +11,11 @@ asks nothing.
 Once enabled (`OpenclareSettings.project_enabled`) the panel of the object is
 the usual one, filled.
 
-A Blender dialog closes whenever one of its buttons is pressed that runs an
-operator, so the steps are a dialog opened again at the next one, with the
-answers kept in the window manager (`OpenclareSetup`); the Quad Picker, which
-runs on the object, closes it too and opens it again, at the same step, when
-it ends.
+The questions are drawn in the panel of the object itself (the modifiers
+tab), not in a dialog: a Blender dialog stays open under its buttons, and a
+popup does not open from a script, so Back and Next, and the Quad Picker that
+runs on the object, would each leave a window behind. The answers are kept in
+the window manager (`OpenclareSetup`) while they are asked.
 """
 
 import ast
@@ -45,7 +45,7 @@ USES = (
     ("lowpoly", "Game asset, low poly", "Few faces, a clean silhouette"),
     ("print", "3D print or collision", "Triangles close to the shape"),
 )
-# What a preset says, in the dialog. Triangles is no preset: the Default one
+# What a preset says, in the questions. Triangles is no preset: the Default one
 # is written and Decimate reads none of it.
 SAYS = {
     "Default": "",
@@ -76,10 +76,10 @@ LOOPS = (
     "to Quads runs it again and closes the loops: the Refined model.",
 )
 
-# The dialog under way: whether it is open, the object it is about, its step,
+# The questions under way: whether they are asked, the object it is about, its step,
 # the size picked on the object (None while none was), and what the object
-# had before it was picked on, to put back if the dialog is given up.
-STATE = {"open": False, "owner": "", "step": 0, "size": None, "before": None, "picking": False}
+# had before it was picked on, to put back if the questions are given up.
+STATE = {"open": False, "owner": "", "step": 0, "size": None, "before": None}
 
 
 # What the answers say -------------------------------------------------------
@@ -185,7 +185,7 @@ def default_answers():
     return Answers()
 
 
-# The answers kept while the dialog is open ------------------------------------
+# The answers kept while the questions are asked ------------------------------------
 
 
 def preset_changed(self, _context):
@@ -207,10 +207,6 @@ class OpenclareSetup(bpy.types.PropertyGroup):
         default="NONE")
     hard: bpy.props.BoolProperty(name="Hard edges")
     sharp: bpy.props.BoolProperty(name="Edges marked Sharp")
-    size_mode: bpy.props.EnumProperty(
-        name="Size", items=[("KEEP", "Keep this size", "Next goes on to the guides"),
-                            ("PICK", "Pick on the object", "Next opens the Quad Picker on the object")],
-        default="KEEP")
     curves: bpy.props.BoolProperty(name="Curves drawn on the mesh", default=True)
     materials: bpy.props.BoolProperty(name="Materials", default=True)
 
@@ -222,7 +218,7 @@ def overlay_names(owner):
 
 
 def answers_of(owner, state):
-    """What the dialog's answers come to."""
+    """What the answers come to."""
     name = preset_of(state.source, state.use)
     tris = name == TRIANGLES
     names = overlay_names(owner)
@@ -239,29 +235,28 @@ def answers_of(owner, state):
 
 
 def current():
-    """The object of the dialog, or None."""
+    """The object the questions are about, or None."""
     return bpy.data.objects.get(STATE["owner"]) if STATE["open"] else None
 
 
 def restart(owner):
-    """A new dialog about `owner`: the first step, the answers of its
+    """New questions about `owner`: the first step, the answers of its
     Default preset."""
     if STATE["open"]:
-        # An earlier dialog that was given up: what its picker changed goes back.
+        # Earlier questions that were given up: what its picker changed goes back.
         close()
     settings = owner.openclare
-    STATE.update(open=True, owner=owner.name, step=0, size=None, picking=False,
+    STATE.update(open=True, owner=owner.name, step=0, size=None,
                  before=(settings.largest_quad, settings.target))
     state = bpy.context.window_manager.openclare_setup
     state.source, state.use, state.density, state.symmetry = "sculpt", "subdiv", "3000", "NONE"
     # Curves are followed where the mesh has some.
-    state.size_mode = "KEEP"
     state.curves = bool(overlay_names(owner))
     preset_changed(state, None)
 
 
 def close(restore=True):
-    """The dialog is over. Given up, what the Quad Picker changed is put back."""
+    """The questions are over. Given up, what the Quad Picker changed is put back."""
     owner = current()
     if restore and owner is not None and STATE["before"] is not None and not owner.openclare.project_enabled:
         # The target first: a Largest of 0 under Sizes is filled in.
@@ -269,39 +264,21 @@ def close(restore=True):
         owner.openclare.target = target
         owner.openclare.largest_quad = largest
 
-    STATE.update(open=False, owner="", step=0, size=None, before=None, picking=False)
-
-
-def reopen():
-    """The dialog opened again, where it was, as soon as Blender can."""
-    def run():
-        windows = bpy.context.window_manager.windows
-        if STATE["open"] and windows:
-            with bpy.context.temp_override(window=windows[0]):
-                bpy.ops.object.openclare_setup("INVOKE_DEFAULT", resume=True)
-        return None
-
-    bpy.app.timers.register(run, first_interval=0.0)
+    STATE.update(open=False, owner="", step=0, size=None, before=None)
 
 
 def picked(_owner, size):
-    """A size picked on the object while the dialog is shut."""
+    """A size picked on the object."""
     if STATE["open"]:
         STATE["size"] = size
 
 
-def picker_ended(_context):
-    """The Quad Picker the dialog started is over: the dialog is back."""
-    if STATE["open"] and STATE["picking"]:
-        STATE["picking"] = False
-        reopen()
+
+# The questions in the panel ---------------------------------------------------
 
 
-# The dialog -----------------------------------------------------------------
-
-
-def wrapped(layout, text, width=64, icon="NONE", dim=False):
-    """`text` in as many lines as the width of the dialog takes."""
+def wrapped(layout, text, width=30, icon="NONE", dim=False):
+    """`text` in as many lines as the width of the panel takes."""
     column = layout.column(align=True)
     column.scale_y = 0.85
     column.active = not dim
@@ -310,13 +287,14 @@ def wrapped(layout, text, width=64, icon="NONE", dim=False):
 
 
 def draw_steps(layout):
-    """Where the dialog is: the five steps, the one under way marked."""
+    """Where the questions are: the step under way, and the five of them."""
     row = layout.row(align=True)
-    for number, name in enumerate(STEPS):
-        mark = "CHECKMARK" if number < STATE["step"] else "RADIOBUT_ON" if number == STATE["step"] else "RADIOBUT_OFF"
-        label = row.row(align=True)
-        label.active = number <= STATE["step"]
-        label.label(text=f"{number + 1}  {name}", icon=mark)
+    row.label(text=f"Step {STATE['step'] + 1} of {len(STEPS)}: {STEPS[STATE['step']]}")
+    for number in range(len(STEPS)):
+        dot = row.row(align=True)
+        dot.ui_units_x = 0.9
+        dot.label(text="", icon="RADIOBUT_ON" if number == STATE["step"] else "CHECKMARK" if number < STATE["step"]
+                  else "RADIOBUT_OFF")
 
 
 def draw_options(layout, state, prop, options, columns=1):
@@ -327,7 +305,7 @@ def draw_options(layout, state, prop, options, columns=1):
         row = box.row()
         row.scale_y = 1.3
         row.prop_enum(state, prop, identifier, text=label)
-        wrapped(box, sub, width=34 if columns > 1 else 64, dim=True)
+        wrapped(box, sub, width=30, dim=True)
 
 
 def draw_shape(layout, owner, state, context):
@@ -373,11 +351,7 @@ def draw_size(layout, owner, state, context):
     row = layout.row(align=True)
     row.label(text="Largest")
     row.label(text=picker.length_text(context, size))
-    modes = layout.row(align=True)
-    modes.prop(state, "size_mode", expand=True)
-    if state.size_mode == "PICK":
-        wrapped(layout, "Press Next, then press on the object and drag to size a quad there; Enter keeps it. The "
-                "questions come back after.", dim=True, icon="EYEDROPPER")
+    layout.operator(OPENCLARE_OT_setup_go.bl_idname, text="Pick on the object", icon="EYEDROPPER").action = "PICK"
     box = layout.box().column(align=True)
     box.label(text=f"≈ {round(area / (size * size) / 10.0) * 10:,} quads of this size would cover {owner.name}.")
     turn = values_of(name)["quads_per_turn"]
@@ -452,6 +426,32 @@ def draw_pipeline_step(layout, owner, state, context):
 DRAWERS = (draw_shape, draw_use, draw_size, draw_guides, draw_pipeline_step)
 
 
+def draw_wizard(layout, context):
+    """The questions of the object shown, with Back and Next side by side."""
+    owner = current()
+    if owner is None:
+        return
+    state = context.window_manager.openclare_setup
+    box = layout.box()
+    head = box.row()
+    head.label(text="Set Up Remesh Project", icon="OBJECT_DATA")
+    head.operator(OPENCLARE_OT_setup_go.bl_idname, text="", icon="X", emboss=False).action = "CLOSE"
+    draw_steps(box)
+    box.separator()
+    DRAWERS[STATE["step"]](box.column(), owner, state, context)
+    box.separator()
+    foot = box.row()
+    foot.operator(OPENCLARE_OT_setup_go.bl_idname,
+                  text="Skip", icon="FF").action = "SKIP"
+    wrapped(box, "Skip: " + ("Default settings, no question asked." if STATE["step"] == 0
+                             else "enable with the answers given so far."), dim=True)
+    buttons = foot.row(align=True)
+    if STATE["step"] > 0:
+        buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
+    buttons.operator(OPENCLARE_OT_setup_go.bl_idname,
+                     text="Enable Project" if STATE["step"] == LAST else "Next").action = "NEXT"
+
+
 class OPENCLARE_OT_setup(bpy.types.Operator):
     """Set this object up for a remesh: a few questions pick the settings, and explain the pipeline"""
 
@@ -459,89 +459,44 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
     bl_label = "Enable Remesh Project"
     bl_options = {"INTERNAL"}
 
-    # Opened again at the step it was left at, not from the start.
-    resume: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
-
     @classmethod
     def poll(cls, context):
         return object_to_remesh(context) is not None
 
-    def invoke(self, context, event):
-        owner = object_to_remesh(context)
-        if not (self.resume and STATE["open"] and STATE["owner"] == owner.name):
-            restart(owner)
-        label = "Enable Project" if STATE["step"] == LAST else "Next"
-        return context.window_manager.invoke_props_dialog(self, width=600, title="Set Up Remesh Project",
-                                                          confirm_text=label)
-
-    def draw(self, context):
-        owner = current()
-        if owner is None:
-            # Skip enabled the project while the dialog was open.
-            self.layout.label(text="Remesh project enabled. Its settings are in the panel.", icon="CHECKMARK")
-            return
-        state = context.window_manager.openclare_setup
-        layout = self.layout
-        head = layout.row()
-        head.label(text=owner.name, icon="OBJECT_DATA")
-        draw_steps(head)
-        layout.separator()
-        DRAWERS[STATE["step"]](layout.column(), owner, state, context)
-        layout.separator()
-        foot = layout.row()
-        foot.operator(OPENCLARE_OT_setup_go.bl_idname,
-                      text="Skip: Default settings" if STATE["step"] == 0 else "Skip: enable with these answers"
-                      ).action = "SKIP"
-        if STATE["step"] > 0:
-            foot.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
-
     def execute(self, context):
-        owner = current()
-        if owner is None:
-            return {"CANCELLED"}
-        state = context.window_manager.openclare_setup
-        if STATE["step"] == 2 and state.size_mode == "PICK" and preset_of(state.source, state.use) != TRIANGLES:
-            # The dialog is shut now: the picker runs on the object, and the
-            # dialog comes back at this step, with the size picked kept.
-            state.size_mode = "KEEP"
-            STATE["picking"] = True
-            if bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT") != {"RUNNING_MODAL"}:
-                STATE["picking"] = False
-                reopen()
-            return {"FINISHED"}
-        if STATE["step"] < LAST:
-            STATE["step"] += 1
-            reopen()
-            return {"FINISHED"}
-        enable(owner, answers_of(owner, state))
-        close(restore=False)
+        restart(object_to_remesh(context))
         return {"FINISHED"}
 
 
 class OPENCLARE_OT_setup_go(bpy.types.Operator):
-    """Back, or enable with the answers given so far"""
+    """A step of the questions: Back, Next, pick the size on the object, enable with the answers given so far, or
+    give up"""
 
     bl_idname = "object.openclare_setup_go"
     bl_label = "Set Up Remesh Project"
     bl_options = {"INTERNAL"}
 
     action: bpy.props.EnumProperty(
-        items=[("BACK", "Back", ""), ("SKIP", "Skip", "")], options={"SKIP_SAVE"})
+        items=[(name, name.title(), "") for name in ("BACK", "NEXT", "SKIP", "PICK", "CLOSE")],
+        options={"SKIP_SAVE"})
 
     def execute(self, context):
         owner = current()
         if owner is None:
             return {"CANCELLED"}
-        # A button of a dialog leaves it open: Back draws the step before in it.
-        # Skip enables, and the dialog says so until it is closed.
+        state = context.window_manager.openclare_setup
         if self.action == "BACK":
             STATE["step"] = max(0, STATE["step"] - 1)
-            return {"FINISHED"}
-        if STATE["step"] == 0:
-            enable(owner, default_answers())
+        elif self.action == "NEXT" and STATE["step"] < LAST:
+            STATE["step"] += 1
+        elif self.action == "PICK":
+            bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT")
+        elif self.action == "CLOSE":
+            close()
         else:
-            enable(owner, answers_of(owner, context.window_manager.openclare_setup))
-        close(restore=False)
+            enable(owner, default_answers() if self.action == "SKIP" and STATE["step"] == 0
+                   else answers_of(owner, state))
+            close(restore=False)
         return {"FINISHED"}
 
 
@@ -551,13 +506,10 @@ CLASSES = (OpenclareSetup, OPENCLARE_OT_setup, OPENCLARE_OT_setup_go)
 def register():
     bpy.types.WindowManager.openclare_setup = bpy.props.PointerProperty(type=OpenclareSetup)
     picker.PICKED.append(picked)
-    picker.ENDED.append(picker_ended)
 
 
 def unregister():
     if picked in picker.PICKED:
         picker.PICKED.remove(picked)
-    if picker_ended in picker.ENDED:
-        picker.ENDED.remove(picker_ended)
     del bpy.types.WindowManager.openclare_setup
     close(restore=False)

@@ -108,6 +108,9 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
     def draw_enable(self, context):
         """An object not set up yet has the one button: its questions set the
         remesh up, and the settings come after."""
+        if setup.STATE["open"] and setup.STATE["owner"] == object_to_remesh(context).name:
+            setup.draw_wizard(self.layout, context)
+            return
         column = self.layout.column(align=True)
         button = column.row()
         button.scale_y = 2.4

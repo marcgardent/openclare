@@ -106,9 +106,8 @@ assert settings.output == "TRIANGLES" and settings.triangles_for == "SHAPE" and 
 assert settings.quads == 10000 and not settings.use_hard_edges and settings.project_enabled
 setup.close(restore=False)
 
-# The Quad Picker closes the dialog and opens it again where it was: the size
-# picked while it was shut is the answer, and a dialog given up puts back what
-# the picker changed.
+# The size picked with the Quad Picker is the answer, and questions given up
+# put back what the picker changed.
 owner = fresh()
 setup.restart(owner)
 setup.STATE["step"] = 2
@@ -117,16 +116,6 @@ picker.apply(owner.openclare, 0.4)
 for hook in picker.PICKED:
     hook(owner, 0.4)
 assert setup.STATE["size"] == 0.4
-reopened = []
-setup.reopen = lambda: reopened.append(setup.STATE["step"])
-setup.STATE["picking"] = True
-for hook in picker.ENDED:
-    hook(bpy.context)
-assert reopened == [2] and not setup.STATE["picking"], "the dialog did not come back at its step"
-# A picker the dialog did not start does not open it.
-for hook in picker.ENDED:
-    hook(bpy.context)
-assert reopened == [2]
 setup.close()
 assert (owner.openclare.largest_quad, owner.openclare.target) == before, "a given-up dialog left the pick"
 assert not owner.openclare.project_enabled

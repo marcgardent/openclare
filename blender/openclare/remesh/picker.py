@@ -67,10 +67,9 @@ class Square:
 # is under way, and the square drawn, or None.
 STATE = {"owner": "", "on": False, "square": None}
 HANDLES = []
-# Who is told a size was picked (the owner, the side), and that the picker is
-# over, however it ended: the dialog of Enable Remesh Project shuts for it and
-# opens again after (`setup`).
-PICKED, ENDED = [], []
+# Who is told a size was picked (the owner, the side): the questions of Enable
+# Remesh Project take it as their answer (`setup`).
+PICKED = []
 # What turns the view, which the eyedropper lets through.
 VIEW_KEYS = {"HOME", "NDOF_MOTION", "MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE", "WHEELINMOUSE", "WHEELOUTMOUSE",
              "TRACKPADPAN", "TRACKPADZOOM", "MOUSEROTATE", "MOUSESMARTZOOM", "NUMPAD_PERIOD", "ACCENT_GRAVE"} | {
@@ -295,8 +294,6 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         if context.workspace is not None:
             context.workspace.status_text_set(None)
         redraw()
-        for hook in list(ENDED):
-            hook(context)
 
 
 def draw_button(layout, settings):
