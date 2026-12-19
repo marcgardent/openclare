@@ -4,8 +4,7 @@ dialog of five questions it opens, which sets the object up.
 Shape, Use, Size, Guides, Pipeline. Each answer only picks settings the panel
 has already (a preset of the shape, Ask For Sizes and its Largest, Symmetry,
 what the quads follow): nothing reaches the engine that the panel could not
-set. Beside the questions, a picture of the pipeline lights the stages that
-the answers of the step tune. Skip enables with the answers given so far, the
+set. Skip enables with the answers given so far, the
 rest from their preset; on the first step it enables the Default preset and
 asks nothing.
 
@@ -25,7 +24,6 @@ import textwrap
 
 import bpy
 
-from ..base.icons import ICONS
 from ..base.objects import object_to_remesh
 from . import curves, picker, settings as remesh_settings
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
@@ -60,22 +58,6 @@ SAYS = {
                  "and materials are not followed.",
 }
 TRIANGLES = "Triangles"
-# What the picture beside the questions says, for each step.
-PIPELINE_SAYS = (
-    "The kind of shape tunes Field, how closely the edges follow its bends, and Mesh, how the quads sit on the "
-    "surface.",
-    "The use tunes Field, how many poles are kept, and how Quantize trades regularity for the shape.",
-    "Prepare sizes the quads, from the largest down to where the shape bends. Quantize rounds the sides to whole "
-    "quads.",
-    "Prepare reads every line to hold. Layout must keep each one: where its map lets go, the piece is laid out "
-    "again.",
-    "Five stages, three loops. The progress over the 3D viewport shows them in the same order during a remesh.",
-)
-PIPELINE_SAYS_TRIANGLES = (
-    None,
-    "Triangles for printing come from Blender’s Decimate: this pipeline is not run.",
-    "Decimate keeps this number of triangles.",
-)
 STAGES = (
     ("Prepare", "analysis, preprocessing, sizing, refinement", "Reads the triangles, the lines to hold and the "
      "sizes asked for.", "tris"),
@@ -340,22 +322,7 @@ def draw_options(layout, state, prop, options, columns=1):
         row = box.row()
         row.scale_y = 1.3
         row.prop_enum(state, prop, identifier, text=label)
-        wrapped(box, sub, width=44 if columns > 1 else 64, dim=True)
-
-
-def preview_icon(step, triangles):
-    """The picture of the pipeline for `step`: none lit for triangles."""
-    return ICONS.get(f"pipeline_{5 if triangles else step + 1}")
-
-
-def draw_pipeline(layout, step, triangles):
-    layout.label(text="THE PIPELINE")
-    picture = preview_icon(step, triangles)
-    if picture is not None:
-        layout.template_icon(icon_value=picture.icon_id, scale=10.0)
-    said = PIPELINE_SAYS_TRIANGLES[step] if triangles and step < len(PIPELINE_SAYS_TRIANGLES) and \
-        PIPELINE_SAYS_TRIANGLES[step] else PIPELINE_SAYS[step]
-    wrapped(layout, said, width=36)
+        wrapped(box, sub, width=34 if columns > 1 else 64, dim=True)
 
 
 def draw_shape(layout, owner, state, context):
@@ -495,7 +462,7 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
         if not (self.resume and STATE["open"] and STATE["owner"] == owner.name):
             restart(owner)
         label = "Enable Project" if STATE["step"] == LAST else "Next"
-        return context.window_manager.invoke_props_dialog(self, width=820, title="Set Up Remesh Project",
+        return context.window_manager.invoke_props_dialog(self, width=600, title="Set Up Remesh Project",
                                                           confirm_text=label)
 
     def draw(self, context):
@@ -508,9 +475,7 @@ class OPENCLARE_OT_setup(bpy.types.Operator):
         head.label(text=owner.name, icon="OBJECT_DATA")
         draw_steps(head)
         layout.separator()
-        split = layout.split(factor=0.72)
-        DRAWERS[STATE["step"]](split.column(), owner, state, context)
-        draw_pipeline(split.column(), STATE["step"], preset_of(state.source, state.use) == TRIANGLES)
+        DRAWERS[STATE["step"]](layout.column(), owner, state, context)
         layout.separator()
         foot = layout.row()
         skip = foot.operator(OPENCLARE_OT_setup_go.bl_idname,

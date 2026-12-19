@@ -131,10 +131,6 @@ setup.close()
 assert (owner.openclare.largest_quad, owner.openclare.target) == before, "a given-up dialog left the pick"
 assert not owner.openclare.project_enabled
 
-# The pictures of the pipeline are there, one for each step.
-from openclare.base.icons import ICONS  # noqa: E402
-assert all(f"pipeline_{n}" in ICONS for n in range(1, 6))
-
 # The panel: an object not set up has the one button; once it is, the blocks.
 owner = fresh()
 panel = bpy.types.OPENCLARE_PT_panel
