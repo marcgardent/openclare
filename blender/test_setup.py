@@ -137,4 +137,44 @@ assert panel.poll(bpy.context) and bpy.types.OPENCLARE_PT_input.poll(bpy.context
 setup.enable(owner, setup.default_answers())
 assert bpy.types.OPENCLARE_PT_input.poll(bpy.context) is True
 
+# The modifier offers the models there are, and applying it ends the project.
+from openclare.remesh import shown  # noqa: E402
+
+
+def adopt(owner, name, keep=True):
+    bpy.ops.mesh.primitive_cube_add()
+    made = bpy.context.active_object
+    shown.adopt(owner, made, name, keep)
+    bpy.context.view_layer.objects.active = owner
+
+
+def items(owner):
+    switch = next(n for n in shown.modifier_of(owner).node_group.nodes if n.bl_idname == "GeometryNodeMenuSwitch")
+    return tuple(item.name for item in switch.enum_items)
+
+
+owner = fresh()
+setup.enable(owner, setup.default_answers())
+adopt(owner, "Draft")
+assert items(owner) == ("Source", "Draft"), items(owner)
+assert shown.choice(owner) == "Draft"
+adopt(owner, "Refined", keep=True)
+assert items(owner) == ("Source", "Draft", "Refined"), items(owner)
+assert shown.choice(owner) == "Refined"
+adopt(owner, "Draft")
+assert items(owner) == ("Source", "Draft") and owner.openclare_refined is None
+adopt(owner, "Refined", keep=False)
+assert items(owner) == ("Source", "Refined") and owner.openclare_draft is None
+assert shown.choice(owner) == "Refined"
+adopt(owner, "Draft")
+adopt(owner, "Refined")
+bpy.ops.object.select_all(action="DESELECT")
+owner.select_set(True)
+bpy.context.view_layer.objects.active = owner
+bpy.ops.object.modifier_apply(modifier=shown.MODIFIER)
+assert shown.applied(owner) and not is_enabled(owner) and not bpy.types.OPENCLARE_PT_input.poll(bpy.context)
+assert panel.poll(bpy.context)
+setup.enable(owner, setup.default_answers())
+assert owner.openclare_draft is None and owner.openclare_refined is None and is_enabled(owner)
+
 print("SETUP OK")

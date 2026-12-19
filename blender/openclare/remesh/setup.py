@@ -25,7 +25,7 @@ import textwrap
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import curves, picker, settings as remesh_settings
+from . import curves, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -58,23 +58,16 @@ SAYS = {
                  "and materials are not followed.",
 }
 TRIANGLES = "Triangles"
-STAGES = (
-    ("Prepare", "analysis, preprocessing, sizing, refinement", "Reads the triangles, the lines to hold and the "
-     "sizes asked for.", "tris"),
-    ("Field", "cross field, singularities", "Turns a field of quad directions over the surface and places the "
-     "poles.", "poles"),
-    ("Layout", "layout, parametrization", "Cuts the surface into rectangles and flattens each into a map.", "rects"),
-    ("Quantize", "quantization", "Gives each side a whole number of quads, so the loops close.", "lengths"),
-    ("Mesh", "meshing, relaxation, fitting, extraction", "Builds the quads, relaxes them, fits them on the shape.",
-     "quads"),
+# What the last step says.
+CURVES_SAY = ("You can now add curves to structure the remesher: draw them on the object in the 3D view, and the "
+              "quads follow them.")
+MODELS_SAY = "The result is in a modifier of the object, Show, with up to three models:"
+MODELS = (
+    ("Source", "the original, shown as it is."),
+    ("Draft", "the first cast, in seconds: it judges the settings."),
+    ("Refined", "the optimized model, with its loops closed."),
 )
-LOOPS = (
-    "Tries. A map that lets go of a held line, or folds over, sends its piece back to Prepare, on a work mesh of "
-    "another size. If no try holds, the first is kept.",
-    "Searches. Up to 21, several at once, to close the loops.",
-    "Two passes. Draft runs it all once with the loops left as they come, to judge the settings in seconds. Remesh "
-    "to Quads runs it again and closes the loops: the Refined model.",
-)
+APPLY_SAY = "When it is right, Apply the modifier: the model shown becomes the mesh of the object."
 
 # The questions under way: whether they are asked, the object it is about, its step,
 # the size picked on the object (None while none was), and what the object
@@ -160,6 +153,8 @@ def enable(owner, answers):
     """Sets `owner` up as the answers say, with the settings of the panel, and
     marks it as a remesh project. Its mesh is not touched."""
     settings = owner.openclare
+    # An earlier project whose modifier was applied is over.
+    shown.forget(owner)
     for name, value in values_of(answers.preset).items():
         setattr(settings, name, value)
     settings.use_hard_edges, settings.use_marked_sharp = answers.hard, answers.sharp
@@ -416,16 +411,20 @@ def project_summary(owner, state, context):
 
 
 def draw_pipeline_step(layout, owner, state, context):
-    layout.label(text="How openclare remeshes")
-    for name, words, does, out in STAGES:
-        box = layout.box().column(align=True)
-        box.label(text=f"{name}  →  {out}")
-        wrapped(box, f"{words}: {does}", dim=True)
-    for line in LOOPS:
-        wrapped(layout, line, icon="FILE_REFRESH")
+    layout.label(text="Structure it, then compute")
+    wrapped(layout, CURVES_SAY, icon="CURVE_BEZCURVE")
+    wrapped(layout, MODELS_SAY, icon="MODIFIER")
+    box = layout.box().column(align=True)
+    for name, does in MODELS:
+        wrapped(box, f"{name}: {does}", dim=True)
+    wrapped(layout, APPLY_SAY, icon="CHECKMARK")
     box = layout.box().column(align=True)
     box.label(text="Your project")
     wrapped(box, project_summary(owner, state, context))
+    row = layout.row(align=True)
+    row.scale_y = 1.4
+    row.operator(OPENCLARE_OT_setup_go.bl_idname, text="Compute Draft").action = "DRAFT"
+    row.operator(OPENCLARE_OT_setup_go.bl_idname, text="Compute Refined").action = "REFINED"
 
 
 DRAWERS = (draw_shape, draw_use, draw_size, draw_guides, draw_pipeline_step)
@@ -495,7 +494,7 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
     bl_options = {"INTERNAL"}
 
     action: bpy.props.EnumProperty(
-        items=[(name, name.title(), "") for name in ("BACK", "NEXT", "SKIP", "PICK", "CLOSE")],
+        items=[(name, name.title(), "") for name in ("BACK", "NEXT", "SKIP", "PICK", "CLOSE", "DRAFT", "REFINED")],
         options={"SKIP_SAVE"})
 
     def execute(self, context):
@@ -511,6 +510,11 @@ class OPENCLARE_OT_setup_go(bpy.types.Operator):
             bpy.ops.object.openclare_quad_size("INVOKE_DEFAULT")
         elif self.action == "CLOSE":
             close()
+        elif self.action in ("DRAFT", "REFINED"):
+            # Enabled with the answers, then the first run, as the panel's buttons make it.
+            enable(owner, answers_of(owner, state))
+            close(restore=False)
+            bpy.ops.object.openclare_remesh("INVOKE_DEFAULT", draft=self.action == "DRAFT")
         else:
             enable(owner, default_answers() if self.action == "SKIP" and STATE["step"] == 0
                    else answers_of(owner, state))
