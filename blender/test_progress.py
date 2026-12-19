@@ -146,6 +146,11 @@ tries.next_pass(7.0)
 assert tries.tried() is None and progress.height(tries) == progress.HEIGHT
 print("TRIES OK")
 
+# What the first of three pieces tells, laid out again, until it is done.
+PIECE_ONE_AGAIN = [f"piece 1 of 3: {stage}" for stage in ("preprocessing", "sizing", "cross field", "singularities",
+                                                          "layout", "quantization", "meshing", "relaxation",
+                                                          "fitting", "done")]
+
 # Three pieces: a gauge is done once every piece is past it, the counts
 # are summed, the searches shown are those of a piece searching.
 pieces = progress.Progress(0.0)
@@ -160,6 +165,21 @@ tell(pieces, ["piece 1 of 3: layout", "piece 1 of 3: quantization", "piece 1 of 
 cells, first, total = pieces.cells()
 assert (first, total) == (2, 21) and cells[:10] == ["done"] + ["run"] * 8 + ["wait"], cells
 assert "Remesh to Quads · 3 pieces" in texts(progress.diagram(pieces, 4.0))
+# The two small pieces meshed and done while the first is still searching:
+# Mesh is no longer under way, and says how many pieces are done.
+for piece in ("piece 2 of 3", "piece 3 of 3"):
+    tell(pieces, [f"{piece}: layout", f"{piece}: quantization", f"{piece}: meshing", f"{piece}: relaxation",
+                  f"{piece}: fitting"], 4.0)
+assert pieces.state(4) == "run"
+tell(pieces, ["piece 2 of 3: done", "piece 3 of 3: done"], 5.0)
+assert pieces.state(4) == "wait" and pieces.state(3) == "run" and pieces.pieces_done() == 2, {k: p.at for k, p in pieces.pieces.items()}
+assert any(text.startswith("Mesh  2 / 3") for text in texts(progress.diagram(pieces, 5.0))), texts(progress.diagram(pieces, 5.0))
+# Laid out again from its analysis, the first piece is back at Prepare, the
+# others still done.
+tell(pieces, ["piece 1 of 3: again: on another work mesh", "piece 1 of 3: analysis"], 6.0)
+assert pieces.state(0) == "run" and pieces.state(4) == "wait"
+tell(pieces, PIECE_ONE_AGAIN, 7.0)
+assert pieces.state(4) == "done" and pieces.pieces_done() == 3 and pieces.ended[4] == 7.0, pieces.state(4)
 print("PIECES OK")
 
 # A layout too small to close loops on: a single search told, no ways.

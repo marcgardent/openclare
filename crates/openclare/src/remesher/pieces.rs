@@ -7,7 +7,7 @@ use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::{Report, Target};
 use crate::preprocess::GuideCurve;
-use crate::recorder::{self, OwnedShape, Recorder, STAGES, Shape};
+use crate::recorder::{self, OwnedShape, PIECE_DONE, Recorder, STAGES, Shape};
 use crate::spatial::Bvh;
 use crate::thickness;
 
@@ -234,6 +234,10 @@ impl Stitching<'_> {
                 done = again;
             }
         }
+        // Told, for those who follow the run: the pieces are meshed at the
+        // same time, and a small one is done while a large one is still
+        // being prepared. A stop asked for now changes nothing: it is done.
+        let _ = recorder.begin(PIECE_DONE);
         done
     }
 }
