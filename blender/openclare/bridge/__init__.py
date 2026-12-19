@@ -34,11 +34,11 @@ from ..mesh_overlay import (
 )
 from ..remesh import (
     curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles, preview,
-    rows_drawn, settings, shown,
+    rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 
-CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *panels.CLASSES)
+CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *panels.CLASSES)
 
 # What the remesh reads of each curve, kept by the overlay as attributes of
 # its curves under these names, which files of before kept them by.
@@ -256,6 +256,7 @@ def register(package, folder):
         bpy.utils.register_class(cls)
     curve_panels.register()
     picker.register()
+    setup.register()
     preview.register()
     column.register()
     edit.register()
@@ -308,6 +309,7 @@ def unregister(folder):
     loops.unregister()
     live_patches.unregister()
     shown.unregister()
+    setup.unregister()
     picker.unregister()
     bpy.utils.unregister_preset_path(folder)
     for handlers, handler in HANDLERS:

@@ -29,3 +29,9 @@ def is_source(context):
     """The object shown is one to remesh: a mesh that is not a result."""
     owner = object_to_remesh(context)
     return owner is not None and source_of(owner) is None
+
+
+def is_enabled(owner):
+    """The object is set up for a remesh (Enable Remesh Project), or already
+    holds models of one: its settings are shown."""
+    return owner is not None and (owner.openclare.project_enabled or models_of(owner))
