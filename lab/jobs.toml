@@ -1075,6 +1075,23 @@ budget = [2970, 3000, 3030]
 ref = ["111ead0", "8b7041a"]
 
 [[batch]]
+name = "three-budgets-525"
+description = "PR #525 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (e2be1c1, the main it branched from, and 2069ae2, the head of PR #525): the curvature and the size diffused over a length instead of averaged with the neighbours, which changes the sizes of every run. Its test of the ogre at 2000 quads finds the corners 9.28 degrees off a right angle against 8.67 on main, and the mesh closer at 600: this says whether that holds over the models."
+category = "quick-bench"
+needs = ["engine", "source"]
+command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
+report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
+parameters = { preset = "organic" }
+memory_limit_gb = 32
+timing_matters = false
+
+[batch.axes]
+model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
+         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
+budget = [2970, 3000, 3030]
+ref = ["e2be1c1", "2069ae2"]
+
+[[batch]]
 name = "drawn-loops"
 description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on 111ead0, the main before PR #372, and on 8b7041a, PR #372 squashed on main. The script is read from ebb4c82, the commit that brought it: neither side has it. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than on 111ead0 on any solid, turned_quads 1 at most in all, told."
 category = "quick-bench"
