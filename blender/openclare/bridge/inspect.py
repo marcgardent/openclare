@@ -37,9 +37,10 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         boxes = context.scene.openclare_inspect
-        column = layout.column(heading="Display", align=True)
+        layout.label(text="Display")
+        column = layout.column(align=True)
         if experimental.shown():
-            column.prop(boxes, "poles", icon=experimental.ICON)
+            draw_experimental(column, boxes, "poles")
         column.prop(boxes, "curves")
         marks = column.column(align=True)
         marks.active = boxes.curves
@@ -48,7 +49,7 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
             row.separator(factor=2.0)
             row.prop(boxes, name)
         if experimental.shown():
-            column.prop(boxes, "helices", icon=experimental.ICON)
+            draw_experimental(column, boxes, "helices")
             said = helices.summary(context)
             if said:
                 column.label(text=said, icon="INFO")
@@ -56,11 +57,19 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
         column.prop(boxes, "symmetry")
 
 
+def draw_experimental(column, boxes, name):
+    """The checkbox `name`, with the mark of an experimental feature after
+    it; its row, for more."""
+    row = column.row(align=True)
+    row.prop(boxes, name)
+    row.label(text="", icon=experimental.ICON)
+    return row
+
+
 def draw_patches(column, boxes):
     """The checkbox of the patches, the button that makes a mesh of them,
     and what Live Patches says while they are shown."""
-    row = column.row(align=True)
-    row.prop(boxes, "patches", icon=experimental.ICON)
+    row = draw_experimental(column, boxes, "patches")
     if live_patches.is_on():
         row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
     said = live_patches.status_text()

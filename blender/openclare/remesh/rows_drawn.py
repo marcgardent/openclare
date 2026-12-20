@@ -18,30 +18,31 @@ RED_FILL = (0.9, 0.15, 0.15, 0.3)
 END_SIZE = 10.0
 
 
-def draw_along_curves(owner, places, eye, backwards, perspective, lift, shader):
-    """The rows of quads along the curves of `owner`, as last laid."""
+def draw_along_curves(owner, places, eye, backwards, perspective, lift, shader, kept=None):
+    """The rows of quads along the curves of `owner`, as last laid; along
+    those `kept` says (a function of a curve), when it is given."""
     rows = loop_rows.quads_shown(owner)
     if rows:
-        draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader)
+        draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader, kept)
 
 
-def each_row(owner, rows):
+def each_row(owner, rows, kept=None):
     """The rows of quads drawn, with the loop of each: along the loops
-    shown, and their mirrors."""
+    shown, and their mirrors; of those, the ones `kept` says if given."""
     for loop, row in zip(curves.items(owner), rows):
-        if row is not None and curves.visible(loop):
+        if row is not None and curves.visible(loop) and (kept is None or kept(loop)):
             for one in [row] + row["mirrors"]:
                 yield loop, one
 
 
-def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader):
+def draw_rows(rows, owner, places, eye, backwards, perspective, lift, shader, kept=None):
     """The rows of quads along the loops: their edges in the colour of the
     loop, the quads that cannot be laid filled in red, a red dot at each
     open end."""
     flat = gpu.shader.from_builtin("UNIFORM_COLOR")
     dots = gpu.shader.from_builtin("POINT_UNIFORM_COLOR")
     shader.uniform_float("lineWidth", ROW_WIDTH)
-    for loop, row in each_row(owner, rows):
+    for loop, row in each_row(owner, rows, kept):
         for matrix in places:
 
             def seen(points):

@@ -7,7 +7,8 @@ drawn but the curves, nothing said in their list but their names.
   None for none.
 - `drawn_on_curves`: functions called after the curves are drawn on the
   object worked on, with (owner, places, eye, backwards, perspective, lift,
-  shader) as `overlay.draw_loops` has them.
+  shader) as `overlay.draw_loops` has them, and `kept`: None while the
+  Loops tool draws every curve, else whether a curve is drawn.
 - `curve_said(owner, loop, index)`: what a row of the list of the curves
   says of its curve after its name: (alarm, text), the alarm an icon of
   error, the text None for nothing.

@@ -105,7 +105,8 @@ def draw_loops():
         # while the source is worked on only: a result lies over it, and on
         # it the curves are lines alone.
         for drawn in hooks.drawn_on_curves():
-            drawn(owner, places, eye, backwards, view.is_perspective, lift, shader)
+            drawn(owner, places, eye, backwards, view.is_perspective, lift, shader,
+                  kept=None if tool else hooks.curve_inspected)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
 
