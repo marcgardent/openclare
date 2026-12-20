@@ -127,3 +127,20 @@ fn the_edges_of_a_cube_stay_sharp() {
     }
     assert!(sharp_length > 0.9 * 24.0, "only {sharp_length} of the 24 of the edges of the cube are sharp");
 }
+
+#[test]
+fn a_cube_of_twelve_triangles_stays_a_cube() {
+    // Few faces, a small detail: the forms are finer than the mesh, its
+    // corners where they were, not cut down to a few triangles.
+    let cube = primitives::cube(1);
+    let made = forms(&cube, 0.01).unwrap().mesh;
+    assert!(made.triangles.len() > 1000, "{} triangles", made.triangles.len());
+    for corner in [-1.0f64, 1.0] {
+        for axis in 0..3 {
+            let reach = made.positions.iter().map(|p| [p.x, p.y, p.z][axis] * corner).fold(f64::MIN, f64::max);
+            assert!((reach - 1.0).abs() < 0.01, "the cube reaches {reach} along axis {axis}");
+        }
+    }
+    let corner = made.positions.iter().map(|p| p.x + p.y + p.z).fold(f64::MIN, f64::max);
+    assert!(corner > 2.95, "its corner is cut: {corner} of 3");
+}

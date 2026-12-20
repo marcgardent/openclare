@@ -32,6 +32,8 @@ use crate::math::{INVALID, Vec3};
 use crate::mesh::{Topology, TriMesh};
 use crate::spatial::Bvh;
 
+/// The most triangles forms of a mesh of fewer have.
+const FINEST: usize = 100_000;
 /// How many times the normals are filtered, each time with guides read
 /// again from the normals filtered.
 const NORMAL_PASSES: usize = 4;
@@ -63,9 +65,11 @@ pub fn forms(source: &TriMesh, detail: f64) -> Result<Forms> {
     }
     let area = source.surface_area();
     let triangles_at = |edge: f64| (4.0 * area / (3.0f64.sqrt() * edge * edge)).ceil() as usize;
-    // Edges of a third of the detail, but never more triangles than the
-    // source has: finer than it, nothing more would be read.
-    let triangles = triangles_at(detail / 3.0).min(source.triangles.len()).max(4);
+    // Edges of a third of the detail, but no more triangles than a sculpt
+    // has, nor than `FINEST` for a mesh of few faces: finer, nothing more
+    // would be read. A cube of twelve triangles is made of `FINEST`, its
+    // faces flat, its edges and corners where they were.
+    let triangles = triangles_at(detail / 3.0).min(source.triangles.len().max(FINEST)).max(4);
     let edge = (4.0 * area / (3.0f64.sqrt() * triangles as f64)).sqrt();
     let borders: Vec<[u32; 2]> = {
         let topology = Topology::build(&source);
@@ -102,7 +106,10 @@ pub fn forms(source: &TriMesh, detail: f64) -> Result<Forms> {
     let most = MOST_TRIANGLES * triangles.max(mesh.triangle_count());
     isotropic::remesh(&mut mesh, &target, edge, Isotropic::default().iterations, most, None);
     let (mut mesh, _) = mesh.finish();
-    smooth(&mut mesh, detail);
+    // Never smoothed at less than three of its own edges: a detail smaller
+    // than the forms can carry still straightens the edges the remesh laid
+    // in steps across a face of the source.
+    smooth(&mut mesh, detail.max(3.0 * edge));
     let on_source = mesh.positions.iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
     Ok(Forms { mesh, on_source })
 }
