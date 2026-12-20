@@ -36,6 +36,9 @@ pub(crate) struct DynamicMesh {
     features: HashSet<(u32, u32)>,
     /// Vertices where feature lines meet or turn sharply: they never move.
     corner: Vec<bool>,
+    /// Vertices held where they are, whatever the lines through them: they
+    /// are corners, and an edge between two is neither split nor collapsed.
+    pinned: Vec<bool>,
     live: usize,
 }
 
@@ -53,6 +56,7 @@ impl DynamicMesh {
             incident,
             features: feature_edges.iter().map(|&[a, b]| key(a, b)).collect(),
             corner: vec![false; mesh.positions.len()],
+            pinned: vec![false; mesh.positions.len()],
             live: mesh.triangles.len(),
         };
         for v in 0..mesh.positions.len() as u32 {
@@ -70,7 +74,7 @@ impl DynamicMesh {
     /// Says that `v`, on a feature line that merely runs through it, is no
     /// corner however the line turns there: it may slide along the line.
     pub fn let_slide(&mut self, v: u32) {
-        if self.feature_degree(v) == 2 {
+        if self.feature_degree(v) == 2 && !self.pinned[v as usize] {
             self.corner[v as usize] = false;
         }
     }
@@ -79,19 +83,41 @@ impl DynamicMesh {
     /// or turn sharply.
     pub fn refresh_corner(&mut self, v: u32) {
         let p = self.positions[v as usize];
-        self.corner[v as usize] = match self.feature_neighbors(v)[..] {
-            [] => false,
-            [x, y] => {
-                let incoming = (p - self.positions[x as usize]).normalize_or_zero();
-                let outgoing = (self.positions[y as usize] - p).normalize_or_zero();
-                incoming.dot(outgoing) < CORNER_COS
-            }
-            _ => true,
-        };
+        self.corner[v as usize] = self.pinned[v as usize]
+            || match self.feature_neighbors(v)[..] {
+                [] => false,
+                [x, y] => {
+                    let incoming = (p - self.positions[x as usize]).normalize_or_zero();
+                    let outgoing = (self.positions[y as usize] - p).normalize_or_zero();
+                    incoming.dot(outgoing) < CORNER_COS
+                }
+                _ => true,
+            };
     }
 
     pub fn is_corner(&self, v: u32) -> bool {
         self.corner[v as usize]
+    }
+
+    /// Holds `v` where it is: a corner that no collapse moves.
+    pub fn pin(&mut self, v: u32) {
+        self.pinned[v as usize] = true;
+        self.corner[v as usize] = true;
+    }
+
+    pub fn is_pinned(&self, v: u32) -> bool {
+        self.pinned[v as usize]
+    }
+
+    /// Whether the edge `a-b` lies only between triangles of pinned
+    /// vertices: it then stays as it is. One beside a triangle with a free
+    /// vertex may be split, the vertex made on it pinned.
+    pub fn is_held_edge(&self, a: u32, b: u32) -> bool {
+        if !(self.pinned[a as usize] && self.pinned[b as usize]) {
+            return false;
+        }
+        let (shared, count) = self.edge_triangles(a, b);
+        shared[..count].iter().all(|&t| self.triangles[t as usize].iter().all(|&v| self.pinned[v as usize]))
     }
 
     pub fn triangle_count(&self) -> usize {
@@ -225,6 +251,7 @@ impl DynamicMesh {
         self.positions.push(at);
         self.incident.push(Vec::new());
         self.corner.push(false);
+        self.pinned.push(false);
 
         let on_edge: Vec<u32> =
             self.incident[a as usize].iter().copied().filter(|&t| self.triangles[t as usize].contains(&b)).collect();
@@ -272,6 +299,9 @@ impl DynamicMesh {
     fn collapse_check(&self, from: u32, to: u32, position: Vec3, merge_lines: bool) -> bool {
         let (shared, count) = self.edge_triangles(from, to);
         if count == 0 || count > 2 || self.corner[from as usize] {
+            return false;
+        }
+        if self.pinned[to as usize] && position != self.positions[to as usize] {
             return false;
         }
 
@@ -456,6 +486,25 @@ impl DynamicMesh {
         self.neighbors(v).len() != self.incident[v as usize].len()
     }
 
+    /// The compact mesh, and for each of its vertices whether it is pinned.
+    pub fn finish_pinned(self) -> (TriMesh, Vec<bool>) {
+        let pinned = self.pinned.clone();
+        let mut remap = vec![u32::MAX; self.positions.len()];
+        let mut mesh = TriMesh::default();
+        let mut kept = Vec::new();
+        for tri in self.triangles.iter().filter(|tri| **tri != DEAD) {
+            mesh.triangles.push(tri.map(|v| {
+                if remap[v as usize] == u32::MAX {
+                    remap[v as usize] = mesh.positions.len() as u32;
+                    mesh.positions.push(self.positions[v as usize]);
+                    kept.push(pinned[v as usize]);
+                }
+                remap[v as usize]
+            }));
+        }
+        (mesh, kept)
+    }
+
     /// The compact mesh and its feature edges.
     pub fn finish(self) -> (TriMesh, Vec<[u32; 2]>) {
         let mut remap = vec![u32::MAX; self.positions.len()];
@@ -535,6 +584,7 @@ mod tests {
             incident: mesh.incident.clone(),
             features: mesh.features.clone(),
             corner: mesh.corner.clone(),
+            pinned: mesh.pinned.clone(),
             live: mesh.live,
         }
     }

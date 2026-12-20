@@ -1815,6 +1815,7 @@ fn the_forms_of_a_mesh_come_out_with_where_they_land_on_it() {
             triangles.len() / 3,
             null(),
             0,
+            null(),
             0.3,
         );
         assert_eq!(openclare_forms_ok(forms), 1);
@@ -1832,7 +1833,8 @@ fn the_forms_of_a_mesh_come_out_with_where_they_land_on_it() {
         openclare_forms_free(forms);
 
         // What it cannot read is said, not thrown.
-        let none = openclare_forms(positions.as_ptr(), positions.len() / 3, triangles.as_ptr(), 0, null(), 0, 0.3);
+        let none =
+            openclare_forms(positions.as_ptr(), positions.len() / 3, triangles.as_ptr(), 0, null(), 0, null(), 0.3);
         assert_eq!(openclare_forms_ok(none), 0);
         assert!(!text(openclare_forms_error(none)).is_empty());
         assert_eq!(openclare_forms_vertex_count(none), 0);

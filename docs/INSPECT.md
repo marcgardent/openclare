@@ -69,7 +69,11 @@ size under which a detail is grain: set, the hard edges are sought on the **Form
 its shape with the details smaller than that smoothed out, and what is found there is laid back on
 the object. 0, the default, leaves the object as it is.
 
-The engine makes the forms (`openclare::forms`): the mesh decimated, then remeshed evenly on itself
+A face whose shortest edge is as long as the Detail Size or longer cannot carry a smaller detail: it
+stays as it is, measured on the faces of the object, quads and n-gons, not on their triangles. A cube
+of six faces is its own forms; a sculpt, all of small faces, is smoothed all over, and a mesh dense
+everywhere is too, though it has nothing to smooth. The engine makes the forms of the rest
+(`openclare::forms`), held at its rim by the large faces: decimated, then remeshed evenly on itself
 to edges of a third of the Detail Size, as the work mesh of a remesh is made, then smoothed by a
 guided filter of its normals, as mesh denoising does. Each face takes as its guide the mean normal of
 the evenest patch of half the Detail Size around it, its normal becomes the mean of those within the

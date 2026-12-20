@@ -726,12 +726,15 @@ void openclare_hard_edge_finder_free(OpenclareHardEdgeFinder *finder);
 typedef struct OpenclareForms OpenclareForms;
 
 /*
- * The forms of a mesh at detail: the mesh decimated and remeshed evenly on
- * itself to edges of a third of detail, then smoothed by a guided filter of
- * its normals, which keeps the edges larger than detail; each of its
- * vertices with the point of the mesh nearest to it, to lay back there what
- * is found on the forms. A detail of 0 gives the mesh as it is, cleaned. The mesh arguments
- * are as for openclare_remesh; the arrays are read during the call only.
+ * The forms of a mesh at detail: where its faces are small, the mesh
+ * remeshed evenly on itself to edges of a third of detail, then smoothed by
+ * a guided filter of its normals, which keeps the edges larger than detail;
+ * its large faces as they are. Each vertex comes with the point of the mesh
+ * nearest to it, to lay back there what is found on the forms. A detail of
+ * 0 gives the mesh as it is, cleaned. The mesh arguments are as for
+ * openclare_remesh; the arrays are read during the call only. held is NULL,
+ * or one byte per vertex, not 0 for a vertex of a face whose shortest edge
+ * is detail or longer: it stays where it is.
  *
  * Never returns NULL; free the handle with openclare_forms_free.
  */
@@ -741,6 +744,7 @@ OpenclareForms *openclare_forms(const float *positions,
                                 size_t triangle_count,
                                 const uint32_t *corner_vertices,
                                 size_t corner_count,
+                                const uint8_t *held,
                                 double detail);
 
 /* The functions below take a handle from openclare_forms not yet freed, or

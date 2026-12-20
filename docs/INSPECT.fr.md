@@ -72,8 +72,12 @@ bloc Input, est la taille sous laquelle un détail est du grain : réglée, les 
 cherchées sur les **Forms** de l'objet, sa forme dont les détails plus petits sont lissés, et ce qui
 y est trouvé est reposé sur l'objet. 0, la valeur par défaut, laisse l'objet tel quel.
 
-Le moteur fait les formes (`openclare::forms`) : le maillage décimé, puis remaillé régulièrement sur
-lui-même en arêtes d'un tiers de Detail Size, comme le maillage de travail d'un remesh, puis lissé par
+Une face dont l'arête la plus courte est aussi longue que Detail Size ou plus ne peut pas porter un
+détail plus petit : elle reste telle quelle, mesurée sur les faces de l'objet, quads et n-gones, pas
+sur leurs triangles. Un cube de six faces est ses propres formes ; une sculpture, toute en petites
+faces, est lissée partout, et un maillage dense partout l'est aussi, même sans rien à lisser. Le
+moteur fait les formes du reste (`openclare::forms`), tenu à son bord par les grandes faces : décimé,
+puis remaillé régulièrement sur lui-même en arêtes d'un tiers de Detail Size, comme le maillage de travail d'un remesh, puis lissé par
 un filtre guidé de ses normales, comme le fait le débruitage de maillages. Chaque face prend pour guide
 la normale moyenne de la pièce la plus régulière d'une demi-Detail Size autour d'elle, sa normale
 devient la moyenne de celles à moins de Detail Size dont le guide tourne peu du sien, et les sommets
