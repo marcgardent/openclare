@@ -4,8 +4,9 @@ the traces of the T-mesh as they grew, the rectangles of the T-mesh, then
 each better grid the closing of the loops finds and, while it searches,
 the grid of the lengths it stands at, a few times a second. In a corner of
 the viewport, a diagram of where the run is (`progress`): its stages as
-gauges, what passes from one to the next, and its loops. Nothing is made
-in the file: the shapes are drawn, never kept, and go when the run ends.
+gauges, what passes from one to the next, and its loops. The shapes are
+drawn, and go when the run ends; a run that made its mesh hands its T-mesh
+on (`stop`), which `tmesh` keeps in the file.
 
 The engine shows them from the thread the run goes on in (`View.receive`);
 the main thread takes them in at each tick of the run's timer
@@ -33,7 +34,7 @@ import numpy
 from gpu_extras.batch import batch_for_shader
 from mathutils import Matrix
 
-from ..base import errors
+from ..base import engine, errors
 from . import progress
 
 #: The stages a run is asked to show, in the order they come.
@@ -312,10 +313,6 @@ class View:
 
 # The view of the run under way, and the handlers that draw it.
 current = None
-# The view of the last run that made its mesh, by the name of the object
-# remeshed: its T-mesh is drawn while Openclare Inspect shows the patches
-# (`tmesh`). Kept while Blender runs, not in the file.
-LAID = {}
 _handle = None
 _diagram_handle = None
 # From the bottom left corner of the viewport, in pixels at a UI scale of 1.
@@ -336,19 +333,26 @@ def start(owner, stretch=None):
     return current
 
 
+def unstretched(shape, stretch):
+    """`shape` with its positions in the space of the object, not multiplied
+    by `stretch` as the engine was given them (`stretch` None: as it is)."""
+    if stretch is None:
+        return shape
+    positions = (shape.positions / numpy.asarray(stretch, numpy.float32)).astype(numpy.float32)
+    return engine.Shape(shape.path, shape.kind, positions, shape.indices, shape.counts, shape.values, shape.colour)
+
+
 def stop(linger=0.0):
     """The run is over: nothing more is drawn; with `linger`, a run that
-    made its mesh, the diagram stays that many seconds more, all done, and
-    its T-mesh is kept (`LAID`)."""
+    made its mesh, the diagram stays that many seconds more, all done.
+    Returns the T-mesh of a run that made its mesh, as (how, shape) pairs
+    in the space of the object (`View.layout`), or None: the shapes of the
+    other stages are dropped with the run."""
     global current, _handle, _diagram_handle
+    laid = None
     if linger > 0 and current is not None:
         current.take_in(time.monotonic())
-        shapes = current.layout()
-        if shapes:
-            # Its shapes alone: the other stages' are dropped with the run.
-            laid = View(current.owner_name, current.stretch)
-            laid.laid = shapes
-            LAID[current.owner_name] = laid
+        laid = [(how, unstretched(shape, current.stretch)) for how, shape in current.layout()] or None
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, "WINDOW")
         _handle = None
@@ -363,12 +367,13 @@ def stop(linger=0.0):
 
         bpy.app.timers.register(gone, first_interval=linger)
         redraw_views()
-        return
+        return laid
     if _diagram_handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_diagram_handle, "WINDOW")
         _diagram_handle = None
     current = None
     redraw_views()
+    return laid
 
 
 def drawing():
