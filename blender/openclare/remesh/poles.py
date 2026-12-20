@@ -23,6 +23,7 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
 from ..base import errors, glyphs, inspect, mesh_surface, pixels
+from ..base.icons import draw_logo
 from . import curves, shown
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
@@ -473,6 +474,7 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
     )
 
     def draw_settings(context, layout, tool):
+        draw_logo(layout)
         result = result_shown(context)
         if result is None:
             layout.label(text="Select a result of the remesh to edit its poles")
