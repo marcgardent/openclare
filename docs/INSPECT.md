@@ -84,8 +84,9 @@ the menu *Show* of its modifier offers them between Source and Draft.
 Setting the Detail Size makes the forms at once, on a thread of their own: a sculpt of millions of
 faces takes two to four minutes, Blender free meanwhile. Under the Detail Size, the block Input counts
 the time while they are made, then says how long they took, with *Show Forms* and *Show Source*
-beside; they are shown once made. A change of the shape or of the scale asks for them again, which
-*Make Forms* does. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
+beside; they are shown once made. The button *Forms*, before *Draft* under the settings, makes them
+when none are held of the shape and scale now, else shows them, and counts the time while they are
+made. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
 picks the Largest: a disc dragged on a face, as wide as the details to smooth out.
 
 Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare

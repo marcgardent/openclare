@@ -44,11 +44,25 @@ def draw_remesh(layout, operator, icon, settings=None):
 
 
 def draw_buttons(layout, row, operator, icon, settings):
+    if settings is not None:
+        draw_forms_button(row, settings.id_data)
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
     row.operator(operator, icon=icon)
     if settings is not None and experimental.shown():
         draw_live_patches(layout)
+
+
+def draw_forms_button(row, owner):
+    """Forms, before Draft: makes them, or shows them once made; while they
+    are made, the time it takes. Greyed out without a Detail Size."""
+    if forms.making(owner):
+        waiting = row.row(align=True)
+        waiting.enabled = False
+        waiting.operator(OPENCLARE_OT_make_forms.bl_idname, text=f"Forms {forms.clock(forms.JOBS[owner.name].elapsed())}",
+                         icon="TIME")
+        return
+    row.operator(OPENCLARE_OT_make_forms.bl_idname, text="Forms", icon="MOD_SMOOTH")
 
 
 def draw_live_patches(layout):
@@ -245,8 +259,6 @@ def draw_forms(layout, owner, settings):
                      depress=seen).model = forms.MODEL
         row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Source", icon="MESH_DATA",
                      depress=not seen).model = "Source"
-    elif not forms.making(owner):
-        box.operator(OPENCLARE_OT_make_forms.bl_idname, icon="FILE_REFRESH")
 
 
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
