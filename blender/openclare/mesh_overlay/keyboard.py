@@ -971,11 +971,7 @@ class OPENCLARE_TL_loop_pin(tool_state.LoopTool):
 
     bl_idname = tool_state.PIN
     bl_label = "Pin"
-    bl_description = (
-        "Drag a point and drop it on another point, or on another curve where a point is put: the two are pinned, one "
-        "place. From elsewhere, a lasso pins what it takes: two points, a point and a curve, or two curves at their "
-        "crossing"
-    )
+    bl_description = "Drag a point onto a point or a curve to pin them together"
     bl_keymap = ((OPENCLARE_OT_loop_pin_drag.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
 
 
@@ -1016,10 +1012,7 @@ class OPENCLARE_TL_loop_extrude(tool_state.LoopTool):
 
     bl_idname = tool_state.EXTRUDE
     bl_label = "Extrude Point"
-    bl_description = (
-        "Tap a point to extrude from it, then tap where the curve goes on: each tap puts a point there, joined to "
-        "the last (Ctrl+click and E in the keyboard mode). With no point chosen, a tap makes a new curve's first point"
-    )
+    bl_description = "Click to add a point after the chosen one (Ctrl+click)"
     bl_keymap = ((OPENCLARE_OT_loop_extrude_click.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
 
@@ -1028,10 +1021,7 @@ class OPENCLARE_TL_loop_split(tool_state.LoopTool):
 
     bl_idname = tool_state.SPLIT
     bl_label = "Split"
-    bl_description = (
-        "Click a point: pinned, it is unpinned, where it is; otherwise its curve is split there in two, nothing "
-        "moved. Y does the same to the points chosen, Alt+P only unpins"
-    )
+    bl_description = "Click a point to split its curve there, or to unpin it"
     bl_keymap = ((OPENCLARE_OT_loop_split_click.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
 
@@ -1093,13 +1083,7 @@ class OPENCLARE_TL_loops_keyboard(tool_state.LoopTool):
 
     bl_idname = tool_state.LOOPS
     bl_label = "Select"
-    bl_description = (
-        "Select, with the keys of Blender's curves: click to choose a point (Shift to add), the line for the whole curve, A "
-        "for all; G moves, R turns, S scales on the surface; X deletes, Ctrl+X dissolves; Ctrl+click makes a point, or extrudes "
-        "from the point chosen; Alt+click puts a point on a curve; E extrudes; V sets the handles. A drag moves what it presses, from nothing it draws a lasso. P pins: two "
-        "points together, a point on a curve, two curves at their crossing, by a lasso; Alt+P unpins; Y unpins or splits a curve at a point; F joins two "
-        "points: closes a curve, or completes one to the other and pins"
-    )
+    bl_description = "Click to choose points or curves, then use Blender's keys: G, R, S, X, Ctrl+X, E"
     bl_keymap = (
         (edit.OPENCLARE_OT_loop_edit.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
         (OPENCLARE_OT_loops_select.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),

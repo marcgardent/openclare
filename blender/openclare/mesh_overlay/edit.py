@@ -43,6 +43,7 @@ TAKES = {
     "SLIDE": ("POINT", "LINE"),
     "ADD": ("LINE",),
     "REMOVE": ("POINT",),
+    "DISSOLVE": ("POINT",),
     "SIMPLIFY": ("POINT", "LINE"),
     "SELECT": ("POINT", "HANDLE", "LINE"),
 }
@@ -59,12 +60,12 @@ def shows_points(tool):
     return tool in IDS or tool in CHOOSING
 
 
-WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "SIMPLIFY": "Simplify"}
+WORDS = {"SELECT": "Select", "EDIT": "Edit", "SLIDE": "Slide", "ADD": "Add Point", "REMOVE": "Delete Point", "DISSOLVE": "Dissolve Point", "SIMPLIFY": "Simplify"}
 
 
 # The label by the mouse over what a press would take: a verb and a noun,
 # "Move point", "Bend segment".
-HOVER_VERBS = {"SELECT": "Select", "EDIT": "Move", "SLIDE": "Slide", "ADD": "Add", "REMOVE": "Delete", "SIMPLIFY": "Simplify"}
+HOVER_VERBS = {"SELECT": "Select", "EDIT": "Move", "SLIDE": "Slide", "ADD": "Add", "REMOVE": "Delete", "DISSOLVE": "Dissolve", "SIMPLIFY": "Simplify"}
 HOVER_NOUNS = {"POINT": "point", "LEFT": "handle", "RIGHT": "handle", "LINE": "segment"}
 
 
@@ -159,15 +160,6 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         ),
         default=False,
     )
-    remove: bpy.props.EnumProperty(
-        name="Point",
-        description="What a click of Delete Point does to the point clicked",
-        items=[
-            ("DISSOLVE", "Dissolve", "The point goes, the curve keeps its line between its neighbours (Ctrl X)"),
-            ("DELETE", "Delete", "The point goes with its two segments: the curve is cut there, a closed one opened (X)"),
-        ],
-        default="DISSOLVE",
-    )
     snap_radius: bpy.props.FloatProperty(
         name="Radius",
         description="How far from the mouse the Edge Snap looks for an edge, in pixels",
@@ -229,10 +221,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if fresh and kind == "POINT":
             return {"CANCELLED"}
         self.owner, self.mouse = owner, mouse
-        if self.action == "REMOVE":
-            # Delete Point: the point clicked, dissolved or deleted as the
-            # header says, as Ctrl X and X would (`keyboard`).
-            remove = point_edits.delete_points if self.remove == "DELETE" else point_edits.dissolve_points
+        if self.action in ("REMOVE", "DISSOLVE"):
+            # Delete Point and Dissolve Point: the point clicked, as X and
+            # Ctrl X would (`keyboard`).
+            remove = point_edits.delete_points if self.action == "REMOVE" else point_edits.dissolve_points
             if not remove(context, owner, index, {control}, session):
                 point_edits.delete_loops(owner, [index])
             loops.put(loops.layer(owner.data), "control", -1)
@@ -391,9 +383,6 @@ def draw_hover(context, owner, tool, mouse, corner):
     if found is None:
         return
     verb = HOVER_VERBS[action]
-    if action == "REMOVE":
-        # The verb of the header's choice: "Dissolve" or "Delete".
-        verb = "Delete" if tool_state.active_tool(context).operator_properties(OPENCLARE_OT_loop_edit.bl_idname).remove == "DELETE" else "Dissolve"
     overlay.draw_brush(context, mouse, pixels.PICK, (1.0, 1.0, 1.0, 1.0), f"{verb} {HOVER_NOUNS[found[0]]}")
 
 
@@ -406,10 +395,7 @@ class OPENCLARE_TL_loop_edit(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_edit"
     bl_label = "Edit Curve"
-    bl_description = (
-        "Drag a point of a curve, a handle of the curve edited last, or the curve between two points to "
-        "bend it. The curve stays on the surface; Esc puts it back"
-    )
+    bl_description = "Drag a point, a handle or a segment to reshape a curve"
     bl_keymap = (
         edit_key("EDIT"),
     )
@@ -493,7 +479,7 @@ class OPENCLARE_TL_loop_slide(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_slide"
     bl_label = "Slide Curve"
-    bl_description = "Drag a curve to slide the whole of it along the surface. Esc puts it back"
+    bl_description = "Drag a curve to slide it along the surface"
     bl_keymap = (edit_key("SLIDE"),)
 
 
@@ -502,7 +488,7 @@ class OPENCLARE_TL_loop_add(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_add"
     bl_label = "Add Point"
-    bl_description = "Click on a curve to put a control point there"
+    bl_description = "Click a curve to add a point there"
     bl_keymap = (edit_key("ADD"),)
 
 
@@ -511,14 +497,17 @@ class OPENCLARE_TL_loop_remove(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_remove"
     bl_label = "Delete Point"
-    bl_description = (
-        "Click on a control point of a curve: Dissolve takes it away and the curve keeps its line; Delete takes its "
-        "two segments too, cutting the curve there. A curve left under two points goes"
-    )
+    bl_description = "Click a point to delete it and cut the curve there (X)"
     bl_keymap = (edit_key("REMOVE"),)
 
-    def draw_settings(context, layout, tool):
-        layout.prop(tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname), "remove", expand=True)
+
+class OPENCLARE_TL_loop_dissolve(tool_state.LoopTool):
+    """Dissolve Point: the control point clicked on goes, the curve keeps its line."""
+
+    bl_idname = "openclare.loop_dissolve"
+    bl_label = "Dissolve Point"
+    bl_description = "Click a point to remove it and keep the line of the curve (Ctrl+X)"
+    bl_keymap = (edit_key("DISSOLVE"),)
 
 
 class OPENCLARE_TL_loop_simplify(tool_state.LoopTool):
@@ -526,13 +515,13 @@ class OPENCLARE_TL_loop_simplify(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_simplify"
     bl_label = "Simplify Curve"
-    bl_description = "Click on a curve to give it fewer control points: its shape smooths a little at each click"
+    bl_description = "Click a curve to give it fewer points"
     bl_keymap = (edit_key("SIMPLIFY"),)
 
 
 TOOLS = (OPENCLARE_TL_loop_edit, OPENCLARE_TL_loop_slide, OPENCLARE_TL_loop_add, OPENCLARE_TL_loop_remove,
-         OPENCLARE_TL_loop_simplify)
-IDS = dict(zip((tool.bl_idname for tool in TOOLS), ("EDIT", "SLIDE", "ADD", "REMOVE", "SIMPLIFY")))
+         OPENCLARE_TL_loop_dissolve, OPENCLARE_TL_loop_simplify)
+IDS = dict(zip((tool.bl_idname for tool in TOOLS), ("EDIT", "SLIDE", "ADD", "REMOVE", "DISSOLVE", "SIMPLIFY")))
 HANDLES = []
 
 
