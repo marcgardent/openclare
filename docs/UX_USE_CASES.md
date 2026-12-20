@@ -1349,7 +1349,7 @@ The tool *Poles (openclare)* works on the active result.
   filled; a button beside it makes a mesh of them.
 - *Helices*: SYSTEM draws in red the edges of the mesh the active object shows that are on helices,
   loops that come back beside themselves along a whole turn, and says how many.
-- Experimental features hidden: *Poles*, *Helices* and *Patches* are not shown, and draw nothing.
+- Experimental features hidden: every checkbox is still shown and draws, none is experimental.
 
 ## 7. Gaps found while reading the code
 

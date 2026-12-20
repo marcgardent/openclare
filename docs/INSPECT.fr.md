@@ -24,9 +24,6 @@ sont gardées dans le fichier ; toutes sont décochées au départ.
 | Patches | les patchs que ferment les courbes, remplis de quads pendant qu'on dessine (Live Patches), et un bouton qui en fait un maillage |
 | Symmetry | la coupe du miroir des courbes sur l'objet |
 
-Poles, Helices et Patches sont expérimentaux : masqués avec les fonctions expérimentales, ils ne
-dessinent rien.
-
 ## Hélices
 
 Une hélice est une boucle d'arêtes qui revient à côté d'elle-même, dans le même sens, sur un tour

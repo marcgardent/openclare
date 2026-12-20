@@ -17,7 +17,7 @@ from mathutils import Vector
 
 from ..base import engine, errors, generations, inspect
 from ..base.viewport import lifted_towards
-from . import experimental, shown
+from . import shown
 
 # A loop that comes back beside itself is a defect: drawn in a warm red,
 # wider than the edges of the mesh.
@@ -30,9 +30,8 @@ FOUND = {"key": None, "positions": None, "edges": None}
 
 
 def is_on(context=None):
-    """Whether the helices are drawn: Openclare Inspect shows them, and the
-    experimental features are shown (it is one of them)."""
-    return experimental.shown() and inspect.of(context).helices
+    """Whether the helices are drawn: Openclare Inspect shows them."""
+    return inspect.of(context).helices
 
 
 def mesh_shown(owner):

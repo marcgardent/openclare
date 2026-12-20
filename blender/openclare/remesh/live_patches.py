@@ -31,7 +31,7 @@ from ..base import engine, errors, inspect
 from ..base.engine import PATCH_STATES
 from ..base.mesh_surface import cut_surface
 from ..base.viewport import lifted_towards
-from . import curves, experimental, loop_rows
+from . import curves, loop_rows
 from .settings import symmetry_axis
 
 # The colours of the quads: their faces, their edges, and the border of a
@@ -50,10 +50,8 @@ STATE = {"key": None, "owner": None, "patched": None, "error": None, "seconds": 
 
 
 def is_on(context=None):
-    """Whether Live Patches runs: Openclare Inspect shows the patches, and
-    the experimental features are shown (it is one of them: hidden, it does
-    nothing)."""
-    return experimental.shown() and inspect.of(context).patches
+    """Whether Live Patches runs: Openclare Inspect shows the patches."""
+    return inspect.of(context).patches
 
 
 def key_of(owner):

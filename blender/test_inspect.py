@@ -168,9 +168,9 @@ boxes.helices = True
 assert helices.summary(context) == f"Helices: {24 * 12} of {len(twisted.data.edges)} edges", helices.summary(context)
 context.view_layer.objects.active = owner
 assert helices.summary(context) == f"Helices: 0 of {len(owner.data.edges)} edges", helices.summary(context)
-# Hidden with the experimental features.
+# Not experimental: the same with the experimental features hidden.
 experimental.assumed = False
-assert helices.summary(context) is None and not poles.drawn(context)
+assert helices.summary(context) == f"Helices: 0 of {len(owner.data.edges)} edges"
 experimental.assumed = True
 boxes.helices = False
 

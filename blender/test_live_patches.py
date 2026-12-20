@@ -106,14 +106,13 @@ assert bpy.context.active_object is owner, "the object drawn on stays the active
 
 bpy.context.scene.openclare_inspect.patches = False
 assert live_patches.status_text() is None
-# Experimental: with the experimental features hidden, the checkbox does nothing.
+# Not experimental: the checkbox runs it with the experimental features hidden.
 from openclare.remesh import experimental  # noqa: E402
 
 bpy.context.scene.openclare_inspect.patches = True
 experimental.assumed = False
-assert not live_patches.is_on() and live_patches.status_text() is None, "runs while experimental features are hidden"
-experimental.assumed = True
 assert live_patches.is_on()
+experimental.assumed = True
 bpy.context.scene.openclare_inspect.patches = False
 openclare.unregister()
 print("LIVE PATCHES OK")

@@ -23,7 +23,7 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
 from ..base import errors, glyphs, inspect, mesh_surface, pixels
-from . import curves, experimental, shown
+from . import curves, shown
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
 # one has a light ring round it. A pole of the result is drawn as its own
@@ -208,7 +208,7 @@ def draw_poles():
     context = bpy.context
     result = result_shown(context)
     # A holder is in no scene: the object that shows it is what is seen.
-    if result is None or not context.active_object.visible_get() or not experimental.shown():
+    if result is None or not context.active_object.visible_get():
         return
     project = result.openclare_source.data.openclare_poles
     view, region = context.region_data, context.region

@@ -24,9 +24,6 @@ kept in the file; all are off at first.
 | Patches | the patches the curves close, filled with quads as they are drawn (Live Patches), and a button that makes a mesh of them |
 | Symmetry | the cut of the mirror of the curves on the object |
 
-Poles, Helices and Patches are experimental: hidden with the experimental features, they draw
-nothing.
-
 ## Helices
 
 A helix is an edge loop that comes back beside itself, the same way round, along a whole turn,

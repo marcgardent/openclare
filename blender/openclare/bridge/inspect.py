@@ -7,7 +7,7 @@ import bpy
 
 from ..base import inspect
 from ..base.icons import draw_logo
-from ..remesh import experimental, helices, live_patches, shown
+from ..remesh import helices, live_patches, shown
 
 
 def curve_inspected(loop):
@@ -43,8 +43,7 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
         boxes = context.scene.openclare_inspect
         layout.label(text="Display")
         column = layout.column(align=True)
-        if experimental.shown():
-            draw_experimental(column, boxes, "poles")
+        column.prop(boxes, "poles")
         column.prop(boxes, "curves")
         marks = column.column(align=True)
         marks.active = boxes.curves
@@ -52,28 +51,19 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
             row = marks.row(align=True)
             row.separator(factor=2.0)
             row.prop(boxes, name)
-        if experimental.shown():
-            draw_experimental(column, boxes, "helices")
-            said = helices.summary(context)
-            if said:
-                column.label(text=said, icon="INFO")
-            draw_patches(column, boxes)
+        column.prop(boxes, "helices")
+        said = helices.summary(context)
+        if said:
+            column.label(text=said, icon="INFO")
+        draw_patches(column, boxes)
         column.prop(boxes, "symmetry")
-
-
-def draw_experimental(column, boxes, name):
-    """The checkbox `name`, with the mark of an experimental feature after
-    it; its row, for more."""
-    row = column.row(align=True)
-    row.prop(boxes, name)
-    row.label(text="", icon=experimental.ICON)
-    return row
 
 
 def draw_patches(column, boxes):
     """The checkbox of the patches, the button that makes a mesh of them,
     and what Live Patches says while they are shown."""
-    row = draw_experimental(column, boxes, "patches")
+    row = column.row(align=True)
+    row.prop(boxes, "patches")
     if live_patches.is_on():
         row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
     said = live_patches.status_text()
