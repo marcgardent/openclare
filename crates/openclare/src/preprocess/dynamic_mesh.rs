@@ -297,29 +297,11 @@ impl DynamicMesh {
     }
 
     fn collapse_check(&self, from: u32, to: u32, position: Vec3, merge_lines: bool) -> bool {
-        let (shared, count) = self.edge_triangles(from, to);
-        if count == 0 || count > 2 || self.corner[from as usize] {
+        if self.corner[from as usize] || !self.keeps_topology(from, to) {
             return false;
         }
         if self.pinned[to as usize] && position != self.positions[to as usize] {
             return false;
-        }
-
-        // Link condition: the only vertices adjacent to both ends are the
-        // ones facing the edge. Anything else would be pinched together.
-        let around_from = self.neighbors(from);
-        let around_to = self.neighbors(to);
-        if around_from.iter().filter(|v| around_to.contains(v)).count() != count {
-            return false;
-        }
-        // The vertices facing the edge each lose a triangle and must keep a
-        // proper fan afterwards.
-        for &t in &shared[..count] {
-            let facing = self.opposite(t, from, to);
-            let is_interior = self.neighbors(facing).len() == self.incident[facing as usize].len();
-            if self.incident[facing as usize].len() <= if is_interior { 3 } else { 1 } {
-                return false;
-            }
         }
 
         // A vertex on a feature line may only slide along it, and only where
@@ -344,6 +326,41 @@ impl DynamicMesh {
         }
 
         self.move_keeps_orientation(from, position, to) && self.move_keeps_orientation(to, position, from)
+    }
+
+    /// Can `from`, a corner or not, be merged into `to`, which stays where
+    /// it is? As [`Self::can_collapse`], the lines through them aside: two
+    /// ends of lines a hair apart, made one.
+    pub fn can_weld(&self, from: u32, to: u32) -> bool {
+        let position = self.positions[to as usize];
+        !self.pinned[from as usize] && self.keeps_topology(from, to) && self.move_keeps_orientation(from, position, to)
+    }
+
+    /// Whether merging `from` into `to` leaves the mesh a surface: the edge
+    /// on one or two triangles, and nothing pinched.
+    fn keeps_topology(&self, from: u32, to: u32) -> bool {
+        let (shared, count) = self.edge_triangles(from, to);
+        if count == 0 || count > 2 {
+            return false;
+        }
+
+        // Link condition: the only vertices adjacent to both ends are the
+        // ones facing the edge. Anything else would be pinched together.
+        let around_from = self.neighbors(from);
+        let around_to = self.neighbors(to);
+        if around_from.iter().filter(|v| around_to.contains(v)).count() != count {
+            return false;
+        }
+        // The vertices facing the edge each lose a triangle and must keep a
+        // proper fan afterwards.
+        for &t in &shared[..count] {
+            let facing = self.opposite(t, from, to);
+            let is_interior = self.neighbors(facing).len() == self.incident[facing as usize].len();
+            if self.incident[facing as usize].len() <= if is_interior { 3 } else { 1 } {
+                return false;
+            }
+        }
+        true
     }
 
     /// Merges `from` into `to` and moves `to` to `position`. Only call after

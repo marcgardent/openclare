@@ -81,6 +81,14 @@ Detail Size whose guide turns little from its own, and the vertices are moved to
 steps and the grain average out in every patch; an edge larger than the patches keeps an even patch
 on each side, and stays sharp. Heat, tried first, rounded every edge, those of a cube included.
 
+Where an edge of the object does not run along the triangles of the forms, the filter leaves a band
+one triangle wide turned halfway: two folds of half the angle side by side, each found as a hard
+edge, and edges cut into pieces. So the creases are then read, each as the line where the planes of
+its two sides meet, three at a corner; they are cut into the forms as lines of edges, as a curve is
+into the work mesh, and the forms are remeshed once more on their shape with the bands folded sharp,
+the lines held on the creases. On a grainy cube, the short pieces of curve went from 35 to 42 down to
+2 to 9.
+
 Each vertex of the forms keeps the point of the object nearest to it, where the edges found are drawn
 and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:
 the menu *Show* of its modifier offers them between Source and Draft.
