@@ -22,6 +22,11 @@ from .fit import add, bezier, chord_parameters, dot, fit, handles, norm, placed_
 
 # A walk of a move goes by steps of this part of the size of the object.
 WALK = 0.02
+# How far toward a way a point is moved to read the face that way goes into,
+# as a share of the way.
+NUDGE = 1e-3
+# Two faces whose normals are less alike than this meet at a hard edge.
+HARD = math.cos(math.radians(10.0))
 
 
 def cross(a, b):
@@ -120,8 +125,14 @@ def rescaled(before, after, closed):
 
 
 def moved(curve, closed, index, target, surface):
-    """The curve with one control point taken to a place of the surface."""
+    """The curve with one control point taken to a place of the surface. On a
+    hard edge, the place faces as the face nearest to where the point comes
+    from: its handles are not turned onto the face across the edge."""
     place = surface(target)
+    back = surface(add(place[0], scale(sub(curve[index][0], place[0]), NUDGE)))
+    was = surface(curve[index][0])[1]
+    if dot(back[1], place[1]) < HARD and dot(back[1], was) > dot(place[1], was):
+        place = (place[0], back[1])
     after = list(curve)
     after[index] = carried(curve[index], place, surface)
     return rescaled(curve, after, closed)
@@ -232,7 +243,10 @@ def handle_moved(curve, closed, index, side, target, surface):
     point, _, _, corner = curve[index]
     arm = sub(target, point)
     if not corner:
-        arm = flat(arm, surface(point)[1])
+        # In the plane of the face the handle goes into: at a point on a hard
+        # edge, the nearest face of the point itself may be the other one.
+        normal, ahead = surface(point)[1], surface(add(point, scale(arm, NUDGE)))[1]
+        arm = flat(arm, ahead if dot(normal, ahead) < HARD else normal)
     if norm(arm) < 1e-12:
         return curve
     out[index][side] = add(point, arm)
