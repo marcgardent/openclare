@@ -59,10 +59,10 @@ ATTRIBUTES = (
         default=True, listed=True, off_said="left out",
     ),
     attributes.Attribute(
-        "locked", "Locked",
-        "The quads keep to this curve: hard edges found by their angle give way to it, and if it still cannot be "
-        "followed nothing is made. Off, the quads may let go of it where they cannot follow it",
-        default=True,
+        "locked", "Follow",
+        "Strict: the quads keep to this curve, and if it cannot be followed nothing is made and the curve is named. "
+        "Loose: the quads follow it where they can, and let go of it elsewhere",
+        default=True, states=("Strict", "Loose"),
     ),
     # A curve takes the colour of its last mark: a seam, else sharp.
     attributes.Attribute(
@@ -273,6 +273,7 @@ def install_hooks():
         mirror_followed=settings.symmetry_axis,
         ended=inspect_panel.ended,
         curve_inspected=inspect_panel.curve_inspected,
+        curve_band=inspect_panel.curve_band,
         convert_sources=SOURCES,
         overlay_written=overlay_written,
     )
@@ -285,6 +286,7 @@ def install_hooks():
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
         items=lambda owner: items_of(owner.data, followed(owner)),
+        every_item=lambda owner: items_of(owner.data, list(owner.data.mesh_overlays.items)),
         points_of=loops.points_of,
         sent=sent,
         lines_of=loops.lines_of,

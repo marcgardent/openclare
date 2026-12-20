@@ -98,6 +98,7 @@ class Remeshing:
                 made = engine_run(given, on_stage)
             except engine.EngineError as error:
                 self.report({"ERROR"}, f"openclare: {said_of(error, getattr(self, 'curve_names', []))}")
+                self.failed_on(original, error)
                 return None
             finally:
                 release()
@@ -106,12 +107,24 @@ class Remeshing:
             context.workspace.status_text_set(None)
         return self.finish(context, original, made, given)
 
+    def failed_on(self, original, error):
+        """A run of `original` made nothing: the locked curves it could not
+        hold, if that is why, are marked as let go."""
+        held = getattr(error, "curves", ())
+        if held:
+            curves.mark_let_go(original, symmetry_axis(original), held, failed=True)
+
     def finish(self, context, original, made, given):
         """Makes the object of what the engine `made` from `original`, next
         to it and the active one, and says how it went. Returns it."""
         mesh, report = mesh_of(made, given)
         if given.settings.get("close_loops") == "false":
             report["draft"] = "1"
+        else:
+            # The free curves it made no edge along: let go.
+            along = set() if made.curve_edges is None else set(made.curve_edges[1].tolist())
+            curves.mark_let_go(original, symmetry_axis(original),
+                               [k for k in range(len(given.curve_marks)) if k not in along], failed=False)
         report["poles_placed"], report["poles_answered"] = len(given.poles), answered_poles(original, made, given)
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made

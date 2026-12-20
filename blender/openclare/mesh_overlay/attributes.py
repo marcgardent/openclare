@@ -12,7 +12,8 @@ An attribute is one of three kinds:
   of declaration, are the tuple `marks` of `loops.add`;
 - listed (`listed`): a checkbox before the name of the curve in the list;
   off, the name is dimmed and says `off_said`, and the curve is drawn grey;
-- else a setting, under the list with the curve chosen.
+- else a setting, under the list with the curve chosen: a checkbox, or
+  with `states`, two buttons side by side, the first for on.
 
 Each is stored as the ID property of its name in the curve: declared again
 under the same name, it reads what a file kept.
@@ -37,6 +38,8 @@ class Attribute:
     listed: bool = False
     # Listed: what the list says of a curve it is off on.
     off_said: str = ""
+    # A setting drawn as two buttons: the words of on and of off.
+    states: tuple = ()
 
 
 # The attributes declared, by name, in their order of declaration.
@@ -122,6 +125,18 @@ def off_said(curve):
     """What the list says of `curve` for its listed attributes that are off;
     empty if none is."""
     return ", ".join(one.off_said for one in listed() if not value(curve, one))
+
+
+def draw_setting(layout, struct, attribute):
+    """The setting `attribute` of `struct`: a checkbox, or its two states
+    side by side."""
+    if not attribute.states:
+        layout.prop(struct, attribute.name)
+        return
+    row = layout.row(heading=attribute.label, align=True)
+    on, off = attribute.states
+    row.prop(struct, attribute.name, text=on, toggle=True)
+    row.prop(struct, attribute.name, text=off, toggle=True, invert_checkbox=True)
 
 
 def draw_marks(layout, struct, heading=None):

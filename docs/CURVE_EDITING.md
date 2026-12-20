@@ -134,7 +134,7 @@ Esc or the right button puts it back. Each action is one step of undo. The *Curv
 collections, one row each: a checkbox that takes the curve out of the remesh (kept, drawn grey, no quads along it), its
 name (double click renames it), its count of edges, and an eye that hides it in the viewport (still remeshed, no tool
 takes it). The curve chosen in the list shows its handles, and the *Curve* panel below the list sets the rest of it: its
-name, *Locked* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the curve across
+name, *Follow*, *Strict* or *Loose* (see section 4), its marks (*Sharp*, *Seam*, *Crease*), and *Mirror* X, Y, Z: copies of the curve across
 those planes of the object, through its origin, as the Mirror modifier makes them, drawn and followed by the remesh
 with the marks of the curve; not across a plane the curve crosses, where it is its own mirror. The cross beside the list
 deletes the curve chosen, *Clear* deletes them all. The marks *Sharp* and *Seam* are also set on every
@@ -173,7 +173,8 @@ the work of #44, #47 and #196 and of the branch `claude/curve-on-edges` (a curve
 of the work mesh). The tool's part is to never let a curve go unseen.
 
 **Locked and free (0.35.0, #389).** Each curve is locked or free (`GuideCurve::free`, the flag
-`OPENCLARE_CURVE_FREE` of the C interface, the padlock of its row). A locked curve, the default,
+`OPENCLARE_CURVE_FREE` of the C interface), shown as *Follow*: *Strict* or *Loose* since 20 December
+2026. A locked curve, the default,
 is never let go of: where the map folds with it, the hard edges found by their angle near the
 fold give way first; if it is still let go, those within two quads of it are let go of, then all
 of them, each time on the other work meshes too. A locked curve that nothing holds makes no mesh:

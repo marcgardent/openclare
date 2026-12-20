@@ -24,6 +24,8 @@ drawn but the curves, nothing said in their list but their names.
   only, whatever Openclare Inspect says (`base.inspect`).
 - `curve_inspected(loop)`: whether Openclare Inspect shows the curve `loop`
   outside the Loops tool, by its marks; the tool shows every curve.
+- `curve_band(loop)`: a colour (four floats) the curve `loop` is drawn on
+  a wide band of, under its line, to stand out; None for none.
 - `convert_sources`: what Convert to Mesh Overlay makes curves of
   (`convert.Source`), in the order its popup lists them; with none, the
   edges of the mesh marked sharp or as seams are not known as anything.
@@ -64,6 +66,7 @@ HOOKS = {
     "mirror_followed": nothing,
     "ended": never,
     "curve_inspected": always,
+    "curve_band": nothing,
     "convert_sources": [],
     "overlay_written": nothing,
 }
@@ -117,6 +120,10 @@ def ended(owner):
 
 def curve_inspected(loop):
     return HOOKS["curve_inspected"](loop)
+
+
+def curve_band(loop):
+    return HOOKS["curve_band"](loop)
 
 
 def convert_sources():

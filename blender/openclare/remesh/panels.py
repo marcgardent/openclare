@@ -195,6 +195,24 @@ def draw_overlays(layout, owner):
         layout.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
 
 
+def draw_let_go(layout, owner, settings):
+    """What the last remesh of `owner` let go of, said until the next one:
+    the Strict curves it could not hold, when it made nothing, with what to
+    do; or the Loose curves it made no edge along."""
+    let_go, failed = curves.let_go(owner)
+    if not let_go:
+        return
+    box = layout.box().column(align=True)
+    named = ", ".join(curve.name for curve in let_go[:3]) + (f" and {len(let_go) - 3} more" if len(let_go) > 3 else "")
+    if failed:
+        box.label(text="Too many constraints for this quad size", icon="ERROR")
+        box.label(text="Ask for more quads" if settings.target == "COUNT" else "Make the quads smaller")
+        box.label(text=f"or simplify the curves let go: {named}")
+    else:
+        box.label(text=f"{len(let_go)} Loose curve{'s' if len(let_go) > 1 else ''} let go: {named}", icon="INFO")
+    box.label(text="Openclare Inspect > Let Go shows them")
+
+
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     """What is read on the object: the curves of the Mesh Overlays followed
     and the density painted on it. Its edges, hard, marked sharp or as
@@ -207,6 +225,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
         decimate = decimating(settings)
+        draw_let_go(layout, owner, settings)
         # A file of before: the edges its remesh followed are no longer
         # read, and are said to be.
         legacy = legacy_inputs(settings)

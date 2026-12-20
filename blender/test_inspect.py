@@ -31,9 +31,10 @@ boxes = context.scene.openclare_inspect
 panel = bpy.types.OPENCLARE_PT_inspect
 assert (panel.bl_space_type, panel.bl_region_type, panel.bl_category) == ("VIEW_3D", "UI", "openclare")
 assert panel.bl_label == "Openclare Inspect"
-# All off by default but the marks of the curves, which sort them once on.
+# All off by default but Strict, Loose and Let Go, which sort the curves
+# once on.
 assert not any(getattr(boxes, name) for name in ("poles", "curves", "helices", "patches", "symmetry"))
-assert boxes.seam and boxes.hard and boxes.soft
+assert boxes.strict and boxes.loose and boxes.let_go
 
 # A sphere with three curves: one marked Seam, one Sharp, one with neither.
 for owner in list(bpy.data.objects):
@@ -64,19 +65,17 @@ assert overlay.parts_drawn(context, owner) == (False, True, True)
 boxes.curves = False
 assert overlay.parts_drawn(context, owner) == (False, False, True)
 boxes.curves = boxes.symmetry = False
-# The marks sort the curves drawn outside the tool.
+# Follow sorts the curves drawn outside the tool, whatever their marks:
+# Strict the curves the quads keep to, Loose the others.
+soft.locked = False
 assert [hooks.curve_inspected(loop) for loop in (seam, sharp, soft)] == [True, True, True]
-boxes.seam = False
-assert [hooks.curve_inspected(loop) for loop in (seam, sharp, soft)] == [False, True, True]
-boxes.hard, boxes.soft = False, False
+boxes.strict = False
+assert [hooks.curve_inspected(loop) for loop in (seam, sharp, soft)] == [False, False, True]
+boxes.loose = False
 assert [hooks.curve_inspected(loop) for loop in (seam, sharp, soft)] == [False, False, False]
-# A curve with both marks: shown while either is.
-sharp.seam = True
-assert hooks.curve_inspected(sharp) is False
-boxes.seam = True
-assert hooks.curve_inspected(sharp) is True
-sharp.seam = False
-boxes.hard = boxes.soft = True
+boxes.strict = True
+assert [hooks.curve_inspected(loop) for loop in (seam, sharp, soft)] == [True, True, False]
+boxes.loose, soft.locked = True, True
 
 # The Loops tool: every curve and the cut, whatever the checkboxes say.
 bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS, space_type="VIEW_3D")

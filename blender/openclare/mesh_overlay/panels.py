@@ -109,7 +109,7 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
     """The curves of the retopo project: lines on the object the result is to
     have edges along"""
 
-    bl_label = "Loops"
+    bl_label = "Curves"
     bl_idname = "OPENCLARE_PT_loops"
     bl_parent_id = "OPENCLARE_PT_mesh_overlays"
 
@@ -149,7 +149,7 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
     """The curve chosen in the list of the curves: its attributes, its marks
     and its mirrors"""
 
-    bl_label = "Loop"
+    bl_label = "Curve"
     bl_idname = "OPENCLARE_PT_loop"
     bl_parent_id = "OPENCLARE_PT_loops"
 
@@ -166,7 +166,7 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
         layout.prop(loop, "name")
         layout.active = attributes.in_use(loop)
         for one in attributes.settings():
-            layout.prop(loop, one.name)
+            attributes.draw_setting(layout, loop, one)
         if attributes.marks():
             attributes.draw_marks(layout, loop, heading="Mark")
         row = layout.row(heading="Mirror", align=True)

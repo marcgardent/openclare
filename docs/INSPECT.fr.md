@@ -20,7 +20,8 @@ remaillage, ce qu'il lit sur l'objet, et ses sorties, ce qu'il a fait.
 | Section | Case | Dessine, hors des outils |
 |---|---|---|
 | Inputs | Curves | les courbes, sur l'objet et ses résultats |
-| Inputs | Seam, Hard, Soft | parmi elles, les courbes marquées Seam, marquées Sharp, ou ni l'un ni l'autre ; une courbe des deux marques est dessinée si l'une des deux cases est cochée |
+| Inputs | Strict, Loose | parmi elles, les courbes dont le *Follow* est Strict, que les quads tiennent, ou Loose, que les quads suivent là où ils peuvent ; leurs marques se voient à leur couleur |
+| Inputs | Let Go | les courbes que le dernier remaillage a lâchées, sur une bande rouge, quoi que disent Strict et Loose, et leur nombre : les Strict qu'il n'a pas pu tenir quand il n'a rien fait, ou les Loose le long desquelles il n'a fait aucune arête ; cochée par défaut |
 | Inputs | Symmetry | la coupe du miroir des courbes sur l'objet |
 | Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Convert to Mesh Overlay* ferait courbes |
 | Inputs | Marked Sharp | les arêtes du maillage de l'objet marquées sharp, de la couleur d'une courbe marquée Sharp |
@@ -49,9 +50,8 @@ fenêtre :
 
 Marked Sharp donne des courbes marquées Sharp, Marked Seams des courbes marquées Seam, Hard Edges des
 courbes simples : le résultat ne porte que les marques Sharp posées par l'artiste. Les courbes
-tiennent comme tenaient les arêtes d'où elles viennent : celles de Marked Sharp sont verrouillées,
-gardées exactement quel que soit leur angle ; les autres sont libres, les quads lâchant celle qu'ils
-ne peuvent pas suivre. Avec un miroir,
+sont toutes *Strict* : les quads tiennent chacune, ou le remaillage dit celle qu'il n'a pas pu suivre,
+et l'artiste la retouche ou la passe en *Loose*. Avec un miroir,
 seules les courbes qui atteignent le côté dessiné sont gardées : le miroir donne les autres. Le
 calque écrit est suivi par le remaillage aussitôt.
 
@@ -61,6 +61,16 @@ sharp, chaque sorte dans un calque à elle.
 Le remaillage suit plusieurs calques, une case chacun dans le bloc Input : décoché, un calque est
 gardé et n'est plus lu ; supprimé, ses courbes s'en vont. Les arêtes vives converties sont celles de
 la taille des quads de ce moment : un changement de taille ultérieur ne les convertit pas à nouveau.
+
+## Courbes lâchées
+
+Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent
+sur les courbes (la propriété ID `openclare_let_go`) jusqu'au remaillage suivant, et le bloc Input du
+panneau openclare le dit dans un cadre : *Too many constraints for this quad size*, puis *Make the
+quads smaller*, ou *Ask for more quads* quand un nombre est demandé, *or simplify the curves let go*,
+avec leurs noms, et que *Openclare Inspect > Let Go* les montre. Un remaillage qui fait un maillage
+marque à la place les courbes Loose le long desquelles il n'a fait aucune arête, et le cadre dit
+combien.
 
 ## Hélices
 

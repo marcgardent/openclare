@@ -7,16 +7,37 @@ import bpy
 
 from ..base import inspect
 from ..base.icons import draw_logo
-from ..remesh import helices, marked_drawn, preview, shown, tmesh
+from ..mesh_overlay.overlay import RED
+from ..remesh import curves, helices, marked_drawn, preview, shown, tmesh
 
 
 def curve_inspected(loop):
-    """Whether Openclare Inspect shows the curve `loop`: one of its marks is
-    shown, Seam or Sharp (Hard), or it has neither and Soft is."""
+    """Whether Openclare Inspect shows the curve `loop`: Strict or Loose is
+    ticked, as the curve is followed, or Let Go and the last remesh let go
+    of it."""
     boxes = inspect.of()
-    if loop.seam or loop.sharp:
-        return (loop.seam and boxes.seam) or (loop.sharp and boxes.hard)
-    return boxes.soft
+    if boxes.let_go and loop.get(curves.LET_GO):
+        return True
+    return boxes.strict if loop.locked else boxes.loose
+
+
+def curve_band(loop):
+    """The red band a curve the last remesh let go of is drawn on, while Let
+    Go is ticked; None for any other."""
+    return RED if inspect.of().let_go and loop.get(curves.LET_GO) else None
+
+
+def let_go_summary(context):
+    """What Openclare Inspect says of the curves the last remesh of the
+    active object let go of; empty if none."""
+    owner = context.active_object
+    if owner is None or owner.type != "MESH":
+        return ""
+    let_go, failed = curves.let_go(owner)
+    if not let_go:
+        return ""
+    said = "Strict, nothing made" if failed else "Loose"
+    return f"{len(let_go)} let go ({said})"
 
 
 def ended(owner):
@@ -46,10 +67,15 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
         column.prop(boxes, "curves")
         marks = column.column(align=True)
         marks.active = boxes.curves
-        for name in ("seam", "hard", "soft"):
+        for name in ("strict", "loose", "let_go"):
             row = marks.row(align=True)
             row.separator(factor=2.0)
             row.prop(boxes, name)
+        said = let_go_summary(context)
+        if said:
+            row = marks.row(align=True)
+            row.separator(factor=2.0)
+            row.label(text=said, icon="ERROR")
         column.prop(boxes, "symmetry")
         # The preview of the Hard Edges setting, its toggle the window
         # manager's (`remesh.preview`).

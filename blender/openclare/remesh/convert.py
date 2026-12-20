@@ -19,14 +19,13 @@ from .settings import BASE_PRESET
 
 # The kinds of edges, as the popup lists them: (identifier, name, what it
 # is, the marks of the curves made of them: sharp, seam, and whether they
-# are locked). The curves hold as the edges they were made of held: those
-# marked sharp locked, kept exactly whatever their angle; the hard edges
-# and the seams free, the quads letting go of one where they cannot follow.
+# are locked). All are locked: the quads keep to each, or the remesh says
+# which one it could not follow; the artist edits it there.
 SOURCES = (
     ("HARD", "Hard Edges", "The edges sharper than the angle that the quads asked for now would follow: plain "
-     "free curves, since the result carries only the Sharp marks the artist set", (False, False, False)),
-    ("SHARP", "Marked Sharp", "The edges marked sharp: locked curves marked Sharp", (True, False, True)),
-    ("SEAMS", "Marked Seams", "The edges marked as seams: free curves marked Seam", (False, True, False)),
+     "curves, since the result carries only the Sharp marks the artist set", (False, False, True)),
+    ("SHARP", "Marked Sharp", "The edges marked sharp: curves marked Sharp", (True, False, True)),
+    ("SEAMS", "Marked Seams", "The edges marked as seams: curves marked Seam", (False, True, True)),
 )
 MARKS = {key: marks[:2] for key, _, _, marks in SOURCES}
 NAMES = {key: name for key, name, _, _ in SOURCES}

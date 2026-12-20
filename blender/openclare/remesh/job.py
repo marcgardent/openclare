@@ -222,6 +222,7 @@ class Background:
         if job.error is not None:
             said = said_of(job.error, getattr(self, "curve_names", []))
             self.report({"ERROR"}, f"openclare: {said}" + ("; the draft is kept" if kept else ""))
+            self.failed_on(self.original, job.error)
             return {"FINISHED"} if kept else {"CANCELLED"}
         last_report.pop("draft", None)
         try:

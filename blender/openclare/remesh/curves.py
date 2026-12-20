@@ -11,6 +11,10 @@ the other.
 A curve, as the functions below give it, is a record with `points`,
 `closed`, `use` (the remesh follows it), `mirror` (three booleans), and
 the marks `sharp`, `seam`, `locked`.
+
+The curves the last remesh let go of carry the ID property `LET_GO`: those
+locked it could not hold, when it made nothing (`FAILED` on the object
+then), or those free it made no edge along.
 """
 
 import numpy
@@ -65,6 +69,8 @@ HOOKS = {
     "redraw_views": none,
     # The curves of `owner`, in their order.
     "items": no_items,
+    # Every curve of the mesh of `owner`, followed or not.
+    "every_item": no_items,
     # The points of a curve, an array of n by 3.
     "points_of": no_points,
     # Whether the remesh follows a curve.
@@ -111,6 +117,42 @@ def reset():
     HOOKS.update(DEFAULTS)
 
 
+# The ID property of a curve the last remesh let go of, and of the object
+# whose last remesh made nothing for its curves.
+LET_GO = "openclare_let_go"
+FAILED = "openclare_let_go_failed"
+
+
+def sent_curves(owner, axis):
+    """The curve of each curve `loops_of` gives, in order: a curve once for
+    itself and once for each of its mirrors."""
+    return [curve for curve in items(owner) if sent(curve) for _ in lines_of(curve, axis)]
+
+
+def mark_let_go(owner, axis, indices, failed):
+    """Marks the curves of `owner` the remesh let go of, by their indices
+    among those `loops_of` gave it, and no other: those it could not hold if
+    `failed`, it made nothing then; those it made no edge along otherwise."""
+    for curve in every_item(owner):
+        if LET_GO in curve:
+            del curve[LET_GO]
+    sent = sent_curves(owner, axis)
+    for k in indices:
+        if 0 <= k < len(sent):
+            sent[k][LET_GO] = True
+    if failed and indices:
+        owner[FAILED] = True
+    elif FAILED in owner:
+        del owner[FAILED]
+    redraw_views()
+
+
+def let_go(owner):
+    """The curves of `owner` its last remesh let go of, and whether it made
+    nothing for them."""
+    return [curve for curve in items(owner) if curve.get(LET_GO)], bool(owner.get(FAILED))
+
+
 def loops_of(owner, axis):
     return HOOKS["loops_of"](owner, axis)
 
@@ -129,6 +171,10 @@ def redraw_views():
 
 def items(owner):
     return HOOKS["items"](owner)
+
+
+def every_item(owner):
+    return HOOKS["every_item"](owner)
 
 
 def points_of(curve):

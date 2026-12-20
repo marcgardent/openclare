@@ -140,11 +140,13 @@ def draw_overlay(owner, project, is_edited, places, sight, shader, every=True):
                  for line, _, closed, _ in loops.lines_of(loop, axis)]
         lifted = [lifted_towards(line, matrix, eye, backwards, perspective, lift)
                   for line, matrix in itertools.product(lines, places)]
-        if k in whole:
+        band = ACTIVE if k in whole and k == project.active else SELECTED if k in whole else hooks.curve_band(loop)
+        if band is not None:
             # Chosen whole: a wide band of the colour of the selection under
-            # the line, lighter for the active loop.
+            # the line, lighter for the active loop; or of the colour another
+            # module gives it to stand out.
             shader.uniform_float("lineWidth", SELECTED_WIDTH)
-            shader.uniform_float("color", ACTIVE if k == project.active else SELECTED)
+            shader.uniform_float("color", band)
             for line in lifted:
                 batch_for_shader(shader, "LINE_STRIP", {"pos": line.tolist()}).draw(shader)
             shader.uniform_float("lineWidth", LINE_WIDTH)

@@ -20,7 +20,8 @@ outputs, what it made.
 | Section | Checkbox | Draws, outside the tools |
 |---|---|---|
 | Inputs | Curves | the curves, on the object and its results |
-| Inputs | Seam, Hard, Soft | among those, the curves marked Seam, marked Sharp, or neither; a curve with both marks is drawn while either is ticked |
+| Inputs | Strict, Loose | among those, the curves whose *Follow* is Strict, the quads keeping to them, or Loose, the quads following them where they can; their marks show in their colour |
+| Inputs | Let Go | the curves the last remesh let go of, on a red band, whatever Strict and Loose say, and how many: the Strict ones it could not hold when it made nothing, or the Loose ones it made no edge along; on by default |
 | Inputs | Symmetry | the cut of the mirror of the curves on the object |
 | Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Convert to Mesh Overlay* would make curves of |
 | Inputs | Marked Sharp | the edges of the mesh of the object marked sharp, in the colour of a curve marked Sharp |
@@ -46,9 +47,8 @@ under the list of overlays, opens a popup:
   Overlay of the mesh, the curves added after its own (Append) or in their place (Replace).
 
 Marked Sharp gives curves marked Sharp, Marked Seams curves marked Seam, Hard Edges plain curves:
-the result carries only the Sharp marks the artist set. The curves hold as the edges they come from
-held: those of Marked Sharp are locked, kept exactly whatever their angle; the others are free, the
-quads letting go of one where they cannot follow it. With a mirror, only the curves that reach
+the result carries only the Sharp marks the artist set. The curves are all *Strict*: the quads keep to
+each, or the remesh says which one it could not follow, and the artist edits it or sets it *Loose*. With a mirror, only the curves that reach
 the side drawn on are kept: the mirror gives the others. The overlay written into is followed by
 the remesh at once.
 
@@ -58,6 +58,15 @@ each into an overlay of its own.
 The remesh follows several overlays, a checkbox each in the block Input: unticked, an overlay is
 kept and no longer read; deleted, its curves are gone. Hard edges converted are those of the size of
 the quads at that moment: a later change of size does not convert them again.
+
+## Curves let go
+
+A remesh that cannot hold its Strict curves makes nothing and names them. The names stay on the
+curves (the ID property `openclare_let_go`) until the next remesh, and the block Input of the
+openclare panel says so in a box: *Too many constraints for this quad size*, then *Make the quads
+smaller*, or *Ask for more quads* when a number is asked for, *or simplify the curves let go*, with
+their names, and that *Openclare Inspect > Let Go* shows them. A remesh that makes a mesh marks
+instead the Loose curves it made no edge along, and the box says how many.
 
 ## Helices
 

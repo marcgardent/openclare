@@ -1144,7 +1144,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 **Main scenario**
 
 1. USER chooses a curve in the list.
-2. SYSTEM shows its *Name*, *Locked* (on by default), *Mark*: *Sharp*, *Seam*, and
+2. SYSTEM shows its *Name*, *Follow*: *Strict* (the default) or *Loose*, *Mark*: *Sharp*, *Seam*, and
    *Mirror* X, Y, Z; all greyed while the curve is left out.
 3. USER sets them.
 4. SYSTEM draws the curve in the colour of its marks, and its mirrors across the planes of the

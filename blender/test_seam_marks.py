@@ -75,12 +75,12 @@ obj, low, high = ball((0.0, 0.0, 0.0))
 mesh = remeshed(obj).data
 assert not any(edge.use_seam for edge in mesh.edges), "seams nobody asked for"
 
-# Converted, curves marked Seam, free: a ring of edges at the height of the
+# Converted, locked curves marked Seam: a ring of edges at the height of the
 # ring, all of it seams, and a line along the meridian; no other edge, and
 # nothing sharp.
 assert openclare.remesh.curves.convert(obj, "SEAMS") >= 2
 converted = obj.data.mesh_overlays.items["Marked Seams"]
-assert all(loop.seam and not loop.sharp and not loop.locked for loop in converted.items)
+assert all(loop.seam and not loop.sharp and loop.locked for loop in converted.items)
 assert openclare.remesh.curves.followed(obj) == ["Marked Seams"]
 result = remeshed(obj)
 mesh = result.data

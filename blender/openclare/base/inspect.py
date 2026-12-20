@@ -50,24 +50,25 @@ class OpenclareInspect(bpy.types.PropertyGroup):
         default=False,
         update=redraw_views,
     )
-    seam: bpy.props.BoolProperty(
+    strict: bpy.props.BoolProperty(
         options=set(),
-        name="Seam",
-        description="Among the curves drawn outside the tool, those marked Seam",
+        name="Strict",
+        description="Among the curves drawn outside the tool, those the quads keep to (Follow: Strict)",
         default=True,
         update=redraw_views,
     )
-    hard: bpy.props.BoolProperty(
+    let_go: bpy.props.BoolProperty(
         options=set(),
-        name="Hard",
-        description="Among the curves drawn outside the tool, those marked Sharp",
+        name="Let Go",
+        description="The curves the last remesh let go of, on a red band: those Strict it could not hold when it "
+        "made nothing, or those Loose it made no edge along; drawn whatever Strict and Loose say",
         default=True,
         update=redraw_views,
     )
-    soft: bpy.props.BoolProperty(
+    loose: bpy.props.BoolProperty(
         options=set(),
-        name="Soft",
-        description="Among the curves drawn outside the tool, those marked neither Sharp nor Seam",
+        name="Loose",
+        description="Among the curves drawn outside the tool, those the quads follow where they can (Follow: Loose)",
         default=True,
         update=redraw_views,
     )

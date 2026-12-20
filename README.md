@@ -143,7 +143,7 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
   their points and their pins; *Mirror* X, Y or Z mirrors all its curves.
 - The *Curves* panel, under *Mesh Overlays*, lists the curves of the active overlay as the outliner
   lists collections: a checkbox takes one out of the remesh, an eye hides it. The *Curve* panel
-  below sets the curve chosen: its marks, *Locked*, and *Mirror* X, Y, Z. Curve objects drawn by an
+  below sets the curve chosen: its marks, *Follow* (*Strict*: the quads keep to it, or nothing is made and it is named; *Loose*: they follow it where they can), and *Mirror* X, Y, Z. Curve objects drawn by an
   older openclare are told there, and *Convert Old Curves* makes them curves of the overlay.
 
 With the result selected, the same panel says what it was remeshed from and how the run went:
