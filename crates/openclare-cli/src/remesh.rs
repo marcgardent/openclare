@@ -63,7 +63,8 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let mesh = read_input(input, &options.config)?;
     let files = GuideFiles::read(&options)?;
     let start = std::time::Instant::now();
-    let (result, report) = remesh_with(&options, &mesh, &files.guides())?;
+    let forms = forms_of(&options, &mesh)?;
+    let (result, report) = remesh_with(&options, &mesh, forms.as_ref(), &files.guides())?;
     // By the clock: the stages of pieces meshed at the same time add up to
     // more than the time the run took.
     let seconds = start.elapsed().as_secs_f64();
@@ -89,6 +90,9 @@ struct Options {
     /// The chain `--chain` names, given to the engine in place of the one
     /// the configuration says.
     chain: Option<String>,
+    /// `--detail-size`, as given: a length, or a share of the diagonal of
+    /// the box round the input ending in `%`.
+    detail_size: Option<String>,
     notes: bool,
 }
 
@@ -114,6 +118,7 @@ impl Options {
             record: None,
             record_still: None,
             chain: None,
+            detail_size: None,
             notes: false,
         };
         let mut settings = SettingLines::from_environment();
@@ -146,6 +151,10 @@ impl Options {
             }
             "--chain" => {
                 self.chain = Some(rest.owned(arg)?);
+                Ok(())
+            }
+            "--detail-size" => {
+                self.detail_size = Some(rest.owned(arg)?);
                 Ok(())
             }
             "--closing-work" => {
@@ -319,13 +328,62 @@ fn read_values<T: std::str::FromStr>(path: &str, option: &str) -> Result<Vec<T>,
     lines.map(|line| parse(option, line)).collect::<Result<_, _>>().map_err(|e| format!("{path}: {e}"))
 }
 
-fn remesh_with(options: &Options, mesh: &TriMesh, guides: &Guides) -> Result<(PolyMesh, Report), String> {
+/// The forms of `mesh` at the `--detail-size` asked for, if one is: the
+/// remesh is then decided on them and laid on `mesh`.
+fn forms_of(options: &Options, mesh: &TriMesh) -> Result<Option<TriMesh>, String> {
+    let Some(asked) = &options.detail_size else { return Ok(None) };
+    let detail = match asked.strip_suffix('%') {
+        Some(share) => {
+            let share: f64 = parse("--detail-size", share)?;
+            let (low, high) = mesh.positions.iter().fold(
+                (openclare::math::Vec3::splat(f64::INFINITY), openclare::math::Vec3::splat(f64::NEG_INFINITY)),
+                |(low, high), &p| (low.min(p), high.max(p)),
+            );
+            share / 100.0 * low.distance(high)
+        }
+        None => parse("--detail-size", asked)?,
+    };
+    if detail <= 0.0 {
+        return Ok(None);
+    }
+    let start = std::time::Instant::now();
+    let forms = openclare::forms(mesh, detail, &[]).map_err(|e| e.to_string())?;
+    println!(
+        "forms    {} vertices, {} triangles, detail {detail:.6}, {:.3} s",
+        forms.mesh.positions.len(),
+        forms.mesh.triangles.len(),
+        start.elapsed().as_secs_f64()
+    );
+    Ok(Some(forms.mesh))
+}
+
+fn remesh_with(
+    options: &Options,
+    mesh: &TriMesh,
+    forms: Option<&TriMesh>,
+    guides: &Guides,
+) -> Result<(PolyMesh, Report), String> {
     let config = &options.config;
     match &options.record {
-        Some(path) => remesh_recorded(path, options.record_still.as_deref(), config, mesh, guides),
-        None if options.notes => config.remesh_recorded(mesh, guides, &mut Notes).map_err(|e| e.to_string()),
-        None => config.remesh_guided(mesh, guides).map_err(|e| e.to_string()),
+        Some(path) => remesh_recorded(path, options.record_still.as_deref(), config, mesh, forms, guides),
+        None if options.notes => chain(config, mesh, forms, guides, &mut Notes),
+        None => chain(config, mesh, forms, guides, &mut openclare::Silent),
     }
+}
+
+/// The chain of `config` on `mesh`, decided on `forms` if given.
+fn chain(
+    config: &RemeshConfig,
+    mesh: &TriMesh,
+    forms: Option<&TriMesh>,
+    guides: &Guides,
+    recorder: &mut dyn openclare::Recorder,
+) -> Result<(PolyMesh, Report), String> {
+    match forms {
+        Some(forms) => config.remesh_on_forms(mesh, forms, guides, recorder),
+        None => config.remesh_recorded(mesh, guides, recorder),
+    }
+    .map_err(|e| e.to_string())
 }
 
 /// Says how the run went, and writes the files asked for beside the output.
@@ -610,13 +668,14 @@ fn remesh_recorded(
     still: Option<&str>,
     config: &RemeshConfig,
     mesh: &openclare::TriMesh,
+    forms: Option<&openclare::TriMesh>,
     guides: &Guides,
 ) -> Result<(openclare::PolyMesh, openclare::Report), String> {
     let mut recorder = match still {
         Some(stage) => openclare_rerun::RerunRecorder::create_still(std::path::Path::new(path), stage)?,
         None => openclare_rerun::RerunRecorder::create(std::path::Path::new(path))?,
     };
-    let done = config.remesh_recorded(mesh, guides, &mut recorder).map_err(|e| e.to_string());
+    let done = chain(config, mesh, forms, guides, &mut recorder);
     recorder.finish()?;
     println!("recorded {path}");
     done
@@ -628,6 +687,7 @@ fn remesh_recorded(
     _: Option<&str>,
     _: &RemeshConfig,
     _: &openclare::TriMesh,
+    _: Option<&openclare::TriMesh>,
     _: &Guides,
 ) -> Result<(openclare::PolyMesh, openclare::Report), String> {
     Err("this build cannot record".into())

@@ -18,6 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import generations  # noqa: E402
 from openclare.remesh import convert, forms, job, picker, preview, results, shown  # noqa: E402
+from openclare.remesh.report import last_report  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
 
 openclare.register()
@@ -200,14 +201,21 @@ picker.apply(settings, 0.2, "DETAIL")
 print("PICKED: the disc of the eyedropper sets the Detail Size, the Forms made again")
 
 # A remesh takes its own models beside them: the forms stay, offered first.
+# It is decided on the forms, and its quads laid on the source.
 faces = len(ball.data.polygons)
+shown.choose(ball, "Source")
+context.view_layer.update()
+tree = BVHTree.FromObject(ball, context.evaluated_depsgraph_get())
 click(ball)
+on_forms_poles = int(last_report["irregular_vertices"])
+farthest = max(tree.find_nearest(vertex.co)[3] for vertex in shown.holder(ball, shown.choice(ball)).data.vertices)
+assert farthest < 1e-4, f"a vertex of the remesh lies {farthest} off the source"
 models = shown.models_held(ball)
 assert models[:2] == ("Source", "Forms") and len(models) > 2, models
 assert forms.held(ball) is not None and shown.choice(ball) in models[2:]
 # It read the source, not the forms shown before it ran.
 assert len(ball.data.polygons) == faces
-print(f"REMESH: the menu offers {models}")
+print(f"REMESH: decided on the forms, {on_forms_poles} poles, laid on the source; the menu offers {models}")
 
 # The modifier removed, not applied: the project goes on, its models held;
 # Show brings the modifier back.
@@ -225,6 +233,11 @@ settings.detail_size = 0.0
 assert shown.holder(ball, "Forms") is None and "Forms" not in shown.models_held(ball)
 assert shown.choice(ball) != "Forms"
 assert len(convert.lines_of(ball, "HARD", angle)) == len(steps)
-print("DROPPED: no Detail Size, no forms; the hard edges are those of the source")
+# A remesh of the source itself, its steps read: the forms gave fewer
+# poles.
+click(ball)
+source_poles = int(last_report["irregular_vertices"])
+assert on_forms_poles < source_poles, f"{on_forms_poles} poles on the forms, {source_poles} on the source"
+print(f"DROPPED: no Detail Size, no forms; the hard edges are those of the source; {source_poles} poles")
 
 print("FORMS OK")

@@ -180,3 +180,29 @@ fn the_vertices_held_stay_where_they_are() {
     let top = |mesh: &TriMesh| spread(mesh.positions.iter().filter(|p| p.z > 0.3).map(|p| p.length()).collect());
     assert!(top(&made) < 0.3 * top(&source), "the grain stays above: {} of {}", top(&made), top(&source));
 }
+
+#[test]
+fn a_remesh_decided_on_the_forms_lies_on_the_source() {
+    // The grain of the sphere read on the source turns the rows and puts
+    // poles where it will; on its forms, the sphere is a sphere. Whichever
+    // the quads are decided on, they lie on the source.
+    use openclare::spatial::Bvh;
+    use openclare::{Guides, RemeshConfig, Silent, Target};
+    let source = grainy_sphere();
+    let made = forms(&source, 0.2, &[]).unwrap();
+    let config = RemeshConfig::for_organic(Target::QuadCount(400));
+    let (direct, direct_report) = config.remesh(&source).unwrap();
+    let (on_forms, report) = config.remesh_on_forms(&source, &made.mesh, &Guides::default(), &mut Silent).unwrap();
+    let surface = Bvh::build(&source);
+    for &p in &on_forms.positions {
+        let off = surface.closest_point(p).unwrap().distance_squared.sqrt();
+        assert!(off < 1e-9, "a vertex {off} off the source");
+    }
+    let (direct_poles, poles) = (direct_report.stats.irregular_vertices, report.stats.irregular_vertices);
+    eprintln!(
+        "poles: {direct_poles} on the source, {poles} on its forms; quads {} and {}",
+        direct.faces.len(),
+        on_forms.faces.len()
+    );
+    assert!(poles <= direct_poles, "{poles} poles on the forms, {direct_poles} on the source");
+}

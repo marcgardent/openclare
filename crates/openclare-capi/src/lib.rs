@@ -486,6 +486,10 @@ pub unsafe extern "C" fn openclare_remesh(
             None,
             std::ptr::null(),
             std::ptr::null(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
             user,
         )
     }
@@ -509,6 +513,13 @@ pub unsafe extern "C" fn openclare_remesh(
 ///   sound, never kept), `meshing`, `relaxation`, `result`.
 /// - `hurry`: null, or a hurry the host may set while the run goes on (see
 ///   [`OpenclareHurry`]); the report then says `hurried = 1`.
+/// - `forms_positions`, `forms_vertex_count`, `forms_triangles`,
+///   `forms_triangle_count`: null and 0, or the forms of the mesh (see
+///   [`openclare_forms`]), three floats per vertex and three vertices per
+///   triangle. The remesh is then decided on them, with no angle for hard
+///   edges: the sizes from the shape and the directions of the rows are read
+///   there, the density, the groups, the curves and the poles carried over
+///   from the mesh; the quads are laid on the mesh.
 ///
 /// # Safety
 ///
@@ -541,9 +552,21 @@ pub unsafe extern "C" fn openclare_remesh_watched(
     on_shape: OpenclareOnShape,
     stages: *const c_char,
     hurry: *const OpenclareHurry,
+    forms_positions: *const f32,
+    forms_vertex_count: usize,
+    forms_triangles: *const u32,
+    forms_triangle_count: usize,
     user: *mut c_void,
 ) -> *mut OpenclareResult {
     let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    let forms = (!forms_positions.is_null()).then_some(MeshArrays {
+        positions: forms_positions,
+        vertex_count: forms_vertex_count,
+        triangles: forms_triangles,
+        triangle_count: forms_triangle_count,
+        corner_vertices: std::ptr::null(),
+        corner_count: 0,
+    });
     let drawn = GuideArrays {
         density,
         triangle_groups,
@@ -570,7 +593,7 @@ pub unsafe extern "C" fn openclare_remesh_watched(
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let mut watcher = Watcher { on_stage, on_shape, wanted, user };
         // SAFETY: the caller vouches for the pointers and their lengths.
-        unsafe { remesh(&mesh, &drawn, preset, settings, hurry, &mut watcher) }
+        unsafe { remesh(&mesh, forms.as_ref(), &drawn, preset, settings, hurry, &mut watcher) }
     }));
     let result = match outcome {
         Ok(Ok(result)) => result,
@@ -594,6 +617,7 @@ pub unsafe extern "C" fn openclare_remesh_watched(
 /// As for [`openclare_remesh`].
 unsafe fn remesh(
     mesh: &MeshArrays,
+    forms: Option<&MeshArrays>,
     drawn: &GuideArrays,
     preset: *const c_char,
     settings: *const c_char,
@@ -623,7 +647,15 @@ unsafe fn remesh(
         curves.push(GuideCurve { points, closed, sharp: true, free: true });
     }
     let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles: &poles };
-    let (mesh, done) = config.remesh_recorded(&input, &guides, watcher).map_err(|error| error.to_string())?;
+    let (mesh, done) = match forms {
+        // SAFETY: as the caller vouches.
+        Some(forms) => {
+            let forms = unsafe { forms.read()? };
+            config.remesh_on_forms(&input, &forms, &guides, watcher)
+        }
+        None => config.remesh_recorded(&input, &guides, watcher),
+    }
+    .map_err(|error| error.to_string())?;
     let report = report_of(&config, &done, clock.elapsed().as_secs_f64());
     Ok(OpenclareResult {
         mesh,

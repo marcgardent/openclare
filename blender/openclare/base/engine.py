@@ -107,7 +107,9 @@ def library():
         pointer, size,
         pointer, pointer, pointer, size,
         pointer, pointer, size,
-        text, text, ON_STAGE, ON_SHAPE, text, pointer, pointer,
+        text, text, ON_STAGE, ON_SHAPE, text, pointer,
+        pointer, size, pointer, size,
+        pointer,
     ]
     lib.openclare_hurry_new.restype = pointer
     lib.openclare_hurry_new.argtypes = []
@@ -357,6 +359,7 @@ def remesh(
     positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, preset, settings,
     density=None, on_stage=None, uv_layers=(), seams=False, hard_edges=False, creases=False, curves=(),
     groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None, on_count=None,
+    forms=None,
 ):
     """Remeshes into quads the triangle mesh whose arrays sit at the addresses
     given: three floats per vertex at `positions`, three corners per triangle
@@ -398,6 +401,12 @@ def remesh(
     `openclare_remesh_watched`), from the thread the run goes on in.
     `hurry`, a `Hurry`, may be set while the run goes on: it then ends soon
     with the loops closed so far, and its report says `hurried = 1`.
+
+    `forms` is None or the forms of the mesh, as `forms_of` gives them:
+    (positions, triangles), numpy arrays of three 32-bit floats and three
+    unsigned 32-bit vertices each, in the space the mesh is given in. The
+    remesh is then decided on them, with no angle for hard edges, and the
+    quads laid on the mesh.
 
     `uv_layers` names the layers of texture coordinates wanted, among
     "grid" and "atlas"; `seams` asks for the edges the atlas is cut along,
@@ -469,6 +478,12 @@ def remesh(
         except Exception as error:  # noqa: BLE001
             print(f"openclare: {error!r} while being shown a stage")
 
+    if forms is not None:
+        forms = (numpy.ascontiguousarray(forms[0], numpy.float32), numpy.ascontiguousarray(forms[1], numpy.uint32))
+        forms_arguments = (forms[0].ctypes.data, len(forms[0]), forms[1].ctypes.data, len(forms[1]))
+    else:
+        forms_arguments = (None, 0, None, 0)
+
     # Kept in variables: the engine calls them for as long as the run lasts.
     callback = ON_STAGE(told) if on_stage or on_count else ON_STAGE()
     show = ON_SHAPE(shown) if on_shape else ON_SHAPE()
@@ -480,7 +495,7 @@ def remesh(
         *curve_arguments,
         *pole_arguments,
         preset.encode(), lines.encode(), callback, show, ",".join(stages).encode() if on_shape else None,
-        hurry.handle if hurry is not None else None, None,
+        hurry.handle if hurry is not None else None, *forms_arguments, None,
     )
     try:
         if not lib.openclare_result_ok(result):
