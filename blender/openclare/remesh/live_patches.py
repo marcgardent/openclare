@@ -15,8 +15,8 @@ or three borders, say) is drawn red. Nothing is added to the scene until
 Make Mesh: the quads are drawn, as the quads along the loops are.
 
 The surface is taken in once per shape, so a change of the loops costs only
-the patches: milliseconds. They are filled and drawn while the checkbox
-Patches of Openclare Inspect is on (`base.inspect`).
+the patches: milliseconds. The toggle belongs to the window manager, which
+is not saved, as the preview of the hard edges does.
 """
 
 import time
@@ -27,11 +27,11 @@ import numpy
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-from ..base import engine, errors, inspect
+from ..base import engine, errors
 from ..base.engine import PATCH_STATES
 from ..base.mesh_surface import cut_surface
 from ..base.viewport import lifted_towards
-from . import curves, loop_rows
+from . import curves, experimental, loop_rows
 from .settings import symmetry_axis
 
 # The colours of the quads: their faces, their edges, and the border of a
@@ -50,8 +50,10 @@ STATE = {"key": None, "owner": None, "patched": None, "error": None, "seconds": 
 
 
 def is_on(context=None):
-    """Whether Live Patches runs: Openclare Inspect shows the patches."""
-    return inspect.of(context).patches
+    """Whether Live Patches runs: its toggle is on, and the experimental
+    features are shown (it is one of them: hidden, it does nothing)."""
+    wm = (context or bpy.context).window_manager
+    return experimental.shown() and bool(getattr(wm, "openclare_live_patches", False))
 
 
 def key_of(owner):
@@ -253,6 +255,11 @@ class OPENCLARE_OT_patches_to_mesh(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def toggled(wm, context):
+    STATE["key"] = None
+    curves.redraw_views()
+
+
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
@@ -263,6 +270,15 @@ handles = []
 
 
 def register():
+    bpy.types.WindowManager.openclare_live_patches = bpy.props.BoolProperty(
+        name="Live Patches",
+        description=(
+            "Fill with quads, as you draw, the patches the curves close, and show them over the object; "
+            "a patch that cannot be filled is drawn red"
+        ),
+        default=False,
+        update=toggled,
+    )
     bpy.utils.register_class(OPENCLARE_OT_patches_to_mesh)
     bpy.app.handlers.load_post.append(file_loaded)
     handles.append(bpy.types.SpaceView3D.draw_handler_add(draw_patches, (), "WINDOW", "POST_VIEW"))
@@ -276,3 +292,4 @@ def unregister():
     if bpy.app.timers.is_registered(refresh):
         bpy.app.timers.unregister(refresh)
     bpy.utils.unregister_class(OPENCLARE_OT_patches_to_mesh)
+    del bpy.types.WindowManager.openclare_live_patches

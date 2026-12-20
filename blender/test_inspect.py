@@ -2,7 +2,8 @@
 tools that edit it (docs/INSPECT.md). Each tool shows what it edits; outside
 it, the checkboxes of the panel say; once the model shown is applied, the
 curves, the poles and the mirror are the tools' alone. The helices of a
-quad mesh come from the engine.
+quad mesh come from the engine; the T-mesh of the patches from the last
+run.
 
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_inspect.py"""
@@ -18,7 +19,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import engine, inspect  # noqa: E402
 from openclare.mesh_overlay import hooks, loops, overlay, tool_state  # noqa: E402
-from openclare.remesh import experimental, helices, live_patches, poles, shown  # noqa: E402
+from openclare.remesh import experimental, helices, live_patches, poles, shown, tmesh, watching  # noqa: E402
 
 openclare.register()
 context = bpy.context
@@ -110,11 +111,32 @@ boxes.poles = False
 assert "show" not in poles.OpenclarePoles.bl_rna.properties, "the checkbox of the poles is Inspect's"
 bpy.ops.wm.tool_set_by_id(name="builtin.select_box", space_type="VIEW_3D")
 
-# The patches run while their checkbox is on.
-assert not live_patches.is_on()
+# Patches: the T-mesh of the last remesh that made its mesh, as the run
+# showed it; not Live Patches, whose toggle stays under Remesh to Quads.
 boxes.patches = True
-assert live_patches.is_on()
+assert not live_patches.is_on()
+assert tmesh.summary(context) == "Patches: remesh the object to see its T-mesh"
+square = numpy.array([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], numpy.float32)
+shapes = [engine.Shape("layout/patches", 0, square, numpy.array([0, 1, 2, 0, 2, 3], numpy.uint32), None,
+                       numpy.zeros(4), (1.0, 1.0, 1.0)),
+          engine.Shape("layout/borders", 0, square, None, numpy.array([4], numpy.uint32), None, (1.0, 1.0, 0.0)),
+          engine.Shape("quantization/best-grid", 0, square, None, None, None, (1.0, 1.0, 1.0))]
+# A run stopped before its mesh keeps nothing.
+view = watching.start(owner)
+for shape in shapes:
+    view.receive(shape)
+watching.stop()
+assert owner.name not in watching.LAID
+# A run that made its mesh keeps its T-mesh alone.
+view = watching.start(owner)
+for shape in shapes:
+    view.receive(shape)
+watching.stop(linger=0.05)
+laid = watching.LAID[owner.name]
+assert [(how, shape.path) for how, shape in laid.laid] == [("fill", "layout/patches"), ("lines", "layout/borders")]
+assert tmesh.laid_for(context) == (owner, laid) and tmesh.summary(context) is None
 boxes.patches = False
+assert tmesh.summary(context) is None
 
 
 # The helices: a torus of quads whose rows close one column on has a helix

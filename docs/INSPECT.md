@@ -21,7 +21,7 @@ kept in the file; all are off at first.
 | Curves | the curves, on the object and its results |
 | Seam, Hard, Soft | among those, the curves marked Seam, marked Sharp, or neither; a curve with both marks is drawn while either is ticked |
 | Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
-| Patches | the patches the curves close, filled with quads as they are drawn (Live Patches), and a button that makes a mesh of them |
+| Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept while Blender runs, not in the file |
 | Symmetry | the cut of the mirror of the curves on the object |
 
 ## Helices
@@ -40,5 +40,5 @@ triangles has none and is not handed over.
   (`curve_inspected`) and the end of the project (`ended`), given to the curves by their hooks.
 - `blender/openclare/mesh_overlay/overlay.py`: `parts_drawn`, the curves and the cut.
 - `blender/openclare/remesh/poles.py`: `drawn`.
-- `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/live_patches.py`.
+- `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/tmesh.py` (the T-mesh kept by `watching.stop`).
 - Test: `blender/test_inspect.py`.

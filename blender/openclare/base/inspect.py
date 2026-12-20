@@ -11,7 +11,7 @@ checkboxes alone show them.
 
 The meaning of each checkbox is read where its drawing is: the curves and
 the mirror by `mesh_overlay.overlay`, the poles by `remesh.poles`, the
-patches by `remesh.live_patches`, the helices by `remesh.helices`.
+T-mesh of the patches by `remesh.tmesh`, the helices by `remesh.helices`.
 """
 
 import bpy
@@ -74,8 +74,8 @@ class OpenclareInspect(bpy.types.PropertyGroup):
     patches: bpy.props.BoolProperty(
         options=set(),
         name="Patches",
-        description="Fill with quads, as you draw, the patches the curves close, and show them over the object; "
-        "a patch that cannot be filled is drawn red",
+        description="Draw over the object the T-mesh of its last remesh: its rectangles, the patches the quads are "
+        "laid in, each in a soft colour, with their borders and the cuts of the layout",
         default=False,
         update=redraw_views,
     )

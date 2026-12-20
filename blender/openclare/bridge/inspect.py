@@ -7,7 +7,7 @@ import bpy
 
 from ..base import inspect
 from ..base.icons import draw_logo
-from ..remesh import helices, live_patches, shown
+from ..remesh import helices, shown, tmesh
 
 
 def curve_inspected(loop):
@@ -55,29 +55,22 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
         said = helices.summary(context)
         if said:
             column.label(text=said, icon="INFO")
-        draw_patches(column, boxes)
+        column.prop(boxes, "patches")
+        said = tmesh.summary(context)
+        if said:
+            column.label(text=said, icon="INFO")
         column.prop(boxes, "symmetry")
-
-
-def draw_patches(column, boxes):
-    """The checkbox of the patches, the button that makes a mesh of them,
-    and what Live Patches says while they are shown."""
-    row = column.row(align=True)
-    row.prop(boxes, "patches")
-    if live_patches.is_on():
-        row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
-    said = live_patches.status_text()
-    if said:
-        column.label(text=said, icon="ERROR" if live_patches.STATE["error"] else "INFO")
 
 
 def register():
     inspect.register()
     helices.register()
+    tmesh.register()
     bpy.utils.register_class(OPENCLARE_PT_inspect)
 
 
 def unregister():
     bpy.utils.unregister_class(OPENCLARE_PT_inspect)
+    tmesh.unregister()
     helices.unregister()
     inspect.unregister()

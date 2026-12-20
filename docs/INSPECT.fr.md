@@ -21,7 +21,7 @@ sont gardées dans le fichier ; toutes sont décochées au départ.
 | Curves | les courbes, sur l'objet et ses résultats |
 | Seam, Hard, Soft | parmi elles, les courbes marquées Seam, marquées Sharp, ou ni l'un ni l'autre ; une courbe des deux marques est dessinée si l'une des deux cases est cochée |
 | Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
-| Patches | les patchs que ferment les courbes, remplis de quads pendant qu'on dessine (Live Patches), et un bouton qui en fait un maillage |
+| Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé tant que Blender tourne, pas dans le fichier |
 | Symmetry | la coupe du miroir des courbes sur l'objet |
 
 ## Hélices
@@ -40,5 +40,5 @@ Un maillage de triangles n'en a pas et n'est pas transmis.
   (`curve_inspected`) et la fin du projet (`ended`), données aux courbes par leurs crochets.
 - `blender/openclare/mesh_overlay/overlay.py` : `parts_drawn`, les courbes et la coupe.
 - `blender/openclare/remesh/poles.py` : `drawn`.
-- `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/live_patches.py`.
+- `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/tmesh.py` (le T-mesh gardé par `watching.stop`).
 - Test : `blender/test_inspect.py`.

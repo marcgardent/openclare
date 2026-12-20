@@ -1325,7 +1325,7 @@ The tool *Poles (openclare)* works on the active result.
 | Preconditions | none |
 | Result | The viewport draws what is ticked, outside the tools that edit it |
 | Undo | not an undo step: a checkbox of the scene, kept in the file |
-| Code | `base/inspect.py`, `bridge/inspect.py`: `OPENCLARE_PT_inspect`; `mesh_overlay/overlay.py`: `parts_drawn`; `remesh/poles.py`: `drawn`; `remesh/helices.py`; `remesh/live_patches.py` |
+| Code | `base/inspect.py`, `bridge/inspect.py`: `OPENCLARE_PT_inspect`; `mesh_overlay/overlay.py`: `parts_drawn`; `remesh/poles.py`: `drawn`; `remesh/helices.py`; `remesh/tmesh.py` |
 
 **Main scenario**
 
@@ -1345,8 +1345,9 @@ The tool *Poles (openclare)* works on the active result.
 - 2d. *Poles* ticked while a tool of the curves is active: the poles are not drawn, as they would be
   taken for its points.
 - *Symmetry*: SYSTEM draws the cut of the mirror of the curves on the object.
-- *Patches*: SYSTEM fills with quads the patches the curves close, draws them and says how many were
-  filled; a button beside it makes a mesh of them.
+- *Patches*: SYSTEM draws the T-mesh of the last remesh of the object, its rectangles in soft colours
+  with their borders and cuts, as the run showed it; with no remesh since Blender started, the panel
+  says "Patches: remesh the object to see its T-mesh".
 - *Helices*: SYSTEM draws in red the edges of the mesh the active object shows that are on helices,
   loops that come back beside themselves along a whole turn, and says how many.
 - Experimental features hidden: every checkbox is still shown and draws, none is experimental.
