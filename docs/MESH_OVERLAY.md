@@ -190,7 +190,7 @@ A segment between two anchored control points is not projected and not interpola
 
 A flat mesh needs no shooting. On a hinge between two faces the rolled curve is the planar curve folded.
 
-**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points, or when a border stopped the walk). There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the curve stays as it was.
+**Where the walk meets a border.** If a handle carries the curve past a border of the mesh, the handles are drawn in (halved, up to 8 times) until the curve stays on the mesh. A border met by the curve itself, a hole in the mesh, or a second separate piece in the way, still tears the segment (when the miss stays above 1% of the distance between its two control points and above half a step of the line, or when a border stopped the walk). Vertices at the very same place are one for the walk: a mesh split along its seams, as many imported ones are, has no border there. There is no second way of laying a line: a torn segment is not made up from the curve in space. The edit that made it is refused, and the curve stays as it was.
 
 **The curve is not a geodesic.** Each step is; the curve is the Bezier of the sheet rolled over the mesh. The more steps, the closer the two.
 

@@ -614,7 +614,10 @@ impl Surface {
             handle = read(turn * self.flat(b.left, b.point.face), on.frame);
         }
         let (miss, mut points, stopped, gap) = best.expect("one round at least");
-        let torn = stopped || miss > 1e-2 * scale;
+        // A miss within half a step is the jumps of the walk near the
+        // vertices of a dense, bumpy mesh, as a sculpt: spread below, not a
+        // tear (issue #530), however short the segment.
+        let torn = stopped || miss > (1e-2 * scale).max(0.5 * step);
         if miss > CLOSED * scale && !torn {
             // What is left of the miss is spread along the segment, each place
             // walked on the surface by its share of it.

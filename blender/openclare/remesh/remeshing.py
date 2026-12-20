@@ -1,10 +1,6 @@
 """What the two operators that remesh have in common (`Remeshing`): the
 object read, the engine run, the result made and said."""
 
-import time
-
-import bpy
-
 from ..base import engine
 from ..base.objects import stretch_of
 from . import curves, experimental, extend, poles, shown
@@ -28,19 +24,13 @@ class Remeshing:
 
     def say(self, context, message, done=0):
         """Shows where the run is: in the status bar and in the Info log, and
-        on the cursor as stages out of `STAGES`. Blender is busy in this
-        operator and would not redraw by itself, so it is asked to."""
+        on the cursor as stages out of `STAGES`. While the operator waits
+        for the engine, Blender draws them once it is done: nothing forces a
+        redraw, which Blender's documentation advises against."""
         context.workspace.status_text_set(f"openclare: {message}...")
         context.window_manager.progress_update(done)
         if worth_a_line(message):
             self.report({"INFO"}, f"openclare: {message}")
-        now = time.monotonic()
-        if not bpy.app.background and now - self.drawn > 0.05:
-            self.drawn = now
-            try:
-                bpy.ops.wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=1)
-            except RuntimeError:
-                pass
 
     def begin(self, context, original, copy):
         """Reads `original` and its settings into what the engine is given.
@@ -98,7 +88,7 @@ class Remeshing:
         engine. Returns the new object, or None if it could not be made."""
         if decimating(original.openclare):
             return self.decimate(context, original)
-        self.drawn, self.stages = 0.0, []
+        self.stages = []
         context.window_manager.progress_begin(0, STAGES)
         self.say(context, f"reading '{original.name}'")
 
