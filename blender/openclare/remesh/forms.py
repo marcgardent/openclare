@@ -96,6 +96,9 @@ class Given:
         self.name, self.key, self.generation = name, key, generation
         self.detail, self.stretch = detail, stretch
         self.source, self.forms = source, forms
+        # A byte per vertex of the source, not 0 for one of a face too large
+        # to carry a detail (`held_of`); None for none.
+        self.held = None
         # Whether the forms were made here, to be held once done, and in how
         # many seconds.
         self.made, self.seconds = False, 0.0
@@ -131,9 +134,41 @@ def given_of(owner, depsgraph, fresh=False):
     source = evaluated.to_mesh()
     try:
         given.source = engine_input(source, BASE_PRESET, {}, None, copy=True, stretch=stretch)
+        given.held = held_of(source, given.detail, stretch)
     finally:
         evaluated.to_mesh_clear()
     return given
+
+
+def held_of(mesh, detail, stretch):
+    """A byte per vertex of `mesh`, 1 for a vertex of a face whose shortest
+    edge is `detail` long or longer, in the units the engine reads: such a
+    face cannot carry a detail smaller than that, and stays as it is.
+    Measured on the faces of Blender, quads and n-gons, not on their
+    triangles, whose diagonals would count."""
+    held = numpy.zeros(len(mesh.vertices), numpy.uint8)
+    if not len(mesh.polygons):
+        return held
+    positions = numpy.empty((len(mesh.vertices), 3), numpy.float64)
+    mesh.vertices.foreach_get("co", positions.ravel())
+    if stretch is not None:
+        positions *= stretch
+    corners = numpy.empty(len(mesh.loops), numpy.int64)
+    mesh.loops.foreach_get("vertex_index", corners)
+    starts = numpy.empty(len(mesh.polygons), numpy.int64)
+    sizes = numpy.empty(len(mesh.polygons), numpy.int64)
+    mesh.polygons.foreach_get("loop_start", starts)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    # The corner after each, within its face.
+    face = numpy.repeat(numpy.arange(len(starts)), sizes)
+    following = numpy.arange(len(corners)) + 1
+    last = starts + sizes - 1
+    following[last] = starts
+    lengths = numpy.linalg.norm(positions[corners[following]] - positions[corners], axis=1)
+    shortest = numpy.minimum.reduceat(lengths, starts)
+    large = shortest >= detail
+    held[corners[large[face]]] = 1
+    return held
 
 
 def made_of(given):
@@ -143,8 +178,10 @@ def made_of(given):
         began = time.monotonic()
         source = given.source
         vertices, triangles, corners = source.counts
+        held = given.held.ctypes.data if given.held is not None else None
         positions, on_source, made = engine.forms(
-            source.addresses[0], vertices, source.addresses[1], triangles, source.addresses[2], corners, given.detail
+            source.addresses[0], vertices, source.addresses[1], triangles, source.addresses[2], corners, held,
+            given.detail,
         )
         if given.stretch is not None:
             on_source /= given.stretch

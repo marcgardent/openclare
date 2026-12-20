@@ -207,7 +207,7 @@ def library():
     lib.openclare_hard_edge_finder_free.restype = None
     lib.openclare_hard_edge_finder_free.argtypes = [pointer]
     lib.openclare_forms.restype = pointer
-    lib.openclare_forms.argtypes = [pointer, size, pointer, size, pointer, size, ctypes.c_double]
+    lib.openclare_forms.argtypes = [pointer, size, pointer, size, pointer, size, pointer, ctypes.c_double]
     lib.openclare_forms_ok.restype = ctypes.c_int32
     lib.openclare_forms_error.restype = text
     lib.openclare_forms_ok.argtypes = lib.openclare_forms_error.argtypes = [pointer]
@@ -629,16 +629,17 @@ class HardEdgeFinder:
         return _edges_of(self._lib, found)
 
 
-def forms(positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, detail):
+def forms(positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, detail):
     """The forms of a mesh at `detail` (in its own units): the mesh with
     every detail smaller than that smoothed out, a triangle mesh of its own
     (docs/INSPECT.md, Forms). The mesh is given as to `hard_edges`, read in
-    place. Returns three numpy arrays: the positions of the forms (n by 3,
+    place; `held` is None or the address of a byte per vertex, not 0 for a
+    vertex of a face too large to carry such a detail, which stays. Returns three numpy arrays: the positions of the forms (n by 3,
     32-bit floats), the point of the mesh nearest to each (n by 3), and
     their triangles (m by 3, unsigned 32-bit)."""
     lib = library()
     made = lib.openclare_forms(
-        positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, float(detail)
+        positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, float(detail)
     )
     try:
         if not lib.openclare_forms_ok(made):

@@ -148,6 +148,17 @@ for points, closed in edges:
     length += float(numpy.linalg.norm(numpy.diff(points, axis=0), axis=1).sum())
 assert length > 0.9 * 24.0, f"{length} of the 24 of the edges of the cube found on its forms"
 print(f"CUBE: {len(edges)} curves along {length:.1f} of its 24 of edges, laid on it")
+
+# A cube of six faces larger than the Detail Size: none can carry a smaller
+# detail, and its forms are the cube as it is.
+bpy.ops.mesh.primitive_cube_add(location=(10.0, 0.0, 0.0))
+plain = context.active_object
+plain.openclare.project_enabled = True
+plain.openclare.detail_size = 0.2
+made = shown.holder(plain, "Forms").data
+assert len(made.vertices) == 8 and len(made.polygons) == 12, (len(made.vertices), len(made.polygons))
+# A face of its made small, subdivided: only that one is remeshed.
+print("PLAIN CUBE: its forms are the cube, its faces larger than the Detail Size")
 for obj in (ball, cube):
     obj.select_set(obj == ball)
 context.view_layer.objects.active = ball

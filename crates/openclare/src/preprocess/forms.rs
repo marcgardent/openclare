@@ -55,32 +55,54 @@ pub struct Forms {
 /// `detail` is gone from, the steps of a voxel remesh, a pore, a scratch,
 /// and a form or an edge larger than it stays in (see the module). With a
 /// `detail` of 0 or less, the source cleaned, as it is.
-pub fn forms(source: &TriMesh, detail: f64) -> Result<Forms> {
-    let (source, _) = cleaned(source)?;
-    if !(detail.is_finite() && detail > 0.0) {
+///
+/// `held` says, for each vertex of `source`, whether it is one of a face
+/// too large to carry a detail smaller than `detail`: its shortest edge as
+/// long as `detail` or longer, measured on the faces of the mesh before it
+/// was cut into triangles. Those vertices stay where they are, and the
+/// edges between two of them; only the rest is remeshed and smoothed. Empty
+/// for none: every face is small.
+pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
+    let (source, origin) = cleaned(source)?;
+    let held: Vec<bool> = origin.iter().map(|&v| held.get(v as usize).copied().unwrap_or(false)).collect();
+    if !(detail.is_finite() && detail > 0.0) || held.iter().all(|&h| h) {
         let on_source = source.positions.clone();
         return Ok(Forms { mesh: source, on_source });
     }
-    let area = source.surface_area();
-    let triangles_at = |edge: f64| (4.0 * area / (3.0f64.sqrt() * edge * edge)).ceil() as usize;
-    // Edges of a third of the detail, whatever the source is made of: a
-    // detail is a length on the surface, not a share of its triangles.
-    let triangles = triangles_at(detail / 3.0).max(4);
-    let edge = (4.0 * area / (3.0f64.sqrt() * triangles as f64)).sqrt();
-    let borders: Vec<[u32; 2]> = {
-        let topology = Topology::build(&source);
-        (0..topology.opposite.len())
-            .filter(|&h| topology.opposite[h] == INVALID)
-            .map(|h| {
-                let tri = source.triangles[h / 3];
-                [tri[h % 3], tri[(h + 1) % 3]]
-            })
-            .collect()
-    };
+    // Edges of a third of the detail where a face is small; the triangles
+    // of the large faces as they are.
+    let (mut small_area, mut kept) = (0.0, 0);
+    for (f, tri) in source.triangles.iter().enumerate() {
+        if tri.iter().all(|&v| held[v as usize]) {
+            kept += 1;
+        } else {
+            small_area += source.area_vector(f).length();
+        }
+    }
+    let edge = detail / 3.0;
+    let triangles = kept + ((4.0 * small_area / (3.0f64.sqrt() * edge * edge)).ceil() as usize).max(4);
+    let topology = Topology::build(&source);
+    let borders: Vec<[u32; 2]> = (0..topology.opposite.len())
+        .filter(|&h| topology.opposite[h] == INVALID)
+        .map(|h| {
+            let tri = source.triangles[h / 3];
+            [tri[h % 3], tri[(h + 1) % 3]]
+        })
+        .collect();
+    // The edges between two held vertices are lines that stay.
+    let mut lines = borders.clone();
+    for tri in &source.triangles {
+        for k in 0..3 {
+            let (a, b) = (tri[k], tri[(k + 1) % 3]);
+            if a < b && held[a as usize] && held[b as usize] {
+                lines.push([a, b]);
+            }
+        }
+    }
     let surface = Bvh::build(&source);
     let face_normals: Vec<Vec3> =
         (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
-    let lines = (!borders.is_empty()).then(|| {
+    let border_lines = (!borders.is_empty()).then(|| {
         Bvh::from_triangles(
             borders
                 .iter()
@@ -94,15 +116,20 @@ pub fn forms(source: &TriMesh, detail: f64) -> Result<Forms> {
     // As the work mesh is made (`Isotropic::preprocess`): decimated to
     // twice the triangles asked for, then remeshed evenly on the source,
     // its open borders kept as lines.
-    let mut mesh = DynamicMesh::new(&source, &borders);
+    let mut mesh = DynamicMesh::new(&source, &lines);
+    for (v, &h) in held.iter().enumerate() {
+        if h {
+            mesh.pin(v as u32);
+        }
+    }
     if mesh.triangle_count() > 2 * triangles {
         decimate::decimate(&mut mesh, 2 * triangles);
     }
-    let target = isotropic::Target { surface: &surface, face_normals: &face_normals, features: lines.as_ref() };
+    let target = isotropic::Target { surface: &surface, face_normals: &face_normals, features: border_lines.as_ref() };
     let most = MOST_TRIANGLES * triangles.max(mesh.triangle_count());
     isotropic::remesh(&mut mesh, &target, edge, Isotropic::default().iterations, most, None);
-    let (mut mesh, _) = mesh.finish();
-    smooth(&mut mesh, detail);
+    let (mut mesh, pinned) = mesh.finish_pinned();
+    smooth(&mut mesh, detail, &pinned);
     let on_source = mesh.positions.iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
     Ok(Forms { mesh, on_source })
 }
@@ -157,8 +184,9 @@ fn centre_of(mesh: &TriMesh, f: usize) -> Vec3 {
 }
 
 /// Smooths `mesh` in place at `detail`: a guided filter of its normals,
-/// then its vertices fitted to them (see the module).
-fn smooth(mesh: &mut TriMesh, detail: f64) {
+/// then its vertices fitted to them (see the module), those `held` left
+/// where they are.
+fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
     if mesh.triangles.is_empty() {
         return;
     }
@@ -231,8 +259,9 @@ fn smooth(mesh: &mut TriMesh, detail: f64) {
             .positions
             .par_iter()
             .zip(&around_vertex)
-            .map(|(&p, around)| {
-                if around.is_empty() {
+            .zip(held)
+            .map(|((&p, around), &held)| {
+                if around.is_empty() || held {
                     return p;
                 }
                 let shift = around.iter().fold(Vec3::ZERO, |sum, &f| {

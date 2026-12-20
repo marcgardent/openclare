@@ -31,7 +31,7 @@ fn radii(mesh: &TriMesh) -> (f64, f64) {
 #[test]
 fn the_grain_goes_and_the_sphere_stays() {
     let source = grainy_sphere();
-    let made = forms(&source, 0.2).unwrap();
+    let made = forms(&source, 0.2, &[]).unwrap();
     let (_, before) = radii(&source);
     let (mean, after) = radii(&made.mesh);
     assert!(after < 0.3 * before, "the grain stays: {before} before, {after} after");
@@ -45,7 +45,7 @@ fn the_grain_goes_and_the_sphere_stays() {
 #[test]
 fn each_vertex_lands_on_the_source() {
     let source = grainy_sphere();
-    let made = forms(&source, 0.2).unwrap();
+    let made = forms(&source, 0.2, &[]).unwrap();
     assert_eq!(made.on_source.len(), made.mesh.positions.len());
     for (p, on) in made.mesh.positions.iter().zip(&made.on_source) {
         // On the grainy sphere, which is within 2 % of the unit sphere,
@@ -58,7 +58,7 @@ fn each_vertex_lands_on_the_source() {
 #[test]
 fn a_detail_of_zero_gives_the_source() {
     let source = primitives::cube(4);
-    let made = forms(&source, 0.0).unwrap();
+    let made = forms(&source, 0.0, &[]).unwrap();
     assert_eq!(made.mesh.triangles.len(), source.triangles.len());
     assert_eq!(made.on_source, made.mesh.positions);
 }
@@ -74,7 +74,7 @@ fn an_open_border_stays_flat_and_in_place() {
             p.z = 0.05 * (1.0 - r / 0.1);
         }
     }
-    let made = forms(&plane, 0.3).unwrap();
+    let made = forms(&plane, 0.3, &[]).unwrap();
     let highest = made.mesh.positions.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
     assert!(highest < 0.01, "the bump stays {highest} high");
     // The border spreads along itself: its sides stay where they were, its
@@ -103,7 +103,7 @@ fn the_edges_of_a_cube_stay_sharp() {
     for p in &mut cube.positions {
         *p += openclare::math::Vec3::new(random.next_f64(), random.next_f64(), random.next_f64()) * 0.02 - 0.01;
     }
-    let made = forms(&cube, 0.2).unwrap().mesh;
+    let made = forms(&cube, 0.2, &[]).unwrap().mesh;
     let mut faces_of: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
     for (f, t) in made.triangles.iter().enumerate() {
         for k in 0..3 {
@@ -129,18 +129,45 @@ fn the_edges_of_a_cube_stay_sharp() {
 }
 
 #[test]
-fn a_cube_of_twelve_triangles_stays_a_cube() {
-    // Few faces: the forms are made at the detail all the same, finer than
-    // the mesh, its corners where they were.
+fn a_cube_of_twelve_triangles_is_its_own_forms() {
+    // Its faces are larger than the detail: none can carry a detail smaller,
+    // and the forms are the cube as it is.
     let cube = primitives::cube(1);
-    let made = forms(&cube, 0.1).unwrap().mesh;
-    assert!(made.triangles.len() > 1000, "{} triangles", made.triangles.len());
-    for corner in [-1.0f64, 1.0] {
-        for axis in 0..3 {
-            let reach = made.positions.iter().map(|p| [p.x, p.y, p.z][axis] * corner).fold(f64::MIN, f64::max);
-            assert!((reach - 1.0).abs() < 0.01, "the cube reaches {reach} along axis {axis}");
-        }
+    let held = vec![true; cube.positions.len()];
+    let made = forms(&cube, 0.1, &held).unwrap().mesh;
+    assert_eq!(made.triangles.len(), cube.triangles.len());
+    let mut kept: Vec<_> = made.positions.iter().map(|p| [p.x, p.y, p.z]).collect();
+    let mut given: Vec<_> = cube.positions.iter().map(|p| [p.x, p.y, p.z]).collect();
+    kept.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    given.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(kept, given);
+}
+
+#[test]
+fn the_vertices_held_stay_where_they_are() {
+    // A grainy sphere, its half below the equator held: those vertices come
+    // out where they were, and the grain of the other half goes.
+    let mut source = primitives::icosphere(5);
+    let mut random = Rng::new(5);
+    for p in &mut source.positions {
+        *p *= 1.0 + 0.01 * (random.next_f64() - 0.5);
     }
-    let corner = made.positions.iter().map(|p| p.x + p.y + p.z).fold(f64::MIN, f64::max);
-    assert!(corner > 2.95, "its corner is cut: {corner} of 3");
+    let held: Vec<bool> = source.positions.iter().map(|p| p.z < 0.0).collect();
+    let made = forms(&source, 0.2, &held).unwrap().mesh;
+    let before: std::collections::HashSet<[u64; 3]> = source
+        .positions
+        .iter()
+        .zip(&held)
+        .filter(|(_, h)| **h)
+        .map(|(p, _)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+        .collect();
+    let after: std::collections::HashSet<[u64; 3]> =
+        made.positions.iter().map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).collect();
+    assert!(before.is_subset(&after), "{} of {} held vertices moved", before.difference(&after).count(), before.len());
+    let spread = |positions: Vec<f64>| {
+        let mean = positions.iter().sum::<f64>() / positions.len() as f64;
+        (positions.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / positions.len() as f64).sqrt()
+    };
+    let top = |mesh: &TriMesh| spread(mesh.positions.iter().filter(|p| p.z > 0.3).map(|p| p.length()).collect());
+    assert!(top(&made) < 0.3 * top(&source), "the grain stays above: {} of {}", top(&made), top(&source));
 }

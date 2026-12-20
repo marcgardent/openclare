@@ -3978,15 +3978,18 @@ pub struct OpenclareForms {
     error: CString,
 }
 
-/// The forms of a mesh at `detail` (see [`openclare::forms`]): the mesh
-/// remeshed evenly on itself to edges of a third of `detail`, then smoothed
-/// by a guided filter of its normals, which keeps the edges larger than
-/// `detail`; each of its vertices with the point of the mesh nearest to it.
-/// A `detail` of 0 gives the mesh as it is, cleaned.
+/// The forms of a mesh at `detail` (see [`openclare::forms`]): where its
+/// faces are small, the mesh remeshed evenly on itself to edges of a third
+/// of `detail`, then smoothed by a guided filter of its normals, which
+/// keeps the edges larger than `detail`; its large faces as they are. Each
+/// vertex comes with the point of the mesh nearest to it. A `detail` of 0
+/// gives the mesh as it is, cleaned.
 ///
 /// - `positions`, `vertex_count`, `triangles`, `triangle_count`,
 ///   `corner_vertices`, `corner_count`: as for [`openclare_remesh`]. They
 ///   are copied: the caller may free them on return.
+/// - `held`: null, or one byte per vertex, not 0 for a vertex of a face
+///   whose shortest edge is `detail` or longer: it stays where it is.
 ///
 /// Returns a handle to free with [`openclare_forms_free`], never null.
 ///
@@ -4001,13 +4004,20 @@ pub unsafe extern "C" fn openclare_forms(
     triangle_count: usize,
     corner_vertices: *const u32,
     corner_count: usize,
+    held: *const u8,
     detail: f64,
 ) -> *mut OpenclareForms {
     let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    // SAFETY: null or `vertex_count` bytes, by contract.
+    let held: Vec<bool> = if held.is_null() {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(held, vertex_count) }.iter().map(|&h| h != 0).collect()
+    };
     // SAFETY: the caller vouches for the pointers and their lengths.
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::Forms, String> {
         let input = unsafe { mesh.read() }?;
-        openclare::forms(&input, detail).map_err(|error| error.to_string())
+        openclare::forms(&input, detail, &held).map_err(|error| error.to_string())
     }));
     let made = match outcome {
         Ok(Ok(forms)) => OpenclareForms {
