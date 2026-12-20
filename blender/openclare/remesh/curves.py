@@ -4,8 +4,9 @@ module of the add-on, which the remesh knows nothing of; `bridge` tells it
 how to read them (`install`). With nothing installed, a mesh has no curve:
 the remesh runs, and nothing is drawn along them.
 
-The curves of an object are those of the Mesh Overlay its settings follow
-(`OpenclareSettings.overlay`), one of several the mesh may have.
+The curves of an object are those of the Mesh Overlays its settings follow
+(`OpenclareSettings.followed`), among those the mesh has, one overlay after
+the other.
 
 A curve, as the functions below give it, is a record with `points`,
 `closed`, `use` (the remesh follows it), `mirror` (three booleans), and
@@ -78,8 +79,17 @@ HOOKS = {
     "colour_of": white,
     # Whether a tool of the curves is the active tool.
     "tool_active": false,
-    # The axis (0, 1, 2) of the mirror of the curves of an object, or None.
-    "mirror_of": none,
+    # The name and the axis (0, 1, 2 or None) of the mirror of each overlay
+    # whose curves the remesh of an object follows.
+    "mirrors_of": no_items,
+    # The names of the overlays the remesh of an object follows.
+    "followed": no_items,
+    # Has the remesh of an object follow an overlay by its name, or no
+    # longer: (owner, name, on).
+    "follow": none,
+    # Makes the edges of an object of a kind ("HARD", "SHARP", "SEAMS") the
+    # curves of a new overlay, followed: (owner, kind, angle); how many.
+    "convert": lambda *_args: 0,
     # Where the overlays of the mesh of an object are listed, for the
     # setting that names the one followed: (data, name of its collection);
     # None if the mesh has none.
@@ -149,8 +159,20 @@ def tool_active(context):
     return HOOKS["tool_active"](context)
 
 
-def mirror_of(owner):
-    return HOOKS["mirror_of"](owner)
+def mirrors_of(owner):
+    return HOOKS["mirrors_of"](owner)
+
+
+def followed(owner):
+    return HOOKS["followed"](owner)
+
+
+def follow(owner, name, on):
+    return HOOKS["follow"](owner, name, on)
+
+
+def convert(owner, kind, angle=None, without=()):
+    return HOOKS["convert"](owner, kind, angle, without)
 
 
 def overlays_of(owner):

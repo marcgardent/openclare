@@ -70,21 +70,6 @@ def chains_of(pairs):
     return runs
 
 
-def seam_curves(mesh):
-    """The runs of edges of `mesh` marked as seams, as curves the engine
-    follows (see `chains_of`): the points of each, in the space of the
-    object, and whether it closes. None of them sharp, and free to be let
-    go of where the quads cannot follow them, as a hard edge too small for
-    them is."""
-    pairs = marked_seams(mesh)
-    if pairs is None:
-        return []
-    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
-    mesh.vertices.foreach_get("co", positions)
-    positions = positions.reshape(-1, 3)
-    return [(positions[run].copy(), closed, False, True) for run, closed in chains_of(pairs)]
-
-
 def edge_keys(mesh, pairs):
     """One number per edge, whichever way round its two vertices are given:
     for the edges of `mesh`, and for those given as `pairs` of vertices."""
@@ -121,11 +106,12 @@ def crease_edges(mesh, pairs, weights):
     return int((values > 0).sum())
 
 
-def mark_curve_edges(mesh, curve_edges, marks, report):
+def mark_curve_edges(mesh, curve_edges, marks, report, sharp_edges=True):
     """Gives the edges of `mesh` along each curve the marks of that curve:
     `curve_edges` as the engine gives them (the edges, and the index of the
-    curve of each), `marks` the (sharp, seam) of each curve. They add to
-    the marks there."""
+    curve of each), `marks` the (sharp, seam) of each curve; the Sharp marks
+    only if `sharp_edges`, as Carry Sharp says. They add to the marks
+    there."""
     pairs, which = curve_edges
     if not len(which):
         return
@@ -133,7 +119,8 @@ def mark_curve_edges(mesh, curve_edges, marks, report):
     of_mesh, wanted = edge_keys(mesh, pairs)
     order = numpy.argsort(of_mesh)
     found = order[numpy.searchsorted(of_mesh[order], wanted)]
-    for attribute, key, on in (("use_edge_sharp", "curve_sharp_edges", sharp > 0), ("use_seam", "curve_seams", seam > 0)):
+    for attribute, key, on in (("use_edge_sharp", "curve_sharp_edges", (sharp > 0) & sharp_edges),
+                               ("use_seam", "curve_seams", seam > 0)):
         if on.any():
             flags = numpy.zeros(len(mesh.edges), bool)
             mesh.edges.foreach_get(attribute, flags)

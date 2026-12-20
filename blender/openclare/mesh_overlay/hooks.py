@@ -24,6 +24,11 @@ drawn but the curves, nothing said in their list but their names.
   only, whatever Openclare Inspect says (`base.inspect`).
 - `curve_inspected(loop)`: whether Openclare Inspect shows the curve `loop`
   outside the Loops tool, by its marks; the tool shows every curve.
+- `convert_sources`: what Convert to Mesh Overlay makes curves of
+  (`convert.Source`), in the order its popup lists them; with none, the
+  edges of the mesh marked sharp or as seams are not known as anything.
+- `overlay_written(owner, overlay)`: Convert to Mesh Overlay wrote curves
+  of `owner` into `overlay`.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -59,8 +64,10 @@ HOOKS = {
     "mirror_followed": nothing,
     "ended": never,
     "curve_inspected": always,
+    "convert_sources": [],
+    "overlay_written": nothing,
 }
-DEFAULTS = dict(HOOKS, drawn_on_curves=[])
+DEFAULTS = dict(HOOKS, drawn_on_curves=[], convert_sources=[])
 
 
 def install(**hooks):
@@ -73,7 +80,7 @@ def install(**hooks):
 
 def reset():
     HOOKS.clear()
-    HOOKS.update(DEFAULTS, drawn_on_curves=[])
+    HOOKS.update(DEFAULTS, drawn_on_curves=[], convert_sources=[])
 
 
 def source_of(obj):
@@ -110,3 +117,11 @@ def ended(owner):
 
 def curve_inspected(loop):
     return HOOKS["curve_inspected"](loop)
+
+
+def convert_sources():
+    return list(HOOKS["convert_sources"])
+
+
+def overlay_written(owner, overlay):
+    HOOKS["overlay_written"](owner, overlay)

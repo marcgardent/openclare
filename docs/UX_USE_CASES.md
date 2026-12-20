@@ -117,11 +117,11 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 1. USER selects a mesh that is not a result and opens the Modifiers tab.
 2. SYSTEM shows the panel *openclare*, with the preset menu in its header and four blocks:
-   - *Input*: *Mesh Overlay*, the overlay of the mesh whose curves the remesh follows, chosen by
-     its name (the first overlay of the mesh at first, renamed with it), *Hard Edges* (checkbox,
-     *Angle*, an eye that previews them), *Marked Sharp*, *Density* (a vertex group) and its
-     *Factor*, the button *Density from Shape* (experimental); the overlays themselves and their
-     curves are on the Object Data tab, in the panel *Mesh Overlays*;
+   - *Input*: *Curves*, one row per overlay of the mesh with a checkbox, the remesh following the
+     curves of every overlay ticked, *Density* (a vertex group) and its *Factor*, the button
+     *Density from Shape* (experimental); the overlays themselves, their curves and the button
+     *Convert to Mesh Overlay*, which makes the edges of the object curves, are on the Object
+     Data tab, in the panel *Mesh Overlays*;
    - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the experimental features shown,
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
    - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
@@ -298,9 +298,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 2. SYSTEM lists the presets shipped (*Animation*, *Default*, *Hard Surface*, *Low Poly*,
    *Organic*, *Scan*) and those USER saved, with a field and a + button to save one.
 3. USER clicks a preset.
-4. SYSTEM sets *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts*, *Hard Edges*, *Angle*,
-   *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*, *Marked Sharp* and *Shading* from
-   it.
+4. SYSTEM sets *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts*, *Angle*,
+   *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit* and *Shading* from it.
 
 **Variants**
 

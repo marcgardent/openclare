@@ -1,5 +1,6 @@
-"""The seams a result carries: those of the curves marked Seam, and with
-Marked Seams on, the edges marked as seams on the original.
+"""The seams a result carries: those of the curves marked Seam, the edges
+marked as seams on the original among them once made curves by Convert to
+Mesh Overlay; never those edges themselves.
 
     blender -b --factory-startup --python-exit-code 1 --python blender/test_seam_marks.py
 
@@ -69,15 +70,18 @@ def remeshed(obj):
     return bpy.context.active_object
 
 
-# Marked Seams off, the default: the seams of the original are not read.
+# Not converted: the seams of the original are not read.
 obj, low, high = ball((0.0, 0.0, 0.0))
-assert not obj.openclare.use_marked_seams
 mesh = remeshed(obj).data
 assert not any(edge.use_seam for edge in mesh.edges), "seams nobody asked for"
 
-# On: a ring of edges at the height of the ring, all of it seams, and a line
-# along the meridian; no other edge, and nothing sharp.
-obj.openclare.use_marked_seams = True
+# Converted, curves marked Seam, free: a ring of edges at the height of the
+# ring, all of it seams, and a line along the meridian; no other edge, and
+# nothing sharp.
+assert openclare.remesh.curves.convert(obj, "SEAMS") >= 2
+converted = obj.data.mesh_overlays.items["Marked Seams"]
+assert all(loop.seam and not loop.sharp and not loop.locked for loop in converted.items)
+assert openclare.remesh.curves.followed(obj) == ["Marked Seams"]
 result = remeshed(obj)
 mesh = result.data
 seams = [edge for edge in mesh.edges if edge.use_seam]
@@ -95,12 +99,6 @@ assert all(set(edge.vertices) <= ring | meridian for edge in seams), len(seams)
 assert not any(edge.use_edge_sharp for edge in mesh.edges)
 report = result[openclare.remesh.report.REPORT]
 assert int(report["curve_seams"]) == len(seams), dict(report)
-
-# Stable: with the experimental features hidden, the setting is still read.
-openclare.remesh.experimental.assumed = False
-mesh = remeshed(obj).data
-assert any(edge.use_seam for edge in mesh.edges), "Marked Seams dropped while experimental features are hidden"
-openclare.remesh.experimental.assumed = True
 
 # With a curve of the overlay marked Seam too: both are seams on the result.
 from openclare.mesh_overlay.loops import add  # noqa: E402

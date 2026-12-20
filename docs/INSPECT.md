@@ -13,16 +13,51 @@ the cut are drawn by their tools alone, ticked or not.
 ## The panel
 
 In the sidebar of the 3D viewport (N), tab *openclare*. The checkboxes belong to the scene and are
-kept in the file; all are off at first.
+kept in the file; all are off at first, but Hard Edges, which belongs to the window manager and is
+not saved. They come in two sections: the inputs of the remesh, what it reads on the object, and its
+outputs, what it made.
 
-| Checkbox | Draws, outside the tools |
-|---|---|
-| Poles | the poles of the last result, on it; not while a tool of the curves is active, where they would be taken for its points |
-| Curves | the curves, on the object and its results |
-| Seam, Hard, Soft | among those, the curves marked Seam, marked Sharp, or neither; a curve with both marks is drawn while either is ticked |
-| Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
-| Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept in the file, on the object, so that a file opened again shows them: some 35 KB for a Suzanne of 800 quads, its lines thinned to a thousandth of its size |
-| Symmetry | the cut of the mirror of the curves on the object |
+| Section | Checkbox | Draws, outside the tools |
+|---|---|---|
+| Inputs | Curves | the curves, on the object and its results |
+| Inputs | Seam, Hard, Soft | among those, the curves marked Seam, marked Sharp, or neither; a curve with both marks is drawn while either is ticked |
+| Inputs | Symmetry | the cut of the mirror of the curves on the object |
+| Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Convert to Mesh Overlay* would make curves of |
+| Inputs | Marked Sharp | the edges of the mesh of the object marked sharp, in the colour of a curve marked Sharp |
+| Inputs | Marked Seams | the edges marked as seams, in the colour of a curve marked Seam |
+| Outputs | Poles | the poles of the last result, on it; not while a tool of the curves is active, where they would be taken for its points |
+| Outputs | Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
+| Outputs | Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept in the file, on the object, so that a file opened again shows them: some 35 KB for a Suzanne of 800 quads, its lines thinned to a thousandth of its size |
+
+The marked edges are drawn in the colour of the curves *Convert to Mesh Overlay* makes of them.
+
+## Convert to Mesh Overlay
+
+The edges of the object reach the remesh only as curves the artist owns: seen, edited, dropped.
+The settings *Hard Edges*, *Marked Sharp* and *Marked Seams*, which had the remesh read them
+unseen, are gone; a file of before that had one on is told, in the block Input, that it is no
+longer read. The button *Convert to Mesh Overlay*, in the panel *Mesh Overlays* of the Data tab,
+under the list of overlays, opens a popup:
+
+- **Source**, one of three: Hard Edges, the edges sharper than the *Angle* given in the popup that
+  the quads asked for now would follow, found on the object with its modifiers; Marked Sharp;
+  Marked Seams. The edges are joined into runs, one curve each, cut where they branch.
+- **Destination**: New Overlay, named after the source unless another name is typed; or a Mesh
+  Overlay of the mesh, the curves added after its own (Append) or in their place (Replace).
+
+Marked Sharp gives curves marked Sharp, Marked Seams curves marked Seam, Hard Edges plain curves:
+the result carries only the Sharp marks the artist set. The curves hold as the edges they come from
+held: those of Marked Sharp are locked, kept exactly whatever their angle; the others are free, the
+quads letting go of one where they cannot follow it. With a mirror, only the curves that reach
+the side drawn on are kept: the mirror gives the others. The overlay written into is followed by
+the remesh at once.
+
+*Enable Remesh Project* converts the same way the edges its answers follow, hard or marked sharp,
+each into an overlay of its own.
+
+The remesh follows several overlays, a checkbox each in the block Input: unticked, an overlay is
+kept and no longer read; deleted, its curves are gone. Hard edges converted are those of the size of
+the quads at that moment: a later change of size does not convert them again.
 
 ## Helices
 
@@ -36,9 +71,14 @@ triangles has none and is not handed over.
 ## Code
 
 - `blender/openclare/base/inspect.py`: the checkboxes, and the active tool.
-- `blender/openclare/bridge/inspect.py`: the panel; the curves sorted by their marks
+- `blender/openclare/bridge/inspect.py`: the panel, Inputs and Outputs; the curves sorted by their marks
   (`curve_inspected`) and the end of the project (`ended`), given to the curves by their hooks.
 - `blender/openclare/mesh_overlay/overlay.py`: `parts_drawn`, the curves and the cut.
+- `blender/openclare/remesh/preview.py`: the hard edges; `blender/openclare/remesh/marked_drawn.py`: the
+  marked edges.
+- `blender/openclare/remesh/convert.py`: the edges a source gives, joined into runs;
+  `blender/openclare/mesh_overlay/convert.py`: the popup, and the curves written into the overlay,
+  from the sources `blender/openclare/bridge/__init__.py` gives it by the hook `convert_sources`.
 - `blender/openclare/remesh/poles.py`: `drawn`.
 - `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/tmesh.py` (the T-mesh kept by `watching.stop`).
-- Test: `blender/test_inspect.py`.
+- Tests: `blender/test_inspect.py`, `blender/test_convert_overlay.py`.

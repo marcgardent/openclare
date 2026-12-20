@@ -1,11 +1,12 @@
 """The buttons of the panel: remesh, remesh again, stop, select the
-original, show a model of the remesh, save a preset of the shape."""
+original, show a model of the remesh, save a preset of the shape, follow a
+Mesh Overlay or no longer."""
 
 import bpy
 from bl_operators.presets import AddPresetBase
 
 from ..base.objects import object_to_remesh, select_only
-from . import extend, job, shown
+from . import curves, extend, job, shown
 from .job import Background
 from .remeshing import Remeshing
 from .report import REPORT
@@ -192,7 +193,49 @@ class OPENCLARE_OT_shape_preset_add(AddPresetBase, bpy.types.Operator):
     preset_values = [f"settings.{name}" for name in SHAPE_NAMES]
 
 
+class OPENCLARE_OT_follow_overlay(bpy.types.Operator):
+    """Follow the curves of this Mesh Overlay in the remesh, or no longer: an overlay not followed is kept, and can be
+    followed again"""
+
+    bl_idname = "object.openclare_follow_overlay"
+    bl_label = "Follow Mesh Overlay"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    overlay: bpy.props.StringProperty(name="Mesh Overlay", options={"SKIP_SAVE"})
+    follow: bpy.props.BoolProperty(name="Follow", default=True, options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        return object_to_remesh(context) is not None
+
+    def execute(self, context):
+        owner = object_to_remesh(context)
+        curves.follow(owner, self.overlay, self.follow)
+        curves.redraw_views()
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_forget_inputs(bpy.types.Operator):
+    """Stop saying that the remesh no longer reads the edges a file of before followed: Hard Edges, Marked Sharp,
+    Marked Seams"""
+
+    bl_idname = "object.openclare_forget_inputs"
+    bl_label = "Understood"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        return object_to_remesh(context) is not None
+
+    def execute(self, context):
+        settings = object_to_remesh(context).openclare
+        settings.use_hard_edges = settings.use_marked_sharp = settings.use_marked_seams = False
+        return {"FINISHED"}
+
+
 CLASSES = (
+    OPENCLARE_OT_forget_inputs,
+    OPENCLARE_OT_follow_overlay,
     OPENCLARE_OT_remesh,
     OPENCLARE_OT_remesh_again,
     OPENCLARE_OT_stop,

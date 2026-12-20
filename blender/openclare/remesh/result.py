@@ -65,7 +65,7 @@ def mesh_of(made, given):
     if given.creases:
         report["creases"] = crease_edges(mesh, *made.creases)
     if made.curve_edges is not None:
-        mark_curve_edges(mesh, made.curve_edges, given.curve_marks, report)
+        mark_curve_edges(mesh, made.curve_edges, given.curve_marks, report, given.sharp_edges)
     return mesh, report
 
 

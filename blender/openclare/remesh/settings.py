@@ -29,7 +29,7 @@ SHAPES = {
                          follow_curvature=0.02, fewer_irregular=2.0, volume_fit=1.0),
 }
 # The settings a preset of the shape holds, from the three blocks of the panel.
-SHAPE_NAMES = [*SHAPES["organic"], "use_marked_sharp", "use_marked_seams", "shading"]
+SHAPE_NAMES = [*(name for name in SHAPES["organic"] if name != "use_hard_edges"), "shading"]
 # Where the presets of the shape are: those the add-on ships, Default and
 # one for each kind of object (presets/ here), and those a user saves, under
 # presets/ in Blender's own folder.
@@ -124,7 +124,10 @@ def shape_of(settings):
         "adaptivity": round(settings.adaptive_size / 100.0, 6),
         "quads_a_turn": settings.quads_per_turn,
         "quads_around": settings.quads_around,
-        "edge_angle": round(math.degrees(settings.hard_edge_angle), 4) if settings.use_hard_edges else "none",
+        # The hard edges reach the remesh as curves alone (Convert to Mesh
+        # Overlay): none found by their angle, but for N-gons, whose faces
+        # are the flat parts between the edges sharper than the angle.
+        "edge_angle": round(math.degrees(settings.hard_edge_angle), 4) if of_ngons(settings) else "none",
         "alignment": round(settings.follow_curvature, 6),
         "singularity_reach": round(settings.fewer_irregular, 6),
         "volume_fit": round(settings.volume_fit, 6),
@@ -157,6 +160,64 @@ def draft_first(settings):
     return experimental.effective(settings).output not in {"TRIANGLES", "CAGE"}
 
 
+def legacy_inputs(settings):
+    """The edges the remesh of a file of before followed that it no longer
+    reads, by their names: Hard Edges, Marked Sharp, Marked Seams."""
+    return [name for name, on in (("Hard Edges", settings.use_hard_edges), ("Marked Sharp", settings.use_marked_sharp),
+                                  ("Marked Seams", settings.use_marked_seams)) if on]
+
+
+class FollowedOverlay(bpy.types.PropertyGroup):
+    """A Mesh Overlay the remesh follows, by its name (the `name` every
+    property group has)."""
+
+
+def followed_names(settings):
+    """The names of the Mesh Overlays the remesh follows, in the order they
+    were followed. The setting of files of before, which named one
+    (`overlay`), counts until it is moved (`adopt_followed`)."""
+    names = [one.name for one in settings.followed]
+    if settings.overlay and settings.overlay not in names:
+        names.append(settings.overlay)
+    return names
+
+
+def adopt_followed(settings):
+    """The one overlay a file of before followed (`overlay`) moved to the
+    overlays followed."""
+    if settings.overlay:
+        follow(settings, settings.overlay, True)
+        settings.overlay = ""
+
+
+def follow(settings, name, on=True):
+    """Has the remesh follow the overlay named `name`, or no longer."""
+    known = [one.name for one in settings.followed]
+    if on and name not in known:
+        settings.followed.add().name = name
+    elif not on and name in known:
+        settings.followed.remove(known.index(name))
+    if not on and settings.overlay == name:
+        settings.overlay = ""
+
+
+def set_followed(settings, names):
+    """Has the remesh follow the overlays named `names`, and no other."""
+    settings.overlay = ""
+    settings.followed.clear()
+    for name in names:
+        follow(settings, name, True)
+
+
+def rename_followed(settings, old, new):
+    """An overlay followed renamed: followed under its new name."""
+    for one in settings.followed:
+        if one.name == old:
+            one.name = new
+    if settings.overlay == old:
+        settings.overlay = new
+
+
 class OpenclareSettings(bpy.types.PropertyGroup):
     project_enabled: bpy.props.BoolProperty(
         options=set(),
@@ -164,11 +225,19 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         description="The object has been set up for a remesh: its settings are shown. Enable Remesh Project sets it",
         default=False,
     )
+    followed: bpy.props.CollectionProperty(
+        type=FollowedOverlay,
+        options=set(),
+        name="Mesh Overlays Followed",
+        description="The Mesh Overlays of the mesh whose curves the remesh follows, by their names: the quads have "
+        "edges along them",
+    )
+    # Read only in files of before several overlays were followed, which
+    # named the one: moved to `followed` (`adopt_followed`).
     overlay: bpy.props.StringProperty(
         options=set(),
         name="Mesh Overlay",
-        description="The Mesh Overlay of the mesh whose curves the remesh follows, by its name: the quads have edges "
-        "along them",
+        description="Read only in files of before: the one Mesh Overlay the remesh followed",
     )
     source: bpy.props.PointerProperty(
         options=set(),
@@ -369,19 +438,21 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=0,
         soft_max=16,
     )
+    # Read only in files of before the remesh read curves alone: the edges
+    # these followed are made curves by Convert to Mesh Overlay, and the
+    # panel says that they are no longer read (`legacy_inputs`).
     use_hard_edges: bpy.props.BoolProperty(
         options=set(),
         name="Hard Edges",
-        description=(
-            "Edges of the object sharper than the angle, and still sharp at the size of the quads, are "
-            "followed by the quads wherever they can, and kept crisp"
-        ),
-        default=True,
+        description="Read only in files of before: the remesh followed the hard edges. Convert to Mesh Overlay makes "
+        "them curves",
+        default=False,
     )
     hard_edge_angle: bpy.props.FloatProperty(
         options=set(),
         name="Angle",
-        description="How sharp an edge of the object must be to be followed",
+        description="How sharp an edge of the object must be to be a hard edge: drawn by Openclare Inspect, made "
+        "curves by Convert to Mesh Overlay, and shaded sharp by Shading By Angle",
         subtype="ANGLE",
         default=math.radians(30.0),
         min=0.0,
@@ -390,20 +461,15 @@ class OpenclareSettings(bpy.types.PropertyGroup):
     use_marked_sharp: bpy.props.BoolProperty(
         options=set(),
         name="Marked Sharp",
-        description=(
-            "Edges of the object marked sharp (Mark Sharp, or a Smooth by Angle modifier) are followed by "
-            "the quads and kept as hard edges, whatever their angle and size"
-        ),
+        description="Read only in files of before: the remesh followed the edges marked sharp. Convert to Mesh "
+        "Overlay makes them curves",
         default=False,
     )
     use_marked_seams: bpy.props.BoolProperty(
         options=set(),
         name="Marked Seams",
-        description=(
-            "Edges of the object marked as seams (Mark Seam) are followed by lines of edges of the result, "
-            "marked as seams: the cuts of the UVs, drawn once on the original. Where the quads cannot follow a "
-            "seam, they let go of it"
-        ),
+        description="Read only in files of before: the remesh followed the edges marked as seams. Convert to Mesh "
+        "Overlay makes them curves",
         default=False,
     )
     shading: bpy.props.EnumProperty(
@@ -541,4 +607,4 @@ class OpenclareSettings(bpy.types.PropertyGroup):
     )
 
 
-CLASSES = (OpenclareSettings,)
+CLASSES = (FollowedOverlay, OpenclareSettings)

@@ -10,10 +10,10 @@ from .settings import SHAPES, fill_largest, set_smallest
 
 # Settings that are not copied from one object to another: what is shown,
 # the object files of 0.1 named in the settings of their scene, and the
-# overlay followed, one of the object's own mesh. Settings shown twice, read
+# overlays followed, of the object's own mesh. Settings shown twice, read
 # and written through another: not kept.
 SHOWN_TWICE = {"smallest_quad", "quads_ratio"}
-NOT_COPIED = {"rna_type", "name", "source", "overlay"} | SHOWN_TWICE
+NOT_COPIED = {"rna_type", "name", "source", "overlay", "followed"} | SHOWN_TWICE
 
 
 def copy_settings(given, taken):
@@ -31,7 +31,7 @@ def adopt_scene_settings(scene):
     named, or failing that each mesh object that has none of its own and is
     not a result, takes them. Done once: the scene then keeps nothing."""
     legacy = scene.openclare
-    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name"} | SHOWN_TWICE]
+    names = [p.identifier for p in legacy.bl_rna.properties if p.identifier not in {"rna_type", "name", "followed"} | SHOWN_TWICE]
     if not any(legacy.is_property_set(name) for name in names):
         return
     named = legacy.source if legacy.source is not None and legacy.source.type == "MESH" else None

@@ -57,15 +57,16 @@ def remeshed(obj):
 assert "export_creases" not in openclare.remesh.settings.OpenclareSettings.bl_rna.properties
 assert "crease" not in openclare.mesh_overlay.loops.OpenclareLoop.bl_rna.properties
 
-# A cube with nothing marked, its hard edges followed by angle, with the
-# defaults: Carry Sharp on, shaded By Angle. Nothing is marked sharp on the
-# result, and no crease is given.
+# A cube with nothing marked, its hard edges made curves (Convert to Mesh
+# Overlay), with the defaults: Carry Sharp on, shaded By Angle. Nothing is
+# marked sharp on the result, and no crease is given.
 cube = dense_cube((0.0, 0.0, 0.0))
 settings = cube.openclare
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
-assert settings.export_sharp_edges and settings.use_hard_edges and settings.shading == "BY_ANGLE"
+assert settings.export_sharp_edges and settings.shading == "BY_ANGLE"
+assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle) == 12
 result = remeshed(cube)
 mesh = result.data
 sharp = sum(edge.use_edge_sharp for edge in mesh.edges)
@@ -90,9 +91,10 @@ alone(result)
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert sum(modifier.type == "NODES" for modifier in result.modifiers) == 1, list(result.modifiers)
 
-# The same cube with the four edges round its top marked sharp, and Marked
-# Sharp on: the edges of the result along them are sharp, and those along
-# the eight other edges of the cube, hard by their angle, are not.
+# The same cube with the four edges round its top marked sharp, made curves
+# marked Sharp, and its hard edges plain curves: the edges of the result
+# along the first are sharp, and those along the eight other edges of the
+# cube are not.
 cube = dense_cube((6.0, 0.0, 0.0))
 for edge in cube.data.edges:
     ends = [cube.data.vertices[v].co for v in edge.vertices]
@@ -100,7 +102,10 @@ for edge in cube.data.edges:
 settings = cube.openclare
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
-settings.quads, settings.use_marked_sharp = 600, True
+settings.quads = 600
+assert openclare.remesh.curves.convert(cube, "SHARP") == 1
+# The hard edges but those marked sharp: the eight others, one curve.
+assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle, ("SHARP",)) >= 1
 result = remeshed(cube)
 mesh = result.data
 sharp = [edge for edge in mesh.edges if edge.use_edge_sharp]
@@ -109,7 +114,8 @@ print("MARKED top rim:", len(sharp), "sharp edges,", len(rim), "edges along the 
 assert len(rim) >= 8 and len(sharp) == len(rim), (len(sharp), len(rim))
 assert all(all(on_top_rim(mesh.vertices[v].co) for v in edge.vertices) for edge in sharp)
 
-# Carry Sharp off: not even the marked ones.
+# Carry Sharp off: not even the marked ones, nor those of the curves marked
+# Sharp.
 settings.export_sharp_edges = False
 mesh = remeshed(cube).data
 assert not any(edge.use_edge_sharp for edge in mesh.edges)
