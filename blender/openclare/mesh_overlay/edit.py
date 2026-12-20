@@ -323,6 +323,7 @@ def draw_controls():
             continue
         count = len(loop.controls)
         handles = picking.handle_ends(context, owner, loop) if k == active else None
+        ways = picking.handle_lines(context, owner, loop, handles) if k == active else None
         for n, control in enumerate(loop.controls):
             if not pixels.seen(context, owner, tree, control.co):
                 continue
@@ -341,7 +342,11 @@ def draw_controls():
                 end = pixels.to_screen(context, owner, handles[n][side])
                 if end is not None:
                     ends.append((end.x, end.y, 0.0))
-                    lines += [(at.x, at.y, 0.0), (end.x, end.y, 0.0)]
+                # The handle drawn along the surface, as it lies on it.
+                way = [pixels.to_screen(context, owner, place) for place in ways[n][side] or ()]
+                for a, b in zip(way, way[1:]):
+                    if a is not None and b is not None:
+                        lines += [(a.x, a.y, 0.0), (b.x, b.y, 0.0)]
     # The soft pins: where loops cross with no hard pin, a pale dot.
     soft = []
     for place in pins.soft_pins(owner):

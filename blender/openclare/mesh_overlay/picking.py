@@ -1,5 +1,8 @@
-"""What a press takes on the curves of a mesh (`pick`), and where the
-handles of a curve end on the surface (`handle_ends`)."""
+"""What a press takes on the curves of a mesh (`pick`), where the handles
+of a curve end on the surface (`handle_ends`), and the way to each end
+along it (`handle_lines`)."""
+
+import math
 
 import numpy
 
@@ -14,6 +17,40 @@ def handle_ends(context, owner, loop):
     paper = mesh_surface.paper_of(context, owner)
     return [tuple(paper.exp(tuple(control.co), tuple(h - p for h, p in zip(getattr(control, side), control.co)))
                   for side in ("left", "right")) for control in loop.controls]
+
+
+# How finely the line of a handle is laid on the surface, in steps of the
+# object (`mesh_surface.step_of`).
+HANDLE_STEP = 0.25
+# The lines of the handles of the curve edited last, for the shape and the
+# control points they were laid for: laid again only when either changes.
+HANDLE_LINES = {"key": None, "lines": None}
+
+
+def handle_lines(context, owner, loop, ends):
+    """The line of each handle of `loop` on the surface, from its control
+    point to its end in `ends` (`handle_ends`): the straight way there on
+    the surface, a geodesic, as the end is reached by a straight walk. A
+    list of [left, right] lines, each a list of points, None where there is
+    no end."""
+    key = (owner.name, mesh_surface.SURFACE["key"], tuple(tuple(control.co) for control in loop.controls), tuple(
+        (tuple(left) if left is not None else None, tuple(right) if right is not None else None) for left, right in ends))
+    if HANDLE_LINES["key"] == key:
+        return HANDLE_LINES["lines"]
+    lay = mesh_surface.laying(context, owner, HANDLE_STEP * mesh_surface.step_of(owner))
+    lines = []
+    for control, pair in zip(loop.controls, ends):
+        point = tuple(control.co)
+        sides = []
+        for end in pair:
+            if end is None or math.dist(end, point) <= 1e-12:
+                sides.append(None)
+                continue
+            line, torn = lay([(point, point, point, True), (tuple(end), tuple(end), tuple(end), True)], False)
+            sides.append(line if not torn and len(line) >= 2 else [point, tuple(end)])
+        lines.append(sides)
+    HANDLE_LINES.update(key=key, lines=lines)
+    return lines
 
 
 def pick(context, owner, mouse, what):
