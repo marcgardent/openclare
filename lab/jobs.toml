@@ -1123,3 +1123,19 @@ jobs = ["exact-relaxation", "most-closable", "rings", "local-search", "exact-rem
 name = "before-merge"
 description = "The engine built, its tests, and a quick look at the bench."
 jobs = ["build-release", "test-release", "quick-bench"]
+
+[[batch]]
+name = "highs-24"
+description = "The solver of the slow quality mode before and after the crate highs 1.12 to 2.4 (and highs-sys 1.16.1 either side), on six models at 3000 quads: the mesh of `--quality slow` must be the same, byte for byte, on both sides. The work limit is on (its default), so the answer does not depend on the load. {out}/mesh.sha256 is the hash of the mesh; the report counts the pairs whose hashes agree."
+category = "quick-bench"
+needs = ["engine", "source"]
+command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads 3000 --quality slow && sha256sum {out}/mesh.obj | cut -d' ' -f1 > {out}/mesh.sha256 && {engine} measure {source} {out}/mesh.obj --target 3000 --json > {out}/measure.json"
+report = "python3 bench/before_after.py {records} --side ref --by model --out {out}"
+parameters = { preset = "organic" }
+memory_limit_gb = 32
+timing_matters = false
+threads = 2
+
+[batch.axes]
+model = ["blob", "suzanne", "spot", "pig", "ogre", "rock", { value = "cage", preset = "hard-surface" }]
+ref = ["1ba3883", "HEAD_AFTER"]
