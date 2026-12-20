@@ -38,6 +38,13 @@ SHAPE_PRESETS = "openclare_shape"
 BASE_PRESET = "organic"
 
 
+def detail_changed(settings, context):
+    # Here: the forms read the settings.
+    from .forms import detail_changed as changed
+
+    changed(settings, context)
+
+
 def symmetry_axis(owner):
     """The axis of the remesh's Symmetry of `owner`: 0, 1 or 2, or None when
     it is off. The remesh mirrors the curves it reads across it."""
@@ -527,6 +534,21 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         default=1.0,
         min=0.0,
         max=1.0,
+    )
+    detail_size: bpy.props.FloatProperty(
+        options=set(),
+        name="Detail Size",
+        description=(
+            "Details smaller than this are smoothed out of what is read on the object, the steps of a voxel "
+            "remesh, the pores, the scratches: the hard edges are sought on these Forms, shown by the Show menu "
+            "of the object. 0 for none"
+        ),
+        subtype="DISTANCE",
+        unit="LENGTH",
+        default=0.0,
+        min=0.0,
+        soft_max=1.0,
+        update=lambda settings, context: detail_changed(settings, context),
     )
     density_group: bpy.props.StringProperty(
         options=set(),

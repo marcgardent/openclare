@@ -97,11 +97,12 @@ def in_place(mesh):
     )
 
 
-def engine_settings_of(original, evaluated, source):
+def engine_settings_of(original, evaluated, source, weights=True):
     """What the engine is given for the object `original` with its settings:
     the settings on top of `BASE_PRESET`, and the weights of the density
     painted, if any, on `source`, the mesh of `evaluated`, `original` as it
-    is seen. Sizes asked for with no largest are the number of quads: no size
+    is seen; none without `weights`, for a mesh that is not the source (its
+    forms). Sizes asked for with no largest are the number of quads: no size
     is made up for them."""
     settings = experimental.effective(original.openclare)
     engine_settings = {"quads": settings.quads, **shape_of(settings)}
@@ -126,7 +127,7 @@ def engine_settings_of(original, evaluated, source):
         # Read by the C interface, which hands the chain to the engine.
         engine_settings["chain"] = "slices"
     density = None
-    if settings.density_group:
+    if settings.density_group and weights:
         density = weights_of(evaluated, source, settings.density_group)
         engine_settings["density_contrast"] = settings.density_factor
     return engine_settings, density

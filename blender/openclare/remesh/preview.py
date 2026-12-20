@@ -32,7 +32,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, generations
 from ..base.objects import stretch_of
-from . import experimental, shape_sizes, shown
+from . import experimental, forms, shape_sizes, shown
 from .request import engine_input, engine_settings_of
 from .results import source_of
 from .settings import BASE_PRESET
@@ -75,7 +75,7 @@ OFFSET = 1.0
 # size of the quads, and the angle.
 WATCHED = (
     "target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_per_turn", "quads_around",
-    "hard_edge_angle", "density_group", "density_factor",
+    "hard_edge_angle", "density_group", "density_factor", "detail_size",
 )
 
 # Where the preview is.
@@ -122,10 +122,17 @@ class Job:
         self.shape, self.given = shape, given
         self.settings, self.density = settings, density
         self.found = self.error = None
+        # The forms made for the edges, to hold once found.
+        self.forms = None
         self.thread = threading.Thread(target=self.work, name="openclare hard edges", daemon=True)
 
     def work(self):
         try:
+            if self.shape is None and isinstance(self.given, forms.Given):
+                # The edges of the forms, drawn where they land on the source.
+                finder, positions = forms.finder_of(self.given)
+                self.shape = Shape(self.shape_key, finder, positions)
+                self.forms, self.given, self.density = self.given, None, None
             if self.shape is None:
                 given = self.given
                 vertices, triangles, corners = given.counts
@@ -186,7 +193,8 @@ def shape_key_of(owner):
     """Which object, and which of its shapes: a scale that differs along the
     axes is applied to the mesh the engine is given, and makes another."""
     stretch = stretch_of(owner)
-    shape = generations.generation_of(owner.name), None if stretch is None else tuple(stretch)
+    # The forms are another shape, of their Detail Size.
+    shape = generations.generation_of(owner.name), None if stretch is None else tuple(stretch), forms.detail_of(owner)
     return owner.name, owner.as_pointer(), shape
 
 
@@ -235,6 +243,8 @@ def step(now):
         if job.thread.is_alive():
             return keep_turning(now)
         state.job = None
+        if job.forms is not None and job.forms.made and bpy.data.objects.get(job.name) is not None:
+            forms.hold(bpy.data.objects[job.name], job.forms, show=False)
         if job.shape is not None and key is not None and job.shape.key == key[:3]:
             # The mesh the job gave the engine is still the object's: kept,
             # whatever the job was for.
@@ -295,7 +305,24 @@ def start(owner, key, now):
     if shape is None:
         # The shape before is of no more use: its memory goes.
         state.shape = None
-    evaluated = shown.evaluated(owner, bpy.context.evaluated_depsgraph_get())
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    if forms.detail_of(owner) > 0.0:
+        # Sought on the forms: the density painted on the source is not
+        # read there.
+        try:
+            engine_settings, _ = engine_settings_of(owner, None, None, weights=False)
+            engine_settings["edge_angle"] = round(math.degrees(owner.openclare.hard_edge_angle), 4)
+            given = None if shape is not None else forms.given_of(owner, depsgraph)
+        except engine.EngineError as error:
+            state.error = str(error)
+            hide()
+            set_status(FAILED, now)
+            return
+        state.job = Job(state.generation, owner.name, key[:3], shape, given, engine_settings, None)
+        state.job.thread.start()
+        set_status(COMPUTING, now)
+        return
+    evaluated = shown.evaluated(owner, depsgraph)
     # The mesh is read for a new shape, or for the weights of the density
     # painted on it.
     source = evaluated.to_mesh() if shape is None or owner.openclare.density_group else None

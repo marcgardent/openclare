@@ -12,9 +12,9 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import convert, curves, experimental, job, live_patches, picker, poles, setup, shown
+from . import convert, curves, experimental, forms, job, live_patches, picker, poles, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
-from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
+from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
 from .settings import SHAPE_PRESETS, decimating, draft_first, legacy_inputs, of_ngons, symmetry_axis
@@ -134,11 +134,15 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
 
 
 def draw_models(layout, owner):
-    """Source | Draft | Refined side by side, the one shown pressed; those
-    the object does not hold greyed out."""
+    """Source | Forms | Draft | Refined side by side, the one shown pressed;
+    those the object does not hold greyed out. Forms only with a Detail
+    Size."""
     row = layout.row(align=True)
     current = shown.choice(owner)
-    for name, icon in (("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")):
+    models = [("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")]
+    if shown.holder(owner, "Forms") is not None or forms.detail_of(owner) > 0.0:
+        models.insert(1, ("Forms", "MOD_SMOOTH"))
+    for name, icon in models:
         button = row.row(align=True)
         button.enabled = name == "Source" or shown.holder(owner, name) is not None
         button.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
@@ -222,6 +226,17 @@ def draw_let_go(layout, owner, settings):
     box.label(text="Openclare Inspect > Let Go shows them")
 
 
+def draw_forms(layout, owner, settings):
+    """The Detail Size, and where its forms are: being made, or of an older
+    shape, to make again."""
+    column = layout.column(align=True)
+    column.prop(settings, "detail_size")
+    if forms.making(owner):
+        column.label(text=f"Making the forms of {owner.name}…", icon="TIME")
+    elif forms.stale(owner):
+        column.operator(OPENCLARE_OT_make_forms.bl_idname, icon="FILE_REFRESH")
+
+
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     """What is read on the object: the curves of the Mesh Overlays followed
     and the density painted on it. Its edges, hard, marked sharp or as
@@ -233,6 +248,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
+        draw_forms(layout, owner, settings)
         decimate = decimating(settings)
         draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)

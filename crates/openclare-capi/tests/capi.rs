@@ -1803,3 +1803,41 @@ fn the_chain_by_slices_is_asked_for_by_a_setting_and_gives_a_creased_cage() {
         openclare_result_free(result);
     }
 }
+
+#[test]
+fn the_forms_of_a_mesh_come_out_with_where_they_land_on_it() {
+    let (positions, triangles) = ball();
+    unsafe {
+        let forms = openclare_forms(
+            positions.as_ptr(),
+            positions.len() / 3,
+            triangles.as_ptr(),
+            triangles.len() / 3,
+            null(),
+            0,
+            0.3,
+        );
+        assert_eq!(openclare_forms_ok(forms), 1);
+        assert_eq!(text(openclare_forms_error(forms)), "");
+        let (vertices, faces) = (openclare_forms_vertex_count(forms), openclare_forms_triangle_count(forms));
+        assert!(vertices > 3 && faces > 1);
+        let mut at = vec![0.0f32; 3 * vertices];
+        let mut on_source = vec![0.0f32; 3 * vertices];
+        let mut made = vec![0u32; 3 * faces];
+        openclare_forms_copy(forms, at.as_mut_ptr(), on_source.as_mut_ptr(), made.as_mut_ptr());
+        assert!(made.iter().all(|&v| (v as usize) < vertices));
+        assert!(on_source.iter().zip(&at).all(|(a, b)| (a - b).abs() < 0.2));
+        // Either array may be left out.
+        openclare_forms_copy(forms, null_mut(), null_mut(), null_mut());
+        openclare_forms_free(forms);
+
+        // What it cannot read is said, not thrown.
+        let none = openclare_forms(positions.as_ptr(), positions.len() / 3, triangles.as_ptr(), 0, null(), 0, 0.3);
+        assert_eq!(openclare_forms_ok(none), 0);
+        assert!(!text(openclare_forms_error(none)).is_empty());
+        assert_eq!(openclare_forms_vertex_count(none), 0);
+        openclare_forms_free(none);
+        openclare_forms_free(null_mut());
+        assert_eq!(openclare_forms_ok(null()), 0);
+    }
+}

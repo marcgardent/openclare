@@ -64,6 +64,33 @@ Le remaillage suit plusieurs calques, une case chacun dans le bloc Input : déco
 gardé et n'est plus lu ; supprimé, ses courbes s'en vont. Les arêtes vives converties sont celles de
 la taille des quads de ce moment : un changement de taille ultérieur ne les convertit pas à nouveau.
 
+## Forms
+
+Les arêtes vives d'une sculpture sont à la fois ses formes et son grain : les marches d'un remesh
+voxel, les pores, les rayures sont aussi des arêtes plus vives que l'angle. *Detail Size*, dans le
+bloc Input, est la taille sous laquelle un détail est du grain : réglée, les arêtes vives sont
+cherchées sur les **Forms** de l'objet, sa forme dont les détails plus petits sont lissés, et ce qui
+y est trouvé est reposé sur l'objet. 0, la valeur par défaut, laisse l'objet tel quel.
+
+Le moteur fait les formes (`openclare::forms`) : le maillage décimé, puis remaillé régulièrement sur
+lui-même en arêtes d'un tiers de Detail Size, comme le maillage de travail d'un remesh, puis lissé par
+un filtre guidé de ses normales, comme le fait le débruitage de maillages. Chaque face prend pour guide
+la normale moyenne de la pièce la plus régulière d'une demi-Detail Size autour d'elle, sa normale
+devient la moyenne de celles à moins de Detail Size dont le guide tourne peu du sien, et les sommets
+sont déplacés pour suivre les normales. Les marches et le grain se moyennent dans chaque pièce ; une
+arête plus grande que les pièces garde une pièce régulière de chaque côté, et reste vive. La chaleur,
+essayée d'abord, arrondissait toutes les arêtes, celles d'un cube comprises.
+
+Chaque sommet des formes garde le point de l'objet le plus proche, où les arêtes trouvées sont
+dessinées et changées en courbes. Les formes sont gardées comme un modèle de l'objet, comme le
+brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
+Draft, et les montre une fois faites. Une sculpture de millions de faces prend deux à quatre minutes,
+dans un thread à part, le bloc Input disant *Making the forms…* pendant ce temps ; un changement de
+forme ou d'échelle les redemande, ce que fait *Make Forms Again*.
+
+Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
+Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.
+
 ## Courbes lâchées
 
 Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent
@@ -91,6 +118,7 @@ Un maillage de triangles n'en a pas et n'est pas transmis.
 - `blender/openclare/mesh_overlay/overlay.py` : `parts_drawn`, les courbes et la coupe.
 - `blender/openclare/remesh/preview.py` : les arêtes vives ; `blender/openclare/remesh/marked_drawn.py` :
   les arêtes marquées.
+- `blender/openclare/remesh/forms.py` : les formes, faites, gardées et lues.
 - `blender/openclare/remesh/convert.py` : les arêtes d'une source, réunies en suites ;
   `blender/openclare/mesh_overlay/convert.py` : la fenêtre, et les courbes écrites dans le calque,
   depuis les sources que `blender/openclare/bridge/__init__.py` lui donne par le crochet `convert_sources`.
