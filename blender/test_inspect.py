@@ -84,7 +84,7 @@ assert overlay.parts_drawn(context, owner) == (True, True, True)
 
 # The model shown applied: outside the tool, nothing, checkboxes or not;
 # the tool still draws them, to start again.
-draft = bpy.data.objects.new("draft", bpy.data.meshes.new("draft"))
+draft = bpy.data.objects.new("draft", owner.data.copy())
 owner.openclare_draft = draft
 assert shown.modifier_of(owner) is None and shown.applied(owner) and hooks.ended(owner)
 assert overlay.parts_drawn(context, owner) == (True, True, True)

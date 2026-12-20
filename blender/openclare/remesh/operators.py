@@ -176,6 +176,7 @@ class OPENCLARE_OT_make_forms(bpy.types.Operator):
     def execute(self, context):
         owner = object_to_remesh(context)
         if forms.held(owner) is not None:
+            shown.offer(owner)
             shown.modifier_of(owner).show_viewport = True
             shown.choose(owner, forms.MODEL)
         else:
@@ -201,8 +202,11 @@ class OPENCLARE_OT_show_model(bpy.types.Operator):
         if self.model != "Source" and shown.holder(owner, self.model) is None:
             return {"CANCELLED"}
         if shown.modifier_of(owner) is None:
-            # Never remeshed: its source is what it shows.
-            return {"FINISHED"}
+            if self.model == "Source":
+                # Without the modifier, its source is what it shows.
+                return {"FINISHED"}
+            # The modifier was removed: back, to show the model.
+            shown.offer(owner)
         shown.modifier_of(owner).show_viewport = True
         shown.choose(owner, self.model)
         return {"FINISHED"}

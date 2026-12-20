@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import generations  # noqa: E402
-from openclare.remesh import convert, forms, job, picker, preview, shown  # noqa: E402
+from openclare.remesh import convert, forms, job, picker, preview, results, shown  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
 
 openclare.register()
@@ -197,6 +197,16 @@ assert forms.held(ball) is not None and shown.choice(ball) in models[2:]
 # It read the source, not the forms shown before it ran.
 assert len(ball.data.polygons) == faces
 print(f"REMESH: the menu offers {models}")
+
+# The modifier removed, not applied: the project goes on, its models held;
+# Show brings the modifier back.
+remesh_faces = len(ball.data.polygons)
+ball.modifiers.remove(shown.modifier_of(ball))
+assert len(ball.data.polygons) == remesh_faces and not shown.applied(ball)
+assert results.is_enabled(ball) and forms.held(ball) is not None
+bpy.ops.object.openclare_show_model(model="Forms")
+assert shown.modifier_of(ball) is not None and shown.choice(ball) == "Forms"
+print("REMOVED: the modifier removed, the project goes on; Show brings it back")
 
 # No Detail Size: the forms go, the menu no longer offers them.
 shown.choose(ball, "Forms")
