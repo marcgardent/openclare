@@ -11,7 +11,7 @@ from .remeshing import Remeshing
 from .report import REPORT
 from .result import smooth_by_angle
 from .results import source_of
-from .settings import SHAPE_NAMES, SHAPE_PRESETS
+from .settings import SHAPE_NAMES, SHAPE_PRESETS, draft_first
 
 
 class OPENCLARE_OT_stop(bpy.types.Operator):
@@ -62,8 +62,9 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
             if self.draft:
                 self.adopted(context, original, made, "Draft")
             else:
-                # The draft stays beside it if it was made by this run.
-                self.adopted(context, original, made, "Refined", getattr(self, "draft_object", None) is not None)
+                # The draft stays beside it, made by this run or held already;
+                # a result with no loops to close (triangles, the cage) drops it.
+                self.adopted(context, original, made, "Refined", draft_first(original.openclare))
             return {"FINISHED"}
         self.extended(context, made)
         return {"FINISHED"}

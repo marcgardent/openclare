@@ -159,9 +159,8 @@ class Background:
         if begun is None:
             return {"CANCELLED"}
         self.original, (given, _) = original, begun
-        drafts = self.in_place(original) and draft_first(original.openclare) and not getattr(self, "draft", False)
         view = watching.start(original, getattr(given, "stretch", None))
-        self.job = RUNNING = Run(given, draft=drafts, view=view)
+        self.job = RUNNING = Run(given, draft=self.draft_comes_first(original), view=view)
         # The holder of the draft, once it is shown.
         self.draft_object = None
         self.workspace = context.workspace
@@ -238,6 +237,14 @@ class Background:
         made = self.finish(context, self.original, job.drafted, drafted(job.given))
         self.draft_object = self.adopted(context, self.original, made, "Draft")
         self.report({"INFO"}, "openclare: draft shown; closing the loops (Esc keeps the best so far)")
+
+    def draft_comes_first(self, original):
+        """Whether the run on `original` makes and shows a draft before the
+        refined mesh: for the refined mesh, in place, with loops to close,
+        when the object holds no draft yet. A draft it holds is kept as it
+        is: the run makes the refined mesh alone."""
+        return (self.in_place(original) and draft_first(original.openclare) and not getattr(self, "draft", False)
+                and shown.holder(original, "Draft") is None)
 
     def in_place(self, original):
         """Whether the models of the remesh of `original` go into it (see
