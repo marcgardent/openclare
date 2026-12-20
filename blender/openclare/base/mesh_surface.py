@@ -105,14 +105,28 @@ def cut_surface(context, owner):
     return SURFACE["cut"]
 
 
+def welded(positions, triangles):
+    """`positions` and `triangles` with the vertices at the very same place
+    made one: a mesh split along its seams, as many imported ones are, is
+    then one sheet that a curve rolls across, not pieces whose borders stop
+    it. The triangles keep their order."""
+    if not len(positions):
+        return positions, triangles
+    kept, index = numpy.unique(positions, axis=0, return_inverse=True)
+    if len(kept) == len(positions):
+        return positions, triangles
+    return kept, index.reshape(-1)[triangles]
+
+
 def paper_of(context, owner):
     """The engine's surface of `owner` as it is seen (`engine.Surface`), on
     which a loop is laid as on a sheet of paper: taken in once per shape,
     with the tree."""
     surface = cut_surface(context, owner)
     if SURFACE["paper"] is None:
-        positions = numpy.ascontiguousarray(surface.positions, numpy.float32).reshape(-1)
-        triangles = numpy.ascontiguousarray(surface.triangles, numpy.uint32).reshape(-1)
+        positions, triangles = welded(surface.positions, surface.triangles)
+        positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
+        triangles = numpy.ascontiguousarray(triangles, numpy.uint32).reshape(-1)
         SURFACE["paper"] = engine.Surface(positions.ctypes.data, len(positions) // 3, triangles.ctypes.data, len(triangles) // 3)
     return SURFACE["paper"]
 

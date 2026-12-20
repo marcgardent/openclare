@@ -4,6 +4,7 @@ beforehand, and the run itself, which touches nothing of Blender."""
 import copy
 import ctypes
 
+import bpy
 import numpy
 
 from ..base import engine
@@ -13,18 +14,60 @@ from .edges import marked_lines, marked_sharp
 from .settings import of_cage, shape_of, smallest_of
 
 
+# The attribute the weights of a vertex group are copied into, to be read
+# whole (`weights_of`).
+WEIGHTS = "openclare_weights"
+
+
 def weights_of(evaluated, mesh, name):
     """The weights of the vertex group `name` on `mesh`, the evaluated mesh
     of the object `evaluated`: one 32-bit float per vertex, 0 where the group
-    has nothing."""
-    group = evaluated.vertex_groups.get(name)
-    if group is None:
+    has nothing.
+
+    Blender's Python reads a vertex group one vertex at a time, a second per
+    million vertices; geometry nodes read it as an attribute. A copy of
+    `mesh` is given a node that stores the group in an attribute of its
+    own, read at once, and everything made for it is taken away."""
+    if evaluated.vertex_groups.get(name) is None:
         raise engine.EngineError(f"the object has no vertex group named '{name}'")
-    weights = numpy.zeros(len(mesh.vertices), numpy.float32)
-    for vertex in mesh.vertices:
-        for membership in vertex.groups:
-            if membership.group == group.index:
-                weights[vertex.index] = membership.weight
+    nodes = bpy.data.node_groups.new("openclare weights", "GeometryNodeTree")
+    copied = mesh.copy()
+    holder = bpy.data.objects.new("openclare weights", copied)
+    scene = bpy.data.scenes.new("openclare weights")
+    try:
+        nodes.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        nodes.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+        given, made = nodes.nodes.new("NodeGroupInput"), nodes.nodes.new("NodeGroupOutput")
+        group = nodes.nodes.new("GeometryNodeInputNamedAttribute")
+        group.data_type = "FLOAT"
+        group.inputs["Name"].default_value = name
+        store = nodes.nodes.new("GeometryNodeStoreNamedAttribute")
+        store.data_type, store.domain = "FLOAT", "POINT"
+        store.inputs["Name"].default_value = WEIGHTS
+        nodes.links.new(given.outputs[0], store.inputs["Geometry"])
+        nodes.links.new(group.outputs["Attribute"], store.inputs["Value"])
+        nodes.links.new(store.outputs["Geometry"], made.inputs[0])
+        holder.modifiers.new("openclare weights", "NODES").node_group = nodes
+        # In a scene of its own: the scene of the object is not evaluated
+        # again, which would free `mesh`.
+        scene.collection.objects.link(holder)
+        with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0]):
+            depsgraph = bpy.context.evaluated_depsgraph_get()
+        stored = holder.evaluated_get(depsgraph)
+        read = stored.to_mesh()
+        try:
+            attribute = read.attributes.get(WEIGHTS)
+            if attribute is None or len(attribute.data) != len(mesh.vertices):
+                raise engine.EngineError(f"the weights of the vertex group '{name}' could not be read")
+            weights = numpy.empty(len(mesh.vertices), numpy.float32)
+            attribute.data.foreach_get("value", weights)
+        finally:
+            stored.to_mesh_clear()
+    finally:
+        bpy.data.objects.remove(holder)
+        bpy.data.scenes.remove(scene)
+        bpy.data.meshes.remove(copied)
+        bpy.data.node_groups.remove(nodes)
     return weights
 
 

@@ -207,6 +207,28 @@ impl Surface {
         self.nearest(point.position, None)
     }
 
+    /// `point` on the triangle whose plane holds `way` best, among those it
+    /// lies on: on an edge or a vertex of the mesh, as a point snapped to a
+    /// hard edge, the triangle a handle goes into, not the first found. A
+    /// handle flattened into the plane of a triangle across the edge would
+    /// shrink to nothing.
+    pub fn lying_along(&self, point: &SurfacePoint, way: Vec3) -> SurfacePoint {
+        let way = way.normalize_or_zero();
+        if way == Vec3::ZERO {
+            return *point;
+        }
+        let reach = 1e-6 * (1.0 + point.position.length());
+        let mut best = *point;
+        let mut off = self.normal(best.face).dot(way).abs();
+        while let Some(hit) =
+            self.bvh.closest_point_where(point.position, reach, |t| self.normal(t).dot(way).abs() < off - 1e-9)
+        {
+            best = self.place(hit.triangle, point.position);
+            off = self.normal(best.face).dot(way).abs();
+        }
+        best
+    }
+
     /// `vector` without its part across the plane of `face`.
     fn flat(&self, vector: Vec3, face: u32) -> Vec3 {
         let normal = self.normal(face);
@@ -564,8 +586,24 @@ impl Surface {
         segment
     }
 
-    /// `segment`, the handles as they are.
+    /// `segment`, the handles as they are: each end on the triangle its
+    /// handle goes into (`lying_along`); where that tears the segment, as
+    /// it may from a vertex of the mesh, on the triangles found first.
     fn roll_segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
+        let along = (
+            Control { point: self.lying_along(&a.point, a.right), ..*a },
+            Control { point: self.lying_along(&b.point, b.left), ..*b },
+        );
+        let segment = self.roll_faces(&along.0, &along.1, step);
+        if !segment.torn || (along.0.point.face == a.point.face && along.1.point.face == b.point.face) {
+            return segment;
+        }
+        let first = self.roll_faces(a, b, step);
+        if first.torn { segment } else { first }
+    }
+
+    /// `roll_segment` from the triangles of `a` and `b` as they are.
+    fn roll_faces(&self, a: &Control, b: &Control, step: f64) -> Segment {
         let normal = self.normal(a.point.face);
         let (e1, e2) = tangent_frame(normal);
         let frame = [e1, e2];
@@ -614,7 +652,10 @@ impl Surface {
             handle = read(turn * self.flat(b.left, b.point.face), on.frame);
         }
         let (miss, mut points, stopped, gap) = best.expect("one round at least");
-        let torn = stopped || miss > 1e-2 * scale;
+        // A miss within half a step is the jumps of the walk near the
+        // vertices of a dense, bumpy mesh, as a sculpt: spread below, not a
+        // tear (issue #530), however short the segment.
+        let torn = stopped || miss > (1e-2 * scale).max(0.5 * step);
         if miss > CLOSED * scale && !torn {
             // What is left of the miss is spread along the segment, each place
             // walked on the surface by its share of it.
@@ -769,6 +810,38 @@ mod tests {
             }
         }
         mesh
+    }
+
+    /// The grid folded down a right angle along x = 0.5: a hard edge, as of
+    /// a box.
+    fn folded() -> TriMesh {
+        let mut mesh = grid();
+        for p in &mut mesh.positions {
+            if p.x > 0.5 {
+                *p = Vec3::new(0.5, p.y, 0.5 - p.x);
+            }
+        }
+        mesh
+    }
+
+    /// A handle at a point on the hard edge, at a vertex of the mesh or not,
+    /// going over the edge from either face: the segment is rolled over it.
+    #[test]
+    fn a_handle_on_a_hard_edge_rolls_over_it() {
+        let surface = Surface::new(&folded());
+        for y in [0.5, 0.55] {
+            let on_edge = Vec3::new(0.5, y, 0.0);
+            let point = surface.nearest(on_edge, None).unwrap();
+            for (end, handle, back) in [
+                (Vec3::new(0.5, y, -0.3), Vec3::new(0.1, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.1)),
+                (Vec3::new(0.2, y, 0.0), Vec3::new(0.0, 0.0, 0.1), Vec3::new(0.1, 0.0, 0.0)),
+            ] {
+                let a = Control { point, left: -handle, right: handle, corner: false };
+                let b = Control { point: surface.nearest(end, None).unwrap(), left: back, right: -back, corner: false };
+                let laid = surface.lay(&[a, b], false, 0.01);
+                assert!(laid.torn.is_empty(), "y {y}, handle {handle:?}: torn");
+            }
+        }
     }
 
     /// A curve of straight segments on the grid, through `points` (x, y).

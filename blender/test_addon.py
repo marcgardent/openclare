@@ -274,6 +274,16 @@ painted = bpy.context.active_object
 print("DENSITY share of the quads on top: %.2f unpainted, %.2f painted" % (unpainted, share_on_top(painted)))
 assert share_on_top(painted) > unpainted + 0.1, "the painted weights changed nothing"
 assert abs(len(painted.data.polygons) - 800) < 80, "the paint changed the number of quads"
+# The weights are read whole by geometry nodes (issue #452): those of the
+# group, vertex by vertex, and nothing made to read them is left.
+evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
+seen = evaluated.to_mesh()
+counts = len(bpy.data.objects), len(bpy.data.meshes), len(bpy.data.scenes), len(bpy.data.node_groups)
+weights = openclare.remesh.request.weights_of(evaluated, seen, "more here")
+expected = [next((m.weight for m in vertex.groups if m.group == group.index), 0.0) for vertex in seen.vertices]
+assert weights.tolist() == expected and 0.0 < weights.sum() < len(weights), "the weights read are not the group's"
+assert counts == (len(bpy.data.objects), len(bpy.data.meshes), len(bpy.data.scenes), len(bpy.data.node_groups))
+evaluated.to_mesh_clear()
 
 # A group that is not there is said.
 bpy.context.active_object.select_set(False)

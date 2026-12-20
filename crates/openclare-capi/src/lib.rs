@@ -3336,6 +3336,8 @@ pub unsafe extern "C" fn openclare_surface_exp(
                 return 0;
             }
             let Some(place) = surface.nearest(vector_at(point, 0), None) else { return 0 };
+            // From the triangle the handle goes into, as the curve is rolled.
+            let place = surface.lying_along(&place, vector_at(tangent, 0));
             write_vector(end, 0, surface.exp(&place, vector_at(tangent, 0)).position);
             1
         }
@@ -3369,6 +3371,9 @@ pub unsafe extern "C" fn openclare_surface_log(
             else {
                 return 0;
             };
+            // From the triangle the way to the target goes into: at a point
+            // on a hard edge, the face the handle is dragged onto.
+            let from = surface.lying_along(&from, to.position - from.position);
             write_vector(tangent, 0, surface.log(&from, &to));
             1
         }
