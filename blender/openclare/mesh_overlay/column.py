@@ -22,6 +22,7 @@ from bl_ui.space_toolsystem_common import ToolSelectPanelHelper, _activate_by_it
 from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, glyphs, pixels
+from ..base.icons import draw_logo
 from . import attributes, draw, edit, keyboard, loops, mirror, overlay, shortcuts, tool_state
 from .overlay import curve_colour
 
@@ -310,6 +311,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
             if mode is draw.OPENCLARE_TL_loop_draw:
                 settings(context, layout, tool, extra=True)
             return
+        draw_logo(layout)
         layout.prop(tool.operator_properties(tool_state.MODE_OPERATOR), "filter", expand=True, icon_only=True)
         layout.label(text=mode.bl_label)
         if settings is not None:

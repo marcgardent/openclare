@@ -724,6 +724,30 @@ void openclare_hard_edge_finder_free(OpenclareHardEdgeFinder *finder);
  * Catmull-Clark, worst first. Opaque; free with openclare_reflection_free. */
 typedef struct OpenclareReflection OpenclareReflection;
 
+/*
+ * The edges of a quad mesh on its helices: the loops that lie beside
+ * themselves, the same way round, along a whole turn, however many quads
+ * apart. Only the connectivity is read.
+ *
+ * - positions, face_sizes, corner_vertices: the mesh, as
+ *   openclare_reflection_check takes it.
+ * - edges: room for 2 * capacity vertices, two per edge; NULL when capacity
+ *   is 0.
+ *
+ * Returns how many edges are on helices, of which the first capacity are
+ * written; -1 if the arrays are missing or wrong, or the mesh is not a
+ * consistently oriented manifold (nothing is written then). The arrays are
+ * read during the call only.
+ */
+int64_t openclare_helix_edges(const float *positions,
+                              size_t vertex_count,
+                              const uint32_t *face_sizes,
+                              size_t face_count,
+                              const uint32_t *corner_vertices,
+                              size_t corner_count,
+                              uint32_t *edges,
+                              size_t capacity);
+
 /* The kinds of fault openclare_reflection_copy_faults writes. */
 #define OPENCLARE_FAULT_DEGENERATE 0  /* a face of no area */
 #define OPENCLARE_FAULT_FOLDED 1      /* corner quads that fold */

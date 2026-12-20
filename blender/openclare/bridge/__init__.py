@@ -20,6 +20,9 @@ What it tells:
 - the curves of a result are those of its original, and have the rows of
   quads of the remesh drawn along them and said in their list
   (`mesh_overlay.hooks`);
+- the curves are drawn outside their tool as the panel Openclare Inspect
+  says, by their marks, and no longer once the model shown is applied
+  (`inspect`);
 - the curves of a file of before the overlays go to an overlay of their
   own, mirrored as the remesh's Symmetry was, and followed by the objects
   of the mesh (`migrate_overlays`).
@@ -37,6 +40,7 @@ from ..remesh import (
     rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
+from . import inspect as inspect_panel
 
 CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *panels.CLASSES)
 
@@ -219,6 +223,8 @@ def install_hooks():
         overlay_added=overlay_added,
         overlay_renamed=overlay_renamed,
         mirror_followed=settings.symmetry_axis,
+        ended=inspect_panel.ended,
+        curve_inspected=inspect_panel.curve_inspected,
     )
     curves.install(
         loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),
@@ -255,6 +261,7 @@ def register(package, folder):
     install_hooks()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    inspect_panel.register()
     curve_panels.register()
     picker.register()
     setup.register()
@@ -320,6 +327,7 @@ def unregister(folder):
     del bpy.types.Object.openclare
     del bpy.types.Scene.openclare
     curve_panels.unregister()
+    inspect_panel.unregister()
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
     errors.unregister()

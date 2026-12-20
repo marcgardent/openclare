@@ -5,6 +5,7 @@ is said above the list come from `hooks`."""
 
 import bpy
 
+from ..base.icons import draw_logo
 from ..base.objects import object_to_remesh
 from . import attributes, draw, hooks, loops, mirror
 
@@ -38,6 +39,9 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
 
     bl_label = "Mesh Overlays"
     bl_idname = "OPENCLARE_PT_mesh_overlays"
+
+    def draw_header(self, context):
+        draw_logo(self.layout)
 
     @classmethod
     def poll(cls, context):

@@ -261,7 +261,23 @@ class View:
         return self.batches[key][1:]
 
     def draw(self, matrix_world, viewport_size, view_distance, now):
-        drawn = [item for piece in self.pieces.values() for item in plan(piece, now)]
+        self.draw_shapes([item for piece in self.pieces.values() for item in plan(piece, now)], matrix_world,
+                         viewport_size, view_distance)
+
+    def layout(self):
+        """The shapes of the T-mesh each piece showed last, as `plan` has
+        them: its rectangles filled, its borders and cuts in lines."""
+        drawn = []
+        for piece in self.pieces.values():
+            if "layout/patches" in piece.layers:
+                drawn.append(("fill", piece.layers["layout/patches"]))
+            drawn += [("lines", piece.layers[f"layout/{kind}"]) for kind in ("cuts", "borders")
+                      if f"layout/{kind}" in piece.layers]
+        return drawn
+
+    def draw_shapes(self, drawn, matrix_world, viewport_size, view_distance):
+        """Draws the (how, shape) pairs `drawn` over the object whose world
+        matrix is `matrix_world`."""
         if not drawn:
             return
         projection = gpu.matrix.get_projection_matrix().copy()
@@ -296,6 +312,10 @@ class View:
 
 # The view of the run under way, and the handlers that draw it.
 current = None
+# The view of the last run that made its mesh, by the name of the object
+# remeshed: its T-mesh is drawn while Openclare Inspect shows the patches
+# (`tmesh`). Kept while Blender runs, not in the file.
+LAID = {}
 _handle = None
 _diagram_handle = None
 # From the bottom left corner of the viewport, in pixels at a UI scale of 1.
@@ -318,8 +338,17 @@ def start(owner, stretch=None):
 
 def stop(linger=0.0):
     """The run is over: nothing more is drawn; with `linger`, a run that
-    made its mesh, the diagram stays that many seconds more, all done."""
+    made its mesh, the diagram stays that many seconds more, all done, and
+    its T-mesh is kept (`LAID`)."""
     global current, _handle, _diagram_handle
+    if linger > 0 and current is not None:
+        current.take_in(time.monotonic())
+        shapes = current.layout()
+        if shapes:
+            # Its shapes alone: the other stages' are dropped with the run.
+            laid = View(current.owner_name, current.stretch)
+            laid.laid = shapes
+            LAID[current.owner_name] = laid
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, "WINDOW")
         _handle = None
@@ -340,6 +369,11 @@ def stop(linger=0.0):
         _diagram_handle = None
     current = None
     redraw_views()
+
+
+def drawing():
+    """Whether the shapes of a run under way are drawn."""
+    return _handle is not None
 
 
 def tick():

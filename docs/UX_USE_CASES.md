@@ -1236,8 +1236,8 @@ The tool *Poles (openclare)* works on the active result.
 **Main scenario**
 
 1. USER takes the Poles tool.
-2. SYSTEM shows in the header "*n* poles: *a* of valence 3, *b* of 5; *t* touched", *Show Poles*
-   and *Free All*.
+2. SYSTEM shows in the header "*n* poles: *a* of valence 3, *b* of 5; *t* touched" and *Free
+   All*, and draws the poles while the tool is active.
 3. USER drags a pole (within 15 pixels; of several, the nearest to the surface under the mouse).
 4. SYSTEM moves it along the surface with the mouse.
 5. USER releases: SYSTEM keeps it, touched.
@@ -1295,7 +1295,7 @@ The tool *Poles (openclare)* works on the active result.
 
 1. USER points at a pole and presses X: SYSTEM removes it.
 
-### POLES-PANEL · Free all, clear, show
+### POLES-PANEL · Free all, clear
 
 | | |
 |---|---|
@@ -1308,15 +1308,49 @@ The tool *Poles (openclare)* works on the active result.
 **Main scenario**
 
 1. USER opens *Poles*.
-2. SYSTEM shows the count of the poles, *Show Poles*, "The Poles tool moves, adds, pins and removes
-   them", *Free All* and *Clear*.
+2. SYSTEM shows the count of the poles, "The Poles tool moves, adds, pins and removes them", *Free
+   All* and *Clear*.
 3. USER clicks *Free All*: SYSTEM frees every pole; the next remesh places them all.
 
 **Variants**
 
 - *Clear*: SYSTEM forgets every pole; the next remesh starts the project again.
-- *Show Poles* off: the poles are not drawn.
 - A result of triangles, which has no poles: the panel says "A result of triangles has no poles".
+
+### INSPECT-DISPLAY · Show the project outside its tools
+
+| | |
+|---|---|
+| Place | sidebar of the 3D viewport (N), tab *openclare*, panel *Openclare Inspect* |
+| Preconditions | none |
+| Result | The viewport draws what is ticked, outside the tools that edit it |
+| Undo | not an undo step: a checkbox of the scene, kept in the file |
+| Code | `base/inspect.py`, `bridge/inspect.py`: `OPENCLARE_PT_inspect`; `mesh_overlay/overlay.py`: `parts_drawn`; `remesh/poles.py`: `drawn`; `remesh/helices.py`; `remesh/tmesh.py` |
+
+**Main scenario**
+
+1. USER opens the panel: SYSTEM shows *Display*, all off: *Poles*, *Curves* with *Seam*, *Hard*
+   and *Soft* under it, *Helices*, *Patches*, *Symmetry*.
+2. USER ticks *Curves*: SYSTEM draws the curves on the object and on its results, whatever tool is
+   active.
+3. USER unticks *Seam*: SYSTEM no longer draws the curves marked Seam alone.
+
+**Extensions**
+
+- 2a. The Draw on Mesh tool is active and draws on the object: SYSTEM draws every curve and the cut
+  of their mirror, whatever is ticked.
+- 2b. The Poles tool is active: SYSTEM draws the poles, whatever is ticked.
+- 2c. The model shown was applied: SYSTEM draws neither the curves, nor the poles, nor the cut, ticked
+  or not; the Draw on Mesh tool draws the curves again.
+- 2d. *Poles* ticked while a tool of the curves is active: the poles are not drawn, as they would be
+  taken for its points.
+- *Symmetry*: SYSTEM draws the cut of the mirror of the curves on the object.
+- *Patches*: SYSTEM draws the T-mesh of the last remesh of the object, its rectangles in soft colours
+  with their borders and cuts, as the run showed it; with no remesh since Blender started, the panel
+  says "Patches: remesh the object to see its T-mesh".
+- *Helices*: SYSTEM draws in red the edges of the mesh the active object shows that are on helices,
+  loops that come back beside themselves along a whole turn, and says how many.
+- Experimental features hidden: every checkbox is still shown and draws, none is experimental.
 
 ## 7. Gaps found while reading the code
 

@@ -7,7 +7,8 @@ drawn but the curves, nothing said in their list but their names.
   None for none.
 - `drawn_on_curves`: functions called after the curves are drawn on the
   object worked on, with (owner, places, eye, backwards, perspective, lift,
-  shader) as `overlay.draw_loops` has them.
+  shader) as `overlay.draw_loops` has them, and `kept`: None while the
+  Loops tool draws every curve, else whether a curve is drawn.
 - `curve_said(owner, loop, index)`: what a row of the list of the curves
   says of its curve after its name: (alarm, text), the alarm an icon of
   error, the text None for nothing.
@@ -18,6 +19,11 @@ drawn but the curves, nothing said in their list but their names.
   named `new`.
 - `mirror_followed(owner)`: the axis (0, 1, 2) a mirror set to none follows
   for the object `owner` (the remesh's Symmetry), or None.
+- `ended(owner)`: whether the project of `owner` ended (the model shown
+  applied as its mesh): its curves and mirror are drawn by the Loops tool
+  only, whatever Openclare Inspect says (`base.inspect`).
+- `curve_inspected(loop)`: whether Openclare Inspect shows the curve `loop`
+  outside the Loops tool, by its marks; the tool shows every curve.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -35,6 +41,14 @@ def nothing_said(*_args):
     return (False, None)
 
 
+def never(*_args):
+    return False
+
+
+def always(*_args):
+    return True
+
+
 HOOKS = {
     "source_of": no_source,
     "drawn_on_curves": [],
@@ -43,6 +57,8 @@ HOOKS = {
     "overlay_added": nothing,
     "overlay_renamed": nothing,
     "mirror_followed": nothing,
+    "ended": never,
+    "curve_inspected": always,
 }
 DEFAULTS = dict(HOOKS, drawn_on_curves=[])
 
@@ -86,3 +102,11 @@ def overlay_renamed(mesh, old, new):
 
 def mirror_followed(owner):
     return HOOKS["mirror_followed"](owner)
+
+
+def ended(owner):
+    return HOOKS["ended"](owner)
+
+
+def curve_inspected(loop):
+    return HOOKS["curve_inspected"](loop)
