@@ -25,7 +25,6 @@ bpy.ops.mesh.primitive_grid_add(x_subdivisions=16, y_subdivisions=16, size=2.0)
 owner = bpy.context.active_object
 owner.openclare.target = "SIZE"
 owner.openclare.largest_quad = 0.1
-wm = bpy.context.window_manager
 
 
 def line(a, b, steps=36):
@@ -38,7 +37,7 @@ for a, b in (((-0.9, -0.4, 0), (0.9, -0.4, 0)), ((-0.9, 0.4, 0), (0.9, 0.4, 0)),
     loops.add(owner.data, line(a, b), False, (False, False))
 
 assert live_patches.status_text() is None, "said while off"
-wm.openclare_live_patches = True
+bpy.context.scene.openclare_inspect.patches = True
 assert live_patches.shown(owner) is None and live_patches.STATE["pending"]
 live_patches.refresh()
 patched = live_patches.shown(owner)
@@ -105,16 +104,16 @@ assert len(made.data.polygons) == 64 and all(len(face.vertices) == 4 for face in
 assert tuple(made.location) == (3.0, 0.0, 0.0)
 assert bpy.context.active_object is owner, "the object drawn on stays the active one"
 
-wm.openclare_live_patches = False
+bpy.context.scene.openclare_inspect.patches = False
 assert live_patches.status_text() is None
-# Experimental: with the experimental features hidden, the toggle does nothing.
+# Experimental: with the experimental features hidden, the checkbox does nothing.
 from openclare.remesh import experimental  # noqa: E402
 
-wm.openclare_live_patches = True
+bpy.context.scene.openclare_inspect.patches = True
 experimental.assumed = False
 assert not live_patches.is_on() and live_patches.status_text() is None, "runs while experimental features are hidden"
 experimental.assumed = True
 assert live_patches.is_on()
-wm.openclare_live_patches = False
+bpy.context.scene.openclare_inspect.patches = False
 openclare.unregister()
 print("LIVE PATCHES OK")

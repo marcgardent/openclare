@@ -12,7 +12,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS
 from ..base.objects import object_to_remesh
-from . import curves, experimental, job, live_patches, picker, poles, preview, setup, shown
+from . import curves, experimental, job, picker, poles, preview, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
@@ -38,30 +38,15 @@ def draw_remesh(layout, operator, icon, settings=None):
     row = layout.row(align=True)
     row.scale_y = 2.0
     if job.RUNNING is None:
-        draw_buttons(layout, row, operator, icon, settings)
+        draw_buttons(row, operator, icon, settings)
     else:
         draw_progress(row, job.RUNNING)
 
 
-def draw_buttons(layout, row, operator, icon, settings):
+def draw_buttons(row, operator, icon, settings):
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
     row.operator(operator, icon=icon)
-    if settings is not None and experimental.shown():
-        draw_live_patches(layout)
-
-
-def draw_live_patches(layout):
-    """The toggle of Live Patches, what it says, and the button that makes
-    a mesh of the patches."""
-    row = layout.row(align=True)
-    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon=experimental.ICON, toggle=True)
-    on = live_patches.is_on()
-    if on:
-        row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
-    said = live_patches.status_text()
-    if said:
-        layout.label(text=said, icon="ERROR" if live_patches.STATE["error"] else "INFO")
 
 
 def draw_progress(row, running):
@@ -382,7 +367,6 @@ class OPENCLARE_PT_poles(StackPanel, bpy.types.Panel):
             layout.label(text="A result of triangles has no poles", icon="INFO")
             return
         layout.label(text=poles.summary(project))
-        layout.prop(project, "show")
         layout.label(text="The Poles tool moves, adds, pins and removes them", icon="INFO")
         row = layout.row(align=True)
         row.operator(poles.OPENCLARE_OT_poles_free.bl_idname)

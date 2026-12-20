@@ -2712,6 +2712,69 @@ unsafe fn read_cage(
     Ok((mesh, creases))
 }
 
+/// The edges of a quad mesh on its helices: the loops that lie beside
+/// themselves, the same way round, along a whole turn, however many quads
+/// apart (see `openclare::metrics::helix_edges`). Only the connectivity is
+/// read.
+///
+/// - `positions`, `face_sizes` and `corner_vertices`: the mesh, as
+///   [`openclare_reflection_check`] takes it.
+/// - `edges`: room for `2 * capacity` vertices, two per edge; null when
+///   `capacity` is 0.
+///
+/// Returns how many edges are on helices, of which the first `capacity` are
+/// written; -1 if the arrays are missing or wrong, or the mesh is not a
+/// consistently oriented manifold (nothing is written then).
+///
+/// # Safety
+///
+/// Each pointer must be null where allowed, or valid for the number of
+/// elements said of it, for the time of the call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn openclare_helix_edges(
+    positions: *const f32,
+    vertex_count: usize,
+    face_sizes: *const u32,
+    face_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+    edges: *mut u32,
+    capacity: usize,
+) -> i64 {
+    if edges.is_null() && capacity > 0 {
+        return -1;
+    }
+    let found = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: as the caller says.
+        let (mesh, _) = unsafe {
+            read_cage(
+                positions,
+                vertex_count,
+                face_sizes,
+                face_count,
+                corner_vertices,
+                corner_count,
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+            )
+        }
+        .ok()?;
+        openclare::metrics::helix_edges(&mesh)
+    }));
+    let Ok(Some(found)) = found else { return -1 };
+    let written = found.len().min(capacity);
+    if written > 0 {
+        // SAFETY: room for `2 * capacity` vertices, as the caller says.
+        let out = unsafe { std::slice::from_raw_parts_mut(edges, 2 * written) };
+        for (pair, edge) in out.chunks_exact_mut(2).zip(&found) {
+            pair.copy_from_slice(edge);
+        }
+    }
+    found.len() as i64
+}
+
 /// A setting given, or its default where it is negative or not finite.
 fn or_default(given: f64, default: f64) -> f64 {
     if given.is_finite() && given >= 0.0 { given } else { default }

@@ -243,6 +243,8 @@ def library():
     lib.openclare_patches_copy_mesh.restype = lib.openclare_patches_copy_patches.restype = None
     lib.openclare_patches_copy_mesh.argtypes = [pointer] * 4
     lib.openclare_patches_copy_patches.argtypes = [pointer] * 6
+    lib.openclare_helix_edges.restype = ctypes.c_int64
+    lib.openclare_helix_edges.argtypes = [pointer, size, pointer, size, pointer, size, pointer, size]
     _library = lib
     return lib
 
@@ -523,6 +525,27 @@ def remesh(
         return out
     finally:
         lib.openclare_result_free(result)
+
+
+def helix_edges(positions, face_sizes, corners, edge_count):
+    """The edges of a quad mesh on its helices (`openclare_helix_edges`), as
+    an array of vertex pairs, from its vertices (`positions`, three 32-bit
+    floats each), the number of corners of each face and the vertex of each
+    corner (32-bit unsigned), face after face; `edge_count` edges of the
+    mesh at most are. None if the mesh is not a consistently oriented
+    manifold."""
+    lib = library()
+    positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
+    face_sizes = numpy.ascontiguousarray(face_sizes, numpy.uint32)
+    corners = numpy.ascontiguousarray(corners, numpy.uint32)
+    edges = numpy.empty((max(edge_count, 1), 2), numpy.uint32)
+    found = lib.openclare_helix_edges(
+        positions.ctypes.data, len(positions) // 3, face_sizes.ctypes.data, len(face_sizes), corners.ctypes.data,
+        len(corners), edges.ctypes.data, edge_count,
+    )
+    if found < 0:
+        return None
+    return edges[:min(found, edge_count)].copy()
 
 
 def hard_edges(

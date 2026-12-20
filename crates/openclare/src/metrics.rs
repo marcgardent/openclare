@@ -239,6 +239,16 @@ pub fn edge_loops(mesh: &PolyMesh) -> Option<EdgeLoops> {
     manifold.then(|| connectivity.edge_loops(mesh))
 }
 
+/// The edges of `mesh` on its helices, two vertices each: the loops
+/// [`EdgeLoops::helix`] counts, those that lie beside themselves, the same
+/// way round, along a whole turn. `None` unless the mesh is a consistently
+/// oriented manifold, as [`edge_loops`]. Only its connectivity is read.
+pub fn helix_edges(mesh: &PolyMesh) -> Option<Vec<[u32; 2]>> {
+    let connectivity = Connectivity::build(mesh);
+    let manifold = connectivity.uses.iter().all(|&(_, count)| count <= 2) && connectivity.misoriented == 0;
+    manifold.then(|| connectivity.helix_edges(mesh))
+}
+
 /// What an edge loop does, as [`EdgeLoops`] counts it: a loop that spirals
 /// is counted as such even when it closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1270,6 +1280,16 @@ impl Connectivity {
             }
         }
         Followed { is_quad, loop_of, forward, position, loops, spiral }
+    }
+
+    /// The edges on helices: see [`helix_edges`].
+    fn helix_edges(&self, mesh: &PolyMesh) -> Vec<[u32; 2]> {
+        let Followed { is_quad, loop_of, forward, position, loops, .. } = self.follow_loops(mesh);
+        let pitch = self.helices(&is_quad, &loop_of, &forward, &position, &loops);
+        (0..self.origin.len())
+            .filter(|&h| loop_of[h] != INVALID && (h as u32) < self.twin[h] && pitch[loop_of[h] as usize].is_some())
+            .map(|h| [self.origin[h], self.head(h as u32)])
+            .collect()
     }
 
     /// The irregular inner vertices and the loop of each edge: see [`layout`].

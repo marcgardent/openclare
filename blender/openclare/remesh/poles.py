@@ -22,7 +22,7 @@ from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-from ..base import errors, glyphs, mesh_surface, pixels
+from ..base import errors, glyphs, inspect, mesh_surface, pixels
 from . import curves, experimental, shown
 
 # Colours of the poles drawn: a valence 3 warm, a valence 5 cool; a touched
@@ -67,16 +67,6 @@ class OpenclarePoles(bpy.types.PropertyGroup):
     """The poles of the retopo project of a mesh."""
 
     items: bpy.props.CollectionProperty(type=OpenclarePole, options=set())
-    show: bpy.props.BoolProperty(
-        options=set(),
-        name="Show Poles",
-        description=(
-            "Draw the poles on the result, each as its own edges, or a circle with as many spokes as its valence "
-            "where it was moved or added by hand: 3 orange, 5 blue, touched ringed"
-        ),
-        default=True,
-        update=redraw_views,
-    )
 
 
 def placed(mesh, stretch=None):
@@ -199,10 +189,14 @@ def star(valence, radius, spokes=True):
     return lines
 
 
-def hidden_by_tool(context):
-    """Whether a tool of the curves (Draw on Mesh, docs/MESH_OVERLAY.md) is active:
-    the poles are not drawn then, so that they are not taken for its points."""
-    return curves.tool_active(context)
+def drawn(context):
+    """Whether the poles are drawn: always while the Poles tool is the active
+    tool; otherwise while Openclare Inspect shows them (`base.inspect`) and
+    no tool of the curves (Draw on Mesh, docs/MESH_OVERLAY.md) is active,
+    so that they are not taken for its points."""
+    if inspect.active_tool(context) == OPENCLARE_TL_poles.bl_idname:
+        return True
+    return inspect.of(context).poles and not curves.tool_active(context)
 
 
 @errors.guarded
@@ -210,7 +204,7 @@ def draw_poles():
     """Draws the poles on the active result, in the 3D view, a little towards
     the viewer so that its surface does not hide them: each pole of the
     result as its own edges, each moved or added by hand as a circle with as
-    many spokes as its valence; none while a tool of the curves is active."""
+    many spokes as its valence; while `drawn` says so."""
     context = bpy.context
     result = result_shown(context)
     # A holder is in no scene: the object that shows it is what is seen.
@@ -218,7 +212,7 @@ def draw_poles():
         return
     project = result.openclare_source.data.openclare_poles
     view, region = context.region_data, context.region
-    if not project.show or view is None or region is None or hidden_by_tool(context):
+    if view is None or region is None or not drawn(context):
         return
     inverse = view.view_matrix.inverted()
     eye = inverse.translation
@@ -484,7 +478,6 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
             layout.label(text="Select a result of the remesh to edit its poles")
             return
         layout.label(text=summary(project_of(result)))
-        layout.prop(project_of(result), "show")
         layout.operator(OPENCLARE_OT_poles_free.bl_idname)
 
 

@@ -1,6 +1,8 @@
 """What the tools of the loops draw over the viewport: the loops of the
 object shown with the rows of quads along them, the cut of the mirror and,
-while the tool is, the side drawn on tinted (`draw_loops`, a handler of the viewport), and what the modes share: the
+while the tool is, the side drawn on tinted (`draw_loops`, a handler of the
+viewport): all of them while the Loops tool is, those Openclare Inspect
+shows otherwise (`base.inspect`); and what the modes share: the
 colour of a loop, the circle of the brush (`draw_brush`), the size and
 colour of the points and pins."""
 
@@ -14,7 +16,7 @@ import numpy
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-from ..base import errors
+from ..base import errors, inspect
 from ..base.viewport import lifted_towards
 from . import attributes, hooks, loops, mirror, selection, tool_state
 
@@ -55,18 +57,23 @@ def draw_loops():
     """Draws the loops of the object shown, in the 3D view, on it and on the
     active result made from it when that is elsewhere, a little towards the
     viewer so that the surface does not hide them; the quads along them
-    while the source is the active object only."""
+    while the source is the active object only.
+
+    The Loops tool draws them all, with the cut of the mirror, while it is
+    the active tool and draws on the object; outside it, Openclare Inspect
+    says which are drawn and whether the cut is (`base.inspect`), and once
+    the project of the object ended nothing is."""
     context = bpy.context
     owner = loops.owner_shown(context)
     if owner is None:
-        # No loop yet: the cut of the mirror alone, while the Loops tool is.
+        # No loop yet: the cut of the mirror alone.
         draw_cut_alone(context)
-        return
-    shown = loops.shown_layers(owner.data)
-    if not shown:
         return
     view = context.region_data
     if view is None:
+        return
+    tool, curves_drawn, cut_drawn = parts_drawn(context, owner)
+    if not (curves_drawn or cut_drawn):
         return
     places = [owner.matrix_world] if owner.visible_get() else []
     active = context.active_object
@@ -84,19 +91,16 @@ def draw_loops():
     gpu.state.depth_test_set("LESS_EQUAL")
     gpu.state.blend_set("ALPHA")
     edited = loops.layer(owner.data)
-    if edited.show and tool_on(context, owner):
+    if tool:
         # Under the curves: the side of the mirror drawn on, tinted.
         mirror.draw_tint(context, owner)
-    for project in shown:
-        is_edited = project == edited
-        draw_overlay(owner, project, is_edited, places, (eye, backwards, view.is_perspective, lift), shader)
-    if not edited.show:
-        gpu.state.blend_set("NONE")
-        gpu.state.depth_test_set("NONE")
-        return
-    if owner.visible_get():
+    if curves_drawn:
+        for project in loops.shown_layers(owner.data):
+            draw_overlay(owner, project, project == edited, places, (eye, backwards, view.is_perspective, lift),
+                         shader, every=tool)
+    if cut_drawn and owner.visible_get():
         draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, lift, shader)
-    if active is owner:
+    if curves_drawn and edited.show and active is owner:
         # What others draw along the curves (the quads of the remesh, say)
         # while the source is worked on only: a result lies over it, and on
         # it the curves are lines alone.
@@ -106,16 +110,30 @@ def draw_loops():
     gpu.state.depth_test_set("NONE")
 
 
-def draw_overlay(owner, project, is_edited, places, sight, shader):
+def parts_drawn(context, owner):
+    """What `draw_loops` draws of the curves of `owner`: (whether the Loops
+    tool draws on it, whether its curves are drawn, whether the cut of their
+    mirror is). The tool draws both; outside it, Openclare Inspect says,
+    while the project of the object goes on."""
+    if tool_on(context, owner):
+        return True, True, True
+    if hooks.ended(owner):
+        return False, False, False
+    shown = inspect.of(context)
+    return False, shown.curves, shown.symmetry
+
+
+def draw_overlay(owner, project, is_edited, places, sight, shader, every=True):
     """The curves of the overlay `project` of `owner`, in the colour of their
     marks; those chosen of the overlay edited on a wide band of the colour
-    of the selection; those of another overlay fainter."""
+    of the selection; those of another overlay fainter. Not `every` one:
+    those Openclare Inspect shows (`hooks.curve_inspected`)."""
     eye, backwards, perspective, lift = sight
     axis = mirror.axis_of(owner, project)
     chosen = selection.chosen(owner) if is_edited else {}
     whole = {k for k, points in chosen.items() if len(points) == len(project.items[k].controls)}
     for k, loop in enumerate(project.items):
-        if len(loop.points) < 2 or not loops.visible(loop):
+        if len(loop.points) < 2 or not loops.visible(loop) or not (every or hooks.curve_inspected(loop)):
             continue
         lines = [numpy.concatenate([line, line[:1]]) if closed else line
                  for line, _, closed, _ in loops.lines_of(loop, axis)]
@@ -159,14 +177,20 @@ def tool_on(context, owner):
 
 
 def draw_cut_alone(context):
-    """The cut of the mirror of the mesh drawn on, while the Loops tool is
-    the active tool and the mesh has no loop yet (`overlay.draw_loops` draws it
-    with the loops)."""
+    """The cut of the mirror of a mesh with no loop yet (`overlay.draw_loops`
+    draws it with the loops): of the mesh drawn on, tinted on the side drawn
+    on, while the Loops tool is the active tool; of the active mesh while
+    Openclare Inspect shows the mirror and its project goes on."""
     view = context.region_data
-    tool = tool_state.active_tool(context)
-    if view is None or tool is None or tool.idname != tool_state.LOOPS:
+    if view is None:
         return
-    owner = tool_state.target(context)
+    tool = tool_state.active_tool(context)
+    if tool is not None and tool.idname == tool_state.LOOPS:
+        owner, tinted = tool_state.target(context), True
+    elif inspect.of(context).symmetry:
+        owner, tinted = mirrored_shown(context), False
+    else:
+        return
     if owner is None or mirror.axis_of(owner) is None or not owner.visible_get():
         return
     shader = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
@@ -176,10 +200,23 @@ def draw_cut_alone(context):
     gpu.state.blend_set("ALPHA")
     eye = view.view_matrix.inverted().translation
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
-    mirror.draw_tint(context, owner)
+    if tinted:
+        mirror.draw_tint(context, owner)
     draw_cut(owner, [owner.matrix_world], eye, backwards, view.is_perspective, 0.002 * max(owner.dimensions), shader)
     gpu.state.blend_set("NONE")
     gpu.state.depth_test_set("NONE")
+
+
+def mirrored_shown(context):
+    """The mesh whose mirror Openclare Inspect draws outside the Loops tool:
+    the active one, or the object the active result was made from, while its
+    project goes on; None otherwise."""
+    active = context.active_object
+    if active is None:
+        return None
+    source = hooks.source_of(active)
+    owner = source if source is not None else active
+    return owner if tool_state.drawable(owner) and not hooks.ended(owner) else None
 
 
 def draw_brush(context, centre, radius, colour, label, size=None):

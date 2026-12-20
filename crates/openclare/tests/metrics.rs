@@ -433,6 +433,36 @@ fn a_helix_of_pitch_one_is_seen_by_both_counts() {
 }
 
 #[test]
+fn the_edges_on_helices_are_those_of_the_helix_loops() {
+    use openclare::metrics::{edge_loops, helix_edges};
+    // No helix: no edge.
+    for mesh in [open_tube(24, 10, 0..10, 0), primitives::torus_quads(1.0, 0.4, 48, 24), primitives::plane_quads(12)] {
+        assert_eq!(helix_edges(&mesh).expect("a pure quad manifold"), Vec::<[u32; 2]>::new());
+    }
+    // Round the twisted torus, the helix round the tube holds half of the
+    // edges on loops, the rings round the axis the other half.
+    let torus = twisted_torus(24, 12, 1);
+    let edges = helix_edges(&torus).unwrap();
+    let all: usize = torus.faces.iter().map(Vec::len).sum::<usize>() / 2;
+    assert_eq!(2 * edges.len(), all, "{} of {all}", edges.len());
+    let loops = edge_loops(&torus).unwrap();
+    assert!((edges.len() as f64 / all as f64 - loops.helix_share).abs() < 1e-12, "{loops:?}");
+    // Each edge once, and an edge of the mesh.
+    let mut sorted: Vec<[u32; 2]> = edges.iter().map(|&[a, b]| [a.min(b), a.max(b)]).collect();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(sorted.len(), edges.len());
+    assert!(edges.iter().all(|&[a, b]| torus.faces.iter().any(|face| {
+        (0..face.len())
+            .any(|k| (face[k], face[(k + 1) % face.len()]) == (a, b) || (face[k], face[(k + 1) % face.len()]) == (b, a))
+    })));
+    // A mesh that is no manifold: none.
+    let mut doubled = torus.clone();
+    doubled.faces.push(torus.faces[0].clone());
+    assert_eq!(helix_edges(&doubled), None);
+}
+
+#[test]
 fn helices_of_pitch_six_escape_the_spiral_count() {
     use openclare::metrics::edge_loops;
     // Six helices wound together, each beside itself six quads further:

@@ -856,6 +856,58 @@ fn cube() -> (Vec<f32>, Vec<u32>, Vec<u32>) {
     (positions, vec![4; 6], corners)
 }
 
+/// A torus of `nu` by `nv` quads whose rows close `shift` columns on, as
+/// flat arrays: with a shift, the loops round its tube are helices.
+fn twisted_torus(nu: u32, nv: u32, shift: u32) -> (Vec<f32>, Vec<u32>, Vec<u32>) {
+    let torus = primitives::torus_quads(1.0, 0.4, nu, nv);
+    let positions = torus.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect();
+    let index = |i: u32, j: u32| (i % nu) * nv + (j % nv);
+    let mut corners = Vec::new();
+    for i in 0..nu {
+        for j in 0..nv {
+            let (up_i, up_j) = if j + 1 == nv { (i + shift, 0) } else { (i, j + 1) };
+            corners.extend([index(i, j), index(i + 1, j), index(up_i + 1, up_j), index(up_i, up_j)]);
+        }
+    }
+    (positions, vec![4; (nu * nv) as usize], corners)
+}
+
+#[test]
+fn the_edges_on_helices_come_through_flat_arrays() {
+    let helices = |(positions, sizes, corners): &(Vec<f32>, Vec<u32>, Vec<u32>), capacity: usize| {
+        let mut edges = vec![u32::MAX; 2 * capacity];
+        let found = unsafe {
+            openclare_helix_edges(
+                positions.as_ptr(),
+                positions.len() / 3,
+                sizes.as_ptr(),
+                sizes.len(),
+                corners.as_ptr(),
+                corners.len(),
+                if capacity == 0 { null_mut() } else { edges.as_mut_ptr() },
+                capacity,
+            )
+        };
+        (found, edges)
+    };
+    // Rings only: none.
+    assert_eq!(helices(&twisted_torus(24, 12, 0), 8).0, 0);
+    // A helix round the tube: its 24 * 12 edges, half of those of the mesh.
+    let twisted = twisted_torus(24, 12, 1);
+    let (found, edges) = helices(&twisted, 24 * 12);
+    assert_eq!(found, 24 * 12);
+    assert!(edges.iter().all(|&v| v < 24 * 12), "every edge written, between vertices of the mesh");
+    // Room for fewer: as many written, all counted.
+    let (found, edges) = helices(&twisted, 5);
+    assert_eq!(found, 24 * 12);
+    assert!(edges.iter().all(|&v| v < 24 * 12));
+    assert_eq!(helices(&twisted, 0).0, 24 * 12);
+    // Wrong arrays: -1.
+    let (positions, sizes, mut corners) = twisted;
+    corners.pop();
+    assert_eq!(helices(&(positions, sizes, corners), 4).0, -1);
+}
+
 /// The faults of a check, as the arrays a host gets: kind, element, index,
 /// sides, count and value of each, and the parts of each.
 #[allow(clippy::type_complexity)]
