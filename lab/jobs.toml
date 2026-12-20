@@ -1138,4 +1138,4 @@ threads = 2
 
 [batch.axes]
 model = ["blob", "suzanne", "spot", "pig", "ogre", "rock", { value = "cage", preset = "hard-surface" }]
-ref = ["1ba3883", "HEAD_AFTER"]
+ref = ["1ba3883", "31ba2d0"]
