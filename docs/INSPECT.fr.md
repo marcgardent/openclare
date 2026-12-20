@@ -84,9 +84,14 @@ essayée d'abord, arrondissait toutes les arêtes, celles d'un cube comprises.
 Chaque sommet des formes garde le point de l'objet le plus proche, où les arêtes trouvées sont
 dessinées et changées en courbes. Les formes sont gardées comme un modèle de l'objet, comme le
 brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
-Draft, et les montre une fois faites. Une sculpture de millions de faces prend deux à quatre minutes,
-dans un thread à part, le bloc Input disant *Making the forms…* pendant ce temps ; un changement de
-forme ou d'échelle les redemande, ce que fait *Make Forms Again*.
+Draft.
+
+Régler Detail Size fait les formes aussitôt, dans un thread à part : une sculpture de millions de
+faces prend deux à quatre minutes, Blender restant libre. Sous Detail Size, le bloc Input compte le
+temps pendant qu'elles se font, puis dit combien elles ont pris, avec *Show Forms* et *Show Source* à
+côté ; elles sont montrées une fois faites. Un changement de forme ou d'échelle les redemande, ce que
+fait *Make Forms*. La pipette à côté de Detail Size le choisit sur l'objet, comme le Quad Picker
+choisit Largest : un disque tiré sur une face, aussi large que les détails à lisser.
 
 Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
 Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.

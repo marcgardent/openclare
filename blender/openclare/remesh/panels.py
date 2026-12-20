@@ -227,14 +227,26 @@ def draw_let_go(layout, owner, settings):
 
 
 def draw_forms(layout, owner, settings):
-    """The Detail Size, and where its forms are: being made, or of an older
-    shape, to make again."""
+    """The Detail Size with its eyedropper, then where its Forms are: being
+    made and since when, made and how big, with a button to see them, or
+    to make again."""
     column = layout.column(align=True)
-    column.prop(settings, "detail_size")
-    if forms.making(owner):
-        column.label(text=f"Making the forms of {owner.name}…", icon="TIME")
-    elif forms.stale(owner):
-        column.operator(OPENCLARE_OT_make_forms.bl_idname, icon="FILE_REFRESH")
+    picker.draw_button(column, settings, "DETAIL")
+    status = forms.status_of(owner)
+    if status is None:
+        return
+    text, icon, ready = status
+    box = column.box().column(align=True)
+    box.label(text=text, icon=icon)
+    if ready:
+        seen = shown.choice(owner) == forms.MODEL
+        row = box.row(align=True)
+        row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Forms", icon="MOD_SMOOTH",
+                     depress=seen).model = forms.MODEL
+        row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Source", icon="MESH_DATA",
+                     depress=not seen).model = "Source"
+    elif not forms.making(owner):
+        box.operator(OPENCLARE_OT_make_forms.bl_idname, icon="FILE_REFRESH")
 
 
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):

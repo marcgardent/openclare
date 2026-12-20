@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import generations  # noqa: E402
-from openclare.remesh import convert, forms, job, preview, shown  # noqa: E402
+from openclare.remesh import convert, forms, job, picker, preview, shown  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
 
 openclare.register()
@@ -167,7 +167,26 @@ context.view_layer.update()
 # Made again, as the panel's button does.
 bpy.ops.object.openclare_make_forms()
 assert forms.held(ball) is not None
-print("HELD: while the shape, the scale and the size stay")
+text, icon, ready = forms.status_of(ball)
+assert text.startswith("Forms made in") and ready, text
+forms.MADE_AT[ball.name] = generations.generation_of(ball.name) - 1
+assert forms.status_of(ball) == ("No Forms of this shape yet", "INFO", False)
+bpy.ops.object.openclare_make_forms()
+print(f"HELD: while the shape, the scale and the size stay; the panel says '{text}'")
+
+# The eyedropper beside the Detail Size: a disc, its width the Detail Size,
+# the Largest left as it was.
+largest = settings.largest_quad
+disc = picker.Square(ball, ball.location, ball.matrix_world.col[2].xyz.normalized(),
+                     ball.matrix_world.col[0].xyz, 0.1, disc=True)
+assert len(disc.corners()) == picker.DISC_SIDES
+point = disc.centre + 0.15 * disc.u + 0.15 * disc.v + 0.3 * disc.normal
+assert abs(disc.reached(point) - 2.0 * math.hypot(0.15, 0.15)) < 1e-6
+picker.apply(settings, 0.15, "DETAIL")
+assert abs(settings.detail_size - 0.15) < 1e-6 and settings.largest_quad == largest
+assert forms.held(ball) is not None
+picker.apply(settings, 0.2, "DETAIL")
+print("PICKED: the disc of the eyedropper sets the Detail Size, the Forms made again")
 
 # A remesh takes its own models beside them: the forms stay, offered first.
 faces = len(ball.data.polygons)

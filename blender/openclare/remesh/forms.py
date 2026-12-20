@@ -16,6 +16,7 @@ own (`Job`), and held for what reads them next while the shape and the
 Detail Size are those they were made for (`held`)."""
 
 import threading
+import time
 
 import bpy
 import numpy
@@ -37,8 +38,12 @@ KEY = "openclare_forms_key"
 # from in this session, by its name. Forms of a file opened are taken as
 # made from its shape, as saved.
 MADE_AT = {}
+# How long the forms held took to make, in seconds, on their holder.
+SECONDS = "openclare_forms_seconds"
 # The forms being made, by the name of their object.
 JOBS = {}
+# Why the last forms of an object could not be made, by its name.
+FAILED = {}
 
 
 def detail_of(owner):
@@ -91,8 +96,9 @@ class Given:
         self.name, self.key, self.generation = name, key, generation
         self.detail, self.stretch = detail, stretch
         self.source, self.forms = source, forms
-        # Whether the forms were made here, to be held once done.
-        self.made = False
+        # Whether the forms were made here, to be held once done, and in how
+        # many seconds.
+        self.made, self.seconds = False, 0.0
 
 
 def arrays_of(holder, stretch):
@@ -134,6 +140,7 @@ def made_of(given):
     """The forms of `given`, made by the engine if they are not held: on any
     thread, touching nothing of Blender."""
     if given.forms is None:
+        began = time.monotonic()
         source = given.source
         vertices, triangles, corners = source.counts
         positions, on_source, made = engine.forms(
@@ -142,6 +149,7 @@ def made_of(given):
         if given.stretch is not None:
             on_source /= given.stretch
         given.forms, given.made, given.source = (positions, on_source, made), True, None
+        given.seconds = time.monotonic() - began
     return given.forms
 
 
@@ -174,6 +182,8 @@ def hold(owner, given, show):
     mesh.attributes.new(ON_SOURCE, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", on_source.ravel())
     holder = shown.hold_model(owner, mesh, MODEL, show)
     holder[KEY] = given.key
+    if given.made:
+        holder[SECONDS] = given.seconds
     MADE_AT[owner.name] = given.generation
     return True
 
@@ -181,6 +191,7 @@ def hold(owner, given, show):
 def drop(owner):
     """Drops the forms of `owner`: no Detail Size is set."""
     MADE_AT.pop(owner.name, None)
+    FAILED.pop(owner.name, None)
     shown.drop_model(owner, MODEL)
 
 
@@ -196,7 +207,8 @@ class Job:
 
     def __init__(self, owner):
         self.given = given_of(owner, bpy.context.evaluated_depsgraph_get(), fresh=True)
-        self.name, self.error = owner.name, None
+        self.name, self.error, self.began = owner.name, None, time.monotonic()
+        FAILED.pop(self.name, None)
         self.thread = threading.Thread(target=self.work, name="openclare forms", daemon=True)
         JOBS[self.name] = self
         self.thread.start()
@@ -208,13 +220,20 @@ class Job:
         except engine.EngineError as error:
             self.error = error
 
+    def elapsed(self):
+        return time.monotonic() - self.began
+
     def poll(self):
         if self.thread.is_alive():
-            return 0.25
+            # The time it takes, counted in the panel.
+            redraw()
+            return 0.5
         if JOBS.get(self.name) is self:
             del JOBS[self.name]
         owner = bpy.data.objects.get(self.name)
-        if owner is not None and self.error is None:
+        if self.error is not None:
+            FAILED[self.name] = str(self.error)
+        elif owner is not None:
             if not hold(owner, self.given, show=True) and stale(owner):
                 # The shape or the size changed meanwhile: again.
                 start(owner)
@@ -225,6 +244,31 @@ class Job:
 def making(owner):
     """Whether the forms of `owner` are being made."""
     return owner is not None and owner.name in JOBS
+
+
+def status_of(owner):
+    """Where the forms of `owner` are, for the panel: a line and its icon,
+    and whether they can be shown. None without a Detail Size."""
+    if detail_of(owner) <= 0.0:
+        return None
+    job = JOBS.get(owner.name)
+    if job is not None:
+        return f"Making the Forms… {clock(job.elapsed())}", "TIME", False
+    if owner.name in FAILED:
+        return f"No Forms: {FAILED[owner.name]}", "ERROR", False
+    holder = held(owner)
+    if holder is None:
+        return "No Forms of this shape yet", "INFO", False
+    seconds = holder.get(SECONDS)
+    return f"Forms made in {clock(seconds)}" if seconds is not None else "Forms made", "CHECKMARK", True
+
+
+def clock(seconds):
+    """`seconds` as 42 s or 2 min 13 s."""
+    if seconds < 10.0:
+        return f"{seconds:.1f} s"
+    seconds = round(seconds)
+    return f"{seconds} s" if seconds < 60 else f"{seconds // 60} min {seconds % 60:02d} s"
 
 
 def start(owner):

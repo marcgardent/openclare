@@ -540,8 +540,8 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         name="Detail Size",
         description=(
             "Details smaller than this are smoothed out of what is read on the object, the steps of a voxel "
-            "remesh, the pores, the scratches: the hard edges are sought on these Forms, shown by the Show menu "
-            "of the object. 0 for none"
+            "remesh, the pores, the scratches. Set, it makes these Forms at once, on a thread of their own, and "
+            "shows them once made; the hard edges are then sought on them. 0 for none"
         ),
         subtype="DISTANCE",
         unit="LENGTH",

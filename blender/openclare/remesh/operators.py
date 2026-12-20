@@ -158,10 +158,11 @@ class OPENCLARE_OT_select_original(bpy.types.Operator):
 
 
 class OPENCLARE_OT_make_forms(bpy.types.Operator):
-    """Make the forms of this object again, of its shape now: its details smaller than its Detail Size smoothed out"""
+    """Make the Forms of this object, of its shape now: its details smaller than its Detail Size smoothed out, on a
+    thread of their own"""
 
     bl_idname = "object.openclare_make_forms"
-    bl_label = "Make Forms Again"
+    bl_label = "Make Forms"
     bl_options = {"REGISTER", "INTERNAL"}
 
     @classmethod
