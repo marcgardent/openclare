@@ -78,10 +78,18 @@ def models_held(owner):
 
 
 def applied(owner):
-    """Whether the modifier was applied (or removed) after a remesh: the
-    holders are there, the modifier is not."""
-    return (owner is not None and owner.type == "MESH" and modifier_of(owner) is None
-            and any(holder(owner, name) is not None for name in HELD))
+    """Whether the modifier was applied: it is gone, and the object's mesh is
+    one of the models it held, as many vertices, edges and faces. Removed
+    instead, the object keeps its own mesh, and its project goes on: the
+    models stay, the modifier comes back to show one."""
+    if owner is None or owner.type != "MESH" or modifier_of(owner) is not None:
+        return False
+    counts = _counts(owner.data)
+    return any(held is not None and _counts(held.data) == counts for held in map(lambda n: holder(owner, n), HELD))
+
+
+def _counts(mesh):
+    return len(mesh.vertices), len(mesh.edges), len(mesh.polygons)
 
 
 def forget(owner):
@@ -250,6 +258,12 @@ def drop_model(owner, name):
     _drop(owner, name)
     if modifier_of(owner) is not None:
         _offer(owner)
+
+
+def offer(owner):
+    """The modifier of `owner` made again if it was removed, offering the
+    models it holds."""
+    _offer(owner)
 
 
 def _offer(owner):
