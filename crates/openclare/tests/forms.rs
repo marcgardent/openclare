@@ -130,10 +130,10 @@ fn the_edges_of_a_cube_stay_sharp() {
 
 #[test]
 fn a_cube_of_twelve_triangles_stays_a_cube() {
-    // Few faces, a small detail: the forms are finer than the mesh, its
-    // corners where they were, not cut down to a few triangles.
+    // Few faces: the forms are made at the detail all the same, finer than
+    // the mesh, its corners where they were.
     let cube = primitives::cube(1);
-    let made = forms(&cube, 0.01).unwrap().mesh;
+    let made = forms(&cube, 0.1).unwrap().mesh;
     assert!(made.triangles.len() > 1000, "{} triangles", made.triangles.len());
     for corner in [-1.0f64, 1.0] {
         for axis in 0..3 {
