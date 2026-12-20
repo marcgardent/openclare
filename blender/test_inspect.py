@@ -3,14 +3,16 @@ tools that edit it (docs/INSPECT.md). Each tool shows what it edits; outside
 it, the checkboxes of the panel say; once the model shown is applied, the
 curves, the poles and the mirror are the tools' alone. The helices of a
 quad mesh come from the engine; the T-mesh of the patches from the last
-run.
+run, kept in the file.
 
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_inspect.py"""
 
 import math
 import pathlib
+import shutil
 import sys
+import tempfile
 
 import bpy
 import numpy
@@ -121,23 +123,30 @@ shapes = [engine.Shape("layout/patches", 0, square, numpy.array([0, 1, 2, 0, 2, 
                        numpy.zeros(4), (1.0, 1.0, 1.0)),
           engine.Shape("layout/borders", 0, square, None, numpy.array([4], numpy.uint32), None, (1.0, 1.0, 0.0)),
           engine.Shape("quantization/best-grid", 0, square, None, None, None, (1.0, 1.0, 1.0))]
-# A run stopped before its mesh keeps nothing.
+# A run stopped before its mesh hands nothing on.
 view = watching.start(owner)
 for shape in shapes:
     view.receive(shape)
-watching.stop()
-assert owner.name not in watching.LAID
-# A run that made its mesh keeps its T-mesh alone.
-view = watching.start(owner)
+assert watching.stop() is None
+assert tmesh.laid_for(context) == (owner, None)
+# A run that made its mesh hands its T-mesh alone on, in the space of the
+# object: the engine was given it stretched.
+view = watching.start(owner, (2.0, 1.0, 1.0))
 for shape in shapes:
     view.receive(shape)
-watching.stop(linger=0.05)
-laid = watching.LAID[owner.name]
-assert [(how, shape.path) for how, shape in laid.laid] == [("fill", "layout/patches"), ("lines", "layout/borders")]
-assert tmesh.laid_for(context) == (owner, laid) and tmesh.summary(context) is None
+laid = watching.stop(linger=0.05)
+assert [(how, shape.path) for how, shape in laid] == [("fill", "layout/patches"), ("lines", "layout/borders")]
+assert laid[0][1].positions[1].tolist() == [0.5, 0.0, 0.0]
+# Kept in the object, it is drawn from there, read once.
+tmesh.keep(owner, laid)
+_, kept = tmesh.laid_for(context)
+assert [(how, shape.path) for how, shape in kept.laid] == [("fill", "layout/patches"), ("lines", "layout/borders")]
+assert tmesh.laid_for(context)[1] is kept and tmesh.summary(context) is None
+assert kept.laid[0][1].indices.tolist() == [0, 1, 2, 0, 2, 3] and kept.laid[1][1].counts.tolist() == [4]
+# Not among the custom properties the artist sees.
+assert "openclare_tmesh" in owner.bl_rna.properties and owner.bl_rna.properties["openclare_tmesh"].is_runtime
 boxes.patches = False
 assert tmesh.summary(context) is None
-
 
 # The helices: a torus of quads whose rows close one column on has a helix
 # round its tube, half of its edges; the torus as Blender makes it, none.
@@ -195,6 +204,72 @@ experimental.assumed = False
 assert helices.summary(context) == f"Helices: 0 of {len(owner.data.edges)} edges"
 experimental.assumed = True
 boxes.helices = False
+
+# A line loses the points it bends by less than the tolerance, not more.
+line = numpy.array([(0, 0, 0), (1, 0.001, 0), (2, 0, 0), (3, 0.5, 0), (4, 0, 0)], numpy.float64)
+assert tmesh.simplified(line, 0.01).tolist() == [True, False, True, True, True]
+assert tmesh.simplified(line, 1.0).tolist() == [True, False, False, False, True]
+
+# A remesh, its file saved and opened again: the patches are drawn as they
+# were, from the file. They weigh little in it.
+for made in list(bpy.data.objects):
+    bpy.data.objects.remove(made)
+bpy.ops.mesh.primitive_monkey_add()
+monkey = context.active_object
+monkey.modifiers.new("subdivide", "SUBSURF").levels = 2
+evaluated = monkey.evaluated_get(context.evaluated_depsgraph_get())
+source = evaluated.to_mesh()
+given = openclare.remesh.request.engine_input(source, "organic", {"quads": 800}, copy=True)
+evaluated.to_mesh_clear()
+view = watching.start(monkey)
+job = openclare.remesh.job.Run(given, view=view)
+job.thread.start()
+job.thread.join()
+assert job.error is None and job.made is not None, job.error
+laid = watching.stop(linger=0.05)
+# The monkey is three pieces, each with its rectangles, borders and cuts.
+assert sorted({how for how, _ in laid}) == ["fill", "lines"] and len(laid) == 9, [shape.path for _, shape in laid]
+folder = pathlib.Path(tempfile.mkdtemp(prefix="openclare-tmesh-"))
+bpy.ops.wm.save_as_mainfile(filepath=str(folder / "without.blend"))
+tmesh.keep(monkey, laid)
+kept = tmesh.shapes_of(monkey)
+# The rectangles kept as they were drawn; the lines with fewer points,
+# their ends kept.
+for (how, before), (_, after) in zip(laid, kept):
+    if how == "fill":
+        assert all(numpy.array_equal(getattr(before, name), getattr(after, name))
+                   for name in ("positions", "indices", "values")), before.path
+    else:
+        assert len(after.counts) == len(before.counts) and (after.counts >= 2).all(), before.path
+        assert len(after.positions) <= len(before.positions), before.path
+        ends = lambda shape: shape.positions[numpy.cumsum(shape.counts) - 1]  # noqa: E731
+        assert numpy.array_equal(ends(before), ends(after)), before.path
+assert sum(len(shape.positions) for _, shape in kept) < sum(len(shape.positions) for _, shape in laid)
+bpy.ops.wm.save_as_mainfile(filepath=str(folder / "with.blend"))
+weight = (folder / "with.blend").stat().st_size - (folder / "without.blend").stat().st_size
+print("T-MESH IN THE FILE", weight, "BYTES", "OF", (folder / "with.blend").stat().st_size)
+assert weight < 48 * 1024, weight
+name = monkey.name
+bpy.ops.wm.open_mainfile(filepath=str(folder / "with.blend"))
+context = bpy.context
+monkey = bpy.data.objects[name]
+context.view_layer.objects.active = monkey
+context.scene.openclare_inspect.patches = True
+assert tmesh.summary(context) is None
+_, read = tmesh.laid_for(context)
+assert [(how, shape.path) for how, shape in read.laid] == [(how, shape.path) for how, shape in laid]
+for (_, before), (_, after) in zip(kept, read.laid):
+    assert numpy.array_equal(before.positions, after.positions), before.path
+    for array in ("indices", "counts", "values"):
+        old, new = getattr(before, array), getattr(after, array)
+        assert (old is None and new is None) or numpy.array_equal(old, new), (before.path, array)
+# A file without it: nothing to draw.
+bpy.ops.wm.open_mainfile(filepath=str(folder / "without.blend"))
+context = bpy.context
+context.view_layer.objects.active = bpy.data.objects[name]
+context.scene.openclare_inspect.patches = True
+assert tmesh.summary(context) == "Patches: remesh the object to see its T-mesh"
+shutil.rmtree(folder)
 
 openclare.unregister()
 print("INSPECT OK")

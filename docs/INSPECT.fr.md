@@ -21,7 +21,7 @@ sont gardées dans le fichier ; toutes sont décochées au départ.
 | Curves | les courbes, sur l'objet et ses résultats |
 | Seam, Hard, Soft | parmi elles, les courbes marquées Seam, marquées Sharp, ou ni l'un ni l'autre ; une courbe des deux marques est dessinée si l'une des deux cases est cochée |
 | Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
-| Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé tant que Blender tourne, pas dans le fichier |
+| Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé dans le fichier, sur l'objet, pour qu'un fichier rouvert les montre : quelque 35 Ko pour une Suzanne de 800 quads, ses lignes allégées au millième de sa taille |
 | Symmetry | la coupe du miroir des courbes sur l'objet |
 
 ## Hélices

@@ -21,7 +21,7 @@ kept in the file; all are off at first.
 | Curves | the curves, on the object and its results |
 | Seam, Hard, Soft | among those, the curves marked Seam, marked Sharp, or neither; a curve with both marks is drawn while either is ticked |
 | Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
-| Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept while Blender runs, not in the file |
+| Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept in the file, on the object, so that a file opened again shows them: some 35 KB for a Suzanne of 800 quads, its lines thinned to a thousandth of its size |
 | Symmetry | the cut of the mirror of the curves on the object |
 
 ## Helices

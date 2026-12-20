@@ -11,7 +11,7 @@ import bpy
 
 from ..base import engine
 from ..base.objects import select_only
-from . import extend, shown, watching
+from . import extend, shown, tmesh, watching
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
 from .settings import decimating, draft_first
@@ -273,7 +273,13 @@ class Background:
         global RUNNING
         context.window_manager.event_timer_remove(self.timer)
         RUNNING = None
-        watching.stop(linger)
+        laid = watching.stop(linger)
+        if laid:
+            # The T-mesh of the run that made its mesh, kept in the file.
+            try:
+                tmesh.keep(self.original, laid)
+            except ReferenceError:
+                pass
         try:
             self.workspace.status_text_set(None)
         except ReferenceError:
