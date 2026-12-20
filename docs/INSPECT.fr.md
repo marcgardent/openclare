@@ -85,6 +85,14 @@ sont déplacés pour suivre les normales. Les marches et le grain se moyennent d
 arête plus grande que les pièces garde une pièce régulière de chaque côté, et reste vive. La chaleur,
 essayée d'abord, arrondissait toutes les arêtes, celles d'un cube comprises.
 
+Là où une arête de l'objet ne longe pas les triangles des formes, le filtre laisse une bande large
+d'un triangle tournée à moitié : deux plis de la moitié de l'angle côte à côte, trouvés chacun comme
+une arête vive, et des arêtes coupées en morceaux. Les plis sont donc lus ensuite, chacun comme la
+ligne où se coupent les plans de ses deux côtés, trois à un coin ; ils sont découpés dans les formes
+en lignes d'arêtes, comme une courbe l'est dans le maillage de travail, et les formes sont remaillées
+une seconde fois sur leur forme aux bandes pliées net, les lignes tenues sur les plis. Sur un cube
+granuleux, les petits bouts de courbe sont passés de 35 à 42 à 2 à 9.
+
 Chaque sommet des formes garde le point de l'objet le plus proche, où les arêtes trouvées sont
 dessinées et changées en courbes. Les formes sont gardées comme un modèle de l'objet, comme le
 brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et

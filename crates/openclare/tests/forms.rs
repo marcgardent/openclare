@@ -97,7 +97,7 @@ fn an_open_border_stays_flat_and_in_place() {
 fn the_edges_of_a_cube_stay_sharp() {
     // A cube of side 2 in fine triangles, with a grain of 1 % of its side:
     // at a detail of a tenth of its side, the grain goes, its twelve edges
-    // stay, sharper than the angle of a hard edge all along.
+    // stay, sharper than the angle of a hard edge all along, each one fold.
     let mut cube = primitives::cube(32);
     let mut random = Rng::new(11);
     for p in &mut cube.positions {
@@ -126,6 +126,15 @@ fn the_edges_of_a_cube_stay_sharp() {
         }
     }
     assert!(sharp_length > 0.9 * 24.0, "only {sharp_length} of the 24 of the edges of the cube are sharp");
+    // One fold along each edge, not two side by side.
+    assert!(sharp_length < 1.05 * 24.0, "{sharp_length} of sharp edges along the 24 of the cube: some fold twice");
+    // No triangle turned back on its neighbour.
+    for faces in faces_of.values() {
+        if let [f, g] = faces[..] {
+            let (n, m) = (made.area_vector(f).normalize(), made.area_vector(g).normalize());
+            assert!(n.dot(m) > -0.17, "two triangles folded onto each other");
+        }
+    }
 }
 
 #[test]
