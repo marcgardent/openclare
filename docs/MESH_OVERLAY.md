@@ -281,7 +281,7 @@ do the same thing are one case: a step names them joined by **OR**.
 
 The tools, in this order, grouped by what they act on: **Select** (the default, lit whenever the
 tools are taken); the curves: **Draw**, **Edit Curve**, **Ring**, **Slide**, **Simplify**, **Delete
-Curve**; the points: **Add Point**, **Extrude**, **Delete Point**; the pins: **Pin**, **Split**. The
+Curve**; the points: **Add Point**, **Extrude**, **Delete Point**, **Dissolve Point**; the pins: **Pin**, **Split**. The
 column shows *Select* and *Draw*, then the curves' tools, the points' or the pins', as the kind
 picked in the header says (R12). *Select* is the gestures of the curves without a tool of their own:
 a click selects, a drag moves what it presses, a drag from nothing draws a lasso, and every key of
@@ -367,8 +367,8 @@ is that of *Select* (2.2).
 | Insert a point | Alt+click | *Add Point*, tap | DOM-12 |
 | Extrude from a point | Ctrl+click; E | *Extrude*, tap a point, then tap on | DOM-13 |
 | Join two curves; close one | F, Ctrl P; Alt C | *Pin*, drag an end onto the other; header menu *Curve*: Toggle Cyclic | DOM-14 |
-| Delete points (cut the curve) | X, Delete | *Delete Point* set to *Delete*, tap | DOM-15 |
-| Dissolve points (keep the line) | Ctrl X | *Delete Point* set to *Dissolve*, tap | DOM-15 |
+| Delete points (cut the curve) | X, Delete | *Delete Point*, tap | DOM-15 |
+| Dissolve points (keep the line) | Ctrl X | *Dissolve Point*, tap | DOM-15 |
 | Delete a curve | — (all its points, X) | *Delete Curve*, tap | DOM-15 |
 | Simplify a curve | — | *Simplify*, tap | DOM-16 |
 | Pin two points, a point on a curve | P (lasso); Alt+click a crossing | *Pin*, drag onto a point or a curve; lasso | DOM-17 to DOM-19 |
@@ -544,7 +544,7 @@ keeps the line.
   between the points left on either side, whose handles keep their way and take the lengths that
   keep the line where it was (Blender's Dissolve Vertices). An end dissolved is cut off. A curve left
   under two points goes; the pins of the points dissolved go with them.
-- 1d. With a pen, no keyboard: USER, in *Delete Point*, clicks a point. SYSTEM dissolves it (1c), OR
+- 1d. With a pen, no keyboard: USER, in *Dissolve Point*, clicks a point. SYSTEM dissolves it (1c), OR
   deletes it (2) when the header of the tool says *Delete* instead of *Dissolve*, the default. Before
   the click the tool writes "Dissolve" or "Delete" beside the mouse (R5).
 - 1e. X, Delete and Ctrl X work in every tool (R2).

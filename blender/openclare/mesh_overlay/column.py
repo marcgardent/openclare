@@ -31,7 +31,7 @@ _MODES = {mode.bl_idname: mode for mode in (
     keyboard.OPENCLARE_TL_loops_keyboard, draw.OPENCLARE_TL_loop_draw, edit.OPENCLARE_TL_loop_edit,
     draw.OPENCLARE_TL_loop_ring, edit.OPENCLARE_TL_loop_slide, edit.OPENCLARE_TL_loop_simplify,
     draw.OPENCLARE_TL_loop_delete, edit.OPENCLARE_TL_loop_add, keyboard.OPENCLARE_TL_loop_extrude,
-    edit.OPENCLARE_TL_loop_remove, keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split,
+    edit.OPENCLARE_TL_loop_remove, edit.OPENCLARE_TL_loop_dissolve, keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split,
 )}
 BLOCKS = tuple(tuple(_MODES[idname] for idname in block) for block in tool_state.BLOCKS)
 MODE_CLASSES = {mode.bl_idname: mode for block in BLOCKS for mode in block}
@@ -298,12 +298,7 @@ class OPENCLARE_TL_loops(bpy.types.WorkSpaceTool):
     bl_context_mode = "OBJECT"
     bl_idname = tool_state.LOOPS
     bl_label = "Draw on Mesh"
-    bl_description = (
-        "Draw and edit the curves of the selected mesh, for its result to have edges along them. Picked here, "
-        "the keys of Blender's curves: click to choose points, G, R, S, X, Ctrl+X, Ctrl+click, E. The column beside "
-        "the toolbar picks a mode instead: draw a curve, ring a limb, delete a curve, edit or slide it, add or "
-        "delete a point, simplify it; clicked again, back to the keys"
-    )
+    bl_description = "Draw and edit curves on the mesh: Blender's curve keys here, one mode at a time in the column"
     bl_icon = glyphs.icon_path("loops")
     bl_widget = None
     bl_keymap = keymap()

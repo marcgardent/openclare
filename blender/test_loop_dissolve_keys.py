@@ -207,13 +207,16 @@ def check_cut():
     print("DELETE: X in the Slide mode cut the curve in two at the point")
 
 
+def dissolve_mode():
+    click(column_button(tool_state.MODES["DISSOLVE"]))
+
+
 def remove_mode():
     click(column_button(tool_state.MODES["REMOVE"]))
 
 
 def click_dissolve():
-    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["REMOVE"], tool_state.loop_tool(bpy.context)
-    assert tool_settings().remove == "DISSOLVE", "Delete Point dissolves by default"
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["DISSOLVE"], tool_state.loop_tool(bpy.context)
     k = longest()
     STATE["k"], STATE["count"], STATE["loops"] = k, len(items()[k].controls), len(items())
     click(pixel(tuple(items()[k].controls[1].co)))
@@ -221,11 +224,11 @@ def click_dissolve():
 
 def check_dissolve_click():
     assert len(items()) == STATE["loops"] and len(items()[STATE["k"]].controls) == STATE["count"] - 1
-    print("DISSOLVE: a click of Delete Point, set to Dissolve, took the point away, the loop whole")
+    print("DISSOLVE: a click of Dissolve Point took the point away, the loop whole")
 
 
 def click_delete():
-    tool_settings().remove = "DELETE"
+    assert tool_state.loop_tool(bpy.context) == tool_state.MODES["REMOVE"], tool_state.loop_tool(bpy.context)
     k = longest()
     STATE["k"], STATE["count"], STATE["loops"] = k, len(items()[k].controls), len(items())
     assert STATE["count"] >= 5, STATE["count"]
@@ -235,7 +238,7 @@ def click_delete():
 def check_delete_click():
     assert len(items()) == STATE["loops"] + 1, (len(items()), STATE["loops"])
     assert len(items()[STATE["k"]].controls) == 2 and len(items()[-1].controls) == STATE["count"] - 3
-    print("DELETE: a click of Delete Point, set to Delete, cut the loop at the point")
+    print("DELETE: a click of Delete Point cut the loop at the point")
 
 
 def wait():
@@ -246,9 +249,9 @@ PAUSE = [wait] * 6
 STEPS = ([warm_up, wait, choose_inner] + PAUSE + [draw_mode] + PAUSE
          + [press_ctrl_x_in_draw_mode, wait, check_dissolved] + PAUSE + [pin_crossing] + PAUSE + [edit_mode] + PAUSE
          + [choose_pinned, press_ctrl_x_in_edit_mode, wait, check_pin_gone] + PAUSE + [slide_mode] + PAUSE
-         + [press_x_in_slide_mode, wait, check_cut] + PAUSE + [remove_mode] + PAUSE + [click_dissolve, wait,
-                                                                                     check_dissolve_click]
-         + PAUSE + [click_delete, wait, check_delete_click])
+         + [press_x_in_slide_mode, wait, check_cut] + PAUSE + [dissolve_mode] + PAUSE + [click_dissolve, wait,
+                                                                                       check_dissolve_click]
+         + PAUSE + [remove_mode] + PAUSE + [click_delete, wait, check_delete_click])
 
 
 def run():

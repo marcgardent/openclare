@@ -15,7 +15,7 @@ MODE_OPERATOR = "object.openclare_loops_mode"
 MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
     "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
-    "REMOVE": "openclare.loop_remove", "SIMPLIFY": "openclare.loop_simplify", "EXTRUDE": "openclare.loop_extrude",
+    "REMOVE": "openclare.loop_remove", "DISSOLVE": "openclare.loop_dissolve", "SIMPLIFY": "openclare.loop_simplify", "EXTRUDE": "openclare.loop_extrude",
     "PIN": "openclare.loop_pin", "SPLIT": "openclare.loop_split",
 }
 # The modes of the points: Pin (`keyboard.OPENCLARE_TL_loop_pin`), Split and
@@ -34,7 +34,7 @@ FILTERS = ("POINTS", "CURVES", "PINS")
 BLOCKS = (
     (LOOPS,),
     (MODES["DRAW"], MODES["EDIT"], MODES["RING"], MODES["SLIDE"], MODES["SIMPLIFY"], MODES["DELETE"]),
-    (MODES["ADD"], EXTRUDE, MODES["REMOVE"]),
+    (MODES["ADD"], EXTRUDE, MODES["REMOVE"], MODES["DISSOLVE"]),
     (PIN, SPLIT),
 )
 # The column for each filter (FILTERS, docs/MESH_OVERLAY.md R12): Select and Draw

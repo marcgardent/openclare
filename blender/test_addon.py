@@ -499,8 +499,8 @@ toolbar = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
 tools = [item for item in ToolSelectPanelHelper._tools_flatten(toolbar.tools_from_context(bpy.context, mode="OBJECT"))
          if item is not None]
 loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_delete", "openclare.loop_edit",
-              "openclare.loop_slide", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_simplify",
-              "openclare.loop_extrude", "openclare.loop_pin", "openclare.loop_split"]
+              "openclare.loop_slide", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_dissolve",
+              "openclare.loop_simplify", "openclare.loop_extrude", "openclare.loop_pin", "openclare.loop_split"]
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
 assert shown == ["openclare.loops"], shown
 column = openclare.mesh_overlay.column
@@ -508,9 +508,9 @@ column = openclare.mesh_overlay.column
 assert list(column.MODE_CLASSES) == [
     "openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring", "openclare.loop_slide",
     "openclare.loop_simplify", "openclare.loop_delete", "openclare.loop_add", "openclare.loop_extrude",
-    "openclare.loop_remove", "openclare.loop_pin", "openclare.loop_split"]
+    "openclare.loop_remove", "openclare.loop_dissolve", "openclare.loop_pin", "openclare.loop_split"]
 assert list(openclare.mesh_overlay.tool_state.MODES.values()) == ["openclare.loops"] + loop_tools
-assert [len(block) for block in column.BLOCKS] == [1, 6, 3, 2]
+assert [len(block) for block in column.BLOCKS] == [1, 6, 4, 2]
 assert column.BLOCKS[0][0].bl_label == "Select" and column.BLOCKS[0][0].bl_idname == openclare.mesh_overlay.tool_state.LOOPS
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # Its icon is a file of triangles as Blender's own, written from glyphs.py;
@@ -601,7 +601,7 @@ assert presses["openclare.loop_draw"] == ("object.openclare_draw_loop", {})
 assert presses["openclare.loop_ring"] == ("object.openclare_ring_loop", {})
 assert {tool: press[1]["action"] for tool, press in presses.items() if press[0] == "object.openclare_loop_edit"} == {
     "openclare.loop_edit": "EDIT", "openclare.loop_slide": "SLIDE", "openclare.loop_add": "ADD",
-    "openclare.loop_remove": "REMOVE", "openclare.loop_simplify": "SIMPLIFY"}
+    "openclare.loop_remove": "REMOVE", "openclare.loop_dissolve": "DISSOLVE", "openclare.loop_simplify": "SIMPLIFY"}
 assert presses["openclare.loop_delete"] == ("object.openclare_loop_delete", {})
 assert presses["openclare.loop_pin"] == ("object.openclare_loop_pin_drag", {})
 assert presses["openclare.loop_split"] == ("object.openclare_loop_split_click", {})

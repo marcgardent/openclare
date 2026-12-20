@@ -741,23 +741,23 @@ Blender's Object Mode):
 
 | | |
 |---|---|
-| Place | Draw on Mesh tool, mode *Delete Point*; its header: *Dissolve* (the default) or *Delete* |
+| Place | Draw on Mesh tool, modes *Dissolve Point* (Ctrl X) and *Delete Point* (X) |
 | Preconditions | The target has curves |
 | Result | The control point dissolved (KEYS-DISSOLVE) or deleted (KEYS-DELETE); a gesture for a pen, with no key |
 | Undo | one step |
-| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, its `remove` setting), `point_edits.py`: `dissolve_points`, `delete_points` |
+| Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, DISSOLVE), `point_edits.py`: `dissolve_points`, `delete_points` |
 | Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 1d |
 
 **Main scenario**
 
-1. USER picks *Delete Point* and moves over a control point.
+1. USER picks *Dissolve Point* or *Delete Point* and moves over a control point.
 2. SYSTEM rings it, with "Dissolve".
 3. USER clicks: SYSTEM dissolves the point: the curve closes between its neighbours and keeps its
    line.
 
 **Extensions**
 
-- 1a. USER sets *Delete* in the header. 2. SYSTEM rings the point with "Delete". 3. USER clicks:
+- 1a. USER picks *Delete Point* instead. 2. SYSTEM rings the point with "Delete". 3. USER clicks:
   SYSTEM deletes the point with its two segments: the curve is cut there, a closed one opened.
 - 3a. A curve left with fewer than two points goes, or a piece of it.
 

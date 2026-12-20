@@ -1136,11 +1136,7 @@ class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_draw"
     bl_label = "Draw Curve"
-    bl_description = (
-        "Draw the curves of the selected mesh, for its result to have edges along them: forward to draw, "
-        "back along the stroke to undo, let go with the mouse on its start to close it, from an end of a curve to take "
-        "it up again. The quads along each curve are drawn"
-    )
+    bl_description = "Drag on the mesh to draw a curve"
     bl_keymap = (
         loop_key(),
     )
@@ -1165,10 +1161,7 @@ class OPENCLARE_TL_loop_ring(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_ring"
     bl_label = "Ring Curve"
-    bl_description = (
-        "Draw a line across a limb, from one side to the other: a curve goes all round it where the line "
-        "cut it. The curve is shown while the line is drawn"
-    )
+    bl_description = "Drag a line across a limb to draw a curve all round it"
     bl_keymap = (
         (OPENCLARE_OT_ring_loop.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
     )
@@ -1182,7 +1175,7 @@ class OPENCLARE_TL_loop_delete(tool_state.LoopTool):
 
     bl_idname = "openclare.loop_delete"
     bl_label = "Delete Curve"
-    bl_description = "Click on a curve to delete it: the curve under the mouse is shown in red first"
+    bl_description = "Click a curve to delete it"
     bl_keymap = ((OPENCLARE_OT_loop_delete.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK"}, None),)
 
 

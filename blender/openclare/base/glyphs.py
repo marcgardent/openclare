@@ -145,6 +145,13 @@ def remove_icon():
             line([(21, 7), (29, 7)], 2.6, RED)]
 
 
+def dissolve_icon():
+    """The line goes on through a point that is no more: a hollow ring."""
+    return [line(bezier((3, 26), (9, 12), (19, 12), (25, 26)), 2.2, WHITE),
+            line(ellipse((14, 15.5), 3.2, 3.2, 20), 1.6, GREY, closed=True),
+            line([(21, 7), (29, 7)], 2.6, ORANGE)]
+
+
 def simplify_icon():
     zigzag = [(3, 9), (7, 5), (11, 10), (15, 5), (19, 10), (23, 5), (27, 9)]
     return [line(zigzag, 1.6, GREY), dot((7, 5), 1.5, GREY), dot((15, 5), 1.5, GREY), dot((23, 5), 1.5, GREY),
@@ -195,6 +202,7 @@ ICONS = {
     "openclare.loop_slide": slide_icon,
     "openclare.loop_add": add_icon,
     "openclare.loop_remove": remove_icon,
+    "openclare.loop_dissolve": dissolve_icon,
     "openclare.loop_simplify": simplify_icon,
     "openclare.loop_pin": pin_icon,
     "openclare.loop_split": split_icon,
