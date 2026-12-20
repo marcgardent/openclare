@@ -6,6 +6,7 @@ know nothing of the marks the remesh gives them (`curve_inspected`)."""
 import bpy
 
 from ..base import inspect
+from ..base.icons import draw_logo
 from ..remesh import experimental, helices, live_patches, shown
 
 
@@ -33,6 +34,9 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
     bl_category = "openclare"
     bl_label = "Openclare Inspect"
     bl_idname = "OPENCLARE_PT_inspect"
+
+    def draw_header(self, context):
+        draw_logo(self.layout)
 
     def draw(self, context):
         layout = self.layout

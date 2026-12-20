@@ -10,7 +10,7 @@ import bpy
 from bl_ui.utils import PresetPanel
 
 from ..base import errors
-from ..base.icons import ICONS
+from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
 from . import curves, experimental, job, picker, poles, preview, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
@@ -69,11 +69,7 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
         return object_to_remesh(context) is not None
 
     def draw_header(self, context):
-        logo = ICONS.get("openclare")
-        if logo is None:
-            self.layout.label(text="", icon="MOD_REMESH")
-        else:
-            self.layout.label(text="", icon_value=logo.icon_id)
+        draw_logo(self.layout)
 
     def draw_header_preset(self, context):
         # The presets set settings of each block below: they are the panel's.

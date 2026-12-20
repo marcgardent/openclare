@@ -1,4 +1,4 @@
-"""The logo of openclare, shown in the header of its panel."""
+"""The logo of openclare, shown in the header of its panels."""
 
 import os
 
@@ -16,6 +16,14 @@ def load_icons():
     ICONS["collection"] = collection
     ICONS["openclare"] = collection["openclare"]
 
+
+def draw_logo(layout):
+    """The logo, as an icon with no text: in the header of a panel."""
+    logo = ICONS.get("openclare")
+    if logo is None:
+        layout.label(text="", icon="MOD_REMESH")
+    else:
+        layout.label(text="", icon_value=logo.icon_id)
 
 
 def free_icons():
