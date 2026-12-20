@@ -62,7 +62,7 @@ class Remeshing:
             # locked one that could not be held is called.
             self.curves, marks = curves.loops_of(original, symmetry_axis(original))
             self.curve_names = curves.names_of(original, symmetry_axis(original))
-            if experimental.value(settings, "use_marked_seams"):
+            if settings.use_marked_seams:
                 # The runs of edges marked as seams, followed as curves
                 # marked Seam, which the result marks as the loops' marks.
                 seams = seam_curves(source)

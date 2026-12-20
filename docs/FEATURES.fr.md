@@ -40,6 +40,7 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Courbes suivies** | *Input* : le *Mesh Overlay* dont le remaillage suit les courbes | nouveau le 16 décembre 2026 |
 | **Arêtes vives** | *Hard Edges*, *Angle*, et l'œil qui montre dans la vue les arêtes qu'ils trouvent |  |
 | **Arêtes marquées** | *Marked Sharp* : les arêtes marquées vives sur l'objet, suivies par les quads et gardées dures, quel que soit leur angle |  |
+| **Coutures marquées** | *Marked Seams* : les suites d'arêtes marquées seam sur l'objet suivies comme des courbes marquées *Seam*, les arêtes du résultat le long d'elles marquées seam | éteint par défaut ; les courbes de *Mesh Overlay*, lues depuis les coutures : là où les quads ne peuvent pas suivre une couture, ils la lâchent comme une courbe. Stable par décision de Marc, 20 décembre 2026 |
 | **Densité peinte** | *Density* et *Factor* : un groupe de sommets peint en Weight Paint, les quads les plus petits là où son poids vaut 1 ; *Factor* dit combien de fois plus de quads reçoit un poids de 1 |  |
 | **Symétrie** | *Symmetry* : les quads identiques des deux côtés d'un plan de l'objet, X, Y ou Z |  |
 | **Taille adaptative** | *Adaptive Size* : avec un nombre de quads, combien leur taille suit la courbure, plus petits là où la forme se plie, plus grands là où elle est plate |  |
