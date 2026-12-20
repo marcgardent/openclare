@@ -14,7 +14,12 @@ The square is flat, in the plane of the face, in the units of the scene: its
 sides are the length shown, whatever the surface does round it, and fainter
 where it hides them. Its edges run along the edge of a face of four sides,
 else along the axis of the object that the face follows best.
+
+Beside the Detail Size, the same eyedropper draws a disc instead, as wide as
+the details to smooth out: releasing makes its width the Detail Size.
 """
+
+import math
 
 import blf
 import bpy
@@ -29,6 +34,10 @@ from . import shown
 from .settings import size_of_quads
 
 COLOUR = (1.0, 0.75, 0.2, 1.0)
+# The disc of the Detail Size.
+DETAIL_COLOUR = (0.3, 0.8, 1.0, 1.0)
+# How many sides draw the disc.
+DISC_SIDES = 48
 # How much of the square is drawn where the surface hides it.
 HIDDEN = 0.5
 FILL = 0.18
@@ -40,8 +49,8 @@ class Square:
     """A square on the surface of `owner`: its centre, its two directions and
     its normal (unit vectors) and the length of its side, in the scene."""
 
-    def __init__(self, owner, centre, normal, along, size):
-        self.owner, self.key, self.size = owner.name, placed_key(owner), size
+    def __init__(self, owner, centre, normal, along, size, disc=False):
+        self.owner, self.key, self.size, self.disc = owner.name, placed_key(owner), size, disc
         self.centre, self.normal = centre, normal
         self.u = (along - normal * along.dot(normal)).normalized()
         self.v = normal.cross(self.u)
@@ -53,6 +62,8 @@ class Square:
     def reached(self, point):
         """The side that brings an edge of the square to `point` of its plane."""
         offset = point - self.centre
+        if self.disc:
+            return 2.0 * (offset - self.normal * offset.dot(self.normal)).length
         return 2.0 * max(abs(offset.dot(self.u)), abs(offset.dot(self.v)))
 
     def resize(self, size):
@@ -60,12 +71,16 @@ class Square:
 
     def corners(self):
         half = 0.5 * self.size
+        if self.disc:
+            turns = [2.0 * math.pi * k / DISC_SIDES for k in range(DISC_SIDES)]
+            return [self.centre + half * (math.cos(a) * self.u + math.sin(a) * self.v) for a in turns]
         return [self.centre + half * (a * self.u + b * self.v) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
 # What the eyedropper under way is about: the name of the object, whether one
-# is under way, and the square drawn, or None.
-STATE = {"owner": "", "on": False, "square": None}
+# is under way, the square drawn, or None, and what it picks: the Largest
+# quad or the Detail Size.
+STATE = {"owner": "", "on": False, "square": None, "what": "LARGEST"}
 HANDLES = []
 # Who is told a size was picked (the owner, the side): the questions of Enable
 # Remesh Project take it as their answer (`setup`).
@@ -102,7 +117,14 @@ def along_face(owner, mesh, polygon, normal):
     return max(axes, key=lambda axis: axis.cross(normal).length)
 
 
-def square_at(context, owner, origin, direction, size):
+def detail_in_force(context, owner):
+    """The width a disc has before it is sized: the Detail Size set, or a
+    quarter of the size a square would have."""
+    given = owner.openclare.detail_size
+    return given if given > 0.0 else 0.25 * size_in_force(context, owner)
+
+
+def square_at(context, owner, origin, direction, size, disc=False):
     """The square of that size on the face the ray of the scene meets, or
     None off the object."""
     into = owner.matrix_world.inverted()
@@ -115,7 +137,7 @@ def square_at(context, owner, origin, direction, size):
     if normal.dot(direction) > 0.0:
         normal = -normal
     mesh = shown.evaluated(owner, context.evaluated_depsgraph_get()).data
-    return Square(owner, owner.matrix_world @ location, normal, along_face(owner, mesh, polygon, normal), size)
+    return Square(owner, owner.matrix_world @ location, normal, along_face(owner, mesh, polygon, normal), size, disc)
 
 
 def on_plane(square, origin, direction):
@@ -167,8 +189,12 @@ def ray(region, x, y):
             view3d_utils.region_2d_to_vector_3d(region, region.data, mouse))
 
 
-def apply(settings, size):
-    """The side picked, made the Largest asked for."""
+def apply(settings, size, what="LARGEST"):
+    """The side picked, made the Largest asked for; or the width of the disc
+    picked, made the Detail Size."""
+    if what == "DETAIL":
+        settings.detail_size = size
+        return
     settings.largest_quad = size
     settings.target = "SIZE"
 
@@ -188,6 +214,19 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
     bl_label = "Pick Quad Size"
     bl_options = {"UNDO", "INTERNAL"}
 
+    what: bpy.props.EnumProperty(
+        items=[("LARGEST", "Largest Quad", "A square, its side the Largest"),
+               ("DETAIL", "Detail Size", "A disc, its width the Detail Size")],
+        options={"SKIP_SAVE"},
+    )
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.what == "DETAIL":
+            return ("Pick the Detail Size on the object: press on a face and drag a disc as wide as the details to "
+                    "smooth out, release to keep its width; Esc leaves the size as it was")
+        return None
+
     @classmethod
     def poll(cls, context):
         owner = object_to_remesh(context)
@@ -203,11 +242,13 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         if not owner.visible_get():
             self.report({"WARNING"}, f"openclare: '{owner.name}' is hidden: show it to pick a size on it")
             return {"CANCELLED"}
-        STATE.update(owner=owner.name, on=True, square=None)
+        STATE.update(owner=owner.name, on=True, square=None, what=self.what)
         # The view of the drag under way, or None.
         self.region = None
         context.window.cursor_modal_set("EYEDROPPER")
-        context.workspace.status_text_set("Press on a face and drag to size a quad    Release: use its size    Esc: cancel")
+        context.workspace.status_text_set(
+            "Press on a face and drag a disc as wide as the details to smooth out    Release: use its width    Esc: cancel"
+            if self.what == "DETAIL" else "Press on a face and drag to size a quad    Release: use its size    Esc: cancel")
         context.window_manager.modal_handler_add(self)
         redraw()
         return {"RUNNING_MODAL"}
@@ -244,8 +285,10 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         if self.grabbed:
             self.old_size = square.size
         else:
-            size = square.size if square is not None else size_in_force(context, owner)
-            square = square_at(context, owner, *ray(region, event.mouse_x, event.mouse_y), size)
+            disc = STATE["what"] == "DETAIL"
+            size = square.size if square is not None else (
+                detail_in_force(context, owner) if disc else size_in_force(context, owner))
+            square = square_at(context, owner, *ray(region, event.mouse_x, event.mouse_y), size, disc)
             if square is None:
                 return
             STATE["square"] = square
@@ -276,10 +319,14 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def finish(self, context, owner, square):
-        apply(owner.openclare, square.size)
-        for hook in list(PICKED):
-            hook(owner, square.size)
-        self.report({"INFO"}, f"openclare: largest quad {length_text(context, square.size)}")
+        what = STATE["what"]
+        apply(owner.openclare, square.size, what)
+        if what == "DETAIL":
+            self.report({"INFO"}, f"openclare: Detail Size {length_text(context, square.size)}, the Forms are made")
+        else:
+            for hook in list(PICKED):
+                hook(owner, square.size)
+            self.report({"INFO"}, f"openclare: largest quad {length_text(context, square.size)}")
         self.stop(context)
         return {"FINISHED"}
 
@@ -287,7 +334,7 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         self.stop(context)
 
     def stop(self, context):
-        STATE.update(owner="", on=False, square=None)
+        STATE.update(owner="", on=False, square=None, what="LARGEST")
         self.region = None
         if context.window is not None:
             context.window.cursor_modal_restore()
@@ -296,11 +343,12 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         redraw()
 
 
-def draw_button(layout, settings):
-    """The Largest and the eyedropper beside it."""
+def draw_button(layout, settings, what="LARGEST"):
+    """The Largest, or the Detail Size, and the eyedropper beside it."""
     row = layout.row(align=True)
-    row.prop(settings, "largest_quad")
-    row.operator(OPENCLARE_OT_quad_size.bl_idname, text="", icon="EYEDROPPER", depress=STATE["on"])
+    row.prop(settings, "detail_size" if what == "DETAIL" else "largest_quad")
+    row.operator(OPENCLARE_OT_quad_size.bl_idname, text="", icon="EYEDROPPER",
+                 depress=STATE["on"] and STATE["what"] == what).what = what
 
 
 def length_text(context, length):
@@ -320,19 +368,20 @@ def draw_square():
     if square is None or context.region_data is None:
         return
     line = square.corners()
+    colour = DETAIL_COLOUR if square.disc else COLOUR
     identity = mathutils.Matrix.Identity(4)
-    viewport.draw_stroke(context, identity, line, True, COLOUR, width=3.0)
+    viewport.draw_stroke(context, identity, line, True, colour, width=3.0)
     gpu.state.blend_set("ALPHA")
     gpu.state.depth_test_set("NONE")
     edge = gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
     edge.bind()
     edge.uniform_float("viewportSize", (context.region.width, context.region.height))
     edge.uniform_float("lineWidth", 1.5)
-    edge.uniform_float("color", COLOUR[:3] + (HIDDEN,))
+    edge.uniform_float("color", colour[:3] + (HIDDEN,))
     batch_for_shader(edge, "LINE_LOOP", {"pos": line}).draw(edge)
     fill = gpu.shader.from_builtin("UNIFORM_COLOR")
     fill.bind()
-    fill.uniform_float("color", COLOUR[:3] + (FILL,))
+    fill.uniform_float("color", colour[:3] + (FILL,))
     batch_for_shader(fill, "TRI_FAN", {"pos": line}).draw(fill)
     gpu.state.blend_set("NONE")
 
@@ -353,10 +402,10 @@ def draw_size():
     x, y = max(point.x for point in seen) + 10.0, sum(point.y for point in seen) / len(seen)
     blf.enable(font, blf.SHADOW)
     blf.shadow(font, 3, 0.0, 0.0, 0.0, 0.8)
-    blf.color(font, *COLOUR)
+    blf.color(font, *(DETAIL_COLOUR if square.disc else COLOUR))
     blf.size(font, 15.0 * scale)
     blf.position(font, x, y, 0.0)
-    blf.draw(font, length_text(context, square.size))
+    blf.draw(font, ("Detail Size " if square.disc else "") + length_text(context, square.size))
     blf.size(font, 11.0 * scale)
     blf.position(font, x, y - 16.0 * scale, 0.0)
     blf.draw(font, "Drag, release: use this size   Esc: drop")
@@ -375,4 +424,4 @@ def unregister():
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
     bpy.utils.unregister_class(OPENCLARE_OT_quad_size)
-    STATE.update(owner="", on=False, square=None)
+    STATE.update(owner="", on=False, square=None, what="LARGEST")

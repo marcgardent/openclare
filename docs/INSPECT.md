@@ -79,10 +79,14 @@ on each side, and stays sharp. Heat, tried first, rounded every edge, those of a
 
 Each vertex of the forms keeps the point of the object nearest to it, where the edges found are drawn
 and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:
-the menu *Show* of its modifier offers them between Source and Draft, and shows them once made. A
-sculpt of millions of faces takes two to four minutes, on a thread of its own, the block Input saying
-*Making the forms…* meanwhile; a change of the shape or of the scale asks for them again, which *Make
-Forms Again* does.
+the menu *Show* of its modifier offers them between Source and Draft.
+
+Setting the Detail Size makes the forms at once, on a thread of their own: a sculpt of millions of
+faces takes two to four minutes, Blender free meanwhile. Under the Detail Size, the block Input counts
+the time while they are made, then says how long they took, with *Show Forms* and *Show Source*
+beside; they are shown once made. A change of the shape or of the scale asks for them again, which
+*Make Forms* does. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
+picks the Largest: a disc dragged on a face, as wide as the details to smooth out.
 
 Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
 Inspect read the forms when the Detail Size is set. The density painted on the object is not read
