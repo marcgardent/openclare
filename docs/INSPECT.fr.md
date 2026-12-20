@@ -109,6 +109,20 @@ choisit Largest : un disque tiré sur une face, aussi large que les détails à 
 Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
 Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.
 
+Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne
+sur elles, si bien que les tailles tirées de la forme et les directions des rangées s'y lisent, et
+non sur le grain. Aucune arête des formes n'est lue par son angle : les arêtes vives n'atteignent le
+remesh que comme les courbes dessinées sur l'objet, celles trouvées sur les formes une fois
+converties. Ce qui a été peint ou dessiné sur l'objet est reporté : la densité au point de l'objet le
+plus proche de chaque sommet des formes, le matériau du triangle de l'objet le plus proche de chacun
+de leurs triangles ; les courbes et les pôles sont des points, posés sur les formes comme sur toute
+surface. Les quads faits sont ensuite posés sur l'objet, chaque sommet au point le plus proche dont
+la face regarde du même côté, pour qu'aucun sommet ne passe à travers une paroi fine ; un bake de
+normales ou de déplacement lit la sculpture, pas ses formes. Remesh fait les formes quand aucune
+n'est tenue, et les garde. Sur une boule de blocs, les quads décidés sur les formes ont 8 pôles,
+ceux décidés sur les blocs 12. La ligne de commande prend la même chose avec `--detail-size`, une
+longueur ou une part de la diagonale de la boîte autour du modèle, comme `0.5%`.
+
 ## Courbes lâchées
 
 Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent
@@ -136,6 +150,7 @@ Un maillage de triangles n'en a pas et n'est pas transmis.
 - `blender/openclare/mesh_overlay/overlay.py` : `parts_drawn`, les courbes et la coupe.
 - `blender/openclare/remesh/preview.py` : les arêtes vives ; `blender/openclare/remesh/marked_drawn.py` :
   les arêtes marquées.
+- `crates/openclare/src/on_forms.rs` : le remesh décidé sur les formes et posé sur la source.
 - `blender/openclare/remesh/forms.py` : les formes, faites, gardées et lues.
 - `blender/openclare/remesh/convert.py` : les arêtes d'une source, réunies en suites ;
   `blender/openclare/mesh_overlay/convert.py` : la fenêtre, et les courbes écrites dans le calque,

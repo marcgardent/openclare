@@ -105,6 +105,19 @@ Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard E
 Inspect read the forms when the Detail Size is set. The density painted on the object is not read
 there.
 
+The remesh is decided on the forms too (`RemeshConfig::remesh_on_forms`): the chain runs on them, so
+the sizes from the shape and the directions of the rows are read there, not on the grain. No edge of
+the forms is read by its angle: the hard edges reach the remesh only as the curves drawn on the
+object, those found on the forms once converted. What was painted or drawn on the object is carried
+over: the density at the point of the object nearest to each vertex of the forms, the material of
+the triangle of the object nearest to each of their triangles; the curves and the poles are points,
+laid on the forms as on any surface. The quads made are then laid on the object, each vertex at the
+nearest point of it whose face looks the same way, so that a vertex is not pulled through a thin
+wall; a bake of normals or of displacement reads the sculpt, not its forms. Remesh makes the forms
+when none are held, and holds them. On a ball of blocks, the quads decided on the forms have 8 poles,
+those decided on the blocks 12. The command line takes the same as `--detail-size`, a length or a
+share of the diagonal of the box round the model, as `0.5%`.
+
 ## Curves let go
 
 A remesh that cannot hold its Strict curves makes nothing and names them. The names stay on the
@@ -131,7 +144,8 @@ triangles has none and is not handed over.
 - `blender/openclare/mesh_overlay/overlay.py`: `parts_drawn`, the curves and the cut.
 - `blender/openclare/remesh/preview.py`: the hard edges; `blender/openclare/remesh/marked_drawn.py`: the
   marked edges.
-- `blender/openclare/remesh/forms.py`: the forms, made, held and read.
+- `blender/openclare/remesh/forms.py`: the forms, made, held and read;
+  `crates/openclare/src/on_forms.rs`: the remesh decided on them and laid on the source.
 - `blender/openclare/remesh/convert.py`: the edges a source gives, joined into runs;
   `blender/openclare/mesh_overlay/convert.py`: the popup, and the curves written into the overlay,
   from the sources `blender/openclare/bridge/__init__.py` gives it by the hook `convert_sources`.

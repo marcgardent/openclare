@@ -194,6 +194,9 @@ def engine_input(
     # followed, not marked.
     given.marked_lines = marked_lines(source) if sharp_edges else None
     given.stretch = stretch
+    # The forms the remesh is decided on, as `forms.given_of` gives them, or
+    # None: then on the source itself.
+    given.forms = None
     if stretch is not None:
         given.curves = [(curve[0] * numpy.float32(stretch), *curve[1:]) for curve in curves]
     # The materials the faces of the result take, kept as references.
@@ -205,13 +208,21 @@ def engine_run(given, on_stage=None, on_shape=None, stages=(), hurry=None, on_co
     """Runs the engine on an `EngineInput`; `on_stage` as in `quads_of`;
     `on_shape`, `stages`, `hurry` and `on_count` as in `engine.remesh`. Nothing of
     Blender is touched: with copied arrays, this can run in a thread of its
-    own."""
+    own. With forms given, the remesh is decided on them, made here if
+    they are not held, and the quads laid on the source."""
     vertices, triangles, corners = given.counts
+    on_forms = None
+    if given.forms is not None:
+        # Here, not at the top: the forms are made of an `EngineInput` too.
+        from .forms import made_of
+
+        positions, _, made = made_of(given.forms)
+        on_forms = (positions, made)
     return engine.remesh(
         given.addresses[0], vertices, given.addresses[1], triangles, given.addresses[2], corners, given.preset,
         given.settings, given.density, on_stage, hard_edges=given.sharp_edges, creases=given.creases,
         curves=given.curves, groups=given.groups, edges=given.edges, curve_edges=bool(given.curve_marks),
-        poles=given.poles, on_shape=on_shape, stages=stages, hurry=hurry, on_count=on_count,
+        poles=given.poles, on_shape=on_shape, stages=stages, hurry=hurry, on_count=on_count, forms=on_forms,
         **given.asked,
     )
 

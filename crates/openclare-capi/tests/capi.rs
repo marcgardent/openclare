@@ -1654,6 +1654,10 @@ fn a_watched_run_shows_its_stages_and_a_hurried_one_still_gives_quads() {
             Some(keep_shape),
             stages.as_ptr(),
             hurry,
+            null(),
+            0,
+            null(),
+            0,
             &mut seen as *mut Vec<(String, u32, usize)> as *mut c_void,
         );
         assert_eq!(openclare_result_ok(result), 1, "{}", text(openclare_result_error(result)));
@@ -1702,6 +1706,10 @@ fn a_watched_run_counts_what_each_stage_makes() {
             Some(ignore_shape),
             stages.as_ptr(),
             null_mut(),
+            null(),
+            0,
+            null(),
+            0,
             (&mut told as *mut Vec<String>).cast(),
         );
         assert_eq!(openclare_result_ok(result), 1, "{}", text(openclare_result_error(result)));

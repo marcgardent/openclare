@@ -226,6 +226,13 @@ void openclare_hurry_free(OpenclareHurry *hurry);
  *   sound, never kept), "meshing", "relaxation", "result".
  * - hurry: NULL, or a hurry the host may set while the run goes on; the
  *   report then says "hurried = 1".
+ * - forms_positions, forms_vertex_count, forms_triangles,
+ *   forms_triangle_count: NULL and 0, or the forms of the mesh (see
+ *   openclare_forms), three floats per vertex and three vertices per
+ *   triangle. The remesh is then decided on them, with no angle for hard
+ *   edges: the sizes from the shape and the directions of the rows are read
+ *   there, the density, the groups, the curves and the poles carried over
+ *   from the mesh; the quads are laid on the mesh.
  */
 OpenclareResult *openclare_remesh_watched(const float *positions,
                                           size_t vertex_count,
@@ -250,6 +257,10 @@ OpenclareResult *openclare_remesh_watched(const float *positions,
                                           OpenclareOnShape on_shape,
                                           const char *stages,
                                           const OpenclareHurry *hurry,
+                                          const float *forms_positions,
+                                          size_t forms_vertex_count,
+                                          const uint32_t *forms_triangles,
+                                          size_t forms_triangle_count,
                                           void *user);
 
 /*

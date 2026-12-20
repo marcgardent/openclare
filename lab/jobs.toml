@@ -1092,6 +1092,21 @@ budget = [2970, 3000, 3030]
 ref = ["e2be1c1", "2069ae2"]
 
 [[batch]]
+name = "on-forms"
+description = "Forms, milestone 3: the remesh decided on the forms of the model and laid on it (--detail-size, docs/INSPECT.md, Forms), against the remesh of the model itself (0), on the ten organic models at 3000 quads, with a Detail Size of 0.5 and 1 percent of the diagonal of the box round each. The two hard-surface models are left out: on the forms no hard edge is found by its angle, and the bench draws no curve on them. Before, the forms made on one model took 11 to 41 s and the remesh 22 to 66 s."
+category = "quick-bench"
+needs = ["engine", "source"]
+command = "{engine} remesh {source} {out}/mesh.obj --preset organic --quads 3000 --detail-size {detail} && {engine} measure {source} {out}/mesh.obj --target 3000 --json > {out}/measure.json"
+report = "python3 bench/before_after.py {records} --side detail --by model --keys valid,irregular_vertices,angle_deviation_mean,aspect_mean,hausdorff,mean_distance,loop_edges_spiral --out {out}"
+checkout = "ask"
+memory_limit_gb = 32
+timing_matters = false
+
+[batch.axes]
+model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock"]
+detail = ["0", "0.5%", "1%"]
+
+[[batch]]
 name = "drawn-loops"
 description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on 111ead0, the main before PR #372, and on 8b7041a, PR #372 squashed on main. The script is read from ebb4c82, the commit that brought it: neither side has it. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than on 111ead0 on any solid, turned_quads 1 at most in all, told."
 category = "quick-bench"

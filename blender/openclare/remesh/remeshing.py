@@ -3,7 +3,7 @@ object read, the engine run, the result made and said."""
 
 from ..base import engine
 from ..base.objects import stretch_of
-from . import curves, experimental, extend, poles, shown
+from . import curves, experimental, extend, forms, poles, shown
 from .decimate import decimated
 from .job import STAGES
 from .legacy import adopt_preset, adopt_scene_settings
@@ -43,7 +43,16 @@ class Remeshing:
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.
         shown.ensure_source(original)
-        evaluated = original.evaluated_get(context.evaluated_depsgraph_get())
+        depsgraph = context.evaluated_depsgraph_get()
+        try:
+            # With a Detail Size, the remesh is decided on the forms
+            # (docs/INSPECT.md, Forms): those held, or the source to make
+            # them of, read before the source is, which reading frees.
+            on_forms = forms.given_of(original, depsgraph)
+        except engine.EngineError as error:
+            self.report({"ERROR"}, f"openclare: {error}")
+            return None
+        evaluated = original.evaluated_get(depsgraph)
         source = evaluated.to_mesh()
         try:
             engine_settings, density = engine_settings_of(original, evaluated, source)
@@ -67,6 +76,7 @@ class Remeshing:
             evaluated.to_mesh_clear()
             self.report({"ERROR"}, f"openclare: {error}")
             return None
+        given.forms = on_forms
         if getattr(self, "draft", False):
             given = drafted(given)
         if copy:
@@ -117,6 +127,11 @@ class Remeshing:
     def finish(self, context, original, made, given):
         """Makes the object of what the engine `made` from `original`, next
         to it and the active one, and says how it went. Returns it."""
+        if given.forms is not None and given.forms.made:
+            # Forms made for this run are held, for the next to read; once,
+            # though the draft and the run share them.
+            forms.hold(original, given.forms, show=False)
+            given.forms.made = False
         mesh, report = mesh_of(made, given)
         if given.settings.get("close_loops") == "false":
             report["draft"] = "1"
