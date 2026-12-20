@@ -158,20 +158,28 @@ class OPENCLARE_OT_select_original(bpy.types.Operator):
 
 
 class OPENCLARE_OT_make_forms(bpy.types.Operator):
-    """Make the Forms of this object, of its shape now: its details smaller than its Detail Size smoothed out, on a
-    thread of their own"""
+    """Show the Forms of this object, its details smaller than its Detail Size smoothed out: made first, on a thread of
+    their own, if none are held of its shape now"""
 
     bl_idname = "object.openclare_make_forms"
-    bl_label = "Make Forms"
+    bl_label = "Forms"
     bl_options = {"REGISTER", "INTERNAL"}
 
     @classmethod
     def poll(cls, context):
         owner = object_to_remesh(context)
-        return owner is not None and forms.detail_of(owner) > 0.0 and not forms.making(owner)
+        if owner is not None and forms.detail_of(owner) <= 0.0:
+            cls.poll_message_set("Set a Detail Size first, in the block Input")
+            return False
+        return owner is not None and not forms.making(owner)
 
     def execute(self, context):
-        forms.start(object_to_remesh(context))
+        owner = object_to_remesh(context)
+        if forms.held(owner) is not None:
+            shown.modifier_of(owner).show_viewport = True
+            shown.choose(owner, forms.MODEL)
+        else:
+            forms.start(owner)
         return {"FINISHED"}
 
 
