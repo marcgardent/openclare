@@ -94,11 +94,12 @@ def overlay_written(owner, into):
     settings.follow(owner.openclare, into.name, True)
 
 
-def convert_into(owner, key, angle=None, without=()):
+def convert_into(owner, key, angle=None, without=(), **options):
     """The edges of `owner` of the source `key` made curves of a new overlay
     named after them (Convert to Mesh Overlay without its popup), leaving
-    out those of the sources `without`; returns how many."""
-    return overlay_convert.write(owner, key, overlay_convert.NEW, angle=angle, without=without)[1]
+    out those of the sources `without`, with the `options` of the source;
+    returns how many."""
+    return overlay_convert.write(owner, key, overlay_convert.NEW, angle=angle, without=without, **options)[1]
 
 
 def sent(loop):

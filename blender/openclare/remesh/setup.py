@@ -25,7 +25,7 @@ import textwrap
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import curves, picker, settings as remesh_settings, shown
+from . import convert, curves, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -161,6 +161,7 @@ def enable(owner, answers):
     the edges marked Sharp the answers follow are made curves of overlays of
     their own (Convert to Mesh Overlay), at the size of the quads set."""
     settings = owner.openclare
+    FOUND.pop(owner.name, None)
     # An earlier project whose modifier was applied is over.
     shown.forget(owner)
     for name, value in values_of(answers.preset).items():
@@ -184,13 +185,37 @@ def enable(owner, answers):
     if answers.sharp:
         curves.convert(owner, "SHARP")
     if answers.hard:
-        curves.convert(owner, "HARD", settings.hard_edge_angle, ("SHARP",) if answers.sharp else ())
+        angle, without = settings.hard_edge_angle, ("SHARP",) if answers.sharp else ()
+        if bpy.app.background:
+            curves.convert(owner, "HARD", angle, without)
+        else:
+            # Sought on a thread of their own: on a sculpt of millions of
+            # faces it takes minutes, Blender free meanwhile.
+            convert.Search(owner, angle, lambda found_on, found, error: hard_found(found_on, found, error, without))
+
+
+# What the last search of hard edges of an object came to, by its name, said
+# in the panel until the next.
+FOUND = {}
+
+
+def hard_found(owner, found, error, without):
+    """The hard edges `found` on `owner` once Enable sought them: made curves
+    of an overlay of their own, or the `error` said."""
+    if error is not None:
+        FOUND[owner.name] = f"Hard edges not found: {error}"
+        return
+    count = curves.convert(owner, "HARD", owner.openclare.hard_edge_angle, without, found=found)
+    FOUND[owner.name] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
 
 
 def default_answers():
-    """What Skip on the first step enables: the Default preset, the Largest at
-    the size of 3,000 equal squares, no question asked."""
-    return Answers()
+    """What Start Default enables: the Default preset, the Largest at the
+    size of 3,000 equal squares, no question asked, and no edge made curves:
+    that is the artist's to do, by Convert to Mesh Overlay or the questions
+    (on a sculpt, the hard edges are thousands of details sought for
+    minutes)."""
+    return Answers(hard=False, sharp=False)
 
 
 # The answers kept while the questions are asked ------------------------------------

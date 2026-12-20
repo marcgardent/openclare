@@ -53,7 +53,9 @@ the side drawn on are kept: the mirror gives the others. The overlay written int
 the remesh at once.
 
 *Enable Remesh Project* converts the same way the edges its answers follow, hard or marked sharp,
-each into an overlay of its own.
+each into an overlay of its own. *Start Default* converts none: that is the artist's to do, and the
+hard edges of a sculpt are thousands of details, sought for minutes. The questions seek them on a thread
+of their own, the panel saying *Finding the hard edges…* meanwhile.
 
 The remesh follows several overlays, a checkbox each in the block Input: unticked, an overlay is
 kept and no longer read; deleted, its curves are gone. Hard edges converted are those of the size of

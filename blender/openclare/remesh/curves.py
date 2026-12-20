@@ -95,7 +95,7 @@ HOOKS = {
     "follow": none,
     # Makes the edges of an object of a kind ("HARD", "SHARP", "SEAMS") the
     # curves of a new overlay, followed: (owner, kind, angle); how many.
-    "convert": lambda *_args: 0,
+    "convert": lambda *_args, **_options: 0,
     # Where the overlays of the mesh of an object are listed, for the
     # setting that names the one followed: (data, name of its collection);
     # None if the mesh has none.
@@ -217,8 +217,8 @@ def follow(owner, name, on):
     return HOOKS["follow"](owner, name, on)
 
 
-def convert(owner, kind, angle=None, without=()):
-    return HOOKS["convert"](owner, kind, angle, without)
+def convert(owner, kind, angle=None, without=(), **options):
+    return HOOKS["convert"](owner, kind, angle, without, **options)
 
 
 def overlays_of(owner):

@@ -112,13 +112,16 @@ assert all(loop.points[0].co[0] > 0 for loop in mirrored.items)
 cube.openclare.symmetry = "NONE"
 print("MIRROR: the curves of one side only")
 
-# Enable Remesh Project with the Default answers on a cube: its hard edges
-# made curves of an overlay of their own, followed; no setting of before set.
+# Enable Remesh Project with the Default answers on a cube: no hard edge
+# sought; with the answer of the questions, its hard edges made curves of an
+# overlay of their own, followed; no setting of before set.
 from openclare.remesh import setup  # noqa: E402
 
 bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
 box = context.active_object
 setup.enable(box, setup.default_answers())
+assert not len(box.data.mesh_overlays.items) and not curves.followed(box)
+setup.enable(box, setup.Answers(hard=True))
 assert [one.name for one in box.data.mesh_overlays.items] == ["Hard Edges"]
 assert len(box.data.mesh_overlays.items[0].items) == 12 and curves.followed(box) == ["Hard Edges"]
 assert not settings.legacy_inputs(box.openclare)

@@ -12,7 +12,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import curves, experimental, job, live_patches, picker, poles, setup, shown
+from . import convert, curves, experimental, job, live_patches, picker, poles, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
@@ -195,6 +195,15 @@ def draw_overlays(layout, owner):
         layout.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
 
 
+def draw_hard_search(layout, owner):
+    """The hard edges Enable seeks on a thread of their own: while it does,
+    and what it came to."""
+    if convert.searching(owner):
+        layout.box().label(text=f"Finding the hard edges of {owner.name}…", icon="TIME")
+    elif setup.FOUND.get(owner.name):
+        layout.label(text=setup.FOUND[owner.name], icon="INFO")
+
+
 def draw_let_go(layout, owner, settings):
     """What the last remesh of `owner` let go of, said until the next one:
     the Strict curves it could not hold, when it made nothing, with what to
@@ -225,6 +234,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
         decimate = decimating(settings)
+        draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)
         # A file of before: the edges its remesh followed are no longer
         # read, and are said to be.

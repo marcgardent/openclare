@@ -1335,10 +1335,8 @@ second.openclare.quads = 500
 # Not set up yet (Enable Remesh Project): the panel has its button, not its blocks.
 assert openclare.remesh.results.is_source(bpy.context) and not any(block.poll(bpy.context) for block in blocks)
 openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
-# Its hard edges made Strict curves; the twelve of a cube are not all held
-# by 500 quads (#539), so they are set Loose.
-for loop in second.data.mesh_overlays.items["Hard Edges"].items:
-    loop.locked = False
+# Start Default seeks no hard edge: the cube has no curve.
+assert not len(second.data.mesh_overlays.items)
 # The tests ask for numbers of quads.
 second.openclare.target = "COUNT"
 second.openclare.quads = 500

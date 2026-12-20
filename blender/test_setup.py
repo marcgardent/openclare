@@ -46,9 +46,9 @@ assert settings.project_enabled and is_enabled(owner)
 assert settings.target == "SIZE" and settings.output == "QUADS"
 near(settings.largest_quad, square_size(owner, 3000), "Largest of Default")
 near(settings.smallest_share, 12.5, "Smallest")
-# The guides of Default: the hard edges, made curves at Enable; no setting
-# of before set.
-assert setup.default_answers().hard and not setup.default_answers().sharp
+# Start Default: no edge made curves (Convert or the questions make them);
+# no setting of before set.
+assert not setup.default_answers().hard and not setup.default_answers().sharp
 assert not settings.use_hard_edges and not settings.use_marked_sharp and settings.shading == "BY_ANGLE"
 assert settings.quads_per_turn == 12 and settings.symmetry == "NONE"
 

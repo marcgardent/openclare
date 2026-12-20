@@ -56,7 +56,9 @@ seules les courbes qui atteignent le côté dessiné sont gardées : le miroir d
 calque écrit est suivi par le remaillage aussitôt.
 
 *Enable Remesh Project* convertit de même les arêtes que ses réponses suivent, vives ou marquées
-sharp, chaque sorte dans un calque à elle.
+sharp, chaque sorte dans un calque à elle. *Start Default* n'en convertit aucune : c'est à l'artiste de le faire,
+et les arêtes vives d'un sculpt sont des milliers de détails, cherchés pendant des minutes. Les questions les
+cherchent sur un fil à part, le panneau disant *Finding the hard edges…* pendant ce temps.
 
 Le remaillage suit plusieurs calques, une case chacun dans le bloc Input : décoché, un calque est
 gardé et n'est plus lu ; supprimé, ses courbes s'en vont. Les arêtes vives converties sont celles de
