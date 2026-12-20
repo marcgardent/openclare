@@ -269,6 +269,7 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_mirror_side.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_mesh_overlays.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_errors.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_refined_keeps_draft.py
 
 # The loops following a real stroke of Sculpt Mode, and pinned by the keys of
 # the Loops tool: a Blender with its window, in a screen of its own
