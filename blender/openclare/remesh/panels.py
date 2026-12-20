@@ -234,8 +234,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
             if said:
                 column.label(text=said)
         followed.prop(settings, "use_marked_sharp")
-        if experimental.shown():
-            followed.prop(settings, "use_marked_seams", icon=experimental.ICON)
+        followed.prop(settings, "use_marked_seams")
         column = layout.column(align=True)
         column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
         factor = column.row()

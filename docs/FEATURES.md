@@ -38,6 +38,7 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Followed curves** | *Input*: the *Mesh Overlay* whose curves the remesh follows | new on 16 December 2026 |
 | **Hard edges** | *Hard Edges*, *Angle*, and the eye that shows in the viewport the edges they find |  |
 | **Marked sharp** | *Marked Sharp*: the edges marked sharp on the object followed by the quads and kept hard, whatever their angle |  |
+| **Marked seams** | *Marked Seams*: the runs of edges marked as seams on the object followed as curves marked *Seam*, the edges of the result along them marked as seams | off by default; the curves of *Mesh Overlay*, read from the seams: where the quads cannot follow a seam, they let go of it as of a curve. Stable by decision of Marc, 20 December 2026 |
 | **Painted density** | *Density* and *Factor*: a vertex group painted in Weight Paint, the quads smallest where its weight is 1; *Factor* says how many times more quads a weight of 1 gets |  |
 | **Symmetry** | *Symmetry*: the quads the same on both sides of a plane of the object, X, Y or Z |  |
 | **Adaptive size** | *Adaptive Size*: with a number of quads, how far their size follows the curvature, smaller where the shape bends, larger where it is flat |  |

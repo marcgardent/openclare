@@ -96,11 +96,10 @@ assert not any(edge.use_edge_sharp for edge in mesh.edges)
 report = result[openclare.remesh.report.REPORT]
 assert int(report["curve_seams"]) == len(seams), dict(report)
 
-# Experimental: with the experimental features hidden, the setting is not
-# read, and the seams of the original are not either.
+# Stable: with the experimental features hidden, the setting is still read.
 openclare.remesh.experimental.assumed = False
 mesh = remeshed(obj).data
-assert not any(edge.use_seam for edge in mesh.edges), "Marked Seams read while hidden"
+assert any(edge.use_seam for edge in mesh.edges), "Marked Seams dropped while experimental features are hidden"
 openclare.remesh.experimental.assumed = True
 
 # With a curve of the overlay marked Seam too: both are seams on the result.
