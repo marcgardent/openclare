@@ -1134,7 +1134,6 @@ report = "python3 bench/before_after.py {records} --side ref --by model --out {o
 parameters = { preset = "organic" }
 memory_limit_gb = 32
 timing_matters = false
-threads = 2
 
 [batch.axes]
 model = ["blob", "suzanne", "spot", "pig", "ogre", "rock", { value = "cage", preset = "hard-surface" }]
