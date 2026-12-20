@@ -7,7 +7,7 @@ import bpy
 
 from ..base.icons import draw_logo
 from ..base.objects import object_to_remesh
-from . import attributes, draw, hooks, loops, mirror
+from . import attributes, convert, draw, hooks, loops, mirror
 
 
 class DataPanel:
@@ -59,6 +59,9 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
         side = row.column(align=True)
         side.operator(loops.OPENCLARE_OT_mesh_overlay_add.bl_idname, text="", icon="ADD")
         side.operator(loops.OPENCLARE_OT_mesh_overlay_remove.bl_idname, text="", icon="REMOVE")
+        if hooks.convert_sources():
+            # Edges of the mesh made curves, into a new overlay or this one.
+            layout.operator(convert.OPENCLARE_OT_convert_to_overlay.bl_idname, icon="CURVE_BEZCURVE")
         overlay = loops.layer(overlays.id_data)
         if overlay is loops.NO_OVERLAY:
             layout.label(text="Draw with the Draw on Mesh tool (T): it adds one", icon="INFO")
@@ -106,7 +109,7 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
     """The curves of the retopo project: lines on the object the result is to
     have edges along"""
 
-    bl_label = "Loops"
+    bl_label = "Curves"
     bl_idname = "OPENCLARE_PT_loops"
     bl_parent_id = "OPENCLARE_PT_mesh_overlays"
 
@@ -146,7 +149,7 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
     """The curve chosen in the list of the curves: its attributes, its marks
     and its mirrors"""
 
-    bl_label = "Loop"
+    bl_label = "Curve"
     bl_idname = "OPENCLARE_PT_loop"
     bl_parent_id = "OPENCLARE_PT_loops"
 
@@ -163,7 +166,7 @@ class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):
         layout.prop(loop, "name")
         layout.active = attributes.in_use(loop)
         for one in attributes.settings():
-            layout.prop(loop, one.name)
+            attributes.draw_setting(layout, loop, one)
         if attributes.marks():
             attributes.draw_marks(layout, loop, heading="Mark")
         row = layout.row(heading="Mirror", align=True)

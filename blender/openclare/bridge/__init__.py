@@ -7,14 +7,14 @@ What it tells:
 
 - the surface the tools read is the object's own shape, whatever model of
   its remesh it shows (`base.views`, from `remesh.shown`);
-- the remesh of an object reads the curves of the Mesh Overlay its settings
-  name (`followed`; `remesh.curves`, from `mesh_overlay.loops`), and knows
-  when a tool of the curves is the active one (the poles are not drawn
-  then);
-- the remesh knows the mirror of the overlay it reads, to warn when its own
-  Symmetry is another (`remesh.curves.mirror_of`);
-- an object follows the first overlay its mesh is given, and the new name
-  of the overlay it follows (`overlay_added`, `overlay_renamed`);
+- the remesh of an object reads the curves of the Mesh Overlays its
+  settings name, one after the other (`followed`; `remesh.curves`, from
+  `mesh_overlay.loops`), and knows when a tool of the curves is the active
+  one (the poles are not drawn then);
+- the remesh knows the mirror of each overlay it reads, to warn when its
+  own Symmetry is another (`remesh.curves.mirrors_of`);
+- an object follows each overlay its mesh is given, under its new name
+  once renamed (`overlay_added`, `overlay_renamed`);
 - the curves carry the attributes the remesh reads, Remesh With, Locked,
   Sharp and Seam (`ATTRIBUTES`, declared to `mesh_overlay.attributes`);
 - the curves of a result are those of its original, and have the rows of
@@ -23,6 +23,9 @@ What it tells:
 - the curves are drawn outside their tool as the panel Openclare Inspect
   says, by their marks, and no longer once the model shown is applied
   (`inspect`);
+- the sources of Convert to Mesh Overlay: the hard edges, the edges marked
+  sharp, the edges marked as seams (`SOURCES`, from `remesh.convert`), and
+  the overlay written followed by the remesh;
 - the curves of a file of before the overlays go to an overlay of their
   own, mirrored as the remesh's Symmetry was, and followed by the objects
   of the mesh (`migrate_overlays`).
@@ -33,11 +36,12 @@ import bpy
 from ..base import errors, views
 from ..base.icons import free_icons, load_icons
 from ..mesh_overlay import (
-    anchor, attributes, column, edit, hooks, loops, mirror, overlay, panels as curve_panels, tool_state,
+    anchor, attributes, column, convert as overlay_convert, edit, hooks, loops, mirror, overlay,
+    panels as curve_panels, tool_state,
 )
 from ..remesh import (
-    curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles, preview,
-    rows_drawn, settings, setup, shown,
+    convert, curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles,
+    preview, rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 from . import inspect as inspect_panel
@@ -55,10 +59,10 @@ ATTRIBUTES = (
         default=True, listed=True, off_said="left out",
     ),
     attributes.Attribute(
-        "locked", "Locked",
-        "The quads keep to this curve: hard edges found by their angle give way to it, and if it still cannot be "
-        "followed nothing is made. Off, the quads may let go of it where they cannot follow it",
-        default=True,
+        "locked", "Follow",
+        "Strict: the quads keep to this curve, and if it cannot be followed nothing is made and the curve is named. "
+        "Loose: the quads follow it where they can, and let go of it elsewhere",
+        default=True, states=("Strict", "Loose"),
     ),
     # A curve takes the colour of its last mark: a seam, else sharp.
     attributes.Attribute(
@@ -73,6 +77,31 @@ ATTRIBUTES = (
 
 
 
+# What Convert to Mesh Overlay makes curves of: the edges the remesh read
+# before it read curves alone, made free curves with their marks.
+SOURCES = [
+    overlay_convert.Source(
+        key, name, said, {"sharp": marks[0], "seam": marks[1], "locked": marks[2]},
+        lambda owner, angle, key=key, **options: convert.lines_of(owner, key, angle, **options),
+        angle=(lambda owner: owner.openclare.hard_edge_angle) if key == "HARD" else None,
+    )
+    for key, name, said, marks in convert.SOURCES
+]
+
+
+def overlay_written(owner, into):
+    """Curves converted into an overlay: the remesh of `owner` follows it."""
+    settings.follow(owner.openclare, into.name, True)
+
+
+def convert_into(owner, key, angle=None, without=(), **options):
+    """The edges of `owner` of the source `key` made curves of a new overlay
+    named after them (Convert to Mesh Overlay without its popup), leaving
+    out those of the sources `without`, with the `options` of the source;
+    returns how many."""
+    return overlay_convert.write(owner, key, overlay_convert.NEW, angle=angle, without=without, **options)[1]
+
+
 def sent(loop):
     """Whether the remesh follows `loop`: it has a line, and is not taken
     out of the remesh."""
@@ -84,16 +113,17 @@ def remesh_marks(loop):
     return (loop.sharp, loop.seam)
 
 
-def loops_of(mesh, axis=None, overlay=None):
-    """The loops of `overlay` (the active overlay of `mesh` by default) as
-    the engine takes the curves, and their marks: for each loop its points
-    in the space of the object, whether it closes, whether it is sharp and
-    whether the quads may let go of it (not locked); alongside, its marks
-    (sharp, seam). Each mirror of a loop follows it, as one more, and across
-    the mirror of the object `axis`. Loops of fewer than two points, and
-    those taken out of the remesh, are left out."""
+def loops_of(mesh, axis=None, overlays=None):
+    """The loops of `overlays` (the active overlay of `mesh` by default), one
+    overlay after the other, as the engine takes the curves, and their
+    marks: for each loop its points in the space of the object, whether it
+    closes, whether it is sharp and whether the quads may let go of it (not
+    locked); alongside, its marks (sharp, seam). Each mirror of a loop
+    follows it, as one more, and across the mirror of the object `axis`.
+    Loops of fewer than two points, and those taken out of the remesh, are
+    left out."""
     curves, marks = [], []
-    for loop in (loops.layer(mesh) if overlay is None else overlay).items:
+    for loop in items_of(mesh, overlays):
         if not sent(loop):
             continue
         for points, _, closed, _ in loops.lines_of(loop, axis):
@@ -102,16 +132,22 @@ def loops_of(mesh, axis=None, overlay=None):
     return curves, marks
 
 
-def names_of(mesh, axis=None, overlay=None):
+def names_of(mesh, axis=None, overlays=None):
     """The names of the loops that `loops_of` gives, in order: a mirror is
     named after its loop and the axes it flips."""
     return [
         loop.name + (f" (with its mirror {''.join('XYZ'[k] for k in flip)})" if joined
                      else f" (mirror {''.join('XYZ'[k] for k in flip)})" if flip else "")
-        for loop in (loops.layer(mesh) if overlay is None else overlay).items
+        for loop in items_of(mesh, overlays)
         if sent(loop)
         for _, flip, _, joined in loops.lines_of(loop, axis)
     ]
+
+
+def items_of(mesh, overlays=None):
+    """The loops of `overlays`, one overlay after the other; of the active
+    overlay of `mesh` if None."""
+    return [loop for one in ([loops.layer(mesh)] if overlays is None else overlays) for loop in one.items]
 
 
 def users_of(mesh):
@@ -120,39 +156,45 @@ def users_of(mesh):
 
 
 def followed(owner):
-    """The Mesh Overlay whose curves the remesh of `owner` follows, named in
-    its settings; one with no curve if its mesh has none of that name."""
-    found = owner.data.mesh_overlays.items.get(owner.openclare.overlay) if owner.openclare.overlay else None
-    return loops.NO_OVERLAY if found is None else found
+    """The Mesh Overlays whose curves the remesh of `owner` follows, named in
+    its settings, in the order of the mesh; a name the mesh has no overlay
+    of is passed over."""
+    names = set(settings.followed_names(owner.openclare))
+    return [one for one in owner.data.mesh_overlays.items if one.name in names]
 
 
 def overlays_of(owner):
     """Where the overlays of the mesh of `owner` are, for its setting that
-    names the one followed; None if it has none."""
+    names those followed; None if it has none."""
     overlays = owner.data.mesh_overlays
     return (overlays, "items") if overlays.items else None
 
 
+def mirrors_of(owner):
+    """The name and the axis of the mirror (0, 1, 2 or None) of each overlay
+    the remesh of `owner` follows."""
+    return [(one.name, mirror.axis_of(owner, one)) for one in followed(owner)]
+
+
 def overlay_added(mesh, made):
-    """The first overlay of a mesh: followed by the objects of the mesh that
-    follow none."""
+    """A new overlay of a mesh: followed by the objects of the mesh at once,
+    as the curves drawn in it are meant for the remesh."""
     for obj in users_of(mesh):
-        if not obj.openclare.overlay:
-            obj.openclare.overlay = made.name
+        settings.follow(obj.openclare, made.name, True)
 
 
 def overlay_renamed(mesh, old, new):
     """An overlay renamed: followed under its new name."""
     for obj in users_of(mesh):
-        if obj.openclare.overlay == old:
-            obj.openclare.overlay = new
+        settings.rename_followed(obj.openclare, old, new)
 
 
 def migrate_overlays():
     """The curves of the meshes of a file of before the overlays moved to an
     overlay of their own (`loops.migrate`), mirrored as the remesh's Symmetry
     of an object of the mesh was: then one setting mirrored both. An object
-    that follows no overlay while its mesh has some follows the active one."""
+    that follows no overlay while its mesh has some follows the active one;
+    the one overlay an object of before named is among those it follows."""
     for mesh in bpy.data.meshes:
         made = loops.migrate(mesh)
         users = users_of(mesh)
@@ -162,8 +204,9 @@ def migrate_overlays():
                 made.mirror = "XYZ"[axis]
         active = loops.layer(mesh)
         for obj in users:
-            if not obj.openclare.overlay and active is not loops.NO_OVERLAY:
-                obj.openclare.overlay = active.name
+            if not settings.followed_names(obj.openclare) and active is not loops.NO_OVERLAY:
+                settings.follow(obj.openclare, active.name, True)
+            settings.adopt_followed(obj.openclare)
 
 
 @bpy.app.handlers.persistent
@@ -200,10 +243,16 @@ def list_header(layout, owner):
 def curve_said(owner, loop, index):
     """In the row of a curve: the quads along it, and whether some cannot be
     laid; nothing for a curve of an overlay the remesh does not follow."""
-    if loops.overlay_of(loop).name != owner.openclare.overlay:
+    if loops.overlay_of(loop).name not in settings.followed_names(owner.openclare):
         return (False, None)
+    # The rows are those of the curves of every overlay followed, in turn.
+    offset = 0
+    for one in followed(owner):
+        if one.name == loops.overlay_of(loop).name:
+            break
+        offset += len(one.items)
     rows = LISTED["rows"]
-    quads = rows[index] if index < len(rows) else None
+    quads = rows[offset + index] if offset + index < len(rows) else None
     return loop_rows.red(quads), loop_rows.row_text(quads)
 
 
@@ -225,13 +274,20 @@ def install_hooks():
         mirror_followed=settings.symmetry_axis,
         ended=inspect_panel.ended,
         curve_inspected=inspect_panel.curve_inspected,
+        curve_band=inspect_panel.curve_band,
+        convert_sources=SOURCES,
+        overlay_written=overlay_written,
     )
     curves.install(
         loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),
         names_of=lambda owner, axis: names_of(owner.data, axis, followed(owner)),
+        followed=lambda owner: [one.name for one in followed(owner)],
+        follow=lambda owner, name, on: settings.follow(owner.openclare, name, on),
+        convert=convert_into,
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
-        items=lambda owner: followed(owner).items,
+        items=lambda owner: items_of(owner.data, followed(owner)),
+        every_item=lambda owner: items_of(owner.data, list(owner.data.mesh_overlays.items)),
         points_of=loops.points_of,
         sent=sent,
         lines_of=loops.lines_of,
@@ -239,7 +295,7 @@ def install_hooks():
         marks_of=remesh_marks,
         colour_of=lambda curve: overlay.curve_colour(loops.marks_of(curve)),
         tool_active=lambda context: tool_state.loop_tool(context) is not None,
-        mirror_of=lambda owner: mirror.axis_of(owner, followed(owner)),
+        mirrors_of=mirrors_of,
         overlays_of=overlays_of,
     )
 
@@ -262,6 +318,7 @@ def register(package, folder):
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     inspect_panel.register()
+    overlay_convert.register()
     curve_panels.register()
     picker.register()
     setup.register()
@@ -327,6 +384,7 @@ def unregister(folder):
     del bpy.types.Object.openclare
     del bpy.types.Scene.openclare
     curve_panels.unregister()
+    overlay_convert.unregister()
     inspect_panel.unregister()
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

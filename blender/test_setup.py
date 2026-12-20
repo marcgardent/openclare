@@ -46,7 +46,10 @@ assert settings.project_enabled and is_enabled(owner)
 assert settings.target == "SIZE" and settings.output == "QUADS"
 near(settings.largest_quad, square_size(owner, 3000), "Largest of Default")
 near(settings.smallest_share, 12.5, "Smallest")
-assert settings.use_hard_edges and not settings.use_marked_sharp and settings.shading == "BY_ANGLE"
+# Start Default: no edge made curves (Convert or the questions make them);
+# no setting of before set.
+assert not setup.default_answers().hard and not setup.default_answers().sharp
+assert not settings.use_hard_edges and not settings.use_marked_sharp and settings.shading == "BY_ANGLE"
 assert settings.quads_per_turn == 12 and settings.symmetry == "NONE"
 
 # The two first answers pick the preset; the guides start from it.
@@ -79,8 +82,8 @@ setup.STATE["size"] = 0.25
 answers = setup.answers_of(owner, state)
 setup.enable(owner, answers)
 settings = owner.openclare
-assert settings.symmetry == "X" and not settings.export_materials and settings.use_marked_sharp
-assert not settings.use_hard_edges and settings.fewer_irregular == 3.0
+assert settings.symmetry == "X" and not settings.export_materials and answers.sharp and not answers.hard
+assert not settings.use_hard_edges and not settings.use_marked_sharp and settings.fewer_irregular == 3.0
 near(settings.largest_quad, 0.25, "Largest picked")
 setup.close(restore=False)
 assert not setup.STATE["open"]
@@ -103,7 +106,7 @@ assert answers.triangles and not answers.hard and not answers.sharp
 setup.enable(owner, answers)
 settings = owner.openclare
 assert settings.output == "TRIANGLES" and settings.triangles_for == "SHAPE" and settings.target == "COUNT"
-assert settings.quads == 10000 and not settings.use_hard_edges and settings.project_enabled
+assert settings.quads == 10000 and not owner.data.mesh_overlays.items and settings.project_enabled
 setup.close(restore=False)
 
 # The size picked with the Quad Picker is the answer, and questions given up

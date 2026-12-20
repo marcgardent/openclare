@@ -142,7 +142,7 @@ Là où la ligne ne peut pas être posée sur la surface, la courbe reste où el
 liste les courbes comme l'outliner liste les collections, une ligne chacune : une case qui sort la courbe du remesh (gardée,
 dessinée en gris, sans quads le long), son nom (double clic pour le changer), son compte d'arêtes, et un œil qui la
 cache dans la vue (toujours remaillée, aucun outil ne la prend). La courbe choisie dans la liste montre ses poignées, et
-le panneau *Curve* sous la liste règle le reste : son nom, *Locked* (voir la section 4), ses marques (*Sharp*, *Seam*,
+le panneau *Curve* sous la liste règle le reste : son nom, *Follow*, *Strict* ou *Loose* (voir la section 4), ses marques (*Sharp*, *Seam*,
 *Crease*), et *Mirror* X, Y, Z : des copies de la courbe de l'autre côté de ces plans de l'objet, par son origine, comme
 les fait le modificateur Mirror, dessinées et suivies par le remesh avec les marques de la courbe ; pas à travers un plan
 que la courbe traverse, où elle est son propre miroir. La croix à côté de la liste supprime la courbe choisie, *Clear* les

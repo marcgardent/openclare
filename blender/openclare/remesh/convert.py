@@ -1,0 +1,178 @@
+"""The edges of an object that Convert to Mesh Overlay makes curves of
+(`lines_of`), each kind on its own: the hard edges, found by their angle at
+the size of the quads the settings ask for now; the edges marked sharp; the
+edges marked as seams. The edges are joined into runs (`edges.chains_of`),
+one curve each. The curves are written by the overlay
+(`mesh_overlay.convert`), which `bridge` gives these sources."""
+
+import math
+import threading
+
+import bpy
+import numpy
+
+from ..base import engine
+from ..base.objects import stretch_of
+from . import shown
+from .edges import chains_of, marked_seams, marked_sharp
+from .request import engine_input, engine_settings_of
+from .settings import BASE_PRESET
+
+# The kinds of edges, as the popup lists them: (identifier, name, what it
+# is, the marks of the curves made of them: sharp, seam, and whether they
+# are locked). All are locked: the quads keep to each, or the remesh says
+# which one it could not follow; the artist edits it there.
+SOURCES = (
+    ("HARD", "Hard Edges", "The edges sharper than the angle that the quads asked for now would follow: plain "
+     "curves, since the result carries only the Sharp marks the artist set", (False, False, True)),
+    ("SHARP", "Marked Sharp", "The edges marked sharp: curves marked Sharp", (True, False, True)),
+    ("SEAMS", "Marked Seams", "The edges marked as seams: curves marked Seam", (False, True, True)),
+)
+MARKS = {key: marks[:2] for key, _, _, marks in SOURCES}
+NAMES = {key: name for key, name, _, _ in SOURCES}
+# The angle of the hard edges when none is given: that of the presets.
+ANGLE = math.radians(30.0)
+
+
+def runs(positions, pairs):
+    """The edges given as `pairs` of vertices at `positions`, joined into
+    runs: (points, closed) each."""
+    if pairs is None or not len(pairs):
+        return []
+    return [(positions[run].copy(), closed) for run, closed in chains_of(pairs) if len(run) >= 2]
+
+
+def positions_of(mesh):
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
+    mesh.vertices.foreach_get("co", positions)
+    return positions.reshape(-1, 3)
+
+
+def search_of(owner, depsgraph, angle=ANGLE):
+    """The search of the hard edges of `owner` sharper than `angle` (in
+    radians) the quads asked for now would follow, read from the object
+    with its modifiers: (find, positions), `find()` giving the edges kept
+    and those left out as too small for the quads, as pairs of vertices at
+    `positions`, in the space of the object. Read here, on Blender's thread;
+    `find` may run on another: what it reads is copied."""
+    evaluated = shown.evaluated(owner, depsgraph)
+    source = evaluated.to_mesh()
+    try:
+        settings, density = engine_settings_of(owner, evaluated, source)
+        settings["edge_angle"] = round(math.degrees(angle), 4)
+        stretch = stretch_of(owner)
+        given = engine_input(source, BASE_PRESET, settings, density, copy=True, stretch=stretch)
+    finally:
+        evaluated.to_mesh_clear()
+    vertices, triangles, corners = given.counts
+    finder = engine.HardEdgeFinder(given.addresses[0], vertices, given.addresses[1], triangles, given.addresses[2], corners)
+    positions = given.kept[0].reshape(-1, 3)
+    if stretch is not None:
+        positions = positions / stretch
+
+    def find(given=given):
+        # `given`, kept with it, holds what the finder reads.
+        del given
+        return finder.find(BASE_PRESET, settings, density)
+
+    return find, positions
+
+
+def hard_edges(owner, depsgraph, angle=ANGLE):
+    """The hard edges of `owner` sharper than `angle` (in radians) the quads
+    asked for now would follow, and those left out as too small for them:
+    (positions, kept pairs, left out pairs), on the object with its
+    modifiers, in the space of the object."""
+    find, positions = search_of(owner, depsgraph, angle)
+    kept, left_out = find()
+    return positions, kept, left_out
+
+
+# The searches of hard edges running, by the name of their object.
+SEARCHES = {}
+
+
+class Search:
+    """The hard edges of an object sought on a thread of its own, Blender
+    free meanwhile (a sculpt of millions of faces takes minutes); `done(owner,
+    found)` is called on Blender's thread once they are, `found` the
+    (positions, kept pairs) `lines_of` takes, or with the error."""
+
+    def __init__(self, owner, angle, done):
+        find, self.positions = search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
+        self.name, self.done, self.found, self.error = owner.name, done, None, None
+        self.thread = threading.Thread(target=self.work, args=(find,), name="openclare hard edges", daemon=True)
+        SEARCHES[self.name] = self
+        self.thread.start()
+        bpy.app.timers.register(self.poll, first_interval=0.25)
+
+    def work(self, find):
+        try:
+            self.found = find()[0]
+        except engine.EngineError as error:
+            self.error = error
+
+    def poll(self):
+        if self.thread.is_alive():
+            return 0.25
+        if SEARCHES.get(self.name) is self:
+            del SEARCHES[self.name]
+        owner = bpy.data.objects.get(self.name)
+        if owner is not None:
+            self.done(owner, None if self.error else (self.positions, self.found), self.error)
+        for window in bpy.context.window_manager.windows:
+            for area in window.screen.areas:
+                area.tag_redraw()
+        return None
+
+
+def searching(owner):
+    """Whether the hard edges of `owner` are being sought."""
+    return owner is not None and owner.name in SEARCHES
+
+
+def marked_of(mesh, kind):
+    """The edges of `mesh` marked as `kind` says ("SHARP" or "SEAMS"), two
+    vertices each; None if there are none."""
+    return marked_sharp(mesh) if kind == "SHARP" else marked_seams(mesh)
+
+
+def middles(positions, pairs):
+    """The middles of the edges given as `pairs` of vertices at `positions`,
+    rounded so that one edge read on two meshes gives the same."""
+    ends = positions[numpy.asarray(pairs, numpy.int64).reshape(-1, 2)]
+    return numpy.round(0.5 * (ends[:, 0] + ends[:, 1]), 5)
+
+
+def apart_from(positions, pairs, mesh, without):
+    """The edges `pairs` at `positions` but those that are also among the
+    edges of `mesh` marked as the kinds `without` say: two curves along one
+    edge would pull the quads two ways."""
+    if pairs is None or not len(pairs) or not without:
+        return pairs
+    taken = set()
+    for kind in without:
+        marked = marked_of(mesh, kind)
+        if marked is not None:
+            taken.update(map(tuple, middles(positions_of(mesh), marked).tolist()))
+    if not taken:
+        return pairs
+    keep = numpy.array([tuple(m) not in taken for m in middles(positions, pairs).tolist()], bool)
+    return numpy.asarray(pairs).reshape(-1, 2)[keep].ravel()
+
+
+def lines_of(owner, kind, angle=None, depsgraph=None, without=(), found=None):
+    """The curves Convert to Mesh Overlay makes of the edges of `owner` of
+    `kind` ("HARD", "SHARP" or "SEAMS"): (points, closed) each, in the space
+    of the object, leaving out the edges also marked as the kinds `without`
+    say. The hard edges are those sharper than `angle`, sought here unless
+    `found` gives them (`Search`); the marked edges are read on its own
+    mesh, as the remesh read its marks."""
+    mesh = owner.data
+    if kind == "HARD":
+        positions, kept = found if found is not None else hard_edges(
+            owner, depsgraph or bpy.context.evaluated_depsgraph_get(), ANGLE if angle is None else angle)[:2]
+        return runs(positions, apart_from(positions, kept, mesh, without))
+    positions = positions_of(mesh)
+    pairs = marked_of(mesh, kind)
+    return runs(positions, apart_from(positions, pairs, mesh, [one for one in without if one != kind]))

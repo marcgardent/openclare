@@ -1,6 +1,6 @@
 """The panel of openclare in the Properties editor, on the tab of the
 modifiers of the object, with the stack: for an object to remesh, the Mesh
-Overlay whose curves it follows, its settings in blocks and the button; for
+Overlays whose curves it follows, its settings in blocks and the button; for
 a result, how it was made; the poles of the project. The remesh is not
 destructive: the object keeps its own mesh, and the modifier "openclare
 Show" of its stack, which a remesh puts there, shows the model chosen
@@ -12,12 +12,12 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import curves, experimental, job, live_patches, picker, poles, preview, setup, shown
+from . import convert, curves, experimental, job, live_patches, picker, poles, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
-from .operators import OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
+from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
-from .settings import SHAPE_PRESETS, decimating, draft_first, symmetry_axis
+from .settings import SHAPE_PRESETS, decimating, draft_first, legacy_inputs, of_ngons, symmetry_axis
 
 
 class StackPanel:
@@ -174,63 +174,76 @@ class SourcePanel(StackPanel):
         self.draw_settings(context, layout, owner, owner.openclare)
 
 
-def draw_overlay(layout, owner, settings):
-    """The Mesh Overlay whose curves the remesh follows, chosen among those of
-    the mesh by its name; what is wrong with it said under it. Nothing for a
-    mesh with no overlay: the first curve drawn makes one, followed."""
+def draw_overlays(layout, owner):
+    """The Mesh Overlays of the mesh, a checkbox each: those whose curves the
+    remesh follows ticked, one after the other. Unticked, an overlay is kept
+    and no longer followed. Nothing for a mesh with no overlay: the first
+    curve drawn makes one, followed."""
     listed = curves.overlays_of(owner)
     if listed is None:
         return
-    layout.prop_search(settings, "overlay", *listed, icon="OUTLINER_DATA_GP_LAYER")
-    if not settings.overlay:
-        layout.label(text="No curve followed: choose a Mesh Overlay", icon="INFO")
-    elif settings.overlay not in getattr(*listed):
-        layout.label(text=f"The mesh has no Mesh Overlay named {settings.overlay}", icon="ERROR")
+    followed = set(curves.followed(owner))
+    column = layout.column(heading="Curves", align=True)
+    for overlay in getattr(*listed):
+        on = overlay.name in followed
+        row = column.row(align=True)
+        button = row.operator(OPENCLARE_OT_follow_overlay.bl_idname, text=overlay.name,
+                              icon="CHECKBOX_HLT" if on else "CHECKBOX_DEHLT", emboss=False)
+        button.overlay, button.follow = overlay.name, not on
+        row.label(text=f"{len(overlay.items)}")
+    if not followed:
+        layout.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
+
+
+def draw_hard_search(layout, owner):
+    """The hard edges Enable seeks on a thread of their own: while it does,
+    and what it came to."""
+    if convert.searching(owner):
+        layout.box().label(text=f"Finding the hard edges of {owner.name}…", icon="TIME")
+    elif setup.FOUND.get(owner.name):
+        layout.label(text=setup.FOUND[owner.name], icon="INFO")
+
+
+def draw_let_go(layout, owner, settings):
+    """What the last remesh of `owner` let go of, said until the next one:
+    the Strict curves it could not hold, when it made nothing, with what to
+    do; or the Loose curves it made no edge along."""
+    let_go, failed = curves.let_go(owner)
+    if not let_go:
+        return
+    box = layout.box().column(align=True)
+    named = ", ".join(curve.name for curve in let_go[:3]) + (f" and {len(let_go) - 3} more" if len(let_go) > 3 else "")
+    if failed:
+        box.label(text="Too many constraints for this quad size", icon="ERROR")
+        box.label(text="Ask for more quads" if settings.target == "COUNT" else "Make the quads smaller")
+        box.label(text=f"or simplify the curves let go: {named}")
+    else:
+        box.label(text=f"{len(let_go)} Loose curve{'s' if len(let_go) > 1 else ''} let go: {named}", icon="INFO")
+    box.label(text="Openclare Inspect > Let Go shows them")
 
 
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
-    """What is read on the object: the curves drawn on it, its hard edges,
-    the density painted on it and the poles kept"""
+    """What is read on the object: the curves of the Mesh Overlays followed
+    and the density painted on it. Its edges, hard, marked sharp or as
+    seams, are read only once made curves (Convert to Mesh Overlay)"""
 
     bl_label = "Input"
     bl_idname = "OPENCLARE_PT_input"
     bl_order = 0
 
     def draw_settings(self, context, layout, owner, settings):
-        draw_overlay(layout, owner, settings)
+        draw_overlays(layout, owner)
         decimate = decimating(settings)
-        # Decimate follows no hard edge.
-        followed = layout.column()
-        followed.active = not decimate
-        column = followed.column(heading="Hard Edges")
-        row = column.row(align=True)
-        row.prop(settings, "use_hard_edges", text="")
-        angle = row.row(align=True)
-        angle.active = settings.use_hard_edges
-        angle.prop(settings, "hard_edge_angle", text="")
-        # The preview of what the setting does, in the 3D viewport, and
-        # where it is: a ring that turns while it is being computed, a tick
-        # once what is drawn is for the settings as they are, and in words
-        # below.
-        wm = context.window_manager
-        shown = wm.openclare_show_hard_edges
-        row.prop(wm, "openclare_show_hard_edges", text="", icon="HIDE_OFF" if shown else "HIDE_ON")
-        if shown and preview.is_about(owner):
-            status = preview.state.status
-            if status in preview.BUSY:
-                # As wide as an icon, not a share of the row.
-                ring = row.row()
-                ring.ui_units_x = 1.0
-                ring.progress(factor=preview.ring_factor(), type="RING", text="")
-            elif status == preview.CURRENT:
-                row.label(text="", icon="CHECKMARK")
-            elif status == preview.FAILED:
-                row.label(text="", icon="ERROR")
-            said = preview.status_text()
-            if said:
-                column.label(text=said)
-        followed.prop(settings, "use_marked_sharp")
-        followed.prop(settings, "use_marked_seams")
+        draw_hard_search(layout, owner)
+        draw_let_go(layout, owner, settings)
+        # A file of before: the edges its remesh followed are no longer
+        # read, and are said to be.
+        legacy = legacy_inputs(settings)
+        if legacy:
+            box = layout.box().column(align=True)
+            box.label(text=f"No longer read: {', '.join(legacy)}", icon="ERROR")
+            box.label(text="Mesh Overlays (Data) > Convert to Mesh Overlay makes them curves")
+            box.operator(OPENCLARE_OT_forget_inputs.bl_idname)
         column = layout.column(align=True)
         column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
         factor = column.row()
@@ -251,10 +264,11 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         layout.prop(settings, "symmetry", expand=True)
-        drawn = curves.mirror_of(owner)
-        if drawn != symmetry_axis(owner) and (curves.items(owner) or drawn is not None):
-            said = "none" if drawn is None else "XYZ"[drawn]
-            layout.label(text=f"The curves drawn are mirrored across {said}", icon="ERROR")
+        axis = symmetry_axis(owner)
+        for name, drawn in curves.mirrors_of(owner):
+            if drawn != axis:
+                said = "none" if drawn is None else "XYZ"[drawn]
+                layout.label(text=f"The curves of {name} are mirrored across {said}", icon="ERROR")
         # Decimate reads none of the shape.
         shaped = layout.column()
         shaped.active = not decimating(settings)
@@ -329,6 +343,10 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
         carried.prop(settings, "export_materials")
         carried.prop(settings, "export_sharp_edges", text="Sharp")
         followed.prop(settings, "shading", expand=True)
+        # The angle shades By Angle, and cuts the N-gons along the edges
+        # sharper than it.
+        if settings.shading == "BY_ANGLE" or of_ngons(settings):
+            followed.prop(settings, "hard_edge_angle")
 
 
 class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):

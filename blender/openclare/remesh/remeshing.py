@@ -5,7 +5,6 @@ from ..base import engine
 from ..base.objects import stretch_of
 from . import curves, experimental, extend, poles, shown
 from .decimate import decimated
-from .edges import seam_curves
 from .job import STAGES
 from .legacy import adopt_preset, adopt_scene_settings
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
@@ -52,16 +51,9 @@ class Remeshing:
             # locked one that could not be held is called.
             self.curves, marks = curves.loops_of(original, symmetry_axis(original))
             self.curve_names = curves.names_of(original, symmetry_axis(original))
-            if settings.use_marked_seams:
-                # The runs of edges marked as seams, followed as curves
-                # marked Seam, which the result marks as the loops' marks.
-                seams = seam_curves(source)
-                self.curves = [*self.curves, *seams]
-                marks = [*marks, *[(False, True)] * len(seams)]
-                self.curve_names += [f"marked seam {k + 1}" for k in range(len(seams))]
             given = engine_input(
                 source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
-                sharp=settings.use_marked_sharp, stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
+                stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
                 sharp_edges=settings.export_sharp_edges,
                 # Retopology makes the low poly, which is not subdivided: no
                 # crease weights, but where faces of many sides would be
@@ -106,6 +98,7 @@ class Remeshing:
                 made = engine_run(given, on_stage)
             except engine.EngineError as error:
                 self.report({"ERROR"}, f"openclare: {said_of(error, getattr(self, 'curve_names', []))}")
+                self.failed_on(original, error)
                 return None
             finally:
                 release()
@@ -114,12 +107,24 @@ class Remeshing:
             context.workspace.status_text_set(None)
         return self.finish(context, original, made, given)
 
+    def failed_on(self, original, error):
+        """A run of `original` made nothing: the locked curves it could not
+        hold, if that is why, are marked as let go."""
+        held = getattr(error, "curves", ())
+        if held:
+            curves.mark_let_go(original, symmetry_axis(original), held, failed=True)
+
     def finish(self, context, original, made, given):
         """Makes the object of what the engine `made` from `original`, next
         to it and the active one, and says how it went. Returns it."""
         mesh, report = mesh_of(made, given)
         if given.settings.get("close_loops") == "false":
             report["draft"] = "1"
+        else:
+            # The free curves it made no edge along: let go.
+            along = set() if made.curve_edges is None else set(made.curve_edges[1].tolist())
+            curves.mark_let_go(original, symmetry_axis(original),
+                               [k for k in range(len(given.curve_marks)) if k not in along], failed=False)
         report["poles_placed"], report["poles_answered"] = len(given.poles), answered_poles(original, made, given)
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made

@@ -23,7 +23,7 @@ def said_of(error, names):
     named = [names[k] if k < len(names) else f"curve {k + 1}" for k in curves]
     them = "it" if len(named) == 1 else "them"
     return (
-        f"{', '.join(named)} could not be followed ({error.cause}). Untick Locked on {them} in the Curves panel "
+        f"{', '.join(named)} could not be followed ({error.cause}). Set Follow to Loose on {them} in the Curve panel "
         f"to let the quads go their way there, or draw {them} elsewhere"
     )
 

@@ -1,8 +1,9 @@
-"""What the Hard Edges setting does, shown over the object in the 3D viewport
-while a toggle of the panel is on: in solid lines the edges the quads will
-follow, sharper than the angle and still sharp at the size of the quads
-asked for; in faint lines those sharper than the angle that the engine
-leaves out, too small for those quads (the grain of a sculpt).
+"""The hard edges of the object, shown over it in the 3D viewport while the
+checkbox Hard Edges of Openclare Inspect is on: in solid lines those
+Convert to Mesh Overlay would make curves of, sharper than the angle and
+still sharp at the size of the quads asked for; in faint lines those
+sharper than the angle that the engine leaves out, too small for those
+quads (the grain of a sculpt).
 
 The engine finds them by the code the remesh finds them with, at the size
 of the quads it would make, on the mesh it would be given: the object with
@@ -20,13 +21,13 @@ full and the panel says how many. A result that comes back for a change
 older than the latest is dropped.
 """
 
+import math
 import threading
 import time
 
 import blf
 import bpy
 import gpu
-import numpy
 from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, generations
@@ -74,7 +75,7 @@ OFFSET = 1.0
 # size of the quads, and the angle.
 WATCHED = (
     "target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_per_turn", "quads_around",
-    "use_hard_edges", "hard_edge_angle", "use_marked_sharp", "density_group", "density_factor",
+    "hard_edge_angle", "density_group", "density_factor",
 )
 
 # Where the preview is.
@@ -102,12 +103,11 @@ class Shown:
 
 class Shape:
     """The mesh of an object as the engine was given it, for one shape of the
-    object: the finder that keeps what depends on it, where its vertices are,
-    to draw the edges at, and its edges marked sharp (None if none), which a
-    remesh keeps whatever the settings when asked to."""
+    object: the finder that keeps what depends on it, and where its vertices
+    are, to draw the edges at."""
 
-    def __init__(self, key, finder, positions, marked):
-        self.key, self.finder, self.positions, self.marked = key, finder, positions, marked
+    def __init__(self, key, finder, positions):
+        self.key, self.finder, self.positions = key, finder, positions
 
 
 class Job:
@@ -117,10 +117,10 @@ class Job:
     it is the one; otherwise `given` holds the arrays of the mesh, of which
     the thread makes it."""
 
-    def __init__(self, generation, name, shape_key, shape, given, settings, density, marked):
+    def __init__(self, generation, name, shape_key, shape, given, settings, density):
         self.generation, self.name, self.shape_key = generation, name, shape_key
         self.shape, self.given = shape, given
-        self.settings, self.density, self.with_marked = settings, density, marked
+        self.settings, self.density = settings, density
         self.found = self.error = None
         self.thread = threading.Thread(target=self.work, name="openclare hard edges", daemon=True)
 
@@ -136,27 +136,12 @@ class Job:
                 if given.stretch is not None:
                     # Drawn where the object has them, before its scale.
                     positions = positions / given.stretch
-                self.shape = Shape(self.shape_key, finder, positions, given.edges)
+                self.shape = Shape(self.shape_key, finder, positions)
                 self.given = None
             kept, left_out = self.shape.finder.find(BASE_PRESET, self.settings, self.density)
-            if self.with_marked and self.shape.marked is not None:
-                kept, left_out = with_marked(kept, left_out, self.shape.marked)
             self.found = Shown(self.name, kept, left_out, self.shape.positions)
         except Exception as error:  # noqa: BLE001
             self.error = error
-
-
-def with_marked(kept, left_out, marked):
-    """The edges kept and left out once those `marked` sharp are kept too:
-    all as two vertices per edge."""
-    def keys(edges):
-        pairs = numpy.sort(edges.reshape(-1, 2).astype(numpy.int64), axis=1)
-        return pairs[:, 0] << 32 | pairs[:, 1]
-
-    known = keys(kept)
-    added = marked.reshape(-1, 2)[~numpy.isin(keys(marked), known)]
-    still_out = left_out.reshape(-1, 2)[~numpy.isin(keys(left_out), keys(marked))]
-    return numpy.concatenate([kept, added.ravel()]).astype(numpy.uint32), still_out.ravel().astype(numpy.uint32)
 
 
 class State:
@@ -316,8 +301,11 @@ def start(owner, key, now):
     source = evaluated.to_mesh() if shape is None or owner.openclare.density_group else None
     try:
         engine_settings, density = engine_settings_of(owner, evaluated, source)
+        # The angle of the object, whatever the remesh reads: the hard edges
+        # it shows are those Convert to Mesh Overlay would make curves of.
+        engine_settings["edge_angle"] = round(math.degrees(owner.openclare.hard_edge_angle), 4)
         given = None if shape is not None else engine_input(
-            source, BASE_PRESET, engine_settings, density, copy=True, sharp=True, stretch=stretch_of(owner)
+            source, BASE_PRESET, engine_settings, density, copy=True, stretch=stretch_of(owner)
         )
     except engine.EngineError as error:
         state.error = str(error)
@@ -327,8 +315,7 @@ def start(owner, key, now):
     finally:
         if source is not None:
             evaluated.to_mesh_clear()
-    marked = owner.openclare.use_marked_sharp
-    state.job = Job(state.generation, owner.name, key[:3], shape, given, engine_settings, density, marked)
+    state.job = Job(state.generation, owner.name, key[:3], shape, given, engine_settings, density)
     state.job.thread.start()
     set_status(COMPUTING, now)
 
@@ -532,11 +519,11 @@ HANDLERS = ((bpy.app.handlers.depsgraph_update_post, generations.shape_changed),
 
 def register():
     bpy.types.WindowManager.openclare_show_hard_edges = bpy.props.BoolProperty(
-        name="Show Hard Edges",
+        name="Hard Edges",
         description=(
-            "Show over the object in the 3D viewport the edges the quads will follow (solid) and those "
-            "sharper than the angle that are left out, too small for the quads asked for (faint). "
-            "Nothing is written into the mesh"
+            "Draw over the object its hard edges: those sharper than the angle that the quads asked for would "
+            "follow (solid), which Convert to Mesh Overlay makes curves of, and those left out, too small for the "
+            "quads (faint). Nothing is written into the mesh"
         ),
         default=False,
         update=toggled,

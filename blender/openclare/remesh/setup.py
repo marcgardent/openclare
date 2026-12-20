@@ -25,7 +25,7 @@ import textwrap
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import curves, picker, settings as remesh_settings, shown
+from . import convert, curves, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -117,11 +117,18 @@ def count_of(use):
     return LOW_POLY_COUNT if use == "lowpoly" else DEFAULT_COUNT
 
 
+# The edges the answers start from for each preset of the shape: (its hard
+# edges, its edges marked Sharp), made curves when the project is enabled.
+GUIDES = {
+    "Default": (True, False), "Hard Surface": (True, True), "Low Poly": (True, True), "Organic": (False, False),
+    "Scan": (False, False), "Animation": (False, True),
+}
+
+
 def guides_of(name):
-    """What the quads follow under the preset `name`: hard edges, edges marked
-    Sharp. Triangles follow neither."""
-    values = values_of(name)
-    return (False, False) if name == TRIANGLES else (values["use_hard_edges"], values["use_marked_sharp"])
+    """The edges the quads follow under the preset `name`, made curves: hard
+    edges, edges marked Sharp. Triangles follow neither."""
+    return (False, False) if name == TRIANGLES else GUIDES.get(name, (False, False))
 
 
 def angle_of(name):
@@ -132,15 +139,15 @@ def angle_of(name):
 class Answers:
     """What the five questions come to: the preset, and what is set beyond
     it. `size` is the Largest picked on the object, None for the size of
-    `count` equal squares; `overlay` the name of the Mesh Overlay followed,
-    None for the one the object follows (or none)."""
+    `count` equal squares; `overlay` the names of the Mesh Overlays
+    followed, None for those the object follows (or none)."""
 
     def __init__(self, preset="Default", count=DEFAULT_COUNT, size=None, symmetry="NONE", hard=None, sharp=None,
                  materials=True, overlay=None):
-        values = values_of(preset)
         self.preset, self.count, self.size, self.symmetry = preset, count, size, symmetry
-        self.hard = values["use_hard_edges"] if hard is None else hard
-        self.sharp = values["use_marked_sharp"] if sharp is None else sharp
+        guides = guides_of(preset)
+        self.hard = guides[0] if hard is None else hard
+        self.sharp = guides[1] if sharp is None else sharp
         self.materials, self.overlay = materials, overlay
 
     @property
@@ -150,17 +157,19 @@ class Answers:
 
 def enable(owner, answers):
     """Sets `owner` up as the answers say, with the settings of the panel, and
-    marks it as a remesh project. Its mesh is not touched."""
+    marks it as a remesh project. Its mesh is not touched: the hard edges and
+    the edges marked Sharp the answers follow are made curves of overlays of
+    their own (Convert to Mesh Overlay), at the size of the quads set."""
     settings = owner.openclare
+    FOUND.pop(owner.name, None)
     # An earlier project whose modifier was applied is over.
     shown.forget(owner)
     for name, value in values_of(answers.preset).items():
         setattr(settings, name, value)
-    settings.use_hard_edges, settings.use_marked_sharp = answers.hard, answers.sharp
     settings.export_materials = answers.materials
     settings.symmetry = answers.symmetry
     if answers.overlay is not None:
-        settings.overlay = answers.overlay
+        remesh_settings.set_followed(settings, answers.overlay)
     settings.quads = answers.count
     if answers.triangles:
         # Decimate keeps a number of triangles, not a size.
@@ -171,12 +180,42 @@ def enable(owner, answers):
         settings.largest_quad = answers.size if answers.size else size_of_quads(
             owner, bpy.context.evaluated_depsgraph_get(), answers.count)
     settings.project_enabled = True
+    # The edges marked sharp first; the hard edges then leave them out: two
+    # curves along one edge would pull the quads two ways.
+    if answers.sharp:
+        curves.convert(owner, "SHARP")
+    if answers.hard:
+        angle, without = settings.hard_edge_angle, ("SHARP",) if answers.sharp else ()
+        if bpy.app.background:
+            curves.convert(owner, "HARD", angle, without)
+        else:
+            # Sought on a thread of their own: on a sculpt of millions of
+            # faces it takes minutes, Blender free meanwhile.
+            convert.Search(owner, angle, lambda found_on, found, error: hard_found(found_on, found, error, without))
+
+
+# What the last search of hard edges of an object came to, by its name, said
+# in the panel until the next.
+FOUND = {}
+
+
+def hard_found(owner, found, error, without):
+    """The hard edges `found` on `owner` once Enable sought them: made curves
+    of an overlay of their own, or the `error` said."""
+    if error is not None:
+        FOUND[owner.name] = f"Hard edges not found: {error}"
+        return
+    count = curves.convert(owner, "HARD", owner.openclare.hard_edge_angle, without, found=found)
+    FOUND[owner.name] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
 
 
 def default_answers():
-    """What Skip on the first step enables: the Default preset, the Largest at
-    the size of 3,000 equal squares, no question asked."""
-    return Answers()
+    """What Start Default enables: the Default preset, the Largest at the
+    size of 3,000 equal squares, no question asked, and no edge made curves:
+    that is the artist's to do, by Convert to Mesh Overlay or the questions
+    (on a sculpt, the hard edges are thousands of details sought for
+    minutes)."""
+    return Answers(hard=False, sharp=False)
 
 
 # The answers kept while the questions are asked ------------------------------------
@@ -224,7 +263,7 @@ def answers_of(owner, state):
         hard=state.hard and not tris,
         sharp=state.sharp and not tris,
         materials=state.materials,
-        overlay=None if not names or tris else (owner.openclare.overlay or names[0]) if state.curves else "",
+        overlay=None if not names or tris else (curves.followed(owner) or names) if state.curves else [],
     )
 
 

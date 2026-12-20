@@ -57,16 +57,63 @@ def remeshed(obj):
 assert "export_creases" not in openclare.remesh.settings.OpenclareSettings.bl_rna.properties
 assert "crease" not in openclare.mesh_overlay.loops.OpenclareLoop.bl_rna.properties
 
-# A cube with nothing marked, its hard edges followed by angle, with the
-# defaults: Carry Sharp on, shaded By Angle. Nothing is marked sharp on the
-# result, and no crease is given.
+# A cube with nothing marked, its hard edges made curves (Convert to Mesh
+# Overlay), with the defaults: Carry Sharp on, shaded By Angle. Nothing is
+# marked sharp on the result, and no crease is given.
 cube = dense_cube((0.0, 0.0, 0.0))
 settings = cube.openclare
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
-assert settings.export_sharp_edges and settings.use_hard_edges and settings.shading == "BY_ANGLE"
+assert settings.export_sharp_edges and settings.shading == "BY_ANGLE"
+assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle) == 12
+converted = cube.data.mesh_overlays.items["Hard Edges"].items
+assert all(loop.locked for loop in converted)
+# Strict, the twelve edges meeting at the corners are not all held by so (#539)
+# few quads: nothing is made, and the curves are named, with what to do.
+try:
+    remeshed(cube)
+    raise AssertionError("twelve Strict edges held by 600 quads: the case is no longer a failing one")
+except RuntimeError as error:
+    assert "Hard Edges 1" in str(error) and "Set Follow to Loose" in str(error), error
+# Said until the next remesh: the curves let go marked, the panel's box,
+# Openclare Inspect's red band and line.
+let_go, failed = openclare.remesh.curves.let_go(cube)
+assert failed and len(let_go) == 12 and {loop.name for loop in let_go} == {loop.name for loop in converted}
+log = []
+
+
+class Box:
+    def box(self):
+        return self
+
+    def column(self, **_):
+        return self
+
+    def label(self, text="", icon="NONE"):
+        log.append(text)
+
+
+openclare.remesh.panels.draw_let_go(Box(), cube, settings)
+assert log[0] == "Too many constraints for this quad size" and log[1] == "Ask for more quads", log
+assert "Hard Edges 1" in log[2] and "and 9 more" in log[2] and "Let Go" in log[3], log
+inspect_panel = openclare.bridge.inspect
+boxes = bpy.context.scene.openclare_inspect
+boxes.strict = False
+assert all(inspect_panel.curve_inspected(loop) for loop in converted)
+assert inspect_panel.curve_band(converted[0]) == openclare.mesh_overlay.overlay.RED
+boxes.let_go = False
+assert not inspect_panel.curve_inspected(converted[0]) and inspect_panel.curve_band(converted[0]) is None
+boxes.strict = boxes.let_go = True
+print("LET GO: the twelve Strict curves said, in the panel and in Inspect")
+# Loose, the quads follow them where they can; the curves let go before are
+# no longer said.
+for loop in converted:
+    loop.locked = False
 result = remeshed(cube)
+let_go, failed = openclare.remesh.curves.let_go(cube)
+assert not failed and all(loop.locked is False for loop in let_go), (len(let_go), failed)
+print("LET GO after the Loose run:", len(let_go), "curves made no edge along")
 mesh = result.data
 sharp = sum(edge.use_edge_sharp for edge in mesh.edges)
 print("UNMARKED cube:", len(mesh.polygons), "quads,", sharp, "sharp edges")
@@ -90,9 +137,10 @@ alone(result)
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert sum(modifier.type == "NODES" for modifier in result.modifiers) == 1, list(result.modifiers)
 
-# The same cube with the four edges round its top marked sharp, and Marked
-# Sharp on: the edges of the result along them are sharp, and those along
-# the eight other edges of the cube, hard by their angle, are not.
+# The same cube with the four edges round its top marked sharp, made curves
+# marked Sharp, and its hard edges plain curves: the edges of the result
+# along the first are sharp, and those along the eight other edges of the
+# cube are not.
 cube = dense_cube((6.0, 0.0, 0.0))
 for edge in cube.data.edges:
     ends = [cube.data.vertices[v].co for v in edge.vertices]
@@ -100,7 +148,10 @@ for edge in cube.data.edges:
 settings = cube.openclare
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
-settings.quads, settings.use_marked_sharp = 600, True
+settings.quads = 600
+assert openclare.remesh.curves.convert(cube, "SHARP") == 1
+# The hard edges but those marked sharp: the eight others, one curve.
+assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle, ("SHARP",)) >= 1
 result = remeshed(cube)
 mesh = result.data
 sharp = [edge for edge in mesh.edges if edge.use_edge_sharp]
@@ -109,7 +160,8 @@ print("MARKED top rim:", len(sharp), "sharp edges,", len(rim), "edges along the 
 assert len(rim) >= 8 and len(sharp) == len(rim), (len(sharp), len(rim))
 assert all(all(on_top_rim(mesh.vertices[v].co) for v in edge.vertices) for edge in sharp)
 
-# Carry Sharp off: not even the marked ones.
+# Carry Sharp off: not even the marked ones, nor those of the curves marked
+# Sharp.
 settings.export_sharp_edges = False
 mesh = remeshed(cube).data
 assert not any(edge.use_edge_sharp for edge in mesh.edges)

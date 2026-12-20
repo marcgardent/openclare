@@ -93,10 +93,11 @@ evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
 source.calc_loop_triangles()
 assert openclare.remesh.request.in_place(source), "this Blender does not lay its meshes out as expected"
-direct, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800})
+# No hard edge found by its angle, as the add-on asks.
+direct, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800, "edge_angle": "none"})
 really_in_place = openclare.remesh.request.in_place
 openclare.remesh.request.in_place = lambda mesh: False
-copied, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800})
+copied, _ = openclare.remesh.result.quads_of(source, "organic", {"quads": 800, "edge_angle": "none"})
 openclare.remesh.request.in_place = really_in_place
 evaluated.to_mesh_clear()
 assert len(direct.polygons) == len(copied.polygons) == len(mesh.polygons)
@@ -110,7 +111,7 @@ print("IN PLACE OK")
 # stops when asked.
 evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
-given = openclare.remesh.request.engine_input(source, "organic", {"quads": 800}, copy=True)
+given = openclare.remesh.request.engine_input(source, "organic", {"quads": 800, "edge_angle": "none"}, copy=True)
 evaluated.to_mesh_clear()
 job = openclare.remesh.job.Run(given)
 job.thread.start()
@@ -332,7 +333,7 @@ for preset in sorted(f for f in os.listdir(shipped) if f.endswith(".py")):
     assert applied[0] == applied[1], (preset, applied)
     differs = [n for n in stable if applied[0][n] != properties[n].default]
     assert (preset == "Default.py") == (not differs), (preset, differs)
-settings.quads_around, settings.shading, settings.use_marked_sharp = 11, "FLAT", True
+settings.quads_around, settings.shading = 11, "FLAT"
 with bpy.context.temp_override(object=original):
     assert bpy.ops.script.execute_preset(
         filepath=os.path.join(shipped, "Default.py"), menu_idname="OPENCLARE_PT_shape_presets"
@@ -341,14 +342,13 @@ for name in openclare.remesh.settings.SHAPE_NAMES:
     wanted = properties[name].default
     got = getattr(settings, name)
     assert got == wanted or abs(got - wanted) < 1e-6, (name, got, wanted)
-# What the engine is given: the hard edges at 30 degrees, or none.
+# What the engine is given: no hard edge found by its angle, whatever the
+# shape: they reach it as curves (Convert to Mesh Overlay).
 shape(settings, "organic")
-assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.remesh.settings.shape_of(settings)["alignment"] == 0.05
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == "none" and openclare.remesh.settings.shape_of(settings)["alignment"] == 0.05
 assert openclare.remesh.settings.shape_of(settings)["quads_a_turn"] == 12
-settings.use_hard_edges = False
-assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == "none"
 shape(settings, "hard-surface")
-assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0 and openclare.remesh.settings.shape_of(settings)["quads_around"] == 0
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == "none" and openclare.remesh.settings.shape_of(settings)["quads_around"] == 0
 assert openclare.remesh.settings.shape_of(settings)["quads_a_turn"] == 0
 # Saved, removed; those of the add-on cannot be.
 with tempfile.TemporaryDirectory() as folder:
@@ -363,7 +363,8 @@ with tempfile.TemporaryDirectory() as folder:
             assert bpy.ops.object.openclare_shape_preset_add(name="Eleven Around") == {"FINISHED"}
         written = open(os.path.join(saved, "Eleven_Around.py")).read()
         assert "settings.quads_around = 11" in written and "settings = bpy.context.object.openclare" in written
-        assert "settings.use_marked_sharp = False" in written, written
+        assert "settings.hard_edge_angle = " in written and "use_marked_sharp" not in written, written
+        assert "use_hard_edges" not in written, written
         assert "settings.shading = 'BY_ANGLE'" in written, written
         assert "settings.quads " not in written and "settings.export" not in written, written
     finally:
@@ -1334,6 +1335,8 @@ second.openclare.quads = 500
 # Not set up yet (Enable Remesh Project): the panel has its button, not its blocks.
 assert openclare.remesh.results.is_source(bpy.context) and not any(block.poll(bpy.context) for block in blocks)
 openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
+# Start Default seeks no hard edge: the cube has no curve.
+assert not len(second.data.mesh_overlays.items)
 # The tests ask for numbers of quads.
 second.openclare.target = "COUNT"
 second.openclare.quads = 500
@@ -1423,7 +1426,7 @@ assert not wm.openclare_show_hard_edges and preview.state.handle is None
 bpy.ops.mesh.primitive_cube_add(location=(40.0, 0.0, 0.0))
 box = bpy.context.active_object
 alone(box)
-settings.target, settings.quads, settings.use_hard_edges = "COUNT", 3000, True
+settings.target, settings.quads = "COUNT", 3000
 wm.openclare_show_hard_edges = True
 
 
@@ -1604,7 +1607,10 @@ class Drawn:
     def row(self, **_):
         return Drawn(self.log)
 
-    column = row
+    column = box = row
+
+    def separator(self, **_):
+        pass
 
     def prop(self, owner, name, **options):
         self.log.append(("prop", name, options.get("icon")))
@@ -1630,17 +1636,19 @@ class Drawn:
 
 
 def panel_says():
+    """What Openclare Inspect says of the hard edges: its checkbox, the
+    angle, and the status of the preview."""
     log = []
-    owner = openclare.base.objects.object_to_remesh(bpy.context)
-    openclare.remesh.panels.OPENCLARE_PT_input.draw_settings(None, bpy.context, Drawn(log), owner, owner.openclare)
-    return [entry for entry in log if entry[0] in ("label", "progress") or entry[1] == "openclare_show_hard_edges"]
+    openclare.bridge.inspect.OPENCLARE_PT_inspect.draw(types.SimpleNamespace(layout=Drawn(log)), bpy.context)
+    start = next(k for k, entry in enumerate(log) if entry[1] == "openclare_show_hard_edges")
+    return log[start:start + 3]
 
 
-assert panel_says() == [("prop", "openclare_show_hard_edges", "HIDE_OFF"), ("label", "", "CHECKMARK"),
-                        ("label", "12 followed, 0 left out", "NONE")], panel_says()
+assert panel_says() == [("prop", "openclare_show_hard_edges", None), ("prop", "hard_edge_angle", None),
+                        ("label", "12 followed, 0 left out", "INFO")], panel_says()
 settings.hard_edge_angle = math.radians(50.0)
 preview.step(9.6)
-assert panel_says()[1:] == [("progress", "RING", ""), ("label", "Computing\u2026", "NONE")], panel_says()
+assert panel_says()[2] == ("label", "Computing\u2026", "INFO"), panel_says()
 settings.hard_edge_angle = math.radians(30.0)
 
 # Every block draws, whatever the output, the number or the sizes, and the
@@ -1663,18 +1671,17 @@ settings.density_group = "no such group"
 preview_settles(9.7)
 assert preview.state.status == preview.FAILED and preview.state.shown is None and preview.state.handle is None
 assert "no such group" in preview.status_text(), preview.status_text()
-assert panel_says()[1] == ("label", "", "ERROR") and "no such group" in panel_says()[2][1], panel_says()
+assert "no such group" in panel_says()[2][1], panel_says()
 settings.density_group = ""
 preview_settles(9.9)
 assert preview.state.status == preview.CURRENT and edges_of(preview.state.shown.kept) == cube_edges
 
-# Hard edges turned off: nothing kept, after the pause.
-settings.use_hard_edges = False
-preview_settles(10.0)
-assert len(preview.state.shown.kept) == 0 and len(preview.state.shown.left_out) == 0
+# The edges shown are those of the angle, whatever the remesh reads: a
+# setting of before is not watched.
 settings.use_hard_edges = True
-preview_settles(20.0)
-assert edges_of(preview.state.shown.kept) == cube_edges
+preview.step(10.0)
+assert preview.state.status == preview.CURRENT and preview.state.job is None
+settings.use_hard_edges = False
 # An object with modifiers: the mesh they make is the one read, as for the
 # remesh, and the edges are of its vertices.
 alone(original)
@@ -1726,8 +1733,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert not before.exists(), "the copy of the version before is left behind"
     after.unlink()
 
-# Edges marked sharp: a smooth sphere whose equator is marked. Asked to, the
-# quads follow it whatever its angle, and the preview shows it as kept.
+# Edges marked sharp: a smooth sphere whose equator is marked. Not read as
+# they are; made curves (Convert to Mesh Overlay), the quads follow them
+# whatever their angle.
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(60.0, 0.0, 0.0))
 ball = bpy.context.active_object
 equator = [edge.index for edge in ball.data.edges
@@ -1736,18 +1744,19 @@ assert len(equator) == 48, len(equator)
 for index in equator:
     ball.data.edges[index].use_edge_sharp = True
 alone(ball)
-settings.target, settings.quads, settings.use_hard_edges = "COUNT", 800, False
+settings.target, settings.quads = "COUNT", 800
 
 
 def on_equator(result):
     return sum(1 for vertex in result.data.vertices if abs(vertex.co.z) < 1e-4)
 
 
-settings.use_marked_sharp = False
+settings.use_marked_sharp = True
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 plain = on_equator(bpy.context.active_object)
+settings.use_marked_sharp = False
 alone(ball)
-settings.use_marked_sharp = True
+assert openclare.remesh.curves.convert(ball, "SHARP") == 1
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 followed = on_equator(bpy.context.active_object)
 assert plain < 10 <= 30 <= followed, (plain, followed)
@@ -1755,11 +1764,6 @@ evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
 marked = openclare.remesh.edges.marked_sharp(evaluated.to_mesh())
 evaluated.to_mesh_clear()
 assert marked is not None and len(marked) == 2 * 48
-import numpy
-
-kept, left_out = preview.with_marked(numpy.array([0, 1], numpy.uint32), numpy.array([2, 3, 4, 5], numpy.uint32),
-                                     numpy.array([3, 2, 7, 8], numpy.uint32))
-assert sorted(kept.reshape(-1, 2).tolist()) == [[0, 1], [3, 2], [7, 8]] and left_out.tolist() == [4, 5], (kept, left_out)
 print("MARKED SHARP: the equator held by", followed, "vertices, against", plain, "without")
 
 # A scale that differs along the axes: the quads come out square in the
@@ -1770,7 +1774,7 @@ tall.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
 tall.modifiers["subdivide"].levels = 4
 tall.scale = (1.0, 1.0, 3.0)
 alone(tall)
-settings.use_marked_sharp, settings.use_hard_edges, settings.quads = False, True, 700
+settings.quads = 700
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 world = [result.matrix_world @ vertex.co for vertex in result.data.vertices]
@@ -1819,7 +1823,7 @@ bpy.ops.mesh.primitive_monkey_add(location=(72.0, 3.0, -1.0), rotation=(0.3, 0.0
 monkey = bpy.context.active_object
 monkey.modifiers.new("subdivide", "SUBSURF").levels = 1
 alone(monkey)
-settings.quads, settings.use_marked_sharp, settings.symmetry = 1500, False, "X"
+settings.quads, settings.symmetry = 1500, "X"
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert mirror_image_missing(result, 0) == 0
@@ -1835,7 +1839,7 @@ except RuntimeError as error:
     assert "not the same on both sides" in str(error), error
 
 alone(ball)
-settings.symmetry, settings.use_marked_sharp, settings.quads = "X", True, 800
+settings.symmetry, settings.quads = "X", 800
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert mirror_image_missing(result, 0) == 0
@@ -1910,7 +1914,7 @@ cube = bpy.context.active_object
 cube.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
 cube.modifiers["subdivide"].levels = 4
 alone(cube)
-settings.use_hard_edges, settings.quads = True, 300
+settings.quads = 300
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert "crease_edge" in result.data.attributes, list(result.data.attributes.keys())
@@ -1953,14 +1957,16 @@ assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert all(len(polygon.vertices) == 3 for polygon in result.data.polygons)
 print("TRIANGLES", made, "triangles for 2000, none crossing; again in place")
 
-# N-gons: a cube comes out as its six faces on its eight corners, every edge
-# creased, and said as such; hidden with the experimental
-# features, the same settings give quads.
+# N-gons: a cube comes out as its six faces on its eight corners, cut along
+# the edges sharper than the angle without a curve, every edge creased, and
+# said as such; hidden with the experimental features, the same settings
+# give quads, and the angle is no longer read.
 before = settings.output, settings.quads
 bpy.ops.mesh.primitive_cube_add()
 box = bpy.context.active_object
 alone(box)
 settings.output, settings.quads = "NGONS", 300
+assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".ngons"), result.name

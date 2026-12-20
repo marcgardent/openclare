@@ -13,16 +13,66 @@ pôles et la coupe ne sont plus dessinés que par leurs outils, case cochée ou 
 ## Le panneau
 
 Dans la barre latérale de la vue 3D (N), onglet *openclare*. Les cases appartiennent à la scène et
-sont gardées dans le fichier ; toutes sont décochées au départ.
+sont gardées dans le fichier ; toutes sont décochées au départ, sauf Hard Edges, qui appartient au
+gestionnaire de fenêtres et n'est pas enregistrée. Elles forment deux sections : les entrées du
+remaillage, ce qu'il lit sur l'objet, et ses sorties, ce qu'il a fait.
 
-| Case | Dessine, hors des outils |
-|---|---|
-| Poles | les pôles du dernier résultat, sur lui ; pas tant qu'un outil des courbes est actif, où on les prendrait pour ses points |
-| Curves | les courbes, sur l'objet et ses résultats |
-| Seam, Hard, Soft | parmi elles, les courbes marquées Seam, marquées Sharp, ou ni l'un ni l'autre ; une courbe des deux marques est dessinée si l'une des deux cases est cochée |
-| Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
-| Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé dans le fichier, sur l'objet, pour qu'un fichier rouvert les montre : quelque 35 Ko pour une Suzanne de 800 quads, ses lignes allégées au millième de sa taille |
-| Symmetry | la coupe du miroir des courbes sur l'objet |
+| Section | Case | Dessine, hors des outils |
+|---|---|---|
+| Inputs | Curves | les courbes, sur l'objet et ses résultats |
+| Inputs | Strict, Loose | parmi elles, les courbes dont le *Follow* est Strict, que les quads tiennent, ou Loose, que les quads suivent là où ils peuvent ; leurs marques se voient à leur couleur |
+| Inputs | Let Go | les courbes que le dernier remaillage a lâchées, sur une bande rouge, quoi que disent Strict et Loose, et leur nombre : les Strict qu'il n'a pas pu tenir quand il n'a rien fait, ou les Loose le long desquelles il n'a fait aucune arête ; cochée par défaut |
+| Inputs | Symmetry | la coupe du miroir des courbes sur l'objet |
+| Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Convert to Mesh Overlay* ferait courbes |
+| Inputs | Marked Sharp | les arêtes du maillage de l'objet marquées sharp, de la couleur d'une courbe marquée Sharp |
+| Inputs | Marked Seams | les arêtes marquées seam, de la couleur d'une courbe marquée Seam |
+| Outputs | Poles | les pôles du dernier résultat, sur lui ; pas tant qu'un outil des courbes est actif, où on les prendrait pour ses points |
+| Outputs | Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
+| Outputs | Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé dans le fichier, sur l'objet, pour qu'un fichier rouvert les montre : quelque 35 Ko pour une Suzanne de 800 quads, ses lignes allégées au millième de sa taille |
+
+Les arêtes marquées sont dessinées de la couleur des courbes qu'en fait *Convert to Mesh Overlay*.
+
+## Convert to Mesh Overlay
+
+Les arêtes de l'objet n'arrivent au remaillage que sous forme de courbes qui appartiennent à
+l'artiste : vues, éditées, abandonnées. Les réglages *Hard Edges*, *Marked Sharp* et *Marked Seams*,
+qui les faisaient lire sans qu'on les voie, sont retirés ; un fichier d'avant qui en avait un allumé
+le voit dit dans le bloc Input, qui précise qu'il n'est plus lu. Le bouton *Convert to Mesh
+Overlay*, dans le panneau *Mesh Overlays* de l'onglet Data, sous la liste des calques, ouvre une
+fenêtre :
+
+- **Source**, une des trois : Hard Edges, les arêtes plus vives que l'*Angle* donné dans la fenêtre
+  que suivraient les quads demandés maintenant, trouvées sur l'objet avec ses modificateurs ; Marked
+  Sharp ; Marked Seams. Les arêtes sont réunies en suites, une courbe chacune, coupées là où elles se
+  ramifient.
+- **Destination** : New Overlay, au nom de la source sauf si un autre nom est tapé ; ou un Mesh
+  Overlay du maillage, les courbes ajoutées après les siennes (Append) ou à leur place (Replace).
+
+Marked Sharp donne des courbes marquées Sharp, Marked Seams des courbes marquées Seam, Hard Edges des
+courbes simples : le résultat ne porte que les marques Sharp posées par l'artiste. Les courbes
+sont toutes *Strict* : les quads tiennent chacune, ou le remaillage dit celle qu'il n'a pas pu suivre,
+et l'artiste la retouche ou la passe en *Loose*. Avec un miroir,
+seules les courbes qui atteignent le côté dessiné sont gardées : le miroir donne les autres. Le
+calque écrit est suivi par le remaillage aussitôt.
+
+*Enable Remesh Project* convertit de même les arêtes que ses réponses suivent, vives ou marquées
+sharp, chaque sorte dans un calque à elle. *Start Default* n'en convertit aucune : c'est à l'artiste de le faire,
+et les arêtes vives d'un sculpt sont des milliers de détails, cherchés pendant des minutes. Les questions les
+cherchent sur un fil à part, le panneau disant *Finding the hard edges…* pendant ce temps.
+
+Le remaillage suit plusieurs calques, une case chacun dans le bloc Input : décoché, un calque est
+gardé et n'est plus lu ; supprimé, ses courbes s'en vont. Les arêtes vives converties sont celles de
+la taille des quads de ce moment : un changement de taille ultérieur ne les convertit pas à nouveau.
+
+## Courbes lâchées
+
+Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent
+sur les courbes (la propriété ID `openclare_let_go`) jusqu'au remaillage suivant, et le bloc Input du
+panneau openclare le dit dans un cadre : *Too many constraints for this quad size*, puis *Make the
+quads smaller*, ou *Ask for more quads* quand un nombre est demandé, *or simplify the curves let go*,
+avec leurs noms, et que *Openclare Inspect > Let Go* les montre. Un remaillage qui fait un maillage
+marque à la place les courbes Loose le long desquelles il n'a fait aucune arête, et le cadre dit
+combien.
 
 ## Hélices
 
@@ -36,9 +86,14 @@ Un maillage de triangles n'en a pas et n'est pas transmis.
 ## Code
 
 - `blender/openclare/base/inspect.py` : les cases, et l'outil actif.
-- `blender/openclare/bridge/inspect.py` : le panneau ; les courbes triées par leurs marques
+- `blender/openclare/bridge/inspect.py` : le panneau, Inputs et Outputs ; les courbes triées par leurs marques
   (`curve_inspected`) et la fin du projet (`ended`), données aux courbes par leurs crochets.
 - `blender/openclare/mesh_overlay/overlay.py` : `parts_drawn`, les courbes et la coupe.
+- `blender/openclare/remesh/preview.py` : les arêtes vives ; `blender/openclare/remesh/marked_drawn.py` :
+  les arêtes marquées.
+- `blender/openclare/remesh/convert.py` : les arêtes d'une source, réunies en suites ;
+  `blender/openclare/mesh_overlay/convert.py` : la fenêtre, et les courbes écrites dans le calque,
+  depuis les sources que `blender/openclare/bridge/__init__.py` lui donne par le crochet `convert_sources`.
 - `blender/openclare/remesh/poles.py` : `drawn`.
 - `blender/openclare/remesh/helices.py`, `blender/openclare/remesh/tmesh.py` (le T-mesh gardé par `watching.stop`).
-- Test : `blender/test_inspect.py`.
+- Tests : `blender/test_inspect.py`, `blender/test_convert_overlay.py`.

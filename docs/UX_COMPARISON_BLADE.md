@@ -56,7 +56,7 @@ This comparison describes openclare as it was then. Since 16 December 2026 it fo
 | 3.7 Ring a limb | Ring: a line across the limb makes a closed curve all round it (`CURVES-RING`) | None | — | Blade adds it later |
 | 3.8 Delete a curve | Delete Loop: hover lights it red with "Delete"; click (on release) deletes; 15 px (`CURVES-DELETE`) | Delete Curve: hover red; deletes **on press**; 12 px (`UC-DOM-25`) | Press against release; label; reach | On release in both (a press dragged away gives up, `INC-09`); the word beside the mouse in both |
 | 3.9 Delete every curve | *Clear* in the panel, no confirmation (`LIST-CLEAR`) | − removes a whole layer (`UC-DOM-34`) | — | Both ask before deleting more than one curve |
-| 3.10 Rename, hide, leave out a curve | Loops panel: rename, eye, checkbox (`LIST-CHOOSE`) | Per layer only: rename; no hide (`UC-DOM-34`, `INC-32`) | Per curve against per layer | Hide and rename per layer in both; openclare's per-curve settings (marks, mirror, locked) stay openclare's, they serve the remesh |
+| 3.10 Rename, hide, leave out a curve | Curves panel: rename, eye, checkbox (`LIST-CHOOSE`) | Per layer only: rename; no hide (`UC-DOM-34`, `INC-32`) | Per curve against per layer | Hide and rename per layer in both; openclare's per-curve settings (marks, mirror, locked) stay openclare's, they serve the remesh |
 
 ## 4. Selecting and editing
 

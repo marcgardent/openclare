@@ -9,9 +9,17 @@ and the mirror no longer at all once the project ended, the model shown
 applied as the mesh of the object. Patches and helices have no tool: their
 checkboxes alone show them.
 
+The panel has two sections: the inputs of the remesh, what it reads on the
+object (the curves, the cut of their mirror, the hard edges, the edges marked
+sharp or as seams), and its outputs, what it made (the poles, the helices, the
+patches).
+
 The meaning of each checkbox is read where its drawing is: the curves and
-the mirror by `mesh_overlay.overlay`, the poles by `remesh.poles`, the
-T-mesh of the patches by `remesh.tmesh`, the helices by `remesh.helices`.
+the mirror by `mesh_overlay.overlay`, the marked edges by
+`remesh.marked_drawn`, the poles by `remesh.poles`, the T-mesh of the
+patches by `remesh.tmesh`, the helices by `remesh.helices`. The hard edges
+are the preview of the Hard Edges setting (`remesh.preview`), whose toggle
+belongs to the window manager.
 """
 
 import bpy
@@ -42,24 +50,25 @@ class OpenclareInspect(bpy.types.PropertyGroup):
         default=False,
         update=redraw_views,
     )
-    seam: bpy.props.BoolProperty(
+    strict: bpy.props.BoolProperty(
         options=set(),
-        name="Seam",
-        description="Among the curves drawn outside the tool, those marked Seam",
+        name="Strict",
+        description="Among the curves drawn outside the tool, those the quads keep to (Follow: Strict)",
         default=True,
         update=redraw_views,
     )
-    hard: bpy.props.BoolProperty(
+    let_go: bpy.props.BoolProperty(
         options=set(),
-        name="Hard",
-        description="Among the curves drawn outside the tool, those marked Sharp",
+        name="Let Go",
+        description="The curves the last remesh let go of, on a red band: those Strict it could not hold when it "
+        "made nothing, or those Loose it made no edge along; drawn whatever Strict and Loose say",
         default=True,
         update=redraw_views,
     )
-    soft: bpy.props.BoolProperty(
+    loose: bpy.props.BoolProperty(
         options=set(),
-        name="Soft",
-        description="Among the curves drawn outside the tool, those marked neither Sharp nor Seam",
+        name="Loose",
+        description="Among the curves drawn outside the tool, those the quads follow where they can (Follow: Loose)",
         default=True,
         update=redraw_views,
     )
@@ -76,6 +85,22 @@ class OpenclareInspect(bpy.types.PropertyGroup):
         name="Patches",
         description="Draw over the object the T-mesh of its last remesh: its rectangles, the patches the quads are "
         "laid in, each in a soft colour, with their borders and the cuts of the layout",
+        default=False,
+        update=redraw_views,
+    )
+    marked_sharp: bpy.props.BoolProperty(
+        options=set(),
+        name="Marked Sharp",
+        description="Draw on the object the edges of its mesh marked sharp, in the colour of the curves marked Sharp: "
+        "what Convert to Mesh Overlay makes curves of",
+        default=False,
+        update=redraw_views,
+    )
+    marked_seams: bpy.props.BoolProperty(
+        options=set(),
+        name="Marked Seams",
+        description="Draw on the object the edges of its mesh marked as seams, in the colour of the curves marked "
+        "Seam: what Convert to Mesh Overlay makes curves of",
         default=False,
         update=redraw_views,
     )
