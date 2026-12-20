@@ -3967,3 +3967,156 @@ pub unsafe extern "C" fn openclare_patches_free(patches: *mut OpenclarePatches) 
         drop(unsafe { Box::from_raw(patches) });
     }
 }
+
+/// What [`openclare_forms`] gives back: the forms of a mesh at a size of
+/// detail, a triangle mesh of its own.
+pub struct OpenclareForms {
+    positions: Vec<f32>,
+    on_source: Vec<f32>,
+    triangles: Vec<u32>,
+    /// Empty when all went well.
+    error: CString,
+}
+
+/// The forms of a mesh at `detail` (see [`openclare::forms`]): the mesh
+/// remeshed evenly on itself to edges of a third of `detail`, then smoothed
+/// by a guided filter of its normals, which keeps the edges larger than
+/// `detail`; each of its vertices with the point of the mesh nearest to it.
+/// A `detail` of 0 gives the mesh as it is, cleaned.
+///
+/// - `positions`, `vertex_count`, `triangles`, `triangle_count`,
+///   `corner_vertices`, `corner_count`: as for [`openclare_remesh`]. They
+///   are copied: the caller may free them on return.
+///
+/// Returns a handle to free with [`openclare_forms_free`], never null.
+///
+/// # Safety
+///
+/// As for [`openclare_remesh`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+    detail: f64,
+) -> *mut OpenclareForms {
+    let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
+    // SAFETY: the caller vouches for the pointers and their lengths.
+    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::Forms, String> {
+        let input = unsafe { mesh.read() }?;
+        openclare::forms(&input, detail).map_err(|error| error.to_string())
+    }));
+    let made = match outcome {
+        Ok(Ok(forms)) => OpenclareForms {
+            positions: forms.mesh.positions.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect(),
+            on_source: forms.on_source.iter().flat_map(|p| [p.x as f32, p.y as f32, p.z as f32]).collect(),
+            triangles: forms.mesh.triangles.iter().flatten().copied().collect(),
+            error: CString::default(),
+        },
+        Ok(Err(message)) => {
+            OpenclareForms { positions: Vec::new(), on_source: Vec::new(), triangles: Vec::new(), error: text(message) }
+        }
+        Err(_) => OpenclareForms {
+            positions: Vec::new(),
+            on_source: Vec::new(),
+            triangles: Vec::new(),
+            error: text("openclare failed unexpectedly while making the forms".to_string()),
+        },
+    };
+    Box::into_raw(Box::new(made))
+}
+
+/// 1 if the forms were made, 0 if not or if `forms` is null.
+///
+/// # Safety
+///
+/// See [`openclare_forms_error`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_ok(forms: *const OpenclareForms) -> i32 {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { forms.as_ref() }.is_some_and(|forms| forms.error.is_empty()) as i32
+}
+
+/// Why the forms could not be made; empty if they were. Valid until freed.
+///
+/// # Safety
+///
+/// `forms` must be null or a handle from [`openclare_forms`] not yet freed;
+/// the same goes for every function below.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_error(forms: *const OpenclareForms) -> *const c_char {
+    // SAFETY: null or a live handle, by contract.
+    match unsafe { forms.as_ref() } {
+        Some(forms) => forms.error.as_ptr(),
+        None => c"no forms".as_ptr(),
+    }
+}
+
+/// How many vertices the forms have; 0 for null.
+///
+/// # Safety
+///
+/// See [`openclare_forms_error`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_vertex_count(forms: *const OpenclareForms) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { forms.as_ref() }.map_or(0, |forms| forms.positions.len() / 3)
+}
+
+/// How many triangles the forms have; 0 for null.
+///
+/// # Safety
+///
+/// See [`openclare_forms_error`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_triangle_count(forms: *const OpenclareForms) -> usize {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { forms.as_ref() }.map_or(0, |forms| forms.triangles.len() / 3)
+}
+
+/// Copies the positions of the forms, three floats a vertex, into
+/// `positions`, the point of the mesh they were made from nearest to each
+/// into `on_source`, and their triangles, three vertices each, into
+/// `triangles`; any may be null.
+///
+/// # Safety
+///
+/// See [`openclare_forms_error`]; the arrays must hold what the counts say.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_copy(
+    forms: *const OpenclareForms,
+    positions: *mut f32,
+    on_source: *mut f32,
+    triangles: *mut u32,
+) {
+    // SAFETY: null or a live handle, by contract.
+    let Some(forms) = (unsafe { forms.as_ref() }) else { return };
+    // SAFETY: the arrays hold what the counts say, by contract.
+    unsafe {
+        if !positions.is_null() {
+            std::ptr::copy_nonoverlapping(forms.positions.as_ptr(), positions, forms.positions.len());
+        }
+        if !on_source.is_null() {
+            std::ptr::copy_nonoverlapping(forms.on_source.as_ptr(), on_source, forms.on_source.len());
+        }
+        if !triangles.is_null() {
+            std::ptr::copy_nonoverlapping(forms.triangles.as_ptr(), triangles, forms.triangles.len());
+        }
+    }
+}
+
+/// Frees the forms. Null is fine; twice is not.
+///
+/// # Safety
+///
+/// See [`openclare_forms_error`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_free(forms: *mut OpenclareForms) {
+    if !forms.is_null() {
+        // SAFETY: made by `Box::into_raw` in `openclare_forms`.
+        drop(unsafe { Box::from_raw(forms) });
+    }
+}

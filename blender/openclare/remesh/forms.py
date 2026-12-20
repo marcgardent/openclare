@@ -1,0 +1,252 @@
+"""Forms: the source of a remesh with every detail smaller than its Detail
+Size smoothed out, the steps of a voxel remesh, the pores, the scratches;
+the forms larger than that stay (docs/INSPECT.md, Forms). The engine makes
+it (`engine.forms`): a triangle mesh of its own, held as a model of the
+object (`shown`), the menu of its modifier offering it between Source and
+Draft. Each of its vertices keeps the point of the source nearest to it
+(the attribute `ON_SOURCE`): what is found on the forms is laid back
+there, on the source.
+
+The hard edges are sought on the forms when the Detail Size is set
+(`given_of`, `finder_of`): Convert to Mesh Overlay, the questions of
+Enable Remesh Project and the preview of Openclare Inspect.
+
+Forms of millions of faces take minutes: they are made on a thread of their
+own (`Job`), and held for what reads them next while the shape and the
+Detail Size are those they were made for (`held`)."""
+
+import threading
+
+import bpy
+import numpy
+
+from ..base import engine, generations
+from ..base.objects import scale_of, stretch_of
+from . import shown
+from .request import engine_input
+from .settings import BASE_PRESET
+
+MODEL = "Forms"
+# The point of the source nearest to each vertex of the forms, in the space
+# of the object.
+ON_SOURCE = "openclare_on_source"
+# What the forms held were made for, on their holder: the Detail Size and
+# the scale of the object (`key_of`).
+KEY = "openclare_forms_key"
+# The generation of the shape (`generations`) each object's forms were made
+# from in this session, by its name. Forms of a file opened are taken as
+# made from its shape, as saved.
+MADE_AT = {}
+# The forms being made, by the name of their object.
+JOBS = {}
+
+
+def detail_of(owner):
+    """The Detail Size of `owner`, in the units of the scene; 0 for none."""
+    return owner.openclare.detail_size if owner is not None else 0.0
+
+
+def engine_detail(owner):
+    """The Detail Size in the units the engine is given the mesh in: the
+    object's own, before its scale when it is the same along all axes, as
+    for the sizes of the quads (`request.engine_settings_of`)."""
+    detail = detail_of(owner)
+    return detail if stretch_of(owner) is not None else detail / scale_of(owner)
+
+
+def key_of(owner):
+    """What the forms of `owner` depend on beside its shape: its Detail
+    Size, and its scale, by which the engine reads it."""
+    return f"{detail_of(owner):.6g} " + " ".join(f"{factor:.6g}" for factor in owner.matrix_world.to_scale())
+
+
+def held(owner):
+    """The holder of the forms of `owner` if they are those of its shape and
+    Detail Size now, or None."""
+    if owner is None or detail_of(owner) <= 0.0:
+        return None
+    holder = shown.holder(owner, MODEL)
+    if holder is None or holder.get(KEY) != key_of(owner) or ON_SOURCE not in holder.data.attributes:
+        return None
+    made = MADE_AT.get(owner.name)
+    if made is not None and made != generations.generation_of(owner.name):
+        return None
+    return holder
+
+
+def stale(owner):
+    """Whether `owner` asks for forms it has not: a Detail Size set, and no
+    forms held of its shape and size now."""
+    return detail_of(owner) > 0.0 and held(owner) is None
+
+
+class Given:
+    """What forms are read from, taken on Blender's thread for another to
+    use: the forms held, or the arrays of the source to make them of
+    (`made_of`). `forms` is (positions, on_source, triangles): positions as
+    the engine reads them, with the stretch of the object; the points on the
+    source in the space of the object."""
+
+    def __init__(self, name, key, generation, detail, stretch, source=None, forms=None):
+        self.name, self.key, self.generation = name, key, generation
+        self.detail, self.stretch = detail, stretch
+        self.source, self.forms = source, forms
+        # Whether the forms were made here, to be held once done.
+        self.made = False
+
+
+def arrays_of(holder, stretch):
+    """The forms held by `holder` as `Given.forms` reads them."""
+    mesh = holder.data
+    positions = numpy.empty((len(mesh.vertices), 3), numpy.float32)
+    mesh.vertices.foreach_get("co", positions.ravel())
+    on_source = numpy.empty((len(mesh.vertices), 3), numpy.float32)
+    mesh.attributes[ON_SOURCE].data.foreach_get("vector", on_source.ravel())
+    corners = numpy.empty(len(mesh.loops), numpy.uint32)
+    mesh.loops.foreach_get("vertex_index", corners)
+    if stretch is not None:
+        positions *= stretch
+    return positions, on_source, corners.reshape(-1, 3)
+
+
+def given_of(owner, depsgraph, fresh=False):
+    """What the forms of `owner` are read from: those held, unless `fresh`
+    asks for new ones; otherwise its shape as seen, with its modifiers, to
+    make them of. None when no Detail Size is set."""
+    if detail_of(owner) <= 0.0:
+        return None
+    stretch = stretch_of(owner)
+    given = Given(owner.name, key_of(owner), generations.generation_of(owner.name), engine_detail(owner), stretch)
+    holder = None if fresh else held(owner)
+    if holder is not None:
+        given.forms = arrays_of(holder, stretch)
+        return given
+    evaluated = shown.evaluated(owner, depsgraph)
+    source = evaluated.to_mesh()
+    try:
+        given.source = engine_input(source, BASE_PRESET, {}, None, copy=True, stretch=stretch)
+    finally:
+        evaluated.to_mesh_clear()
+    return given
+
+
+def made_of(given):
+    """The forms of `given`, made by the engine if they are not held: on any
+    thread, touching nothing of Blender."""
+    if given.forms is None:
+        source = given.source
+        vertices, triangles, corners = source.counts
+        positions, on_source, made = engine.forms(
+            source.addresses[0], vertices, source.addresses[1], triangles, source.addresses[2], corners, given.detail
+        )
+        if given.stretch is not None:
+            on_source /= given.stretch
+        given.forms, given.made, given.source = (positions, on_source, made), True, None
+    return given.forms
+
+
+def finder_of(given):
+    """A finder of the hard edges of the forms of `given`, and where each of
+    their vertices lands on the source, in the space of the object: the
+    edges it finds are drawn and made curves there. On any thread."""
+    positions, on_source, triangles = made_of(given)
+    finder = engine.HardEdgeFinder(positions.ctypes.data, len(positions), triangles.ctypes.data, len(triangles), None, 0)
+    return finder, on_source
+
+
+def hold(owner, given, show):
+    """Holds the forms of `given` in `owner` as its model Forms if they are
+    still of its shape and Detail Size; `show` shows them. Returns whether
+    they were held."""
+    if given.forms is None or given.key != key_of(owner) or given.generation != generations.generation_of(owner.name):
+        return False
+    positions, on_source, triangles = given.forms
+    if given.stretch is not None:
+        positions = positions / given.stretch
+    mesh = bpy.data.meshes.new(f"{owner.name} forms")
+    mesh.vertices.add(len(positions))
+    mesh.vertices.foreach_set("co", positions.ravel())
+    mesh.loops.add(3 * len(triangles))
+    mesh.loops.foreach_set("vertex_index", triangles.astype(numpy.int32).ravel())
+    mesh.polygons.add(len(triangles))
+    mesh.polygons.foreach_set("loop_start", numpy.arange(0, 3 * len(triangles), 3, dtype=numpy.int32))
+    mesh.update()
+    mesh.attributes.new(ON_SOURCE, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", on_source.ravel())
+    holder = shown.hold_model(owner, mesh, MODEL, show)
+    holder[KEY] = given.key
+    MADE_AT[owner.name] = given.generation
+    return True
+
+
+def drop(owner):
+    """Drops the forms of `owner`: no Detail Size is set."""
+    MADE_AT.pop(owner.name, None)
+    shown.drop_model(owner, MODEL)
+
+
+def redraw():
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            area.tag_redraw()
+
+
+class Job:
+    """The forms of an object made on a thread of their own, Blender free
+    meanwhile, then held and shown."""
+
+    def __init__(self, owner):
+        self.given = given_of(owner, bpy.context.evaluated_depsgraph_get(), fresh=True)
+        self.name, self.error = owner.name, None
+        self.thread = threading.Thread(target=self.work, name="openclare forms", daemon=True)
+        JOBS[self.name] = self
+        self.thread.start()
+        bpy.app.timers.register(self.poll, first_interval=0.25)
+
+    def work(self):
+        try:
+            made_of(self.given)
+        except engine.EngineError as error:
+            self.error = error
+
+    def poll(self):
+        if self.thread.is_alive():
+            return 0.25
+        if JOBS.get(self.name) is self:
+            del JOBS[self.name]
+        owner = bpy.data.objects.get(self.name)
+        if owner is not None and self.error is None:
+            if not hold(owner, self.given, show=True) and stale(owner):
+                # The shape or the size changed meanwhile: again.
+                start(owner)
+        redraw()
+        return None
+
+
+def making(owner):
+    """Whether the forms of `owner` are being made."""
+    return owner is not None and owner.name in JOBS
+
+
+def start(owner):
+    """Makes the forms of `owner` on a thread of their own, unless they are
+    being made: the job that ends makes them again if they changed since."""
+    if making(owner) or detail_of(owner) <= 0.0:
+        return
+    if bpy.app.background:
+        given = given_of(owner, bpy.context.evaluated_depsgraph_get(), fresh=True)
+        made_of(given)
+        hold(owner, given, show=True)
+        return
+    Job(owner)
+
+
+def detail_changed(settings, context):
+    """The Detail Size was changed: the forms are made again, or dropped
+    with it."""
+    owner = settings.id_data
+    if not isinstance(owner, bpy.types.Object) or owner.type != "MESH":
+        return
+    if detail_of(owner) <= 0.0:
+        drop(owner)
+    elif held(owner) is None:
+        start(owner)

@@ -60,6 +60,6 @@ pub use config::RemeshConfig;
 pub use error::{Error, Result};
 pub use mesh::{PolyMesh, TriMesh};
 pub use pipeline::{Params, Pole, Report, Target, remesh};
-pub use preprocess::{GuideCurve, HardEdges};
+pub use preprocess::{Forms, GuideCurve, HardEdges, forms};
 pub use recorder::{Recorder, Silent};
 pub use remesher::{Analysis, Guides, HardEdgeFinder, ImposedPole, Method, Remesher};

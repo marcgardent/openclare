@@ -1,0 +1,190 @@
+"""Forms: the source with its details smaller than its Detail Size smoothed
+out, a model of the object the Show menu offers between Source and Draft;
+the hard edges sought on it when the Detail Size is set, and laid back on
+the source.
+
+Run with (no screen needed):
+blender -b --factory-startup --python-exit-code 1 --python blender/test_forms.py"""
+
+import math
+import pathlib
+import sys
+
+import bpy
+import numpy
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import openclare  # noqa: E402
+from openclare.base import generations  # noqa: E402
+from openclare.remesh import convert, forms, job, preview, shown  # noqa: E402
+from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
+
+openclare.register()
+context = bpy.context
+
+
+class Clicked(job.Background, openclare.remesh.remeshing.Remeshing):
+    """Remesh to Quads, clicked, without its window (`test_refined_keeps_draft.py`)."""
+
+    drafts = clicked = True
+
+    def __init__(self):
+        self.draft, self.draft_object, self.curves = False, None, []
+
+    def report(self, kind, message):
+        pass
+
+
+def click(owner):
+    """What a click of Remesh to Quads does on `owner`, to the end."""
+    operator = Clicked()
+    operator.original = owner
+    first = operator.draft_comes_first(owner)
+    given, release = operator.begin(context, owner, copy=True)
+    release()
+    run = job.Run(given, draft=first)
+    run.thread.start()
+    run.thread.join()
+    assert run.error is None, run.error
+    if first:
+        operator.show_draft(context, run)
+    made = operator.finish(context, owner, run.made, run.given)
+    assert OPENCLARE_OT_remesh.done(operator, context, made) == {"FINISHED"}
+
+for obj in list(bpy.data.objects):
+    bpy.data.objects.remove(obj)
+# A ball made of blocks: steps of 4 cm all over a sphere of 1 m, as a
+# voxel remesh leaves them, each an edge sharper than the angle.
+bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, segments=64, ring_count=32)
+ball = context.active_object
+blocks = ball.modifiers.new("Blocks", "REMESH")
+blocks.mode, blocks.octree_depth, blocks.use_remove_disconnected = "BLOCKS", 6, False
+context.view_layer.update()
+settings = ball.openclare
+settings.project_enabled = True
+settings.target, settings.largest_quad = "SIZE", 0.25
+angle = math.radians(30.0)
+
+
+steps = convert.lines_of(ball, "HARD", angle)
+assert len(steps) > 20, f"{len(steps)} curves along the steps"
+assert shown.models_held(ball) == ("Source",)
+source_faces = len(ball.evaluated_get(context.evaluated_depsgraph_get()).data.polygons)
+print(f"WITHOUT FORMS: {len(steps)} curves along the steps")
+
+# A Detail Size makes the forms (here, in the background, at once), held as
+# a model the menu offers, and shown.
+settings.detail_size = 0.2
+holder = forms.held(ball)
+assert holder is not None and shown.holder(ball, "Forms") == holder
+assert shown.models_held(ball) == ("Source", "Forms") and shown.choice(ball) == "Forms"
+assert forms.ON_SOURCE in holder.data.attributes
+assert 0 < len(holder.data.polygons) < source_faces
+print(f"FORMS: {len(holder.data.vertices)} vertices, held and shown")
+
+# The steps are gone from the forms: the hard edges sought there are few,
+# and lie on the source.
+smooth = convert.lines_of(ball, "HARD", angle)
+assert len(smooth) < len(steps) // 4, f"{len(smooth)} curves on the forms, {len(steps)} on the source"
+# What is found on the forms is laid on the source: every vertex of the
+# forms, at which the edges found there are given, is a point of it.
+positions, kept, left_out = convert.hard_edges(ball, context.evaluated_depsgraph_get(), angle)
+assert len(positions) == len(holder.data.vertices), (len(positions), len(holder.data.vertices), len(left_out))
+shown.choose(ball, "Source")
+context.view_layer.update()
+tree = BVHTree.FromObject(ball, context.evaluated_depsgraph_get())
+farthest = max(tree.find_nearest(point)[3] for point in positions)
+assert farthest < 1e-4, f"a vertex of the forms lands {farthest} off the source"
+print(f"ON THE FORMS: {len(smooth)} curves; {len(left_out) // 2} edges left out, laid on the source")
+
+# The preview of Openclare Inspect seeks them on the forms too, and draws
+# them where the forms land on the source; without forms held, it makes
+# them, and they are held once it is done.
+NOW = [0.0]
+
+
+def preview_steps(seconds):
+    end = NOW[0] + seconds
+    while NOW[0] < end:
+        NOW[0] += preview.TICK
+        preview.step(NOW[0])
+        if preview.state.job is not None:
+            preview.state.job.thread.join()
+
+
+context.window_manager.openclare_show_hard_edges = True
+preview_steps(2.0)
+assert preview.state.status == preview.CURRENT, (preview.state.status, preview.state.error)
+assert len(preview.state.shape.positions) == len(holder.data.vertices)
+# As after an edit of the shape: the forms of before are no more.
+forms.drop(ball)
+generations.state.generations[ball.name] = generations.generation_of(ball.name) + 1
+preview_steps(2.0)
+assert preview.state.status == preview.CURRENT, (preview.state.status, preview.state.error)
+holder = forms.held(ball)
+assert holder is not None and len(preview.state.shape.positions) == len(holder.data.vertices)
+context.window_manager.openclare_show_hard_edges = False
+preview_steps(0.5)
+print("PREVIEW: sought on the forms, which it makes when none are held")
+
+# The edges of a cube are forms, not grain: kept sharp on its forms, found
+# there and laid on it.
+bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
+cube = context.active_object
+fine = cube.modifiers.new("Fine", "SUBSURF")
+fine.subdivision_type, fine.levels = "SIMPLE", 4
+cube.openclare.project_enabled = True
+cube.openclare.target, cube.openclare.largest_quad = "SIZE", 0.25
+cube.openclare.detail_size = 0.2
+edges = convert.lines_of(cube, "HARD", angle)
+shown.choose(cube, "Source")
+context.view_layer.update()
+tree = BVHTree.FromObject(cube, context.evaluated_depsgraph_get())
+length = 0.0
+for points, closed in edges:
+    for point in points:
+        assert tree.find_nearest(point)[3] < 1e-4, f"{point} is off the cube"
+    length += float(numpy.linalg.norm(numpy.diff(points, axis=0), axis=1).sum())
+assert length > 0.9 * 24.0, f"{length} of the 24 of the edges of the cube found on its forms"
+print(f"CUBE: {len(edges)} curves along {length:.1f} of its 24 of edges, laid on it")
+for obj in (ball, cube):
+    obj.select_set(obj == ball)
+context.view_layer.objects.active = ball
+
+# Held while the shape and the size are those they were made for; a change
+# of either asks for new ones.
+assert not forms.stale(ball)
+forms.MADE_AT[ball.name] = generations.generation_of(ball.name) - 1
+assert forms.held(ball) is None and forms.stale(ball)
+forms.MADE_AT[ball.name] = generations.generation_of(ball.name)
+assert forms.held(ball) is not None
+ball.scale = (2.0, 2.0, 2.0)
+context.view_layer.update()
+assert forms.stale(ball), "forms made at another scale are held"
+ball.scale = (1.0, 1.0, 1.0)
+context.view_layer.update()
+# Made again, as the panel's button does.
+bpy.ops.object.openclare_make_forms()
+assert forms.held(ball) is not None
+print("HELD: while the shape, the scale and the size stay")
+
+# A remesh takes its own models beside them: the forms stay, offered first.
+faces = len(ball.data.polygons)
+click(ball)
+models = shown.models_held(ball)
+assert models[:2] == ("Source", "Forms") and len(models) > 2, models
+assert forms.held(ball) is not None and shown.choice(ball) in models[2:]
+# It read the source, not the forms shown before it ran.
+assert len(ball.data.polygons) == faces
+print(f"REMESH: the menu offers {models}")
+
+# No Detail Size: the forms go, the menu no longer offers them.
+shown.choose(ball, "Forms")
+settings.detail_size = 0.0
+assert shown.holder(ball, "Forms") is None and "Forms" not in shown.models_held(ball)
+assert shown.choice(ball) != "Forms"
+assert len(convert.lines_of(ball, "HARD", angle)) == len(steps)
+print("DROPPED: no Detail Size, no forms; the hard edges are those of the source")
+
+print("FORMS OK")

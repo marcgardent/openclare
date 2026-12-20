@@ -1,0 +1,129 @@
+//! The forms of a mesh at a size of detail (`openclare::forms`): what is
+//! smaller than the detail is smoothed out, what is larger stays, and each
+//! vertex knows where it lands on the source.
+
+use std::collections::HashMap;
+
+use openclare::math::Rng;
+use openclare::mesh::primitives;
+use openclare::{TriMesh, forms};
+
+/// A unit sphere whose vertices are moved in and out at random by 2 %: the
+/// grain of a sculpt, far smaller than the sphere.
+fn grainy_sphere() -> TriMesh {
+    let mut sphere = primitives::icosphere(5);
+    let mut random = Rng::new(7);
+    for p in &mut sphere.positions {
+        *p *= 1.0 + 0.04 * (random.next_f64() - 0.5);
+    }
+    sphere
+}
+
+/// The mean distance of the vertices from the centre, and how much it
+/// varies: the root mean square of the distances off that mean.
+fn radii(mesh: &TriMesh) -> (f64, f64) {
+    let count = mesh.positions.len() as f64;
+    let mean = mesh.positions.iter().map(|p| p.length()).sum::<f64>() / count;
+    let squares: f64 = mesh.positions.iter().map(|p| (p.length() - mean).powi(2)).sum();
+    (mean, (squares / count).sqrt())
+}
+
+#[test]
+fn the_grain_goes_and_the_sphere_stays() {
+    let source = grainy_sphere();
+    let made = forms(&source, 0.2).unwrap();
+    let (_, before) = radii(&source);
+    let (mean, after) = radii(&made.mesh);
+    assert!(after < 0.3 * before, "the grain stays: {before} before, {after} after");
+    // The sphere keeps its size: the vertices fit the planes of the faces,
+    // they are not drawn in as heat draws them.
+    assert!((mean - 1.0).abs() < 0.01, "mean radius {mean}");
+    // Edges of about a third of the detail.
+    assert!(made.mesh.triangles.len() < source.triangles.len());
+}
+
+#[test]
+fn each_vertex_lands_on_the_source() {
+    let source = grainy_sphere();
+    let made = forms(&source, 0.2).unwrap();
+    assert_eq!(made.on_source.len(), made.mesh.positions.len());
+    for (p, on) in made.mesh.positions.iter().zip(&made.on_source) {
+        // On the grainy sphere, which is within 2 % of the unit sphere,
+        // and near the vertex it was found from.
+        assert!((on.length() - 1.0).abs() < 0.021, "{on:?} is off the source");
+        assert!((*on - *p).length() < 0.05, "{on:?} is far from {p:?}");
+    }
+}
+
+#[test]
+fn a_detail_of_zero_gives_the_source() {
+    let source = primitives::cube(4);
+    let made = forms(&source, 0.0).unwrap();
+    assert_eq!(made.mesh.triangles.len(), source.triangles.len());
+    assert_eq!(made.on_source, made.mesh.positions);
+}
+
+#[test]
+fn an_open_border_stays_flat_and_in_place() {
+    // A flat square with a bump smaller than the detail: the bump goes,
+    // the border slides along itself, and nothing leaves the plane.
+    let mut plane = primitives::plane(40);
+    for p in &mut plane.positions {
+        let r = (p.x * p.x + p.y * p.y).sqrt();
+        if r < 0.1 {
+            p.z = 0.05 * (1.0 - r / 0.1);
+        }
+    }
+    let made = forms(&plane, 0.3).unwrap();
+    let highest = made.mesh.positions.iter().map(|p| p.z.abs()).fold(0.0, f64::max);
+    assert!(highest < 0.01, "the bump stays {highest} high");
+    // The border spreads along itself: its sides stay where they were, its
+    // corners round off within the detail; nothing leaves the square.
+    for p in &made.mesh.positions {
+        assert!(p.x.abs() <= 1.0 + 1e-9 && p.y.abs() <= 1.0 + 1e-9, "{p:?} left the square");
+    }
+    let mid_side = made
+        .mesh
+        .positions
+        .iter()
+        .filter(|p| p.x.abs().max(p.y.abs()) > 1.0 - 1e-6 && p.x.abs().min(p.y.abs()) < 0.5)
+        .count();
+    assert!(mid_side >= 8, "{mid_side} vertices on the middles of the sides");
+    let corner = made.mesh.positions.iter().map(|p| p.x.abs().min(p.y.abs())).fold(0.0, f64::max);
+    assert!(corner > 1.0 - 0.3, "the corners go deeper than the detail: {corner}");
+}
+
+#[test]
+fn the_edges_of_a_cube_stay_sharp() {
+    // A cube of side 2 in fine triangles, with a grain of 1 % of its side:
+    // at a detail of a tenth of its side, the grain goes, its twelve edges
+    // stay, sharper than the angle of a hard edge all along.
+    let mut cube = primitives::cube(32);
+    let mut random = Rng::new(11);
+    for p in &mut cube.positions {
+        *p += openclare::math::Vec3::new(random.next_f64(), random.next_f64(), random.next_f64()) * 0.02 - 0.01;
+    }
+    let made = forms(&cube, 0.2).unwrap().mesh;
+    let mut faces_of: HashMap<(u32, u32), Vec<usize>> = HashMap::new();
+    for (f, t) in made.triangles.iter().enumerate() {
+        for k in 0..3 {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            faces_of.entry((a.min(b), a.max(b))).or_default().push(f);
+        }
+    }
+    let mut sharp_length = 0.0;
+    for (&(a, b), faces) in &faces_of {
+        if let [f, g] = faces[..] {
+            let (n, m) = (made.area_vector(f).normalize(), made.area_vector(g).normalize());
+            if n.dot(m) < 30f64.to_radians().cos() {
+                let (p, q) = (made.positions[a as usize], made.positions[b as usize]);
+                let middle = (p + q) * 0.5;
+                // On an edge of the cube: two of its coordinates near ±1.
+                let near = [middle.x, middle.y, middle.z].iter().filter(|c| (c.abs() - 1.0).abs() < 0.1).count();
+                assert!(near >= 2, "a sharp edge at {middle:?}, off the edges of the cube");
+                sharp_length += (q - p).length();
+            }
+        }
+    }
+    assert!(sharp_length > 0.9 * 24.0, "only {sharp_length} of the 24 of the edges of the cube are sharp");
+}
