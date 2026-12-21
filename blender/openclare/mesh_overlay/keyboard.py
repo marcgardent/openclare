@@ -42,7 +42,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
 from . import (
-    attributes, edit, edit_session, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state,
+    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state,
 )
 
 
@@ -1133,7 +1133,9 @@ class OPENCLARE_TL_loops_keyboard(tool_state.LoopTool):
     def draw_settings(context, layout, tool):
         draw_header(context, layout)
         layout.menu(edit.OPENCLARE_MT_handle_type.bl_idname)
-        layout.prop(tool.operator_properties(edit.OPENCLARE_OT_loop_edit.bl_idname), "edge_snap")
+        properties = tool.operator_properties(edit.OPENCLARE_OT_loop_edit.bl_idname)
+        if hooks.experimental_shown():
+            layout.prop(properties, "edge_snap", icon="EXPERIMENTAL")
 
 
 CLASSES = (OPENCLARE_OT_loops_middle_click, OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,

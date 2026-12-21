@@ -436,6 +436,10 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
 
 ### DOM-04 · Tenir un trait sur une arête vive
 
+Expérimental : l'accroche entasse des points et ralentit encore Blender, elle n'est donc montrée,
+avec l'icône des fonctions expérimentales, que quand elles le sont ; cachée, elle est éteinte, dans
+Draw comme dans Edit.
+
 1. USER, dans *Draw*, coche *Snap to Hard Edges* dans l'en-tête, et règle le rayon d'accroche.
 2. SYSTEM tient le point qui trace sur l'arête vive la plus proche dans le rayon d'accroche, dessiné
    autour de la souris, et tourne au coin où deux arêtes vives se rejoignent.

@@ -23,7 +23,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, glyphs, pixels
 from ..base.icons import draw_logo
-from . import attributes, draw, edit, keyboard, loops, mirror, overlay, pull, shortcuts, tool_state
+from . import attributes, draw, edit, hooks, keyboard, loops, mirror, overlay, pull, shortcuts, tool_state
 from .overlay import curve_colour
 
 # The classes of the modes, in the blocks of the column (`tool_state.BLOCKS`,
@@ -498,7 +498,7 @@ def draw_cursor_hover(mouse):
     if properties is None:
         return
     colour = curve_colour(attributes.marks_of(properties))
-    draw.draw_snap(context, mouse, properties.snap_radius, properties.edge_snap, colour)
+    draw.draw_snap(context, mouse, properties.snap_radius, hooks.edge_snap(properties), colour)
     draw.draw_mirror_side(context, owner, mouse, corner, properties)
 
 

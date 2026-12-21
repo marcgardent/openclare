@@ -298,7 +298,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.timings.ready()
             return {"RUNNING_MODAL"}
         self.waiting = None
-        self.begin(context, mouse, start, on_edge=self.edge_snap)
+        self.begin(context, mouse, start, on_edge=hooks.edge_snap(self))
         context.window_manager.modal_handler_add(self)
         context.region.tag_redraw()
         self.timings.ready()
@@ -387,7 +387,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.head = head
             changed = False
             if pull != (0.0, 0.0):
-                if not self.edge_snap:
+                if not hooks.edge_snap(self):
                     point = pixels.hit(context, self.owner, self.tree, head)
                 else:
                     point, edge = pixels.on_edge(context, self.owner, self.tree, head, self.snap_radius,
@@ -426,7 +426,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             if len(kept) != 1 or len(kept[0][0]) != len(reaching):
                 self.dropped = kept[0][0][-1] if kept else reaching[0]
             changed = changed or (was is None) != (self.dropped is None)
-            if self.ahead or changed or self.rope > 0.0 or (self.edge_snap and pull != (0.0, 0.0)):
+            if self.ahead or changed or self.rope > 0.0 or (hooks.edge_snap(self) and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -523,7 +523,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def draw_pull(self, context):
         """The rope, from the point that draws to the mouse, and the point;
         the circle of the snap round the point."""
-        draw_snap(context, self.head, self.snap_radius, self.edge_snap, self.colour)
+        draw_snap(context, self.head, self.snap_radius, hooks.edge_snap(self), self.colour)
         draw_close(context, self.owner.matrix_world, self.stroke, self.close, self.colour)
         draw_ahead(context, self.owner, getattr(self, "ahead", ()))
         draw_dropped(context, self.owner, getattr(self, "dropped", None), self.mouse)
@@ -1143,9 +1143,7 @@ class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
             return
         draw_marks(layout, properties)
         layout.prop(properties, "rope")
-        layout.prop(properties, "edge_snap")
-        if properties.edge_snap:
-            layout.prop(properties, "snap_radius")
+        hooks.draw_edge_snap(layout, properties)
         layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 
 
