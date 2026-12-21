@@ -205,6 +205,11 @@ tracé, combien de quads la courbe prend et à quelle distance passe la ligne d'
 nombre d'arêtes autour d'une courbe fermée n'est plus que dans la liste *Curves*, plus écrit dans la
 vue (Marc, 6 décembre 2026).
 
+Sur une arête vive, là où un sol rencontre un mur, la rangée se plie sur l'arête : un côté sur
+chaque face, chacun large de `h`, en marchant sur la surface. Le sens de la surface en un point de
+la courbe est la moyenne des faces autour, pour que la face trouvée la plus proche, l'une ou
+l'autre au hasard, ne choisisse pas le côté.
+
 Là où les quads ne peuvent pas se poser, ils sont dessinés en rouge :
 
 - un virage plus serré que `h` (la rangée intérieure se replie) ;
