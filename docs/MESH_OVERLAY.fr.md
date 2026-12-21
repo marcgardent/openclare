@@ -266,6 +266,9 @@ Process. Les gestes qui font la même chose forment un seul cas : un pas les nom
   l'outil allumé ; aucune touche des courbes ne retombe sur l'objet. Un outil n'a pas de touche à lui :
   seuls un appui ou un clic gauche nus sont à l'outil allumé ; avec une touche tenue (Shift, Ctrl,
   Alt), c'est une touche des courbes, dans tout outil. Les réglages d'un outil sont dans son en-tête.
+  Une exception, comme en Sculpt Mode : dans *Draw Curve* et *Pull to Hard Edges*, F règle le rayon du
+  cercle autour de la souris, celui de l'accroche ou de la brosse ; la souris éloignée de son centre le
+  dimensionne, son rayon écrit dedans, un clic le garde, Échap le remet.
 - **R3.** Tout se passe sur la surface telle que le viewport la montre ; un endroit hors du modèle est
   refusé ou sauté.
 - **R4.** Échap OU le bouton droit annule tout geste et remet tout en place, en retirant ce qu'il a
@@ -381,6 +384,7 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
 | Tourner, mettre à l'échelle | R, S | en-tête *Rotate*, *Scale* ; un toucher valide | DOM-08 |
 | Courber un segment, une poignée | glisser la ligne, une poignée | *Edit Curve*, glisser | DOM-09 |
 | Snap to Hard Edges | Ctrl tenu pendant le glisser l'inverse | en-tête d'*Edit Curve* | DOM-08 |
+| Rayon de l'accroche, de la brosse | F, puis la souris ; un clic le garde | en-tête de *Draw Curve*, de *Pull* | R2 |
 | Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
 | Tirer des courbes sur les arêtes vives | — | *Pull*, glisser | DOM-26 |
 | Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
@@ -559,7 +563,8 @@ l'icône des fonctions expérimentales en rouge, que quand les Alpha le sont ; c
 - 1d. Plus de deux points : SYSTEM les épingle comme le ferait un lasso (DOM-19, 2).
 - 1e. A et B sont deux bouts : SYSTEM fusionne les deux courbes en une seule, un segment de A à B ;
   aucun pin.
-- 1f. F marche dans tous les outils (R2), sur les points sélectionnés.
+- 1f. F marche dans tous les outils (R2), sur les points sélectionnés, sauf dans *Draw Curve* et *Pull to Hard
+  Edges*, où il règle le rayon du cercle autour de la souris (R2) ; Ctrl P y joint.
 
 ### DOM-15 · Supprimer, dissoudre
 

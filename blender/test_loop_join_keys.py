@@ -1,7 +1,8 @@
-"""F joins two points in every mode of the Loops tool (docs/PINS.md UC3,
-docs/MESH_OVERLAY.md DOM-14 and R2), driven by real events: two ends of two curves
-chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves into
-one; an end and an inner point of another curve, F pressed in the Draw mode,
+"""F and Ctrl P join two points in the modes of the Loops tool (docs/PINS.md
+UC3, docs/MESH_OVERLAY.md DOM-14 and R2), driven by real events: two ends of two
+curves chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves
+into one; an end and an inner point of another curve, Ctrl P pressed in the
+Draw mode, where F sets the radius of the snap,
 complete the curve of the end with a new point there, pinned with the inner
 point; in the Draw mode, a stroke held across a curve lights the pin it
 would make before the release.
@@ -79,10 +80,10 @@ def click(at, **keys):
     event("LEFTMOUSE", "RELEASE", at, **keys)
 
 
-def key(kind, at):
+def key(kind, at, **keys):
     event("MOUSEMOVE", "NOTHING", at)
-    event(kind, "PRESS", at)
-    event(kind, "RELEASE", at)
+    event(kind, "PRESS", at, **keys)
+    event(kind, "RELEASE", at, **keys)
 
 
 def owner():
@@ -167,9 +168,13 @@ def draw_mode():
     click(column_button("openclare.loop_draw"))
 
 
-def press_f_in_draw_mode():
+def press_ctrl_p_in_draw_mode():
+    # In Draw Curve F sets the radius of the snap (radius.py): Ctrl P joins.
     assert tool_state.loop_tool(bpy.context) == "openclare.loop_draw", tool_state.loop_tool(bpy.context)
-    key("F", pixel((0.0, -1.0, 0.6)))
+    at = pixel((0.0, -1.0, 0.6))
+    event("LEFT_CTRL", "PRESS", at)
+    key("P", at, ctrl=True)
+    event("LEFT_CTRL", "RELEASE", at)
 
 
 def stroke_ahead():
@@ -234,7 +239,7 @@ def check_pinned():
     new = arc.controls[-1]
     inner = ring.controls[STATE["inner"]]
     assert new.pin_kind == pin_cycles.X and math.dist(new.co, inner.co) < 1e-5, (tuple(new.co), tuple(inner.co))
-    print("JOIN: F in the Draw mode completed the curve of the end and pinned it to the inner point")
+    print("JOIN: Ctrl P in the Draw mode completed the curve of the end and pinned it to the inner point")
 
 
 def wait():
@@ -244,7 +249,7 @@ def wait():
 PAUSE = [wait] * 6
 STEPS = ([warm_up, wait, choose_ends] + PAUSE + [add_second_end] + PAUSE + [pin_mode] + PAUSE
          + [press_f_in_pin_mode, wait, check_fused] + PAUSE + [back_to_keys] + PAUSE + [choose_end_and_inner] + PAUSE
-         + [add_inner] + PAUSE + [draw_mode] + PAUSE + [press_f_in_draw_mode, wait, check_pinned] + PAUSE
+         + [add_inner] + PAUSE + [draw_mode] + PAUSE + [press_ctrl_p_in_draw_mode, wait, check_pinned] + PAUSE
          + [stroke_ahead, wait, check_ahead] + PAUSE + [stroke_to_ring, wait, check_under_mouse, wait, wait,
                                                          check_released_on_ring])
 

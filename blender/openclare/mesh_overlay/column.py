@@ -23,7 +23,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, glyphs, pixels
 from ..base.icons import draw_logo
-from . import attributes, draw, edit, hooks, keyboard, loops, mirror, overlay, pull, shortcuts, tool_state
+from . import attributes, draw, edit, hooks, keyboard, loops, mirror, overlay, pull, radius, shortcuts, tool_state
 from .overlay import curve_colour
 
 # The classes of the modes, in the blocks of the column (`tool_state.BLOCKS`,
@@ -376,6 +376,7 @@ CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, keyboard.OPENCLARE_
 def register():
     draw.register()
     pull.register()
+    radius.register()
     keyboard.register()
     shortcuts.register()
     for cls in CLASSES:
@@ -401,6 +402,7 @@ def unregister():
     shortcuts.unregister()
     keyboard.unregister()
     ICONS.clear()
+    radius.unregister()
     pull.unregister()
     draw.unregister()
 

@@ -109,7 +109,8 @@ d'une même courbe : un seul endroit, cerclés de bleu, en glisser un glisse les
 épingle les points dedans et un point de contrôle posé sur chaque autre courbe qui le traverse ; sans
 point dedans, là où deux courbes s'y croisent. Deux bouts de ligne pris seuls fusionnent, sans pin :
 les deux courbes n'en font qu'une, ou une courbe se ferme. Alt+P désépingle les points choisis.
-F joint deux points choisis : les deux bouts d'une courbe la ferment ; de deux courbes, la courbe de l'un
+F joint deux points choisis, dans tous les modes sauf *Draw Curve* et *Pull to Hard Edges*, où F règle le
+rayon du cercle autour de la souris comme en Sculpt Mode et Ctrl P joint : les deux bouts d'une courbe la ferment ; de deux courbes, la courbe de l'un
 est complétée d'un nouveau point à l'endroit de l'autre, épinglé avec lui ([PINS.fr.md](PINS.fr.md) UC3). Ce sont des **hard
 pins**, déclarés et gardés dans le fichier ; là où des courbes se croisent sans hard pin, c'est un
 **soft pin**, un point pâle retrouvé quand les courbes bougent et qui disparaît quand elles ne se
