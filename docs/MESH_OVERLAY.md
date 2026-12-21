@@ -251,7 +251,9 @@ do the same thing are one case: a step names them joined by **OR**.
 - **R2.** The keys of the curves (G, R, S, E, F, V, X, Ctrl X, Y, A, P…) work whatever tool is lit; no
   key of the curves falls through to the object. A tool has no key of its own: only a plain left press
   or click belongs to the tool lit; with a key held (Shift, Ctrl, Alt), it is a key of the curves, in
-  every tool. The settings of a tool are in its header.
+  every tool. The settings of a tool are in its header. One exception, as in Sculpt Mode: in *Draw Curve* and
+  *Pull to Hard Edges*, F sets the radius of the circle round the mouse, the snap's or the brush's; the mouse
+  moved from its centre sizes it, its radius written in it, a click keeps it, Esc puts it back.
 - **R3.** Everything happens on the surface as the viewport shows it; a place off the model is
   refused or skipped.
 - **R4.** Esc OR the right button cancels any gesture and puts everything back, removing what it made.
@@ -364,6 +366,7 @@ is that of *Select* (2.2).
 | Rotate, scale | R, S | header *Rotate*, *Scale*; a tap keeps | DOM-08 |
 | Reshape a segment, a handle | drag the line, a handle | *Edit Curve*, drag | DOM-09 |
 | Snap to Hard Edges | Ctrl held while dragging turns it the other way | header of *Edit Curve* | DOM-08 |
+| Radius of the snap, of the brush | F, then the mouse; a click keeps it | header of *Draw Curve*, of *Pull* | R2 |
 | Slide a curve | — | *Slide*, drag | DOM-10 |
 | Pull curves onto the hard edges | — | *Pull*, drag | DOM-26 |
 | Set the handle type | V | header: *Handle Type* | DOM-11 |
@@ -536,7 +539,8 @@ alike.
 - 1c. Two points of one curve, not its ends: SYSTEM refuses (P1).
 - 1d. More than two points: SYSTEM pins them as a lasso would (DOM-19, 2).
 - 1e. A and B are both ends: SYSTEM fuses the two curves into one, a segment from A to B; no pin.
-- 1f. F works in every tool (R2), on the points selected.
+- 1f. F works in every tool (R2), on the points selected, but in *Draw Curve* and *Pull to Hard Edges*,
+  where it sets the radius of the circle round the mouse (R2); Ctrl P joins there.
 
 ### DOM-15 · Delete, dissolve
 

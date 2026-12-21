@@ -42,7 +42,8 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
 from . import (
-    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state,
+    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, radius, selection,
+    tool_state,
 )
 
 
@@ -1170,7 +1171,11 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
 
     def invoke(self, context, event):
         # The keys of the curves work whatever mode is lit (docs/MESH_OVERLAY.md R2):
-        # a mode has no key of its own, only its plain press or click.
+        # a mode has no key of its own, only its plain press or click. F
+        # is the one exception: in a mode drawn with a circle round the
+        # mouse, it sets the radius of the circle, as in Sculpt Mode.
+        if self.key == radius.KEY and radius.sized(context) is not None:
+            return bpy.ops.object.openclare_loops_radius("INVOKE_DEFAULT")
         found = [entry for entry in OPENCLARE_TL_loops_keyboard.bl_keymap if tool_state.signature(entry[1]) == self.key]
         if not found:
             return {"PASS_THROUGH"}

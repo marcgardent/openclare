@@ -112,7 +112,7 @@ def snap_keys_in_draw():
 
 def press(kind):
     # The key starts what it does on the curves (a rotation, a menu, an
-    # extrusion, a scale, a join), and Esc gives it up.
+    # extrusion, a scale, in Draw the radius of the snap), and Esc gives it up.
     def step():
         at = pixel(on_sphere(0.3, -0.9, 0.0))
         key(kind, at)

@@ -103,7 +103,8 @@ are pinned, two or more, never two of one curve: made one place, ringed blue, dr
 the others. The lasso pins the points inside it and a control point put on each other curve running
 through it; with no point inside, where two curves cross in it. Two ends of lines taken alone are
 merged, not pinned: the two curves become one, or one curve closes. Alt+P unpins the points chosen.
-F joins two points chosen: the two ends of a curve close it; of two curves, the curve of one is
+F joins two points chosen, in every mode but *Draw Curve* and *Pull to Hard Edges*, where F sets the radius
+of the circle round the mouse as in Sculpt Mode and Ctrl P joins: the two ends of a curve close it; of two curves, the curve of one is
 completed by a new point at the other, pinned with it ([PINS.md](PINS.md) UC3). These are **hard pins**, declared and
 kept in the file; where curves cross with no hard pin is a **soft pin**, a pale dot found again as
 the curves move and gone when they no longer cross; a lasso round it makes it hard. A pin names its points by ids of their own, never by a position: it outlives the points put
