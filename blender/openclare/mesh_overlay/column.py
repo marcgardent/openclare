@@ -475,11 +475,11 @@ def draw_cursor_hover(mouse):
     the circle of the brush for Pull to Hard Edges; the loop that would go, in
     red, for Delete."""
     context = bpy.context
-    if not tool_state.DRAWING and draw_hover(context, mouse):
+    if not tool_state.drawing() and draw_hover(context, mouse):
         return
     owner = tool_state.target(context)
     tool = tool_state.loop_tool(context)
-    if tool_state.DRAWING or owner is None or tool is None:
+    if tool_state.drawing() or owner is None or tool is None:
         return
     # The cursor is drawn in the coordinates of the window, the loops are
     # found in those of the region.

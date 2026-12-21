@@ -56,8 +56,29 @@ BUTTON, GAP, PADDING, SPACE, MARGIN, TEXT = 2.0, 0.15, 0.25, 0.35, 0.3, 3.2
 # The modifier keys of a key of the keymaps, in the order `signature` names
 # them.
 MODIFIERS = ("shift", "ctrl", "alt")
-# A stroke under way draws its own circle: the cursor waits.
+# A stroke under way draws its own circle: the cursor waits. Each modal
+# operator of the tools is in it while it runs (`drawing`).
 DRAWING = set()
+
+
+def drawing():
+    """Whether an operator of the tools is running: a stroke, a drag, a
+    move. One that ended without taking itself out, as an error in its
+    invoke would leave it, is dropped here: Blender has freed it, and its
+    data says so. Else the column would show no tooltip, and the tools no
+    cursor, for the rest of the session. The set is made again: a freed
+    operator no longer hashes as it did, and `discard` would not find it."""
+    running = []
+    for operator in DRAWING:
+        try:
+            operator.as_pointer()
+        except ReferenceError:
+            continue
+        running.append(operator)
+    if len(running) != len(DRAWING):
+        DRAWING.clear()
+        DRAWING.update(running)
+    return bool(DRAWING)
 
 
 class LoopTool:

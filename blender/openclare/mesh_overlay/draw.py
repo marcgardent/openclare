@@ -278,7 +278,6 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if tool_state.other_mode(context, event, STROKE_TOOLS):
             return {"PASS_THROUGH"}
         self.timings = Timings("Draw Curve")
-        tool_state.DRAWING.add(self)
         mouse = (event.mouse_region_x, event.mouse_region_y)
         self.owner = tool_state.target(context)
         if self.owner is None:
@@ -294,11 +293,15 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             # where the mouse comes onto the side drawn on, at the cut
             # (`wait`, docs/MESH_OVERLAY.md DOM-24).
             self.waiting = tuple(start)
+            # In only once the stroke runs: a press off the mesh, cancelled
+            # above, would stay in for good (`tool_state.drawing`).
+            tool_state.DRAWING.add(self)
             context.window_manager.modal_handler_add(self)
             self.timings.ready()
             return {"RUNNING_MODAL"}
         self.waiting = None
         self.begin(context, mouse, start, on_edge=hooks.edge_snap(self))
+        tool_state.DRAWING.add(self)
         context.window_manager.modal_handler_add(self)
         context.region.tag_redraw()
         self.timings.ready()
