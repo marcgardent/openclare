@@ -6,6 +6,7 @@ of the object the tools measure by (`step_of`). Read once for each shape of
 the object (`generations`) and kept in `SURFACE`. Nothing here needs a
 window."""
 
+import math
 import threading
 
 import mathutils
@@ -20,7 +21,7 @@ STEP_SHARE = 0.01
 # What was read of the surface last: the key it was read for, its tree, for
 # Ring Loop its `CutSurface`, for the Edge snap its `HardEdges`, and the
 # engine's surface the loops are laid on (`paper_of`).
-SURFACE = {"key": None, "tree": None, "cut": None, "edges": None, "paper": None}
+SURFACE = {"key": None, "tree": None, "cut": None, "edges": None, "edges_key": None, "paper": None}
 # How many positions the key of the shape samples.
 KEY_SAMPLES = 64
 
@@ -53,7 +54,7 @@ def surface_tree(context, owner):
     if SURFACE["key"] != key or SURFACE["tree"] is None:
         # While a model of its remesh is shown, the object's own mesh.
         tree = BVHTree.FromObject(owner, depsgraph) if seen is not owner else tree_of(owner.data)
-        SURFACE.update(key=key, tree=tree, cut=None, edges=None, paper=None)
+        SURFACE.update(key=key, tree=tree, cut=None, edges=None, edges_key=None, paper=None)
     return SURFACE["tree"]
 
 
@@ -187,11 +188,15 @@ def step_of(owner):
 
 
 class HardEdges:
-    """The edges of `owner` as it is seen, modifiers applied, that the Edge
-    snap keeps to (`edge_snap.feature_edges`): the positions of the mesh,
-    in the space of `owner`, and the pairs of vertices of those edges."""
+    """The edges of `owner` as it is seen, modifiers applied, that the snap
+    to hard edges and Pull to Hard Edges keep to: the positions, in the
+    space of `owner`, and the pairs of vertices of those edges. They are the
+    edges where the mesh folds (`edge_snap.feature_edges`), or, when `given`
+    gives some, those it gives in place of the folds, as the hard edges
+    found on the forms of a sculpt; the edges marked sharp and the borders
+    always."""
 
-    def __init__(self, context, owner):
+    def __init__(self, context, owner, given=None):
         depsgraph = context.evaluated_depsgraph_get()
         evaluated = views.evaluated(owner, depsgraph)
         mesh = evaluated.to_mesh()
@@ -218,12 +223,23 @@ class HardEdges:
                 sharp = numpy.zeros(len(mesh.edges), dtype=bool)
                 attribute.data.foreach_get("value", sharp)
             edges = edges.reshape(-1, 2)
-            mask = edge_snap.feature_edges(edges, loop_edges, loop_faces, normals.reshape(-1, 3), sharp)
-            self.positions = positions.reshape(-1, 3)
-            self.edges = edges[mask]
-            self.corners = edge_snap.corners(self.edges)
+            # With edges given, the folds are theirs: only the marks and the
+            # borders are read here.
+            angle = math.pi if given is not None else edge_snap.EDGE_ANGLE
+            mask = edge_snap.feature_edges(edges, loop_edges, loop_faces, normals.reshape(-1, 3), sharp, angle)
+            positions = positions.reshape(-1, 3)
+            edges = edges[mask]
         finally:
             evaluated.to_mesh_clear()
+        if given is not None:
+            more, pairs = given
+            more = numpy.asarray(more, dtype=float).reshape(-1, 3)
+            pairs = numpy.asarray(pairs, dtype=numpy.int64).reshape(-1, 2)
+            edges = numpy.concatenate([edges.astype(numpy.int64), pairs + len(positions)])
+            positions = numpy.concatenate([positions, more])
+        self.positions = positions
+        self.edges = edges
+        self.corners = edge_snap.corners(self.edges)
 
 
 def _within(totals):
@@ -232,9 +248,22 @@ def _within(totals):
     return numpy.arange(int(totals.sum())) - starts
 
 
-def hard_edges(context, owner):
-    """The `HardEdges` of `owner`, read again only when its shape changed."""
+def hard_edges(context, owner, given=None):
+    """The `HardEdges` of `owner`, read again only when its shape changed or
+    what `given` gives did. `given(owner)` gives None, or (key, find):
+    find() gives hard edges found otherwise, (positions, pairs) in the space
+    of `owner`, which take the place of the folds of its mesh; `key` says
+    what they were found on. A find that fails leaves the folds."""
     surface_tree(context, owner)
-    if SURFACE["edges"] is None:
-        SURFACE["edges"] = HardEdges(context, owner)
+    offered = given(owner) if given is not None else None
+    key = None if offered is None else offered[0]
+    if SURFACE["edges"] is None or SURFACE["edges_key"] != key:
+        found = None
+        if offered is not None:
+            try:
+                found = offered[1]()
+            except engine.EngineError:
+                found = None
+        SURFACE["edges"] = HardEdges(context, owner, found)
+        SURFACE["edges_key"] = key
     return SURFACE["edges"]

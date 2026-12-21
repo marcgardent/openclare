@@ -17,16 +17,16 @@ button drops the stroke under way.
 
 The point that draws is pulled by the mouse on a rope (`trace.pulled`), as
 the stabilizer of the annotation: the shake of the hand is left out and the
-turns are rounded; the rope is drawn. With a snap chosen in the header, the
-point keeps to the ridge or the valley that a few rays
-across the stroke find near it (`trace.crease`), as far as a radius drawn
-as a circle, its radius set in the header. With the Edge snap, the point
-keeps to the hard edges of the mesh, as those of a cube, and turns at their
-corners (`edge_snap`). The snap is chosen in the header only: the keys stay
-those of the curves (docs/MESH_OVERLAY.md R2). While the tool is active the circle of the
-snap is drawn round the mouse, in the colour of the marks, with the name of
-the snap beside it, dashed when there is none: what the next stroke does
-is seen before it is drawn.
+turns are rounded; the rope is drawn. With Snap to Hard Edges on in the
+header, the point keeps to the hard edges of the mesh near it, as those of
+a cube, as far as a radius drawn as a circle, and turns at their corners
+(`edge_snap`); the hard edges are those openclare finds on the forms of the
+object when it has some (`hooks.hard_edges_of`), else the folds of its
+mesh, and the edges marked sharp and the borders. The snap is set in the
+header only: the keys stay those of the curves (docs/MESH_OVERLAY.md R2).
+While the tool is active the circle of the snap is drawn round the mouse,
+in the colour of the marks, named beside it, dashed when the snap is off:
+what the next stroke does is seen before it is drawn.
 
 Delete Loop shows the loop under the mouse in red, and a click deletes it. The
 tools that edit a loop are in `edit`.
@@ -68,12 +68,12 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import cut, edge_snap, errors, mesh_surface, pixels, trace
 from ..base.viewport import BRUSH_PIXELS, END_SIZE, OFFSET, RIBBON_WIDTH, distance_2d, draw_stroke
-from . import attributes, loops, mirror, overlay, pin_cycles, pins, tool_state
+from . import attributes, hooks, loops, mirror, overlay, pin_cycles, pins, tool_state
 from .overlay import curve_colour
 
 # How far from the stroke the mouse may be and still take it back.
 BACK_PIXELS = 30.0
-# How long a way off the hard edges, in radii of the snap, the Edge snap takes
+# How long a way off the hard edges, in radii of the snap, the snap takes
 # back to turn at the corner of the edge it left and the one it comes to.
 CORNER_CUT = 6.0
 # How far a loop drawn may stray from the stroke it is fitted on, in steps
@@ -205,17 +205,13 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         min=0.0,
         soft_max=100.0,
     )
-    snap: bpy.props.EnumProperty(
-        name="Snap",
-        description="Keep the stroke to a crease near it",
-        items=[
-            ("NONE", "None", "The stroke goes where the mouse goes"),
-            ("RIDGE", "Ridge", "The stroke keeps to the ridge near it: a crest, a bump, an edge that stands out (convex)"),
-            ("VALLEY", "Valley", "The stroke keeps to the valley near it: a fold, a hollow, an edge that goes in (concave)"),
-            ("EDGE", "Edge", "The stroke keeps to the hard edges of the mesh near it, as those of a cube, and turns at "
-             "their corners"),
-        ],
-        default="NONE",
+    edge_snap: bpy.props.BoolProperty(
+        name="Snap to Hard Edges",
+        description=(
+            "The stroke keeps to the hard edges of the mesh near it, as those of a cube, and turns at their corners: "
+            "those found on the Forms when the object has some, else where its faces fold, and the edges marked sharp"
+        ),
+        default=False,
     )
     width: bpy.props.FloatProperty(
         name="Width",
@@ -265,7 +261,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     )
     snap_radius: bpy.props.FloatProperty(
         name="Radius",
-        description="How far either side of the stroke the snap looks for a crease, in pixels: drawn as a circle",
+        description="How far from the stroke the snap looks for a hard edge, in pixels: drawn as a circle",
         subtype="PIXEL",
         default=15.0,
         min=3.0,
@@ -302,7 +298,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.timings.ready()
             return {"RUNNING_MODAL"}
         self.waiting = None
-        self.begin(context, mouse, start, on_edge=self.snap == "EDGE")
+        self.begin(context, mouse, start, on_edge=self.edge_snap)
         context.window_manager.modal_handler_add(self)
         context.region.tag_redraw()
         self.timings.ready()
@@ -318,11 +314,11 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.from_cut = None
         # Where the mirror drops what is drawn beyond its cut, if it does.
         self.dropped = None
-        # The hard edge the stroke is on, for the Edge snap to turn at the
+        # The hard edge the stroke is on, for the snap to turn at the
         # corner when it goes on to the next one.
         self.edge, self.edge_at = None, 1
         if on_edge:
-            start, self.edge = pixels.on_edge(context, self.owner, self.tree, mouse, self.snap_radius)
+            start, self.edge = pixels.on_edge(context, self.owner, self.tree, mouse, self.snap_radius, hooks.hard_edges_of)
         curves = drawn_loops(self.owner)
         end = trace.end_near([(points, closed) for _, points, closed in curves], start, near)
         if end is not None:
@@ -391,16 +387,13 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.head = head
             changed = False
             if pull != (0.0, 0.0):
-                if self.snap == "NONE":
+                if not self.edge_snap:
                     point = pixels.hit(context, self.owner, self.tree, head)
-                elif self.snap == "EDGE":
-                    point, edge = pixels.on_edge(context, self.owner, self.tree, head, self.snap_radius)
+                else:
+                    point, edge = pixels.on_edge(context, self.owner, self.tree, head, self.snap_radius,
+                                                 hooks.hard_edges_of)
                     changed = self.edge_step(context, point, edge)
                     point = None
-                else:
-                    length = (pull[0] ** 2 + pull[1] ** 2) ** 0.5
-                    point = pixels.snapped(context, self.owner, self.tree, head, (-pull[1] / length, pull[0] / length), self.snap,
-                                    self.snap_radius)
                 changed = (point is not None and self.stroke.move(point) != "still") or changed
             changed = self.across(self.stroke.head) or changed
             # Closing is judged under the mouse, not at the head that lags
@@ -433,7 +426,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             if len(kept) != 1 or len(kept[0][0]) != len(reaching):
                 self.dropped = kept[0][0][-1] if kept else reaching[0]
             changed = changed or (was is None) != (self.dropped is None)
-            if self.ahead or changed or self.rope > 0.0 or (self.snap != "NONE" and pull != (0.0, 0.0)):
+            if self.ahead or changed or self.rope > 0.0 or (self.edge_snap and pull != (0.0, 0.0)):
                 context.region.tag_redraw()
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -463,7 +456,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         return True
 
     def edge_step(self, context, point, edge):
-        """The stroke goes on to `point` with the Edge snap, `edge` the hard
+        """The stroke goes on to `point` with the snap on, `edge` the hard
         edge it is on (None off the edges): whether the stroke changed. From
         one edge to the next one, it goes through their corner; where it
         left the edges a short way to cut the corner (the rope rounds it),
@@ -478,7 +471,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             if self.edge_at < len(self.stroke.points) and way <= CORNER_CUT * self.snap_radius * self.pixel:
                 del self.stroke.points[max(self.edge_at, 1):]
                 changed = True
-            changed = self.stroke.move(tuple(mesh_surface.hard_edges(context, self.owner).positions[turn])) != "still" or changed
+            changed = self.stroke.move(tuple(mesh_surface.hard_edges(context, self.owner, hooks.hard_edges_of).positions[turn])) != "still" or changed
         changed = self.stroke.move(point) != "still" or changed
         if edge is not None:
             self.edge, self.edge_at = edge, len(self.stroke.points)
@@ -530,7 +523,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def draw_pull(self, context):
         """The rope, from the point that draws to the mouse, and the point;
         the circle of the snap round the point."""
-        draw_snap(context, self.head, self.snap_radius, self.snap, self.colour)
+        draw_snap(context, self.head, self.snap_radius, self.edge_snap, self.colour)
         draw_close(context, self.owner.matrix_world, self.stroke, self.close, self.colour)
         draw_ahead(context, self.owner, getattr(self, "ahead", ()))
         draw_dropped(context, self.owner, getattr(self, "dropped", None), self.mouse)
@@ -554,8 +547,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         gpu.state.blend_set("NONE")
 
 
-# The names of the snaps.
-SNAP_NAMES = {"NONE": "", "RIDGE": "Ridge", "VALLEY": "Valley", "EDGE": "Edge"}
+# The name of the snap, beside its circle.
+SNAP_NAME = "Hard Edges"
 
 
 def draw_ahead(context, owner, places):
@@ -621,8 +614,8 @@ def draw_dropped(context, owner, place, mouse):
 
 def draw_snap(context, centre, radius, snap, colour, size=None):
     """The circle of the snap round `centre`, in pixels of the region:
-    dashed when there is no snap, whole with the name of the snap beside it
-    otherwise. `size` is that of the region, read from `context` if not
+    dashed when the snap is off, whole with its name beside it when `snap`
+    is on. `size` is that of the region, read from `context` if not
     given."""
     width, height = size or (context.region.width, context.region.height)
     ring = [(centre[0] + radius * math.cos(a), centre[1] + radius * math.sin(a), 0.0)
@@ -632,8 +625,8 @@ def draw_snap(context, centre, radius, snap, colour, size=None):
     line.bind()
     line.uniform_float("viewportSize", (width, height))
     line.uniform_float("lineWidth", 1.5)
-    line.uniform_float("color", colour[:3] + (0.8 if snap != "NONE" else 0.5,))
-    if snap == "NONE":
+    line.uniform_float("color", colour[:3] + (0.8 if snap else 0.5,))
+    if not snap:
         dashes = [point for k in range(0, 48, 2) for point in (ring[k], ring[k + 1])]
         batch_for_shader(line, "LINES", {"pos": dashes}).draw(line)
     else:
@@ -642,7 +635,7 @@ def draw_snap(context, centre, radius, snap, colour, size=None):
         blf.size(font, 13.0)
         blf.color(font, *colour[:3], 1.0)
         blf.position(font, centre[0] + radius + 6.0, centre[1] - 5.0, 0.0)
-        blf.draw(font, SNAP_NAMES[snap])
+        blf.draw(font, SNAP_NAME)
     gpu.state.blend_set("NONE")
 
 
@@ -1150,8 +1143,8 @@ class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
             return
         draw_marks(layout, properties)
         layout.prop(properties, "rope")
-        layout.prop(properties, "snap", expand=True)
-        if properties.snap != "NONE":
+        layout.prop(properties, "edge_snap")
+        if properties.edge_snap:
             layout.prop(properties, "snap_radius")
         layout.popover("TOPBAR_PT_tool_settings_extra", text="...")
 

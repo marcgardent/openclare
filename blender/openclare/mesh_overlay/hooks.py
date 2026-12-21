@@ -31,6 +31,9 @@ drawn but the curves, nothing said in their list but their names.
   edges of the mesh marked sharp or as seams are not known as anything.
 - `overlay_written(owner, overlay)`: Convert to Mesh Overlay wrote curves
   of `owner` into `overlay`.
+- `hard_edges_of(owner)`: the hard edges the snap and Pull to Hard Edges
+  keep to in place of the folds of the mesh, as `mesh_surface.hard_edges`
+  takes them: None for the folds, or (key, find).
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -69,6 +72,7 @@ HOOKS = {
     "curve_band": nothing,
     "convert_sources": [],
     "overlay_written": nothing,
+    "hard_edges_of": nothing,
 }
 DEFAULTS = dict(HOOKS, drawn_on_curves=[], convert_sources=[])
 
@@ -132,3 +136,7 @@ def convert_sources():
 
 def overlay_written(owner, overlay):
     HOOKS["overlay_written"](owner, overlay)
+
+
+def hard_edges_of(owner):
+    return HOOKS["hard_edges_of"](owner)

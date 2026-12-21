@@ -5,11 +5,11 @@ point, a handle, or the line between two points, which bends; Slide Loop
 drags the whole loop along the surface; Add Point and Delete Point take a
 click, Simplify Loop too.
 
-With Edge Snap on in the header of Edit Loop (E switches it, Ctrl held while
+With Snap to Hard Edges on in the header of Edit Curve (Ctrl held while
 dragging turns it the other way, as Blender's snapping), a control point
 dragged lands on the hard edge of the mesh near the mouse, on a corner of
-them before an edge (`edge_snap`): a loop is set on the edge of a cube point
-by point.
+them before an edge (`edge_snap`, the edges `hooks.hard_edges_of` gives): a
+curve is set on the edge of a cube point by point.
 
 What a press would take is ringed before it. The line is laid on the surface
 at each move of the mouse; where it cannot be laid whole, the loop stays as
@@ -24,7 +24,7 @@ import gpu
 from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
-from . import edit_session, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state
+from . import edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state
 
 CLICK = 3.0
 # The size of the ends of the handles drawn, in pixels.
@@ -34,7 +34,7 @@ CHOSEN = (1.0, 0.55, 0.0, 1.0)
 # The ring of a soft pin, a crossing that holds nothing yet, in pale blue.
 SOFT = (0.55, 0.75, 1.0, 0.7)
 TORN = "The curve cannot be laid there: it stays where it was"
-SNAPPED = "Edge Snap: the point is on the edge"
+SNAPPED = "Snap to Hard Edges: the point is on the edge"
 
 
 # What each action takes, and the word said by the mouse.
@@ -153,16 +153,17 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         items=[(key, word, word) for key, word in WORDS.items()], default="EDIT", options={"SKIP_SAVE", "HIDDEN"}
     )
     edge_snap: bpy.props.BoolProperty(
-        name="Edge Snap",
+        name="Snap to Hard Edges",
         description=(
             "A control point dragged lands on the hard edge of the mesh near the mouse, on a corner of them first "
-            "(E switches it; Ctrl held while dragging turns it the other way)"
+            "(Ctrl held while dragging turns it the other way): those found on the Forms when the object has some, "
+            "else where its faces fold, and the edges marked sharp"
         ),
         default=False,
     )
     snap_radius: bpy.props.FloatProperty(
         name="Radius",
-        description="How far from the mouse the Edge Snap looks for an edge, in pixels",
+        description="How far from the mouse the snap looks for a hard edge, in pixels",
         subtype="PIXEL",
         default=15.0,
         min=3.0,
@@ -265,7 +266,8 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             self.moved = True
             place, exact = self.under(context), False
             if self.drag.kind == "POINT" and self.action == "EDIT" and self.edge_snap != event.ctrl:
-                snapped, edge = pixels.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius)
+                snapped, edge = pixels.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius,
+                                               hooks.hard_edges_of)
                 if edge is not None:
                     place, exact = snapped, True
             if place is not None:

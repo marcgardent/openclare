@@ -126,14 +126,15 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
   whole curves or pins, as Vertex, Edge and Face in Edit Mode. *Curve* > *Mark* in the header, or
   Ctrl E, marks the curves chosen *Sharp* or *Seam*. *Shortcuts* lists every key.
 - The other modes, in a column beside the toolbar, are for a pen, grouped by what they act on:
-  the curves (*Draw Curve*, *Edit Curve*, *Ring Curve*, *Slide Curve*, *Simplify Curve*, *Delete Curve*),
+  the curves (*Draw Curve*, *Edit Curve*, *Ring Curve*, *Slide Curve*, *Pull to Hard Edges*, *Simplify Curve*, *Delete Curve*),
   the points (*Add Point*, *Extrude Point*, *Delete Point*), the pins (*Pin*, *Split*).
 - **Draw Curve** draws on the active mesh, selected: hold the left button and draw. Going back along the stroke undoes it; letting
   go at its start closes it; pressing near an end of a curve takes it up again. Esc or the right
   button drops the stroke under way. The header of the tool sets the marks of the curves to come,
-  the rope that steadies the hand, and a snap that keeps the stroke to a ridge or a valley near
-  it, within a radius that F sets. S opens the menu of the snaps; V and R switch Valley and Ridge
-  on and off, in the middle of a stroke too.
+  the rope that steadies the hand, and *Snap to Hard Edges*, which keeps the stroke to the hard
+  edges near it, within a radius, and turns at their corners.
+- **Pull to Hard Edges** is a brush: dragged over curves already drawn, it pulls them onto the
+  hard edges, a little at each pass.
 - **Ring Curve** draws a straight line across a limb: the curve goes round it, the hidden side
   too, shown while the line is drawn.
 - **Pins** hold curves together where they meet: P then a lasso, the *Pin* mode, or a stroke that

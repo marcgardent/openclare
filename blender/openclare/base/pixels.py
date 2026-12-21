@@ -1,6 +1,6 @@
 """Where things are on the screen: the pixel of the region a point of the
 object is at (`to_screen`, `screen_of`), the point of the surface under a
-pixel (`surface_at`, `hit`, `snapped`, `on_edge`), whether the eye sees a
+pixel (`surface_at`, `hit`, `on_edge`), whether the eye sees a
 point (`seen`, `eye_meets`), how long a pixel is where a point is
 (`pixel_at`). What a press takes on the curves is in `mesh_overlay.picking`."""
 
@@ -14,11 +14,6 @@ from . import edge_snap, mesh_surface, trace
 # starts, so that the ribbon follows the mouse however near the eye is
 # (`draw`); a point behind the eye takes it from the size of the object.
 STEP_PIXELS = 5.0
-# In how many rays a side the snap looks across the stroke, as far as its
-# radius, and how sharp a crease must be for the stroke to keep to it.
-SNAP_RAYS = 5
-SNAP_HALVINGS = 8
-SNAP_ANGLE = 0.14  # 8 degrees
 # How near a press must be to take something, in pixels.
 PICK = 12.0
 
@@ -55,39 +50,15 @@ def hit(context, owner, tree, mouse):
     return surface_at(context, owner, tree, mouse)[0]
 
 
-def snapped(context, owner, tree, mouse, across, kind, radius):
-    """The point of the surface under `mouse`, moved onto the ridge (`kind`
-    "RIDGE") or into the valley ("VALLEY") that the rays either side of
-    it, along `across` (a unit vector of the screen) as far as `radius`
-    pixels, cross; the point under `mouse` if they cross none. The rays
-    are as many whatever the radius: a wider one looks for wider creases."""
-    samples = []
-    for k in range(-SNAP_RAYS, SNAP_RAYS + 1):
-        offset = k * radius / SNAP_RAYS
-        samples.append(surface_at(context, owner, tree, (mouse[0] + offset * across[0], mouse[1] + offset * across[1])))
-    index = trace.crease(samples, kind, SNAP_ANGLE)
-    if index is None:
-        return samples[SNAP_RAYS][0]
-    # The crease is between the rays either side of the one found: looked
-    # for by halves, so that on a sharp edge the point is on the edge.
-
-    def sample_at(offset):
-        return surface_at(context, owner, tree, (mouse[0] + offset * across[0], mouse[1] + offset * across[1]))
-
-    spacing = radius / SNAP_RAYS
-    offset = (index - SNAP_RAYS) * spacing
-    edge = trace.edge_between(sample_at, offset - spacing, offset + spacing, SNAP_HALVINGS)
-    return samples[index][0] if edge is None else edge
-
-
-def on_edge(context, owner, tree, mouse, radius):
+def on_edge(context, owner, tree, mouse, radius, given=None):
     """The point of the hard edge of `owner` seen nearest `mouse`, within
     `radius` pixels, that the eye sees (not behind the object), and that
     edge as its pair of vertices: (point, edge) in the space of `owner`; a
     corner of the edges near is taken first, its edge (vertex, vertex). The
-    point of the surface under `mouse` and None if no edge is near."""
+    point of the surface under `mouse` and None if no edge is near. `given`
+    as for `mesh_surface.hard_edges`."""
     region, view = context.region, context.region_data
-    found = mesh_surface.hard_edges(context, owner)
+    found = mesh_surface.hard_edges(context, owner, given)
     matrix = view.perspective_matrix @ owner.matrix_world
     size = (region.width, region.height)
     for vertex, _ in edge_snap.nearest_corner(found.positions, found.corners, matrix, size, mouse, radius):

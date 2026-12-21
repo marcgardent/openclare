@@ -141,7 +141,7 @@ def check_curves():
     # The point chosen kept as it was: the keys act on it (R12).
     assert selection.chosen(owner()) == {0: {STATE["free"][0]}}, selection.chosen(owner())
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring",
-                              "openclare.loop_slide", "openclare.loop_simplify", "openclare.loop_delete"], column_modes()
+                              "openclare.loop_slide", "openclare.loop_pull", "openclare.loop_simplify", "openclare.loop_delete"], column_modes()
     click(pixel(point_of(1, False)[1]))
 
 
