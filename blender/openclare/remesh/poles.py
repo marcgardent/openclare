@@ -458,7 +458,7 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
     bl_idname = "openclare.poles"
     bl_label = "Poles (openclare)"
     bl_description = (
-        "Experimental. Edit the poles on the result: drag one along the surface, 3 or 5 to add one "
+        "Beta. Edit the poles on the result: drag one along the surface, 3 or 5 to add one "
         "under the mouse, P to pin or free one, X to remove one. Those touched are kept by the next remesh, "
         "which places the others round them"
     )

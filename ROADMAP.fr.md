@@ -9,28 +9,45 @@ Les fonctionnalités expérimentales, et ce qui reste à faire. Les fonctionnali
 ## 1. Fonctionnalités expérimentales
 
 Des curiosités aux niveaux de maturité très inégaux : elles tournent et on peut les essayer, mais
-elles peuvent changer. Dans le greffon, elles portent l'icône d'une fiole, et *Experimental
-Features*, dans ses préférences, les cache toutes. Chacune dit ce qui lui manque.
+elles peuvent changer. Chacune dit ce qui lui manque. Celles du greffon sont de l'un de deux
+niveaux :
+
+- **Beta** : marche sur les cas courants, manque d'essais ou d'un banc ;
+- **Alpha** : un prototype, ou cassé sur beaucoup de formes en pratique.
+
+Dans le greffon, elles portent l'icône d'une fiole, en rouge pour les Alpha. *Experimental
+Features*, dans ses préférences, montre les fonctions stables seules, par
+défaut, ou jusqu'à *Beta*, ou jusqu'à *Alpha* ; une fonction cachée est retirée des panneaux et de la barre d'outils,
+et un remaillage lui donne sa valeur par défaut. La ligne de commande n'a pas de niveaux : toutes
+ses options y sont.
 
 ### Le greffon : le remaillage
 
 Le panneau *openclare* de l'éditeur Properties, dans l'onglet des modificateurs, au-dessus de la
 pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 
-| Nom | Ce que c'est | Ce qui lui manque |
-|---|---|---|
-| **Densité par la forme** | *Density from Shape* : une densité peinte d'après la forme, des quads plus petits là où elle les demande | lit la forme avec les tailles (#253) |
-| **Parties fines** | *Quads Around Thin Parts* : le moins de quads autour d'un doigt ou d'un bout d'oreille, pour qu'il garde son volume | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
-| **Courbure** | *Follow Curvature* : combien les arêtes suivent les directions où la forme se plie, contre la douceur de leur cours | marche en apparence, demande des tests approfondis ; sur une forme symétrique, le résultat n'est pas tout à fait en miroir sans *Symmetry* ; scans bruités et terrains (#21, #33) |
-| **Moins de pôles** | *Fewer Irregular Vertices* : les sommets irréguliers proches d'un sommet de l'autre sorte annulés avec lui, pour les maillages qui se déforment | une portée entre 3,2 et 3,7 replie un quad sur le corps d'homme (#72) |
-| **Ajustement du volume** | *Volume Fit* : les sommets écartés de la surface à la fin, pour que le maillage garde le volume de la forme | le volume après subdivision n'est pas gardé ; `--fitter limit-surface` le garde, pas encore dans le greffon (#448) |
-| **Triangles de simulation** | *Output: Triangles*, pour *Simulation* : des triangles de taille et de forme régulières, pour la simulation, l'impression 3D et les collisions | quelques triangles en traversent un autre sur 3 modèles sur 12 ([TRIANGLES.fr.md](docs/TRIANGLES.fr.md)) |
-| **N-gones** | *Output: N-gons* : les parties plates en faces à nombreux côtés, pour moins de faces qui se subdivisent pareil | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
-| **Cage SubD** | *Output: SubD Cage* : une cage basse pour un Subdivision Surface, livrée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
-| **Bords de matériaux** | *Carry* : *Materials*, une ligne d'arêtes entre deux | le plus souvent lâchée sur un vrai modèle (#47) |
-| **Patchs en direct** | *Live Patches*, sous le bouton : les patchs que ferment les courbes, remplis de quads à mesure qu'on les dessine, et *Make Mesh* | les grands patchs ne marchent pas ; cassé sur beaucoup de formes en pratique ([PATCHES.fr.md](docs/PATCHES.fr.md)) |
-| **Pôles** | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
-| **Outil des pôles** | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
+| Nom | Niveau | Ce que c'est | Ce qui lui manque |
+|---|---|---|---|
+| **Densité par la forme** | Beta | *Density from Shape* : une densité peinte d'après la forme, des quads plus petits là où elle les demande | lit la forme avec les tailles (#253) |
+| **Parties fines** | Beta | *Quads Around Thin Parts* : le moins de quads autour d'un doigt ou d'un bout d'oreille, pour qu'il garde son volume | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
+| **Courbure** | Beta | *Follow Curvature* : combien les arêtes suivent les directions où la forme se plie, contre la douceur de leur cours | marche en apparence, demande des tests approfondis ; sur une forme symétrique, le résultat n'est pas tout à fait en miroir sans *Symmetry* ; scans bruités et terrains (#21, #33) |
+| **Moins de pôles** | Beta | *Fewer Irregular Vertices* : les sommets irréguliers proches d'un sommet de l'autre sorte annulés avec lui, pour les maillages qui se déforment | une portée entre 3,2 et 3,7 replie un quad sur le corps d'homme (#72) |
+| **Ajustement du volume** | Beta | *Volume Fit* : les sommets écartés de la surface à la fin, pour que le maillage garde le volume de la forme | le volume après subdivision n'est pas gardé ; `--fitter limit-surface` le garde, pas encore dans le greffon (#448) |
+| **Triangles de simulation** | Beta | *Output: Triangles*, pour *Simulation* : des triangles de taille et de forme régulières, pour la simulation, l'impression 3D et les collisions | quelques triangles en traversent un autre sur 3 modèles sur 12 ([TRIANGLES.fr.md](docs/TRIANGLES.fr.md)) |
+| **N-gones** | Beta | *Output: N-gons* : les parties plates en faces à nombreux côtés, pour moins de faces qui se subdivisent pareil | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
+| **Cage SubD** | Alpha | *Output: SubD Cage* : une cage basse pour un Subdivision Surface, livrée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
+| **Bords de matériaux** | Beta | *Carry* : *Materials*, une ligne d'arêtes entre deux | le plus souvent lâchée sur un vrai modèle (#47) |
+| **Patchs en direct** | Alpha | *Live Patches*, sous le bouton : les patchs que ferment les courbes, remplis de quads à mesure qu'on les dessine, et *Make Mesh* | les grands patchs ne marchent pas ; cassé sur beaucoup de formes en pratique ([PATCHES.fr.md](docs/PATCHES.fr.md)) |
+| **Pôles** | Beta | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
+| **Outil des pôles** | Beta | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
+
+### Le greffon : Mesh Overlay
+
+L'outil *Draw on Mesh*, dans la vue 3D.
+
+| Nom | Niveau | Ce que c'est | Ce qui lui manque |
+|---|---|---|---|
+| **Accroche aux arêtes vives** | Alpha | *Snap to Hard Edges*, dans l'en-tête de *Draw Curve* et *Edit Curve* : le trait, ou le point qu'on tire, tenu sur les arêtes vives proches | entasse des points et ralentit Blender |
 
 ### Plateformes
 

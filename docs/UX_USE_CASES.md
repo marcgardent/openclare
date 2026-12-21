@@ -73,7 +73,7 @@ Index of the cases:
 | [POLES-PIN](#poles-pin--pin-or-free-a-pole) | Pin or free a pole | Poles tool |
 | [POLES-REMOVE](#poles-remove--remove-a-pole) | Remove a pole | Poles tool |
 | [POLES-PANEL](#poles-panel--free-all-clear-show) | Free all, clear, show | Poles panel |
-| [PREFS-EXPERIMENTAL](#prefs-experimental--show-or-hide-the-experimental-features) | Show or hide the experimental features | preferences |
+| [PREFS-EXPERIMENTAL](#prefs-experimental--show-or-hide-the-experimental-features) | Choose the level of experimental features shown: Stable, Beta or Alpha | preferences |
 
 ## 1. Conventions
 
@@ -120,13 +120,13 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 2. SYSTEM shows the panel *openclare*, with the preset menu in its header and four blocks:
    - *Input*: *Curves*, one row per overlay of the mesh with a checkbox, the remesh following the
      curves of every overlay ticked, *Density* (a vertex group) and its *Factor*, the button
-     *Density from Shape* (experimental); the overlays themselves, their curves and the button
+     *Density from Shape* (Beta); the overlays themselves, their curves and the button
      *Convert to Mesh Overlay*, which makes the edges of the object curves, are on the Object
      Data tab, in the panel *Mesh Overlays*;
-   - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the experimental features shown,
+   - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the Beta features shown,
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;
-   - *Output*: *Quads*, *Triangles* and *N-gons* (experimental); for triangles, *For*:
-     *Simulation* (experimental) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
+   - *Output*: *Quads*, *Triangles*, *N-gons* (Beta) and *SubD Cage* (Alpha); for triangles, *For*:
+     *Simulation* (Beta) or *Shape*; *Ask For*: *Number* or *Sizes*; then *Quads* (or
      *Triangles*) as a number and a percentage, or *Largest* with an eyedropper, *Smallest* as a length and as a share of
      *Largest*, and *Quads per Turn*;
      *Carry*: *Materials*, *Sharp*; *Shading*: *By Angle*, *Smooth*, *Flat*;
@@ -273,8 +273,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 **Extensions**
 
-- 1a. The experimental features are hidden: *N-gons* is not offered, and *For* neither (triangles
-  are for *Shape*).
+- 1a. The Beta features are hidden: *N-gons* is not offered, and *For* neither (triangles
+  are for *Shape*). The Alpha ones hidden, *SubD Cage* is not offered.
 - 4a. *Sizes* is picked with *Largest* at 0, or USER types 0 in it: SYSTEM writes in *Largest* the
   edge of as many equal squares as *Quads*, and shows it. No size stands hidden behind a 0. A file
   that kept a *Largest* of 0 with *Sizes* gets it when it is opened; one that kept *Smallest* as a
@@ -341,7 +341,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 | | |
 |---|---|
-| Place | panel, *Input*, *Density from Shape* (experimental) |
+| Place | panel, *Input*, *Density from Shape* (Beta) |
 | Preconditions | Experimental features shown; the object is a mesh, not a result, not in Edit Mode |
 | Result | A vertex group of the density the shape calls for, made the *Density*; *Adaptive Size* and *Quads per Turn* switched off |
 | Undo | one step |
@@ -528,8 +528,8 @@ Blender's Object Mode):
 | Undo | none (a setting of the tool) |
 | Code | `draw.py`: `edge_snap`, `edge_step`; `pixels.py`: `on_edge`; `edge_snap.py`; `mesh_surface.py`: `HardEdges`, `hard_edges`; `bridge/__init__.py`: `hard_edges_of` |
 
-Experimental: shown in the header, with the icon of a flask, only while the experimental features
-are; hidden, it is off.
+Alpha: shown in the header, with the icon of a flask in red, only while the Alpha features are;
+hidden, it is off.
 
 **Main scenario**
 
@@ -1228,7 +1228,7 @@ A sub-panel of *Input*, closed at first, for an object that is not a result.
 
 ## 6. The Poles tool and panel
 
-Experimental: shown only with the experimental features. The poles are the irregular vertices of
+Beta: shown only with the Beta features. The poles are the irregular vertices of
 the last result, kept on the object it was made from; those *touched* (moved, added or pinned)
 are kept by the next remesh, which places the others round them.
 
@@ -1375,7 +1375,7 @@ The tool *Poles (openclare)* works on the active result.
   says "Patches: remesh the object to see its T-mesh".
 - *Helices*: SYSTEM draws in red the edges of the mesh the active object shows that are on helices,
   loops that come back beside themselves along a whole turn, and says how many.
-- Experimental features hidden: every checkbox is still shown and draws, none is experimental.
+- Experimental features hidden, Stable chosen: every checkbox is still shown and draws, none is experimental.
 
 ## 7. Gaps found while reading the code
 

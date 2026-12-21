@@ -71,7 +71,7 @@ def write_weights(owner, name, weights):
 
 
 class OPENCLARE_OT_density_from_shape(bpy.types.Operator):
-    """Experimental. Write the density the shape calls for (Adaptive Size, thin parts) as a vertex group, to paint
+    """Beta. Write the density the shape calls for (Adaptive Size, thin parts) as a vertex group, to paint
     on top in Weight Paint: made the Density, with Adaptive Size switched off for the shape not to count twice"""
 
     bl_idname = "object.openclare_density_from_shape"

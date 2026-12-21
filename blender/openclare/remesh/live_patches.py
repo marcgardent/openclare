@@ -50,10 +50,10 @@ STATE = {"key": None, "owner": None, "patched": None, "error": None, "seconds": 
 
 
 def is_on(context=None):
-    """Whether Live Patches runs: its toggle is on, and the experimental
-    features are shown (it is one of them: hidden, it does nothing)."""
+    """Whether Live Patches runs: its toggle is on, and the Alpha features
+    are shown (it is one of them: hidden, it does nothing)."""
     wm = (context or bpy.context).window_manager
-    return experimental.shown() and bool(getattr(wm, "openclare_live_patches", False))
+    return experimental.shown(experimental.ALPHA) and bool(getattr(wm, "openclare_live_patches", False))
 
 
 def key_of(owner):

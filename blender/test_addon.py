@@ -735,15 +735,17 @@ assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).param
 assert "extra" in __import__("inspect").signature(openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
 # One snap, to the hard edges, a checkbox: Ridge and Valley are no more.
 assert draw_properties["edge_snap"].type == "BOOLEAN" and "snap" not in draw_properties.keys()
-# Snap to Hard Edges is experimental: hidden, it is off, checked or not.
+# Snap to Hard Edges is Alpha: hidden, Beta shown or not, it is off, checked
+# or not.
 class Checked:
     edge_snap = True
 hooks = openclare.mesh_overlay.hooks
 assert hooks.edge_snap(Checked)
-openclare.remesh.experimental.assumed = False
-assert not hooks.experimental_shown() and not hooks.edge_snap(Checked)
-openclare.remesh.experimental.assumed = True
-print("EDGE SNAP: experimental, off while the experimental features are hidden")
+for level in ("STABLE", "BETA"):
+    openclare.remesh.experimental.assumed = level
+    assert not hooks.experimental_shown() and not hooks.edge_snap(Checked), level
+openclare.remesh.experimental.assumed = "ALPHA"
+print("EDGE SNAP: Alpha, off while the Alpha features are hidden")
 # Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
 # snaps and their radius are set in the header; the keys are
 # those of the curves, V the types of the handles among them.
@@ -1642,18 +1644,24 @@ assert panel_says()[2] == ("label", "Computing\u2026", "INFO"), panel_says()
 settings.hard_edge_angle = math.radians(30.0)
 
 # Every block draws, whatever the output, the number or the sizes, and the
-# experimental features shown or hidden.
+# level of experimental features shown: none of them under Stable, the SubD
+# Cage, Alpha, only under Alpha.
 owner = openclare.base.objects.object_to_remesh(bpy.context)
 kept = settings.output, settings.target
-for output, target, shown in itertools.product(("QUADS", "TRIANGLES", "NGONS", "CAGE"), ("COUNT", "SIZE"), (True, False)):
+levels = openclare.remesh.experimental.LEVELS
+for output, target, level in itertools.product(("QUADS", "TRIANGLES", "NGONS", "CAGE"), ("COUNT", "SIZE"), levels):
     settings.output, settings.target = output, target
-    openclare.remesh.experimental.assumed = shown
+    openclare.remesh.experimental.assumed = level
+    drawn = []
     for block in blocks[:3]:
         log = []
         block.draw_settings(None, bpy.context, Drawn(log), owner, settings)
         assert log, block
-        assert shown or all(entry[2] != openclare.remesh.experimental.ICON for entry in log), (block, log)
-openclare.remesh.experimental.assumed = True
+        assert level != "STABLE" or all(entry[2] != openclare.remesh.experimental.ICON for entry in log), (block, log)
+        drawn += log
+    assert any(entry[1] == "output:NGONS" for entry in drawn) == (level != "STABLE"), (level, drawn)
+    assert any(entry[1] == "output:CAGE" for entry in drawn) == (level == "ALPHA"), (level, drawn)
+openclare.remesh.experimental.assumed = "ALPHA"
 settings.output, settings.target = kept
 
 # What goes wrong is said, and nothing drawn; set right, all is drawn again.
@@ -1966,13 +1974,16 @@ assert all(value.value == 1.0 for value in creases.data)
 told = result[openclare.remesh.report.REPORT]
 assert openclare.remesh.report.report_lines(told)[0][0].startswith("6 faces, 6 on flat parts in "), openclare.remesh.report.report_lines(told)
 assert not openclare.remesh.report.falls_short({key: told[key] for key in told.keys()})
-openclare.remesh.experimental.assumed = False
+# Beta: shown under Beta, hidden under Stable.
+openclare.remesh.experimental.assumed = "BETA"
+assert openclare.remesh.settings.of_ngons(settings)
+openclare.remesh.experimental.assumed = "STABLE"
 alone(box)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".quads") and all(len(polygon.vertices) == 4 for polygon in result.data.polygons)
 assert len(result.data.polygons) > 100
-openclare.remesh.experimental.assumed = True
+openclare.remesh.experimental.assumed = "ALPHA"
 alone(ball)
 settings.output, settings.quads = before
 bpy.data.objects.remove(box)
@@ -1981,7 +1992,7 @@ print("NGONS a cube as its six faces, creased; quads while hidden")
 # SubD Cage: a box four times as long as it is wide comes out as a closed
 # cage of quads, its Subdivision Surface modifier on it and its long edges
 # creased, where the rings turn their corners; no draft first. Hidden with
-# the experimental features, the same settings give quads.
+# the Alpha features, the same settings give quads.
 before = settings.output, settings.quads
 bpy.ops.mesh.primitive_cube_add()
 bar = bpy.context.active_object
@@ -2002,12 +2013,15 @@ assert len(subdivision) == 1 and subdivision[0].levels == 2 and subdivision[0].u
 creases = result.data.attributes["crease_edge"]
 creased = sum(1 for value in creases.data if value.value > 0.0)
 assert creased >= 8, creased
-openclare.remesh.experimental.assumed = False
+# Alpha: hidden under Beta already.
+openclare.remesh.experimental.assumed = "BETA"
 alone(bar)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
-assert result.name.endswith(".quads") and not any(modifier.type == "SUBSURF" for modifier in result.modifiers)
-openclare.remesh.experimental.assumed = True
+# The box of the N-gons, removed, left its results: the bar may have its
+# name, and its quads a suffix.
+assert ".quads" in result.name and not any(modifier.type == "SUBSURF" for modifier in result.modifiers), result.name
+openclare.remesh.experimental.assumed = "ALPHA"
 alone(ball)
 settings.output, settings.quads = before
 bpy.data.objects.remove(bar)
@@ -2113,7 +2127,7 @@ evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
 given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
 assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.remesh.settings.decimating(settings), given
-experimental.assumed = False
+experimental.assumed = "STABLE"
 experimental.apply()
 # The loops are not experimental: their tools and their panel stay.
 assert our_tools() == LOOP_TOOLS, our_tools()
@@ -2127,7 +2141,9 @@ assert "largest_quad" in given, given
 assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (6, 0.05, 2.0, 1.0)
 assert openclare.remesh.settings.decimating(settings)
 assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)
-experimental.assumed = True
+# Materials are Beta: hidden, none are carried, whatever the object keeps.
+assert settings.export_materials and not experimental.value(settings, "export_materials")
+experimental.assumed = "ALPHA"
 experimental.apply()
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)

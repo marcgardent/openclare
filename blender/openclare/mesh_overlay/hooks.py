@@ -34,8 +34,8 @@ drawn but the curves, nothing said in their list but their names.
 - `hard_edges_of(owner)`: the hard edges the snap and Pull to Hard Edges
   keep to in place of the folds of the mesh, as `mesh_surface.hard_edges`
   takes them: None for the folds, or (key, find).
-- `experimental_shown()`: whether the experimental features are shown;
-  Snap to Hard Edges is one of them.
+- `experimental_shown()`: whether the Alpha experimental features are
+  shown; Snap to Hard Edges is one of them, drawn in the red of an alert.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """
@@ -151,16 +151,19 @@ def experimental_shown():
 
 def edge_snap(properties):
     """Whether the snap of `properties` to the hard edges is on: checked,
-    and experimental features shown (it is experimental: it makes heaps of
-    points and slows Blender down)."""
+    and the Alpha features shown (it is one: it makes heaps of points and
+    slows Blender down)."""
     return properties.edge_snap and experimental_shown()
 
 
 def draw_edge_snap(layout, properties):
     """The checkbox Snap to Hard Edges and its radius, with the icon of the
-    experimental features; nothing while they are hidden."""
+    experimental features in the red of the Alpha ones; nothing while they
+    are hidden."""
     if not experimental_shown():
         return
-    layout.prop(properties, "edge_snap", icon="EXPERIMENTAL")
+    alpha = layout.row()
+    alpha.alert = True
+    alpha.prop(properties, "edge_snap", icon="EXPERIMENTAL")
     if properties.edge_snap:
         layout.prop(properties, "snap_radius")

@@ -54,7 +54,7 @@ def draw_buttons(layout, row, operator, icon, settings):
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
     row.operator(operator, icon=icon)
-    if settings is not None and experimental.shown():
+    if settings is not None and experimental.shown(experimental.ALPHA):
         draw_live_patches(layout)
 
 
@@ -74,7 +74,8 @@ def draw_live_patches(layout):
     """The toggle of Live Patches, what it says, and the button that makes
     a mesh of the patches."""
     row = layout.row(align=True)
-    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon=experimental.ICON, toggle=True)
+    icon = experimental.mark(row, experimental.ALPHA)
+    row.prop(bpy.context.window_manager, "openclare_live_patches", text="Live Patches", icon=icon, toggle=True)
     on = live_patches.is_on()
     if on:
         row.operator(live_patches.OPENCLARE_OT_patches_to_mesh.bl_idname, text="", icon="MESH_GRID")
@@ -367,15 +368,17 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         shown = experimental.shown()
-        if shown:
-            layout.prop(settings, "output", expand=True)
-        else:
-            # Not split: a prop_enum under the property split draws its name in
-            # the label column and leaves the button empty.
-            outputs = layout.row(align=True)
-            outputs.use_property_split = False
-            outputs.prop_enum(settings, "output", "QUADS")
-            outputs.prop_enum(settings, "output", "TRIANGLES")
+        # One button a value, those of a level hidden left out. Not split: a
+        # prop_enum under the property split draws its name in the label
+        # column and leaves the button empty.
+        outputs = layout.row(align=True)
+        outputs.use_property_split = False
+        outputs.prop_enum(settings, "output", "QUADS")
+        outputs.prop_enum(settings, "output", "TRIANGLES")
+        for name, (level, _) in experimental.VALUES["output"].items():
+            if experimental.shown(level):
+                marked = outputs.row(align=True)
+                marked.prop_enum(settings, "output", name, icon=experimental.mark(marked, level))
         decimate = decimating(settings)
         if settings.output == "TRIANGLES":
             if shown:
@@ -397,7 +400,8 @@ class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
         followed = layout.column()
         followed.active = not decimate
         carried = followed.column(heading="Carry", align=True)
-        carried.prop(settings, "export_materials")
+        if shown:
+            carried.prop(settings, "export_materials", icon=experimental.ICON)
         carried.prop(settings, "export_sharp_edges", text="Sharp")
         followed.prop(settings, "shading", expand=True)
         # The angle shades By Angle, and cuts the N-gons along the edges

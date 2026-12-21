@@ -199,9 +199,9 @@ assert helices.summary(context) == f"Helices: {24 * 12} of {len(twisted.data.edg
 context.view_layer.objects.active = owner
 assert helices.summary(context) == f"Helices: 0 of {len(owner.data.edges)} edges", helices.summary(context)
 # Not experimental: the same with the experimental features hidden.
-experimental.assumed = False
+experimental.assumed = "STABLE"
 assert helices.summary(context) == f"Helices: 0 of {len(owner.data.edges)} edges"
-experimental.assumed = True
+experimental.assumed = "ALPHA"
 boxes.helices = False
 
 # A line loses the points it bends by less than the tolerance, not more.
