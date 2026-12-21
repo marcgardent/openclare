@@ -25,7 +25,7 @@ import textwrap
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import convert, curves, picker, settings as remesh_settings, shown
+from . import convert, curves, experimental, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -425,7 +425,8 @@ def draw_guides(layout, owner, state, context):
          "The mesh has no Mesh Overlay yet: the first curve drawn with Draw on Mesh is followed.",
          bool(names) and not tris),
         ("materials", "Materials",
-         "Each quad gets the material under it; borders between materials stay lines of edges.", True),
+         "Each quad gets the material under it; borders between materials stay lines of edges.",
+         experimental.shown()),
     )
     for prop, label, sub, offered in rows:
         box = layout.box().column(align=True)

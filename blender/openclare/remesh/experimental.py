@@ -1,12 +1,19 @@
-"""The features the add-on calls experimental, and the toggle of its
-preferences that shows them or hides them.
+"""The features the add-on calls experimental, their level, and the choice
+of its preferences that shows them or hides them.
 
 A feature is experimental by the rule of docs/FEATURES.md: not yet tested
-enough, or with an issue of severity high or medium open against it. Shown,
-each carries the icon EXPERIMENTAL; hidden, its settings are gone from the
-panels, its tools from the toolbar, and the engine is given the value the
-setting has by default, not the one the object keeps: what runs is what the
-stable features make.
+enough, or with an issue of severity high or medium open against it. It is
+one of two levels:
+
+- Beta: works on the common cases, lacks tests or a bench;
+- Alpha: a prototype, or broken on many shapes in practice.
+
+The preferences choose the level shown: Stable, Beta or Alpha, each showing
+the levels before it too. Shown, a feature carries the icon EXPERIMENTAL, and
+an Alpha one is drawn in the red of an alert besides; hidden, its settings
+are gone from the panels, its tools from the toolbar, and the engine is
+given the value the setting has by default, not the one the object keeps:
+what runs is what the features shown make.
 """
 
 import bpy
@@ -14,47 +21,67 @@ import bpy
 # The add-on, as Blender knows it: the package this one is in.
 ADDON = __package__.rpartition(".")[0]
 
+STABLE, BETA, ALPHA = "STABLE", "BETA", "ALPHA"
+# From the most stable: a level shows those before it too.
+LEVELS = (STABLE, BETA, ALPHA)
 ICON = "EXPERIMENTAL"
-# The settings of an object (OpenclareSettings) that are experimental, and
-# the value the engine is given while they are hidden; None is the default of
-# the setting. Triangles for the simulation are experimental and those for
-# the shape (Blender's Decimate) are not: hidden, triangles are for the shape.
+# The settings of an object (OpenclareSettings) that are experimental: the
+# level of each, and the value the engine is given while it is hidden; None
+# is the default of the setting. Triangles for the simulation are
+# experimental and those for the shape (Blender's Decimate) are not: hidden,
+# triangles are for the shape.
 SETTINGS = {
-    "triangles_for": "SHAPE",
-    "quads_around": None,
-    "follow_curvature": None,
-    "fewer_irregular": None,
-    "volume_fit": None,
+    "triangles_for": (BETA, "SHAPE"),
+    "quads_around": (BETA, None),
+    "follow_curvature": (BETA, None),
+    "fewer_irregular": (BETA, None),
+    "volume_fit": (BETA, None),
+    "export_materials": (BETA, False),
 }
-# The values of a setting that are experimental where its others are not,
-# each with the value the engine is given in its place while they are hidden.
-VALUES = {"output": {"NGONS": "QUADS", "CAGE": "QUADS"}}
-# Whether they are shown where the preferences cannot be read: the add-on
+# The values of a setting that are experimental where its others are not:
+# the level of each, and the value the engine is given in its place while it
+# is hidden.
+VALUES = {"output": {"NGONS": (BETA, "QUADS"), "CAGE": (ALPHA, "QUADS")}}
+# The level shown where the preferences cannot be read: the add-on
 # registered by a script rather than enabled (the tests).
-assumed = True
+assumed = ALPHA
 
 
-def shown():
-    """Whether the experimental features are shown: the toggle of the
-    add-on's preferences."""
+def chosen():
+    """The level the preferences of the add-on show."""
     addon = bpy.context.preferences.addons.get(ADDON)
     if addon is None or addon.preferences is None:
         return assumed
-    return addon.preferences.experimental
+    return addon.preferences.features
+
+
+def shown(level=BETA):
+    """Whether the features of `level` are shown."""
+    return LEVELS.index(chosen()) >= LEVELS.index(level)
+
+
+def mark(layout, level=BETA):
+    """The icon of a feature of `level` drawn on `layout`; an Alpha one turns
+    the layout to the red of an alert."""
+    if level == ALPHA:
+        layout.alert = True
+    return ICON
 
 
 def value(settings, name):
     """The value the engine is given for the setting `name` of `settings`:
-    its own, or while experimental features are hidden and it is one of
-    them, the one of `SETTINGS`."""
-    if shown():
-        return getattr(settings, name)
+    its own, or while it, or the value it has, is of a level hidden, the one
+    of `SETTINGS` or `VALUES`."""
+    own = getattr(settings, name)
     if name in VALUES:
-        own = getattr(settings, name)
-        return VALUES[name].get(own, own)
+        level, instead = VALUES[name].get(own, (STABLE, own))
+        if not shown(level):
+            return instead
     if name not in SETTINGS:
-        return getattr(settings, name)
-    hidden = SETTINGS[name]
+        return own
+    level, hidden = SETTINGS[name]
+    if shown(level):
+        return own
     return settings.bl_rna.properties[name].default if hidden is None else hidden
 
 
@@ -76,8 +103,9 @@ def effective(settings):
     return settings if isinstance(settings, Effective) else Effective(settings)
 
 
-# The tools of the toolbar that are experimental: registered while shown.
-# Each module gives a function that registers its tools, or unregisters them.
+# The tools of the toolbar that are experimental, all Beta: registered while
+# shown. Each module gives a function that registers its tools, or
+# unregisters them.
 TOOLS = []
 registered = False
 
@@ -85,7 +113,7 @@ registered = False
 def apply():
     """The tools in the toolbar as `shown` says, and every area redrawn."""
     global registered
-    wanted = shown()
+    wanted = shown(BETA)
     if wanted != registered:
         for tools in TOOLS:
             tools(wanted)
@@ -106,20 +134,25 @@ def toggled(preferences, context):
 class OpenclarePreferences(bpy.types.AddonPreferences):
     bl_idname = ADDON
 
-    experimental: bpy.props.BoolProperty(
+    features: bpy.props.EnumProperty(
         name="Experimental Features",
-        description=(
-            "Show the features that are not stable yet, marked with this icon: Quads Around Thin Parts, "
-            "Follow Curvature, Fewer Irregular Vertices, Volume Fit, triangles for simulation, the curve "
-            "objects, the poles and their tool. Hidden, they are left out of the panels and the toolbar, "
-            "and a remesh gives them their default values"
-        ),
-        default=True,
+        description="The features shown: the stable ones, and the experimental ones up to a level",
+        items=[
+            (STABLE, "Stable", "The stable features only. The experimental ones are left out of the panels and the "
+             "toolbar, and a remesh gives them their default values", "NONE", 0),
+            (BETA, "Beta", "The stable features, and those that work on the common cases but lack tests, marked "
+             "with a flask: Density from Shape, Quads Around Thin Parts, Follow Curvature, Fewer Irregular "
+             "Vertices, Volume Fit, Materials, triangles for simulation, N-gons, the poles and their tool",
+             ICON, 1),
+            (ALPHA, "Alpha", "Besides, the prototypes, broken on many shapes in practice, marked with a flask in "
+             "red: Live Patches and SubD Cage", ICON, 2),
+        ],
+        default=BETA,
         update=toggled,
     )
 
     def draw(self, context):
-        self.layout.prop(self, "experimental", icon=ICON)
+        self.layout.prop(self, "features", expand=True)
 
 
 def register(*tools):

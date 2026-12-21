@@ -107,13 +107,15 @@ assert bpy.context.active_object is owner, "the object drawn on stays the active
 
 wm.openclare_live_patches = False
 assert live_patches.status_text() is None
-# Experimental: with the experimental features hidden, the toggle does nothing.
+# Alpha: with the Alpha features hidden, Beta shown or not, the toggle does
+# nothing.
 from openclare.remesh import experimental  # noqa: E402
 
 wm.openclare_live_patches = True
-experimental.assumed = False
-assert not live_patches.is_on() and live_patches.status_text() is None, "runs while experimental features are hidden"
-experimental.assumed = True
+for level in ("STABLE", "BETA"):
+    experimental.assumed = level
+    assert not live_patches.is_on() and live_patches.status_text() is None, f"runs under {level}"
+experimental.assumed = "ALPHA"
 assert live_patches.is_on()
 wm.openclare_live_patches = False
 openclare.unregister()

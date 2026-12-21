@@ -278,7 +278,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             (
                 "NGONS",
                 "N-gons",
-                "Experimental. Quads, and each flat part as a few faces of many sides, creased all round: fewer "
+                "Beta. Quads, and each flat part as a few faces of many sides, creased all round: fewer "
                 "faces, which a Subdivision Surface subdivides as it does the quads. A flat part one face can "
                 "stand for takes no quads at all",
                 experimental.ICON,
@@ -287,7 +287,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             (
                 "CAGE",
                 "SubD Cage",
-                "Experimental. A cage for a Subdivision Surface, made by cutting the shape across with planes: its "
+                "Alpha. A cage for a Subdivision Surface, made by cutting the shape across with planes: its "
                 "edge loops follow the rings they cut, creased where a ring turns a corner. Comes with its "
                 "Subdivision Surface modifier. Hard edges, curves and poles are not followed",
                 experimental.ICON,
@@ -304,7 +304,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             (
                 "SIMULATION",
                 "Simulation",
-                "Experimental. Triangles close to equilateral, made by openclare: for cloth and soft bodies, an even "
+                "Beta. Triangles close to equilateral, made by openclare: for cloth and soft bodies, an even "
                 "surface",
                 experimental.ICON,
                 0,
@@ -437,7 +437,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Quads Around Thin Parts",
         description=(
-            "Experimental. Fewest quads that go round a thin part, a finger or the tip of an ear: smaller quads there and "
+            "Beta. Fewest quads that go round a thin part, a finger or the tip of an ear: smaller quads there and "
             "larger elsewhere, for the part to keep its volume instead of coming out flat. 0 does not look "
             "at thickness"
         ),
@@ -498,7 +498,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Follow Curvature",
         description=(
-            "Experimental. How strongly the edges are drawn along the directions in which the shape bends, against how "
+            "Beta. How strongly the edges are drawn along the directions in which the shape bends, against how "
             "smoothly they flow. 0 ignores the curvature; higher follows the shape more closely, with more "
             "irregular vertices"
         ),
@@ -512,7 +512,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Fewer Irregular Vertices",
         description=(
-            "Experimental. Irregular vertices closer than this many quads to one of the opposite kind are cancelled with "
+            "Beta. Irregular vertices closer than this many quads to one of the opposite kind are cancelled with "
             "it. 0 keeps them all; higher gives fewer, and edges that follow the shape a little less: for "
             "meshes meant to deform"
         ),
@@ -526,7 +526,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Volume Fit",
         description=(
-            "Experimental. How far the vertices leave the surface, at the very end, for the mesh to keep the volume of the "
+            "Beta. How far the vertices leave the surface, at the very end, for the mesh to keep the volume of the "
             "shape. 0 leaves them on the surface, where the faces run under it wherever it bulges; 1 puts "
             "as much of the mesh above the surface as below"
         ),

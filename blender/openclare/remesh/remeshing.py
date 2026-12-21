@@ -61,7 +61,7 @@ class Remeshing:
             self.curves, marks = curves.loops_of(original, symmetry_axis(original))
             self.curve_names = curves.names_of(original, symmetry_axis(original))
             given = engine_input(
-                source, BASE_PRESET, engine_settings, density, settings.export_materials, copy,
+                source, BASE_PRESET, engine_settings, density, experimental.value(settings, "export_materials"), copy,
                 stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
                 sharp_edges=settings.export_sharp_edges,
                 # Retopology makes the low poly, which is not subdivided: no

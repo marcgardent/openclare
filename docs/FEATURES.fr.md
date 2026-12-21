@@ -8,7 +8,8 @@ bibliothèque. Les expérimentales, et ce qui reste à faire, sont dans la
 
 État au 18 décembre 2026, greffon 0.44.0. Le greffon a deux parties : *openclare*, qui remaille,
 et *Mesh Overlay*, qui dessine des courbes sur un maillage. Dans le greffon, les fonctions expérimentales
-portent l'icône d'une fiole, et *Experimental Features*, dans ses préférences, les cache toutes.
+portent l'icône d'une fiole, en rouge pour les Alpha, et *Experimental Features*, dans ses préférences,
+montre les fonctions stables seules, ou jusqu'à *Beta*, ou jusqu'à *Alpha*.
 
 ## Stable
 

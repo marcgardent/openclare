@@ -7,7 +7,8 @@ The experimental ones, and what is left to do, are in the [roadmap](../ROADMAP.m
 
 State on 18 December 2026, add-on 0.44.0. The add-on has two parts: *openclare*, which remeshes,
 and *Mesh Overlay*, which draws curves on a mesh. In the add-on, the experimental features carry the
-icon of a flask, and *Experimental Features*, in its preferences, hides them all.
+icon of a flask, in red for the Alpha ones, and *Experimental Features*, in its preferences, shows
+the stable features only, or up to *Beta*, or up to *Alpha*.
 
 ## Stable
 

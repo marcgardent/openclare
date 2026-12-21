@@ -8,29 +8,36 @@ The experimental features, and what is left to do. The stable features are in
 
 ## 1. Experimental features
 
-Curiosities of very uneven maturity: they run and can be tried, but they may change. In the
-add-on they carry the icon of a flask, and *Experimental Features*, in its preferences, hides
-them all. Each says what it lacks.
+Curiosities of very uneven maturity: they run and can be tried, but they may change. Each says
+what it lacks. Those of the add-on are of one of two levels:
+
+- **Beta**: works on the common cases, lacks tests or a bench;
+- **Alpha**: a prototype, or broken on many shapes in practice.
+
+In the add-on they carry the icon of a flask, in red for the Alpha ones. *Experimental Features*,
+in its preferences, shows the stable features only, or up to *Beta*, the default, or up to
+*Alpha*; a feature hidden is left out of the panels and the toolbar, and a remesh gives it its
+default value. The command line has no levels: all its options are there.
 
 ### The add-on: remeshing
 
 The panel *openclare* of the Properties editor, on the tab of the modifiers, above the stack: the
 blocks *Input*, *Remesh* and *Output*, then the button.
 
-| Name | What it is | What it lacks |
-|---|---|---|
-| **Density from shape** | *Density from Shape*: a density painted from the shape, smaller quads where it calls for them | reads the shape with the sizes (#253) |
-| **Thin parts** | *Quads Around Thin Parts*: the fewest quads round a finger or the tip of an ear, for it to keep its volume | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
-| **Curvature** | *Follow Curvature*: how strongly the edges follow the directions in which the shape bends, against how smoothly they flow | seems to work, needs thorough tests; on a symmetric shape the result is not quite a mirror without *Symmetry*; noisy scans and terrains (#21, #33) |
-| **Fewer poles** | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
-| **Volume fit** | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
-| **Simulation triangles** | *Output: Triangles*, for *Simulation*: triangles of even size and shape, for simulation, 3D printing and collision | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](docs/TRIANGLES.md)) |
-| **N-gons** | *Output: N-gons*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
-| **SubD cage** | *Output: SubD Cage*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
-| **Material borders** | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
-| **Live patches** | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
-| **Poles** | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
-| **Poles tool** | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
+| Name | Level | What it is | What it lacks |
+|---|---|---|---|
+| **Density from shape** | Beta | *Density from Shape*: a density painted from the shape, smaller quads where it calls for them | reads the shape with the sizes (#253) |
+| **Thin parts** | Beta | *Quads Around Thin Parts*: the fewest quads round a finger or the tip of an ear, for it to keep its volume | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
+| **Curvature** | Beta | *Follow Curvature*: how strongly the edges follow the directions in which the shape bends, against how smoothly they flow | seems to work, needs thorough tests; on a symmetric shape the result is not quite a mirror without *Symmetry*; noisy scans and terrains (#21, #33) |
+| **Fewer poles** | Beta | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
+| **Volume fit** | Beta | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
+| **Simulation triangles** | Beta | *Output: Triangles*, for *Simulation*: triangles of even size and shape, for simulation, 3D printing and collision | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](docs/TRIANGLES.md)) |
+| **N-gons** | Beta | *Output: N-gons*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
+| **SubD cage** | Alpha | *Output: SubD Cage*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
+| **Material borders** | Beta | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
+| **Live patches** | Alpha | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
+| **Poles** | Beta | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
+| **Poles tool** | Beta | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
 
 ### Platforms
 
