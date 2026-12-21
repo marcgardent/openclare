@@ -293,11 +293,37 @@ impl Rim {
     }
 
     /// The point of the surface at real coordinates `(u, v)` of the
-    /// rectangle: `u` along the first side, then `v` straight in.
+    /// rectangle: `u` along the first side, then `v` straight in. Where
+    /// that way gets stuck, it is walked in from the other sides, the
+    /// nearest first: a long rectangle beside a line drawn, read from its
+    /// short side, may get stuck on a triangle the line runs round, when
+    /// its long side is a few quads away.
     fn read(&self, tmesh: &TMesh, map: &Map, u: f64, v: f64) -> Option<Vec3> {
-        let (face, point, inwards) = self.on_side(tmesh, 0, u)?;
-        let (face, point) = map.walk(face, point, inwards, v)?;
-        Some(map.position(face, point))
+        let mut ways = self.ways_in(u, v);
+        ways[1..].sort_by(|a, b| a.2.total_cmp(&b.2));
+        ways.into_iter().find_map(|(side, along, distance)| {
+            let (face, point, inwards) = self.on_side(tmesh, side, along)?;
+            let (face, point) = map.walk(face, point, inwards, distance)?;
+            Some(map.position(face, point))
+        })
+    }
+
+    /// The ways in to real coordinates `(u, v)` from each side, the first
+    /// side first: the side, how far along it the way leaves it, and how
+    /// far in it goes. The far sides run backwards round the rim; the
+    /// width and height there are between those of the sides at either
+    /// end, as in [`Self::real`].
+    fn ways_in(&self, u: f64, v: f64) -> [(usize, f64, f64); 4] {
+        let across = if self.real[0] > 0.0 { u / self.real[0] } else { 0.0 };
+        let up = if self.real[1] > 0.0 { v / self.real[1] } else { 0.0 };
+        let height = (1.0 - across) * self.real[3] + across * self.real[1];
+        let width = (1.0 - up) * self.real[0] + up * self.real[2];
+        [
+            (0, u, v),
+            (1, up * self.real[1], (width - u).max(0.0)),
+            (2, (1.0 - across) * self.real[2], (height - v).max(0.0)),
+            (3, (1.0 - up) * self.real[3], u),
+        ]
     }
 
     /// Grid point `(i, j)` put between the four points where its grid lines
@@ -317,5 +343,31 @@ impl Rim {
             }
         }
         sum / f64::max(count, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rim(real: [f64; 4]) -> Rim {
+        Rim { halves: Default::default(), real, marks: Default::default() }
+    }
+
+    #[test]
+    fn every_way_in_reaches_the_same_point() {
+        // A long strip beside a line: 8 across, 50 along, the point one in
+        // from the long side on the left.
+        let ways = rim([8.0, 50.0, 8.0, 50.0]).ways_in(1.0, 20.0);
+        assert_eq!(ways, [(0, 1.0, 20.0), (1, 20.0, 7.0), (2, 7.0, 30.0), (3, 30.0, 1.0)]);
+    }
+
+    #[test]
+    fn the_far_sides_take_the_width_and_height_where_the_way_goes_in() {
+        // The far side longer than the first: halfway up, the strip is 9
+        // across.
+        let ways = rim([8.0, 50.0, 10.0, 50.0]).ways_in(4.0, 25.0);
+        assert_eq!(ways[1], (1, 25.0, 5.0));
+        assert_eq!(ways[2], (2, 5.0, 25.0));
     }
 }
