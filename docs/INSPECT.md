@@ -71,8 +71,8 @@ the object. 0, the default, leaves the object as it is.
 
 A face whose shortest edge is as long as the Detail Size or longer cannot carry a smaller detail: it
 stays as it is, measured on the faces of the object, quads and n-gons, not on their triangles. A cube
-of six faces is its own forms; a sculpt, all of small faces, is smoothed all over, and a mesh dense
-everywhere is too, though it has nothing to smooth. The engine makes the forms of the rest
+of six faces is its own forms; a sculpt, all of small faces, is smoothed all over within its grain,
+and a mesh dense everywhere with no grain is its own forms too, as said below. The engine makes the forms of the rest
 (`openclare::forms`), held at its rim by the large faces: decimated, then remeshed evenly on itself
 to edges of a third of the Detail Size, as the work mesh of a remesh is made, then smoothed by a
 guided filter of its normals, as mesh denoising does. Each face takes as its guide the mean normal of
@@ -88,6 +88,19 @@ its two sides meet, three at a corner; they are cut into the forms as lines of e
 into the work mesh, and the forms are remeshed once more on their shape with the bands folded sharp,
 the lines held on the creases. On a grainy cube, the short pieces of curve went from 35 to 42 down to
 2 to 9.
+
+Last, the forms are brought back into an envelope round the object, as thick as its grain
+(`preprocess::envelope`). Round each point, the faces within half the Detail Size are split by their
+normals into one, two or three sides, a hard edge apart, as at a face, an edge or a corner; each side
+is fitted by a quadric, and the thickness is how far the highest corner lies above its fit and the
+lowest below, no more than half the Detail Size. A form larger than the detail, flat or curved, a hard
+edge, a corner, fits its quadrics: its thickness is nought, and the forms keep to it. An object with
+no grain anywhere is its own forms, its own triangles: a clean cube or sphere, where the filter alone
+cut the corners of the cube by 0.029 at a Detail Size of 0.2. Over the twelve models of the bench, at
+0.5 and 1 % of the diagonal, the farthest a vertex of the forms strays from the object went down every
+time, to between 0.4 and 0.98 of what it was, to nought on the model part at 0.5 %; the forms of a grainy cube or sphere were inside already. The
+forms are brought back once they are made: brought back after each pass of the filter, the vertices
+round a corner came together onto it and their triangles turned over.
 
 Each vertex of the forms keeps the point of the object nearest to it, where the edges found are drawn
 and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:

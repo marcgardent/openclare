@@ -67,8 +67,10 @@ fn thickness_of(faces: &[([Vec3; 3], Vec3)], radius: f64) -> f64 {
             break;
         }
         let Some(sides) = sides(faces, count) else { continue };
-        let means: Vec<Vec3> =
-            sides.iter().map(|side| side.iter().fold(Vec3::ZERO, |sum, &f| sum + faces[f].1).normalize_or_zero()).collect();
+        let means: Vec<Vec3> = sides
+            .iter()
+            .map(|side| side.iter().fold(Vec3::ZERO, |sum, &f| sum + faces[f].1).normalize_or_zero())
+            .collect();
         let distinct = (0..count).all(|i| (i + 1..count).all(|j| means[i].dot(means[j]) <= apart));
         if !distinct {
             continue;
