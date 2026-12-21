@@ -4145,9 +4145,9 @@ dependencies = [
 
 [[package]]
 name = "highs"
-version = "1.12.0"
+version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "122a64dffa53f13578cffd62fdf1cb2f83ac8a71a989dce5d9232049331fff28"
+checksum = "7dfc791427e78fdc1a0a37983f79c20f86a0b7b7dfdb5d6a57a6f72d77cd9074"
 dependencies = [
  "highs-sys",
  "log",
