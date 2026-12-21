@@ -421,10 +421,6 @@ is that of *Select* (2.2).
 
 ### DOM-04 · Keep a stroke on a hard edge
 
-Alpha: the snap heaps points and slows Blender down yet, so it is shown, with the icon of the
-experimental features in red, only while the Alpha ones are; hidden, it is off, in Draw and in Edit
-alike.
-
 1. USER, in *Draw*, turns on *Snap to Hard Edges* in the header, and sets the snap radius.
 2. SYSTEM keeps the drawing point on the hard edge nearest it within the snap radius, drawn round the
    mouse, and turns at the corner where two hard edges meet.

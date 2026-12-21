@@ -735,18 +735,16 @@ assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).param
 assert "extra" in __import__("inspect").signature(openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
 # One snap, to the hard edges, a checkbox: Ridge and Valley are no more.
 assert draw_properties["edge_snap"].type == "BOOLEAN" and "snap" not in draw_properties.keys()
-# Snap to Hard Edges is Alpha: hidden, Beta shown or not, it is off, checked
-# or not.
+# Snap to Hard Edges is stable: checked, it is on at every level.
 class Checked:
     edge_snap = True
 hooks = openclare.mesh_overlay.hooks
-assert hooks.edge_snap(Checked)
-for level in ("STABLE", "BETA"):
+for level in ("STABLE", "BETA", "ALPHA"):
     openclare.remesh.experimental.assumed = level
-    assert not hooks.experimental_shown() and not hooks.edge_snap(Checked), level
+    assert hooks.edge_snap(Checked), level
 openclare.remesh.experimental.assumed = "ALPHA"
-print("EDGE SNAP: Alpha, off while the Alpha features are hidden")
-# Pull to Hard Edges is Alpha too: in the column of the curves, and in its
+print("EDGE SNAP: stable, on when checked at every level")
+# Pull to Hard Edges is Alpha: in the column of the curves, and in its
 # menu, only while those are shown.
 tool_state = openclare.mesh_overlay.tool_state
 pull_mode, filter_of = tool_state.MODES["PULL"], tool_state.select_filter

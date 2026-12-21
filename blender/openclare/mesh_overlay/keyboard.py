@@ -1135,10 +1135,7 @@ class OPENCLARE_TL_loops_keyboard(tool_state.LoopTool):
         draw_header(context, layout)
         layout.menu(edit.OPENCLARE_MT_handle_type.bl_idname)
         properties = tool.operator_properties(edit.OPENCLARE_OT_loop_edit.bl_idname)
-        if hooks.experimental_shown():
-            alpha = layout.row()
-            alpha.alert = True
-            alpha.prop(properties, "edge_snap", icon="EXPERIMENTAL")
+        layout.prop(properties, "edge_snap")
 
 
 CLASSES = (OPENCLARE_OT_loops_middle_click, OPENCLARE_OT_loops_select, OPENCLARE_OT_loops_select_all, OPENCLARE_OT_loops_transform,

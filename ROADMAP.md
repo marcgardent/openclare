@@ -45,7 +45,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 
 | Name | Level | What it is | What it lacks |
 |---|---|---|---|
-| **Snap to Hard Edges** | Alpha | *Snap to Hard Edges*, in the header of *Draw Curve* and *Edit Curve*: the stroke, or the point dragged, kept to the hard edges near it | heaps points and slows Blender down |
+| **Pull to Hard Edges** | Alpha | *Pull to Hard Edges*, a mode of *Draw on Mesh*: a brush that pulls the curves under it onto the hard edges, its radius set with F | does not work on many shapes in practice |
 
 ### Platforms
 
