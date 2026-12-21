@@ -117,6 +117,31 @@ def size_field(context, owner):
     return QUADS["field"]
 
 
+# How far round a station the faces are read for the way the surface faces
+# there, as a share of the size of its quads: on a hard edge, the faces of
+# both sides, so that the row folds over the edge, one side on each face,
+# instead of taking the face found nearest, one or the other at random.
+FACING_REACH = 0.1
+# A face turned further than this from the nearest one is of another sheet,
+# the far side of a thin part, not across the same hard edge.
+SAME_SHEET = -0.5
+# A corner laid on the nearest place of the surface closer to its station
+# than this share of the size has fallen back over a hard edge.
+SHORT = 0.9
+
+
+def facing(tree, point, normal, reach):
+    """The way the surface faces at `point`, `normal` that of the face
+    nearest it: the mean of the faces within `reach` that face the same
+    side. On a hard edge, between the faces either side."""
+    normal = Vector(normal)
+    total = Vector(normal)
+    for _, other, _, _ in tree.find_nearest_range(Vector(point), reach):
+        if other.dot(normal) > SAME_SHEET:
+            total += other
+    return tuple(total.normalized()) if total.length > 1e-12 else tuple(normal)
+
+
 def quads_along(context, owner):
     """The quads along each loop of `owner` (`loop_quads.row`), in the order
     of its loops, laid on its surface, those along its mirrors in the list
@@ -139,6 +164,23 @@ def quads_along(context, owner):
         normals = numpy.array([tuple(hit[1]) if hit[1] is not None else (0.0, 0.0, 1.0) for hit in found])
         return at, normals, [hit[2] for hit in found]
 
+    def walked(stations, corners):
+        """The far corners of the quads, from each station toward its
+        corner: laid on the nearest place of the surface, unless that falls
+        back toward the station, as over a hard edge, where the corner is
+        walked on the surface instead, as far, and the quad folds onto the
+        face across the edge. The engine's surface is read only then: the
+        rows of a smooth shape do without it."""
+        out = laid(corners)[0]
+        fallen = numpy.linalg.norm(out - stations, axis=1) < SHORT * numpy.linalg.norm(corners - stations, axis=1)
+        if fallen.any():
+            paper = mesh_surface.paper_of(context, owner)
+            for k in numpy.flatnonzero(fallen):
+                end = paper.exp(tuple(stations[k]), tuple(corners[k] - stations[k]))
+                if end is not None:
+                    out[k] = end
+        return out
+
     # Each line: the loop it is of, and where its quads go. A loop the
     # remesh does without has no quads along it, and crowds none of the
     # others.
@@ -155,6 +197,8 @@ def quads_along(context, owner):
                 sizes = numpy.array([field.at(polygon, point) for polygon, point in zip(polygons, on)])
                 stations, at, _ = loop_quads.stations(on, sizes, closed)
                 stations, normals, _ = laid(stations)
+                normals = numpy.array([facing(tree, station, normal, FACING_REACH * size)
+                                       for station, normal, size in zip(stations, normals, at)])
                 here = (stations, normals, at, closed, loop_quads.tangents(stations, closed))
             placed_kept[key] = here
             placed.append(here)
@@ -183,8 +227,8 @@ def quads_along(context, owner):
         row = QUADS["rows_kept"].get(key)
         if row is None:
             row = loop_quads.row(stations, normals, at, closed, others)
-            row["left"] = laid(row["left"])[0]
-            row["right"] = laid(row["right"])[0]
+            row["left"] = walked(stations, row["left"])
+            row["right"] = walked(stations, row["right"])
         rows_kept[key] = row
         row = dict(row, mirrors=[])
         if made[of[index]] is None:

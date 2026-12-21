@@ -193,6 +193,10 @@ it, `h` read where they fall. The artist sees, while drawing, how many quads the
 how close to it the next line of edges runs. The number of edges round a closed curve is in the
 *Curves* list only, not written in the viewport (Marc, 6 December 2026).
 
+On a hard edge, as a floor meets a wall, the row folds over the edge: one side on each face, each
+`h` wide, walked on the surface. The way the surface faces at a station is the mean of the faces
+round it, so that the face found nearest, one or the other at random, does not choose the side.
+
 Where the quads cannot be laid, they are drawn in red:
 
 - a bend tighter than `h` (the row inside the bend folds);
