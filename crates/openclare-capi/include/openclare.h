@@ -16,7 +16,8 @@
  * - The calls that do work (openclare_remesh, openclare_remesh_watched,
  *   openclare_bake_height,
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
- *   openclare_hard_edge_finder_find, openclare_reflection_check,
+ *   openclare_hard_edge_finder_find, openclare_forms,
+ *   openclare_reflection_check,
  *   openclare_reflection_repair, openclare_project_level,
  *   openclare_surface, openclare_surface_lay, openclare_patcher,
  *   openclare_patcher_fill) never return
@@ -25,7 +26,7 @@
  *   openclare_result_free, openclare_baked_free, openclare_level_free,
  *   openclare_analysis_free,
  *   openclare_hard_edges_free, openclare_hard_edge_finder_free,
- *   openclare_reflection_free, openclare_repair_free,
+ *   openclare_forms_free, openclare_reflection_free, openclare_repair_free,
  *   openclare_surface_free, openclare_laid_free, openclare_patcher_free,
  *   openclare_patches_free, openclare_hurry_free.
  *   Freeing NULL is allowed.
@@ -225,6 +226,13 @@ void openclare_hurry_free(OpenclareHurry *hurry);
  *   sound, never kept), "meshing", "relaxation", "result".
  * - hurry: NULL, or a hurry the host may set while the run goes on; the
  *   report then says "hurried = 1".
+ * - forms_positions, forms_vertex_count, forms_triangles,
+ *   forms_triangle_count: NULL and 0, or the forms of the mesh (see
+ *   openclare_forms), three floats per vertex and three vertices per
+ *   triangle. The remesh is then decided on them, with no angle for hard
+ *   edges: the sizes from the shape and the directions of the rows are read
+ *   there, the density, the groups, the curves and the poles carried over
+ *   from the mesh; the quads are laid on the mesh.
  */
 OpenclareResult *openclare_remesh_watched(const float *positions,
                                           size_t vertex_count,
@@ -249,6 +257,10 @@ OpenclareResult *openclare_remesh_watched(const float *positions,
                                           OpenclareOnShape on_shape,
                                           const char *stages,
                                           const OpenclareHurry *hurry,
+                                          const float *forms_positions,
+                                          size_t forms_vertex_count,
+                                          const uint32_t *forms_triangles,
+                                          size_t forms_triangle_count,
                                           void *user);
 
 /*
@@ -715,6 +727,63 @@ OpenclareHardEdges *openclare_hard_edge_finder_find(OpenclareHardEdgeFinder *fin
 
 /* Frees a finder. NULL is fine; twice is not. */
 void openclare_hard_edge_finder_free(OpenclareHardEdgeFinder *finder);
+
+/* ------------------------------------------------------------------------ */
+/* Forms                                                                    */
+/* ------------------------------------------------------------------------ */
+
+/* What openclare_forms gives back: the forms of a mesh at a size of detail,
+ * a triangle mesh of its own. Opaque; free with openclare_forms_free. */
+typedef struct OpenclareForms OpenclareForms;
+
+/*
+ * The forms of a mesh at detail: where its faces are small, the mesh
+ * remeshed evenly on itself to edges of a third of detail, then smoothed by
+ * a guided filter of its normals, which keeps the edges larger than detail;
+ * its large faces as they are. Each vertex comes with the point of the mesh
+ * nearest to it, to lay back there what is found on the forms. A detail of
+ * 0 gives the mesh as it is, cleaned. The mesh arguments are as for
+ * openclare_remesh; the arrays are read during the call only. held is NULL,
+ * or one byte per vertex, not 0 for a vertex of a face whose shortest edge
+ * is detail or longer: it stays where it is.
+ *
+ * Never returns NULL; free the handle with openclare_forms_free.
+ */
+OpenclareForms *openclare_forms(const float *positions,
+                                size_t vertex_count,
+                                const uint32_t *triangles,
+                                size_t triangle_count,
+                                const uint32_t *corner_vertices,
+                                size_t corner_count,
+                                const uint8_t *held,
+                                double detail);
+
+/* The functions below take a handle from openclare_forms not yet freed, or
+ * NULL. */
+
+/* 1 if the forms were made, 0 if not or if forms is NULL. */
+int32_t openclare_forms_ok(const OpenclareForms *forms);
+
+/* Why the forms could not be made; "" if they were. Owned by the handle. */
+const char *openclare_forms_error(const OpenclareForms *forms);
+
+/* How many vertices the forms have. */
+size_t openclare_forms_vertex_count(const OpenclareForms *forms);
+
+/* How many triangles the forms have. */
+size_t openclare_forms_triangle_count(const OpenclareForms *forms);
+
+/* Writes the positions of the forms (three floats a vertex) into
+ * positions, the point of the mesh nearest to each (three floats a vertex)
+ * into on_source, and the triangles (three vertices each) into triangles;
+ * any may be NULL. */
+void openclare_forms_copy(const OpenclareForms *forms,
+                          float *positions,
+                          float *on_source,
+                          uint32_t *triangles);
+
+/* Frees the forms. NULL is fine; twice is not. */
+void openclare_forms_free(OpenclareForms *forms);
 
 /* ------------------------------------------------------------------------ */
 /* Reflection check                                                         */

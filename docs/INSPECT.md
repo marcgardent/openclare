@@ -61,6 +61,63 @@ The remesh follows several overlays, a checkbox each in the block Input: unticke
 kept and no longer read; deleted, its curves are gone. Hard edges converted are those of the size of
 the quads at that moment: a later change of size does not convert them again.
 
+## Forms
+
+The hard edges of a sculpt are its forms and its grain at once: the steps of a voxel remesh, the
+pores, the scratches are edges sharper than the angle too. *Detail Size*, in the block Input, is the
+size under which a detail is grain: set, the hard edges are sought on the **Forms** of the object,
+its shape with the details smaller than that smoothed out, and what is found there is laid back on
+the object. 0, the default, leaves the object as it is.
+
+A face whose shortest edge is as long as the Detail Size or longer cannot carry a smaller detail: it
+stays as it is, measured on the faces of the object, quads and n-gons, not on their triangles. A cube
+of six faces is its own forms; a sculpt, all of small faces, is smoothed all over, and a mesh dense
+everywhere is too, though it has nothing to smooth. The engine makes the forms of the rest
+(`openclare::forms`), held at its rim by the large faces: decimated, then remeshed evenly on itself
+to edges of a third of the Detail Size, as the work mesh of a remesh is made, then smoothed by a
+guided filter of its normals, as mesh denoising does. Each face takes as its guide the mean normal of
+the evenest patch of half the Detail Size around it, its normal becomes the mean of those within the
+Detail Size whose guide turns little from its own, and the vertices are moved to fit the normals. The
+steps and the grain average out in every patch; an edge larger than the patches keeps an even patch
+on each side, and stays sharp. Heat, tried first, rounded every edge, those of a cube included.
+
+Where an edge of the object does not run along the triangles of the forms, the filter leaves a band
+one triangle wide turned halfway: two folds of half the angle side by side, each found as a hard
+edge, and edges cut into pieces. So the creases are then read, each as the line where the planes of
+its two sides meet, three at a corner; they are cut into the forms as lines of edges, as a curve is
+into the work mesh, and the forms are remeshed once more on their shape with the bands folded sharp,
+the lines held on the creases. On a grainy cube, the short pieces of curve went from 35 to 42 down to
+2 to 9.
+
+Each vertex of the forms keeps the point of the object nearest to it, where the edges found are drawn
+and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:
+the menu *Show* of its modifier offers them between Source and Draft.
+
+Setting the Detail Size makes the forms at once, on a thread of their own: a sculpt of millions of
+faces takes two to four minutes, Blender free meanwhile. Under the Detail Size, the block Input counts
+the time while they are made, then says how long they took, with *Show Forms* and *Show Source*
+beside; they are shown once made. The button *Forms*, before *Draft* under the settings, makes them
+when none are held of the shape and scale now, else shows them, and counts the time while they are
+made. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
+picks the Largest: a disc dragged on a face, as wide as the details to smooth out.
+
+Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
+Inspect read the forms when the Detail Size is set. The density painted on the object is not read
+there.
+
+The remesh is decided on the forms too (`RemeshConfig::remesh_on_forms`): the chain runs on them, so
+the sizes from the shape and the directions of the rows are read there, not on the grain. No edge of
+the forms is read by its angle: the hard edges reach the remesh only as the curves drawn on the
+object, those found on the forms once converted. What was painted or drawn on the object is carried
+over: the density at the point of the object nearest to each vertex of the forms, the material of
+the triangle of the object nearest to each of their triangles; the curves and the poles are points,
+laid on the forms as on any surface. The quads made are then laid on the object, each vertex at the
+nearest point of it whose face looks the same way, so that a vertex is not pulled through a thin
+wall; a bake of normals or of displacement reads the sculpt, not its forms. Remesh makes the forms
+when none are held, and holds them. On a ball of blocks, the quads decided on the forms have 8 poles,
+those decided on the blocks 12. The command line takes the same as `--detail-size`, a length or a
+share of the diagonal of the box round the model, as `0.5%`.
+
 ## Curves let go
 
 A remesh that cannot hold its Strict curves makes nothing and names them. The names stay on the
@@ -87,6 +144,8 @@ triangles has none and is not handed over.
 - `blender/openclare/mesh_overlay/overlay.py`: `parts_drawn`, the curves and the cut.
 - `blender/openclare/remesh/preview.py`: the hard edges; `blender/openclare/remesh/marked_drawn.py`: the
   marked edges.
+- `blender/openclare/remesh/forms.py`: the forms, made, held and read;
+  `crates/openclare/src/on_forms.rs`: the remesh decided on them and laid on the source.
 - `blender/openclare/remesh/convert.py`: the edges a source gives, joined into runs;
   `blender/openclare/mesh_overlay/convert.py`: the popup, and the curves written into the overlay,
   from the sources `blender/openclare/bridge/__init__.py` gives it by the hook `convert_sources`.

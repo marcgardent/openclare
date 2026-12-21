@@ -7,6 +7,7 @@
 
 mod decimate;
 mod dynamic_mesh;
+mod forms;
 mod imprint;
 mod isotropic;
 
@@ -23,6 +24,7 @@ use crate::math::{INVALID, Vec3};
 use crate::mesh::{Topology, TriMesh};
 use crate::spatial::Bvh;
 use dynamic_mesh::DynamicMesh;
+pub use forms::{Forms, forms};
 pub use imprint::GuideCurve;
 
 /// What the solvers work on.
@@ -284,7 +286,7 @@ impl Default for Isotropic {
 /// before collapsing, so a source of long thin triangles goes well above
 /// the count asked for on its way to it: the bound has to leave room for
 /// that, and only stop what would never come back down.
-const MOST_TRIANGLES: usize = 32;
+pub(super) const MOST_TRIANGLES: usize = 32;
 
 /// Share of the curvature that must differ between the two principal
 /// directions for them to be followed at all.
@@ -717,7 +719,7 @@ impl Preprocessor for Passthrough {
 ///
 /// Also gives, for each vertex of the mesh cleaned, the vertex of `source`
 /// it was (one of them where several were welded into it).
-fn cleaned(source: &TriMesh) -> Result<(TriMesh, Vec<u32>)> {
+pub(super) fn cleaned(source: &TriMesh) -> Result<(TriMesh, Vec<u32>)> {
     source.validate()?;
     let mended = source.stitched();
     let (mesh, was) = match &mended {

@@ -6,7 +6,7 @@ import bpy
 from bl_operators.presets import AddPresetBase
 
 from ..base.objects import object_to_remesh, select_only
-from . import curves, extend, job, shown
+from . import curves, extend, forms, job, shown
 from .job import Background
 from .remeshing import Remeshing
 from .report import REPORT
@@ -157,6 +157,33 @@ class OPENCLARE_OT_select_original(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OPENCLARE_OT_make_forms(bpy.types.Operator):
+    """Show the Forms of this object, its details smaller than its Detail Size smoothed out: made first, on a thread of
+    their own, if none are held of its shape now"""
+
+    bl_idname = "object.openclare_make_forms"
+    bl_label = "Forms"
+    bl_options = {"REGISTER", "INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        if owner is not None and forms.detail_of(owner) <= 0.0:
+            cls.poll_message_set("Set a Detail Size first, in the block Input")
+            return False
+        return owner is not None and not forms.making(owner)
+
+    def execute(self, context):
+        owner = object_to_remesh(context)
+        if forms.held(owner) is not None:
+            shown.offer(owner)
+            shown.modifier_of(owner).show_viewport = True
+            shown.choose(owner, forms.MODEL)
+        else:
+            forms.start(owner)
+        return {"FINISHED"}
+
+
 class OPENCLARE_OT_show_model(bpy.types.Operator):
     """Show this model of the remesh in the object: its source, the draft or the refined mesh"""
 
@@ -175,8 +202,11 @@ class OPENCLARE_OT_show_model(bpy.types.Operator):
         if self.model != "Source" and shown.holder(owner, self.model) is None:
             return {"CANCELLED"}
         if shown.modifier_of(owner) is None:
-            # Never remeshed: its source is what it shows.
-            return {"FINISHED"}
+            if self.model == "Source":
+                # Without the modifier, its source is what it shows.
+                return {"FINISHED"}
+            # The modifier was removed: back, to show the model.
+            shown.offer(owner)
         shown.modifier_of(owner).show_viewport = True
         shown.choose(owner, self.model)
         return {"FINISHED"}
@@ -240,6 +270,7 @@ CLASSES = (
     OPENCLARE_OT_remesh_again,
     OPENCLARE_OT_stop,
     OPENCLARE_OT_select_original,
+    OPENCLARE_OT_make_forms,
     OPENCLARE_OT_show_model,
     OPENCLARE_OT_shape_preset_add,
 )

@@ -13,7 +13,7 @@ import numpy
 
 from ..base import engine
 from ..base.objects import stretch_of
-from . import shown
+from . import forms, shown
 from .edges import chains_of, marked_seams, marked_sharp
 from .request import engine_input, engine_settings_of
 from .settings import BASE_PRESET
@@ -51,10 +51,25 @@ def positions_of(mesh):
 def search_of(owner, depsgraph, angle=ANGLE):
     """The search of the hard edges of `owner` sharper than `angle` (in
     radians) the quads asked for now would follow, read from the object
-    with its modifiers: (find, positions), `find()` giving the edges kept
-    and those left out as too small for the quads, as pairs of vertices at
-    `positions`, in the space of the object. Read here, on Blender's thread;
-    `find` may run on another: what it reads is copied."""
+    with its modifiers, or from its forms when it has a Detail Size
+    (`forms`): (find, forms given), `find()` giving the edges kept and those
+    left out as too small for the quads, as pairs of vertices at positions
+    it gives too, in the space of the object: those of the forms are where
+    they land on the source. Read here, on Blender's thread; `find` may run
+    on another: what it reads is copied. The forms given are None, or those
+    the search made, to hold once it is done (`forms.hold`)."""
+    given = forms.given_of(owner, depsgraph)
+    if given is not None:
+        # The density is painted on the source, not on its forms.
+        settings, _ = engine_settings_of(owner, None, None, weights=False)
+        settings["edge_angle"] = round(math.degrees(angle), 4)
+
+        def find_on_forms():
+            finder, positions = forms.finder_of(given)
+            kept, left_out = finder.find(BASE_PRESET, settings)
+            return kept, left_out, positions
+
+        return find_on_forms, given
     evaluated = shown.evaluated(owner, depsgraph)
     source = evaluated.to_mesh()
     try:
@@ -73,18 +88,21 @@ def search_of(owner, depsgraph, angle=ANGLE):
     def find(given=given):
         # `given`, kept with it, holds what the finder reads.
         del given
-        return finder.find(BASE_PRESET, settings, density)
+        return (*finder.find(BASE_PRESET, settings, density), positions)
 
-    return find, positions
+    return find, None
 
 
 def hard_edges(owner, depsgraph, angle=ANGLE):
     """The hard edges of `owner` sharper than `angle` (in radians) the quads
     asked for now would follow, and those left out as too small for them:
     (positions, kept pairs, left out pairs), on the object with its
-    modifiers, in the space of the object."""
-    find, positions = search_of(owner, depsgraph, angle)
-    kept, left_out = find()
+    modifiers, or on its forms laid back on it, in the space of the object.
+    Forms made for it are held."""
+    find, made = search_of(owner, depsgraph, angle)
+    kept, left_out, positions = find()
+    if made is not None and made.made:
+        forms.hold(owner, made, show=False)
     return positions, kept, left_out
 
 
@@ -99,7 +117,7 @@ class Search:
     (positions, kept pairs) `lines_of` takes, or with the error."""
 
     def __init__(self, owner, angle, done):
-        find, self.positions = search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
+        find, self.forms = search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
         self.name, self.done, self.found, self.error = owner.name, done, None, None
         self.thread = threading.Thread(target=self.work, args=(find,), name="openclare hard edges", daemon=True)
         SEARCHES[self.name] = self
@@ -108,7 +126,8 @@ class Search:
 
     def work(self, find):
         try:
-            self.found = find()[0]
+            kept, _, positions = find()
+            self.found = (positions, kept)
         except engine.EngineError as error:
             self.error = error
 
@@ -119,7 +138,9 @@ class Search:
             del SEARCHES[self.name]
         owner = bpy.data.objects.get(self.name)
         if owner is not None:
-            self.done(owner, None if self.error else (self.positions, self.found), self.error)
+            if self.forms is not None and self.forms.made:
+                forms.hold(owner, self.forms, show=False)
+            self.done(owner, None if self.error else self.found, self.error)
         for window in bpy.context.window_manager.windows:
             for area in window.screen.areas:
                 area.tag_redraw()

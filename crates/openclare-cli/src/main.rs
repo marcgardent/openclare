@@ -68,6 +68,10 @@ OPTIONS (remesh):
     --poles <FILE>               poles placed by hand: one per line as x y z valence (3 or 5); the quad mesh has
                                  a vertex of that valence there and places the others it needs freely
     --poles-out <FILE>           writes the poles of the result, in the form --poles reads
+    --detail-size <L>            the remesh decided on the forms of the input, its details smaller than L smoothed
+                                 out (a length, or a share of the diagonal of the box round it, as 0.5%): the
+                                 sizes from the shape and the directions of the rows read there, no hard edge
+                                 found by its angle, the quads laid on the input (0: on the input itself)
     --faces <quads|ngons>        ngons: the flat parts cut off by full creases come out as convex faces of many
                                  sides instead of quads, for a mesh with fewer faces that subdivides the same
                                  once the creases of --creases-out are set on it (default quads; experimental)

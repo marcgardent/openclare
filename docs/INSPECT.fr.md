@@ -64,6 +64,65 @@ Le remaillage suit plusieurs calques, une case chacun dans le bloc Input : déco
 gardé et n'est plus lu ; supprimé, ses courbes s'en vont. Les arêtes vives converties sont celles de
 la taille des quads de ce moment : un changement de taille ultérieur ne les convertit pas à nouveau.
 
+## Forms
+
+Les arêtes vives d'une sculpture sont à la fois ses formes et son grain : les marches d'un remesh
+voxel, les pores, les rayures sont aussi des arêtes plus vives que l'angle. *Detail Size*, dans le
+bloc Input, est la taille sous laquelle un détail est du grain : réglée, les arêtes vives sont
+cherchées sur les **Forms** de l'objet, sa forme dont les détails plus petits sont lissés, et ce qui
+y est trouvé est reposé sur l'objet. 0, la valeur par défaut, laisse l'objet tel quel.
+
+Une face dont l'arête la plus courte est aussi longue que Detail Size ou plus ne peut pas porter un
+détail plus petit : elle reste telle quelle, mesurée sur les faces de l'objet, quads et n-gones, pas
+sur leurs triangles. Un cube de six faces est ses propres formes ; une sculpture, toute en petites
+faces, est lissée partout, et un maillage dense partout l'est aussi, même sans rien à lisser. Le
+moteur fait les formes du reste (`openclare::forms`), tenu à son bord par les grandes faces : décimé,
+puis remaillé régulièrement sur lui-même en arêtes d'un tiers de Detail Size, comme le maillage de travail d'un remesh, puis lissé par
+un filtre guidé de ses normales, comme le fait le débruitage de maillages. Chaque face prend pour guide
+la normale moyenne de la pièce la plus régulière d'une demi-Detail Size autour d'elle, sa normale
+devient la moyenne de celles à moins de Detail Size dont le guide tourne peu du sien, et les sommets
+sont déplacés pour suivre les normales. Les marches et le grain se moyennent dans chaque pièce ; une
+arête plus grande que les pièces garde une pièce régulière de chaque côté, et reste vive. La chaleur,
+essayée d'abord, arrondissait toutes les arêtes, celles d'un cube comprises.
+
+Là où une arête de l'objet ne longe pas les triangles des formes, le filtre laisse une bande large
+d'un triangle tournée à moitié : deux plis de la moitié de l'angle côte à côte, trouvés chacun comme
+une arête vive, et des arêtes coupées en morceaux. Les plis sont donc lus ensuite, chacun comme la
+ligne où se coupent les plans de ses deux côtés, trois à un coin ; ils sont découpés dans les formes
+en lignes d'arêtes, comme une courbe l'est dans le maillage de travail, et les formes sont remaillées
+une seconde fois sur leur forme aux bandes pliées net, les lignes tenues sur les plis. Sur un cube
+granuleux, les petits bouts de courbe sont passés de 35 à 42 à 2 à 9.
+
+Chaque sommet des formes garde le point de l'objet le plus proche, où les arêtes trouvées sont
+dessinées et changées en courbes. Les formes sont gardées comme un modèle de l'objet, comme le
+brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
+Draft.
+
+Régler Detail Size fait les formes aussitôt, dans un thread à part : une sculpture de millions de
+faces prend deux à quatre minutes, Blender restant libre. Sous Detail Size, le bloc Input compte le
+temps pendant qu'elles se font, puis dit combien elles ont pris, avec *Show Forms* et *Show Source* à
+côté ; elles sont montrées une fois faites. Le bouton *Forms*, avant *Draft* sous les réglages, les
+fait quand aucune n'est gardée pour la forme et l'échelle d'alors, sinon les montre, et compte le
+temps pendant qu'elles se font. La pipette à côté de Detail Size le choisit sur l'objet, comme le Quad Picker
+choisit Largest : un disque tiré sur une face, aussi large que les détails à lisser.
+
+Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
+Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.
+
+Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne
+sur elles, si bien que les tailles tirées de la forme et les directions des rangées s'y lisent, et
+non sur le grain. Aucune arête des formes n'est lue par son angle : les arêtes vives n'atteignent le
+remesh que comme les courbes dessinées sur l'objet, celles trouvées sur les formes une fois
+converties. Ce qui a été peint ou dessiné sur l'objet est reporté : la densité au point de l'objet le
+plus proche de chaque sommet des formes, le matériau du triangle de l'objet le plus proche de chacun
+de leurs triangles ; les courbes et les pôles sont des points, posés sur les formes comme sur toute
+surface. Les quads faits sont ensuite posés sur l'objet, chaque sommet au point le plus proche dont
+la face regarde du même côté, pour qu'aucun sommet ne passe à travers une paroi fine ; un bake de
+normales ou de déplacement lit la sculpture, pas ses formes. Remesh fait les formes quand aucune
+n'est tenue, et les garde. Sur une boule de blocs, les quads décidés sur les formes ont 8 pôles,
+ceux décidés sur les blocs 12. La ligne de commande prend la même chose avec `--detail-size`, une
+longueur ou une part de la diagonale de la boîte autour du modèle, comme `0.5%`.
+
 ## Courbes lâchées
 
 Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent
@@ -91,6 +150,8 @@ Un maillage de triangles n'en a pas et n'est pas transmis.
 - `blender/openclare/mesh_overlay/overlay.py` : `parts_drawn`, les courbes et la coupe.
 - `blender/openclare/remesh/preview.py` : les arêtes vives ; `blender/openclare/remesh/marked_drawn.py` :
   les arêtes marquées.
+- `crates/openclare/src/on_forms.rs` : le remesh décidé sur les formes et posé sur la source.
+- `blender/openclare/remesh/forms.py` : les formes, faites, gardées et lues.
 - `blender/openclare/remesh/convert.py` : les arêtes d'une source, réunies en suites ;
   `blender/openclare/mesh_overlay/convert.py` : la fenêtre, et les courbes écrites dans le calque,
   depuis les sources que `blender/openclare/bridge/__init__.py` lui donne par le crochet `convert_sources`.

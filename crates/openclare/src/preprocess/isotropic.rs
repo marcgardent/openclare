@@ -74,13 +74,21 @@ fn asked(lengths: &[f64], a: u32, b: u32) -> f64 {
     lengths[a as usize].min(lengths[b as usize])
 }
 
+/// An edge between triangles of pinned vertices only: it stays as it is.
+fn held(mesh: &DynamicMesh, a: u32, b: u32) -> bool {
+    mesh.is_held_edge(a, b)
+}
+
 fn split_long_edges(mesh: &mut DynamicMesh, lengths: &mut Vec<f64>, most: usize) {
     let high = |lengths: &[f64], a: u32, b: u32| 4.0 / 3.0 * asked(lengths, a, b);
     // A split halves an edge but creates two more across the neighbouring
     // triangles, which may be long too: go on until none is left.
     for _ in 0..16 {
-        let long: Vec<(u32, u32)> =
-            mesh.edges().into_iter().filter(|&(a, b)| length(mesh, a, b) > high(lengths, a, b)).collect();
+        let long: Vec<(u32, u32)> = mesh
+            .edges()
+            .into_iter()
+            .filter(|&(a, b)| length(mesh, a, b) > high(lengths, a, b) && !held(mesh, a, b))
+            .collect();
         if long.is_empty() {
             break;
         }
@@ -91,7 +99,12 @@ fn split_long_edges(mesh: &mut DynamicMesh, lengths: &mut Vec<f64>, most: usize)
             if mesh.has_edge(a, b) && length(mesh, a, b) > high(lengths, a, b) {
                 let middle = 0.5 * (mesh.positions[a as usize] + mesh.positions[b as usize]);
                 let between = asked(lengths, a, b);
+                let pinned = mesh.is_pinned(a) && mesh.is_pinned(b);
                 let new = mesh.split(a, b, middle) as usize;
+                if pinned {
+                    // On a straight edge between two held vertices: held too.
+                    mesh.pin(new as u32);
+                }
                 if lengths.len() <= new {
                     lengths.resize(new + 1, between);
                 }

@@ -107,7 +107,9 @@ def library():
         pointer, size,
         pointer, pointer, pointer, size,
         pointer, pointer, size,
-        text, text, ON_STAGE, ON_SHAPE, text, pointer, pointer,
+        text, text, ON_STAGE, ON_SHAPE, text, pointer,
+        pointer, size, pointer, size,
+        pointer,
     ]
     lib.openclare_hurry_new.restype = pointer
     lib.openclare_hurry_new.argtypes = []
@@ -206,6 +208,16 @@ def library():
     lib.openclare_hard_edge_finder_find.argtypes = [pointer, pointer, text, text]
     lib.openclare_hard_edge_finder_free.restype = None
     lib.openclare_hard_edge_finder_free.argtypes = [pointer]
+    lib.openclare_forms.restype = pointer
+    lib.openclare_forms.argtypes = [pointer, size, pointer, size, pointer, size, pointer, ctypes.c_double]
+    lib.openclare_forms_ok.restype = ctypes.c_int32
+    lib.openclare_forms_error.restype = text
+    lib.openclare_forms_ok.argtypes = lib.openclare_forms_error.argtypes = [pointer]
+    lib.openclare_forms_vertex_count.restype = lib.openclare_forms_triangle_count.restype = size
+    lib.openclare_forms_vertex_count.argtypes = lib.openclare_forms_triangle_count.argtypes = [pointer]
+    lib.openclare_forms_copy.restype = None
+    lib.openclare_forms_copy.argtypes = [pointer, pointer, pointer, pointer]
+    lib.openclare_forms_free.restype, lib.openclare_forms_free.argtypes = None, [pointer]
     lib.openclare_surface.restype = pointer
     lib.openclare_surface.argtypes = [pointer, size, pointer, size, pointer, size]
     lib.openclare_surface_ok.restype = ctypes.c_int32
@@ -347,6 +359,7 @@ def remesh(
     positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, preset, settings,
     density=None, on_stage=None, uv_layers=(), seams=False, hard_edges=False, creases=False, curves=(),
     groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None, on_count=None,
+    forms=None,
 ):
     """Remeshes into quads the triangle mesh whose arrays sit at the addresses
     given: three floats per vertex at `positions`, three corners per triangle
@@ -388,6 +401,12 @@ def remesh(
     `openclare_remesh_watched`), from the thread the run goes on in.
     `hurry`, a `Hurry`, may be set while the run goes on: it then ends soon
     with the loops closed so far, and its report says `hurried = 1`.
+
+    `forms` is None or the forms of the mesh, as `forms_of` gives them:
+    (positions, triangles), numpy arrays of three 32-bit floats and three
+    unsigned 32-bit vertices each, in the space the mesh is given in. The
+    remesh is then decided on them, with no angle for hard edges, and the
+    quads laid on the mesh.
 
     `uv_layers` names the layers of texture coordinates wanted, among
     "grid" and "atlas"; `seams` asks for the edges the atlas is cut along,
@@ -459,6 +478,12 @@ def remesh(
         except Exception as error:  # noqa: BLE001
             print(f"openclare: {error!r} while being shown a stage")
 
+    if forms is not None:
+        forms = (numpy.ascontiguousarray(forms[0], numpy.float32), numpy.ascontiguousarray(forms[1], numpy.uint32))
+        forms_arguments = (forms[0].ctypes.data, len(forms[0]), forms[1].ctypes.data, len(forms[1]))
+    else:
+        forms_arguments = (None, 0, None, 0)
+
     # Kept in variables: the engine calls them for as long as the run lasts.
     callback = ON_STAGE(told) if on_stage or on_count else ON_STAGE()
     show = ON_SHAPE(shown) if on_shape else ON_SHAPE()
@@ -470,7 +495,7 @@ def remesh(
         *curve_arguments,
         *pole_arguments,
         preset.encode(), lines.encode(), callback, show, ",".join(stages).encode() if on_shape else None,
-        hurry.handle if hurry is not None else None, None,
+        hurry.handle if hurry is not None else None, *forms_arguments, None,
     )
     try:
         if not lib.openclare_result_ok(result):
@@ -617,6 +642,31 @@ class HardEdgeFinder:
             self._handle, None if density is None else density.ctypes.data, preset.encode(), lines.encode()
         )
         return _edges_of(self._lib, found)
+
+
+def forms(positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, detail):
+    """The forms of a mesh at `detail` (in its own units): the mesh with
+    every detail smaller than that smoothed out, a triangle mesh of its own
+    (docs/INSPECT.md, Forms). The mesh is given as to `hard_edges`, read in
+    place; `held` is None or the address of a byte per vertex, not 0 for a
+    vertex of a face too large to carry such a detail, which stays. Returns three numpy arrays: the positions of the forms (n by 3,
+    32-bit floats), the point of the mesh nearest to each (n by 3), and
+    their triangles (m by 3, unsigned 32-bit)."""
+    lib = library()
+    made = lib.openclare_forms(
+        positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, float(detail)
+    )
+    try:
+        if not lib.openclare_forms_ok(made):
+            raise EngineError(lib.openclare_forms_error(made).decode())
+        vertices, faces = lib.openclare_forms_vertex_count(made), lib.openclare_forms_triangle_count(made)
+        at = numpy.empty((vertices, 3), numpy.float32)
+        on_source = numpy.empty((vertices, 3), numpy.float32)
+        triangles_made = numpy.empty((faces, 3), numpy.uint32)
+        lib.openclare_forms_copy(made, at.ctypes.data, on_source.ctypes.data, triangles_made.ctypes.data)
+        return at, on_source, triangles_made
+    finally:
+        lib.openclare_forms_free(made)
 
 
 # Why a patch is left empty, by what the engine says of it

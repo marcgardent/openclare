@@ -1,9 +1,9 @@
-"""The three models of a remesh, in the object remeshed: its own shape (the
-source), the draft (the quads with their loops left as they come) and the
-refined mesh (its loops closed). A Geometry Nodes modifier pinned last in
-its stack, "openclare Show", has a menu of the three in the Modifiers panel:
-Source lets the object's own shape through, Draft and Refined read the mesh
-made by Object Info, from objects that hold it and are in no scene, so that
+"""The models of a remesh, in the object remeshed: its own shape (the
+source), its forms (the source with its details smoothed out, `forms`),
+the draft (the quads with their loops left as they come) and the refined
+mesh (its loops closed). A Geometry Nodes modifier pinned last in its stack,
+"openclare Show", has a menu of them in the Modifiers panel: Source lets the
+object's own shape through, the others read the mesh made by Object Info, from objects that hold it and are in no scene, so that
 nothing else is seen or listed. It is Blender's own: the choice is undone as
 any other, and Apply makes the model shown the mesh of the object. Nothing
 watches the menu; the mesh of the object is never touched.
@@ -20,7 +20,13 @@ from .report import REPORT
 GROUP = "openclare Show"
 MODIFIER = "openclare Show"
 COLLECTION = "openclare models"
-CHOICES = ("Source", "Draft", "Refined")
+CHOICES = ("Source", "Forms", "Draft", "Refined")
+# The models held, each by an object in no scene, and the property of the
+# object that points to it.
+HELD = {"Forms": "openclare_forms", "Draft": "openclare_draft", "Refined": "openclare_refined"}
+# The menu of the files of before Forms, whose node group has the name of
+# the modifier.
+BEFORE_FORMS = ("Source", "Draft", "Refined")
 # The objects (by name) whose model shown the add-on changed since Blender
 # last told its updates (`generations.shape_changed`): the update that
 # follows is no change of their shape.
@@ -31,7 +37,7 @@ def group(choices=CHOICES):
     """The node group of the modifier for the models `choices` (the source
     and those held), made once per file: the menu offers no model that
     does not exist."""
-    name = GROUP if choices == CHOICES else f"{GROUP} ({', '.join(choices[1:])})"
+    name = GROUP if choices == BEFORE_FORMS else f"{GROUP} ({', '.join(choices[1:])})"
     there = bpy.data.node_groups.get(name)
     if there is not None and there.bl_idname == "GeometryNodeTree":
         return there
@@ -40,8 +46,8 @@ def group(choices=CHOICES):
     sockets.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     shown = sockets.new_socket("Show", in_out="INPUT", socket_type="NodeSocketMenu")
     shown.description = "Which model of the remesh is shown: Apply makes it the mesh of the object"
-    sockets.new_socket("Draft", in_out="INPUT", socket_type="NodeSocketObject")
-    sockets.new_socket("Refined", in_out="INPUT", socket_type="NodeSocketObject")
+    for item in HELD:
+        sockets.new_socket(item, in_out="INPUT", socket_type="NodeSocketObject")
     sockets.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     nodes, links = tree.nodes, tree.links
     given, made = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
@@ -53,7 +59,7 @@ def group(choices=CHOICES):
     links.new(given.outputs["Show"], switch.inputs["Menu"])
     links.new(given.outputs["Geometry"], switch.inputs["Source"])
     links.new(switch.outputs[0], made.inputs["Geometry"])
-    for row, item in enumerate(("Draft", "Refined")):
+    for row, item in enumerate(HELD):
         if item not in choices:
             continue
         info = nodes.new("GeometryNodeObjectInfo")
@@ -68,29 +74,38 @@ def group(choices=CHOICES):
 
 def models_held(owner):
     """The models `owner` offers: its source and those it holds."""
-    return ("Source",) + tuple(name for name in CHOICES[1:] if holder(owner, name) is not None)
+    return ("Source",) + tuple(name for name in HELD if holder(owner, name) is not None)
 
 
 def applied(owner):
-    """Whether the modifier was applied (or removed) after a remesh: the
-    holders are there, the modifier is not."""
-    return (owner is not None and owner.type == "MESH" and modifier_of(owner) is None
-            and (owner.openclare_draft is not None or owner.openclare_refined is not None))
+    """Whether the modifier was applied: it is gone, and the object's mesh is
+    one of the models it held, as many vertices, edges and faces. Removed
+    instead, the object keeps its own mesh, and its project goes on: the
+    models stay, the modifier comes back to show one."""
+    if owner is None or owner.type != "MESH" or modifier_of(owner) is not None:
+        return False
+    counts = _counts(owner.data)
+    return any(held is not None and _counts(held.data) == counts for held in map(lambda n: holder(owner, n), HELD))
+
+
+def _counts(mesh):
+    return len(mesh.vertices), len(mesh.edges), len(mesh.polygons)
 
 
 def forget(owner):
     """Drops the models of an object whose modifier was applied."""
     if applied(owner):
-        _drop(owner, "Draft")
-        _drop(owner, "Refined")
+        for name in HELD:
+            _drop(owner, name)
 
 
 def socket(modifier, name):
-    """The input `name` of the modifier: its `value` is what is set there."""
+    """The input `name` of the modifier: its `value` is what is set there;
+    None if its node group has none (that of a file of before Forms)."""
     tree = modifier.node_group
-    key = next(item.identifier for item in tree.interface.items_tree
-               if getattr(item, "in_out", None) == "INPUT" and item.name == name)
-    return getattr(modifier.properties.inputs, key)
+    key = next((item.identifier for item in tree.interface.items_tree
+                if getattr(item, "in_out", None) == "INPUT" and item.name == name), None)
+    return None if key is None else getattr(modifier.properties.inputs, key)
 
 
 def modifier_of(owner):
@@ -155,9 +170,9 @@ def models():
 
 
 def holder(owner, name):
-    """The object that holds the model `name` ("Draft" or "Refined") of
-    `owner`, or None."""
-    return owner.openclare_draft if name == "Draft" else owner.openclare_refined if name == "Refined" else None
+    """The object that holds the model `name` ("Forms", "Draft" or
+    "Refined") of `owner`, or None."""
+    return getattr(owner, HELD[name]) if name in HELD else None
 
 
 def shown_holder(owner):
@@ -175,15 +190,13 @@ def _hold(owner, name, mesh):
         held.parent = owner
         # What the poles of the project are read from (`poles.project_of`).
         held.openclare_source = owner
-        if name == "Draft":
-            owner.openclare_draft = held
-        else:
-            owner.openclare_refined = held
-        return
+        setattr(owner, HELD[name], held)
+        return held
     before = held.data
     held.data = mesh
     if before != mesh and before.users == 0:
         bpy.data.meshes.remove(before)
+    return held
 
 
 def _drop(owner, name):
@@ -191,10 +204,7 @@ def _drop(owner, name):
     if held is None:
         return
     mesh = held.data
-    if name == "Draft":
-        owner.openclare_draft = None
-    else:
-        owner.openclare_refined = None
+    setattr(owner, HELD[name], None)
     bpy.data.objects.remove(held)
     if mesh.users == 0:
         bpy.data.meshes.remove(mesh)
@@ -219,6 +229,46 @@ def adopt(owner, made, name, keep_draft=True):
         _drop(owner, "Draft")
     if report is not None:
         owner[REPORT] = report
+    _offer(owner)
+    choose(owner, name)
+
+
+def hold_model(owner, mesh, name, show):
+    """Takes `mesh` into `owner` as its model `name`, made apart from a run
+    of the remesh (the forms): the others stay. `show` shows it. Returns
+    its holder."""
+    WRITTEN.add(owner.name)
+    mesh.name = f"{owner.name} {name.lower()}"
+    held = _hold(owner, name, mesh)
+    _offer(owner)
+    if show:
+        choose(owner, name)
+    return held
+
+
+def drop_model(owner, name):
+    """Drops the model `name` of `owner`, made apart from a run of the
+    remesh: the menu no longer offers it, and the source is shown if it
+    was."""
+    if holder(owner, name) is None:
+        return
+    WRITTEN.add(owner.name)
+    if choice(owner) == name:
+        choose(owner, "Source")
+    _drop(owner, name)
+    if modifier_of(owner) is not None:
+        _offer(owner)
+
+
+def offer(owner):
+    """The modifier of `owner` made again if it was removed, offering the
+    models it holds."""
+    _offer(owner)
+
+
+def _offer(owner):
+    """The modifier of `owner`, made if need be, offering in its menu the
+    models it holds."""
     modifier = modifier_of(owner)
     if modifier is None:
         modifier = owner.modifiers.new(MODIFIER, "NODES")
@@ -230,12 +280,18 @@ def adopt(owner, made, name, keep_draft=True):
     wanted = group(models_held(owner))
     if modifier.node_group != wanted:
         modifier.node_group = wanted
-    socket(modifier, "Draft").value = owner.openclare_draft
-    socket(modifier, "Refined").value = owner.openclare_refined
-    choose(owner, name)
+    for item in HELD:
+        given = socket(modifier, item)
+        if given is not None:
+            given.value = holder(owner, item)
 
 
 def register():
+    bpy.types.Object.openclare_forms = bpy.props.PointerProperty(
+        name="Forms", description="The object, in no scene, that holds the forms of this object: its shape with the "
+        "details smaller than its Detail Size smoothed out",
+        type=bpy.types.Object,
+    )
     bpy.types.Object.openclare_draft = bpy.props.PointerProperty(
         name="Draft", description="The object, in no scene, that holds the draft of this object's remesh",
         type=bpy.types.Object,
@@ -249,3 +305,4 @@ def register():
 def unregister():
     del bpy.types.Object.openclare_refined
     del bpy.types.Object.openclare_draft
+    del bpy.types.Object.openclare_forms
