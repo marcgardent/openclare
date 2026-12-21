@@ -131,6 +131,26 @@ when none are held, and holds them. On a ball of blocks, the quads decided on th
 those decided on the blocks 12. The command line takes the same as `--detail-size`, a length or a
 share of the diagonal of the box round the model, as `0.5%`.
 
+### Sculpting the Forms
+
+The artist finishes by hand what the filter left: a patch of grain kept, an edge rounded, a bump the
+remesh should not follow. Under *Show Forms*, **Edit Forms** copies the forms into an object of
+their own, *Forms of* and the name of the object, where the object is; it hides the object and
+enters Sculpt Mode on the copy. Every tool of Blender works there, Dyntopo and Voxel Remesh included,
+and its undo. **Done**, in the panel of the copy or the header of the viewport, or another object
+made active, stores the copy as the forms of the object: cut into triangles, each vertex given the
+point of the object nearest to it again, the copy removed and the object shown again with its forms.
+**Cancel**, or the copy deleted, stores nothing. The mesh of the object is never touched
+(`remesh/forms_sculpt.py`).
+
+Sculpted forms belong to the artist: they are never made again by themselves. A sculpt of the
+object leaves them as they are, the panel saying *Forms sculpted; the source changed since*, and the
+points where they land on the object are sought again when they are next read. Another Detail Size,
+or none, leaves them too. **Make Forms Again** smooths the object anew at the Detail Size of now,
+after asking, since the sculpt is lost. The button Forms of the row Source, Forms, Draft, Refined
+takes the icon of Sculpt Mode while the forms are sculpted. Everything that reads the forms reads the
+sculpted ones; the quads are still laid on the object.
+
 ## Curves let go
 
 A remesh that cannot hold its Strict curves makes nothing and names them. The names stay on the

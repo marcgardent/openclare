@@ -138,6 +138,26 @@ n'est tenue, et les garde. Sur une boule de blocs, les quads décidés sur les f
 ceux décidés sur les blocs 12. La ligne de commande prend la même chose avec `--detail-size`, une
 longueur ou une part de la diagonale de la boîte autour du modèle, comme `0.5%`.
 
+### Sculpter les formes
+
+L'artiste finit à la main ce que le filtre a laissé : un coin de grain gardé, une arête arrondie, une
+bosse que le remesh ne doit pas suivre. Sous *Show Forms*, **Edit Forms** copie les formes dans un
+objet à part, *Forms of* suivi du nom de l'objet, là où est l'objet ; il cache l'objet et passe la
+copie en Sculpt Mode. Tous les outils de Blender y marchent, Dyntopo et Voxel Remesh compris, et son
+undo. **Done**, dans le panneau de la copie ou l'en-tête de la vue, ou un autre objet rendu actif,
+range la copie comme les formes de l'objet : coupée en triangles, chaque sommet reprenant le point de
+l'objet le plus proche, la copie retirée et l'objet montré de nouveau avec ses formes. **Cancel**, ou
+la copie supprimée, ne range rien. Le maillage de l'objet n'est jamais touché
+(`remesh/forms_sculpt.py`).
+
+Les formes sculptées appartiennent à l'artiste : elles ne sont jamais refaites d'elles-mêmes. Une
+sculpture de l'objet les laisse telles quelles, le panneau disant *Forms sculpted; the source changed
+since*, et les points où elles tombent sur l'objet sont recherchés à leur prochaine lecture. Un autre
+Detail Size, ou aucun, les laisse aussi. **Make Forms Again** lisse l'objet de nouveau au Detail Size
+du moment, après avoir demandé, puisque la sculpture est perdue. Le bouton Forms de la rangée Source,
+Forms, Draft, Refined prend l'icône du Sculpt Mode tant que les formes sont sculptées. Tout ce qui lit
+les formes lit les formes sculptées ; les quads restent posés sur l'objet.
+
 ## Courbes lâchées
 
 Un remaillage qui ne peut pas tenir ses courbes Strict ne fait rien et les nomme. Les noms restent

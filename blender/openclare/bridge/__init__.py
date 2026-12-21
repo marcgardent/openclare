@@ -40,8 +40,8 @@ from ..mesh_overlay import (
     panels as curve_panels, tool_state,
 )
 from ..remesh import (
-    convert, curves, density, experimental, job, live_patches, loop_rows, operators, panels, picker, poles,
-    preview, rows_drawn, settings, setup, shown,
+    convert, curves, density, experimental, forms_sculpt, job, live_patches, loop_rows, operators, panels, picker,
+    poles, preview, rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 from . import inspect as inspect_panel
@@ -331,6 +331,7 @@ def register(package, folder):
     overlay.register()
     anchor.register()
     shown.register()
+    forms_sculpt.register()
     live_patches.register()
     column.tools(True)
     experimental.register(poles.tools)
@@ -373,6 +374,7 @@ def unregister(folder):
     loop_rows.unregister()
     loops.unregister()
     live_patches.unregister()
+    forms_sculpt.unregister()
     shown.unregister()
     setup.unregister()
     picker.unregister()
