@@ -746,6 +746,19 @@ for level in ("STABLE", "BETA"):
     assert not hooks.experimental_shown() and not hooks.edge_snap(Checked), level
 openclare.remesh.experimental.assumed = "ALPHA"
 print("EDGE SNAP: Alpha, off while the Alpha features are hidden")
+# Pull to Hard Edges is Alpha too: in the column of the curves, and in its
+# menu, only while those are shown.
+tool_state = openclare.mesh_overlay.tool_state
+pull_mode, filter_of = tool_state.MODES["PULL"], tool_state.select_filter
+tool_state.select_filter = lambda _context: "CURVES"
+for level, shown in (("STABLE", False), ("BETA", False), ("ALPHA", True)):
+    openclare.remesh.experimental.assumed = level
+    column = [mode for block in tool_state.blocks(bpy.context) for mode in block]
+    assert tool_state.mode_shown(pull_mode) == shown and (pull_mode in column) == shown, level
+    assert tool_state.MODES["SLIDE"] in column, level
+tool_state.select_filter = filter_of
+openclare.remesh.experimental.assumed = "ALPHA"
+print("PULL TO HARD EDGES: Alpha, out of the column while the Alpha features are hidden")
 # Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
 # snaps and their radius are set in the header; the keys are
 # those of the curves, V the types of the handles among them.

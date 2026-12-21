@@ -31,13 +31,18 @@ class Session:
         self.before = [tuple(map(float, point)) for point in loops.points_of(self.loop)], loops.curve_of(self.loop)
         self.curve = self.before[1]
         if not self.curve:
-            # A stroke kept as drawn: the curve that holds it best, looser and
-            # looser, rather than none to edit.
+            # A stroke kept as drawn, or a line converted from edges: the
+            # curve that holds it best, looser and looser, rather than none
+            # to edit. It is laid as this session lays it (`take`): a curve
+            # laid whole only at a coarser step would be refused there, and
+            # the press on the line would do nothing.
+            self.curve = []
             for looser in (1.0, 4.0, 16.0):
-                found = loops.fitted(context, owner, self.before[0], self.closed, looser * self.step)
-                if found is not None:
+                tolerance = looser * self.step
+                curve, gap = bezier.fit_on(self.before[0], self.closed, self.surface, tolerance, self.lay)
+                if curve and gap <= 2.0 * tolerance:
+                    self.curve = curve
                     break
-            self.curve = found[0] if found is not None else []
         self.start = self.curve
 
     def take(self, curve, hurried=False, kept=None):

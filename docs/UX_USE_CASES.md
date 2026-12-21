@@ -716,7 +716,7 @@ hidden, it is off.
 
 | | |
 |---|---|
-| Place | Draw on Mesh tool, mode *Pull to Hard Edges* |
+| Place | Draw on Mesh tool, mode *Pull to Hard Edges*, an experimental Alpha feature: in the column only while those are shown |
 | Preconditions | The target has curves and hard edges |
 | Result | The curves under the brush on the hard edges, or nearer them |
 | Undo | one step per stroke |

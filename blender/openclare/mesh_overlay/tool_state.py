@@ -7,6 +7,8 @@ here."""
 
 import bpy
 
+from . import hooks
+
 # The one tool of the loops in the toolbar, and its modes, picked in the
 # column beside the toolbar (column.py): what a press does. A mode is kept on
 # the tool, in the settings of OPENCLARE_OT_loops_mode.
@@ -37,6 +39,10 @@ BLOCKS = (
     (MODES["ADD"], EXTRUDE, MODES["REMOVE"], MODES["DISSOLVE"]),
     (PIN, SPLIT),
 )
+# The modes that are experimental features of the Alpha level (a prototype,
+# broken on many shapes: docs/FEATURES.md): in the column only while the
+# host shows those (`hooks.experimental_shown`), drawn in red there.
+ALPHA_MODES = frozenset({MODES["PULL"]})
 # The column for each filter (FILTERS, docs/MESH_OVERLAY.md R12): Select and Draw
 # always, then the modes of what the filter works on.
 SHOWN = {
@@ -102,7 +108,9 @@ def loop_tool(context):
     if tool is None:
         return None
     if tool.idname == LOOPS:
-        return MODES[tool.operator_properties(MODE_OPERATOR).mode]
+        mode = MODES[tool.operator_properties(MODE_OPERATOR).mode]
+        # A mode picked while it was shown, hidden since: Select.
+        return mode if mode_shown(mode) else LOOPS
     # A mode given as the tool itself (bench/tools_profile.py).
     return tool.idname if tool.idname in MODES.values() else None
 
@@ -131,10 +139,16 @@ def other_mode(context, event, modes):
     return loop_tool(context) not in modes
 
 
+def mode_shown(idname):
+    """Whether the mode `idname` is in the column: an Alpha one only while
+    the host shows the Alpha features."""
+    return idname not in ALPHA_MODES or hooks.experimental_shown()
+
+
 def blocks(context):
     """The blocks of the column (modes by their ids) as the filter of the
-    tool shows them."""
-    return SHOWN[select_filter(context)]
+    tool shows them, the Alpha modes left out while they are hidden."""
+    return tuple(tuple(mode for mode in block if mode_shown(mode)) for block in SHOWN[select_filter(context)])
 
 
 def filter_for(idname):

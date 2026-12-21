@@ -142,6 +142,10 @@ class OPENCLARE_TL_loop_pull(tool_state.LoopTool):
     bl_keymap = ((OPENCLARE_OT_loop_pull.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),)
 
     def draw_settings(context, layout, tool):
+        # An experimental feature of the Alpha level: the red flask.
+        alpha = layout.row()
+        alpha.alert = True
+        alpha.label(text="Alpha", icon="EXPERIMENTAL")
         properties = tool.operator_properties(OPENCLARE_OT_loop_pull.bl_idname)
         layout.prop(properties, "radius")
         layout.prop(properties, "strength", slider=True)
