@@ -47,7 +47,7 @@ L'outil *Draw on Mesh*, dans la vue 3D.
 
 | Nom | Niveau | Ce que c'est | Ce qui lui manque |
 |---|---|---|---|
-| **Accroche aux arêtes vives** | Alpha | *Snap to Hard Edges*, dans l'en-tête de *Draw Curve* et *Edit Curve* : le trait, ou le point qu'on tire, tenu sur les arêtes vives proches | entasse des points et ralentit Blender |
+| **Tirer vers les arêtes vives** | Alpha | *Pull to Hard Edges*, un mode de *Draw on Mesh* : une brosse qui tire les courbes sous elle sur les arêtes vives, son rayon réglé avec F | ne marche pas sur beaucoup de formes en pratique |
 
 ### Plateformes
 

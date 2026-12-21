@@ -265,8 +265,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 return {"RUNNING_MODAL"}
             self.moved = True
             place, exact = self.under(context), False
-            if (self.drag.kind == "POINT" and self.action == "EDIT"
-                    and hooks.experimental_shown() and self.edge_snap != event.ctrl):
+            if self.drag.kind == "POINT" and self.action == "EDIT" and self.edge_snap != event.ctrl:
                 snapped, edge = pixels.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius,
                                                hooks.hard_edges_of)
                 if edge is not None:
