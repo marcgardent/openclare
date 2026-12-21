@@ -265,7 +265,8 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 return {"RUNNING_MODAL"}
             self.moved = True
             place, exact = self.under(context), False
-            if self.drag.kind == "POINT" and self.action == "EDIT" and self.edge_snap != event.ctrl:
+            if (self.drag.kind == "POINT" and self.action == "EDIT"
+                    and hooks.experimental_shown() and self.edge_snap != event.ctrl):
                 snapped, edge = pixels.on_edge(context, self.owner, self.tree, self.mouse, self.snap_radius,
                                                hooks.hard_edges_of)
                 if edge is not None:
@@ -410,9 +411,7 @@ class OPENCLARE_TL_loop_edit(tool_state.LoopTool):
     def draw_settings(context, layout, tool):
         properties = tool.operator_properties(OPENCLARE_OT_loop_edit.bl_idname)
         layout.menu(OPENCLARE_MT_handle_type.bl_idname)
-        layout.prop(properties, "edge_snap")
-        if properties.edge_snap:
-            layout.prop(properties, "snap_radius")
+        hooks.draw_edge_snap(layout, properties)
 
 
 def chosen_control(context):
