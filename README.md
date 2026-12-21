@@ -132,7 +132,7 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
   go at its start closes it; pressing near an end of a curve takes it up again. Esc or the right
   button drops the stroke under way. The header of the tool sets the marks of the curves to come,
   the rope that steadies the hand, and *Snap to Hard Edges*, which keeps the stroke to the hard
-  edges near it, within a radius, and turns at their corners; experimental, it heaps points and
+  edges near it, within a radius, and turns at their corners; experimental Alpha, it heaps points and
   slows Blender down yet.
 - **Pull to Hard Edges** is a brush: dragged over curves already drawn, it pulls them onto the
   hard edges, a little at each pass.

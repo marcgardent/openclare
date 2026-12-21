@@ -39,6 +39,14 @@ blocks *Input*, *Remesh* and *Output*, then the button.
 | **Poles** | Beta | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
 | **Poles tool** | Beta | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
 
+### The add-on: Mesh Overlay
+
+The tool *Draw on Mesh*, in the 3D viewport.
+
+| Name | Level | What it is | What it lacks |
+|---|---|---|---|
+| **Snap to Hard Edges** | Alpha | *Snap to Hard Edges*, in the header of *Draw Curve* and *Edit Curve*: the stroke, or the point dragged, kept to the hard edges near it | heaps points and slows Blender down |
+
 ### Platforms
 
 | Name | What it is | What it lacks |

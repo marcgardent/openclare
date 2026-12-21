@@ -308,7 +308,7 @@ def install_hooks():
         convert_sources=SOURCES,
         overlay_written=overlay_written,
         hard_edges_of=hard_edges_of,
-        experimental_shown=experimental.shown,
+        experimental_shown=lambda: experimental.shown(experimental.ALPHA),
     )
     curves.install(
         loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),

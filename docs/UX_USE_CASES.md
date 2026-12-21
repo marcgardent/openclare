@@ -528,8 +528,8 @@ Blender's Object Mode):
 | Undo | none (a setting of the tool) |
 | Code | `draw.py`: `edge_snap`, `edge_step`; `pixels.py`: `on_edge`; `edge_snap.py`; `mesh_surface.py`: `HardEdges`, `hard_edges`; `bridge/__init__.py`: `hard_edges_of` |
 
-Experimental: shown in the header, with the icon of a flask, only while the experimental features
-are; hidden, it is off.
+Alpha: shown in the header, with the icon of a flask in red, only while the Alpha features are;
+hidden, it is off.
 
 **Main scenario**
 

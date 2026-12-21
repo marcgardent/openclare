@@ -735,15 +735,17 @@ assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).param
 assert "extra" in __import__("inspect").signature(openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
 # One snap, to the hard edges, a checkbox: Ridge and Valley are no more.
 assert draw_properties["edge_snap"].type == "BOOLEAN" and "snap" not in draw_properties.keys()
-# Snap to Hard Edges is experimental: hidden, it is off, checked or not.
+# Snap to Hard Edges is Alpha: hidden, Beta shown or not, it is off, checked
+# or not.
 class Checked:
     edge_snap = True
 hooks = openclare.mesh_overlay.hooks
 assert hooks.edge_snap(Checked)
-openclare.remesh.experimental.assumed = False
-assert not hooks.experimental_shown() and not hooks.edge_snap(Checked)
-openclare.remesh.experimental.assumed = True
-print("EDGE SNAP: experimental, off while the experimental features are hidden")
+for level in ("STABLE", "BETA"):
+    openclare.remesh.experimental.assumed = level
+    assert not hooks.experimental_shown() and not hooks.edge_snap(Checked), level
+openclare.remesh.experimental.assumed = "ALPHA"
+print("EDGE SNAP: Alpha, off while the Alpha features are hidden")
 # Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
 # snaps and their radius are set in the header; the keys are
 # those of the curves, V the types of the handles among them.

@@ -41,6 +41,14 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Pôles** | Beta | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
 | **Outil des pôles** | Beta | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
 
+### Le greffon : Mesh Overlay
+
+L'outil *Draw on Mesh*, dans la vue 3D.
+
+| Nom | Niveau | Ce que c'est | Ce qui lui manque |
+|---|---|---|---|
+| **Accroche aux arêtes vives** | Alpha | *Snap to Hard Edges*, dans l'en-tête de *Draw Curve* et *Edit Curve* : le trait, ou le point qu'on tire, tenu sur les arêtes vives proches | entasse des points et ralentit Blender |
+
 ### Plateformes
 
 | Nom | Ce que c'est | Ce qui lui manque |
