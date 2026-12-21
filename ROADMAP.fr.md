@@ -16,8 +16,8 @@ niveaux :
 - **Alpha** : un prototype, ou cassé sur beaucoup de formes en pratique.
 
 Dans le greffon, elles portent l'icône d'une fiole, en rouge pour les Alpha. *Experimental
-Features*, dans ses préférences, montre les fonctions stables seules, ou jusqu'à *Beta*, par
-défaut, ou jusqu'à *Alpha* ; une fonction cachée est retirée des panneaux et de la barre d'outils,
+Features*, dans ses préférences, montre les fonctions stables seules, par
+défaut, ou jusqu'à *Beta*, ou jusqu'à *Alpha* ; une fonction cachée est retirée des panneaux et de la barre d'outils,
 et un remaillage lui donne sa valeur par défaut. La ligne de commande n'a pas de niveaux : toutes
 ses options y sont.
 

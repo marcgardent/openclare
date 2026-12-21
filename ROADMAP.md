@@ -15,7 +15,7 @@ what it lacks. Those of the add-on are of one of two levels:
 - **Alpha**: a prototype, or broken on many shapes in practice.
 
 In the add-on they carry the icon of a flask, in red for the Alpha ones. *Experimental Features*,
-in its preferences, shows the stable features only, or up to *Beta*, the default, or up to
+in its preferences, shows the stable features only, the default, or up to *Beta*, or up to
 *Alpha*; a feature hidden is left out of the panels and the toolbar, and a remesh gives it its
 default value. The command line has no levels: all its options are there.
 

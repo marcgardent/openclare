@@ -147,7 +147,7 @@ class OpenclarePreferences(bpy.types.AddonPreferences):
             (ALPHA, "Alpha", "Besides, the prototypes, broken on many shapes in practice, marked with a flask in "
              "red: Live Patches, SubD Cage, Snap to Hard Edges", ICON, 2),
         ],
-        default=BETA,
+        default=STABLE,
         update=toggled,
     )
 
