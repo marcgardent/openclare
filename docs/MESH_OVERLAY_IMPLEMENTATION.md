@@ -27,7 +27,7 @@ on the surface).
 | DOM-01 | Start drawing on a mesh | `LOOPS-TOOL` | `UC-DOM-01`, `UC-DOM-02` |
 | DOM-02 | Choose a tool | `LOOPS-TOOL` | `UC-DOM-04` |
 | DOM-03 | Draw a curve | `LOOPS-DRAW` | `UC-DOM-24` |
-| DOM-04 | Keep a stroke on a crease or a hard edge | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
+| DOM-04 | Keep a stroke on a hard edge | `LOOPS-DRAW-SNAP`, `LOOPS-RADIUS` | — |
 | DOM-05 | Ring a limb | `LOOPS-RING` | — |
 | DOM-06 | Select | `KEYS-SELECT` | `UC-DOM-05` to `UC-DOM-09` |
 | DOM-07 | Select by lasso | PINS.md (#414) | `UC-DOM-08` (box) |
@@ -49,6 +49,7 @@ on the surface).
 | DOM-23 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | DOM-24 | Draw with a mirror | `LOOPS-MIRROR` | — |
 | DOM-25 | Choose what to select | `KEYS-FILTER` (header *Points*, *Curves*, *Pins*; 1, 2, 3) | — |
+| DOM-26 | Pull curves onto the hard edges | `CURVES-PULL` | — |
 
 ## What openclare does its own way
 

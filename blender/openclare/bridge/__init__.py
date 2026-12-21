@@ -26,12 +26,18 @@ What it tells:
 - the sources of Convert to Mesh Overlay: the hard edges, the edges marked
   sharp, the edges marked as seams (`SOURCES`, from `remesh.convert`), and
   the overlay written followed by the remesh;
+- the hard edges the snap of the curves and Pull to Hard Edges keep to: on
+  an object with forms made, those the remesh finds on its forms
+  (`hard_edges_of`), as Openclare Inspect shows them;
 - the curves of a file of before the overlays go to an overlay of their
   own, mirrored as the remesh's Symmetry was, and followed by the objects
   of the mesh (`migrate_overlays`).
 """
 
+import math
+
 import bpy
+import numpy
 
 from ..base import errors, views
 from ..base.icons import free_icons, load_icons
@@ -40,8 +46,8 @@ from ..mesh_overlay import (
     panels as curve_panels, tool_state,
 )
 from ..remesh import (
-    convert, curves, density, experimental, forms_sculpt, job, live_patches, loop_rows, operators, panels, picker,
-    poles, preview, rows_drawn, settings, setup, shown,
+    convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
+    picker, poles, preview, rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 from . import inspect as inspect_panel
@@ -256,6 +262,30 @@ def curve_said(owner, loop, index):
     return loop_rows.red(quads), loop_rows.row_text(quads)
 
 
+def hard_edges_of(owner):
+    """The hard edges the snap of the curves keeps to on `owner`, as
+    `mesh_overlay.hooks` takes them: on its forms, if they are made, at the
+    angle of its Hard Edges, kept and left out alike (on the forms, the grain
+    the quads leave out is gone already); None without forms, for the folds
+    of the mesh. Forms not made are not made here: a stroke does not wait
+    minutes."""
+    holder = forms.held(owner)
+    if holder is None:
+        return None
+    angle = owner.openclare.hard_edge_angle
+    key = (holder.name, holder.get(forms.KEY), holder.data.as_pointer(), len(holder.data.vertices),
+           bool(holder.get(forms.SCULPTED)), forms.MADE_AT.get(owner.name), round(math.degrees(angle), 4))
+
+    def find():
+        search, _ = convert.search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
+        kept, left_out, positions = search()
+        pairs = [numpy.asarray(one, numpy.int64).reshape(-1, 2) for one in (kept, left_out)
+                 if one is not None and len(one)]
+        return positions, numpy.concatenate(pairs) if pairs else numpy.zeros((0, 2), numpy.int64)
+
+    return key, find
+
+
 def install_hooks():
     attributes.declare(*ATTRIBUTES)
     views.install(
@@ -277,6 +307,7 @@ def install_hooks():
         curve_band=inspect_panel.curve_band,
         convert_sources=SOURCES,
         overlay_written=overlay_written,
+        hard_edges_of=hard_edges_of,
     )
     curves.install(
         loops_of=lambda owner, axis: loops_of(owner.data, axis, followed(owner)),

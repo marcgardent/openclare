@@ -510,7 +510,7 @@ toolbar = ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")
 tools = [item for item in ToolSelectPanelHelper._tools_flatten(toolbar.tools_from_context(bpy.context, mode="OBJECT"))
          if item is not None]
 loop_tools = ["openclare.loop_draw", "openclare.loop_ring", "openclare.loop_delete", "openclare.loop_edit",
-              "openclare.loop_slide", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_dissolve",
+              "openclare.loop_slide", "openclare.loop_pull", "openclare.loop_add", "openclare.loop_remove", "openclare.loop_dissolve",
               "openclare.loop_simplify", "openclare.loop_extrude", "openclare.loop_pin", "openclare.loop_split"]
 shown = [item.idname for item in tools if item.idname.startswith("openclare.loop")]
 assert shown == ["openclare.loops"], shown
@@ -518,10 +518,10 @@ column = openclare.mesh_overlay.column
 # The column by what each mode acts on: Select; the loops; the points; the pins.
 assert list(column.MODE_CLASSES) == [
     "openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring", "openclare.loop_slide",
-    "openclare.loop_simplify", "openclare.loop_delete", "openclare.loop_add", "openclare.loop_extrude",
+    "openclare.loop_pull", "openclare.loop_simplify", "openclare.loop_delete", "openclare.loop_add", "openclare.loop_extrude",
     "openclare.loop_remove", "openclare.loop_dissolve", "openclare.loop_pin", "openclare.loop_split"]
 assert list(openclare.mesh_overlay.tool_state.MODES.values()) == ["openclare.loops"] + loop_tools
-assert [len(block) for block in column.BLOCKS] == [1, 6, 4, 2]
+assert [len(block) for block in column.BLOCKS] == [1, 7, 4, 2]
 assert column.BLOCKS[0][0].bl_label == "Select" and column.BLOCKS[0][0].bl_idname == openclare.mesh_overlay.tool_state.LOOPS
 assert not any(item.idname in {"openclare.draw_curve", "openclare.cut_volume"} for item in tools), "Draw Curve still there"
 # Its icon is a file of triangles as Blender's own, written from glyphs.py;
@@ -546,7 +546,7 @@ assert entries[0][0] == "object.openclare_loops_pick"
 assert openclare.mesh_overlay.column.CLICK_ONLY == {"openclare.loop_split", "openclare.loop_extrude", "openclare.loop_delete"}
 assert [entry[0] for entry in entries if entry[0] != "object.openclare_loops_key"] == [
     "object.openclare_loops_pick", "object.openclare_loops_drag_nothing", "object.openclare_draw_loop", "object.openclare_ring_loop",
-    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_extrude_click",
+    "object.openclare_loop_delete", "object.openclare_loop_edit", "object.openclare_loop_pull", "object.openclare_loop_extrude_click",
     "object.openclare_loop_pin_drag", "object.openclare_loop_split_click", "object.openclare_loops_select", "object.openclare_loops_lasso"]
 handed = sorted(dict(entry[2]["properties"])["key"] for entry in entries if entry[0] == "object.openclare_loops_key")
 assert handed == ["A:PRESS", "A:PRESS:alt", "C:PRESS:alt", "DEL:PRESS", "E:PRESS", "E:PRESS:ctrl", "F:PRESS", "G:PRESS", "I:PRESS:ctrl", "L:PRESS",
@@ -725,7 +725,7 @@ bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
 bpy.context.view_layer.objects.active = ball
 draw_properties = bpy.ops.object.openclare_draw_loop.get_rna_type().properties
-assert draw_properties["rope"].default == 30.0 and draw_properties["snap"].default == "NONE"
+assert draw_properties["rope"].default == 30.0 and draw_properties["edge_snap"].default is False
 assert draw_properties["snap_radius"].default == 15.0
 assert [draw_properties[name].default for name in ("width", "spacing", "back_band", "close", "fit")] == [8.0, 5.0, 30.0, 15.0, 5.0]
 # The settings of the stroke are in the popover of the header, as those of
@@ -733,42 +733,10 @@ assert [draw_properties[name].default for name in ("width", "spacing", "back_ban
 draw_tool = next(item for item in tools if item.idname == "openclare.loops")
 assert "extra" in __import__("inspect").signature(draw_tool.draw_settings).parameters
 assert "extra" in __import__("inspect").signature(openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw.draw_settings).parameters
-assert {item.identifier for item in draw_properties["snap"].enum_items} == {"NONE", "RIDGE", "VALLEY", "EDGE"}
-# The snap on a roof with a sharp ridge at x = 0.123, the screen seen from
-# above (a pixel is 0.01): the mouse 7 pixels from the ridge, within a radius
-# of 15, is moved onto it by Ridge, and stays where it is by Valley.
-from mathutils.bvhtree import BVHTree  # noqa: E402
-
-roof_tree = BVHTree.FromPolygons(
-    [(-1.0, -1.0, 0.0), (0.123, -1.0, 1.0), (0.123, 1.0, 1.0), (-1.0, 1.0, 0.0), (1.0, -1.0, 0.0), (1.0, 1.0, 0.0)],
-    [(0, 1, 2, 3), (1, 4, 5, 2)],
-)
-
-
-def from_above(context, owner, tree, mouse):
-    location, normal, _, _ = tree.ray_cast((mouse[0] * 0.01, mouse[1] * 0.01, 5.0), (0.0, 0.0, -1.0))
-    return (None, None) if location is None else (tuple(location), tuple(normal))
-
-
-surface_at = openclare.base.pixels.surface_at
-openclare.base.pixels.surface_at = from_above
-try:
-    ridge = openclare.base.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "RIDGE", 15.0)
-    under = openclare.base.pixels.snapped(None, None, roof_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
-    # A gutter, its valley at x = 0.123: found by Valley.
-    gutter_tree = BVHTree.FromPolygons(
-        [(-1.0, -1.0, 1.0), (0.123, -1.0, 0.0), (0.123, 1.0, 0.0), (-1.0, 1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 1.0)],
-        [(0, 1, 2, 3), (1, 4, 5, 2)],
-    )
-    valley = openclare.base.pixels.snapped(None, None, gutter_tree, (5.0, 0.0), (1.0, 0.0), "VALLEY", 15.0)
-finally:
-    openclare.base.pixels.surface_at = surface_at
-assert abs(ridge[0] - 0.123) < 1e-3 and abs(ridge[2] - 1.0) < 1e-3, ridge
-assert abs(valley[0] - 0.123) < 1e-3 and abs(valley[2]) < 1e-3, valley
-assert abs(under[0] - 0.05) < 1e-6, under
-print("SNAP onto the ridge at x = %.4f, into the valley at %.4f, for 0.123; Valley on the ridge leaves the mouse" % (ridge[0], valley[0]))
+# One snap, to the hard edges, a checkbox: Ridge and Valley are no more.
+assert draw_properties["edge_snap"].type == "BOOLEAN" and "snap" not in draw_properties.keys()
 # Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
-# snaps, their radius and the Edge Snap are set in the header; the keys are
+# snaps and their radius are set in the header; the keys are
 # those of the curves, V the types of the handles among them.
 for mode in (openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw, openclare.mesh_overlay.edit.OPENCLARE_TL_loop_edit):
     assert [entry[1]["type"] for entry in mode.bl_keymap] == ["LEFTMOUSE"], mode
@@ -776,7 +744,7 @@ curve_keys = {entry[1]["type"]: entry for entry in openclare.mesh_overlay.keyboa
               if not any(entry[1].get(key) for key in ("shift", "ctrl", "alt"))}
 assert dict(curve_keys["V"][2]["properties"])["name"] == "OPENCLARE_MT_handle_type"
 assert hasattr(bpy.ops.object, "openclare_handle_type") and hasattr(bpy.types, "OPENCLARE_MT_handle_type")
-# The hard edges the Edge snap keeps to: the twelve of a cube, and those of
+# The hard edges the snap keeps to: the twelve of a cube, and those of
 # the box only once its faces are cut in four (a sharp mark or a border
 # counts too: test_edge_snap.py).
 import bmesh  # noqa: E402
@@ -798,6 +766,19 @@ for a, b in hard.edges:
     for vertex in (hard.positions[a], hard.positions[b]):
         assert sum(abs(abs(c) - 1.0) < 1e-6 for c in vertex) >= 2, vertex
 print("EDGE SNAP the", len(hard.edges), "edges of a box cut in four, none inside its faces")
+# Hard edges given (as those found on the forms) take the place of the folds:
+# the box has neither a sharp mark nor a border, so only the edge given is
+# left; given by a hook, they are read again when its key changes.
+import numpy  # noqa: E402
+
+given = (numpy.array([(0.0, 0.0, 1.0), (0.5, 0.0, 1.0)]), numpy.array([(0, 1)]))
+hard = openclare.base.mesh_surface.HardEdges(bpy.context, box, given)
+assert len(hard.edges) == 1 and tuple(hard.positions[hard.edges[0][1]]) == (0.5, 0.0, 1.0), hard.edges
+openclare.base.mesh_surface.SURFACE["key"] = None
+assert len(openclare.base.mesh_surface.hard_edges(bpy.context, box, lambda owner: ("forms", lambda: given)).edges) == 1
+assert len(openclare.base.mesh_surface.hard_edges(bpy.context, box, lambda owner: None).edges) == 24
+assert len(openclare.base.mesh_surface.hard_edges(bpy.context, box).edges) == 24
+print("EDGE SNAP edges given take the place of the folds; read again when what gives them changes")
 bpy.data.objects.remove(box)
 
 
@@ -826,8 +807,8 @@ try:
     import gpu as gpu_started  # noqa: E402
 
     gpu_started.init()
-    ring_none, word_none = snap_pixels("NONE")
-    ring_ridge, word_ridge = snap_pixels("RIDGE")
+    ring_none, word_none = snap_pixels(False)
+    ring_ridge, word_ridge = snap_pixels(True)
     print("SNAP CURSOR circle of", ring_none, "pixels dashed,", ring_ridge, "whole; its name", word_none, "and",
           word_ridge, "pixels")
     assert 0 < ring_none < ring_ridge, (ring_none, ring_ridge)

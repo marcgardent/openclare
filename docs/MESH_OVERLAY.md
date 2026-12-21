@@ -300,7 +300,8 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | A pale dot at a soft pin | two curves cross where no hard pin holds them | DOM-18, P4 |
 | What a click would take, lit, and its word beside the mouse | before a click | R5 |
 | A ring at each place a stroke will connect, with "Pin", "Fuse" or "Mirror"; at its start, "Close" | during a stroke | DOM-03, DOM-24 |
-| The snap radius round the mouse | a stroke kept on a crease or an edge | DOM-04 |
+| The snap radius round the mouse | a stroke kept on a hard edge | DOM-04 |
+| The circle of the brush round the mouse | in *Pull* | DOM-26 |
 | The closed curve a ring would make, or why there is none | during *Ring* | DOM-05 |
 | The cut in the colour of the axis, the side drawn on tinted in that colour, and the image of each curve across the plane | the mirror on; the tint while the tool is | DOM-24 |
 | The keys of the gesture under way | during a gesture | R4 |
@@ -316,7 +317,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | DOM-01 | Start drawing on a mesh | tool OR mode |
 | DOM-02 | Choose a tool | toolbar OR Shift Space; back: lit tool OR Esc |
 | DOM-03 | Draw a curve | Draw, drag |
-| DOM-04 | Keep a stroke on a crease or a hard edge | header of *Draw* |
+| DOM-04 | Keep a stroke on a hard edge | header of *Draw* |
 | DOM-05 | Ring a limb | Ring, drag |
 | DOM-06 | Select | click; Shift+click; line click OR L; Ctrl L; A, Alt A, Ctrl I |
 | DOM-07 | Select by lasso | drag from nothing |
@@ -338,6 +339,7 @@ keys (Set, Extend, Subtract; Move, Rotate, Scale; the menus Select and Curve; Mi
 | DOM-23 | Manage Curve Layers | Properties |
 | DOM-24 | Draw with a mirror | header *Mirror* X, Y, Z; every gesture clipped |
 | DOM-25 | Choose what to select | header *Points*, *Curves*, *Pins* OR 1, 2, 3 |
+| DOM-26 | Pull curves onto the hard edges | Pull, drag over the curves |
 
 ## 2.5 Keyboard and pen
 
@@ -350,7 +352,7 @@ is that of *Select* (2.2).
 | Choose a tool | Shift Space | tap in the toolbar | DOM-02 |
 | Work on points, curves, pins | 1, 2, 3 | header *Points*, *Curves*, *Pins* | DOM-25 |
 | Draw a curve | — (Ctrl+click from a point, E) | *Draw*, drag | DOM-03 |
-| Keep a stroke on a ridge, valley, edge | — | header of *Draw* | DOM-04 |
+| Keep a stroke on a hard edge | — | header of *Draw* | DOM-04 |
 | Set the snap radius | — | header of *Draw* | DOM-04 |
 | Ring a limb | — | *Ring*, drag | DOM-05 |
 | Select a point; a whole curve | click; click on its line | tap; tap on its line | DOM-06 |
@@ -361,8 +363,9 @@ is that of *Select* (2.2).
 | Move | drag a point; G | drag a point | DOM-08 |
 | Rotate, scale | R, S | header *Rotate*, *Scale*; a tap keeps | DOM-08 |
 | Reshape a segment, a handle | drag the line, a handle | *Edit Curve*, drag | DOM-09 |
-| Edge Snap | Ctrl held while dragging turns it the other way | header of *Edit Curve* | DOM-08 |
+| Snap to Hard Edges | Ctrl held while dragging turns it the other way | header of *Edit Curve* | DOM-08 |
 | Slide a curve | — | *Slide*, drag | DOM-10 |
+| Pull curves onto the hard edges | — | *Pull*, drag | DOM-26 |
 | Set the handle type | V | header: *Handle Type* | DOM-11 |
 | Insert a point | Alt+click | *Add Point*, tap | DOM-12 |
 | Extrude from a point | Ctrl+click; E | *Extrude*, tap a point, then tap on | DOM-13 |
@@ -413,10 +416,14 @@ is that of *Select* (2.2).
 - 2a. The stroke comes back near its start: SYSTEM rings the start, filled with "Close" when the mouse
   is on it; a release there closes the curve.
 
-### DOM-04 · Keep a stroke on a crease or a hard edge
+### DOM-04 · Keep a stroke on a hard edge
 
-1. USER, in *Draw*, picks *Ridge*, *Valley* or *Edge* in the header, and the snap radius.
-2. SYSTEM keeps the drawing point on that feature within the snap radius, drawn round the mouse.
+1. USER, in *Draw*, turns on *Snap to Hard Edges* in the header, and sets the snap radius.
+2. SYSTEM keeps the drawing point on the hard edge nearest it within the snap radius, drawn round the
+   mouse, and turns at the corner where two hard edges meet.
+
+- 2a. The host finds hard edges of its own (openclare: on the *Forms*): SYSTEM keeps to those, and to
+  the edges marked sharp and the borders, in place of the folds of the mesh.
 
 ### DOM-05 · Ring a limb
 
@@ -459,8 +466,8 @@ is that of *Select* (2.2).
   one point alone, its handles.
 - 1b. With a pen: USER taps **Move**, **Rotate** OR **Scale** in the header: SYSTEM starts G, R OR S
   on the selection; the pen moves it, a tap keeps it, the side button (the right one) puts it back.
-- 2a. Edge Snap on (in the header, Ctrl held turns it the other way): a dragged point lands on the
-  hard edge near the mouse.
+- 2a. Snap to Hard Edges on (in the header, Ctrl held turns it the other way): a dragged point lands
+  on the hard edge near the mouse, the hard edges of DOM-04.
 
 ### DOM-09 · Reshape a segment
 
@@ -664,6 +671,19 @@ Settings a program needs per curve are its own and outside this proposal.
 - 1b. *Pins*, OR 3: a click and a lasso select pinned points only; the others are left; the column
   shows *Select*, *Draw*, *Pin* and *Split*.
 - 2a. The tool lit is not in the column of the new kind: SYSTEM lights *Select*.
+
+### DOM-26 · Pull curves onto the hard edges
+
+1. USER, in *Pull*, sets *Radius* and *Strength* in the header, and drags over curves.
+2. SYSTEM draws the circle of the brush round the mouse; at each dab, the part of every curve under it
+   goes toward the hard edge nearest it (those of DOM-04), by *Strength* at the centre and less
+   toward the rim; a part near enough is put on the edge; where two edges meet, the curve gets a
+   corner.
+3. USER releases: SYSTEM keeps the curves, one step of undo.
+
+- 2a. A control point outside the circle, or pinned, does not move.
+- 2b. No hard edge within the radius: nothing moves.
+- 3a. USER presses Esc OR the right button: SYSTEM puts the curves back as they were.
 
 # Open questions
 

@@ -133,6 +133,15 @@ def slide_icon():
             line([(16, 22), (16, 29)], 2.0, ORANGE), line([(13, 26), (16, 29), (19, 26)], 2.0, ORANGE)]
 
 
+def pull_icon():
+    """A curve pulled up onto a hard edge, in grey, by the brush, in orange."""
+    return [line([(2, 8), (30, 8)], 2.6, GREY),
+            line(bezier((3, 27), (9, 27), (11, 9.5), (16, 9.5)) + bezier((16, 9.5), (21, 9.5), (23, 27), (29, 27))[1:],
+                 2.2, WHITE),
+            line(ellipse((16, 15), 8.0, 8.0, 28), 1.6, ORANGE, closed=True),
+            line([(16, 24), (16, 17)], 2.0, ORANGE), line([(13, 20), (16, 17), (19, 20)], 2.0, ORANGE)]
+
+
 def add_icon():
     return [line(bezier((3, 26), (9, 12), (19, 12), (25, 26)), 2.2, WHITE),
             dot((14, 15.5), 3.5, BRIGHT),
@@ -200,6 +209,7 @@ ICONS = {
     "openclare.loop_delete": delete_icon,
     "openclare.loop_edit": edit_icon,
     "openclare.loop_slide": slide_icon,
+    "openclare.loop_pull": pull_icon,
     "openclare.loop_add": add_icon,
     "openclare.loop_remove": remove_icon,
     "openclare.loop_dissolve": dissolve_icon,

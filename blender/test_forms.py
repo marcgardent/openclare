@@ -99,6 +99,22 @@ farthest = max(tree.find_nearest(point)[3] for point in positions)
 assert farthest < 1e-4, f"a vertex of the forms lands {farthest} off the source"
 print(f"ON THE FORMS: {len(smooth)} curves; {len(left_out) // 2} edges left out, laid on the source")
 
+# The snap of the curves and Pull to Hard Edges keep to those same edges,
+# kept and left out alike, in place of the steps of the source.
+from openclare import bridge  # noqa: E402
+from openclare.base import mesh_surface  # noqa: E402
+from openclare.mesh_overlay import hooks  # noqa: E402
+
+key, find = bridge.hard_edges_of(ball)
+given_positions, pairs = find()
+assert len(pairs) == (numpy.asarray(kept).size + numpy.asarray(left_out).size) // 2, len(pairs)
+mesh_surface.SURFACE["key"] = None
+snapped = mesh_surface.hard_edges(context, ball, hooks.hard_edges_of)
+folds = mesh_surface.HardEdges(context, ball)
+assert len(snapped.edges) < len(folds.edges) // 4, (len(snapped.edges), len(folds.edges))
+assert bridge.hard_edges_of(ball)[0] == key, "the key changed with nothing changed"
+print(f"SNAP ON THE FORMS: {len(snapped.edges)} hard edges to keep to, {len(folds.edges)} folds of the source")
+
 # The preview of Openclare Inspect seeks them on the forms too, and draws
 # them where the forms land on the source; without forms held, it makes
 # them, and they are held once it is done.

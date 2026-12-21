@@ -168,44 +168,4 @@ for _ in range(200):
 assert head == (0.0, 0.0)
 print("ROPE slack: the point stays; taut: it follows the mouse at the length of the rope")
 
-# The crease: samples across a roof (a ridge at x = 0), across a gutter (a
-# valley at x = 0), across a plane; the ridge is found by RIDGE only, the
-# valley by VALLEY only, the plane by neither.
-roof = [((x, 0.0, -abs(x)), ((1.0 if x > 0 else -1.0 if x < 0 else 0.0) / math.sqrt(2), 0.0, 1.0 / math.sqrt(2)) if x else (0.0, 0.0, 1.0))
-        for x in (k * 0.1 for k in range(-5, 6))]
-gutter = [((x, 0.0, abs(x)), ((-1.0 if x > 0 else 1.0 if x < 0 else 0.0) / math.sqrt(2), 0.0, 1.0 / math.sqrt(2)) if x else (0.0, 0.0, 1.0))
-          for x in (k * 0.1 for k in range(-5, 6))]
-plane = [((k * 0.1, 0.0, 0.0), (0.0, 0.0, 1.0)) for k in range(-5, 6)]
-least = math.radians(8.0)
-assert trace.crease(roof, "RIDGE", least) == 5 and trace.crease(roof, "VALLEY", least) is None
-assert trace.crease(gutter, "VALLEY", least) == 5 and trace.crease(gutter, "RIDGE", least) is None
-assert trace.crease(plane, "RIDGE", least) is None and trace.crease(plane, "VALLEY", least) is None
-# A ray that missed (None) is stepped over.
-assert trace.crease([(None, None)] + roof[1:], "RIDGE", least) == 5
-print("CREASE the ridge of a roof is a ridge, the bottom of a gutter a valley, a plane neither")
-
-# A rounded valley, as the folds of a sculpt: no two rays turn by 8 degrees,
-# the band turns by 17 in all; its bottom is found, within a step.
-def valley(depth, bottom):
-    samples = []
-    for x in (k * 0.03 for k in range(-5, 6)):
-        slope = 2.0 * depth * (x - bottom)
-        length = math.hypot(slope, 1.0)
-        samples.append(((x, 0.0, depth * (x - bottom) ** 2), (-slope / length, 0.0, 1.0 / length)))
-    return samples
-
-found = trace.crease(valley(0.5, 0.04), "VALLEY", least)
-assert found is not None and abs(found * 0.03 - 0.15 - 0.04) <= 0.03, found
-assert trace.crease(valley(0.5, 0.04), "RIDGE", least) is None
-assert trace.crease(valley(0.05, 0.04), "VALLEY", least) is None, "a valley of 2 degrees in all is no crease"
-print("VALLEY rounded, 17 degrees across the band: its bottom found at sample", found)
-# On a sharp edge the crease found by halves is on the edge: a roof whose
-# ridge is at x = 0.123, sampled from -0.5 to 0.5.
-def roof_at(x):
-    side = 1.0 if x > 0.123 else -1.0
-    return (x, 0.0, -abs(x - 0.123)), (side / math.sqrt(2), 0.0, 1.0 / math.sqrt(2))
-
-edge = trace.edge_between(roof_at, -0.1, 0.3, rounds=12)
-assert abs(edge[0] - 0.123) < 1e-3, edge
-print("EDGE found by halves at x = %.4f for 0.123" % edge[0])
 print("TRACE all checks passed")

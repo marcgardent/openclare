@@ -40,13 +40,14 @@ Index of the cases:
 | [PICK-SIZE](#pick-size--pick-a-quad-size-on-the-object) | Pick a quad size on the object | eyedropper |
 | [CURVES-TOOL](#curves-tool--take-the-curves-tool-and-pick-a-mode) | Take the Draw on Mesh tool and pick a mode | toolbar, column |
 | [CURVES-DRAW](#curves-draw--draw-a-curve) | Draw a curve | Draw Curve |
-| [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge) | Keep a stroke to a crease or a hard edge | Draw Curve |
+| [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-hard-edge) | Keep a stroke to a hard edge | Draw Curve |
 | [CURVES-RADIUS](#curves-radius--set-the-snap-radius-with-the-mouse) | Set the snap radius with the mouse | Draw Curve, Edit Curve |
 | [CURVES-RING](#curves-ring--ring-a-limb) | Ring a limb | Ring Curve |
 | [CURVES-DELETE](#curves-delete--delete-a-curve) | Delete a curve | Delete Curve |
 | [CURVES-EDIT](#curves-edit--drag-a-point-a-handle-or-the-line) | Drag a point, a handle or the line | Edit Curve |
 | [CURVES-HANDLE-TYPE](#curves-handle-type--set-the-handles-of-a-point) | Set the handles of a point | Edit Curve, keys |
 | [CURVES-SLIDE](#curves-slide--slide-a-curve) | Slide a curve | Slide Curve |
+| [CURVES-PULL](#curves-pull--pull-curves-onto-the-hard-edges) | Pull curves onto the hard edges | Pull to Hard Edges |
 | [CURVES-ADD-POINT](#curves-add-point--add-a-control-point) | Add a control point | Add Point |
 | [CURVES-DELETE-POINT](#curves-delete-point--delete-a-control-point) | Delete or dissolve a control point | Delete Point |
 | [CURVES-SIMPLIFY](#curves-simplify--simplify-a-curve) | Simplify a curve | Simplify Curve |
@@ -429,11 +430,12 @@ Blender's Object Mode):
 | Mode | Press, drag, click | Keys |
 |---|---|---|
 | keyboard | press and drag: as Edit Curve; click: choose a point or a curve; Shift+click: add or take away; Ctrl+click: add a point | A, Alt+A, G, R, S, X, Delete, E, V |
-| Draw Curve | drag: draw | S (menu of snaps), V, R, E (switch a snap), F (radius) |
+| Draw Curve | drag: draw | |
 | Ring Curve | drag: line across a limb | |
 | Delete Curve | click: delete | |
-| Edit Curve | drag: point, handle or line; Ctrl held: Edge Snap the other way | E (Edge Snap), F (radius), V (handles) |
+| Edit Curve | drag: point, handle or line; Ctrl held: Snap to Hard Edges the other way | V (handles) |
 | Slide Curve | drag | |
+| Pull to Hard Edges | drag over curves: the brush | |
 | Add Point, Delete Point, Simplify Curve | click | |
 | in every drag | | Esc or right button: put back |
 
@@ -452,7 +454,7 @@ Blender's Object Mode):
 1. USER clicks the button of the Draw on Mesh tool in the toolbar.
 2. SYSTEM makes the tool active in its keyboard mode, draws the column of modes beside the
    toolbar (below the headers and the text of the view), and shows "Keys" in the header, with
-   *Handle Type* and *Edge Snap*.
+   *Handle Type* and *Snap to Hard Edges*.
 3. USER moves the mouse over a mode of the column.
 4. SYSTEM lights the button and shows beside it the name of the mode and its help.
 5. USER clicks the mode.
@@ -481,7 +483,7 @@ Blender's Object Mode):
 
 1. USER picks *Draw Curve*.
 2. SYSTEM shows in the header *Sharp*, *Seam* (the marks of the curves to come), *Rope*,
-   *Snap* (None, Ridge, Valley, Edge) and a "..." menu (*Width*, *Spacing*, *Back*, *Close*, *Fit*);
+   *Snap to Hard Edges* and a "..." menu (*Width*, *Spacing*, *Back*, *Close*, *Fit*);
    round the mouse, a dashed circle in the colour of the marks.
 3. USER presses on the object and drags.
 4. SYSTEM draws a ribbon on the surface in the colour of the marks, with a dot at each end; the
@@ -513,10 +515,10 @@ Blender's Object Mode):
 
 **Variants**
 
-- Snaps: [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-crease-or-a-hard-edge).
+- Snap: [CURVES-DRAW-SNAP](#curves-draw-snap--keep-a-stroke-to-a-hard-edge).
 - *Rope* at 0: the point draws under the mouse.
 
-### CURVES-DRAW-SNAP · Keep a stroke to a crease or a hard edge
+### CURVES-DRAW-SNAP · Keep a stroke to a hard edge
 
 | | |
 |---|---|
@@ -524,32 +526,25 @@ Blender's Object Mode):
 | Preconditions | The target exists |
 | Result | The snap of the tool set; it stays for the next strokes |
 | Undo | none (a setting of the tool) |
-| Code | `draw.py`: `OPENCLARE_MT_snap`, `OPENCLARE_OT_snap`, `edge_step`; `pixels.py`: `snapped`, `on_edge`; `edge_snap.py` |
+| Code | `draw.py`: `edge_snap`, `edge_step`; `pixels.py`: `on_edge`; `edge_snap.py`; `mesh_surface.py`: `HardEdges`, `hard_edges`; `bridge/__init__.py`: `hard_edges_of` |
 
 **Main scenario**
 
-1. USER presses S.
-2. SYSTEM opens the menu *Snap*: *None*, *Ridge (R)*, *Valley (V)*, *Edge (E)*, the one in force
-   marked.
-3. USER picks *Ridge*.
-4. SYSTEM draws the circle round the mouse whole, with "Ridge" beside it, and shows *Radius* in
-   the header.
-5. USER draws a stroke ([CURVES-DRAW](#curves-draw--draw-a-curve), 3 to 8).
-6. SYSTEM keeps the point that draws on the ridge that rays across the stroke find within the
-   radius (a crease of at least 8 degrees).
+1. USER turns on *Snap to Hard Edges* in the header.
+2. SYSTEM draws the circle round the mouse whole, with "Hard Edges" beside it, and shows *Radius*
+   in the header.
+3. USER draws a stroke ([CURVES-DRAW](#curves-draw--draw-a-curve), 3 to 8).
+4. SYSTEM keeps the point that draws on the hard edge nearest it within the radius, and where it
+   goes from one edge on to the next, through their corner, taking back the short way it cut
+   across.
 
 **Extensions**
 
-- 3a. *Edge*: SYSTEM keeps the stroke on the hard edges of the mesh (those of a cube) near the
-  mouse, and where it goes from one edge on to the next, through their corner, taking back the
-  short way it cut across.
-- 5a. USER presses V, R or E during the stroke: SYSTEM switches that snap on, or off if it is on,
-  for this stroke and the next.
-
-**Variants**
-
-- 1'. USER presses V, R or E: SYSTEM switches Valley, Ridge or Edge on, or off if it is on.
-- 1''. USER picks the snap in the header.
+- 4a. The object has *Forms* (a Detail Size, the Forms made): the hard edges are those found on
+  them at the angle of *Hard Edges*, laid back on the source, as *Openclare Inspect* shows them;
+  else where the faces of the mesh fold by more than 30 degrees. The edges marked sharp and the
+  borders always.
+- 4b. No hard edge within the radius: the point draws under the mouse.
 
 ### CURVES-RADIUS · Set the snap radius with the mouse
 
@@ -713,6 +708,34 @@ Blender's Object Mode):
 
 - 4a. The curve cannot be laid there: as CURVES-EDIT 6a.
 - 5a. Esc or the right button: put back.
+
+### CURVES-PULL · Pull curves onto the hard edges
+
+| | |
+|---|---|
+| Place | Draw on Mesh tool, mode *Pull to Hard Edges* |
+| Preconditions | The target has curves and hard edges |
+| Result | The curves under the brush on the hard edges, or nearer them |
+| Undo | one step per stroke |
+| Code | `pull.py`: `OPENCLARE_OT_loop_pull`, `pull_curves`; `edge_pull.py`: `pulled` |
+
+**Main scenario**
+
+1. USER picks *Pull to Hard Edges*, sets *Radius* and *Strength* in the header.
+2. SYSTEM draws the circle of the brush round the mouse, with "Pull" beside it.
+3. USER drags over curves.
+4. SYSTEM, at each fifth of the radius the mouse goes, moves the part of each curve under the
+   circle toward the hard edge nearest it (those of CURVES-DRAW-SNAP), by *Strength* at the centre
+   and less toward the rim; a part that comes near enough is put on the edge; the part moved is
+   fitted again, with a corner where two edges meet.
+5. USER releases: SYSTEM keeps the curves.
+
+**Extensions**
+
+- 1a. The mesh has no hard edge: SYSTEM says so; nothing moves.
+- 4a. Control points outside the circle, and pinned points, stay where they are.
+- 4b. A curve cannot be laid there: it stays as it was at the last dab.
+- 5a. Esc or the right button: the curves put back.
 
 ### CURVES-ADD-POINT · Add a control point
 

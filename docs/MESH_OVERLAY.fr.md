@@ -318,7 +318,8 @@ Curve ; Mirror X, Y, Z).
 | Un point pâle sur un pin mou | deux courbes se croisent là où aucun pin dur ne les tient | DOM-18, P4 |
 | Ce qu'un clic prendrait, allumé, et son mot à côté de la souris | avant un clic | R5 |
 | Un anneau à chaque endroit où un trait se connectera, avec « Pin », « Fuse » ou « Mirror » ; à son départ, « Close » | pendant un trait | DOM-03, DOM-24 |
-| Le rayon d'accroche autour de la souris | un trait tenu sur un pli ou une arête | DOM-04 |
+| Le rayon d'accroche autour de la souris | un trait tenu sur une arête vive | DOM-04 |
+| Le cercle de la brosse autour de la souris | dans *Pull* | DOM-26 |
 | La courbe fermée que ferait une ceinture, ou pourquoi il n'y en a pas | pendant *Ring* | DOM-05 |
 | La coupe dans la couleur de l'axe, le côté dessiné teinté de cette couleur, et l'image de chaque courbe de l'autre côté du plan | miroir allumé ; la teinte tant que l'outil est actif | DOM-24 |
 | Les touches du geste en cours | pendant un geste | R4 |
@@ -333,7 +334,7 @@ Curve ; Mirror X, Y, Z).
 | DOM-01 | Commencer à dessiner sur un maillage | outil OU mode |
 | DOM-02 | Choisir un outil | barre d'outils OU Shift Space ; retour : outil allumé OU Échap |
 | DOM-03 | Dessiner une courbe | Draw, glisser |
-| DOM-04 | Tenir un trait sur un pli ou une arête vive | en-tête de *Draw* |
+| DOM-04 | Tenir un trait sur une arête vive | en-tête de *Draw* |
 | DOM-05 | Ceinturer un membre | Ring, glisser |
 | DOM-06 | Sélectionner | clic ; Shift+clic ; clic sur la ligne OU L ; Ctrl L ; A, Alt A, Ctrl I |
 | DOM-07 | Sélectionner au lasso | glisser depuis le vide |
@@ -355,6 +356,7 @@ Curve ; Mirror X, Y, Z).
 | DOM-23 | Gérer les Curve Layers | Propriétés |
 | DOM-24 | Dessiner avec un miroir | en-tête *Mirror* X, Y, Z ; chaque geste coupé |
 | DOM-25 | Choisir ce qu'on sélectionne | en-tête *Points*, *Curves*, *Pins* OU 1, 2, 3 |
+| DOM-26 | Tirer des courbes sur les arêtes vives | Pull, glisser sur les courbes |
 
 ## 2.5 Clavier et stylet
 
@@ -367,7 +369,7 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
 | Choisir un outil | Shift Space | toucher la barre d'outils | DOM-02 |
 | Agir sur des points, des courbes, des pins | 1, 2, 3 | en-tête *Points*, *Curves*, *Pins* | DOM-25 |
 | Dessiner une courbe | — (Ctrl+clic depuis un point, E) | *Draw*, glisser | DOM-03 |
-| Garder un trait sur une crête, un creux, une arête | — | en-tête de *Draw* | DOM-04 |
+| Garder un trait sur une arête vive | — | en-tête de *Draw* | DOM-04 |
 | Régler le rayon du snap | — | en-tête de *Draw* | DOM-04 |
 | Entourer un membre | — | *Ring*, glisser | DOM-05 |
 | Sélectionner un point ; une courbe entière | clic ; clic sur sa ligne | toucher ; toucher sa ligne | DOM-06 |
@@ -378,8 +380,9 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
 | Déplacer | glisser un point ; G | glisser un point | DOM-08 |
 | Tourner, mettre à l'échelle | R, S | en-tête *Rotate*, *Scale* ; un toucher valide | DOM-08 |
 | Courber un segment, une poignée | glisser la ligne, une poignée | *Edit Curve*, glisser | DOM-09 |
-| Edge Snap | Ctrl tenu pendant le glisser l'inverse | en-tête d'*Edit Curve* | DOM-08 |
+| Snap to Hard Edges | Ctrl tenu pendant le glisser l'inverse | en-tête d'*Edit Curve* | DOM-08 |
 | Faire glisser une courbe | — | *Slide*, glisser | DOM-10 |
+| Tirer des courbes sur les arêtes vives | — | *Pull*, glisser | DOM-26 |
 | Type de poignée | V | en-tête : *Handle Type* | DOM-11 |
 | Insérer un point | Alt+clic | *Add Point*, toucher | DOM-12 |
 | Extruder depuis un point | Ctrl+clic ; E | *Extrude*, toucher un point, puis toucher plus loin | DOM-13 |
@@ -431,10 +434,14 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
 - 2a. Le trait revient près de son départ : SYSTEM entoure le départ d'un anneau, plein avec « Close »
   quand la souris est dessus ; un relâché là ferme la courbe.
 
-### DOM-04 · Tenir un trait sur un pli ou une arête vive
+### DOM-04 · Tenir un trait sur une arête vive
 
-1. USER, dans *Draw*, choisit *Ridge*, *Valley* ou *Edge* dans l'en-tête, et le rayon d'accroche.
-2. SYSTEM tient le point qui trace sur ce relief dans le rayon d'accroche, dessiné autour de la souris.
+1. USER, dans *Draw*, coche *Snap to Hard Edges* dans l'en-tête, et règle le rayon d'accroche.
+2. SYSTEM tient le point qui trace sur l'arête vive la plus proche dans le rayon d'accroche, dessiné
+   autour de la souris, et tourne au coin où deux arêtes vives se rejoignent.
+
+- 2a. L'hôte trouve ses propres arêtes vives (openclare : sur les *Forms*) : SYSTEM tient à celles-là,
+  et aux arêtes marquées vives et aux bords, à la place des plis du maillage.
 
 ### DOM-05 · Ceinturer un membre
 
@@ -479,8 +486,8 @@ touche tenue). « En-tête » est celui de *Select* (2.2).
   l'écran ; avec un seul point, ses poignées.
 - 1b. Au stylet : USER touche **Move**, **Rotate** OU **Scale** dans l'en-tête : SYSTEM lance G, R OU
   S sur la sélection ; le stylet la bouge, un toucher la garde, le bouton latéral (le droit) la remet.
-- 2a. Edge Snap allumé (dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur l'arête vive
-  près de la souris.
+- 2a. Snap to Hard Edges allumé (dans l'en-tête, Ctrl tenu l'inverse) : un point glissé tombe sur
+  l'arête vive près de la souris, les arêtes vives de DOM-04.
 
 ### DOM-09 · Remodeler un segment
 
@@ -692,6 +699,19 @@ Les réglages dont un programme a besoin par courbe lui appartiennent et sortent
 - 1b. *Pins*, OU 3 : un clic et un lasso ne sélectionnent que des points épinglés ; les autres sont
   laissés ; la colonne montre *Select*, *Draw*, *Pin* et *Split*.
 - 2a. L'outil allumé n'est pas dans la colonne de la nouvelle sorte : SYSTEM allume *Select*.
+
+### DOM-26 · Tirer des courbes sur les arêtes vives
+
+1. USER, dans *Pull*, règle *Radius* et *Strength* dans l'en-tête, et glisse sur des courbes.
+2. SYSTEM dessine le cercle de la brosse autour de la souris ; à chaque touche, la partie de chaque
+   courbe sous elle va vers l'arête vive la plus proche, celles de DOM-04, de *Strength* au centre et
+   moins vers le bord ; une partie assez proche est posée sur l'arête ; là où deux arêtes se
+   rejoignent, la courbe prend un coin.
+3. USER relâche : SYSTEM garde les courbes, un pas d'annulation.
+
+- 2a. Un point de contrôle hors du cercle, ou épinglé, ne bouge pas.
+- 2b. Aucune arête vive dans le rayon : rien ne bouge.
+- 3a. USER appuie sur Échap OU le bouton droit : SYSTEM remet les courbes comme elles étaient.
 
 # Questions ouvertes
 

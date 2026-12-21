@@ -23,14 +23,14 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, glyphs, pixels
 from ..base.icons import draw_logo
-from . import attributes, draw, edit, keyboard, loops, mirror, overlay, shortcuts, tool_state
+from . import attributes, draw, edit, keyboard, loops, mirror, overlay, pull, shortcuts, tool_state
 from .overlay import curve_colour
 
 # The classes of the modes, in the blocks of the column (`tool_state.BLOCKS`,
 # by their ids).
 _MODES = {mode.bl_idname: mode for mode in (
     keyboard.OPENCLARE_TL_loops_keyboard, draw.OPENCLARE_TL_loop_draw, edit.OPENCLARE_TL_loop_edit,
-    draw.OPENCLARE_TL_loop_ring, edit.OPENCLARE_TL_loop_slide, edit.OPENCLARE_TL_loop_simplify,
+    draw.OPENCLARE_TL_loop_ring, edit.OPENCLARE_TL_loop_slide, pull.OPENCLARE_TL_loop_pull, edit.OPENCLARE_TL_loop_simplify,
     draw.OPENCLARE_TL_loop_delete, edit.OPENCLARE_TL_loop_add, keyboard.OPENCLARE_TL_loop_extrude,
     edit.OPENCLARE_TL_loop_remove, edit.OPENCLARE_TL_loop_dissolve, keyboard.OPENCLARE_TL_loop_pin, keyboard.OPENCLARE_TL_loop_split,
 )}
@@ -367,6 +367,7 @@ CLASSES = (OPENCLARE_OT_loops_mode, OPENCLARE_OT_loops_pick, keyboard.OPENCLARE_
 
 def register():
     draw.register()
+    pull.register()
     keyboard.register()
     shortcuts.register()
     for cls in CLASSES:
@@ -392,6 +393,7 @@ def unregister():
     shortcuts.unregister()
     keyboard.unregister()
     ICONS.clear()
+    pull.unregister()
     draw.unregister()
 
 
@@ -460,7 +462,7 @@ def draw_cursor_hover(mouse):
     """While a tool of the loops is active and there is a
     mesh to draw on, what a press would do, round the mouse: the circle of
     the snap for Draw (see `draw_snap`), in the colour of the marks to come;
-    the circle of the brush for Move, Push and Smooth; the loop that would go, in
+    the circle of the brush for Pull to Hard Edges; the loop that would go, in
     red, for Delete."""
     context = bpy.context
     if not tool_state.DRAWING and draw_hover(context, mouse):
@@ -484,6 +486,11 @@ def draw_cursor_hover(mouse):
     if tool == tool_state.SPLIT and loops.layer(owner.data).show:
         keyboard.draw_split_hover(context, owner, mouse, corner)
         return
+    if tool == pull.MODE:
+        properties = pull.tool_properties(context)
+        if properties is not None:
+            overlay.draw_brush(context, mouse, properties.radius, (1.0, 0.6, 0.2, 1.0), pull.LABEL)
+        return
     if tool == tool_state.EXTRUDE:
         overlay.draw_brush(context, mouse, pixels.PICK, (1.0, 1.0, 1.0, 1.0), keyboard.extrude_word(owner, in_region, context))
         return
@@ -491,7 +498,7 @@ def draw_cursor_hover(mouse):
     if properties is None:
         return
     colour = curve_colour(attributes.marks_of(properties))
-    draw.draw_snap(context, mouse, properties.snap_radius, properties.snap, colour)
+    draw.draw_snap(context, mouse, properties.snap_radius, properties.edge_snap, colour)
     draw.draw_mirror_side(context, owner, mouse, corner, properties)
 
 

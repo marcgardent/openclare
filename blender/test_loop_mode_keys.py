@@ -107,7 +107,7 @@ def draw_mode():
 def snap_keys_in_draw():
     assert tool_state.loop_tool(bpy.context) == DRAW, tool_state.loop_tool(bpy.context)
     properties = draw.draw_tool_properties(bpy.context)
-    STATE["draw"] = (properties.snap, properties.snap_radius)
+    STATE["draw"] = (properties.edge_snap, properties.snap_radius)
 
 
 def press(kind):
@@ -122,7 +122,7 @@ def press(kind):
 
 def check_draw():
     properties = draw.draw_tool_properties(bpy.context)
-    assert (properties.snap, properties.snap_radius) == STATE["draw"], (properties.snap, properties.snap_radius)
+    assert (properties.edge_snap, properties.snap_radius) == STATE["draw"], (properties.edge_snap, properties.snap_radius)
     # E then Esc keeps the point extruded, where it was, as Blender's does.
     STATE["count"] = len(items()[0].controls)
     print("MODE KEYS: R, V, E, S and F leave the snap of Draw as the header set it")

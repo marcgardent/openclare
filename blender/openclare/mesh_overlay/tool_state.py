@@ -14,7 +14,7 @@ LOOPS = "openclare.loops"
 MODE_OPERATOR = "object.openclare_loops_mode"
 MODES = {
     "KEYBOARD": LOOPS, "DRAW": "openclare.loop_draw", "RING": "openclare.loop_ring", "DELETE": "openclare.loop_delete",
-    "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "ADD": "openclare.loop_add",
+    "EDIT": "openclare.loop_edit", "SLIDE": "openclare.loop_slide", "PULL": "openclare.loop_pull", "ADD": "openclare.loop_add",
     "REMOVE": "openclare.loop_remove", "DISSOLVE": "openclare.loop_dissolve", "SIMPLIFY": "openclare.loop_simplify", "EXTRUDE": "openclare.loop_extrude",
     "PIN": "openclare.loop_pin", "SPLIT": "openclare.loop_split",
 }
@@ -33,7 +33,7 @@ FILTERS = ("POINTS", "CURVES", "PINS")
 # tool is taken); the loops; the points; the pins.
 BLOCKS = (
     (LOOPS,),
-    (MODES["DRAW"], MODES["EDIT"], MODES["RING"], MODES["SLIDE"], MODES["SIMPLIFY"], MODES["DELETE"]),
+    (MODES["DRAW"], MODES["EDIT"], MODES["RING"], MODES["SLIDE"], MODES["PULL"], MODES["SIMPLIFY"], MODES["DELETE"]),
     (MODES["ADD"], EXTRUDE, MODES["REMOVE"], MODES["DISSOLVE"]),
     (PIN, SPLIT),
 )
