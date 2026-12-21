@@ -35,7 +35,8 @@ drawn but the curves, nothing said in their list but their names.
   keep to in place of the folds of the mesh, as `mesh_surface.hard_edges`
   takes them: None for the folds, or (key, find).
 - `experimental_shown()`: whether the Alpha experimental features are
-  shown; Snap to Hard Edges is one of them, drawn in the red of an alert.
+  shown; Snap to Hard Edges and the mode Pull to Hard Edges are two of
+  them, drawn in the red of an alert.
 
 The mirror of the curves is the overlay's own (`MeshOverlay.mirror`).
 """

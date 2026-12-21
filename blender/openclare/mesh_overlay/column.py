@@ -45,6 +45,8 @@ BACKDROP = (0.11, 0.11, 0.11, 0.85)
 FACE = (0.24, 0.24, 0.24, 1.0)
 HOVERED = (0.33, 0.33, 0.33, 1.0)
 PICKED = (0.278, 0.447, 0.702, 1.0)
+# The face of a mode of the Alpha level, as Blender's red of an alert.
+ALPHA = (0.45, 0.16, 0.16, 1.0)
 TIP = (0.09, 0.09, 0.09, 0.95)
 
 
@@ -99,7 +101,8 @@ def draw_column():
     gpu.state.blend_set("ALPHA")
     fill(rounded(x, y, width, height, 0.3 * size), BACKDROP)
     for mode, left, bottom, side in buttons:
-        fill(rounded(left, bottom, side, side, 0.2 * size), PICKED if mode == picked else FACE)
+        face = PICKED if mode == picked else ALPHA if mode in tool_state.ALPHA_MODES else FACE
+        fill(rounded(left, bottom, side, side, 0.2 * size), face)
         inset = 0.12 * side
         draw_icon(mode, left + inset, bottom + inset, side - 2 * inset)
     gpu.state.blend_set("NONE")
@@ -150,7 +153,8 @@ def draw_hover(context, mouse):
     fill(rounded(tip_x, tip_top - height, width, height, 0.2 * size), TIP)
     y = tip_top - 0.4 * size - 0.65 * size
     for number, text in enumerate([cls.bl_label] + lines):
-        blf.color(font, *((1.0, 1.0, 1.0, 1.0) if number == 0 else (0.78, 0.78, 0.78, 1.0)))
+        title = (1.0, 0.45, 0.45, 1.0) if mode in tool_state.ALPHA_MODES else (1.0, 1.0, 1.0, 1.0)
+        blf.color(font, *(title if number == 0 else (0.78, 0.78, 0.78, 1.0)))
         blf.position(font, tip_x + 0.5 * size, y, 0)
         blf.draw(font, text)
         y -= leading
@@ -357,7 +361,11 @@ class OPENCLARE_MT_loops_modes(bpy.types.Menu):
             if number:
                 layout.separator()
             for mode in block:
-                layout.operator(OPENCLARE_OT_loops_mode.bl_idname, text=MODE_CLASSES[mode].bl_label).mode = KEYS[mode]
+                row = layout.row()
+                alpha = mode in tool_state.ALPHA_MODES
+                row.alert = alpha
+                row.operator(OPENCLARE_OT_loops_mode.bl_idname, text=MODE_CLASSES[mode].bl_label,
+                             icon="EXPERIMENTAL" if alpha else "NONE").mode = KEYS[mode]
 
 
 HANDLES = []
