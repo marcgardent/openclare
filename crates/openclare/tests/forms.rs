@@ -206,3 +206,39 @@ fn a_remesh_decided_on_the_forms_lies_on_the_source() {
     );
     assert!(poles <= direct_poles, "{poles} poles on the forms, {direct_poles} on the source");
 }
+
+#[test]
+fn a_clean_cube_and_a_clean_sphere_are_their_own_forms() {
+    // No grain, on flat faces, hard edges, corners or a curve a quadric
+    // fits: the forms are the source as it is.
+    for source in [primitives::cube(32), primitives::icosphere(5)] {
+        let made = forms(&source, 0.2, &[]).unwrap();
+        // Its own triangles, its vertices welded where they meet.
+        assert_eq!(made.mesh.triangles.len(), source.triangles.len());
+        for p in &made.mesh.positions {
+            assert!(source.positions.contains(p), "{p:?} is not a vertex of the source");
+        }
+    }
+}
+
+#[test]
+fn the_forms_keep_within_the_grain() {
+    // A cube grainy on its top half only, by ±0.01 along each axis: no
+    // vertex of the forms farther from the source than the grain is thick,
+    // and the bottom half, clean, where it is.
+    let mut cube = primitives::cube(32);
+    let mut random = Rng::new(5);
+    for p in &mut cube.positions {
+        if p.z > 0.0 {
+            *p += openclare::math::Vec3::new(random.next_f64(), random.next_f64(), random.next_f64()) * 0.02 - 0.01;
+        }
+    }
+    let made = forms(&cube, 0.2, &[]).unwrap();
+    for (p, on) in made.mesh.positions.iter().zip(&made.on_source) {
+        let off = p.distance(*on);
+        assert!(off < 0.06, "{p:?} is {off} off the source");
+        if p.z < -0.2 {
+            assert!(off < 1e-9, "{p:?} is {off} off the clean half");
+        }
+    }
+}

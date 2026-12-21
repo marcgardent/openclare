@@ -24,6 +24,15 @@
 //! then read and cut into the mesh as lines, and it is remeshed once more
 //! on its shape with the creases sharp (see `sharpened`).
 //!
+//! Last, the forms are brought back into an envelope round the source: no
+//! vertex farther from it than the grain is thick where it was taken from
+//! (see `envelope`). Where the source has no grain, a form larger than the
+//! detail, flat or curved, a hard edge, a corner, the envelope is nought
+//! and the forms are the source; with no grain anywhere, the forms are the
+//! source as it is, its own triangles. Brought back after each pass of the
+//! vertices instead, the vertices round a corner came together on it and
+//! their triangles turned over.
+//!
 //! Heat, tried first, rounded every edge over the detail: on edges a third
 //! of the detail long, each edge of the forms then turned some 19°, under
 //! the angle of a hard edge whatever the scale, and a cube kept none.
@@ -33,6 +42,7 @@ use std::collections::HashSet;
 use rayon::prelude::*;
 
 use super::dynamic_mesh::DynamicMesh;
+use super::envelope;
 use super::imprint::{GuideCurve, imprint};
 use super::{Isotropic, MOST_TRIANGLES, cleaned, decimate, isotropic};
 use crate::error::Result;
@@ -40,6 +50,9 @@ use crate::math::{INVALID, Vec3};
 use crate::mesh::{Topology, TriMesh};
 use crate::spatial::Bvh;
 
+/// A grain thinner than this share of the detail is none: a source with no
+/// thicker grain anywhere is its own forms, as it is.
+const NO_GRAIN: f64 = 1e-3;
 /// How many times the normals are filtered, each time with guides read
 /// again from the normals filtered.
 const NORMAL_PASSES: usize = 4;
@@ -134,8 +147,22 @@ pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
     let most = MOST_TRIANGLES * triangles.max(mesh.triangle_count());
     isotropic::remesh(&mut mesh, &target, edge, Isotropic::default().iterations, most, None);
     let (mut mesh, pinned) = mesh.finish_pinned();
+    // Each vertex lies on the source yet: the room it has is the thickness
+    // of the grain there.
+    let room = envelope::thickness(&surface, &mesh.positions, detail);
+    if room.iter().all(|&room| room <= NO_GRAIN * detail) {
+        let on_source = source.positions.clone();
+        return Ok(Forms { mesh: source, on_source });
+    }
+    let start = Bvh::from_triangles(mesh.positions.iter().map(|&p| [p, p, p]).collect());
     smooth(&mut mesh, detail, &pinned);
-    let mesh = sharpened(mesh, &pinned, detail, &border_segments);
+    let mut mesh = sharpened(mesh, &pinned, detail, &border_segments);
+    // The forms brought back into the envelope, each vertex with the room
+    // of the point it was nearest to before the smoothing.
+    mesh.positions.par_iter_mut().for_each(|p| {
+        let room = start.closest_point(*p).map_or(0.0, |hit| room[hit.triangle as usize]);
+        *p = within(&surface, *p, room);
+    });
     let on_source = mesh.positions.iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
     Ok(Forms { mesh, on_source })
 }
@@ -187,6 +214,14 @@ impl Faces {
 fn centre_of(mesh: &TriMesh, f: usize) -> Vec3 {
     let [a, b, c] = mesh.corners(f);
     (a + b + c) / 3.0
+}
+
+/// `p` brought back to within `room` of `surface`, towards its nearest point
+/// there.
+fn within(surface: &Bvh, p: Vec3, room: f64) -> Vec3 {
+    let Some(hit) = surface.closest_point(p) else { return p };
+    let distance = hit.distance_squared.sqrt();
+    if distance <= room { p } else { hit.point + (p - hit.point) * (room / distance) }
 }
 
 /// Smooths `mesh` in place at `detail`: a guided filter of its normals,

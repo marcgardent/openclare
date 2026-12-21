@@ -75,7 +75,8 @@ y est trouvé est reposé sur l'objet. 0, la valeur par défaut, laisse l'objet 
 Une face dont l'arête la plus courte est aussi longue que Detail Size ou plus ne peut pas porter un
 détail plus petit : elle reste telle quelle, mesurée sur les faces de l'objet, quads et n-gones, pas
 sur leurs triangles. Un cube de six faces est ses propres formes ; une sculpture, toute en petites
-faces, est lissée partout, et un maillage dense partout l'est aussi, même sans rien à lisser. Le
+faces, est lissée partout dans son grain, et un maillage dense partout sans grain est aussi ses propres
+formes, voir plus bas. Le
 moteur fait les formes du reste (`openclare::forms`), tenu à son bord par les grandes faces : décimé,
 puis remaillé régulièrement sur lui-même en arêtes d'un tiers de Detail Size, comme le maillage de travail d'un remesh, puis lissé par
 un filtre guidé de ses normales, comme le fait le débruitage de maillages. Chaque face prend pour guide
@@ -92,6 +93,20 @@ ligne où se coupent les plans de ses deux côtés, trois à un coin ; ils sont 
 en lignes d'arêtes, comme une courbe l'est dans le maillage de travail, et les formes sont remaillées
 une seconde fois sur leur forme aux bandes pliées net, les lignes tenues sur les plis. Sur un cube
 granuleux, les petits bouts de courbe sont passés de 35 à 42 à 2 à 9.
+
+Enfin, les formes sont ramenées dans une enveloppe autour de l'objet, aussi épaisse que son grain
+(`preprocess::envelope`). Autour de chaque point, les faces à moins d'une demi-Detail Size sont
+réparties par leurs normales en un, deux ou trois côtés, écartés d'une arête vive, comme sur une face,
+une arête ou un coin ; chaque côté est ajusté par une quadrique, et l'épaisseur est la hauteur du coin
+le plus haut au-dessus de son ajustement plus celle du plus bas en dessous, au plus une demi-Detail
+Size. Une forme plus grande que le détail, plate ou courbe, une arête vive, un coin, suit ses
+quadriques : son épaisseur est nulle, et les formes s'y tiennent. Un objet sans grain nulle part est ses
+propres formes, ses propres triangles : un cube ou une sphère propres, là où le filtre seul coupait
+les coins du cube de 0,029 à une Detail Size de 0,2. Sur les douze modèles du banc, à 0,5 et 1 % de la
+diagonale, l'écart le plus grand d'un sommet des formes à l'objet a baissé à chaque fois,
+entre 0,4 et 0,98 de ce qu'il était, à zéro sur le modèle part à 0,5 % ; les formes d'un cube ou d'une sphère granuleux étaient déjà dedans. Les formes sont
+ramenées une fois faites : ramenés après chaque passe du filtre, les sommets autour d'un coin se
+rejoignaient dessus et leurs triangles se retournaient.
 
 Chaque sommet des formes garde le point de l'objet le plus proche, où les arêtes trouvées sont
 dessinées et changées en courbes. Les formes sont gardées comme un modèle de l'objet, comme le
