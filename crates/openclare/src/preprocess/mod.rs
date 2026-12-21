@@ -7,6 +7,7 @@
 
 mod decimate;
 mod dynamic_mesh;
+mod envelope;
 mod forms;
 mod imprint;
 mod isotropic;

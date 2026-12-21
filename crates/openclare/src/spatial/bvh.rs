@@ -134,6 +134,40 @@ impl Bvh {
 }
 
 impl Bvh {
+    /// Calls `visit` with each triangle whose centroid is within `radius` of
+    /// `p`.
+    pub fn centred_within(&self, p: Vec3, radius: f64, mut visit: impl FnMut(u32)) {
+        if self.order.is_empty() {
+            return;
+        }
+        let squared = radius * radius;
+        let mut stack = vec![0u32];
+        while let Some(index) = stack.pop() {
+            let node = self.nodes[index as usize];
+            if node.distance_squared(p) > squared {
+                continue;
+            }
+            if node.count > 0 {
+                for &t in &self.order[node.first as usize..(node.first + node.count) as usize] {
+                    let [a, b, c] = self.corners[t as usize];
+                    if ((a + b + c) / 3.0).distance_squared(p) <= squared {
+                        visit(t);
+                    }
+                }
+            } else {
+                stack.push(node.first);
+                stack.push(node.first + 1);
+            }
+        }
+    }
+
+    /// The corners of triangle `t`.
+    pub fn corners(&self, t: u32) -> [Vec3; 3] {
+        self.corners[t as usize]
+    }
+}
+
+impl Bvh {
     /// First triangle a ray meets among those `accept` lets through: how far
     /// along `direction` (a unit vector) from `origin`, no farther than
     /// `max_distance`, and which triangle. `accept` is told the triangle and
