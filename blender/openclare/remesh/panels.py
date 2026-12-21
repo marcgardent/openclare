@@ -12,7 +12,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import convert, curves, experimental, forms, job, live_patches, picker, poles, setup, shown
+from . import convert, curves, experimental, forms, forms_sculpt, job, live_patches, picker, poles, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .report import REPORT, report_lines
@@ -44,6 +44,11 @@ def draw_remesh(layout, operator, icon, settings=None):
 
 
 def draw_buttons(layout, row, operator, icon, settings):
+    if settings is not None and forms_sculpt.copy_of(settings.id_data) is not None:
+        # Nothing is remeshed while its Forms are sculpted: Done first.
+        row.enabled = False
+        row.label(text="Sculpting the Forms", icon="SCULPTMODE_HLT")
+        return
     if settings is not None:
         draw_forms_button(row, settings.id_data)
     if settings is not None and draft_first(settings):
@@ -110,7 +115,9 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
             errors.draw_faults(self.layout.box(), every=False)
         # For an object to remesh, the blocks below say it all.
         owner = object_to_remesh(context)
-        if source_of(owner) is not None:
+        if forms_sculpt.source_of(owner) is not None:
+            forms_sculpt.draw_copy(self.layout, owner)
+        elif source_of(owner) is not None:
             self.draw_result(context, owner)
         elif setup.asking(owner):
             setup.draw_wizard(self.layout, context)
@@ -156,6 +163,9 @@ def draw_models(layout, owner):
     models = [("Source", "MESH_DATA"), ("Draft", "SHADING_WIRE"), ("Refined", "MOD_REMESH")]
     if shown.holder(owner, "Forms") is not None or forms.detail_of(owner) > 0.0:
         models.insert(1, ("Forms", "MOD_SMOOTH"))
+    if forms.sculpted(owner):
+        # Sculpted, the Forms say so.
+        models = [(name, "SCULPTMODE_HLT" if name == "Forms" else icon) for name, icon in models]
     for name, icon in models:
         button = row.row(align=True)
         button.enabled = name == "Source" or shown.holder(owner, name) is not None
@@ -252,6 +262,9 @@ def draw_forms(layout, owner, settings):
     text, icon, ready = status
     box = column.box().column(align=True)
     box.label(text=text, icon=icon)
+    if forms_sculpt.copy_of(owner) is not None:
+        box.label(text="Sculpting the Forms", icon="SCULPTMODE_HLT")
+        return
     if ready:
         seen = shown.choice(owner) == forms.MODEL
         row = box.row(align=True)
@@ -259,6 +272,10 @@ def draw_forms(layout, owner, settings):
                      depress=seen).model = forms.MODEL
         row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Source", icon="MESH_DATA",
                      depress=not seen).model = "Source"
+        row = box.row(align=True)
+        row.operator(forms_sculpt.OPENCLARE_OT_edit_forms.bl_idname, icon="SCULPTMODE_HLT")
+        if forms.sculpted(owner):
+            row.operator(forms_sculpt.OPENCLARE_OT_make_forms_again.bl_idname, icon="FILE_REFRESH")
 
 
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):

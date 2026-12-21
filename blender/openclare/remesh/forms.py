@@ -13,13 +13,19 @@ Enable Remesh Project and the preview of Openclare Inspect.
 
 Forms of millions of faces take minutes: they are made on a thread of their
 own (`Job`), and held for what reads them next while the shape and the
-Detail Size are those they were made for (`held`)."""
+Detail Size are those they were made for (`held`).
+
+The artist may sculpt them (`forms_sculpt`): sculpted, they are theirs, and
+held whatever the source and the Detail Size become, until Make Forms Again
+smooths the source anew (docs/INSPECT.md, Sculpting the Forms)."""
 
 import threading
 import time
 
 import bpy
 import numpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 from ..base import engine, generations
 from ..base.objects import scale_of, stretch_of
@@ -40,6 +46,9 @@ KEY = "openclare_forms_key"
 MADE_AT = {}
 # How long the forms held took to make, in seconds, on their holder.
 SECONDS = "openclare_forms_seconds"
+# On the holder of forms the artist sculpted: they are theirs, never made
+# again but by Make Forms Again.
+SCULPTED = "openclare_forms_sculpted"
 # The forms being made, by the name of their object.
 JOBS = {}
 # Why the last forms of an object could not be made, by its name.
@@ -65,13 +74,31 @@ def key_of(owner):
     return f"{detail_of(owner):.6g} " + " ".join(f"{factor:.6g}" for factor in owner.matrix_world.to_scale())
 
 
+def sculpted(owner):
+    """Whether `owner` holds forms the artist sculpted."""
+    holder = shown.holder(owner, MODEL) if owner is not None else None
+    return holder is not None and bool(holder.get(SCULPTED))
+
+
+def source_changed(owner):
+    """Whether the source of `owner` changed since its forms were sculpted,
+    in this session."""
+    made = MADE_AT.get(owner.name)
+    return made is not None and made != generations.generation_of(owner.name)
+
+
 def held(owner):
     """The holder of the forms of `owner` if they are those of its shape and
-    Detail Size now, or None."""
+    Detail Size now, or the forms the artist sculpted, whatever these are
+    now; None otherwise."""
     if owner is None or detail_of(owner) <= 0.0:
         return None
     holder = shown.holder(owner, MODEL)
-    if holder is None or holder.get(KEY) != key_of(owner) or ON_SOURCE not in holder.data.attributes:
+    if holder is None or ON_SOURCE not in holder.data.attributes:
+        return None
+    if holder.get(SCULPTED):
+        return holder
+    if holder.get(KEY) != key_of(owner):
         return None
     made = MADE_AT.get(owner.name)
     if made is not None and made != generations.generation_of(owner.name):
@@ -128,6 +155,11 @@ def given_of(owner, depsgraph, fresh=False):
     given = Given(owner.name, key_of(owner), generations.generation_of(owner.name), engine_detail(owner), stretch)
     holder = None if fresh else held(owner)
     if holder is not None:
+        if holder.get(SCULPTED) and source_changed(owner):
+            # Sculpted, then the source changed: where the forms land on it
+            # is sought again.
+            lay_on_source(owner, holder.data, depsgraph)
+            MADE_AT[owner.name] = generations.generation_of(owner.name)
         given.forms = arrays_of(holder, stretch)
         return given
     evaluated = shown.evaluated(owner, depsgraph)
@@ -169,6 +201,34 @@ def held_of(mesh, detail, stretch):
     large = shortest >= detail
     held[corners[large[face]]] = 1
     return held
+
+
+def lay_on_source(owner, mesh, depsgraph):
+    """Writes on each vertex of `mesh`, forms of `owner` the artist sculpted,
+    the point of the source nearest to it (`ON_SOURCE`), in the space of
+    the object; the source read as the forms are made of it."""
+    evaluated = shown.evaluated(owner, depsgraph)
+    source = evaluated.to_mesh()
+    try:
+        source.calc_loop_triangles()
+        points = numpy.empty((len(source.vertices), 3), numpy.float64)
+        source.vertices.foreach_get("co", points.ravel())
+        triangles = numpy.empty((len(source.loop_triangles), 3), numpy.int64)
+        source.loop_triangles.foreach_get("vertices", triangles.ravel())
+        tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist())
+    finally:
+        evaluated.to_mesh_clear()
+    positions = numpy.empty((len(mesh.vertices), 3), numpy.float64)
+    mesh.vertices.foreach_get("co", positions.ravel())
+    nearest = positions.copy()
+    for index, position in enumerate(positions):
+        found = tree.find_nearest(Vector(position))[0]
+        if found is not None:
+            nearest[index] = found
+    if ON_SOURCE in mesh.attributes:
+        mesh.attributes.remove(mesh.attributes[ON_SOURCE])
+    mesh.attributes.new(ON_SOURCE, "FLOAT_VECTOR", "POINT").data.foreach_set(
+        "vector", nearest.astype(numpy.float32).ravel())
 
 
 def made_of(given):
@@ -219,6 +279,9 @@ def hold(owner, given, show):
     mesh.attributes.new(ON_SOURCE, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", on_source.ravel())
     holder = shown.hold_model(owner, mesh, MODEL, show)
     holder[KEY] = given.key
+    # Made anew: the sculpt, if any, is gone.
+    if SCULPTED in holder:
+        del holder[SCULPTED]
     if given.made:
         holder[SECONDS] = given.seconds
     MADE_AT[owner.name] = given.generation
@@ -296,6 +359,10 @@ def status_of(owner):
     holder = held(owner)
     if holder is None:
         return "No Forms of this shape yet", "INFO", False
+    if holder.get(SCULPTED):
+        if source_changed(owner):
+            return "Forms sculpted; the source changed since", "SCULPTMODE_HLT", True
+        return "Forms sculpted", "SCULPTMODE_HLT", True
     seconds = holder.get(SECONDS)
     return f"Forms made in {clock(seconds)}" if seconds is not None else "Forms made", "CHECKMARK", True
 
@@ -328,6 +395,9 @@ def detail_changed(settings, context):
     if not isinstance(owner, bpy.types.Object) or owner.type != "MESH":
         return
     if detail_of(owner) <= 0.0:
-        drop(owner)
+        # Sculpted forms are the artist's: kept, unread, until a Detail
+        # Size is set again.
+        if not sculpted(owner):
+            drop(owner)
     elif held(owner) is None:
         start(owner)
