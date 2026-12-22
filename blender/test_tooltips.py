@@ -1,5 +1,6 @@
-"""Every tool of the Draw on Mesh column, and its toolbar button, has a short
-tooltip: one sentence, no story, that the column draws in at most two lines.
+"""Every tool of the Draw on Mesh column, its toolbar button and the Poles
+tool have a short tooltip: one sentence, no story, that the column draws in
+at most three lines.
 
 Run with (no screen needed):
 scripts/blender-hidden.sh --factory-startup --python-exit-code 1 --python blender/test_tooltips.py"""
@@ -14,6 +15,7 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import column, tool_state  # noqa: E402
+from openclare.remesh import poles  # noqa: E402
 
 openclare.register()
 
@@ -32,6 +34,12 @@ for idname, cls in column.MODE_CLASSES.items():
 button = column.OPENCLARE_TL_loops.bl_description
 if len(button) > MAX_CHARS + 30:
     bad.append(f"toolbar button: {len(button)} characters")
+# Its level said first, as in every text of a Beta feature.
+text = poles.OPENCLARE_TL_poles.bl_description.removeprefix("Beta. ")
+if len(text) > MAX_CHARS:
+    bad.append(f"Poles: {len(text)} characters, over {MAX_CHARS}")
+if ". " in text:
+    bad.append(f"Poles: more than one sentence: {text!r}")
 assert not bad, "\n".join(bad)
 for mode in tool_state.MODES.values():
     assert column.MODE_CLASSES[mode].bl_description.strip(), mode
