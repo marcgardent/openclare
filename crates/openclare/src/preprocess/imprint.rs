@@ -91,9 +91,18 @@ fn bridge(mesh: &DynamicMesh, from: u32, to: u32, reach: f64, taken: &[u32]) -> 
 /// A crossing nearer than this to an end of the edge, as a share of its
 /// length, uses the vertex there instead of making a new one next to it.
 const SNAP: f64 = 0.2;
-/// A vertex nearer than this to where the curve crosses, as a share of the
-/// mean edge, is on the curve already.
-const THERE: f64 = 1e-6;
+/// A vertex nearer than this to a curve, as a share of the mean edge, is on
+/// it already; a point of a curve this near a face lies on it.
+const ON: f64 = 1e-2;
+/// Cosine of the angle two faces part by for the edge between them to be a
+/// fold: a curve on it lies on both.
+const FOLD_COS: f64 = 0.985;
+/// Cosine of the angle three faces part by, two by two, for the point they
+/// meet at to be a corner of the shape.
+const CORNER_COS: f64 = 0.7;
+/// A curve that passes a corner of the shape nearer than this, as a share of
+/// the mean edge, goes through it: no quad fits between the two.
+const THROUGH: f64 = 0.5;
 
 /// Cuts `curves` into `mesh`, whose shape is `surface` (with `face_normals`
 /// for its triangles), and marks them as lines to keep.
@@ -105,6 +114,8 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
     let Some(mut imprinter) = Imprinter::new(mesh, surface, face_normals) else { return laid };
     let mut touched: Vec<u32> = Vec::new();
     for (index, curve) in curves.iter().enumerate().filter(|(_, curve)| curve.points.len() >= 2) {
+        let (curve, corners) = imprinter.through_corners(curve);
+        let curve = &curve;
         let stretches = imprinter.stretches_of(curve);
         if stretches.is_empty() {
             continue;
@@ -114,8 +125,13 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
         laid.curve.resize(laid.segments.len(), index as u32);
         let places = imprinter.places_near(&stretches);
         let crossings = imprinter.crossings(curve, &stretches, &places);
-        let path = imprinter.cut_through(curve, &stretches, crossings);
+        let path = imprinter.cut_through(curve, &stretches, &places, crossings);
         imprinter.mark_path(curve, &path, &mut laid, &mut touched);
+        // A corner of the shape is one of the curve too: held, or the line
+        // would slide across it.
+        for v in corners.into_iter().filter(|v| path.contains(v)) {
+            imprinter.mesh.pin(v);
+        }
         touched.extend(path);
     }
     // Where curves end, meet or cross a crease, a corner. Along a curve,
@@ -193,10 +209,86 @@ impl<'a> Imprinter<'a> {
         (p / (2.0 * self.spacing)).floor().to_array().map(|c| c as i64)
     }
 
-    /// The point of the surface nearest to `point`, and the normal there.
+    /// The point of the surface nearest to `point`, and the way the surface
+    /// faces there: on a hard edge or a corner, the mean of the faces that
+    /// meet there. Read from one of them alone, the other lies in the plane
+    /// the sides of the curve are told by: no edge is seen to cross the
+    /// curve, and the line is lost there.
     fn on_surface(&self, point: Vec3) -> Option<(Vec3, Vec3)> {
         let hit = self.surface.closest_point(point)?;
-        Some((hit.point, self.face_normals[hit.triangle as usize]))
+        let facing = self.facings_at(hit.point, FOLD_COS);
+        let mean = facing.iter().copied().sum::<Vec3>();
+        // Two sheets back to back have no mean.
+        let facing = if mean.length() > 0.1 { mean.normalize() } else { self.face_normals[hit.triangle as usize] };
+        Some((hit.point, facing))
+    }
+
+    /// The ways the faces at `point`, on the surface, face: one for all
+    /// those that part by less than the angle of cosine `apart`.
+    fn facings_at(&self, point: Vec3, apart: f64) -> Vec<Vec3> {
+        let mut facings: Vec<Vec3> = Vec::new();
+        while let Some(other) = self.surface.closest_point_where(point, ON * self.spacing, |t| {
+            let normal = self.face_normals[t as usize];
+            normal.length_squared() > 0.5 && facings.iter().all(|known| known.dot(normal) < apart)
+        }) {
+            facings.push(self.face_normals[other.triangle as usize]);
+        }
+        facings
+    }
+
+    /// The vertices in the cells round the box from `low` to `high`.
+    fn vertices_within(&self, low: Vec3, high: Vec3) -> impl Iterator<Item = u32> + '_ {
+        let (low, high) = (self.cell_of(low), self.cell_of(high));
+        (low[0]..=high[0])
+            .flat_map(move |x| (low[1]..=high[1]).flat_map(move |y| (low[2]..=high[2]).map(move |z| [x, y, z])))
+            .filter_map(|cell| self.cells.get(&cell))
+            .flatten()
+            .copied()
+            .filter(|&v| self.mesh.is_live_vertex(v))
+    }
+
+    /// `curve` through the corners of the shape it passes by, as one drawn
+    /// along the edges of a box does those of the box, and the vertices at
+    /// those corners. A curve drawn by hand, or thinned to stretches as long
+    /// as an edge, goes across them.
+    fn through_corners(&self, curve: &GuideCurve) -> (GuideCurve, Vec<u32>) {
+        let points = &curve.points;
+        let reach = THROUGH * self.spacing;
+        // For each corner, how near the curve passes and where along it.
+        let mut passed: HashMap<u32, (f64, f64)> = HashMap::new();
+        let mut known: HashMap<u32, bool> = HashMap::new();
+        for k in 0..points.len() - 1 + curve.closed as usize {
+            let (from, to) = (points[k], points[(k + 1) % points.len()]);
+            let way = to - from;
+            for v in self.vertices_within(from.min(to) - Vec3::splat(reach), from.max(to) + Vec3::splat(reach)) {
+                let p = self.mesh.positions[v as usize];
+                let t = ((p - from).dot(way) / way.length_squared().max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+                let away = p.distance(from + way * t);
+                if away < reach
+                    && passed.get(&v).is_none_or(|&(nearest, _)| away < nearest)
+                    && *known.entry(v).or_insert_with(|| self.facings_at(p, CORNER_COS).len() > 2)
+                {
+                    passed.insert(v, (away, k as f64 + t));
+                }
+            }
+        }
+        let mut corners: Vec<(f64, u32)> = passed.into_iter().map(|(v, (_, at))| (at, v)).collect();
+        corners.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let place = |v: u32| self.mesh.positions[v as usize];
+        let mut through: Vec<Vec3> = Vec::with_capacity(points.len() + corners.len());
+        let mut ahead = corners.iter().copied().peekable();
+        for (k, &point) in points.iter().enumerate() {
+            if corners.iter().all(|&(_, v)| place(v).distance(point) >= reach) {
+                through.push(point);
+            }
+            while let Some((_, v)) = ahead.next_if(|&(at, _)| at < (k + 1) as f64 || k + 1 == points.len()) {
+                through.push(place(v));
+            }
+        }
+        if corners.is_empty() || through.len() < 2 {
+            return (curve.clone(), Vec::new());
+        }
+        (GuideCurve { points: through, ..*curve }, corners.into_iter().map(|(_, v)| v).collect())
     }
 
     /// The points of `curve`, those closer than half an edge passed over:
@@ -297,15 +389,22 @@ impl<'a> Imprinter<'a> {
         places
     }
 
+    /// Whether a vertex at `place` is on the curve. Told by the side it is
+    /// on, one along an edge of the mesh the curve follows would be on either
+    /// by the last digits, and the edge would be cut anywhere along it.
+    fn is_on(&self, place: &Place) -> bool {
+        place.away <= ON * self.spacing
+    }
+
     /// The edges that cross the curve: their two ends on either side, about
-    /// as far along it; past the ends of an open curve none does. In order
-    /// along the curve.
+    /// as far along it, neither on it; past the ends of an open curve none
+    /// does. In order along the curve.
     fn crossings(&self, curve: &GuideCurve, stretches: &[Stretch], places: &HashMap<u32, Place>) -> Vec<Crossing> {
         let last = stretches.len() as f64;
         let mut crossings: Vec<Crossing> = Vec::new();
-        for (&a, place_a) in places {
+        for (&a, place_a) in places.iter().filter(|(_, place)| !self.is_on(place)) {
             for b in self.mesh.neighbors(a) {
-                let Some(place_b) = places.get(&b) else { continue };
+                let Some(place_b) = places.get(&b).filter(|place| !self.is_on(place)) else { continue };
                 let (side_a, side_b, along_a, along_b) = (place_a.side, place_b.side, place_a.along, place_b.along);
                 if a > b || (side_a > 0.0) == (side_b > 0.0) {
                     continue;
@@ -333,11 +432,18 @@ impl<'a> Imprinter<'a> {
     }
 
     /// Brings the curve through the mesh at each crossing, and returns the
-    /// vertices it goes through, in order along it. A vertex already on the
-    /// curve (one the long edges were split at, say) is met by several of
-    /// its edges.
-    fn cut_through(&mut self, curve: &GuideCurve, stretches: &[Stretch], crossings: Vec<Crossing>) -> Vec<u32> {
-        let mut on: HashMap<u32, f64> = HashMap::new();
+    /// vertices it goes through, in order along it. The vertices already on
+    /// it (those of an edge of the mesh it follows, the one an end is at) are
+    /// taken as they are, whatever holds them.
+    fn cut_through(
+        &mut self,
+        curve: &GuideCurve,
+        stretches: &[Stretch],
+        places: &HashMap<u32, Place>,
+        crossings: Vec<Crossing>,
+    ) -> Vec<u32> {
+        let mut on: HashMap<u32, f64> =
+            places.iter().filter(|(_, place)| self.is_on(place)).map(|(&v, place)| (v, place.along)).collect();
         for Crossing { at, a, b } in crossings {
             if !self.mesh.has_edge(a, b) {
                 continue;
@@ -354,8 +460,14 @@ impl<'a> Imprinter<'a> {
             }
             let t = if side_a == side_b { 0.0 } else { side_a / (side_a - side_b) };
             let point = pa.lerp(pb, t);
+            let run = (point - from).dot(along);
+            if !curve.closed && (index == 0 && run <= 0.0 || index + 1 == stretches.len() && run >= length) {
+                // Told from how far along the curve its two ends are, it
+                // seemed to; it crosses past the end.
+                continue;
+            }
             let Some(vertex) = self.vertex_at(a, b, t, point, &on) else { continue };
-            on.entry(vertex).or_insert(index as f64 + (point - from).dot(along) / length);
+            on.entry(vertex).or_insert(index as f64 + run / length);
         }
         let mut path: Vec<(f64, u32)> = on.into_iter().map(|(v, at)| (at, v)).collect();
         path.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)));
@@ -370,17 +482,13 @@ impl<'a> Imprinter<'a> {
     /// at `point`, `t` of the way; none if it is a vertex already `on` it.
     /// Close to a vertex, the curve goes through it rather than next to it,
     /// if it can be brought onto the curve: one that is held, or that would
-    /// fold a triangle, is left alone and the edge is split after all. A
-    /// vertex the curve already goes through (a curve drawn along the edges
-    /// of the mesh) is taken as it is, whatever holds it: splitting the edge
-    /// there would put a second vertex on it, and the two would make a
-    /// triangle with no area.
+    /// fold a triangle, is left alone and the edge is split after all.
     fn vertex_at(&mut self, a: u32, b: u32, t: f64, point: Vec3, on: &HashMap<u32, f64>) -> Option<u32> {
         let close = if t < SNAP { Some(a) } else { Some(b).filter(|_| t > 1.0 - SNAP) };
         let moved = close.filter(|&v| {
-            let there = self.mesh.positions[v as usize].distance(point) <= THERE * self.spacing;
             !on.contains_key(&v)
-                && (there || self.mesh.feature_degree(v) == 0 && self.mesh.move_keeps_orientation(v, point, u32::MAX))
+                && self.mesh.feature_degree(v) == 0
+                && self.mesh.move_keeps_orientation(v, point, u32::MAX)
         });
         match (moved, close) {
             (Some(v), _) => {

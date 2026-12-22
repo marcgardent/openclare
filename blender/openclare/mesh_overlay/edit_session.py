@@ -14,6 +14,10 @@ import bpy
 from ..base import bezier, mesh_surface
 from . import loops, mirror, pin_cycles
 
+# A line converted from edges that turns by more than this has a corner
+# there: the ring of a prism of eight sides goes through its vertices.
+EDGE_CORNER = math.radians(40.0)
+
 
 class Session:
     """A loop of `owner` edited: its curve, and how it is laid. Nothing here
@@ -37,9 +41,11 @@ class Session:
             # laid whole only at a coarser step would be refused there, and
             # the press on the line would do nothing.
             self.curve = []
-            for looser in (1.0, 4.0, 16.0):
+            line = bezier.spaced(self.before[0], self.closed, self.step)
+            for looser in (0.25, 1.0, 4.0, 16.0):
                 tolerance = looser * self.step
-                curve, gap = bezier.fit_on(self.before[0], self.closed, self.surface, tolerance, self.lay)
+                curve, gap = bezier.fit_on(line, self.closed, self.surface, tolerance, self.lay,
+                                         corner_angle=EDGE_CORNER)
                 if curve and gap <= 2.0 * tolerance:
                     self.curve = curve
                     break
@@ -92,7 +98,7 @@ LAST = {}
 
 def give_points(context, owner, k):
     """The control points of loop `k` of `owner` fitted, if it has none yet
-    (a line converted from edges, a stroke kept as drawn), its line left as
+    (a line just converted from edges, a stroke kept as drawn), its line left as
     it is until an edit lays it: whether it has control points."""
     loop = loops.layer(owner.data).items[k]
     if len(loop.controls):

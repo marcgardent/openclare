@@ -135,6 +135,21 @@ def ring(surface, count=200, tilt=0.4):
             for a in (2 * math.pi * k / count for k in range(count))]
 
 
+# A line as sparse as the edges of a box is filled in before it is fitted:
+# the ring round the top of the cube is a curve of its four corners. A handle
+# along an edge of the cube is on two faces, and is not turned off the edge.
+top = [(-1.0, -1.0, 1.0), (1.0, -1.0, 1.0), (1.0, 1.0, 1.0), (-1.0, 1.0, 1.0)]
+spaced = bezier.spaced(top, True, STEP)
+assert set(top) <= set(spaced)
+assert max(norm(sub(a, b)) for a, b in zip(spaced, spaced[1:] + spaced[:1])) <= STEP + 1e-9
+assert bezier.spaced(top, False, STEP)[-1] == top[-1]
+curve = [bezier.settled(control, cube) for control in bezier.fit(spaced, True, TOLERANCE)]
+assert sorted(control[0] for control in curve) == sorted(top) and all(control[3] for control in curve), curve
+for point, left, right, _ in curve:
+    for handle in (left, right):
+        assert sorted(1.0 - abs(x) for x in handle)[1] < 1e-9, (point, handle)
+print("EDGES: the ring round the top of a cube is a curve of its four corners, its handles along the edges")
+
 surfaces = {"SPHERE": sphere, "CUBE": cube}
 rings = {}
 for name, surface in surfaces.items():

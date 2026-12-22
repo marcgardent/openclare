@@ -18,7 +18,7 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.mesh_overlay import convert as overlay_convert  # noqa: E402
+from openclare.mesh_overlay import convert as overlay_convert, edit_session  # noqa: E402
 from openclare.remesh import convert, curves, marked_drawn, settings  # noqa: E402
 
 openclare.register()
@@ -78,6 +78,29 @@ assert len(made.items) == 1 and made.items[0].sharp and not made.items[0].seam a
 assert curves.followed(cube) == ["Sharp"]
 assert len(curves.loops_of(cube, None)[0]) == 1
 
+
+def off_the_edges(points):
+    """How far the farthest of `points` is from the nearest edge of the cube
+    of side 2."""
+    return float(numpy.sort(1.0 - numpy.abs(numpy.asarray(points)), axis=1)[:, :2].max())
+
+
+def check_controls(owner, overlay, counts):
+    """The curves of `overlay` have control points, `counts` of them, all
+    corners of the cube; laid again, as an edit does, they stay on its
+    edges."""
+    for k, loop in enumerate(overlay.items):
+        assert len(loop.controls) == counts, (loop.name, len(loop.controls))
+        for control in loop.controls:
+            assert control.corner and all(abs(abs(x) - 1.0) < 1e-6 for x in control.co), tuple(control.co)
+        session = edit_session.Session(context, owner, k)
+        line, torn = session.lay(session.curve, session.closed)
+        assert not torn and off_the_edges(line) < 1e-4, (loop.name, torn, off_the_edges(line))
+
+
+# The ring is a curve of four control points, the corners of the top.
+check_controls(cube, made, 4)
+
 # Marked Seams into the same overlay: added to its curves.
 assert [item[0] for item in overlay_convert.destinations(None, context)] == ["NEW", "#0"]
 assert bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="#0") == {"FINISHED"}
@@ -97,6 +120,9 @@ assert [one.name for one in overlays.items] == ["Sharp", "Hard Edges"] and overl
 plain = overlays.items[1]
 assert plain.items and not any(loop.sharp or loop.seam for loop in plain.items)
 assert curves.followed(cube) == ["Sharp", "Hard Edges"]
+# Each a curve of two control points, that stays on its edge when it is laid.
+assert len(plain.items) == 12
+check_controls(cube, plain, 2)
 # Dropped by unticking it: kept, no longer followed.
 assert bpy.ops.object.openclare_follow_overlay(overlay="Hard Edges", follow=False) == {"FINISHED"}
 assert curves.followed(cube) == ["Sharp"] and len(overlays.items) == 2

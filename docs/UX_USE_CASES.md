@@ -653,7 +653,8 @@ Blender's Object Mode):
 **Extensions**
 
 - 3a. Nothing within 12 pixels: no ring; a press does nothing.
-- 2a. A curve has no control points yet (a line converted from edges, a stroke kept as drawn):
+- 2a. A curve has no control points yet (a stroke kept as drawn, a line an
+  older version converted from edges):
   SYSTEM draws its two ends as points.
 - 5a. USER presses on the line or an end of a curve that has no curve yet: SYSTEM fits one first,
   its line left where it is.

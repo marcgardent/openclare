@@ -8,7 +8,7 @@ gives the curves, as runs of points, and the attributes they take."""
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import attributes, hooks, loops, mirror
+from . import attributes, edit_session, hooks, loops, mirror
 
 # A new overlay, as the destination of the popup.
 NEW = "NEW"
@@ -90,6 +90,9 @@ def write(owner, key, destination, name="", replace=False, angle=None, **options
         for attribute, value in chosen.attributes.items():
             if hasattr(loop, attribute):
                 loops.put(loop, attribute, value)
+        # Its control points, to be edited as a curve drawn; its line stays
+        # on the edges.
+        edit_session.give_points(bpy.context, owner, first + k)
     hooks.overlay_written(owner, overlay)
     loops.redraw_views()
     return overlay, len(lines)

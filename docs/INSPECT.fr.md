@@ -44,7 +44,8 @@ fenêtre :
 - **Source**, une des trois : Hard Edges, les arêtes plus vives que l'*Angle* donné dans la fenêtre
   que suivraient les quads demandés maintenant, trouvées sur l'objet avec ses modificateurs ; Marked
   Sharp ; Marked Seams. Les arêtes sont réunies en suites, une courbe chacune, coupées là où elles se
-  ramifient.
+  ramifient, avec les points de contrôle qui servent à l'éditer : un à chaque bout et à chaque coin,
+  et autant d'autres qu'il en faut pour la tenir.
 - **Destination** : New Overlay, au nom de la source sauf si un autre nom est tapé ; ou un Mesh
   Overlay du maillage, les courbes ajoutées après les siennes (Append) ou à leur place (Replace).
 
