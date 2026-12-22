@@ -457,11 +457,7 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
     bl_context_mode = "OBJECT"
     bl_idname = "openclare.poles"
     bl_label = "Poles (openclare)"
-    bl_description = (
-        "Beta. Edit the poles on the result: drag one along the surface, 3 or 5 to add one "
-        "under the mouse, P to pin or free one, X to remove one. Those touched are kept by the next remesh, "
-        "which places the others round them"
-    )
+    bl_description = "Beta. Drag a pole to move it, 3 or 5 to add one, P to pin it, X to remove it"
     bl_icon = glyphs.icon_path("poles")
     bl_widget = None
     bl_keymap = (

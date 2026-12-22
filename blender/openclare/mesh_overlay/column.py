@@ -383,7 +383,8 @@ def register():
         bpy.utils.register_class(cls)
     HANDLES.append(bpy.types.SpaceView3D.draw_handler_add(draw_column, (), "WINDOW", "POST_PIXEL"))
     watch_activation(True)
-    CURSOR.append(bpy.types.WindowManager.draw_cursor_add(draw_cursor, (), "VIEW_3D", "WINDOW"))
+    put_cursor()
+    bpy.app.handlers.load_post.append(file_loaded)
     if not bpy.app.timers.is_registered(follow_cursor):
         bpy.app.timers.register(follow_cursor, first_interval=LOOK_FOR_CURSOR, persistent=True)
 
@@ -392,8 +393,9 @@ def unregister():
     if bpy.app.timers.is_registered(follow_cursor):
         bpy.app.timers.unregister(follow_cursor)
     CURSORS.clear()
-    while CURSOR:
-        bpy.types.WindowManager.draw_cursor_remove(CURSOR.pop())
+    if file_loaded in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(file_loaded)
+    take_cursor()
     watch_activation(False)
     while HANDLES:
         bpy.types.SpaceView3D.draw_handler_remove(HANDLES.pop(), "WINDOW")
@@ -455,6 +457,26 @@ def follow_cursor():
 
 # The handle of the cursor drawn while a tool of the loops is the active one.
 CURSOR = []
+
+
+def take_cursor():
+    while CURSOR:
+        bpy.types.WindowManager.draw_cursor_remove(CURSOR.pop())
+
+
+def put_cursor():
+    take_cursor()
+    CURSOR.append(bpy.types.WindowManager.draw_cursor_add(draw_cursor, (), "VIEW_3D", "WINDOW"))
+
+
+@bpy.app.handlers.persistent
+@errors.guarded
+def file_loaded(*_):
+    """The cursor of the tools put back: Blender keeps those drawn on its
+    window manager, and a file opened with its interface replaces that one,
+    the cursor lost with it, and the tooltips of the column. Opened without,
+    the cursor is still there: taken out first, it is not drawn twice."""
+    put_cursor()
 
 
 @errors.guarded
