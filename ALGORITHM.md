@@ -2173,7 +2173,9 @@ curve is made into one.
   slide along itself, used to cut the corner. The vertices already on a curve, along an edge of the
   mesh it follows or at one of its ends, are taken as they are: told by the side they are on, they
   were on one or the other by the last digits, the edge was cut anywhere along it, and where curves
-  meet the slivers left there folded the map.
+  meet the slivers left there folded the map. Nor does an edge of the mesh that cuts off the corner
+  a curve ends at cross it: it was made a line of its own, and a cube cut in sixteen had no mesh at
+  500 quads (#539).
 - **From there on, the chain does what it does for creases**: the cross field has an arm along
   the line, the map keeps the line on a grid line, the layout has a wall along it, and the quad
   mesh ends up with edges exactly on it, held on it through relaxation and fitting.

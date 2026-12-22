@@ -1041,18 +1041,58 @@ fn curves_on_the_edges_of_the_input_meet_with_no_stray_line() {
             free: false,
         })
         .collect();
-    for triangles in [4000, 8000, 16000, 29000] {
-        let request = preprocess::Request { triangles, curves: &curves, ..Default::default() };
-        let work = preprocess::create(Kind::Isotropic).preprocess(&source, &request).unwrap();
-        let line = joined(&work.feature_edges);
-        let meet: Vec<Vec3> =
-            line.iter().filter(|(_, n)| n.len() != 2).map(|(&v, _)| work.mesh.positions[v as usize]).collect();
-        assert_eq!((work.guide_gaps, meet.len()), (0, 26), "{triangles} triangles");
-        for p in &source.positions {
-            assert!(meet.iter().any(|q| q.distance(*p) < 1e-6), "{triangles} triangles: no line meets at {p:?}");
-        }
-    }
+    lines_meet_only_at(&source, &curves, &source.positions, &[4000, 8000, 16000, 29000]);
     let (mesh, report) = remesh_on_curves(&source, 3000, &curves);
     assert!(measure(&source, &mesh, Some(3000)).is_valid());
     assert_eq!((report.guide_gaps, report.guides_let_go), (0, 0), "{:?}", report.line_causes);
+}
+
+/// The lines of the work mesh of `source` with `curves`, for each count of
+/// `triangles`: whole, and with ends or branches at the `corners` alone.
+fn lines_meet_only_at(source: &TriMesh, curves: &[GuideCurve], corners: &[Vec3], triangles: &[usize]) {
+    for &triangles in triangles {
+        let request = preprocess::Request { triangles, curves, ..Default::default() };
+        let work = preprocess::create(Kind::Isotropic).preprocess(source, &request).unwrap();
+        let line = joined(&work.feature_edges);
+        let meet: Vec<Vec3> =
+            line.iter().filter(|(_, n)| n.len() != 2).map(|(&v, _)| work.mesh.positions[v as usize]).collect();
+        assert_eq!((work.guide_gaps, meet.len()), (0, corners.len()), "{triangles} triangles");
+        for p in corners {
+            assert!(meet.iter().any(|q| q.distance(*p) < 1e-6), "{triangles} triangles: no line meets at {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_curve_does_not_cut_off_the_corner_it_ends_at() {
+    // The cube of #539, each side cut in sixteen, its places as Blender gives
+    // them, in single precision: not all quite 1. The edges across a corner
+    // cross the curve that ends there right at its end, just before it by the
+    // last digits, and were made a line of its own: no mesh at 500 quads.
+    let mut source = primitives::cube(16);
+    for p in &mut source.positions {
+        let sixteenths = (*p * 8.0).round().to_array().map(|c| c as i64);
+        let hair = if sixteenths.iter().sum::<i64>() % 3 == 0 { 0.6e-7 } else { 1.2e-7 };
+        *p *= 1.0 + hair;
+    }
+    let place = |p: Vec3| *source.positions.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p))).unwrap();
+    let mut curves = Vec::new();
+    for axis in 0..3 {
+        for (u, v) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let points = (0..=16).map(|k| {
+                let mut p = [0.0; 3];
+                (p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3]) = (f64::from(k) / 8.0 - 1.0, u, v);
+                place(Vec3::from_array(p))
+            });
+            curves.push(GuideCurve { points: points.collect(), closed: false, sharp: false, free: false });
+        }
+    }
+    let corners: Vec<Vec3> =
+        (0..8).map(|c| Vec3::from_array([c & 1, c >> 1 & 1, c >> 2].map(|x| 2.0 * f64::from(x) - 1.0))).collect();
+    lines_meet_only_at(&source, &curves, &corners, &[3000, 4000, 5000, 6000, 10000, 20000]);
+    for quads in [150, 500, 600] {
+        let (mesh, report) = remesh_on_curves(&source, quads, &curves);
+        assert!(measure(&source, &mesh, Some(quads)).is_valid());
+        assert_eq!((report.guide_gaps, report.guides_let_go), (0, 0), "{quads} quads: {:?}", report.line_causes);
+    }
 }

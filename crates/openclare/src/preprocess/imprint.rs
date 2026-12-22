@@ -460,10 +460,11 @@ impl<'a> Imprinter<'a> {
             }
             let t = if side_a == side_b { 0.0 } else { side_a / (side_a - side_b) };
             let point = pa.lerp(pb, t);
-            let run = (point - from).dot(along);
-            if !curve.closed && (index == 0 && run <= 0.0 || index + 1 == stretches.len() && run >= length) {
+            let (run, hair) = ((point - from).dot(along), ON * self.spacing);
+            if !curve.closed && (index == 0 && run <= hair || index + 1 == stretches.len() && run >= length - hair) {
                 // Told from how far along the curve its two ends are, it
-                // seemed to; it crosses past the end.
+                // seemed to; it crosses past the end, or right across it, as
+                // an edge that cuts off the corner the curve ends at.
                 continue;
             }
             let Some(vertex) = self.vertex_at(a, b, t, point, &on) else { continue };
