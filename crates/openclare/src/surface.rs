@@ -229,6 +229,26 @@ impl Surface {
         best
     }
 
+    /// `point` on the triangle whose plane holds `chord` best, among those it
+    /// lies on that hold `way` as well as any. A handle that runs along a hard
+    /// edge lies on the faces of both its sides: the face the segment goes
+    /// over is the one its chord says. Rolled from the other, a chord
+    /// leaving the edge would be read as one along it.
+    fn lying_toward(&self, point: &SurfacePoint, way: Vec3, chord: Vec3) -> SurfacePoint {
+        let (way, chord) = (way.normalize_or_zero(), chord.normalize_or_zero());
+        let mut best = self.lying_along(point, way);
+        let most = self.normal(best.face).dot(way).abs() + 1e-6;
+        let reach = 1e-6 * (1.0 + point.position.length());
+        let mut off = self.normal(best.face).dot(chord).abs();
+        while let Some(hit) = self.bvh.closest_point_where(point.position, reach, |t| {
+            self.normal(t).dot(way).abs() <= most && self.normal(t).dot(chord).abs() < off - 1e-9
+        }) {
+            best = self.place(hit.triangle, point.position);
+            off = self.normal(best.face).dot(chord).abs();
+        }
+        best
+    }
+
     /// `vector` without its part across the plane of `face`.
     fn flat(&self, vector: Vec3, face: u32) -> Vec3 {
         let normal = self.normal(face);
@@ -588,14 +608,29 @@ impl Surface {
 
     /// `segment`, the handles as they are: each end on the triangle its
     /// handle goes into (`lying_along`); where that tears the segment, as
-    /// it may from a vertex of the mesh, on the triangles found first.
+    /// it may from a vertex of the mesh or along a hard edge, on the one its
+    /// chord goes over too (`lying_toward`), then on the triangles found first.
     fn roll_segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
         let along = (
             Control { point: self.lying_along(&a.point, a.right), ..*a },
             Control { point: self.lying_along(&b.point, b.left), ..*b },
         );
         let segment = self.roll_faces(&along.0, &along.1, step);
-        if !segment.torn || (along.0.point.face == a.point.face && along.1.point.face == b.point.face) {
+        if !segment.torn {
+            return segment;
+        }
+        let chord = b.point.position - a.point.position;
+        let toward = (
+            Control { point: self.lying_toward(&a.point, a.right, chord), ..*a },
+            Control { point: self.lying_toward(&b.point, b.left, chord), ..*b },
+        );
+        if toward.0.point.face != along.0.point.face || toward.1.point.face != along.1.point.face {
+            let over = self.roll_faces(&toward.0, &toward.1, step);
+            if !over.torn {
+                return over;
+            }
+        }
+        if along.0.point.face == a.point.face && along.1.point.face == b.point.face {
             return segment;
         }
         let first = self.roll_faces(a, b, step);
@@ -840,6 +875,27 @@ mod tests {
                 let b = Control { point: surface.nearest(end, None).unwrap(), left: back, right: -back, corner: false };
                 let laid = surface.lay(&[a, b], false, 0.01);
                 assert!(laid.torn.is_empty(), "y {y}, handle {handle:?}: torn");
+            }
+        }
+    }
+
+    /// A handle that runs along the hard edge lies on both its faces: the
+    /// segment is laid over the one its other end is on, as when an end of a
+    /// curve on the edge of a box is dragged onto one side or the other.
+    #[test]
+    fn a_handle_along_a_hard_edge_goes_over_either_face() {
+        let surface = Surface::new(&folded());
+        let along = Vec3::new(0.0, 0.2, 0.0);
+        for y in [0.0, 0.1, 0.5] {
+            let point = surface.nearest(Vec3::new(0.5, y, 0.0), None).unwrap();
+            for end in [Vec3::new(0.45, y + 0.45, 0.0), Vec3::new(0.5, y + 0.45, -0.05)] {
+                let end = surface.nearest(end, None).unwrap();
+                let there = [point, end].map(|point| Control { point, left: -along, right: along, corner: false });
+                let back = [end, point].map(|point| Control { point, left: along, right: -along, corner: false });
+                for curve in [there, back] {
+                    let laid = surface.lay(&curve, false, 0.01);
+                    assert!(laid.torn.is_empty(), "y {y}, to {:?}: torn", end.position);
+                }
             }
         }
     }

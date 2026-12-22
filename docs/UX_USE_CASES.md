@@ -653,7 +653,10 @@ Blender's Object Mode):
 **Extensions**
 
 - 3a. Nothing within 12 pixels: no ring; a press does nothing.
-- 5a. USER presses on the line of a curve that has no curve yet: SYSTEM fits one first.
+- 2a. A curve has no control points yet (a line converted from edges, a stroke kept as drawn):
+  SYSTEM draws its two ends as points.
+- 5a. USER presses on the line or an end of a curve that has no curve yet: SYSTEM fits one first,
+  its line left where it is.
   If none can be fitted, SYSTEM warns "No curve holds this curve: draw it again".
 - 6a. The curve cannot be laid whole there: SYSTEM keeps it as it was the last time it could, and
   writes "The curve cannot be laid there: it stays where it was" in the header.
