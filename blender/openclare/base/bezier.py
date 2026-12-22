@@ -101,13 +101,28 @@ def walk(point, offset, surface, size):
     return at
 
 
+def facing_under(point, handle, facing, onto, surface):
+    """The way the surface faces at `point` for `handle` when the point leaves
+    over a face that faces as `onto`; `facing` is the way read there. On a
+    hard edge or a corner the point is on several faces: that of `onto` if the
+    handle lies on it, as one along the edge does, else the one the handle
+    goes into."""
+    if dot(facing, onto) >= HARD:
+        return facing
+    if abs(dot(handle, onto)) <= NUDGE * norm(handle):
+        return onto
+    return surface(add(point, scale(handle, NUDGE)))[1]
+
+
 def carried(control, place, surface):
     """The control point put at a place of the surface, its handles turned as
     the surface turns from where it was."""
     point, left, right, corner = control
     facing = surface(point)[1]
-    return (place[0], add(place[0], turned(sub(left, point), facing, place[1])),
-            add(place[0], turned(sub(right, point), facing, place[1])), corner)
+    onto = surface(add(point, scale(sub(place[0], point), NUDGE)))[1]
+    left, right = (turned(arm, facing_under(point, arm, facing, onto, surface), place[1])
+                   for arm in (sub(left, point), sub(right, point)))
+    return place[0], add(place[0], left), add(place[0], right), corner
 
 
 def rescaled(before, after, closed):

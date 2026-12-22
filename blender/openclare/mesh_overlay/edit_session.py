@@ -90,6 +90,20 @@ IMPOSING = [False]
 LAST = {}
 
 
+def give_points(context, owner, k):
+    """The control points of loop `k` of `owner` fitted, if it has none yet
+    (a line converted from edges, a stroke kept as drawn), its line left as
+    it is until an edit lays it: whether it has control points."""
+    loop = loops.layer(owner.data).items[k]
+    if len(loop.controls):
+        return True
+    session = Session(context, owner, k)
+    if not session.curve:
+        return False
+    loops.set_curve(loop, session.curve, session.before[0], session.closed)
+    return True
+
+
 class quiet:
     """Loops written with no pin imposed meanwhile: the pins are imposed
     once, after (`pin_together`)."""

@@ -1,4 +1,4 @@
-"""What a press takes on the curves of a mesh (`pick`), where the handles
+"""What a press takes on the curves of a mesh (`pick`, `take`), where the handles
 of a curve end on the surface (`handle_ends`), and the way to each end
 along it (`handle_lines`)."""
 
@@ -7,7 +7,7 @@ import math
 import numpy
 
 from ..base import mesh_surface, pixels
-from . import loops
+from . import edit_session, loops
 
 
 def handle_ends(context, owner, loop):
@@ -53,10 +53,39 @@ def handle_lines(context, owner, loop, ends):
     return lines
 
 
+def points_shown(loop):
+    """The places of the control points of `loop`, an array of n by 3; of an
+    open loop that has none yet (a line converted from edges, a stroke kept
+    as drawn), its two ends, which `take` makes its first and last ones."""
+    if not len(loop.controls) and not loop.closed and len(loop.points) >= 2:
+        return loops.points_of(loop)[[0, -1]]
+    places = numpy.empty(3 * len(loop.controls), numpy.float32)
+    loop.controls.foreach_get("co", places)
+    return places.reshape(-1, 3)
+
+
+def take(context, owner, mouse, what):
+    """What a press at `mouse` takes, as `pick` finds it, to be edited: a
+    loop with no control points yet is given its own, its line left as it is
+    (`edit_session.give_points`), and its end taken is the first or the last
+    of them. A loop no curve holds is taken by its line alone."""
+    found = pick(context, owner, mouse, what)
+    if found is None:
+        return None
+    kind, k, n = found
+    loop = loops.layer(owner.data).items[k]
+    if len(loop.controls):
+        return found
+    if not edit_session.give_points(context, owner, k):
+        return ("LINE", k, -1) if "LINE" in what else None
+    return (kind, k, len(loop.controls) - 1 if n > 0 else n)
+
+
 def pick(context, owner, mouse, what):
     """What a press at `mouse` takes, (kind, loop, control point), kind one
     of POINT, LEFT, RIGHT and LINE, those of `what`: the nearest of the first
-    kind that has one near and not hidden. The handles are those of the loop
+    kind that has one near and not hidden. The points of a loop that has none
+    yet are its ends (`points_shown`). The handles are those of the loop
     edited last. None if there is none. The places are put on the screen all
     at once: the mouse is followed over many loops without a lag."""
     tree = mesh_surface.surface_tree(context, owner)
@@ -79,10 +108,8 @@ def pick(context, owner, mouse, what):
         for k, loop in enumerate(items):
             if not loops.visible(loop):
                 continue
-            controls = numpy.empty(3 * len(loop.controls), numpy.float32)
-            loop.controls.foreach_get("co", controls)
-            found += [("POINT", k, n) for n in range(len(loop.controls))]
-            points.append(controls.reshape(-1, 3))
+            points.append(points_shown(loop))
+            found += [("POINT", k, n) for n in range(len(points[-1]))]
         found = nearest(found, numpy.concatenate(points) if points else [])
         if found is not None:
             return found

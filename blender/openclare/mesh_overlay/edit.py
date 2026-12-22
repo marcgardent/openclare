@@ -14,7 +14,8 @@ curve is set on the edge of a cube point by point.
 What a press would take is ringed before it. The line is laid on the surface
 at each move of the mouse; where it cannot be laid whole, the loop stays as
 it was the last time it could, and the header says so. Esc or the right button
-puts the loop back. A loop with no curve yet is fitted when it is pressed.
+puts the loop back. A loop with no curve yet shows its ends as points, and is
+fitted when it is pressed (`picking.take`).
 """
 
 import math
@@ -186,7 +187,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return tool_state.nothing_to_draw_on(mouse)
-        found = picking.pick(context, owner, mouse, TAKES[self.action])
+        found = picking.take(context, owner, mouse, TAKES[self.action])
         if found is None:
             # In the keyboard mode, a press on nothing goes on: a click
             # chooses none, a drag draws a lasso (`keyboard`).
@@ -218,9 +219,6 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             # point it presses (R12).
             whole = self.action == "SLIDE" or kind_of == "CURVES" and mode == tool_state.LOOPS
             take_pressed(context, owner, kind, index, control, whole)
-        fresh = not session.before[1]
-        if fresh and kind == "POINT":
-            return {"CANCELLED"}
         self.owner, self.mouse = owner, mouse
         if self.action in ("REMOVE", "DISSOLVE"):
             # Delete Point and Dissolve Point: the point clicked, as X and
@@ -240,9 +238,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 return {"CANCELLED"}
             return {"FINISHED"}
         start = pixels.hit(context, owner, self.tree, mouse)
+        if start is None and kind == "POINT":
+            # A point on the outline of the object, pressed a little off it.
+            start = session.curve[control][0]
         if start is None:
-            return {"CANCELLED"}
-        if fresh and not session.take(session.curve):
             return {"CANCELLED"}
         self.drag = Drag(session, kind, control, start, self.action)
         # In the keyboard mode, a press let go where it was is a click: on
@@ -326,6 +325,12 @@ def draw_controls():
         count = len(loop.controls)
         handles = picking.handle_ends(context, owner, loop) if k == active else None
         ways = picking.handle_lines(context, owner, loop, handles) if k == active else None
+        if not count:
+            # No control points yet: its ends, which a press takes.
+            for place in picking.points_shown(loop):
+                if pixels.seen(context, owner, tree, place):
+                    at = pixels.to_screen(context, owner, place)
+                    points.append((at.x, at.y, 0.0))
         for n, control in enumerate(loop.controls):
             if not pixels.seen(context, owner, tree, control.co):
                 continue

@@ -131,7 +131,7 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         if owner is None:
             return tool_state.nothing_to_draw_on(mouse)
         kind = tool_state.select_filter(context)
-        found = picking.pick(context, owner, mouse, ("POINT",) if kind == "PINS" else ("POINT", "LINE"))
+        found = picking.take(context, owner, mouse, ("POINT",) if kind == "PINS" else ("POINT", "LINE"))
         if found is not None and kind == "CURVES":
             # A click on a point of a curve takes the curve whole.
             found = ("LINE",) + tuple(found[1:])
@@ -162,6 +162,10 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
         if owner is None:
             return {"CANCELLED"}
         items = loops.layer(owner.data).items
+        if self.action != "DESELECT":
+            for k, loop in enumerate(items):
+                if loops.visible(loop):
+                    edit_session.give_points(context, owner, k)
         every = selection.filtered(owner, {k: set(range(len(loop.controls))) for k, loop in enumerate(items) if loops.visible(loop)},
                          tool_state.select_filter(context))
         if self.action == "SELECT":
@@ -198,7 +202,7 @@ taking them away"""
         if not self.pick:
             selection.choose(owner, {k: set(range(len(items[k].controls))) for k in now})
             return {"FINISHED"}
-        found = picking.pick(context, owner, getattr(self, "mouse", (0, 0)), ("POINT", "LINE"))
+        found = picking.take(context, owner, getattr(self, "mouse", (0, 0)), ("POINT", "LINE"))
         if found is None:
             self.report({"WARNING"}, "Select Linked: point at a curve")
             return {"CANCELLED"}
@@ -366,7 +370,7 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             return {"CANCELLED"}
         found = selection.chosen(owner)
         if not found:
-            pressed = picking.pick(context, owner, mouse, ("POINT",))
+            pressed = picking.take(context, owner, mouse, ("POINT",))
             if pressed is None:
                 return {"CANCELLED"}
             found = {pressed[1]: {pressed[2]}}
@@ -479,6 +483,9 @@ def split_word(owner, k, n):
     """What a click of Split does to point n of loop k: "Unpin point", "Split
     loop", or None for an end that is not pinned."""
     loop = loops.layer(owner.data).items[k]
+    if not len(loop.controls):
+        # An end of a line with no control points yet (`picking.points_shown`).
+        return None
     control = loop.controls[n]
     if control.pin_kind or control.mirror_axis:
         return "Unpin point"
@@ -500,7 +507,7 @@ class OPENCLARE_OT_loop_split_click(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"PASS_THROUGH"}
-        found = picking.pick(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        found = picking.take(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
         if found is None:
             return {"CANCELLED"}
         _, k, n = found
@@ -803,21 +810,38 @@ Pin mode: pin what the lasso takes"""
 
         return inside_it
 
+    def points_inside(self, context):
+        """The control points inside the lasso, {loop: indices}; a loop that
+        has none yet is given its own when one of its ends is inside."""
+        owner = self.owner
+        tree = mesh_surface.surface_tree(context, owner)
+
+        def taken(loop):
+            found = set()
+            for n, place in enumerate(picking.points_shown(loop)):
+                at = pixels.to_screen(context, owner, place)
+                if at is not None and inside((at.x, at.y), self.path) and pixels.seen(context, owner, tree, place):
+                    found.add(n)
+            return found
+
+        points = {}
+        for k, loop in enumerate(loops.layer(owner.data).items):
+            found = taken(loop) if loops.visible(loop) else None
+            if found and not len(loop.controls):
+                found = taken(loop) if edit_session.give_points(context, owner, k) else None
+            if found:
+                points[k] = found
+        return points
+
     def inside_lasso(self, context):
         """The control points inside the lasso, and the other loops whose
         line runs through it."""
         owner = self.owner
         tree = mesh_surface.surface_tree(context, owner)
-        points, lines = {}, []
+        points, lines = self.points_inside(context), []
         xs, ys = [x for x, _ in self.path], [y for _, y in self.path]
         for k, loop in enumerate(loops.layer(owner.data).items):
-            if not loops.visible(loop):
-                continue
-            for n, control in enumerate(loop.controls):
-                at = pixels.to_screen(context, owner, control.co)
-                if at is not None and inside((at.x, at.y), self.path) and pixels.seen(context, owner, tree, control.co):
-                    points.setdefault(k, set()).add(n)
-            if k in points or not len(loop.points):
+            if not loops.visible(loop) or k in points or not len(loop.points):
                 continue
             line = loops.points_of(loop)
             screen = pixels.screen_of(context, owner, line)
@@ -831,16 +855,7 @@ Pin mode: pin what the lasso takes"""
     def choose_inside(self, context):
         owner = self.owner
         found = {} if self.mode == "SET" else {k: set(points) for k, points in selection.chosen(owner).items()}
-        taken = {}
-        tree = mesh_surface.surface_tree(context, owner)
-        for k, loop in enumerate(loops.layer(owner.data).items):
-            if not loops.visible(loop):
-                continue
-            for n, control in enumerate(loop.controls):
-                at = pixels.to_screen(context, owner, control.co)
-                if at is None or not inside((at.x, at.y), self.path) or not pixels.seen(context, owner, tree, control.co):
-                    continue
-                taken.setdefault(k, set()).add(n)
+        taken = self.points_inside(context)
         # What the filter takes of what the lasso went round (docs/MESH_OVERLAY.md R12).
         for k, points in selection.filtered(owner, taken, tool_state.select_filter(context)).items():
             if self.mode == "SUB":
@@ -886,7 +901,7 @@ one place"""
         if owner is None:
             return {"PASS_THROUGH"}
         mouse = (event.mouse_region_x, event.mouse_region_y)
-        found = picking.pick(context, owner, mouse, ("POINT",))
+        found = picking.take(context, owner, mouse, ("POINT",))
         if found is None:
             # Not on a point: the press draws a lasso, which pins.
             return bpy.ops.object.openclare_loops_lasso("INVOKE_DEFAULT", mode="PIN")
@@ -900,7 +915,7 @@ one place"""
         """What the point would be dropped on: ("POINT", loop, index), or
         ("LINE", loop) of another loop; None."""
         owner, mouse = self.owner, self.mouse
-        found = picking.pick(context, owner, mouse, ("POINT",))
+        found = picking.take(context, owner, mouse, ("POINT",))
         if found is not None and tuple(found[1:]) != tuple(self.point) and (
                 found[1] != self.point[0] or pins.is_end(owner, *self.point) and pins.is_end(owner, *found[1:])):
             # Not a point of its own loop, but its other end, to close it.
@@ -989,7 +1004,7 @@ class OPENCLARE_OT_loop_extrude_click(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"PASS_THROUGH"}
-        found = picking.pick(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        found = picking.take(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
         if found is not None and not selection.is_chosen(owner, found[1], found[2]):
             # The point to extrude from, chosen alone.
             OPENCLARE_OT_loops_add.show(owner, found[1:])
