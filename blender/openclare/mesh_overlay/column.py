@@ -508,7 +508,7 @@ def draw_cursor_hover(mouse):
     corner = (context.region.x, context.region.y)
     in_region = (mouse[0] - corner[0], mouse[1] - corner[1])
     if tool == draw.OPENCLARE_TL_loop_delete.bl_idname:
-        index, screen = draw.loop_pressed(context, owner, in_region, draw.BRUSH_PIXELS)
+        index, screen = draw.loop_pressed(context, owner, in_region, pixels.PICK)
         if index is not None:
             draw.draw_doomed(context, screen + corner, loops.layer(owner.data).items[index].closed, mouse)
         return

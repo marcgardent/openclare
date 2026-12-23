@@ -31,6 +31,29 @@ def is_pinned(control):
     return bool(control.pin_kind or control.mirror_axis)
 
 
+def chosen_ids(owner):
+    """The ids of the points chosen."""
+    items = loops.layer(owner.data).items
+    return {items[k].controls[n].id for k, points in chosen(owner).items() for n in points}
+
+
+def choose_ids(owner, ids):
+    """The points of the ids `ids` still there chosen, and no other, the loop
+    of the first of them the active one: what a gesture creates becomes the
+    selection (docs/MESH_OVERLAY.md)."""
+    project = loops.layer(owner.data)
+    found = {}
+    for k, loop in enumerate(project.items):
+        points = {n for n, control in enumerate(loop.controls) if control.id in ids}
+        if points:
+            found[k] = points
+    if found:
+        k = project.active if project.active in found else min(found)
+        loops.put(project, "active", k)
+        loops.put(project, "control", min(found[k]))
+    choose(owner, found)
+
+
 def filtered(owner, found, kind):
     """The points `found` ({loop: points}) as the filter `kind` takes them
     (docs/MESH_OVERLAY.md OUT-05): as they are (POINTS), each loop touched whole

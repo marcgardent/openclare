@@ -102,11 +102,11 @@ loop = loops.add(cube.data, stroke, False, (False, False))
 curve = [((0.0, 0.6, 1.0), (0.0, 0.3, 1.0), (0.0, 1.0, 1.1), False),
          ((0.0, 1.0, 0.4), (0.0, 1.0, 0.7), (0.0, 1.0, 0.1), False)]
 loops.set_curve(loop, curve, lay(curve, False)[0], False)
-ends = picking.handle_ends(bpy.context, cube, loop)
+ends = picking.handle_ends(bpy.context, cube, loop, range(len(loop.controls)))
 lines = picking.handle_lines(bpy.context, cube, loop, ends)
 over = lines[0][1]
 assert math.dist(over[0], (0.0, 0.6, 1.0)) < 1e-6 and math.dist(over[-1], ends[0][1]) < 1e-6, over
 assert all(max(abs(c) for c in place) > 1.0 - 1e-5 for place in over), "a handle's line leaves the cube"
 assert any(place[2] < 0.99 for place in over) and any(place[1] < 0.99 for place in over), "it does not go round the edge"
-assert picking.handle_lines(bpy.context, cube, loop, ends) is lines, "laid again for nothing"
+assert picking.handle_lines(bpy.context, cube, loop, ends)[0][1] is over, "laid again for nothing"
 print(f"HANDLE LINES: a handle over the edge is drawn round it, {len(over)} points on the cube")

@@ -42,7 +42,8 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
 from . import (
-    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, radius, selection,
+    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pin_cycles, pins, point_edits, radius,
+    selection,
     tool_state,
 )
 
@@ -394,7 +395,7 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             # One point alone: R and S turn and scale its handles.
             session, ats = self.moving[0]
             n = next(iter(ats))
-            ends = picking.handle_ends(context, owner, session.loop)[n]
+            ends = picking.handle_ends(context, owner, session.loop, [n])[n]
             self.handles = (n, [screen(context, owner, end) if end is not None else None for end in ends])
         every = [at for _, ats in self.moving for at in ats.values()]
         self.middle = (sum(at[0] for at in every) / len(every), sum(at[1] for at in every) / len(every))
@@ -432,16 +433,15 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             mouse = (event.mouse_region_x, event.mouse_region_y)
             laid = self.apply(context, mouse)
             words = {"MOVE": "Move", "ROTATE": "Rotate", "SCALE": "Scale"}[self.kind]
-            context.area.header_text_set(edit.TORN if not laid else f"{words}: click or Enter to keep, Esc to put back")
+            context.workspace.status_text_set(
+                edit.TORN if not laid else f"{words}: click or Enter to keep, Esc to put back")
             loops.redraw_views()
             return {"RUNNING_MODAL"}
         if event.value == "PRESS" and event.type in {"LEFTMOUSE", "RET", "NUMPAD_ENTER", "SPACE"}:
             self.stop(context)
             if self.follow:
-                # E: the new point landed on a point, the connection rule.
-                k, ats = self.moving[0][0].index, self.moving[0][1]
-                point = (k, next(iter(ats)))
-                return done(self, pins.land, context, self.owner, point, landing(context, self.owner, point))
+                # E: each new point that landed on a point, the connection rule.
+                return self.land(context)
             return {"FINISHED"}
         if event.value == "PRESS" and event.type in {"ESC", "RIGHTMOUSE"}:
             for session, _ in self.moving:
@@ -450,9 +450,20 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
 
+    def land(self, context):
+        project = loops.layer(self.owner.data)
+        # By their ids: a point landed may close or merge loops.
+        ids = [project.items[session.index].controls[n].id for session, ats in self.moving for n in ats]
+        for one in ids:
+            where = pin_cycles.by_id(project).get(one)
+            if where is not None:
+                point = where[:2]
+                done(self, pins.land, context, self.owner, point, landing(context, self.owner, point))
+        return {"FINISHED"}
+
     def stop(self, context):
         tool_state.DRAWING.discard(self)
-        context.area.header_text_set(None)
+        context.workspace.status_text_set(None)
         loops.redraw_views()
 
 
@@ -601,8 +612,10 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
         place = pixels.hit(context, owner, mesh_surface.surface_tree(context, owner), mouse)
         if self.on_line:
             return done(self, self.on_loop, context, owner, mouse, place)
+        if self.extrude:
+            return self.extrude_chosen(context, owner)
         one = selection.one_chosen(owner)
-        if one is None and not self.extrude:
+        if one is None:
             # Nothing chosen: a point alone, a new loop to extrude from.
             if place is None:
                 return {"CANCELLED"}
@@ -614,20 +627,54 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
             self.show(owner, point)
             # Near the cut of the mirror: on it (docs/MESH_OVERLAY.md MIR-16).
             return done(self, pins.land_on_mirror, context, owner, point, landing(context, owner, point))
-        if one is None:
-            self.report({"WARNING"}, "Choose a point first")
-            return {"CANCELLED"}
-        # The one extrusion, for Ctrl+click and E (docs/PINS.md UC4).
+
+        # Ctrl+click: an extrusion from the point chosen to the click.
         def extruded():
-            point = pins.extrude(context, owner, *one, None if self.extrude else place)
+            point = pins.extrude(context, owner, *one, place)
             self.show(owner, point)
             # Landed on a point: the connection rule (docs/PINS.md).
-            return None if self.extrude else pins.land(context, owner, point, landing(context, owner, point))
+            return pins.land(context, owner, point, landing(context, owner, point))
 
-        made = done(self, extruded)
-        if made == {"FINISHED"} and self.extrude:
-            bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
-        return made
+        return done(self, extruded)
+
+    def extrude_chosen(self, context, owner):
+        """E (docs/MESH_OVERLAY.md): every point chosen extruded, the points
+        of one pin once, then the new points following the mouse."""
+        project = loops.layer(owner.data)
+        found = selection.chosen(owner)
+        if not found:
+            self.report({"WARNING"}, "Choose a point first")
+            return {"CANCELLED"}
+        loops.give_ids(project)
+        # By their ids, as an extrusion from a start moves the points after
+        # it; the ends first, to be the ones extruded of a pin chosen.
+        sources = sorted(((k, n) for k, points in found.items() for n in points),
+                         key=lambda point: not pins.is_end(owner, *point))
+        places, ids = [], []
+        for k, n in sources:
+            co = tuple(project.items[k].controls[n].co)
+            if not any(pins.same_place(co, other) for other in places):
+                places.append(co)
+                ids.append(project.items[k].controls[n].id)
+        made, refused = set(), None
+        for one in ids:
+            source = pin_cycles.by_id(project).get(one)
+            if source is None:
+                continue
+            try:
+                k, n = pins.extrude(context, owner, *source[:2], None)
+            except pins.Refused as why:
+                refused = why
+                continue
+            made.add(project.items[k].controls[n].id)
+        if refused is not None:
+            self.report({"WARNING"}, str(refused))
+        if not made:
+            return {"CANCELLED"}
+        selection.choose_ids(owner, made)
+        loops.redraw_views()
+        bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
+        return {"FINISHED"}
 
     @staticmethod
     def show(owner, point):
@@ -646,8 +693,11 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
                 lines = [k for k, loop in enumerate(loops.layer(owner.data).items)
                          if loops.visible(loop) and len(loop.points) >= 2
                          and min(math.dist(soft, tuple(point)) for point in loops.points_of(loop)) < 2.0 * mesh_surface.step_of(owner)]
-                selection.choose(owner, {})
-                return pins.pin_inside(context, owner, {}, lines[:2], lambda at: math.dist(at, soft) < mesh_surface.step_of(owner))
+                met = set()
+                words = pins.pin_inside(context, owner, {}, lines[:2],
+                                        lambda at: math.dist(at, soft) < mesh_surface.step_of(owner), met)
+                selection.choose_ids(owner, met)
+                return words
         found = picking.pick(context, owner, mouse, ("LINE",))
         if found is None or place is None:
             raise pins.Refused("Alt+click on a curve, or on a soft pin")
@@ -672,12 +722,14 @@ completed by a new point at the other, pinned with it"""
         project = loops.layer(owner.data)
         # The point of the loop edited last first: its loop is completed.
         taken.sort(key=lambda point: point[0] != project.active)
+        # What the join makes: the points joined and those it puts in.
+        met, first_new = selection.chosen_ids(owner), project.next_id
         if len(taken) == 2:
             made = done(self, pins.join, context, owner, *taken)
         else:
             made = done(self, pins.pin_inside, context, owner, selection.chosen(owner), [], None)
         if made == {"FINISHED"}:
-            selection.choose(owner, {})
+            selection.choose_ids(owner, met | set(range(first_new, loops.layer(owner.data).next_id)))
         return made
 
 
@@ -748,7 +800,7 @@ Pin mode: pin what the lasso takes"""
             return {"PASS_THROUGH"}
         if self.wait:
             self.path = []
-            context.area.header_text_set(PIN_WAITING)
+            context.workspace.status_text_set(PIN_WAITING)
         elif event.value == "PRESS":
             self.path = [(event.mouse_region_x, event.mouse_region_y)]
         else:
@@ -791,16 +843,17 @@ Pin mode: pin what the lasso takes"""
         # Refused, what the lasso took stays chosen, to be seen.
         selection.choose(self.owner, points)
         tree = mesh_surface.surface_tree(context, self.owner)
+        met = set()
 
         def pinned():
             # Round a stretch of the cut of the mirror: on it (docs/MESH_OVERLAY.md MIR-17).
             said = pins.mirror_lasso(context, self.owner, points, lines, keep,
-                                lambda place: pixels.seen(context, self.owner, tree, place))
-            return said if said is not None else pins.pin_inside(context, self.owner, points, lines, keep)
+                                lambda place: pixels.seen(context, self.owner, tree, place), met)
+            return said if said is not None else pins.pin_inside(context, self.owner, points, lines, keep, met)
 
         made = done(self, pinned)
         if made == {"FINISHED"}:
-            selection.choose(self.owner, {})
+            selection.choose_ids(self.owner, met)
         return made
 
     def keep(self, context):
@@ -836,12 +889,17 @@ Pin mode: pin what the lasso takes"""
     def inside_lasso(self, context):
         """The control points inside the lasso, and the other loops whose
         line runs through it."""
+        points = self.points_inside(context)
+        return points, self.lines_inside(context, points)
+
+    def lines_inside(self, context, skip):
+        """The visible loops but `skip` whose line runs through the lasso."""
         owner = self.owner
         tree = mesh_surface.surface_tree(context, owner)
-        points, lines = self.points_inside(context), []
+        lines = []
         xs, ys = [x for x, _ in self.path], [y for _, y in self.path]
         for k, loop in enumerate(loops.layer(owner.data).items):
-            if not loops.visible(loop) or k in points or not len(loop.points):
+            if not loops.visible(loop) or k in skip or not len(loop.points):
                 continue
             line = loops.points_of(loop)
             screen = pixels.screen_of(context, owner, line)
@@ -850,12 +908,18 @@ Pin mode: pin what the lasso takes"""
             if any(inside(tuple(screen[i]), self.path) and pixels.seen(context, owner, tree, tuple(map(float, line[i])))
                    for i in near):
                 lines.append(k)
-        return points, lines
+        return lines
 
     def choose_inside(self, context):
         owner = self.owner
         found = {} if self.mode == "SET" else {k: set(points) for k, points in selection.chosen(owner).items()}
         taken = self.points_inside(context)
+        if tool_state.select_filter(context) == "CURVES":
+            # A curve is taken as soon as the lasso touches its line (OUT-05).
+            for k in self.lines_inside(context, taken):
+                loop = loops.layer(owner.data).items[k]
+                if len(loop.controls) or edit_session.give_points(context, owner, k):
+                    taken[k] = set(range(len(loops.layer(owner.data).items[k].controls)))
         # What the filter takes of what the lasso went round (docs/MESH_OVERLAY.md OUT-05).
         for k, points in selection.filtered(owner, taken, tool_state.select_filter(context)).items():
             if self.mode == "SUB":
@@ -866,8 +930,8 @@ Pin mode: pin what the lasso takes"""
 
     def stop(self, context):
         bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
-        if context.area is not None:
-            context.area.header_text_set(None)
+        if self.wait:
+            context.workspace.status_text_set(None)
         loops.redraw_views()
 
     @errors.guarded
@@ -946,7 +1010,11 @@ one place"""
             if target is None:
                 return {"CANCELLED"}
             place = pixels.hit(context, self.owner, mesh_surface.surface_tree(context, self.owner), self.mouse)
-            return done(self, pins.pin_dropped, context, self.owner, tuple(self.point), tuple(target), place)
+            met = set()
+            made = done(self, pins.pin_dropped, context, self.owner, tuple(self.point), tuple(target), place, met)
+            if made == {"FINISHED"}:
+                selection.choose_ids(self.owner, met)
+            return made
         if event.type in {"ESC", "RIGHTMOUSE"}:
             self.stop(context)
             return {"CANCELLED"}

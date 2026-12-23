@@ -135,7 +135,12 @@ def split_said(unpinned, cuts):
 
 def split_chosen(context, owner, found):
     """`split_points` on each loop of `found` ({loop: points}): the words of
-    what was done, or None."""
+    what was done, or None. The points split are chosen, both of each cut."""
+    project = loops.layer(owner.data)
+    items = project.items
+    loops.give_ids(project)
+    split = {items[k].controls[n].id for k, points in found.items() for n in points}
+    first_new = project.next_id
     unpinned = cuts = 0
     for k, points in sorted(found.items()):
         session = edit_session.Session(context, owner, k)
@@ -143,10 +148,11 @@ def split_chosen(context, owner, found):
             continue
         one, two = split_points(context, owner, k, set(points), session)
         unpinned, cuts = unpinned + one, cuts + two
-    loops.put(loops.layer(owner.data), "control", -1)
-    selection.choose(owner, {})
+    said = split_said(unpinned, cuts)
+    if said is not None:
+        selection.choose_ids(owner, split | set(range(first_new, loops.layer(owner.data).next_id)))
     loops.redraw_views()
-    return split_said(unpinned, cuts)
+    return said
 
 
 def lone_point(owner, place):

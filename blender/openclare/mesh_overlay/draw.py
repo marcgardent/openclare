@@ -67,8 +67,8 @@ from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 
 from ..base import cut, edge_snap, errors, mesh_surface, pixels, trace
-from ..base.viewport import BRUSH_PIXELS, END_SIZE, OFFSET, RIBBON_WIDTH, distance_2d, draw_stroke
-from . import attributes, hooks, loops, mirror, overlay, pin_cycles, pins, tool_state
+from ..base.viewport import END_SIZE, OFFSET, RIBBON_WIDTH, distance_2d, draw_stroke
+from . import attributes, hooks, loops, mirror, overlay, pin_cycles, pins, selection, tool_state
 from .overlay import curve_colour
 
 # How far from the stroke the mouse may be and still take it back.
@@ -171,6 +171,7 @@ def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
             words = None
         if words:
             said.append(words)
+    selection.choose_ids(owner, {one for ids in made_ids for one in ids})
     return "; ".join(said)
 
 
@@ -244,7 +245,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             "takes the curve up again, in pixels"
         ),
         subtype="PIXEL",
-        default=BRUSH_PIXELS,
+        default=pixels.PICK,
         min=1.0,
         soft_max=100.0,
     )
@@ -285,7 +286,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.tree = mesh_surface.surface_tree(context, self.owner)
         start = pixels.hit(context, self.owner, self.tree, mouse)
         if start is None:
-            # Off the object: the click is the tool's, and does nothing.
+            # Off the object: the click is the tool's, and does nothing but say why.
+            self.report({"WARNING"}, "Draw on the model")
             return {"CANCELLED"}
         self.handles = ()
         if mirror.on_image(self.owner, tuple(start)):
@@ -1040,9 +1042,13 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         middle = tuple(sum(point[k] for point in self.ring) / len(self.ring) for k in range(3))
         step = pixels.STEP_PIXELS * pixels.pixel_at(context, self.owner, middle)
         points = trace.resampled(self.ring, step, closed=True)
-        if ring_made(context, self.owner, points, attributes.marks_of(self), FIT_STEPS * step, step) is None:
+        index = ring_made(context, self.owner, points, attributes.marks_of(self), FIT_STEPS * step, step)
+        if index is None:
             self.report({"WARNING"}, mirror.refusal(self.owner))
             return {"CANCELLED"}
+        project = loops.layer(self.owner.data)
+        loops.give_ids(project, (project.items[index],))
+        selection.choose_ids(self.owner, {control.id for control in project.items[index].controls})
         return {"FINISHED"}
 
     def stop(self, context):
@@ -1099,7 +1105,7 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return tool_state.nothing_to_draw_on((event.mouse_region_x, event.mouse_region_y))
-        index, _ = loop_pressed(context, owner, (event.mouse_region_x, event.mouse_region_y), BRUSH_PIXELS)
+        index, _ = loop_pressed(context, owner, (event.mouse_region_x, event.mouse_region_y), pixels.PICK)
         if index is None:
             return {"CANCELLED"}
         self.index = index

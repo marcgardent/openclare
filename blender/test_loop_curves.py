@@ -138,13 +138,13 @@ assert bezier.off_line([goal], state()[0], True) < 0.03 and [c[0] for c in state
 session.put_back()
 # The handles end on the model, and one dragged ends under the mouse there.
 tree = mesh_surface.surface_tree(bpy.context, ball)
-for left, right in picking.handle_ends(bpy.context, ball, loop):
+for left, right in picking.handle_ends(bpy.context, ball, loop, range(len(loop.controls))).values():
     assert tree.find_nearest(left)[3] < 1e-5 and tree.find_nearest(right)[3] < 1e-5
-end = picking.handle_ends(bpy.context, ball, loop)[0][1]
+end = picking.handle_ends(bpy.context, ball, loop, [0])[0][1]
 drag = edit.Drag(session, "RIGHT", 0, end, "EDIT")
 goal = unit(bezier.add(end, (0.0, 0.0, 0.2)))
 assert drag.to(goal) and state()[1] != first[1]
-assert bezier.norm(bezier.sub(picking.handle_ends(bpy.context, ball, loop)[0][1], goal)) < 0.01
+assert bezier.norm(bezier.sub(picking.handle_ends(bpy.context, ball, loop, [0])[0][1], goal)) < 0.01
 session.put_back()
 # The whole loop slides up, all of it.
 drag = edit.Drag(session, "LINE", -1, middle, "SLIDE")

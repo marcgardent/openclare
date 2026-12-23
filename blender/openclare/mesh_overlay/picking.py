@@ -7,49 +7,57 @@ import math
 import numpy
 
 from ..base import mesh_surface, pixels
-from . import edit_session, loops
+from . import edit_session, loops, selection
 
 
-def handle_ends(context, owner, loop):
-    """Where the two handles of each control point of `loop` end on the
-    surface: walked from the point along the surface, so that they are drawn
-    and taken on the model (docs/SURFACE_BEZIER.md)."""
+def handle_ends(context, owner, loop, points):
+    """Where the two handles of the control points `points` (indices) of
+    `loop` end on the surface: walked from the point along the surface, so
+    that they are drawn and taken on the model (docs/SURFACE_BEZIER.md).
+    {index: (left, right)}."""
+    if not points:
+        return {}
     paper = mesh_surface.paper_of(context, owner)
-    return [tuple(paper.exp(tuple(control.co), tuple(h - p for h, p in zip(getattr(control, side), control.co)))
-                  for side in ("left", "right")) for control in loop.controls]
+    ends = {}
+    for n in points:
+        control = loop.controls[n]
+        ends[n] = tuple(paper.exp(tuple(control.co), tuple(h - p for h, p in zip(getattr(control, side), control.co)))
+                        for side in ("left", "right"))
+    return ends
 
 
 # How finely the line of a handle is laid on the surface, in steps of the
 # object (`mesh_surface.step_of`).
 HANDLE_STEP = 0.25
-# The lines of the handles of the curve edited last, for the shape and the
-# control points they were laid for: laid again only when either changes.
-HANDLE_LINES = {"key": None, "lines": None}
+# The lines of the handles drawn, each for the shape, the point and the end
+# it was laid for: laid again only when one of them changes.
+HANDLE_LINES = {}
+HANDLE_KEPT = 4000
 
 
 def handle_lines(context, owner, loop, ends):
-    """The line of each handle of `loop` on the surface, from its control
-    point to its end in `ends` (`handle_ends`): the straight way there on
-    the surface, a geodesic, as the end is reached by a straight walk. A
-    list of [left, right] lines, each a list of points, None where there is
-    no end."""
-    key = (owner.name, mesh_surface.SURFACE["key"], tuple(tuple(control.co) for control in loop.controls), tuple(
-        (tuple(left) if left is not None else None, tuple(right) if right is not None else None) for left, right in ends))
-    if HANDLE_LINES["key"] == key:
-        return HANDLE_LINES["lines"]
-    lay = mesh_surface.laying(context, owner, HANDLE_STEP * mesh_surface.step_of(owner))
-    lines = []
-    for control, pair in zip(loop.controls, ends):
-        point = tuple(control.co)
+    """The line of each handle in `ends` (`handle_ends`) of `loop` on the
+    surface, from its control point to its end: the straight way there on the
+    surface, a geodesic, as the end is reached by a straight walk. {index:
+    [left, right]}, each a list of points, None where there is no end."""
+    lines, lay = {}, None
+    if len(HANDLE_LINES) > HANDLE_KEPT:
+        HANDLE_LINES.clear()
+    for n, pair in ends.items():
+        point = tuple(loop.controls[n].co)
         sides = []
         for end in pair:
             if end is None or math.dist(end, point) <= 1e-12:
                 sides.append(None)
                 continue
-            line, torn = lay([(point, point, point, True), (tuple(end), tuple(end), tuple(end), True)], False)
-            sides.append(line if not torn and len(line) >= 2 else [point, tuple(end)])
-        lines.append(sides)
-    HANDLE_LINES.update(key=key, lines=lines)
+            key = (owner.name, mesh_surface.SURFACE["key"], point, tuple(end))
+            line = HANDLE_LINES.get(key)
+            if line is None:
+                lay = lay or mesh_surface.laying(context, owner, HANDLE_STEP * mesh_surface.step_of(owner))
+                line, torn = lay([(point, point, point, True), (tuple(end), tuple(end), tuple(end), True)], False)
+                line = HANDLE_LINES[key] = line if not torn and len(line) >= 2 else [point, tuple(end)]
+            sides.append(line)
+        lines[n] = sides
     return lines
 
 
@@ -85,12 +93,11 @@ def pick(context, owner, mouse, what):
     """What a press at `mouse` takes, (kind, loop, control point), kind one
     of POINT, LEFT, RIGHT and LINE, those of `what`: the nearest of the first
     kind that has one near and not hidden. The points of a loop that has none
-    yet are its ends (`points_shown`). The handles are those of the loop
-    edited last. None if there is none. The places are put on the screen all
+    yet are its ends (`points_shown`). The handles are those of the points
+    chosen. None if there is none. The places are put on the screen all
     at once: the mouse is followed over many loops without a lag."""
     tree = mesh_surface.surface_tree(context, owner)
     items = loops.layer(owner.data).items
-    active = loops.layer(owner.data).active
 
     def nearest(found, points):
         if not len(found):
@@ -113,12 +120,16 @@ def pick(context, owner, mouse, what):
         found = nearest(found, numpy.concatenate(points) if points else [])
         if found is not None:
             return found
-    if "HANDLE" in what and 0 <= active < len(items) and loops.visible(items[active]):
-        closed, count = items[active].closed, len(items[active].controls)
-        ends = handle_ends(context, owner, items[active])
-        candidates = [((kind, active, n), ends[n][side]) for n in range(count)
-                      for side, kind in ((0, "LEFT"), (1, "RIGHT"))
-                      if ends[n][side] is not None and (closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT")))]
+    if "HANDLE" in what:
+        candidates = []
+        for k, points in selection.chosen(owner).items():
+            if not loops.visible(items[k]):
+                continue
+            closed, count = items[k].closed, len(items[k].controls)
+            ends = handle_ends(context, owner, items[k], sorted(points))
+            candidates += [((kind, k, n), ends[n][side]) for n in ends
+                           for side, kind in ((0, "LEFT"), (1, "RIGHT"))
+                           if ends[n][side] is not None and (closed or (n, kind) not in ((0, "LEFT"), (count - 1, "RIGHT")))]
         found = nearest([one for one, _ in candidates], numpy.array([end for _, end in candidates]))
         if found is not None:
             return found
