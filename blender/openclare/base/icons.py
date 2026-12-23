@@ -1,4 +1,5 @@
-"""The logo of openclare, shown in the header of its panels."""
+"""The logo of openclare, shown in the header of its panels, and which of
+Blender's own icons there are."""
 
 import os
 
@@ -15,6 +16,13 @@ def load_icons():
     collection.load("openclare", os.path.join(os.path.dirname(os.path.dirname(__file__)), "icons", "openclare.png"), "IMAGE")
     ICONS["collection"] = collection
     ICONS["openclare"] = collection["openclare"]
+
+
+def known(name):
+    """`name`, an icon of Blender, or NONE where Blender does not have it
+    yet: drawing with it would fail there."""
+    there = bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items
+    return name if name in there else "NONE"
 
 
 def draw_logo(layout):

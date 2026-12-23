@@ -1,6 +1,8 @@
 """What a run made: its mesh, with the marks asked for, and the object made
 of it next to the original."""
 
+import pathlib
+
 import bpy
 import numpy
 
@@ -9,6 +11,7 @@ from .edges import along_lines, crease_edges, flag_edges, mark_curve_edges, segm
 from .report import REPORT
 from .request import engine_input, engine_run
 from .settings import of_cage, of_ngons
+from .shown import socket
 
 
 def quads_of(
@@ -82,20 +85,51 @@ def shade(mesh, shading):
 SMOOTH_BY_ANGLE = "Smooth by Angle"
 
 
+def is_smooth_by_angle(modifier):
+    group = modifier.node_group if modifier.type == "NODES" else None
+    return group is not None and group.name.startswith(SMOOTH_BY_ANGLE)
+
+
+def _smooth_group():
+    """The node group of Blender's Smooth by Angle: the file's, or else read
+    from the assets Blender comes with; None if they do not have it."""
+    there = bpy.data.node_groups.get(SMOOTH_BY_ANGLE)
+    if there is not None:
+        return there
+    path = pathlib.Path(bpy.utils.system_resource("DATAFILES"), "assets", "geometry_nodes", "smooth_by_angle.blend")
+    if not path.exists():
+        return None
+    with bpy.data.libraries.load(str(path), link=False) as (held, wanted):
+        wanted.node_groups = [name for name in held.node_groups if name == SMOOTH_BY_ANGLE]
+    return next(iter(wanted.node_groups), None)
+
+
 def smooth_by_angle(obj, shading, angle):
     """The modifier of Blender that shades `obj` sharp across the edges
     sharper than `angle` and those marked sharp, when `shading` is By
     Angle; none otherwise. No edge of the mesh is marked for it: the only
     sharp marks are those the user made."""
     for modifier in list(obj.modifiers):
-        if modifier.type == "NODES" and modifier.node_group and modifier.node_group.name.startswith(SMOOTH_BY_ANGLE):
+        if is_smooth_by_angle(modifier):
             obj.modifiers.remove(modifier)
     if shading != "BY_ANGLE":
         return
     with bpy.context.temp_override(
         object=obj, active_object=obj, selected_objects=[obj], selected_editable_objects=[obj]
     ):
-        bpy.ops.object.shade_auto_smooth(angle=angle)
+        try:
+            bpy.ops.object.shade_auto_smooth(angle=angle)
+        except RuntimeError:
+            pass
+    # Before Blender 5 the operator does nothing, or fails, until Blender has
+    # read its own assets: the modifier is then made here, as it would.
+    if not any(is_smooth_by_angle(modifier) for modifier in obj.modifiers):
+        group = _smooth_group()
+        if group is not None:
+            modifier = obj.modifiers.new(SMOOTH_BY_ANGLE, "NODES")
+            modifier.use_pin_to_last = True
+            modifier.node_group = group
+            socket(modifier, "Angle").value = angle
 
 
 CAGE = ".cage"

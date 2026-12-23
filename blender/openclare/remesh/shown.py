@@ -99,13 +99,49 @@ def forget(owner):
             _drop(owner, name)
 
 
+class _StoredInput:
+    """An input of the modifier before Blender 5.2, where it is a custom
+    property of the modifier: a menu is kept there as the number of its
+    item. Read and written as the input of later versions, by its `value`."""
+
+    def __init__(self, modifier, key):
+        self.modifier, self.key = modifier, key
+
+    def _items(self):
+        """The items of the menu, name and number; none if it is no menu."""
+        shape = self.modifier.id_properties_ui(self.key).as_dict() if self.key == self._menu() else {}
+        return [(item[0], item[-1]) for item in shape.get("items") or ()]
+
+    def _menu(self):
+        return next((item.identifier for item in self.modifier.node_group.interface.items_tree
+                     if getattr(item, "socket_type", None) == "NodeSocketMenu"), None)
+
+    @property
+    def value(self):
+        stored = self.modifier.get(self.key)
+        if self.key != self._menu():
+            return stored
+        # Never set, the menu is at its first item.
+        return next((name for name, number in self._items() if number == stored), CHOICES[0])
+
+    @value.setter
+    def value(self, wanted):
+        if self.key == self._menu():
+            wanted = dict(self._items())[wanted]
+        self.modifier[self.key] = wanted
+
+
 def socket(modifier, name):
     """The input `name` of the modifier: its `value` is what is set there;
     None if its node group has none (that of a file of before Forms)."""
     tree = modifier.node_group
     key = next((item.identifier for item in tree.interface.items_tree
                 if getattr(item, "in_out", None) == "INPUT" and item.name == name), None)
-    return None if key is None else getattr(modifier.properties.inputs, key)
+    if key is None:
+        return None
+    if not hasattr(modifier, "properties"):
+        return _StoredInput(modifier, key)
+    return getattr(modifier.properties.inputs, key)
 
 
 def modifier_of(owner):
@@ -279,7 +315,11 @@ def _offer(owner):
     # The menu offers the models there are.
     wanted = group(models_held(owner))
     if modifier.node_group != wanted:
+        # The menu of another group numbers its models otherwise: the one
+        # shown is chosen again there.
+        before = socket(modifier, "Show").value if modifier.node_group is not None else "Source"
         modifier.node_group = wanted
+        socket(modifier, "Show").value = before if before in models_held(owner) else "Source"
     for item in HELD:
         given = socket(modifier, item)
         if given is not None:

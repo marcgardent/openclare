@@ -43,7 +43,7 @@ This is the Community edition of the add-on.
 One archive holds everything: the add-on and its engine, compiled. There is nothing else to
 install, no Python package, no program beside it, and nothing is downloaded when it runs.
 
-- **From Blender, with its updates.** In Blender 4.2 or later, online access allowed:
+- **From Blender, with its updates.** In Blender 4.5 or later, online access allowed:
   *Edit > Preferences > Get Extensions*, *Repositories*, *+*, *Add Remote Repository*, and paste
   `https://openclare.ludopant.com/extensions/index.json`. Then install *openclare* from *Get Extensions*: Blender takes the archive of its own
   system, and offers each new release. The [page of the repository](https://openclare.ludopant.com/extensions/) says which version

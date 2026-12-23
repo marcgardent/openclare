@@ -39,7 +39,7 @@ import math
 import bpy
 import numpy
 
-from ..base import errors, views
+from ..base import errors, icons, views
 from ..base.icons import free_icons, load_icons
 from ..mesh_overlay import (
     anchor, attributes, column, convert as overlay_convert, edit, hooks, loops, mirror, overlay,
@@ -73,11 +73,11 @@ ATTRIBUTES = (
     # A curve takes the colour of its last mark: a seam, else sharp.
     attributes.Attribute(
         "sharp", "Sharp", "The edges of the result along this curve are marked sharp",
-        mark=True, icon="EDGE_SHARP", colour=(0.6, 0.25, 1.0, 1.0),
+        mark=True, icon=icons.known("EDGE_SHARP"), colour=(0.6, 0.25, 1.0, 1.0),
     ),
     attributes.Attribute(
         "seam", "Seam", "The edges of the result along this curve are marked as seams",
-        mark=True, icon="EDGE_SEAM", colour=(1.0, 0.35, 0.2, 1.0),
+        mark=True, icon=icons.known("EDGE_SEAM"), colour=(1.0, 0.35, 0.2, 1.0),
     ),
 )
 
