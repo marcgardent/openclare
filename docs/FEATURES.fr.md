@@ -54,7 +54,7 @@ maillage et les courbes dessinées dessus restent.
 | **Quads** | *Output: Quads* : des quads seulement, avec des boucles d'arêtes qui suivent la forme, pour modeler, sculpter et animer |  |
 | **Triangles décimés** | *Output: Triangles*, pour *Shape* : moins de triangles, au plus près de la forme, faits par le *Decimate* (Collapse) de Blender | ne suit ni arête vive, ni courbe, ni matériau, comme le panneau le dit |
 | **Nombre de quads** | *Ask For: Number* : le nombre de quads demandé, ou sa part des faces de l'objet |  |
-| **Tailles de quads** | *Ask For: Sizes* (*Largest*, *Smallest* en pourcentage de lui), avec *Quads per Turn* | stable par décision de Marc, 2 décembre 2026 : le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253), pas encore mesuré sur le banc (batch `analyse-sizes`) ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour avec *Quads per Turn* (tous avec *Output: N-gons*) |
+| **Tailles de quads** | *Ask For: Sizes* (*Largest*, *Smallest* en pourcentage de lui), avec *Quads per Turn* | stable par décision de Marc, 2 décembre 2026 : le plus grand quad est celui de l'utilisateur et les doigts sont gardés (#253 ; batch `analyse-sizes`, 7 décembre 2026 : 6,3 à 6,8 quads autour des parties fines en médiane, sur les deux corps et l'ogre) ; un cylindre à couvercles plats reçoit environ les deux tiers des quads demandés autour avec *Quads per Turn* (tous avec *Output: N-gons*) |
 | **Pipette de quad** | *Quad Picker*, la pipette à côté de *Largest* : un carré dessiné sur la face pressée, sa taille réglée en glissant, son côté devient *Largest* au relâché | stable avec *Ask For: Sizes*, par décision de Marc, 2 décembre 2026 |
 | **Matériaux** | *Carry* : *Materials*, chaque quad prend le matériau sous lui |  |
 | **Arêtes vives reportées** | *Carry* : *Sharp*, les arêtes que l'utilisateur a marquées vives et les courbes marquées *Sharp*, rien d'autre ; aucun poids de crease |  |
@@ -92,7 +92,7 @@ Properties, dans l'onglet du maillage.
 
 | Nom | Ce que c'est | Remarques |
 |---|---|---|
-| **Remaillage** | `remesh` : un OBJ remaillé en quads, `--quads` d'entre eux ; `--seed` la graine du hasard, `--notes` ce que les étapes remarquent |  |
+| **Remaillage** | `remesh` : un OBJ remaillé en quads, `--quads` d'entre eux ; `--seed` un autre tirage des choix au hasard du moteur, pour une autre disposition des quads (deux graines peuvent donner le même maillage), `--notes` ce que les étapes remarquent |  |
 | **Brouillon** | `--draft` : un calcul qui finit vite, la première disposition gardée, comme *Draft* | comme *Draft* |
 | **Fichiers de réglages** | `--preset`, `--config`, `--save-config` : partir d'un préréglage livré ou d'une configuration enregistrée, et enregistrer celle utilisée |  |
 | **Réglages de forme** | `--adaptivity`, `--crease-angle`, `--density`, `--density-contrast`, `--symmetry` |  |

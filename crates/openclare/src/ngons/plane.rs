@@ -35,16 +35,12 @@ impl Plane {
     }
 
     /// Whether the outline is convex, to within `slack` radians at each
-    /// corner and twice that over all of them, turns once, and sees all of
-    /// itself well from the mean of its vertices, where the subdivision
-    /// puts the point of the face: no edge seen under a twentieth of the
-    /// angle the edges are seen under on average.
+    /// corner and twice that over all of them, turns once, and is seen
+    /// whole from its middle (see [`seen_whole`]).
     pub(super) fn convex(&self, positions: &[Vec3], outline: &[u32], slack: f64) -> bool {
         let points: Vec<(f64, f64)> = outline.iter().map(|&v| self.flat(positions[v as usize])).collect();
         let n = points.len();
-        let centre = points.iter().fold((0.0, 0.0), |(x, y), p| (x + p.0 / n as f64, y + p.1 / n as f64));
         let (mut turned, mut inwards) = (0.0, 0.0);
-        let mut seen = Vec::with_capacity(n);
         for k in 0..n {
             let (p, q, r) = (points[k], points[(k + 1) % n], points[(k + 2) % n]);
             let (u, v) = ((q.0 - p.0, q.1 - p.1), (r.0 - q.0, r.1 - q.1));
@@ -54,16 +50,32 @@ impl Plane {
             }
             turned += turn;
             inwards -= turn.min(0.0);
-            seen.push((p.0 - centre.0) * (q.1 - centre.1) - (p.1 - centre.1) * (q.0 - centre.0));
         }
-        let least = 0.05 * seen.iter().sum::<f64>() / n as f64;
-        inwards <= 2.0 * slack && (turned - std::f64::consts::TAU).abs() < 0.5 && seen.iter().all(|&area| area > least)
+        inwards <= 2.0 * slack && (turned - std::f64::consts::TAU).abs() < 0.5 && seen_whole(&points)
     }
 }
 
+/// Whether the outline is seen whole from the mean of its vertices, where
+/// the subdivision puts the point of the face, with room to spare: no
+/// triangle of that point and an edge under a twentieth of the mean one. An
+/// edge seen from behind folds the quads next to it.
+fn seen_whole(points: &[Point]) -> bool {
+    let centre = mean(points.iter().copied());
+    let seen: Vec<f64> = (0..points.len())
+        .map(|k| {
+            let (p, q) = (points[k], points[(k + 1) % points.len()]);
+            (p.0 - centre.0) * (q.1 - centre.1) - (p.1 - centre.1) * (q.0 - centre.0)
+        })
+        .collect();
+    let least = 0.05 * seen.iter().sum::<f64>() / seen.len() as f64;
+    least > 0.0 && seen.iter().all(|&area| area > least)
+}
+
 /// Whether a flat face with a full crease all round it subdivides without
-/// folding: its Catmull-Clark subdivision is made, `levels` times over, in
-/// its plane, and no quad of it may turn the other way. `points` are its
+/// folding: it is seen whole from its middle (see [`seen_whole`]), and its
+/// Catmull-Clark subdivision is made, `levels` times over, in its plane,
+/// where no quad may turn the other way. That alone would let a quad fold
+/// on itself, its area still the right way round. `points` are its
 /// corners, turning counter-clockwise, and `corner` says which of them do
 /// not move: those three creases or more meet at, and those with no other
 /// edge than the two of the outline, which Blender's subdivision holds
@@ -79,7 +91,7 @@ pub(super) fn subdivides(points: &[(f64, f64)], corner: &[bool], levels: usize) 
         sharp: (0..n).map(|k| (k.min((k + 1) % n), k.max((k + 1) % n))).collect(),
     };
     let whole = area(&face.points, &face.faces[0]);
-    if whole <= 0.0 {
+    if !seen_whole(points) {
         return false;
     }
     let least = 1e-12 * whole;

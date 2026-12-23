@@ -121,6 +121,9 @@ pub struct RemeshConfig {
     /// place of the one [`Self::method`] names. Not a setting written to
     /// text.
     pub chain: Option<Chain>,
+    /// Which draw is made where the engine has a choice to make at random:
+    /// the slight preference given to each arc of a layout, and the field
+    /// of `instant-meshes`. 1 by default; two seeds may give one mesh.
     pub seed: u64,
     /// The plane through the origin of the model across this axis is a
     /// plane of symmetry: the quad mesh is made the same on both sides of

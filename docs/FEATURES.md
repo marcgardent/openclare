@@ -52,7 +52,7 @@ curves drawn on it stay.
 | **Quads** | *Output: Quads*: quads only, with edge loops that follow the shape, to model, sculpt on and animate |  |
 | **Decimated triangles** | *Output: Triangles*, for *Shape*: fewer triangles keeping closest to the shape, made by Blender's *Decimate* (Collapse) | follows no hard edge, curve or material, as the panel says |
 | **Quad count** | *Ask For: Number*: the number of quads asked for, or its share of the faces of the object |  |
-| **Quad sizes** | *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253), not measured on the bench yet (batch `analyse-sizes`); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*) |
+| **Quad sizes** | *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253; batch `analyse-sizes`, 7 December 2026: 6.3 to 6.8 quads round the thin parts at the median, on the two bodies and the ogre); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*) |
 | **Quad picker** | *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable with *Ask For: Sizes*, by decision of Marc, 2 December 2026 |
 | **Materials** | *Carry*: *Materials*, each quad the material under it |  |
 | **Sharp edges carried** | *Carry*: *Sharp*, the edges the user marked sharp and the curves marked *Sharp*, nothing else; no crease weights |  |
@@ -90,7 +90,7 @@ on the tab of the mesh.
 
 | Name | What it is | Notes |
 |---|---|---|
-| **Remesh** | `remesh`: an OBJ remeshed into quads, `--quads` of them; `--seed` the random seed, `--notes` what the stages remark on |  |
+| **Remesh** | `remesh`: an OBJ remeshed into quads, `--quads` of them; `--seed` another draw of the engine's random choices, for another layout of the quads (two seeds may give the same mesh), `--notes` what the stages remark on |  |
 | **Draft** | `--draft`: a run that ends soon, the first layout kept, as *Draft* | as *Draft* |
 | **Settings files** | `--preset`, `--config`, `--save-config`: start from a shipped preset or a saved configuration, and save the one used |  |
 | **Shape settings** | `--adaptivity`, `--crease-angle`, `--density`, `--density-contrast`, `--symmetry` |  |

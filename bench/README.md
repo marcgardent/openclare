@@ -244,8 +244,8 @@ machine only: its Blender script goes in `local/challengers/<name>.py` (called a
 
 One line in the `TOOLS` dictionary of `run.py`. For a chain of this repository, run from the
 command line on `out/<model>/source.obj`: `"name": openclare("name")`, where the name is the
-one `openclare remesh --method` knows. A chain that does not use the seed is declared with
-`seeded=False` and is run once.
+one `openclare remesh --method` knows. A chain to measure at one seed only, as those of
+this project are, is declared with `seeded=False` and is run once.
 
 The three chains of the repository are there: `instant-meshes` (the floor), `integer-grid`
 (the provisional one) and `quad-layout`, the one the project is about. That last one goes by

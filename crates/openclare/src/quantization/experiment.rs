@@ -22,6 +22,10 @@ use crate::tmesh::TMesh;
 /// How many ways of closing the engine tries ([`super::CLOSE_WAYS`]).
 const WAYS: usize = 8;
 
+/// How far apart the draws of two seeds in a row are: more than the other
+/// draws tried after each.
+const DRAWS_APART: u64 = 1000;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Experiment {
     /// `OPENCLARE_EXPORT_TURNS=<directory>`: the system each T-mesh's
@@ -35,7 +39,8 @@ pub struct Experiment {
     /// the projection's.
     pub aimed: Option<PathBuf>,
     /// `OPENCLARE_JITTER_SEED=<n>`: another draw of the slight preference
-    /// given to each arc. 0, the default, is the engine's own.
+    /// given to each arc, added to the one [`Self::seeded`] sets. 0, the
+    /// default, is the engine's own.
     pub jitter_seed: u64,
     /// `OPENCLARE_EXTRA_DRAWS=<n>`: the number of other draws of the per-arc
     /// preference (the next seeds) whose lengths join the candidates where
@@ -101,6 +106,14 @@ impl Experiment {
     /// an error rather than an experiment quietly run without it.
     pub fn from_env() -> Result<Self> {
         Self::from_lookup(|name| std::env::var_os(name).map(|value| value.to_string_lossy().into_owned()))
+    }
+
+    /// These options with the draw of the per-arc preference that goes with
+    /// `seed`, the seed of a run: the engine's own for 1, the default. The
+    /// other draws tried after it are not those of another seed.
+    pub fn seeded(self, seed: u64) -> Self {
+        let draw = seed.wrapping_sub(1).wrapping_mul(DRAWS_APART);
+        Self { jitter_seed: self.jitter_seed.wrapping_add(draw), ..self }
     }
 
     fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Self> {
@@ -235,6 +248,18 @@ mod tests {
     #[test]
     fn nothing_set_is_the_default() {
         assert_eq!(read(&[]).unwrap(), Experiment::default());
+    }
+
+    #[test]
+    fn each_seed_has_its_own_draw_and_the_first_is_the_engine_s() {
+        assert_eq!(Experiment::default().seeded(1), Experiment::default());
+        let draws = [0, 1, 2, 3].map(|seed| Experiment::default().seeded(seed).jitter_seed);
+        for (k, draw) in draws.iter().enumerate() {
+            assert!(draws[..k].iter().all(|other| draw.abs_diff(*other) >= DRAWS_APART));
+        }
+        // On top of the draw an experiment asks for.
+        let asked = Experiment { jitter_seed: 3, ..Default::default() };
+        assert_eq!(asked.seeded(2).jitter_seed, 3 + DRAWS_APART);
     }
 
     #[test]
