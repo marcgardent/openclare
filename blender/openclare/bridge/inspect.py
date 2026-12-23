@@ -55,6 +55,8 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
     bl_category = "openclare"
     bl_label = "Openclare Inspect"
     bl_idname = "OPENCLARE_PT_inspect"
+    # Under the panel of openclare, when the preferences put it in this tab.
+    bl_order = 1
 
     def draw_header(self, context):
         draw_logo(self.layout)

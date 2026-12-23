@@ -32,7 +32,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, generations
 from ..base.objects import stretch_of
-from . import experimental, forms, shape_sizes, shown
+from . import experimental, forms, place, shape_sizes, shown
 from .request import engine_input, engine_settings_of
 from .results import source_of
 from .settings import BASE_PRESET
@@ -273,7 +273,7 @@ def step(now):
 def keep_turning(now):
     """While busy: the ring of the panel turned, the viewport told of a long
     computation. Returns when to look again."""
-    redraw("PROPERTIES")
+    place.redraw()
     if state.text_handle is None and state.busy_since is not None and now - state.busy_since >= SAID_IN_VIEWPORT_AFTER:
         state.text_handle = bpy.types.SpaceView3D.draw_handler_add(draw_text, (), "WINDOW", "POST_PIXEL")
         redraw("VIEW_3D")
@@ -294,7 +294,7 @@ def set_status(status, now):
             bpy.types.SpaceView3D.draw_handler_remove(state.text_handle, "WINDOW")
             state.text_handle = None
             redraw("VIEW_3D")
-    redraw("PROPERTIES")
+    place.redraw()
 
 
 def start(owner, key, now):

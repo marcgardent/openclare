@@ -1,7 +1,8 @@
-"""The panel of openclare in the Properties editor, with the modifiers of the
-object or with its mesh, as the preferences choose (`place`): one line that
-starts a project for an object openclare is not used on (`in_use`); for an
-object to remesh, the Mesh Overlays whose curves it follows, its settings in
+"""The panel of openclare, in the Properties editor with the modifiers of the
+object or with its mesh, or in the sidebar of the 3D viewport, as the
+preferences choose (`place`). With the modifiers, an object openclare is not
+used on (`in_use`) shows nothing of it: an entry of the menu Add Modifier
+starts it. For an object to remesh, the Mesh Overlays whose curves it follows, its settings in
 blocks and the button; for a result, how it was made; the poles of the
 project. The remesh is not
 destructive: the object keeps its own mesh, and the modifier "openclare
@@ -100,24 +101,18 @@ def draw_start(layout):
     buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="", icon="PRESET").wizard = True
 
 
-class OPENCLARE_PT_start(PlacedPanel, bpy.types.Panel):
-    """The line of an object openclare is not used on, above its modifiers"""
-
-    bl_label = "openclare"
-    bl_idname = "OPENCLARE_PT_start"
-    bl_options = {"HIDE_HEADER"}
-
-    @classmethod
-    def poll(cls, context):
-        return object_to_remesh(context) is not None and not OPENCLARE_PT_panel.poll(context)
-
-    def draw(self, context):
-        if errors.FAULTS:
-            errors.draw_faults(self.layout.box(), every=False)
-        row = self.layout.row()
-        logo = ICONS.get("openclare")
-        row.label(text="openclare", icon_value=logo.icon_id if logo is not None else 0)
-        draw_start(row)
+def draw_menu_entry(menu, context):
+    """In the menu Add Modifier, while the panel is with the modifiers: what
+    starts openclare on an object it is not used on, which has nothing else
+    of it there. No type of modifier can be added to Blender from Python: the
+    entry is the button Start Default."""
+    owner = object_to_remesh(context)
+    if owner is None or in_use(owner) or not place.with_modifiers():
+        return
+    logo = ICONS.get("openclare")
+    menu.layout.separator()
+    menu.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="openclare",
+                         icon_value=logo.icon_id if logo is not None else 0).wizard = False
 
 
 class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
@@ -129,10 +124,9 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        # Not used on the object, it leaves its place to OPENCLARE_PT_start
-        # with the modifiers; with the mesh it stays, a panel among the
-        # others there. An extension (the PRO edition) hangs panels of its
-        # own under this one, for any mesh.
+        # With the modifiers, only on an object openclare is used on: the menu
+        # Add Modifier starts it (`draw_menu_entry`). An extension (the PRO
+        # edition) hangs panels of its own under this one, for any mesh.
         owner = object_to_remesh(context)
         return owner is not None and (in_use(owner) or not place.with_modifiers() or bool(extend.EXTENSIONS))
 
@@ -484,7 +478,6 @@ class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
 
 CLASSES = (
     OPENCLARE_PT_shape_presets,
-    OPENCLARE_PT_start,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,
@@ -492,3 +485,11 @@ CLASSES = (
     OPENCLARE_PT_go,
     OPENCLARE_PT_poles,
 )
+
+
+def register():
+    bpy.types.OBJECT_MT_modifier_add.append(draw_menu_entry)
+
+
+def unregister():
+    bpy.types.OBJECT_MT_modifier_add.remove(draw_menu_entry)

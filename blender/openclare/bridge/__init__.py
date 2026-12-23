@@ -350,6 +350,7 @@ def register(package, folder):
     install_hooks()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    panels.register()
     inspect_panel.register()
     overlay_convert.register()
     curve_panels.register()
@@ -369,7 +370,7 @@ def register(package, folder):
     column.tools(True)
     preferences.register()
     experimental.register(poles.tools)
-    place.apply()
+    place.register()
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
     # Where files of 0.1 kept the settings: read once, then given to objects.
     bpy.types.Scene.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
@@ -424,9 +425,10 @@ def unregister(folder):
     curve_panels.unregister()
     overlay_convert.unregister()
     inspect_panel.unregister()
+    panels.unregister()
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
-    place.reset()
+    place.unregister()
     errors.unregister()
     remove_hooks()
     free_icons()

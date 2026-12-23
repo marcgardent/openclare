@@ -16,11 +16,12 @@ class OpenclarePreferences(bpy.types.AddonPreferences):
 
     panel_place: bpy.props.EnumProperty(
         name="Show openclare In",
-        description="The tab of the Properties editor the panel of openclare is on",
+        description="Where the panel of openclare is",
         items=[
-            (place.MODIFIERS, "Modifiers", "With the modifiers of the object: one line until the object uses openclare",
-             "MODIFIER", 0),
+            (place.MODIFIERS, "Modifiers", "With the modifiers of the object. Nothing is shown there until openclare is "
+             "added from the menu Add Modifier", "MODIFIER", 0),
             (place.DATA, "Object Data", "With the mesh of the object, beside its Mesh Overlays", "MESH_DATA", 1),
+            (place.SIDEBAR, "3D View Sidebar", "In the sidebar of the 3D viewport (N), tab openclare", "VIEW3D", 2),
         ],
         default=place.MODIFIERS,
         update=moved,

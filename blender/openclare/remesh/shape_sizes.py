@@ -18,7 +18,7 @@ import numpy
 
 from ..base import engine, errors, generations
 from ..base.objects import scale_of
-from . import curves
+from . import curves, place
 from .request import weights_of
 from .settings import BASE_PRESET, shape_of, smallest_of
 
@@ -137,10 +137,7 @@ def taken_in():
         return INTERVAL
     keep(thread)
     curves.redraw_views()
-    for window in getattr(bpy.context.window_manager, "windows", ()):
-        for area in window.screen.areas if window.screen else ():
-            if area.type == "PROPERTIES":
-                area.tag_redraw()
+    place.redraw()
     return None
 
 
