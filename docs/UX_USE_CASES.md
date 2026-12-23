@@ -1038,7 +1038,7 @@ Blender's Object Mode):
 | Result | Every key of the keyboard mode has a gesture with no key held (docs/MESH_OVERLAY.md, "Shortcuts") |
 | Undo | one step each, as its key |
 | Code | `tool_state.py`: `pen_mode`; `selection.py`: `click_choose`; `keyboard.py`: `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), RAC-01 to RAC-35 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), RAC-01 to RAC-38 |
 
 **Main scenario**
 
@@ -1167,7 +1167,7 @@ Blender's Object Mode):
 | Result | The curves kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each curve and its image |
 | Undo | each gesture, as without the mirror |
 | Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit_session.Session.take`, `draw`, `pins` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), MIR-01 to MIR-25 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), MIR-01 to MIR-27 |
 
 **Main scenario**
 

@@ -36,18 +36,18 @@ on the surface).
 | EDI-12 | Slide a curve | `LOOPS-SLIDE` | — |
 | EDI-09 | Set the handle type | `LOOPS-HANDLE-TYPE` | `UC-DOM-21`, `UC-DOM-22` |
 | EDI-10, EDI-11 | Insert a point | `LOOPS-ADD-POINT`, `KEYS-ADD` | `UC-DOM-23` |
-| EXT-01 to EXT-08 | Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
-| CON-15, CON-16, EXT-09 | Join, close | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
+| EXT-01 to EXT-08, EXT-10, MIR-26 | Extrude | `KEYS-ADD`, `KEYS-EXTRUDE`, PINS UC4 | `UC-DOM-14`, `UC-DOM-17` |
+| CON-15, CON-16, CON-21, EXT-09 | Join, close | PINS UC3 | `UC-DOM-18`, `UC-DOM-19` |
 | SUP-01 to SUP-07 | Delete, dissolve | `KEYS-DELETE`, `KEYS-DISSOLVE`, `LOOPS-DELETE-POINT`, `LOOPS-DELETE` | `UC-DOM-20`, `UC-DOM-25`, `UC-DOM-26` |
 | EDI-13 | Simplify a curve | `LOOPS-SIMPLIFY` | — |
 | CON-17 | Pin by dragging a point | PINS UC1 | `UC-DOM-28` |
 | PIN-09 | Pin a crossing | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
 | CON-18, CON-19 | Pin by lasso | PINS UC2 | `UC-DOM-29` |
 | SUP-08 to SUP-13 | Unpin, split | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
-| PIN-04 | Drag a pinned point | PINS UC8 | `UC-DOM-10` |
+| PIN-04, PIN-10, PIN-11 | Drag or pin a pinned point | PINS UC8 | `UC-DOM-10` |
 | SUI-01 to FAC-08 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
-| CAL-01 to CAL-07 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
-| MIR-01 to MIR-25 | Draw with a mirror | `LOOPS-MIRROR` | — |
+| CAL-01 to CAL-07, CAL-09, CAL-10 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| MIR-01 to MIR-27 | Draw with a mirror | `LOOPS-MIRROR` | — |
 | OUT-05 to OUT-07 | Choose what to select | `KEYS-FILTER` (header *Points*, *Curves*, *Pins*; 1, 2, 3) | — |
 | EDI-14 to EDI-17 | Pull curves onto the hard edges | `CURVES-PULL` | — |
 
@@ -58,7 +58,7 @@ on the surface).
   column, lit when the tool is taken. Shift Space lists the modes of the column, *Select* first, and
   a click takes one (RAC-01). The "header" of the specification's table *Shortcuts*
   is the header of that keyboard mode.
-- **The mirror** (MIR-01 to MIR-25) is the plane of the remesh's *Symmetry*: one setting for both, the same
+- **The mirror** (MIR-01 to MIR-27) is the plane of the remesh's *Symmetry*: one setting for both, the same
   button in the header of the tool and in the panel *Remesh*.
 - **Settings per curve** outside the specification (CAL-08): openclare's marks, mirror and *Locked* for the
   remesh. The marks *Sharp* and *Seam* are set on the curves of the selection by the header menu
@@ -109,6 +109,6 @@ the Mesh Overlay as an add-on over its own curve data, with the geometry in Rust
   other keys of the curves in every mode of the tool (GES-03); in Draw, where the stroke will connect
   lit under the mouse with "Pin" or "Fuse"; soft pins shown at the crossings no pin holds; pins
   imposed again after every edit, sculpt and re-anchoring;
-- the mirror (MIR-01 to MIR-25): the cut drawn on the mesh, every gesture clipped there by the one function
+- the mirror (MIR-01 to MIR-27): the cut drawn on the mesh, every gesture clipped there by the one function
   that writes a curve, mirror pins imposed with the other pins, checked by a test that crosses each
   gesture with the cut.
