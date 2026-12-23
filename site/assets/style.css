@@ -228,8 +228,16 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 }
 
 /* The state of the version, across the top of every page, under the menu. */
-.notice { background: var(--tint); border-bottom: 1px solid var(--rule); }
-.notice p { margin: 0 auto; padding-top: 10px; padding-bottom: 10px; font-size: 1rem; line-height: 1.5; }
+/* In the second colour of the brand, filled, to stand out from the page. */
+.notice { background: var(--hot-text); color: var(--button-ink); }
+.notice .bar { display: flex; align-items: center; gap: 16px; padding-top: 10px; padding-bottom: 10px; }
+.notice p { flex: 1; margin: 0; font-size: 1rem; line-height: 1.5; }
+.notice a { color: inherit; }
+.notice a:focus-visible, .notice-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.notice-close { display: none; flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid currentColor;
+  background: transparent; color: inherit; font: 1.25rem/1 var(--mono); cursor: pointer; }
+.can-close .notice-close { display: block; }
+.notice-closed .notice { display: none; }
 
 /* ------------------------------------------------------------ page intro */
 

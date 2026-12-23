@@ -113,12 +113,13 @@ WORDS = {
     "en": {
         "language_name": "English",
         "skip": "Skip to the content",
-        # Across the top of every page, under the menu.
+        # Across the top of every page, under the menu, until the reader closes it.
         "notice": (
             "<strong>openclare 1.0 is in beta.</strong> Your data is stable: a file saved with any 1.x version will stay "
             "readable in every later 1.x version. The software itself is still settling, so bug hunting season is open! "
             '<a href="{issues}">Report a bug</a>'
         ),
+        "notice_close": "Close this banner",
         "nav_label": "Main",
         "on_this_page": "On this page",
         "home": "Home",
@@ -170,7 +171,7 @@ WORDS = {
             "<p><strong>openclare</strong>: automatic quad retopology. Code under the GNU GPL, version 3 or later; "
             "the pictures of each model under the licence of that model, listed in "
             '<a href="{credits}">CREDITS.md</a>.</p>'
-            "<p>No cookies, no trackers. Scripts only for the 3D viewer and the copy buttons, served from this site. "
+            "<p>No cookies, no trackers. Scripts only for the 3D viewer, the copy buttons and closing the banner, served from this site. "
             "Built from the repository by <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
             '<p>A product of <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
@@ -190,6 +191,7 @@ WORDS = {
             "1.x restera lisible dans toutes les versions 1.x suivantes. Le logiciel, lui, se stabilise encore : la chasse "
             'aux bugs est ouverte ! <a href="{issues}">Signaler un bug</a>'
         ),
+        "notice_close": "Fermer ce bandeau",
         "nav_label": "Navigation principale",
         "on_this_page": "Sur cette page",
         "home": "Accueil",
@@ -241,7 +243,7 @@ WORDS = {
             "<p><strong>openclare</strong> : la retopologie automatique en quads. Code sous GNU GPL, version 3 ou "
             "ultérieure ; les images de chaque modèle sous la licence de ce modèle, listée dans "
             '<a href="{credits}">CREDITS.md</a>.</p>'
-            "<p>Ni cookies, ni pisteurs. Des scripts seulement pour la visionneuse 3D et les boutons de copie, servis par ce site. "
+            "<p>Ni cookies, ni pisteurs. Des scripts seulement pour la visionneuse 3D, les boutons de copie et la fermeture du bandeau, servis par ce site. "
             "Construit depuis le dépôt par <code>site/build.py</code>"
             ' (<a href="{repository}">GitHub</a>).</p>'
             '<p>Un produit de <a href="https://ludopant.com/">Ludopant Creative Studio</a>.</p>'
@@ -1066,6 +1068,7 @@ class Site:
             "nav": "<ul>" + "".join(nav) + "</ul>",
             "kind": kind,
             "notice": (french_spaces if language == "fr" else str)(words["notice"].format(issues=f"{REPOSITORY}/issues")),
+            "notice_close": words["notice_close"],
             "intro": intro,
             "layout_class": " full" if kind == "home" else " with-toc" if toc_html else "",
             "toc": toc_html,
