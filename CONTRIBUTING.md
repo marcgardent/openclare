@@ -147,6 +147,15 @@ left to do, in [ROADMAP.md](ROADMAP.md). The chain the project started from is d
 - **One change at a time**, on a branch, merged once reviewed, with what was measured in its
   description.
 
+## Supported Blender versions
+
+openclare supports **LTS + head**: every LTS release that Blender still maintains, from 4.5 on, and the latest
+stable release. On 2026-12-23, that is 4.5 LTS, 5.2 LTS and 5.3. The releases in between, such as 5.0 and 5.1,
+are not supported: the add-on may run there, but nothing is tested or fixed for them.
+
+`blender_version_min` in `blender/openclare/blender_manifest.toml` is the oldest supported LTS. When Blender
+ends an LTS or publishes a release, this section and that minimum follow.
+
 ## Versions and releases
 
 ```bash

@@ -7,10 +7,6 @@ remeshers, better than QuadriFlow, the one built into Blender.
 > **openclare 1.0 is in beta.** Your data is stable: a file saved with any 1.x version will stay
 > readable in every later 1.x version. The software itself is still settling, so bug hunting season
 > is open! [Report a bug](https://github.com/marcgardent/openclare/issues)
->
-> **openclare 1.0 est en bêta.** Vos données sont stables : un fichier enregistré avec une version
-> 1.x restera lisible dans toutes les versions 1.x suivantes. Le logiciel, lui, se stabilise encore :
-> la chasse aux bugs est ouverte ! [Signaler un bug](https://github.com/marcgardent/openclare/issues)
 
 **Try it** in the browser, with nothing to install: [openclare LITE](https://openclare.ludopant.com/try.html)
 remeshes a `.blend`, an OBJ or an STL on your machine ([in French](https://openclare.ludopant.com/fr/try.html)).
@@ -43,7 +39,7 @@ This is the Community edition of the add-on.
 One archive holds everything: the add-on and its engine, compiled. There is nothing else to
 install, no Python package, no program beside it, and nothing is downloaded when it runs.
 
-- **From Blender, with its updates.** In Blender 4.5 or later, online access allowed:
+- **From Blender, with its updates.** In a [supported Blender](CONTRIBUTING.md#supported-blender-versions), online access allowed:
   *Edit > Preferences > Get Extensions*, *Repositories*, *+*, *Add Remote Repository*, and paste
   `https://openclare.ludopant.com/extensions/index.json`. Then install *openclare* from *Get Extensions*: Blender takes the archive of its own
   system, and offers each new release. The [page of the repository](https://openclare.ludopant.com/extensions/) says which version
