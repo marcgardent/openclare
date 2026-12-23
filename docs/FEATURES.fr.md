@@ -33,6 +33,8 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton. Un objet qui n'u
 n'en montre rien à cet endroit : l'entrée *openclare* du menu *Add Modifier* le démarre. *Show
 openclare In*, dans les préférences du greffon, met le panneau dans l'onglet du maillage (*Object
 Data*) ou dans la barre latérale de la vue 3D (N, onglet *openclare*) ; il y est toujours affiché.
+La croix de l'en-tête du panneau retire openclare de l'objet, avec ses réglages et ses modèles : le
+maillage et les courbes dessinées dessus restent.
 
 | Nom | Ce que c'est | Remarques |
 |---|---|---|

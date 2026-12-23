@@ -29,7 +29,7 @@
 ## Your first remesh
 
 1. Select a mesh.
-2. Open the *openclare* panel: Properties editor, tab of the modifiers (the wrench), above the stack.
+2. In the Properties editor, open the tab of the modifiers, the one with a wrench. In *Add Modifier*, choose *openclare*, at the very bottom: its panel opens above the stack.
 3. Press *Remesh to Quads*, or *Draft* beside it for a quick try.
 
 The mesh of the object is never touched: the modifier *openclare Show*, last in the stack, shows the result, and *Source*, *Draft* and *Refined*, under the settings, switch from one to another. Blender stays free while it runs; Esc stops it and keeps the best loops found so far.

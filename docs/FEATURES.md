@@ -30,7 +30,9 @@ The panel *openclare* of the Properties editor, on the tab of the modifiers, abo
 blocks *Input*, *Remesh* and *Output*, then the button. An object openclare is not used on shows
 nothing of it there: the entry *openclare* of the menu *Add Modifier* starts it. *Show openclare In*,
 in the preferences of the add-on, puts the panel on the tab of the mesh (*Object Data*) or in the
-sidebar of the 3D viewport (N, tab *openclare*) instead; there it is always shown.
+sidebar of the 3D viewport (N, tab *openclare*) instead; there it is always shown. The × in the header
+of the panel removes openclare from the object, its settings and its models with it: the mesh and the
+curves drawn on it stay.
 
 | Name | What it is | Notes |
 |---|---|---|

@@ -14,6 +14,7 @@ from ..base.objects import select_only
 from . import extend, place, shown, tmesh, watching
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
+from .results import source_of
 from .settings import decimating, draft_first
 
 
@@ -27,6 +28,14 @@ DRAFT_DONE = object()
 
 # The run going on in the background, if any: one at a time.
 RUNNING = None
+
+
+def running_on(owner):
+    """Whether the run going on is of `owner`, or of the object `owner` was
+    remeshed from, whose mesh it is about to replace."""
+    if RUNNING is None or RUNNING.view is None:
+        return False
+    return RUNNING.view.owner_name in {each.name for each in (owner, source_of(owner)) if each is not None}
 
 
 def progress_of(stages):
