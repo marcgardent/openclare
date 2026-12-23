@@ -107,8 +107,8 @@ Each vertex of the forms keeps the point of the object nearest to it, where the 
 and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:
 the menu *Show* of its modifier offers them between Source and Draft.
 
-Setting the Detail Size makes nothing. The button *Forms*, before *Draft* under the settings, makes
-the forms, on a thread of their own, Blender free meanwhile, and shows them once made. While they are
+Setting the Detail Size makes nothing. The button *Make Forms* under it, or *Forms*, before *Draft*
+under the settings, makes the forms, on a thread of their own, Blender free meanwhile, and shows them once made. While they are
 made it becomes *Stop Forms*, which interrupts the engine: the forms made before, if any, stay.
 Another Detail Size set meanwhile stops them too, and starts none. Under the Detail Size, the block
 Input counts the time while they are made, then says how long they took, with *Show Forms* and *Show
@@ -120,7 +120,7 @@ as the details to smooth out.
 
 Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
 Inspect read the forms when the Detail Size is set. The first two make them when none are held. The
-Hard Edges of Openclare Inspect never do: they say to press Forms, and show once the forms are made.
+Hard Edges of Openclare Inspect never do: they say to make the Forms, and show once these are made.
 The density painted on the object is not read there.
 
 The remesh is decided on the forms too (`RemeshConfig::remesh_on_forms`): the chain runs on them, so

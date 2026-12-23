@@ -80,7 +80,7 @@ print(f"WITHOUT FORMS: {len(steps)} curves along the steps")
 # the background, at once), held as a model the menu offers, and shown.
 settings.detail_size = 0.2
 assert not forms.making(ball) and shown.models_held(ball) == ("Source",)
-assert forms.status_of(ball) == ("No Forms yet: press Forms", "INFO", False)
+assert forms.status_of(ball) == ("No Forms yet", "INFO", False)
 bpy.ops.object.openclare_make_forms()
 holder = forms.held(ball)
 assert holder is not None and shown.holder(ball, "Forms") == holder
@@ -144,7 +144,7 @@ forms.drop(ball)
 generations.state.generations[ball.name] = generations.generation_of(ball.name) + 1
 preview_steps(2.0)
 assert preview.state.status == preview.UNMADE and preview.state.shown is None, preview.state.status
-assert forms.held(ball) is None and preview.status_text() == "Sought on the Forms: press Forms"
+assert forms.held(ball) is None and preview.status_text() == "Make the Forms to see them"
 bpy.ops.object.openclare_make_forms()
 preview_steps(2.0)
 assert preview.state.status == preview.CURRENT, (preview.state.status, preview.state.error)
@@ -217,7 +217,7 @@ assert forms.held(ball) is not None
 text, icon, ready = forms.status_of(ball)
 assert text.startswith("Forms made in") and ready, text
 forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name) - 1
-assert forms.status_of(ball) == ("Forms out of date: press Forms", "INFO", False)
+assert forms.status_of(ball) == ("Forms out of date", "INFO", False)
 bpy.ops.object.openclare_make_forms()
 print(f"HELD: while the shape, the scale and the size stay; the panel says '{text}'")
 
@@ -267,7 +267,7 @@ assert not bpy.ops.object.openclare_stop_forms.poll() and not bpy.ops.object.ope
 waited = ended(making)
 assert isinstance(making.error, engine.Stopped), making.error
 assert shown.holder(ball, "Forms") == before and len(before.data.vertices) == vertices
-assert forms.status_of(ball)[0] == "Forms out of date: press Forms"
+assert forms.status_of(ball)[0] == "Forms out of date"
 # Another size set meanwhile gives them up, and starts none.
 making = begun(0.01)
 settings.detail_size = 0.2

@@ -400,13 +400,13 @@ def status_of(owner):
     if job is not None:
         if stopping(owner):
             return "Stopping…", "TIME", False
-        return f"Making the Forms… {clock(job.elapsed())}", "TIME", False
+        return f"Making… {clock(job.elapsed())}", "TIME", False
     if owner.name in FAILED:
         return f"No Forms: {FAILED[owner.name]}", "ERROR", False
     holder = held(owner)
     if holder is None:
         before = shown.holder(owner, MODEL) is not None
-        return "Forms out of date: press Forms" if before else "No Forms yet: press Forms", "INFO", False
+        return "Forms out of date" if before else "No Forms yet", "INFO", False
     if holder.get(SCULPTED):
         if source_changed(owner):
             return "Forms sculpted; the source changed since", "SCULPTMODE_HLT", True

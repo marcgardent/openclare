@@ -114,7 +114,7 @@ dessinées et changées en courbes. Les formes sont gardées comme un modèle de
 brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
 Draft.
 
-Régler Detail Size ne fait rien. Le bouton *Forms*, avant *Draft* sous les réglages, fait les formes,
+Régler Detail Size ne fait rien. Le bouton *Make Forms* dessous, ou *Forms*, avant *Draft* sous les réglages, fait les formes,
 dans un thread à part, Blender restant libre, et les montre une fois faites. Pendant qu'elles se font
 il devient *Stop Forms*, qui interrompt le moteur : les formes faites avant, s'il y en a, restent. Une
 autre Detail Size réglée pendant ce temps les arrête aussi, et n'en lance pas. Sous Detail Size, le
@@ -128,7 +128,7 @@ lisser.
 
 Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
 Inspect lisent les formes quand Detail Size est réglé. Les deux premiers les font quand aucune n'est
-gardée. Les Hard Edges d'Openclare Inspect n'en font jamais : ils disent de presser Forms, et se
+gardée. Les Hard Edges d'Openclare Inspect n'en font jamais : ils disent de faire les Forms, et se
 montrent une fois les formes faites. La densité peinte sur l'objet n'y est pas lue.
 
 Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne

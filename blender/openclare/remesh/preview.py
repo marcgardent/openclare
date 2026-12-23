@@ -435,7 +435,7 @@ def status_text():
     if state.status in BUSY:
         return "Computing…"
     if state.status == UNMADE:
-        return "Sought on the Forms: press Forms"
+        return "Make the Forms to see them"
     if state.status == FAILED:
         return state.error or "The hard edges could not be found"
     if state.status == CURRENT and state.shown is not None:

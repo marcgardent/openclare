@@ -51,15 +51,15 @@ def draw_buttons(layout, row, operator, icon, settings):
         draw_live_patches(layout)
 
 
-def draw_forms_button(row, owner):
-    """Forms, before Draft: makes them, or shows them once made; while they
-    are made, Stop, the time it takes said under the Detail Size. Greyed out
-    without a Detail Size."""
+def draw_forms_button(row, owner, text="Forms"):
+    """Forms, before Draft and under the Detail Size (`text`): makes them, or
+    shows them once made; while they are made, Stop Forms. Greyed out without
+    a Detail Size."""
     if forms.making(owner):
         row.operator(OPENCLARE_OT_stop_forms.bl_idname, icon="CANCEL",
                      text="Stopping…" if forms.stopping(owner) else "Stop Forms")
         return
-    row.operator(OPENCLARE_OT_make_forms.bl_idname, text="Forms", icon="MOD_SMOOTH")
+    row.operator(OPENCLARE_OT_make_forms.bl_idname, text=text, icon="MOD_SMOOTH")
 
 
 def draw_live_patches(layout):
@@ -281,6 +281,9 @@ def draw_forms(layout, owner, settings):
     if forms_sculpt.copy_of(owner) is not None:
         box.label(text="Sculpting the Forms", icon="SCULPTMODE_HLT")
         return
+    if not ready:
+        # Beside the size, the same button as before Draft.
+        draw_forms_button(box, owner, "Make Forms")
     if shown.holder(owner, forms.MODEL) is not None:
         # Out of date too: they are still to be seen until made again.
         seen = shown.choice(owner) == forms.MODEL
