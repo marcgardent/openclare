@@ -125,8 +125,8 @@ def pin_inside(context, owner, points, lines, keep, met=None):
 
 
 def one_per_loop(owner, taken, lines):
-    """The points of a lasso that can be pinned together (docs/MESH_OVERLAY.md P1,
-    DOM-19): of several points of one loop, the one nearest the middle of
+    """The points of a lasso that can be pinned together (docs/MESH_OVERLAY.md CON-09,
+    CON-18): of several points of one loop, the one nearest the middle of
     all, the others left out; the two ends of one loop, alone of it, kept
     (they close it)."""
     if not taken:
@@ -151,7 +151,7 @@ def pin_dropped(context, owner, point, target, place, met=None):
     k, n = point
     project = loops.layer(owner.data)
     if target[0] == "MIRROR":
-        # On the cut of the mirror: put there, held there (M4).
+        # On the cut of the mirror: put there, held there (MIR-17).
         hold_points(context, owner, {k: {n}})
         if met is not None:
             met.add(project.items[k].controls[n].id)
@@ -207,7 +207,7 @@ def pin_together(context, owner, taken, lines, place, met=None):
         mine = [n for j, n in taken if j == k]
         if len(mine) + (k in lines) > 1 and not (len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine)):
             raise Refused("Two points of one curve are never pinned together")
-    # A pin with a point held on the cut of the mirror is held there (M3).
+    # A pin with a point held on the cut of the mirror is held there (MIR-12).
     place = mirror.held_place(context, owner, [project.items[k].controls[n] for k, n in taken], place)
     sessions = edit_session.Loops(context, owner)
     edit_session.remember(owner)
@@ -228,7 +228,7 @@ def pin_together(context, owner, taken, lines, place, met=None):
 
 def resolve(context, owner, ids):
     """Points of the ids `ids`, at one place, connected in the one order of
-    docs/MESH_OVERLAY.md P5, whatever their order: the two ends of one loop close it;
+    docs/MESH_OVERLAY.md CON-08, whatever their order: the two ends of one loop close it;
     the ends left, of different loops, fuse two by two; what is left (the
     points fused, inner points, an end alone) is pinned as one pin. Returns
     the words of each step."""
@@ -286,7 +286,7 @@ def connection(owner, a, b):
 def across_cut(owner, a, b):
     """Whether the control points `a` and `b`, ends of two loops, meet on
     the cut of the mirror from its two sides: fused, the one loop would
-    cross the cut (docs/MESH_OVERLAY.md M2), so they are pinned there instead."""
+    cross the cut (docs/MESH_OVERLAY.md MIR-25), so they are pinned there instead."""
     items = loops.layer(owner.data).items
     (k, n), (j, m) = a, b
     if not (mirror.on_cut(owner, tuple(items[k].controls[n].co)) and mirror.on_cut(owner, tuple(items[j].controls[m].co))):
@@ -360,14 +360,14 @@ def extrude(context, owner, k, n, place=None):
     the loop goes on; from inside a loop, a new loop from the point, pinned
     to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
     if place is not None and mirror.on_image(owner, tuple(place)):
-        # On the side of the mirror's images: nothing is drawn there (M2).
+        # On the side of the mirror's images: nothing is drawn there (MIR-04).
         raise Refused(mirror.refusal(owner))
     session = session_of(context, owner, k)
     loop = loops.layer(owner.data).items[k]
     if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))
             and mirror.across_from(owner, [tuple(control.co) for control in loop.controls], place)):
         # From an end on the cut of the mirror to its other side: a new loop
-        # from the point, which may go either side (docs/MESH_OVERLAY.md DOM-24),
+        # from the point, which may go either side (docs/MESH_OVERLAY.md MIR-23),
         # rather than the loop going on and stopping on the cut.
         return branch(context, owner, k, n, session, place), 1
     if is_end(owner, k, n):
@@ -553,7 +553,7 @@ def pin_drawn(context, owner, k, reach):
 
 
 def alt_click(context, owner, k, place):
-    """Alt+click on the line of loop `k` at `place` (docs/MESH_OVERLAY.md DOM-12): a
+    """Alt+click on the line of loop `k` at `place` (docs/MESH_OVERLAY.md EDI-10): a
     point put there, whatever is chosen. Returns (the point put, the words)."""
     return (k, put_on(context, owner, k, place)), "Put a point on the curve"
 
@@ -562,7 +562,7 @@ def land(context, owner, point, reach):
     """A point just extruded (Ctrl+click, E) that lands within `reach` of a
     control point of another loop, or of the other end of its own: the two
     brought together and connected by the rule; else within `reach` of the
-    line of another loop: pinned to a point put on it there (docs/MESH_OVERLAY.md P2).
+    line of another loop: pinned to a point put on it there (docs/MESH_OVERLAY.md PIN-03).
     Returns the words, or None if it landed on nothing."""
     project = loops.layer(owner.data)
     k, n = point
@@ -583,7 +583,7 @@ def land(context, owner, point, reach):
     line = line_near(context, owner, k, here, reach)
     if line is not None:
         return pin_together(context, owner, [point], [line[0]], line[1])
-    # Near the cut of the mirror: put on it, held there (M4).
+    # Near the cut of the mirror: put on it, held there (MIR-16).
     return land_on_mirror(context, owner, point, reach)
 
 
@@ -763,7 +763,7 @@ def unpin_chosen(owner, chosen):
 
 def snap_ends(context, owner, k, reach):
     """Each end of loop `k` within `reach` of the cut (or on it) put on the
-    cut and held there (M4): how many."""
+    cut and held there (MIR-16): how many."""
     axis = mirror.axis_of(owner)
     loop = loops.layer(owner.data).items[k]
     if axis is None or loop.closed or not len(loop.controls):
@@ -804,7 +804,7 @@ def hold_points(context, owner, points):
 
 def land_on_mirror(context, owner, point, reach):
     """A point just made (Ctrl+click, E) within `reach` of the cut put on
-    it and held there (M4): the words, or None."""
+    it and held there (MIR-16): the words, or None."""
     axis = mirror.axis_of(owner)
     if axis is None:
         return None
@@ -821,7 +821,7 @@ def land_on_mirror(context, owner, point, reach):
 
 
 def mirror_lasso(context, owner, points, lines, keep, seen, met=None):
-    """A lasso of the Pin mode that takes a stretch of the cut (M4): the
+    """A lasso of the Pin mode that takes a stretch of the cut (MIR-17): the
     points inside (or a point put on each loop running through it, where it
     comes nearest the cut) put on the cut and held there; then, with two
     points or more, pinned together there. Returns the words, or None when

@@ -59,7 +59,7 @@ Variantes :
 3. USER trace un lasso.
 4. SYSTEM prend les points dedans, et les autres courbes dont la ligne le traverse.
 5. SYSTEM pose un point sur chaque courbe prise, au milieu des points pris (sur la première courbe, si une courbe est
-   prise), y amène chaque point pris et les connecte dans l'ordre de docs/MESH_OVERLAY.md P5 : les deux bouts d'une même
+   prise), y amène chaque point pris et les connecte dans l'ordre de docs/MESH_OVERLAY.md CON-08 : les deux bouts d'une même
    courbe la ferment, les bouts restants fusionnent deux à deux, ce qui reste est épinglé en un seul pin (deux bouts
    et une courbe : les bouts fusionnent, puis le point fusionné est épinglé sur la courbe).
 

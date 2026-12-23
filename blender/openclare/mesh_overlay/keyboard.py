@@ -51,7 +51,7 @@ from . import (
 def in_keyboard_mode(context, event):
     """Whether a press or a key is for the keys of the curves: not on the
     column; a plain left press or click only in the keyboard mode, every
-    other key and click in any mode (docs/MESH_OVERLAY.md R2), as the tool hands
+    other key and click in any mode (docs/MESH_OVERLAY.md GES-02), as the tool hands
     them on (`keyboard.OPENCLARE_OT_loops_key`)."""
     tool = tool_state.active_tool(context)
     if tool is None or tool.idname != tool_state.LOOPS:
@@ -625,7 +625,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
                 return {"CANCELLED"}
             point = (point_edits.lone_point(owner, place), 0)
             self.show(owner, point)
-            # Near the cut of the mirror: on it (docs/MESH_OVERLAY.md M4).
+            # Near the cut of the mirror: on it (docs/MESH_OVERLAY.md MIR-16).
             return done(self, pins.land_on_mirror, context, owner, point, landing(context, owner, point))
 
         # Ctrl+click: an extrusion from the point chosen to the click.
@@ -684,7 +684,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
         selection.choose(owner, {point[0]: {point[1]}})
 
     def on_loop(self, context, owner, mouse, place):
-        """Alt+click (docs/MESH_OVERLAY.md DOM-12, DOM-18): a point on the loop
+        """Alt+click (docs/MESH_OVERLAY.md EDI-10, EDI-11): a point on the loop
         clicked; on a soft pin, the curves pinned there. What is chosen does
         not count."""
         for soft in pins.soft_pins(owner):
@@ -846,7 +846,7 @@ Pin mode: pin what the lasso takes"""
         met = set()
 
         def pinned():
-            # Round a stretch of the cut of the mirror: on it (docs/MESH_OVERLAY.md M4).
+            # Round a stretch of the cut of the mirror: on it (docs/MESH_OVERLAY.md MIR-17).
             said = pins.mirror_lasso(context, self.owner, points, lines, keep,
                                 lambda place: pixels.seen(context, self.owner, tree, place), met)
             return said if said is not None else pins.pin_inside(context, self.owner, points, lines, keep, met)
@@ -915,12 +915,12 @@ Pin mode: pin what the lasso takes"""
         found = {} if self.mode == "SET" else {k: set(points) for k, points in selection.chosen(owner).items()}
         taken = self.points_inside(context)
         if tool_state.select_filter(context) == "CURVES":
-            # A curve is taken as soon as the lasso touches its line.
+            # A curve is taken as soon as the lasso touches its line (OUT-05).
             for k in self.lines_inside(context, taken):
                 loop = loops.layer(owner.data).items[k]
                 if len(loop.controls) or edit_session.give_points(context, owner, k):
                     taken[k] = set(range(len(loops.layer(owner.data).items[k].controls)))
-        # What the filter takes of what the lasso went round (docs/MESH_OVERLAY.md R12).
+        # What the filter takes of what the lasso went round (docs/MESH_OVERLAY.md OUT-05).
         for k, points in selection.filtered(owner, taken, tool_state.select_filter(context)).items():
             if self.mode == "SUB":
                 found.get(k, set()).difference_update(points)
@@ -1250,7 +1250,7 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
     key: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     def invoke(self, context, event):
-        # The keys of the curves work whatever mode is lit (docs/MESH_OVERLAY.md R2):
+        # The keys of the curves work whatever mode is lit (docs/MESH_OVERLAY.md GES-03):
         # a mode has no key of its own, only its plain press or click. F
         # is the one exception: in a mode drawn with a circle round the
         # mouse, it sets the radius of the circle, as in Sculpt Mode.

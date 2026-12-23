@@ -23,7 +23,7 @@ a cube, as far as a radius drawn as a circle, and turns at their corners
 (`edge_snap`); the hard edges are those openclare finds on the forms of the
 object when it has some (`hooks.hard_edges_of`), else the folds of its
 mesh, and the edges marked sharp and the borders. The snap is set in the
-header only: the keys stay those of the curves (docs/MESH_OVERLAY.md R2).
+header only: the keys stay those of the curves (docs/MESH_OVERLAY.md GES-04).
 While the tool is active the circle of the snap is drawn round the mouse,
 in the colour of the marks, named beside it, dashed when the snap is off:
 what the next stroke does is seen before it is drawn.
@@ -130,10 +130,10 @@ def kept(context, owner, points, closed, marks, taken, tolerance):
 
 
 def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
-    """What a stroke let go makes (Draw, docs/MESH_OVERLAY.md DOM-03): clipped at the
+    """What a stroke let go makes (Draw, docs/MESH_OVERLAY.md DES-04): clipped at the
     cut of the mirror, each part on the side it starts on a loop, the first
-    the loop `taken` up (M2); their ends on the cut, or within `reach` of it,
-    held there (M4); pinned where they cross the other loops and where an end
+    the loop `taken` up (MIR-20); their ends on the cut, or within `reach` of it,
+    held there (MIR-16); pinned where they cross the other loops and where an end
     stops on one (`pins.pin_drawn`). Returns what was done, in words, or None
     if nothing was made. Where a pin cannot be laid, the loop stays as
     drawn."""
@@ -293,7 +293,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         if mirror.on_image(self.owner, tuple(start)):
             # Pressed on the side of the mirror's images: the stroke starts
             # where the mouse comes onto the side drawn on, at the cut
-            # (`wait`, docs/MESH_OVERLAY.md DOM-24).
+            # (`wait`, docs/MESH_OVERLAY.md MIR-18).
             self.waiting = tuple(start)
             # In only once the stroke runs: a press off the mesh, cancelled
             # above, would stay in for good (`tool_state.drawing`).
@@ -332,7 +332,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             self.stroke = trace.taken_up(points, closed, at_start, step, near, back=back)
             # An end on the cut of the mirror: the stroke goes on with the
             # loop on its side, or makes a new loop from the cut on the
-            # other side (`across`), as Extrude does (docs/MESH_OVERLAY.md DOM-24).
+            # other side (`across`), as Extrude does (docs/MESH_OVERLAY.md MIR-23).
             end = points[0] if at_start else points[-1]
             if not closed and mirror.on_cut(self.owner, end):
                 self.from_cut = (tuple(end), points, len(self.stroke.points))
@@ -414,7 +414,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             # closing changed.
             # Where the stroke would connect, judged under the mouse, not at
             # the head that lags it on the rope: the stroke as if it went on
-            # to the mouse (docs/MESH_OVERLAY.md DOM-03).
+            # to the mouse (docs/MESH_OVERLAY.md DES-07).
             self.under = pixels.hit(context, self.owner, self.tree, self.mouse)
             reaching = list(self.stroke.points) + ([tuple(self.under)] if self.under is not None else [])
             self.ahead = pins.drawn_pins(self.owner, reaching, self.stroke.closed, self.close * self.pixel, self.taken)
@@ -444,7 +444,7 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
     def across(self, point):
         """The stroke taken up from an end of a loop on the cut of the
         mirror made a new loop from there once its head, at `point`, is
-        across the cut from that loop (docs/MESH_OVERLAY.md DOM-24): the stroke
+        across the cut from that loop (docs/MESH_OVERLAY.md MIR-08): the stroke
         does not go on with a loop it could only stop on the cut. Whether it
         was."""
         if self.from_cut is None or self.taken is None or point is None:
@@ -757,7 +757,7 @@ def mirror_side(context, owner, in_region):
 
 
 def draw_mirror_side(context, owner, mouse, corner, properties):
-    """The mirror at the cursor of Draw (docs/MESH_OVERLAY.md DOM-24): an
+    """The mirror at the cursor of Draw (docs/MESH_OVERLAY.md AFF-15 to AFF-17): an
     arrow from the mouse towards the side drawn on, in the colour of the
     axis, with its name, "+X" or "-X", near the cut; on the side of the
     images, "starts on +X": a stroke pressed there starts where the mouse
@@ -918,10 +918,10 @@ class Cutter:
 
 
 def ring_made(context, owner, points, marks, tolerance, step):
-    """The loop a ring makes (Ring, DOM-05): closed; cut by the mirror, the
+    """The loop a ring makes (Ring, DES-14): closed; cut by the mirror, the
     part on the side drawn on, an open loop, its ends held on the cut; all on
     the side of the images, its image is made, on the side drawn on
-    (docs/MESH_OVERLAY.md DOM-24). Returns its index; None for none."""
+    (docs/MESH_OVERLAY.md MIR-21, MIR-22). Returns its index; None for none."""
     pieces = mirror.clipped_stroke(context, owner, points, True, mirror.ring_side(owner, points))
     if not pieces:
         axis = mirror.axis_of(owner)

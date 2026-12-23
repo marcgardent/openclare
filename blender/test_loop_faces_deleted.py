@@ -1,5 +1,5 @@
 """What is drawn on faces goes with them, as a drawing on a sheet goes with
-a piece cut out of it (docs/MESH_OVERLAY.md 1.4, Marc, 11 December 2026): each point
+a piece cut out of it (docs/MESH_OVERLAY.md FAC-03, Marc, 11 December 2026): each point
 of a loop knows the number of its face (`anchor.FACE`), and goes when that
 face is deleted, however it is deleted and however small or large the hole,
 while faces cut, dissolved or merged take no point away.

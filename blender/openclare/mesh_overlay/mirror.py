@@ -1,4 +1,4 @@
-"""The mirror of the loops (docs/MESH_OVERLAY.md, DOM-24, rules M1 to M4).
+"""The mirror of the loops (docs/MESH_OVERLAY.md, MIR-01 to MIR-25).
 
 The mirror is the plane through the origin of the object across one of its
 axes, a setting of each overlay (`MeshOverlay.mirror`); set to none, it
@@ -204,7 +204,7 @@ def across_from(owner, points, point):
     """Whether `point` lies across the cut from the loop of `points`, on the
     other side of the plane: a gesture from an end of that loop held on the
     cut to `point` makes a new loop there, rather than going on with that
-    one, which would stop on the cut (M2, M3)."""
+    one, which would stop on the cut (MIR-08, MIR-09)."""
     axis = axis_of(owner)
     if axis is None or on_image(owner, point):
         return False
@@ -252,7 +252,7 @@ def squared(curve, closed, index, axis, side, surface, share=1.0):
 
 
 def clipped(session, curve, share=1.0):
-    """`curve` for the loop of `session` with the mirror's rules (M2, M3):
+    """`curve` for the loop of `session` with the mirror's rules (MIR-08 to MIR-11):
     each control point beyond the cut, or held on it, put on the cut, held
     there, an end there leaving it square by `share` of its handle
     (`squared`). Returns (curve, the indices held, the axis); the curve as
@@ -312,7 +312,7 @@ def strays(context, owner):
 
 def held_place(context, owner, controls, place):
     """Where a pin of the points `controls` goes: `place`, or on the cut
-    nearest it when one of them is held there (M3)."""
+    nearest it when one of them is held there (MIR-12)."""
     axis = axis_of(owner)
     if axis is not None and any(is_held(control, axis) for control in controls):
         return onto_cut(context, owner, axis, place)
@@ -326,7 +326,7 @@ def crossing(a, b, axis):
 
 
 def clipped_stroke(context, owner, points, closed, side=0, project=True):
-    """A stroke clipped at the cut (M2): the parts of `points` on the side
+    """A stroke clipped at the cut (MIR-20): the parts of `points` on the side
     drawn on (or `side`), each [(points, closed)], each end made at the cut
     put on it (`project`) or where the stroke meets the plane. The stroke as
     it is when the mirror is off or it crosses nothing; nothing when it all
@@ -480,7 +480,7 @@ def tint_batch(context, owner, axis, side, shader):
 def draw_tint(context, owner):
     """The side drawn on of the mesh of `owner` tinted in the colour of the
     axis of its mirror, which is on, over the surface, behind what hides
-    it (docs/MESH_OVERLAY.md M1)."""
+    it (docs/MESH_OVERLAY.md AFF-14)."""
     axis, side = axis_of(owner), drawn_side(owner)
     if axis is None or not owner.visible_get():
         return

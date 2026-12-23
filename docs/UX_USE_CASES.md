@@ -841,7 +841,7 @@ Blender's Object Mode):
 | Result | The control point dissolved (KEYS-DISSOLVE) or deleted (KEYS-DELETE); a gesture for a pen, with no key |
 | Undo | one step |
 | Code | `edit.py`: `OPENCLARE_OT_loop_edit` (REMOVE, DISSOLVE), `point_edits.py`: `dissolve_points`, `delete_points` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 1d |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), SUP-01, SUP-05 |
 
 **Main scenario**
 
@@ -964,7 +964,7 @@ Blender's Object Mode):
 | Result | The points and their segments removed: the curves cut there; a piece left with fewer than two points, or that cannot be laid, removed |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_delete`; `point_edits.py`: `delete_points`; `bezier.py`: `pieces` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), SUP-01 to SUP-04 |
 
 **Main scenario**
 
@@ -977,7 +977,7 @@ Blender's Object Mode):
 **Extensions**
 
 - 1a. Nothing chosen: nothing happens.
-- 1b. Any mode of the tool: the same (MESH_OVERLAY.md R2).
+- 1b. Any mode of the tool: the same (MESH_OVERLAY.md GES-03).
 
 ### KEYS-DISSOLVE · Dissolve the chosen points
 
@@ -988,7 +988,7 @@ Blender's Object Mode):
 | Result | The points removed, the curves closed between the points left, their line kept |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_dissolve`; `bezier.py`: `dissolved` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-15 1c |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), SUP-05, SUP-06 |
 
 **Main scenario**
 
@@ -1012,7 +1012,7 @@ Blender's Object Mode):
 | Result | Each pinned point unpinned; each curve split at its other points chosen that are not ends |
 | Undo | one step |
 | Code | `keyboard.py`: `OPENCLARE_OT_loops_split`, `OPENCLARE_TL_loop_split`; `point_edits.py`: `split_points`; `bezier.py`: `split_runs` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-20 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), SUP-08 to SUP-12 |
 
 **Main scenario**
 
@@ -1035,10 +1035,10 @@ Blender's Object Mode):
 |---|---|
 | Place | Draw on Mesh tool: the header of the keyboard mode; the Extrude mode; Shift Space |
 | Preconditions | The target is a mesh |
-| Result | Every key of the keyboard mode has a gesture with no key held (docs/MESH_OVERLAY.md, "Keyboard and pen") |
+| Result | Every key of the keyboard mode has a gesture with no key held (docs/MESH_OVERLAY.md, "Shortcuts") |
 | Undo | one step each, as its key |
 | Code | `tool_state.py`: `pen_mode`; `selection.py`: `click_choose`; `keyboard.py`: `draw_header`, `OPENCLARE_MT_loops_select`, `OPENCLARE_MT_loops_curve`, `OPENCLARE_OT_loops_transform_button`, `OPENCLARE_OT_loops_select_linked`, `OPENCLARE_OT_loops_cyclic`, `OPENCLARE_TL_loop_extrude`; `column.py`: `OPENCLARE_MT_loops_modes` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-02, DOM-06 to DOM-08, DOM-13, DOM-14 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), RAC-01 to RAC-35 |
 
 **Main scenario**
 
@@ -1167,7 +1167,7 @@ Blender's Object Mode):
 | Result | The curves kept on one side of the plane of symmetry, points pinned on its cut; the remesh follows each curve and its image |
 | Undo | each gesture, as without the mirror |
 | Code | `mirror.py` (the cut, the clip, the mirror pins), called by `edit_session.Session.take`, `draw`, `pins` |
-| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), DOM-24, rules M1 to M4 |
+| Proposal | [MESH_OVERLAY.md](MESH_OVERLAY.md), MIR-01 to MIR-25 |
 
 **Main scenario**
 

@@ -311,7 +311,7 @@ is cut there, as Delete cuts it, rather than run through the points left; a segm
 over faces deleted is cut too; since 10 December 2026 (Marc), each piece ends on the rim of the hole,
 where its line leaves the surface, a control point put there; since 11 December 2026 (Marc), a point
 knows its face by a hidden face attribute, `.openclare_face`, copied to the faces cut from it, and
-goes when that number is gone, as a drawing goes with a piece cut out of a sheet (docs/MESH_OVERLAY.md 1.4).
+goes when that number is gone, as a drawing goes with a piece cut out of a sheet (docs/MESH_OVERLAY.md FAC-03).
 Its counts and, for a label, its filler go with it. The edge
 cases:
 

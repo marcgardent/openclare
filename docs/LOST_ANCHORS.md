@@ -2,7 +2,7 @@
 
 *[Version française](LOST_ANCHORS.fr.md)*
 
-<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.4). Read in the code at commit <code>21057d7</code>.</p>
+<p class="subtitle">A curve drawn on the mesh is anchored to its faces. When an edit changes these faces, the anchors are lost. openclare observes the change, decides for each point whether the surface was deleted or remade, then cuts the curve or projects it again. The rule, without any software, is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (FAC-01 to FAC-08). Read in the code at commit <code>21057d7</code>.</p>
 
 ## The short answer
 

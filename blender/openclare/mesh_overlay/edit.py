@@ -209,7 +209,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         kind_of = tool_state.select_filter(context)
         if mode == tool_state.LOOPS and kind_of == "PINS" and kind == "POINT" and \
                 not selection.is_pinned(loops.layer(owner.data).items[index].controls[control]):
-            # Pins (docs/MESH_OVERLAY.md R12): a free point is not taken; a click
+            # Pins (docs/MESH_OVERLAY.md OUT-05): a free point is not taken; a click
             # chooses none, a drag draws a lasso.
             return {"PASS_THROUGH"}
         if mode == tool_state.LOOPS and kind_of == "PINS" and kind == "LINE":
@@ -220,7 +220,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             # What is dragged is what is selected, as Blender's tweak: the
             # point, or the whole curve for a line, for Slide (it moves the
             # curve whole) or in Curves with Select; Edit Loop stays on the
-            # point it presses (R12).
+            # point it presses (SEL-03).
             whole = self.action == "SLIDE" or kind_of == "CURVES" and mode == tool_state.LOOPS
             take_pressed(context, owner, kind, index, control, whole)
         self.owner, self.mouse = owner, mouse
@@ -283,7 +283,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 # header's mode says (Set, Extend, Subtract: a pen).
                 found = (self.drag.kind, self.drag.session.index, self.drag.control)
                 if tool_state.select_filter(context) == "CURVES" and tool_state.loop_tool(context) == tool_state.LOOPS:
-                    # Curves (docs/MESH_OVERLAY.md R12): Select takes the curve whole;
+                    # Curves (docs/MESH_OVERLAY.md OUT-05): Select takes the curve whole;
                     # the other tools' clicks stay on the point they press.
                     found = ("LINE",) + found[1:]
                 selection.click_choose(self.owner, found, tool_state.pen_mode(context))

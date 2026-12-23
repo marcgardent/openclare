@@ -370,7 +370,7 @@ def reanchor(context, owner, index, before=None):
     """Loop `index`, anchored on faces that are no longer the mesh's, laid
     again from where its points are: each on the nearest place of the
     surface. What was drawn on faces deleted goes with them, as a drawing
-    on a sheet goes with a piece cut out of it (docs/MESH_OVERLAY.md 1.4, Marc, 11
+    on a sheet goes with a piece cut out of it (docs/MESH_OVERLAY.md FAC-03, Marc, 11
     December 2026): a point goes if the number of its face (`FACE`) is no
     longer the mesh's and no face is left where it was (a dissolve keeps
     only one of the numbers of the faces it merges). The loop is cut on the

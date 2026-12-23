@@ -198,7 +198,7 @@ session = edit_session.Session(bpy.context, ball, 0)
 assert 2 <= len(session.curve) <= 8 and not loop.controls
 assert session.take(session.curve) and len(loop.controls) == len(session.curve)
 # Each tool has one press of the mouse and no key of its own (docs/MESH_OVERLAY.md
-# R2): the keys are those of the curves.
+# GES-04): the keys are those of the curves.
 for tool in edit.TOOLS:
     assert all(set(entry[1]) == {"type", "value"} for entry in tool.bl_keymap), tool
     assert [entry[1]["type"] for entry in tool.bl_keymap].count("LEFTMOUSE") == 1, tool

@@ -204,7 +204,7 @@ class OPENCLARE_OT_loops_mode(bpy.types.Operator):
 
 def filter_changed(context):
     """A mode the new filter does not show gives way to Select. What is
-    chosen stays as it was: the keys act on it in every filter (R12)."""
+    chosen stays as it was: the keys act on it in every filter (OUT-07)."""
     tool = tool_state.active_tool(context)
     if tool is None or tool.idname != tool_state.LOOPS:
         return
@@ -278,7 +278,7 @@ def keymap():
     """The press of the column first, and a drag that does nothing in a mode
     acting on a click only, then the plain presses and clicks of each mode (each lets the others' pass, the settings of the tool given to
     its operator), then the keys and the clicks with a modifier, all of the
-    curves (docs/MESH_OVERLAY.md R2)."""
+    curves (docs/MESH_OVERLAY.md GES-03)."""
     entries = [(OPENCLARE_OT_loops_pick.bl_idname, {"type": "LEFTMOUSE", "value": "PRESS"}, None),
                (OPENCLARE_OT_loops_drag_nothing.bl_idname, {"type": "LEFTMOUSE", "value": "CLICK_DRAG"}, None)]
     handed = []
