@@ -259,7 +259,7 @@ Quand deux points A et B sont réunis :
 - **EXT-01** Extruder agit sur chaque point sélectionné.
 - **EXT-02** Extruder un bout prolonge sa courbe d'un point.
 - **EXT-03** Extruder un point intérieur crée une nouvelle courbe, dont le premier point lui est épinglé.
-- **EXT-04** Après E, les nouveaux points suivent la souris jusqu'au clic.
+- **EXT-04** Après E, les nouveaux points suivent la souris jusqu'au clic, et chaque courbe est à tout moment celle que Ctrl+clic ferait à cet endroit.
 - **EXT-05** Sans sélection, Ctrl+clic crée un point seul, départ d'une nouvelle courbe.
 - **EXT-06** Un nouveau point posé à moins de 12 pixels d'un autre point s'y connecte.
 - **EXT-07** Un nouveau point posé à moins de 12 pixels d'une autre ligne y est épinglé, à la plus proche s'il y en a plusieurs.
