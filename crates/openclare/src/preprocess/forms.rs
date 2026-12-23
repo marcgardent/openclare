@@ -47,8 +47,9 @@ use super::imprint::{GuideCurve, imprint};
 use super::{Isotropic, MOST_TRIANGLES, cleaned, decimate, isotropic};
 use crate::error::Result;
 use crate::math::{INVALID, Vec3};
-use crate::mesh::{Topology, TriMesh};
+use crate::mesh::{TriMesh, topology::twins};
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 /// A grain thinner than this share of the detail is none: a source with no
 /// thicker grain anywhere is its own forms, as it is.
@@ -84,6 +85,12 @@ pub struct Forms {
 /// edges between two of them; only the rest is remeshed and smoothed. Empty
 /// for none: every face is small.
 pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
+    forms_until(source, detail, held, &Stop::default())
+}
+
+/// As [`forms`], given up soon after `stop` is set, by any thread:
+/// [`crate::Error::Cancelled`].
+pub fn forms_until(source: &TriMesh, detail: f64, held: &[bool], stop: &Stop) -> Result<Forms> {
     let (source, origin) = cleaned(source)?;
     let held: Vec<bool> = origin.iter().map(|&v| held.get(v as usize).copied().unwrap_or(false)).collect();
     if !(detail.is_finite() && detail > 0.0) || held.iter().all(|&h| h) {
@@ -102,14 +109,8 @@ pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
     }
     let edge = detail / 3.0;
     let triangles = kept + ((4.0 * small_area / (3.0f64.sqrt() * edge * edge)).ceil() as usize).max(4);
-    let topology = Topology::build(&source);
-    let borders: Vec<[u32; 2]> = (0..topology.opposite.len())
-        .filter(|&h| topology.opposite[h] == INVALID)
-        .map(|h| {
-            let tri = source.triangles[h / 3];
-            [tri[h % 3], tri[(h + 1) % 3]]
-        })
-        .collect();
+    stop.check()?;
+    let borders = borders_of(&source);
     // The edges between two held vertices are lines that stay.
     let mut lines = borders.clone();
     for tri in &source.triangles {
@@ -120,7 +121,9 @@ pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
             }
         }
     }
+    stop.check()?;
     let surface = Bvh::build(&source);
+    stop.check()?;
     let face_normals: Vec<Vec3> =
         (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
     let border_segments: Vec<[Vec3; 3]> = borders
@@ -141,30 +144,45 @@ pub fn forms(source: &TriMesh, detail: f64, held: &[bool]) -> Result<Forms> {
         }
     }
     if mesh.triangle_count() > 2 * triangles {
-        decimate::decimate(&mut mesh, 2 * triangles);
+        decimate::decimate(&mut mesh, 2 * triangles, stop);
     }
     let target = isotropic::Target { surface: &surface, face_normals: &face_normals, features: border_lines.as_ref() };
     let most = MOST_TRIANGLES * triangles.max(mesh.triangle_count());
-    isotropic::remesh(&mut mesh, &target, edge, Isotropic::default().iterations, most, None);
+    isotropic::remesh(&mut mesh, &target, edge, Isotropic::default().iterations, most, None, stop);
+    stop.check()?;
     let (mut mesh, pinned) = mesh.finish_pinned();
     // Each vertex lies on the source yet: the room it has is the thickness
     // of the grain there.
-    let room = envelope::thickness(&surface, &mesh.positions, detail);
+    let room = envelope::thickness(&surface, &mesh.positions, detail, stop);
+    stop.check()?;
     if room.iter().all(|&room| room <= NO_GRAIN * detail) {
         let on_source = source.positions.clone();
         return Ok(Forms { mesh: source, on_source });
     }
     let start = Bvh::from_triangles(mesh.positions.iter().map(|&p| [p, p, p]).collect());
-    smooth(&mut mesh, detail, &pinned);
-    let mut mesh = sharpened(mesh, &pinned, detail, &border_segments);
+    smooth(&mut mesh, detail, &pinned, stop)?;
+    let mut mesh = sharpened(mesh, &pinned, detail, &border_segments, stop)?;
     // The forms brought back into the envelope, each vertex with the room
     // of the point it was nearest to before the smoothing.
     mesh.positions.par_iter_mut().for_each(|p| {
         let room = start.closest_point(*p).map_or(0.0, |hit| room[hit.triangle as usize]);
         *p = within(&surface, *p, room);
     });
-    let on_source = mesh.positions.iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
+    stop.check()?;
+    let on_source = mesh.positions.par_iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
     Ok(Forms { mesh, on_source })
+}
+
+/// The edges of `mesh` on its open borders.
+fn borders_of(mesh: &TriMesh) -> Vec<[u32; 2]> {
+    let (opposite, _) = twins(mesh);
+    (0..opposite.len())
+        .filter(|&h| opposite[h] == INVALID)
+        .map(|h| {
+            let tri = mesh.triangles[h / 3];
+            [tri[h % 3], tri[(h + 1) % 3]]
+        })
+        .collect()
 }
 
 /// The faces of a mesh, and those that share an edge with each.
@@ -172,13 +190,66 @@ struct Faces {
     centres: Vec<Vec3>,
     areas: Vec<f64>,
     normals: Vec<Vec3>,
-    beside: Vec<Vec<u32>>,
+    /// The face across each edge, or [`INVALID`].
+    beside: Vec<[u32; 3]>,
+}
+
+/// The faces found round one, in the order they were, kept from one search
+/// to the next for the room they take.
+#[derive(Default)]
+struct Found {
+    faces: Vec<u32>,
+    /// Those faces again, each in the first free slot from the one its
+    /// number says, no more than half of them taken: whether a face is
+    /// found already is asked for each edge met. A slot is taken if it is
+    /// of this search.
+    slots: Vec<(u32, u32)>,
+    search: u32,
+}
+
+impl Found {
+    fn clear(&mut self) {
+        self.faces.clear();
+        if self.slots.is_empty() || self.search == u32::MAX {
+            self.slots = vec![(0, 0); self.slots.len().max(256)];
+            self.search = 0;
+        }
+        self.search += 1;
+    }
+
+    /// The slot `face` is in, or the free one it would go in; whether it is
+    /// there.
+    fn slot(&self, face: u32) -> (usize, bool) {
+        let last = self.slots.len() - 1;
+        let mut at = (face.wrapping_mul(0x9E37_79B9) >> 7) as usize & last;
+        loop {
+            match self.slots[at] {
+                (search, _) if search != self.search => return (at, false),
+                (_, there) if there == face => return (at, true),
+                _ => at = (at + 1) & last,
+            }
+        }
+    }
+
+    fn push(&mut self, slot: usize, face: u32) {
+        self.slots[slot] = (self.search, face);
+        self.faces.push(face);
+        if 2 * self.faces.len() > self.slots.len() {
+            self.slots = vec![(0, 0); 2 * self.slots.len()];
+            self.search = 1;
+            for k in 0..self.faces.len() {
+                let (slot, _) = self.slot(self.faces[k]);
+                self.slots[slot] = (1, self.faces[k]);
+            }
+        }
+    }
 }
 
 impl Faces {
-    fn of(mesh: &TriMesh, topology: &Topology) -> Self {
+    fn of(mesh: &TriMesh) -> Self {
+        let (opposite, _) = twins(mesh);
         let beside = (0..mesh.triangles.len())
-            .map(|f| (0..3).map(|k| topology.opposite[3 * f + k]).filter(|&h| h != INVALID).map(|h| h / 3).collect())
+            .map(|f| [0, 1, 2].map(|k| opposite[3 * f + k]).map(|h| if h == INVALID { h } else { h / 3 }))
             .collect();
         let mut faces = Faces { centres: Vec::new(), areas: Vec::new(), normals: Vec::new(), beside };
         faces.measure(mesh);
@@ -194,20 +265,26 @@ impl Faces {
 
     /// The faces whose centres are within `radius` of that of `f`, reached
     /// from it across edges: `f` first.
-    fn around(&self, f: usize, radius: f64, found: &mut Vec<u32>) {
+    fn around<'a>(&self, f: usize, radius: f64, found: &'a mut Found) -> &'a [u32] {
         found.clear();
-        found.push(f as u32);
+        let (slot, _) = found.slot(f as u32);
+        found.push(slot, f as u32);
         let centre = self.centres[f];
         let mut next = 0;
-        while next < found.len() {
-            let at = found[next] as usize;
+        while next < found.faces.len() {
+            let at = found.faces[next] as usize;
             next += 1;
             for &g in &self.beside[at] {
-                if !found.contains(&g) && (self.centres[g as usize] - centre).length_squared() <= radius * radius {
-                    found.push(g);
+                if g == INVALID || (self.centres[g as usize] - centre).length_squared() > radius * radius {
+                    continue;
+                }
+                let (slot, there) = found.slot(g);
+                if !there {
+                    found.push(slot, g);
                 }
             }
         }
+        &found.faces
     }
 }
 
@@ -227,12 +304,11 @@ fn within(surface: &Bvh, p: Vec3, room: f64) -> Vec3 {
 /// Smooths `mesh` in place at `detail`: a guided filter of its normals,
 /// then its vertices fitted to them (see the module), those `held` left
 /// where they are.
-fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
+fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool], stop: &Stop) -> Result<()> {
     if mesh.triangles.is_empty() {
-        return;
+        return Ok(());
     }
-    let topology = Topology::build(mesh);
-    let mut faces = Faces::of(mesh, &topology);
+    let mut faces = Faces::of(mesh);
     let patch = 0.5 * detail;
     let reach = detail;
     let space_width = 0.5 * detail;
@@ -242,8 +318,11 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
         // and how uneven it is: the farthest its normals turn from it.
         let patches: Vec<(Vec3, f64)> = (0..count)
             .into_par_iter()
-            .map_init(Vec::new, |found, f| {
-                faces.around(f, patch, found);
+            .map_init(Found::default, |found, f| {
+                if stop.is_set() {
+                    return (Vec3::ZERO, 0.0);
+                }
+                let found = faces.around(f, patch, found);
                 let mean = found
                     .iter()
                     .fold(Vec3::ZERO, |sum, &g| sum + faces.normals[g as usize] * faces.areas[g as usize])
@@ -256,8 +335,11 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
         // that is of the patches centred within half the detail of it.
         let guides: Vec<Vec3> = (0..count)
             .into_par_iter()
-            .map_init(Vec::new, |found, f| {
-                faces.around(f, patch, found);
+            .map_init(Found::default, |found, f| {
+                if stop.is_set() {
+                    return Vec3::ZERO;
+                }
+                let found = faces.around(f, patch, found);
                 let best = found
                     .iter()
                     .min_by(|&&a, &&b| patches[a as usize].1.total_cmp(&patches[b as usize].1))
@@ -268,8 +350,11 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
             .collect();
         let normals: Vec<Vec3> = (0..count)
             .into_par_iter()
-            .map_init(Vec::new, |found, f| {
-                faces.around(f, reach, found);
+            .map_init(Found::default, |found, f| {
+                if stop.is_set() {
+                    return Vec3::ZERO;
+                }
+                let found = faces.around(f, reach, found);
                 let filtered = found.iter().fold(Vec3::ZERO, |sum, &g| {
                     let g = g as usize;
                     let apart = (faces.centres[g] - faces.centres[f]).length_squared();
@@ -283,6 +368,7 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
                 if filtered == Vec3::ZERO { faces.normals[f] } else { filtered }
             })
             .collect();
+        stop.check()?;
         faces.normals = normals;
     }
     // The vertices fitted to the planes of their faces, the normals filtered
@@ -295,7 +381,8 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
         }
     }
     for _ in 0..VERTEX_PASSES {
-        let centres: Vec<Vec3> = (0..count).map(|f| centre_of(mesh, f)).collect();
+        stop.check()?;
+        let centres: Vec<Vec3> = (0..count).into_par_iter().map(|f| centre_of(mesh, f)).collect();
         let moved: Vec<Vec3> = mesh
             .positions
             .par_iter()
@@ -314,6 +401,7 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool]) {
             .collect();
         mesh.positions = moved;
     }
+    Ok(())
 }
 
 /// The least angle, in degrees, between the two sides of a crease: that of
@@ -347,11 +435,12 @@ struct Beside {
 /// lines of edges, as a guide curve is into the work mesh; and the forms
 /// are remeshed once more, on their shape with the bands folded sharp, the
 /// lines held on the creases.
-fn sharpened(mesh: TriMesh, held: &[bool], detail: f64, borders: &[[Vec3; 3]]) -> TriMesh {
-    let beside = creases_of(&mesh, held, detail);
-    let (curves, corners) = crease_curves(&mesh, &beside, detail);
+fn sharpened(mesh: TriMesh, held: &[bool], detail: f64, borders: &[[Vec3; 3]], stop: &Stop) -> Result<TriMesh> {
+    let beside = creases_of(&mesh, held, detail, stop);
+    stop.check()?;
+    let (curves, corners) = crease_curves(&mesh, &beside, detail, stop)?;
     if curves.is_empty() {
-        return mesh;
+        return Ok(mesh);
     }
     // The shape with its bands folded sharp: each vertex beside a crease on
     // it. Its triangles across a band are flat, and only stand for where
@@ -369,14 +458,8 @@ fn sharpened(mesh: TriMesh, held: &[bool], detail: f64, borders: &[[Vec3; 3]]) -
     let (sharp_surface, sharp_normals) = (Bvh::build(&sharp), normals_of(&sharp));
     // The lines of the first remesh: its borders, and the edges of the
     // large faces held.
-    let topology = Topology::build(&mesh);
-    let mut lines: Vec<[u32; 2]> = (0..topology.opposite.len())
-        .filter(|&h| topology.opposite[h] == INVALID)
-        .map(|h| {
-            let tri = mesh.triangles[h / 3];
-            [tri[h % 3], tri[(h + 1) % 3]]
-        })
-        .collect();
+    stop.check()?;
+    let mut lines = borders_of(&mesh);
     for tri in &mesh.triangles {
         for k in 0..3 {
             let (a, b) = (tri[k], tri[(k + 1) % 3]);
@@ -391,8 +474,10 @@ fn sharpened(mesh: TriMesh, held: &[bool], detail: f64, borders: &[[Vec3; 3]]) -
             dynamic.pin(v as u32);
         }
     }
-    imprint(&mut dynamic, &smooth_surface, &smooth_normals, &curves);
-    meet_at_corners(&mut dynamic, &corners, detail);
+    stop.check()?;
+    imprint(&mut dynamic, &smooth_surface, &smooth_normals, &curves, stop);
+    stop.check()?;
+    meet_at_corners(&mut dynamic, &corners, detail, stop)?;
     let edge = detail / 3.0;
     weld_ends(&mut dynamic, edge);
     let mut segments = borders.to_vec();
@@ -402,18 +487,19 @@ fn sharpened(mesh: TriMesh, held: &[bool], detail: f64, borders: &[[Vec3; 3]]) -
     let features = Bvh::from_triangles(segments);
     let target = isotropic::Target { surface: &sharp_surface, face_normals: &sharp_normals, features: Some(&features) };
     let most = MOST_TRIANGLES * mesh.triangles.len();
-    isotropic::remesh(&mut dynamic, &target, edge, Isotropic::default().iterations, most, None);
+    isotropic::remesh(&mut dynamic, &target, edge, Isotropic::default().iterations, most, None, stop);
+    stop.check()?;
     // The lines relaxed onto the creases: a line that runs on past the end
     // of its crease has its vertices there all brought onto that end.
     weld_ends(&mut dynamic, edge);
-    dynamic.finish_pinned().0
+    Ok(dynamic.finish_pinned().0)
 }
 
 /// For each vertex beside a crease of `mesh`, where the crease is: one
 /// whose faces round it lie on two planes, apart by a hard edge at least,
 /// or three at a corner, some of its own faces off its side. A vertex
 /// whose faces all lie on one side is a row away from the crease.
-fn creases_of(mesh: &TriMesh, held: &[bool], detail: f64) -> Vec<Option<Beside>> {
+fn creases_of(mesh: &TriMesh, held: &[bool], detail: f64, stop: &Stop) -> Vec<Option<Beside>> {
     let count = mesh.triangles.len();
     let normals: Vec<Vec3> = (0..count).map(|f| mesh.area_vector(f).normalize_or_zero()).collect();
     let centres: Vec<Vec3> = (0..count).map(|f| centre_of(mesh, f)).collect();
@@ -429,7 +515,7 @@ fn creases_of(mesh: &TriMesh, held: &[bool], detail: f64) -> Vec<Option<Beside>>
         .into_par_iter()
         .map(|v| {
             let p = mesh.positions[v];
-            if held[v] || around_vertex[v].is_empty() {
+            if stop.is_set() || held[v] || around_vertex[v].is_empty() {
                 return None;
             }
             // The faces of the two rings round the vertex.
@@ -514,7 +600,12 @@ fn creases_of(mesh: &TriMesh, held: &[bool], detail: f64) -> Vec<Option<Beside>>
 /// length and how far its ends are from the crease), its branches shorter
 /// than `detail` cut off; each run of it between two ends or forks is a
 /// curve, along the points of the creases its vertices are beside.
-fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec<GuideCurve>, Vec<Vec3>) {
+fn crease_curves(
+    mesh: &TriMesh,
+    beside: &[Option<Beside>],
+    detail: f64,
+    stop: &Stop,
+) -> Result<(Vec<GuideCurve>, Vec<Vec3>)> {
     let n = mesh.positions.len();
     let mut edges: Vec<(f64, u32, u32)> = Vec::new();
     let mut seen: HashSet<(u32, u32)> = HashSet::new();
@@ -571,6 +662,7 @@ fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec
     };
     // The branches shorter than the detail cut off, ends of the tree first.
     loop {
+        stop.check()?;
         let mut changed = false;
         for leaf in 0..n as u32 {
             if tree[leaf as usize].len() != 1 {
@@ -593,6 +685,7 @@ fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec
     // vertex and another a hair apart made one.
     let mut corners: Vec<(Vec3, usize)> = Vec::new();
     for beside in beside.iter().flatten().filter(|beside| beside.corner) {
+        stop.check()?;
         match corners.iter_mut().find(|(at, _)| at.distance(beside.on_crease) < 0.5 * detail) {
             Some((at, count)) => {
                 *at = (*at * *count as f64 + beside.on_crease) / (*count + 1) as f64;
@@ -606,6 +699,7 @@ fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec
     let mut curves = Vec::new();
     let mut done: HashSet<(u32, u32)> = HashSet::new();
     for start in 0..n as u32 {
+        stop.check()?;
         if tree[start as usize].is_empty() || tree[start as usize].len() == 2 {
             continue;
         }
@@ -651,7 +745,7 @@ fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec
             }
         }
     }
-    (curves, corners)
+    Ok((curves, corners))
 }
 
 /// Joins the creases that end at a corner. A curve is cut into the mesh
@@ -660,12 +754,13 @@ fn crease_curves(mesh: &TriMesh, beside: &[Option<Beside>], detail: f64) -> (Vec
 /// triangle of folds between them. The ends by each corner are joined, by
 /// the shortest way along edges, to the one nearest the corner, which goes
 /// onto it.
-fn meet_at_corners(mesh: &mut DynamicMesh, corners: &[Vec3], detail: f64) {
+fn meet_at_corners(mesh: &mut DynamicMesh, corners: &[Vec3], detail: f64, stop: &Stop) -> Result<()> {
     let ends: Vec<u32> = (0..mesh.vertex_count() as u32)
         .filter(|&v| mesh.is_live_vertex(v) && !mesh.is_pinned(v) && mesh.feature_degree(v) != 2)
         .filter(|&v| mesh.feature_degree(v) > 0)
         .collect();
     for &corner in corners {
+        stop.check()?;
         let mut near: Vec<u32> =
             ends.iter().copied().filter(|&v| mesh.positions[v as usize].distance(corner) < detail).collect();
         if near.is_empty() {
@@ -693,6 +788,7 @@ fn meet_at_corners(mesh: &mut DynamicMesh, corners: &[Vec3], detail: f64) {
             mesh.refresh_corner(v);
         }
     }
+    Ok(())
 }
 
 /// The shortest way from `from` to `to` along edges of `mesh`, through

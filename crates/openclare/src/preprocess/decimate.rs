@@ -7,9 +7,11 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use glam::DMat3;
+use rayon::prelude::*;
 
 use super::dynamic_mesh::DynamicMesh;
 use crate::math::Vec3;
+use crate::stop::Stop;
 
 /// Weight of the planes that pin feature edges in place, relative to the
 /// ordinary face planes.
@@ -92,16 +94,15 @@ impl Ord for Candidate {
 }
 
 /// Collapses edges, cheapest first, until `target_triangles` remain or no
-/// collapse is possible any more.
-pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize) {
+/// collapse is possible any more; fewer of them once `stop` is set.
+pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize, stop: &Stop) {
     let mut quadrics = vertex_quadrics(mesh);
     let mut stamps = vec![0u32; mesh.vertex_count()];
-    let mut heap = BinaryHeap::new();
-    for (a, b) in mesh.edges() {
-        heap.extend(price(mesh, &quadrics, &stamps, a, b));
-    }
+    let priced: Vec<Candidate> =
+        mesh.edges().into_par_iter().filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+    let mut heap = BinaryHeap::from(priced);
 
-    while mesh.triangle_count() > target_triangles {
+    while mesh.triangle_count() > target_triangles && !stop.is_set() {
         let Some(candidate) = heap.pop() else { break };
         let Candidate { from, to, position, .. } = candidate;
         let current = (stamps[from as usize], stamps[to as usize]);

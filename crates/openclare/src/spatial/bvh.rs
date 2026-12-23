@@ -14,6 +14,75 @@ struct Node {
     count: u32,
 }
 
+/// More triangles than this under a node, and its two sides are built at the
+/// same time.
+const AT_ONCE: usize = 4096;
+
+/// How many nodes the tree over `count` triangles has, and that over one
+/// more: the halves a node is split into are of `count / 2` or one more.
+fn nodes_over(count: usize) -> (usize, usize) {
+    if count < LEAF_SIZE {
+        return (1, 1);
+    }
+    let (half, more) = nodes_over(count / 2);
+    let sides = if count % 2 == 0 { (half + half, half + more) } else { (half + more, more + more) };
+    (if count <= LEAF_SIZE { 1 } else { 1 + sides.0 }, 1 + sides.1)
+}
+
+/// What the nodes are built from.
+#[derive(Clone, Copy)]
+struct Building<'a> {
+    corners: &'a [[Vec3; 3]],
+    centroids: &'a [Vec3],
+}
+
+impl Building<'_> {
+    /// Builds `node` over the triangles of `order`, the slots from `start`
+    /// on, and all the nodes under it, `below`, whose first is of index
+    /// `first`: its two children, then all those under the left one, then
+    /// all those under the right one.
+    fn node(self, node: &mut Node, below: &mut [Node], first: usize, order: &mut [u32], start: usize) {
+        let (mut min, mut max) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        let (mut centroid_min, mut centroid_max) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        for &t in &*order {
+            for corner in self.corners[t as usize] {
+                min = min.min(corner);
+                max = max.max(corner);
+            }
+            centroid_min = centroid_min.min(self.centroids[t as usize]);
+            centroid_max = centroid_max.max(self.centroids[t as usize]);
+        }
+
+        let count = order.len();
+        if count <= LEAF_SIZE {
+            *node = Node { min, max, first: start as u32, count: count as u32 };
+            return;
+        }
+
+        // Median split along the widest axis of the centroids.
+        let axis = (centroid_max - centroid_min).max_position();
+        let middle = count / 2;
+        order.select_nth_unstable_by(middle, |&a, &b| {
+            self.centroids[a as usize][axis].total_cmp(&self.centroids[b as usize][axis])
+        });
+
+        *node = Node { min, max, first: first as u32, count: 0 };
+        let (children, below) = below.split_at_mut(2);
+        let [left, right] = children else { unreachable!() };
+        let under_left = nodes_over(middle).0 - 1;
+        let (below_left, below_right) = below.split_at_mut(under_left);
+        let (order_left, order_right) = order.split_at_mut(middle);
+        let mut on_left = || self.node(left, below_left, first + 2, order_left, start);
+        let mut on_right = || self.node(right, below_right, first + 2 + under_left, order_right, start + middle);
+        if count > AT_ONCE {
+            rayon::join(on_left, on_right);
+        } else {
+            on_left();
+            on_right();
+        }
+    }
+}
+
 /// Result of a closest-point query.
 #[derive(Clone, Copy, Debug)]
 pub struct Hit {
@@ -42,41 +111,11 @@ impl Bvh {
     pub fn from_triangles(corners: Vec<[Vec3; 3]>) -> Self {
         let centroids: Vec<Vec3> = corners.iter().map(|c| (c[0] + c[1] + c[2]) / 3.0).collect();
         let empty = Node { min: Vec3::ZERO, max: Vec3::ZERO, first: 0, count: 0 };
-        let mut bvh = Self { nodes: vec![empty], order: (0..corners.len() as u32).collect(), corners };
-        bvh.build_node(0, 0, bvh.order.len(), &centroids);
-        bvh
-    }
-
-    fn build_node(&mut self, node: usize, start: usize, end: usize, centroids: &[Vec3]) {
-        let (mut min, mut max) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        let (mut centroid_min, mut centroid_max) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for &t in &self.order[start..end] {
-            for corner in self.corners[t as usize] {
-                min = min.min(corner);
-                max = max.max(corner);
-            }
-            centroid_min = centroid_min.min(centroids[t as usize]);
-            centroid_max = centroid_max.max(centroids[t as usize]);
-        }
-
-        if end - start <= LEAF_SIZE {
-            self.nodes[node] = Node { min, max, first: start as u32, count: (end - start) as u32 };
-            return;
-        }
-
-        // Median split along the widest axis of the centroids.
-        let axis = (centroid_max - centroid_min).max_position();
-        let middle = (start + end) / 2;
-        self.order[start..end].select_nth_unstable_by(middle - start, |&a, &b| {
-            centroids[a as usize][axis].total_cmp(&centroids[b as usize][axis])
-        });
-
-        let left = self.nodes.len();
-        self.nodes[node] = Node { min, max, first: left as u32, count: 0 };
-        self.nodes.push(self.nodes[node]);
-        self.nodes.push(self.nodes[node]);
-        self.build_node(left, start, middle, centroids);
-        self.build_node(left + 1, middle, end, centroids);
+        let mut order: Vec<u32> = (0..corners.len() as u32).collect();
+        let mut nodes = vec![empty; nodes_over(order.len()).0];
+        let (root, below) = nodes.split_at_mut(1);
+        Building { corners: &corners, centroids: &centroids }.node(&mut root[0], below, 1, &mut order, 0);
+        Self { nodes, order, corners }
     }
 
     /// Area-weighted normal of triangle `t`, the way its corners turn.
@@ -323,6 +362,32 @@ mod tests {
                 .fold(f64::INFINITY, f64::min);
             let hit = bvh.closest_point(p).unwrap();
             assert!((hit.distance_squared - brute).abs() < 1e-12);
+        }
+    }
+
+    /// The nodes counted before the tree is built are those it has: each is
+    /// reached once from the root, and each triangle lies in one leaf.
+    #[test]
+    fn every_node_and_every_triangle_has_its_place() {
+        let mut rng = Rng::new(3);
+        for count in (0..70).chain([AT_ONCE, 2 * AT_ONCE + 1, 3 * AT_ONCE + 7]) {
+            let points = (0..count).map(|_| [Vec3::new(rng.next_f64(), rng.next_f64(), rng.next_f64()); 3]);
+            let bvh = Bvh::from_triangles(points.collect());
+            let (mut reached, mut slots) = (vec![0; bvh.nodes.len()], vec![0; count]);
+            let mut waiting = vec![0];
+            while let Some(n) = waiting.pop() {
+                reached[n] += 1;
+                let node = bvh.nodes[n];
+                if node.count > 0 {
+                    for slot in node.first..node.first + node.count {
+                        slots[bvh.order[slot as usize] as usize] += 1;
+                    }
+                } else if count > 0 {
+                    waiting.extend([node.first as usize, node.first as usize + 1]);
+                }
+            }
+            assert!(reached.iter().all(|&times| times == 1), "{count} triangles");
+            assert!(slots.iter().all(|&times| times == 1), "{count} triangles");
         }
     }
 

@@ -11,9 +11,12 @@ The hard edges are sought on the forms when the Detail Size is set
 (`given_of`, `finder_of`): Convert to Mesh Overlay, the questions of
 Enable Remesh Project and the preview of Openclare Inspect.
 
-Forms of millions of faces take minutes: they are made on a thread of their
-own (`Job`), and held for what reads them next while the shape and the
-Detail Size are those they were made for (`held`).
+They are made when the artist asks for them, by the button Forms, or for
+what needs them, a remesh or Convert to Mesh Overlay: setting the Detail Size
+makes nothing. Forms of millions of faces take a minute: they are made on a
+thread of their own (`Job`), which the artist may stop (`stop`), and held for
+what reads them next while the shape and the Detail Size are those they were
+made for (`held`).
 
 The artist may sculpt them (`forms_sculpt`): sculpted, they are theirs, and
 held whatever the source and the Detail Size become, until Make Forms Again
@@ -136,6 +139,8 @@ class Given:
         self.name, self.key, self.generation = name, key, generation
         self.detail, self.stretch = detail, stretch
         self.source, self.forms = source, forms
+        # Set, from any thread, to give up making them.
+        self.stop = engine.Stop()
         # A byte per vertex of the source, not 0 for one of a face too large
         # to carry a detail (`held_of`); None for none.
         self.held = None
@@ -247,7 +252,8 @@ def lay_on_source(owner, mesh, depsgraph):
 
 def made_of(given):
     """The forms of `given`, made by the engine if they are not held: on any
-    thread, touching nothing of Blender."""
+    thread, touching nothing of Blender. `engine.Stopped` if `given.stop` is
+    set meanwhile."""
     if given.forms is None:
         began = time.monotonic()
         source = given.source
@@ -255,7 +261,7 @@ def made_of(given):
         held = given.held.ctypes.data if given.held is not None else None
         positions, on_source, made = engine.forms(
             source.addresses[0], vertices, source.addresses[1], triangles, source.addresses[2], corners, held,
-            given.detail,
+            given.detail, given.stop,
         )
         if given.stretch is not None:
             on_source /= given.stretch
@@ -317,7 +323,8 @@ def redraw():
 
 class Job:
     """The forms of an object made on a thread of their own, Blender free
-    meanwhile, then held and shown."""
+    meanwhile, then held and shown; or given up (`given.stop`), those the
+    object had left as they were."""
 
     def __init__(self, owner):
         self.given = given_of(owner, bpy.context.evaluated_depsgraph_get(), fresh=True)
@@ -338,19 +345,23 @@ class Job:
         return time.monotonic() - self.began
 
     def poll(self):
+        if JOBS.get(self.name) is not self:
+            # Forgotten: another file was opened.
+            return None
         if self.thread.is_alive():
             # The time it takes, counted in the panel.
             redraw()
             return 0.5
-        if JOBS.get(self.name) is self:
-            del JOBS[self.name]
+        del JOBS[self.name]
         owner = bpy.data.objects.get(self.name)
-        if self.error is not None:
+        if self.given.stop.is_set:
+            pass
+        elif self.error is not None:
             FAILED[self.name] = str(self.error)
-        elif owner is not None:
-            if not hold(owner, self.given, show=True) and stale(owner):
-                # The shape or the size changed meanwhile: again.
-                start(owner)
+        elif owner is not None and not hold(owner, self.given, show=True):
+            # Not made again by themselves: it would never end while the
+            # artist works on the object.
+            FAILED[self.name] = "the object changed while they were made"
         redraw()
         return None
 
@@ -360,6 +371,26 @@ def making(owner):
     return owner is not None and owner.name in JOBS
 
 
+def stopping(owner):
+    """Whether the forms of `owner` being made are being given up: the engine
+    ends within a second or so."""
+    return making(owner) and JOBS[owner.name].given.stop.is_set
+
+
+def stop(owner):
+    """Gives up the forms of `owner` being made, if any: those it had stay."""
+    if making(owner):
+        JOBS[owner.name].given.stop.set()
+
+
+def stop_all():
+    """Gives up all the forms being made, and forgets them: their file is
+    closed, or the add-on taken off."""
+    for job in JOBS.values():
+        job.given.stop.set()
+    JOBS.clear()
+
+
 def status_of(owner):
     """Where the forms of `owner` are, for the panel: a line and its icon,
     and whether they can be shown. None without a Detail Size."""
@@ -367,12 +398,15 @@ def status_of(owner):
         return None
     job = JOBS.get(owner.name)
     if job is not None:
+        if stopping(owner):
+            return "Stopping…", "TIME", False
         return f"Making the Forms… {clock(job.elapsed())}", "TIME", False
     if owner.name in FAILED:
         return f"No Forms: {FAILED[owner.name]}", "ERROR", False
     holder = held(owner)
     if holder is None:
-        return "No Forms of this shape yet", "INFO", False
+        before = shown.holder(owner, MODEL) is not None
+        return "Forms out of date: press Forms" if before else "No Forms yet: press Forms", "INFO", False
     if holder.get(SCULPTED):
         if source_changed(owner):
             return "Forms sculpted; the source changed since", "SCULPTMODE_HLT", True
@@ -391,7 +425,7 @@ def clock(seconds):
 
 def start(owner):
     """Makes the forms of `owner` on a thread of their own, unless they are
-    being made: the job that ends makes them again if they changed since."""
+    being made."""
     if making(owner) or detail_of(owner) <= 0.0:
         return
     if bpy.app.background:
@@ -403,15 +437,16 @@ def start(owner):
 
 
 def detail_changed(settings, context):
-    """The Detail Size was changed: the forms are made again, or dropped
-    with it."""
+    """The Detail Size was changed: nothing is made, that is for the button
+    Forms. The forms being made at another size are given up; those held
+    stay, out of date, or are dropped with the size."""
     owner = settings.id_data
     if not isinstance(owner, bpy.types.Object) or owner.type != "MESH":
         return
-    if detail_of(owner) <= 0.0:
-        # Sculpted forms are the artist's: kept, unread, until a Detail
-        # Size is set again.
-        if not sculpted(owner):
-            drop(owner)
-    elif held(owner) is None:
-        start(owner)
+    FAILED.pop(owner.name, None)
+    if making(owner) and JOBS[owner.name].given.key != key_of(owner):
+        stop(owner)
+    # Sculpted forms are the artist's: kept, unread, until a Detail Size is
+    # set again.
+    if detail_of(owner) <= 0.0 and not sculpted(owner):
+        drop(owner)

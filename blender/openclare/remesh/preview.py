@@ -82,6 +82,7 @@ WATCHED = (
 OFF = "off"  # the toggle is off, or no object to show
 WAITING = "waiting"  # a change is waited out before computing
 COMPUTING = "computing"  # the engine is finding the edges
+UNMADE = "unmade"  # to be sought on the forms, which the artist has not made
 CURRENT = "current"  # what is drawn is for the object and settings as they are
 FAILED = "failed"  # the engine could not find them: the error says why
 BUSY = (WAITING, COMPUTING)
@@ -122,8 +123,6 @@ class Job:
         self.shape, self.given = shape, given
         self.settings, self.density = settings, density
         self.found = self.error = None
-        # The forms made for the edges, to hold once found.
-        self.forms = None
         self.thread = threading.Thread(target=self.work, name="openclare hard edges", daemon=True)
 
     def work(self):
@@ -132,7 +131,7 @@ class Job:
                 # The edges of the forms, drawn where they land on the source.
                 finder, positions = forms.finder_of(self.given)
                 self.shape = Shape(self.shape_key, finder, positions)
-                self.forms, self.given, self.density = self.given, None, None
+                self.given = self.density = None
             if self.shape is None:
                 given = self.given
                 vertices, triangles, corners = given.counts
@@ -193,8 +192,10 @@ def shape_key_of(owner):
     """Which object, and which of its shapes: a scale that differs along the
     axes is applied to the mesh the engine is given, and makes another."""
     stretch = stretch_of(owner)
-    # The forms are another shape, of their Detail Size.
-    shape = generations.generation_of(owner.name), None if stretch is None else tuple(stretch), forms.detail_of(owner)
+    # The forms are another shape, of their Detail Size; None until made.
+    detail, holder = forms.detail_of(owner), forms.held(owner)
+    made = holder.data.as_pointer() if holder is not None else None
+    shape = generations.generation_of(owner.name), None if stretch is None else tuple(stretch), detail, made
     return owner.name, owner.as_pointer(), shape
 
 
@@ -243,8 +244,6 @@ def step(now):
         if job.thread.is_alive():
             return keep_turning(now)
         state.job = None
-        if job.forms is not None and job.forms.made and bpy.data.objects.get(job.name) is not None:
-            forms.hold(bpy.data.objects[job.name], job.forms, show=False)
         if job.shape is not None and key is not None and job.shape.key == key[:3]:
             # The mesh the job gave the engine is still the object's: kept,
             # whatever the job was for.
@@ -307,6 +306,12 @@ def start(owner, key, now):
         state.shape = None
     depsgraph = bpy.context.evaluated_depsgraph_get()
     if forms.detail_of(owner) > 0.0:
+        if forms.held(owner) is None:
+            # Not made here: they take their time, and nothing was asked for
+            # but to look.
+            hide()
+            set_status(UNMADE, now)
+            return
         # Sought on the forms: the density painted on the source is not
         # read there.
         try:
@@ -429,6 +434,8 @@ def status_text():
     """What the panel says of the preview, short."""
     if state.status in BUSY:
         return "Computing…"
+    if state.status == UNMADE:
+        return "Sought on the Forms: press Forms"
     if state.status == FAILED:
         return state.error or "The hard edges could not be found"
     if state.status == CURRENT and state.shown is not None:

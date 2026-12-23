@@ -114,16 +114,22 @@ dessinées et changées en courbes. Les formes sont gardées comme un modèle de
 brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
 Draft.
 
-Régler Detail Size fait les formes aussitôt, dans un thread à part : une sculpture de millions de
-faces prend deux à quatre minutes, Blender restant libre. Sous Detail Size, le bloc Input compte le
-temps pendant qu'elles se font, puis dit combien elles ont pris, avec *Show Forms* et *Show Source* à
-côté ; elles sont montrées une fois faites. Le bouton *Forms*, avant *Draft* sous les réglages, les
-fait quand aucune n'est gardée pour la forme et l'échelle d'alors, sinon les montre, et compte le
-temps pendant qu'elles se font. La pipette à côté de Detail Size le choisit sur l'objet, comme le Quad Picker
-choisit Largest : un disque tiré sur une face, aussi large que les détails à lisser.
+Régler Detail Size ne fait rien. Le bouton *Forms*, avant *Draft* sous les réglages, fait les formes,
+dans un thread à part, Blender restant libre, et les montre une fois faites. Pendant qu'elles se font
+il devient *Stop Forms*, qui interrompt le moteur : les formes faites avant, s'il y en a, restent. Une
+autre Detail Size réglée pendant ce temps les arrête aussi, et n'en lance pas. Sous Detail Size, le
+bloc Input compte le temps pendant qu'elles se font, puis dit combien elles ont pris, avec *Show
+Forms* et *Show Source* à côté ; il dit quand il n'y en a pas encore, ou quand celles gardées sont
+périmées, faites d'une autre forme, d'une autre échelle ou d'une autre Detail Size : on peut encore
+les montrer, et rien ne les lit. Plus Detail Size est petite, plus c'est long : la moitié de la taille
+donne jusqu'à quatre fois plus de triangles. La pipette à côté de Detail Size la choisit sur l'objet,
+comme le Quad Picker choisit Largest : un disque tiré sur une face, aussi large que les détails à
+lisser.
 
 Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
-Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.
+Inspect lisent les formes quand Detail Size est réglé. Les deux premiers les font quand aucune n'est
+gardée. Les Hard Edges d'Openclare Inspect n'en font jamais : ils disent de presser Forms, et se
+montrent une fois les formes faites. La densité peinte sur l'objet n'y est pas lue.
 
 Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne
 sur elles, si bien que les tailles tirées de la forme et les directions des rangées s'y lisent, et
@@ -135,7 +141,7 @@ de leurs triangles ; les courbes et les pôles sont des points, posés sur les f
 surface. Les quads faits sont ensuite posés sur l'objet, chaque sommet au point le plus proche dont
 la face regarde du même côté, pour qu'aucun sommet ne passe à travers une paroi fine ; un bake de
 normales ou de déplacement lit la sculpture, pas ses formes. Remesh fait les formes quand aucune
-n'est tenue, et les garde. Sur une boule de blocs, les quads décidés sur les formes ont 8 pôles,
+n'est tenue, et les garde ; arrêté pendant ce temps, par son bouton ou Esc, il les arrête. Sur une boule de blocs, les quads décidés sur les formes ont 8 pôles,
 ceux décidés sur les blocs 12. La ligne de commande prend la même chose avec `--detail-size`, une
 longueur ou une part de la diagonale de la boîte autour du modèle, comme `0.5%`.
 

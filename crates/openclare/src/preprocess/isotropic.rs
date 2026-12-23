@@ -14,6 +14,7 @@ use super::dynamic_mesh::DynamicMesh;
 use super::{Refinement, SLIVER_ANGLE};
 use crate::math::Vec3;
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 /// What the remeshed surface must stay on.
 pub(crate) struct Target<'a> {
@@ -29,7 +30,8 @@ pub(crate) struct Target<'a> {
 /// triangles: a length that calls for more is not one the surface can be
 /// tiled with (a sliver with next to no area and a long outline asks for
 /// edges of next to no length, and splitting towards them never ends).
-/// Where `refinement` asks for it, the edges are shorter than that.
+/// Where `refinement` asks for it, the edges are shorter than that. Ends
+/// soon once `stop` is set, the mesh as it is by then.
 pub(crate) fn remesh(
     mesh: &mut DynamicMesh,
     target: &Target,
@@ -37,8 +39,12 @@ pub(crate) fn remesh(
     iterations: usize,
     most: usize,
     refinement: Option<&Refinement>,
+    stop: &Stop,
 ) {
     for _ in 0..iterations {
+        if stop.is_set() {
+            return;
+        }
         // The edge asked for at each vertex, read again as they have moved;
         // a vertex a split makes takes what its edge asked for.
         let mut lengths: Vec<f64> = match refinement {
@@ -48,10 +54,10 @@ pub(crate) fn remesh(
                 .collect(),
             None => vec![edge_length; mesh.vertex_count()],
         };
-        split_long_edges(mesh, &mut lengths, most);
-        collapse_short_edges(mesh, &lengths);
-        equalize_valences(mesh);
-        relax(mesh, target, edge_length, refinement.is_some().then_some(&lengths[..]));
+        split_long_edges(mesh, &mut lengths, most, stop);
+        collapse_short_edges(mesh, &lengths, stop);
+        equalize_valences(mesh, stop);
+        relax(mesh, target, edge_length, refinement.is_some().then_some(&lengths[..]), stop);
         remove_slivers(mesh);
     }
 }
@@ -60,7 +66,7 @@ pub(crate) fn remesh(
 /// mesh made fine enough for a curve to be laid into it.
 pub(crate) fn split_to(mesh: &mut DynamicMesh, edge_length: f64, most: usize) {
     let mut lengths = vec![edge_length; mesh.vertex_count()];
-    split_long_edges(mesh, &mut lengths, most);
+    split_long_edges(mesh, &mut lengths, most, &Stop::default());
 }
 
 fn length(mesh: &DynamicMesh, a: u32, b: u32) -> f64 {
@@ -79,21 +85,17 @@ fn held(mesh: &DynamicMesh, a: u32, b: u32) -> bool {
     mesh.is_held_edge(a, b)
 }
 
-fn split_long_edges(mesh: &mut DynamicMesh, lengths: &mut Vec<f64>, most: usize) {
+fn split_long_edges(mesh: &mut DynamicMesh, lengths: &mut Vec<f64>, most: usize, stop: &Stop) {
     let high = |lengths: &[f64], a: u32, b: u32| 4.0 / 3.0 * asked(lengths, a, b);
     // A split halves an edge but creates two more across the neighbouring
     // triangles, which may be long too: go on until none is left.
     for _ in 0..16 {
-        let long: Vec<(u32, u32)> = mesh
-            .edges()
-            .into_iter()
-            .filter(|&(a, b)| length(mesh, a, b) > high(lengths, a, b) && !held(mesh, a, b))
-            .collect();
+        let long = mesh.edges_where(|a, b| length(mesh, a, b) > high(lengths, a, b) && !held(mesh, a, b));
         if long.is_empty() {
             break;
         }
         for (a, b) in long {
-            if mesh.triangle_count() >= most {
+            if mesh.triangle_count() >= most || stop.is_set() {
                 return;
             }
             if mesh.has_edge(a, b) && length(mesh, a, b) > high(lengths, a, b) {
@@ -114,9 +116,14 @@ fn split_long_edges(mesh: &mut DynamicMesh, lengths: &mut Vec<f64>, most: usize)
     }
 }
 
-fn collapse_short_edges(mesh: &mut DynamicMesh, lengths: &[f64]) {
-    for (a, b) in mesh.edges() {
-        if !mesh.has_edge(a, b) || length(mesh, a, b) >= 0.8 * asked(lengths, a, b) {
+fn collapse_short_edges(mesh: &mut DynamicMesh, lengths: &[f64], stop: &Stop) {
+    // A collapse leaves the vertex that stays where it is: an edge is short
+    // at its turn if it is now.
+    for (a, b) in mesh.edges_where(|a, b| length(mesh, a, b) < 0.8 * asked(lengths, a, b)) {
+        if stop.is_set() {
+            return;
+        }
+        if !mesh.has_edge(a, b) {
             continue;
         }
         // Either end may go, as long as the survivor gets no long edge out of it.
@@ -137,23 +144,47 @@ fn collapse_short_edges(mesh: &mut DynamicMesh, lengths: &[f64]) {
 /// Flips every edge whose flip brings its four vertices closer to the ideal
 /// valence (6 inside, 4 on a border): that is what makes triangles
 /// equilateral on average.
-fn equalize_valences(mesh: &mut DynamicMesh) {
-    let deviation = |mesh: &DynamicMesh, v: u32, change: i64| {
-        let ideal = if mesh.is_boundary_vertex(v) { 4 } else { 6 };
-        (mesh.valence(v) as i64 + change - ideal).abs()
-    };
-    for (a, b) in mesh.edges() {
-        if !mesh.has_edge(a, b) {
-            continue;
+///
+/// The edges are flipped in turn, each decided on the mesh as the flips
+/// before it left it. Once the mesh is nearly even few are flipped: what each
+/// would do is found for all of them at once beforehand, and found again only
+/// for those a flip came near.
+fn equalize_valences(mesh: &mut DynamicMesh, stop: &Stop) {
+    let edges = mesh.edges();
+    let evens: Vec<bool> = edges.par_iter().map(|&(a, b)| !stop.is_set() && evens_out(mesh, a, b)).collect();
+    // The vertices whose triangles, or those of a neighbour, a flip changed.
+    // What an edge would do is read round it and round the two vertices
+    // facing it, which are neighbours of both its ends.
+    let mut near = vec![false; mesh.vertex_count()];
+    for ((a, b), evens) in edges.into_iter().zip(evens) {
+        if stop.is_set() {
+            return;
         }
-        let Some((c, d)) = mesh.can_flip(a, b) else { continue };
-        let before: i64 = [a, b, c, d].iter().map(|&v| deviation(mesh, v, 0)).sum();
-        let after: i64 =
-            deviation(mesh, a, -1) + deviation(mesh, b, -1) + deviation(mesh, c, 1) + deviation(mesh, d, 1);
-        if after < before {
-            mesh.flip(a, b);
+        let changed = near[a as usize] && near[b as usize];
+        if if changed { evens_out(mesh, a, b) } else { evens } {
+            let (c, d) = mesh.flip(a, b);
+            for v in [a, b, c, d] {
+                near[v as usize] = true;
+                for n in mesh.neighbors(v) {
+                    near[n as usize] = true;
+                }
+            }
         }
     }
+}
+
+/// Whether the edge `a-b` can be flipped and its flip brings the vertices
+/// round it closer to their ideal valence.
+fn evens_out(mesh: &DynamicMesh, a: u32, b: u32) -> bool {
+    let Some((c, d)) = mesh.can_flip(a, b) else { return false };
+    // How much farther from its ideal valence a vertex is with `change`
+    // more edges.
+    let farther = |v: u32, change: i64| {
+        let (valence, on_border) = mesh.valence(v);
+        let off = valence as i64 - if on_border { 4 } else { 6 };
+        (off + change).abs() - off.abs()
+    };
+    farther(a, -1) + farther(b, -1) + farther(c, 1) + farther(d, 1) < 0
 }
 
 /// Rids the mesh of its slivers (#31) as Botsch and Kobbelt's remeshing
@@ -167,7 +198,7 @@ fn equalize_valences(mesh: &mut DynamicMesh) {
 fn remove_slivers(mesh: &mut DynamicMesh) {
     let sliver = SLIVER_ANGLE.to_radians();
     for round in 0..8 {
-        let slivers: Vec<[u32; 3]> = mesh.triangles().filter(|&tri| mesh.min_angle_of(tri) < sliver).collect();
+        let slivers: Vec<[u32; 3]> = mesh.par_triangles().filter(|&tri| mesh.min_angle_of(tri) < sliver).collect();
         // A surface narrower than its edges, as the strip a boolean leaves
         // between two parts, is slivers through and through: none can go,
         // and trying only churns the mesh.
@@ -267,13 +298,13 @@ fn lay_onto(mesh: &mut DynamicMesh, a: u32, b: u32, apex: u32) -> bool {
 /// Where the edges asked for vary (`lengths`), each neighbour counts for the
 /// inverse of the edge asked for at it: the vertices then settle as far
 /// apart as asked, where plain centres would even the edges out.
-fn relax(mesh: &mut DynamicMesh, target: &Target, edge_length: f64, lengths: Option<&[f64]>) {
+fn relax(mesh: &mut DynamicMesh, target: &Target, edge_length: f64, lengths: Option<&[f64]>, stop: &Stop) {
     // Where each vertex would go, side by side; the moves are then made in
     // turn.
     let moved: Vec<Option<Vec3>> = (0..mesh.vertex_count() as u32)
         .into_par_iter()
         .map(|v| {
-            if !mesh.is_live_vertex(v) || mesh.is_corner(v) {
+            if stop.is_set() || !mesh.is_live_vertex(v) || mesh.is_corner(v) {
                 return None;
             }
             let p = mesh.positions[v as usize];
@@ -307,11 +338,29 @@ fn relax(mesh: &mut DynamicMesh, target: &Target, edge_length: f64, lengths: Opt
 
     // Gauss-Seidel application: each move is checked against the positions
     // its neighbours actually have by then, so no fold can slip through.
-    for (v, position) in moved.into_iter().enumerate() {
-        if let Some(position) = position
-            && mesh.move_keeps_orientation(v as u32, position, u32::MAX)
-        {
+    // Next to no move is refused: each is checked side by side as if those
+    // before it were all made, and again in its turn next to one that was
+    // not.
+    let keeps: Vec<bool> = moved
+        .par_iter()
+        .enumerate()
+        .map(|(v, position)| {
+            let by_then = |w: u32| match moved[w as usize] {
+                Some(position) if (w as usize) < v => position,
+                _ => mesh.positions[w as usize],
+            };
+            position.is_some_and(|p| mesh.move_keeps_orientation_among(v as u32, p, u32::MAX, by_then))
+        })
+        .collect();
+    let mut again = vec![false; moved.len()];
+    for (v, (position, keeps)) in moved.into_iter().zip(keeps).enumerate() {
+        let Some(position) = position else { continue };
+        if if again[v] { mesh.move_keeps_orientation(v as u32, position, u32::MAX) } else { keeps } {
             mesh.positions[v] = position;
+        } else {
+            for n in mesh.neighbors(v as u32) {
+                again[n as usize] = true;
+            }
         }
     }
 }

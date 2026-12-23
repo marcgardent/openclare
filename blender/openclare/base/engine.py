@@ -1,6 +1,7 @@
 """The openclare engine, loaded from the native library that ships with the
 add-on and called through its C interface (see crates/openclare-capi)."""
 
+import contextlib
 import ctypes
 import hashlib
 import os
@@ -208,8 +209,12 @@ def library():
     lib.openclare_hard_edge_finder_find.argtypes = [pointer, pointer, text, text]
     lib.openclare_hard_edge_finder_free.restype = None
     lib.openclare_hard_edge_finder_free.argtypes = [pointer]
-    lib.openclare_forms.restype = pointer
-    lib.openclare_forms.argtypes = [pointer, size, pointer, size, pointer, size, pointer, ctypes.c_double]
+    lib.openclare_stop_new.restype = pointer
+    lib.openclare_stop_new.argtypes = []
+    lib.openclare_stop_set.restype = lib.openclare_stop_free.restype = None
+    lib.openclare_stop_set.argtypes = lib.openclare_stop_free.argtypes = [pointer]
+    lib.openclare_forms_until.restype = pointer
+    lib.openclare_forms_until.argtypes = [pointer, size, pointer, size, pointer, size, pointer, ctypes.c_double, pointer]
     lib.openclare_forms_ok.restype = ctypes.c_int32
     lib.openclare_forms_error.restype = text
     lib.openclare_forms_ok.argtypes = lib.openclare_forms_error.argtypes = [pointer]
@@ -316,6 +321,42 @@ class Hurry:
         with self.lock:
             if self.handle:
                 self.lib.openclare_hurry_free(self.handle)
+                self.handle = None
+
+
+class Stopped(EngineError):
+    """What was computed was stopped before its end, as asked (`Stop`)."""
+
+
+class Stop:
+    """A wish, set from any thread, that what is computed with it be dropped:
+    it ends soon, by `Stopped`. Set before it starts, it does not start."""
+
+    def __init__(self):
+        self.is_set, self.handle = False, None
+        # Set from the main thread, handed to the engine and taken back by
+        # the thread that computes: never both at once.
+        self.lock = threading.Lock()
+
+    def set(self):
+        with self.lock:
+            self.is_set = True
+            if self.handle:
+                library().openclare_stop_set(self.handle)
+
+    @contextlib.contextmanager
+    def handed(self):
+        """The stop as the engine reads it, for as long as it computes."""
+        lib = library()
+        with self.lock:
+            if self.is_set:
+                raise Stopped("stopped on request")
+            self.handle = lib.openclare_stop_new()
+        try:
+            yield self.handle
+        finally:
+            with self.lock:
+                lib.openclare_stop_free(self.handle)
                 self.handle = None
 
 
@@ -644,19 +685,25 @@ class HardEdgeFinder:
         return _edges_of(self._lib, found)
 
 
-def forms(positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, detail):
+def forms(positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, detail, stop):
     """The forms of a mesh at `detail` (in its own units): the mesh with
     every detail smaller than that smoothed out, a triangle mesh of its own
     (docs/INSPECT.md, Forms). The mesh is given as to `hard_edges`, read in
     place; `held` is None or the address of a byte per vertex, not 0 for a
-    vertex of a face too large to carry such a detail, which stays. Returns three numpy arrays: the positions of the forms (n by 3,
-    32-bit floats), the point of the mesh nearest to each (n by 3), and
-    their triangles (m by 3, unsigned 32-bit)."""
+    vertex of a face too large to carry such a detail, which stays; `stop`, a
+    `Stop`, may be set meanwhile, and `Stopped` is raised soon after. Returns
+    three numpy arrays: the positions of the forms (n by 3, 32-bit floats),
+    the point of the mesh nearest to each (n by 3), and their triangles (m by
+    3, unsigned 32-bit)."""
     lib = library()
-    made = lib.openclare_forms(
-        positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, float(detail)
-    )
+    with stop.handed() as handle:
+        made = lib.openclare_forms_until(
+            positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, held, float(detail),
+            handle,
+        )
     try:
+        if stop.is_set:
+            raise Stopped("stopped on request")
         if not lib.openclare_forms_ok(made):
             raise EngineError(lib.openclare_forms_error(made).decode())
         vertices, faces = lib.openclare_forms_vertex_count(made), lib.openclare_forms_triangle_count(made)

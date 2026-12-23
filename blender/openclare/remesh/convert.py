@@ -163,6 +163,8 @@ def give_up(owner):
     if search is None:
         return False
     search.given_up = True
+    if search.forms is not None:
+        search.forms.stop.set()
     return True
 
 

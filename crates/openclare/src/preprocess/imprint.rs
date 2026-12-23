@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use super::dynamic_mesh::DynamicMesh;
 use crate::math::Vec3;
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 /// A polyline on the surface for the quad mesh to have edges along.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -105,8 +106,15 @@ const CORNER_COS: f64 = 0.7;
 const THROUGH: f64 = 0.5;
 
 /// Cuts `curves` into `mesh`, whose shape is `surface` (with `face_normals`
-/// for its triangles), and marks them as lines to keep.
-pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec3], curves: &[GuideCurve]) -> Laid {
+/// for its triangles), and marks them as lines to keep; not all of them once
+/// `stop` is set.
+pub(crate) fn imprint(
+    mesh: &mut DynamicMesh,
+    surface: &Bvh,
+    face_normals: &[Vec3],
+    curves: &[GuideCurve],
+    stop: &Stop,
+) -> Laid {
     let mut laid = Laid::default();
     if curves.iter().all(|curve| curve.points.len() < 2) {
         return laid;
@@ -114,6 +122,9 @@ pub(crate) fn imprint(mesh: &mut DynamicMesh, surface: &Bvh, face_normals: &[Vec
     let Some(mut imprinter) = Imprinter::new(mesh, surface, face_normals) else { return laid };
     let mut touched: Vec<u32> = Vec::new();
     for (index, curve) in curves.iter().enumerate().filter(|(_, curve)| curve.points.len() >= 2) {
+        if stop.is_set() {
+            break;
+        }
         let (curve, corners) = imprinter.through_corners(curve);
         let curve = &curve;
         let stretches = imprinter.stretches_of(curve);

@@ -57,6 +57,7 @@ def remove(owner):
     if convert.give_up(owner):
         # Read only if the removal is undone.
         setup.FOUND[owner.name] = "Hard edges not found: the search was stopped"
+    forms.stop(owner)
     forms.FAILED.pop(owner.name, None)
     tmesh.views.pop(owner.name, None)
     shown.release(owner)

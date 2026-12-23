@@ -67,17 +67,24 @@ has the run keep the loops it has closed so far and end early with a mesh; the r
 `hurried = 1`. The shapes are lent for the call of the callback only, which comes from the
 thread that called `openclare_remesh_watched`.
 
+To make the forms of a mesh, its details smaller than a size smoothed out, call `openclare_forms`, or
+`openclare_forms_until`, which takes a stop token too: `openclare_stop_set` on that token, from any
+thread, has it given up within a moment, and what it returns then holds the error "stopped on
+request". A NULL token is none.
+
 Who frees what:
 
 - What you pass in stays yours: the library reads it during the call and keeps nothing.
 - `openclare_remesh`, `openclare_bake_height`, `openclare_project_level`, `openclare_analyse`,
   `openclare_hard_edges`, `openclare_hard_edge_finder`, `openclare_hard_edge_finder_find`,
-  `openclare_reflection_check`, `openclare_reflection_repair`, `openclare_patcher` and
-  `openclare_patcher_fill` never return NULL; nor does `openclare_hurry_new`, freed by
-  `openclare_hurry_free` once the run is over. Each handle they return is freed once, by
+  `openclare_reflection_check`, `openclare_reflection_repair`, `openclare_patcher`,
+  `openclare_patcher_fill`, `openclare_forms` and `openclare_forms_until` never return NULL; nor do
+  `openclare_hurry_new` and `openclare_stop_new`, freed by `openclare_hurry_free` and
+  `openclare_stop_free` once the run is over. Each handle they return is freed once, by
   `openclare_result_free`, `openclare_baked_free`, `openclare_level_free`, `openclare_analysis_free`,
   `openclare_hard_edges_free`, `openclare_hard_edge_finder_free`, `openclare_reflection_free`,
-  `openclare_repair_free`, `openclare_patcher_free` or `openclare_patches_free`, whether it holds
+  `openclare_repair_free`, `openclare_patcher_free`, `openclare_patches_free` or
+  `openclare_forms_free`, whether it holds
   what was asked for or an error.
 - `openclare_reflection_repair` gives back new positions and proposed creases; it changes nothing
   of what it is given, and sets no crease. Its angles, like those of the check, are measured on

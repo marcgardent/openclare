@@ -18,6 +18,7 @@ use rayon::prelude::*;
 use crate::linalg::solve_dense;
 use crate::math::{Vec3, tangent_frame};
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 /// The least angle, in degrees, between two sides: that of a hard edge.
 const SIDE_ANGLE: f64 = 30.0;
@@ -30,12 +31,15 @@ const QUADRIC_CORNERS: usize = 12;
 const SIDE_ROUNDS: usize = 8;
 
 /// How thick the grain of `source` is at each of `points`, within half of
-/// `detail` (see the module).
-pub fn thickness(source: &Bvh, points: &[Vec3], detail: f64) -> Vec<f64> {
+/// `detail` (see the module); 0 for the points left once `stop` is set.
+pub fn thickness(source: &Bvh, points: &[Vec3], detail: f64, stop: &Stop) -> Vec<f64> {
     let radius = 0.5 * detail;
     points
         .par_iter()
         .map_init(Vec::new, |found, &p| {
+            if stop.is_set() {
+                return 0.0;
+            }
             found.clear();
             source.centred_within(p, radius, |t| found.push(t));
             if found.len() < 2 {
@@ -169,7 +173,7 @@ mod tests {
     use crate::mesh::primitives;
 
     fn measured(mesh: &crate::mesh::TriMesh, detail: f64) -> Vec<f64> {
-        thickness(&Bvh::build(mesh), &mesh.positions, detail)
+        thickness(&Bvh::build(mesh), &mesh.positions, detail, &Stop::default())
     }
 
     #[test]
