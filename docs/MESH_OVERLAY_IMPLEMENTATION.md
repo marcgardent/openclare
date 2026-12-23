@@ -44,9 +44,9 @@ on the surface).
 | PIN-09 | Pin a crossing | PINS UC2, UC9 | `UC-DOM-16`, `UC-DOM-29` |
 | CON-18, CON-19 | Pin by lasso | PINS UC2 | `UC-DOM-29` |
 | SUP-08 to SUP-13 | Unpin, split | PINS UC6 | `UC-DOM-30`, `UC-DOM-31` |
-| PIN-04, PIN-10, PIN-11 | Drag or pin a pinned point | PINS UC8 | `UC-DOM-10` |
-| SUI-01 to FAC-08 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
-| CAL-01 to CAL-07, CAL-09, CAL-10 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
+| PIN-04, PIN-10 to PIN-12 | Drag or pin a pinned point | PINS UC8 | `UC-DOM-10` |
+| SUI-01 to FAC-09 | Curves follow the mesh | `LOOPS-FOLLOW` | `UC-DOM-33` |
+| CAL-01 to CAL-07, CAL-09 to CAL-11 | Manage Curve Layers | `LIST-*` | `UC-DOM-03`, `UC-DOM-34` |
 | MIR-01 to MIR-27 | Draw with a mirror | `LOOPS-MIRROR` | — |
 | OUT-05 to OUT-07 | Choose what to select | `KEYS-FILTER` (header *Points*, *Curves*, *Pins*; 1, 2, 3) | — |
 | EDI-14 to EDI-17 | Pull curves onto the hard edges | `CURVES-PULL` | — |
