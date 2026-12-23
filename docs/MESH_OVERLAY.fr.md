@@ -308,7 +308,7 @@ Quand deux points A et B sont réunis :
 - **EXT-01** Extruder agit sur chaque point sélectionné, selon EXT-02 ou EXT-03, et une seule fois pour les points d'un même pin.
 - **EXT-02** Extruder un bout prolonge sa courbe d'un point, sauf MIR-26.
 - **EXT-03** Extruder un point intérieur crée une nouvelle courbe, dont le premier point lui est épinglé.
-- **EXT-04** Après E, les nouveaux points suivent la souris jusqu'au clic.
+- **EXT-04** Après E, les nouveaux points suivent la souris jusqu'au clic, et chaque courbe est à tout moment celle que Ctrl+clic ferait à cet endroit.
 - **EXT-05** Sans sélection, Ctrl+clic crée un point seul, départ d'une nouvelle courbe.
 - **EXT-06** Un nouveau point posé à moins de 12 pixels d'un point d'une autre courbe, ou de l'autre bout de la sienne, s'y connecte selon CON-01 à CON-03.
 - **EXT-07** Un nouveau point que EXT-06 ne connecte pas, posé à moins de 12 pixels de la ligne d'une autre courbe, y est épinglé selon PIN-03, à la plus proche s'il y en a plusieurs.

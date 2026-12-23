@@ -423,7 +423,11 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
                     place = pixels.hit(context, self.owner, self.tree, placed(self.kind, at, self.middle, mouse, self.start))
                     # Off the object, a point stays where it was last on it.
                     place = self.last[id(session), n] = tuple(place) if place is not None else self.last.get((id(session), n))
-                    if place is not None:
+                    if place is None:
+                        continue
+                    if self.follow:
+                        curve = pins.led(curve, n, place, session.surface)
+                    else:
                         curve = bezier.moved(curve, closed, n, place, session.surface)
             torn |= not session.take(curve, hurried=True)
         return not torn
