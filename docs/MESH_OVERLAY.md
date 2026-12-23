@@ -259,7 +259,7 @@ When two points A and B are brought together:
 - **EXT-01** Extruding acts on each selected point.
 - **EXT-02** Extruding an end carries its curve on by one point.
 - **EXT-03** Extruding an inner point creates a new curve, whose first point is pinned to it.
-- **EXT-04** After E, the new points follow the mouse until the click.
+- **EXT-04** After E, the new points follow the mouse until the click, and each curve is at every moment the one Ctrl+click would make there.
 - **EXT-05** With no selection, Ctrl+click creates a point alone, the start of a new curve.
 - **EXT-06** A new point put within 12 pixels of another point connects with it.
 - **EXT-07** A new point put within 12 pixels of another line is pinned to it, to the nearest if there are several.

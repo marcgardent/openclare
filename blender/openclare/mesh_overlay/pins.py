@@ -329,10 +329,25 @@ def extended(curve, end, place):
     the last), the handles of both ends made smooth again."""
     point = (tuple(place), tuple(place), tuple(place), False)
     curve = [point] + list(curve) if end == 0 else list(curve) + [point]
-    new, old = (0, 1) if end == 0 else (len(curve) - 1, len(curve) - 2)
-    for index in (old, new):
+    new = 0 if end == 0 else len(curve) - 1
+    return aimed(curve, new), new
+
+
+def aimed(curve, end):
+    """The open curve with the handles of its end `end` and of the point next
+    to it made smooth again, along the way between them."""
+    for index in (1, 0) if end == 0 else (end - 1, end):
         curve = bezier.typed(curve, False, index, "AUTOMATIC")
-    return curve, new
+    return curve
+
+
+def led(curve, end, place, surface):
+    """The open curve with its end `end`, just extruded (E), taken to
+    `place`, the handles aimed there as if it had been extruded to it
+    (Ctrl+click): kept as they were, the one of the point it was extruded
+    from would go on pointing where the new point first was, on a hard edge
+    on the face across it, and the line would come back round the mesh."""
+    return aimed(bezier.moved(curve, False, end, place, surface), end)
 
 
 def session_of(context, owner, k, sessions=None):
@@ -399,9 +414,7 @@ def branch(context, owner, k, n, session, to=None):
     place = session.surface(tuple(to))[0]
     loops.add(owner.data, [point, place], False, loops.marks_of(project.items[k]))
     new = len(project.items) - 1
-    curve = [(tuple(point),) * 3 + (False,), (tuple(place),) * 3 + (False,)]
-    for index in (0, 1):
-        curve = bezier.typed(curve, False, index, "AUTOMATIC")
+    curve = aimed([(tuple(point),) * 3 + (False,), (tuple(place),) * 3 + (False,)], 1)
     with edit_session.quiet():
         fresh = edit_session.Loops(context, owner)[new]
         if fresh is None or not fresh.take(curve):
