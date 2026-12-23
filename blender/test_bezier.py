@@ -302,7 +302,7 @@ assert numpy.allclose(end[2], (1.0 / 3.0, 0.0, 0.0)) and numpy.allclose(end[1], 
 # The other control points are left as they were.
 assert bezier.typed(bent, False, 1, "VECTOR")[0] == bent[0] and bezier.typed(bent, False, 1, "VECTOR")[2] == bent[2]
 
-# Dissolve (Ctrl X, docs/MESH_OVERLAY.md DOM-15 1c): a cubic cut in three by de
+# Dissolve (Ctrl X, docs/MESH_OVERLAY.md SUP-05): a cubic cut in three by de
 # Casteljau, its two inner points dissolved, is the cubic again; Delete
 # (`pieces`) cuts the curve there instead.
 def split(segment, t):
@@ -327,7 +327,7 @@ assert back[0][0] == cut_curve[0][0] and back[0][1] == cut_curve[0][1] and back[
 assert bezier.pieces(4, False, {1}) == [[2, 3]] and bezier.pieces(6, False, {2}) == [[0, 1], [3, 4, 5]]
 assert bezier.pieces(6, True, {2}) == [[3, 4, 5, 0, 1]] and bezier.pieces(6, True, {1, 4}) == [[2, 3], [5, 0]]
 assert bezier.pieces(3, True, {0}) == [[1, 2]] and bezier.pieces(3, False, {1}) == []
-# Split (Y, DOM-20): the point of a split ends one piece and starts the next;
+# Split (Y, SUP-09): the point of a split ends one piece and starts the next;
 # an end of an open curve does not split it; a closed one opens there.
 assert bezier.split_runs(5, False, {2}) == [[0, 1, 2], [2, 3, 4]]
 assert bezier.split_runs(5, False, {0, 4}) == [[0, 1, 2, 3, 4]]

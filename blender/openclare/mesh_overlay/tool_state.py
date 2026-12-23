@@ -27,7 +27,7 @@ PIN, SPLIT, EXTRUDE = MODES["PIN"], MODES["SPLIT"], MODES["EXTRUDE"]
 # pen of its header (`keyboard.OPENCLARE_OT_loops_select`).
 SELECT_OPERATOR = "object.openclare_loops_select"
 # What the Loops tool works on, as Vertex, Edge, Face in Blender's Edit Mode
-# (docs/MESH_OVERLAY.md R12): its points, whole curves, or its pins; kept on the tool
+# (docs/MESH_OVERLAY.md OUT-05): its points, whole curves, or its pins; kept on the tool
 # with its mode.
 FILTERS = ("POINTS", "CURVES", "PINS")
 # The modes in the order of the column, in blocks by what they act on:
@@ -43,7 +43,7 @@ BLOCKS = (
 # broken on many shapes: docs/FEATURES.md): in the column only while the
 # host shows those (`hooks.experimental_shown`), drawn in red there.
 ALPHA_MODES = frozenset({MODES["PULL"]})
-# The column for each filter (FILTERS, docs/MESH_OVERLAY.md R12): Select and Draw
+# The column for each filter (FILTERS, docs/MESH_OVERLAY.md OUT-05): Select and Draw
 # always, then the modes of what the filter works on.
 SHOWN = {
     "POINTS": (BLOCKS[0] + BLOCKS[1][:1], BLOCKS[2]),
@@ -138,7 +138,7 @@ def loop_tool(context):
 
 def pen_mode(context):
     """What a plain click or lasso of the keyboard mode does to the choice,
-    as the header says (docs/MESH_OVERLAY.md DOM-06): SET, EXTEND or SUBTRACT, the
+    as the header says (docs/MESH_OVERLAY.md SEL-06): SET, EXTEND or SUBTRACT, the
     buttons of Blender's select tools, for a pen that holds no key."""
     tool = active_tool(context)
     if tool is None or tool.idname != LOOPS:

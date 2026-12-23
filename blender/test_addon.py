@@ -570,7 +570,7 @@ assert keys_of["LEFTMOUSE:CLICK:ctrl"][0] == keys_of["E:PRESS"][0] == "object.op
 # P pins what is chosen, Alt+P unpins; a drag from nothing draws a lasso.
 assert keys_of["P:PRESS"][0] == "object.openclare_loops_lasso" and dict(keys_of["P:PRESS"][2]["properties"])["mode"] == "PIN"
 assert keys_of["P:PRESS:alt"][0] == "object.openclare_loops_unpin"
-# Y unpins or splits, as Blender's Split (docs/MESH_OVERLAY.md DOM-20).
+# Y unpins or splits, as Blender's Split (docs/MESH_OVERLAY.md SUP-08).
 assert keys_of["Y:PRESS"][0] == "object.openclare_loops_split"
 # Emulate 3 Button Mouse on Alt makes Alt+click a middle click before the
 # tool sees it: the middle press goes to the keys, which take it as Alt+click
@@ -757,7 +757,7 @@ for level, shown in (("STABLE", False), ("BETA", False), ("ALPHA", True)):
 tool_state.select_filter = filter_of
 openclare.remesh.experimental.assumed = "ALPHA"
 print("PULL TO HARD EDGES: Alpha, out of the column while the Alpha features are hidden")
-# Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md R2): the
+# Draw Loop and Edit Loop have no key of their own (docs/MESH_OVERLAY.md GES-04): the
 # snaps and their radius are set in the header; the keys are
 # those of the curves, V the types of the handles among them.
 for mode in (openclare.mesh_overlay.draw.OPENCLARE_TL_loop_draw, openclare.mesh_overlay.edit.OPENCLARE_TL_loop_edit):

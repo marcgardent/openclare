@@ -1,5 +1,5 @@
 """Ctrl+X dissolves the points chosen in every mode of the Loops tool
-(docs/MESH_OVERLAY.md DOM-15 1c and R2), driven by real events: an inner point of a
+(docs/MESH_OVERLAY.md SUP-05 and GES-03), driven by real events: an inner point of a
 wavy curve chosen in the keyboard mode, Ctrl+X pressed in the Draw mode,
 leaves the curve with one point fewer and its line where it was; X, in the
 same place, would have cut it in two: X in the Slide mode does. A pinned

@@ -1,4 +1,4 @@
-"""What a drag deforms is what is selected (docs/MESH_OVERLAY.md R12), driven by real
+"""What a drag deforms is what is selected (docs/MESH_OVERLAY.md SEL-03), driven by real
 events: a curve dragged by its line is taken whole, a point dragged is taken
 alone in Points and with its curve in Curves, in the Select tool and in Edit
 Loop; a drag of what is selected already keeps the choice, as a tweak.

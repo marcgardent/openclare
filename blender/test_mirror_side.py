@@ -1,5 +1,5 @@
-"""The side of the mirror the curves are drawn on (docs/MESH_OVERLAY.md M1, M2,
-DOM-24): the mirror set to none follows the remesh's Symmetry or a Mirror
+"""The side of the mirror the curves are drawn on (docs/MESH_OVERLAY.md MIR-03 to
+MIR-08): the mirror set to none follows the remesh's Symmetry or a Mirror
 modifier until it is turned off; the side drawn on is set, or by itself the
 side holding most of the curves, else most of the mesh as modelled, else +;
 nothing is drawn on the other side, which holds the images; the tint of the

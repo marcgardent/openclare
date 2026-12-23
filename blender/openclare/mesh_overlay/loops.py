@@ -92,7 +92,7 @@ class OpenclareLoopControl(bpy.types.PropertyGroup):
     # a cycle.
     pin_kind: bpy.props.IntProperty(options={"HIDDEN"})
     pin_target: bpy.props.IntProperty(options={"HIDDEN"})
-    # Held on the cut of the mirror (`mirror`, docs/MESH_OVERLAY.md M3): 0 none; 1, 2,
+    # Held on the cut of the mirror (`mirror`, docs/MESH_OVERLAY.md MIR-10): 0 none; 1, 2,
     # 3 the plane across X, Y, Z.
     mirror_axis: bpy.props.IntProperty(options={"HIDDEN"})
 
@@ -521,7 +521,7 @@ def lines_of(loop, axis=None):
     each (points, the axes flipped, closed, joined); `axis` the mirror of the
     object. A loop with an end on the plane of that mirror, mirrored across
     it alone, is one line with its image, joined there (`joined`): closed
-    when both ends are on the plane (docs/MESH_OVERLAY.md M3)."""
+    when both ends are on the plane (docs/MESH_OVERLAY.md MIR-11)."""
     points = points_of(loop)
     closed = loop.closed and len(points) > 2
     flips = mirrors(loop, axis)

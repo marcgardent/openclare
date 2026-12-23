@@ -1,5 +1,5 @@
 """F and Ctrl P join two points in the modes of the Loops tool (docs/PINS.md
-UC3, docs/MESH_OVERLAY.md DOM-14 and R2), driven by real events: two ends of two
+UC3, docs/MESH_OVERLAY.md CON-15 and GES-03), driven by real events: two ends of two
 curves chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves
 into one; an end and an inner point of another curve, Ctrl P pressed in the
 Draw mode, where F sets the radius of the snap,
@@ -147,7 +147,7 @@ def back_to_keys():
 def choose_end_and_inner():
     # The arc's end (now loop 2) and an inner point of the ring (now loop 1).
     assert tool_state.loop_tool(bpy.context) == tool_state.LOOPS
-    # Free points: the Points filter takes them, Pins would not (R12).
+    # Free points: the Points filter takes them, Pins would not (OUT-05).
     bpy.ops.object.openclare_loops_filter(filter="POINTS")
     arc = items()[2]
     STATE["arc"] = len(arc.controls)

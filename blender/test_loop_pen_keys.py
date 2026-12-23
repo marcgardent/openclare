@@ -1,4 +1,4 @@
-"""The gestures that filled the holes of the table of docs/MESH_OVERLAY.md (Keyboard
+"""The gestures that filled the holes of the table of docs/MESH_OVERLAY.md (Shortcuts
 and pen), driven by real events: the header's Extend and Subtract for a
 pen; Ctrl I, L, Shift L, Ctrl L; Alt C; the Rotate button of the header;
 the Extrude mode.

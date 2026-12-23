@@ -1,4 +1,4 @@
-"""No mode of the Loops tool has a key of its own (docs/MESH_OVERLAY.md R2), driven by
+"""No mode of the Loops tool has a key of its own (docs/MESH_OVERLAY.md GES-04), driven by
 real events: in the Draw mode, R, V, E, S and F no longer switch a snap nor
 set its radius (the header does); in the Edit mode, E no longer switches the
 Edge Snap but extrudes, as in every mode: E then a click grows the curve of
