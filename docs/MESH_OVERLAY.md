@@ -44,8 +44,6 @@
 - **CAL-08** Curve settings that belong to one program are outside this specification.
 - **CAL-09** An overlay just added becomes active.
 - **CAL-10** When the active overlay is removed, the next in the list becomes active, else the last.
-- **CAL-09** An overlay just added becomes active.
-- **CAL-10** When the active overlay is removed, the next in the list becomes active, else the last.
 - **CAL-11** Every gesture that draws in an active overlay that is hidden is refused by GES-16.
 
 ## Data
@@ -67,8 +65,6 @@
 - **DON-03** Handles are stored as points in space, computed again by ARR-10 when the surface moves.
 - **DON-04** Positions and handles are written in the space of the model of DON-02.
 - **DON-05** A point that is not anchored keeps its position until ARR-12 or SUI-04 anchors it.
-- **DON-04** Positions and handles are written in the space of the model of DON-02.
-- **DON-05** A point that is not anchored keeps its position until ARR-12 or SUI-04 anchors it.
 
 ## Anchoring
 
@@ -84,7 +80,6 @@
 - **ARR-10** Each handle is read in the frame of the triangle of its point, turns with it and stretches with it, except ARR-11.
 - **ARR-11** On an edge or a vertex of the mesh, each handle is read in the triangle whose plane holds it best, and in a tie in the one it goes into.
 - **ARR-12** Every gesture anchors the points it puts down or moves, following ARR-02.
-- **ARR-13** The weights of a point in a triangle are those of its perpendicular projection on the plane of that triangle.
 - **ARR-13** The weights of a point in a triangle are those of its perpendicular projection on the plane of that triangle.
 
 ## Path of the segments
@@ -106,8 +101,6 @@
 - **SEG-15** A gesture that would leave a curve torn in spite of SEG-12 leaves it at its last place without tearing, and the program says so following GES-16.
 - **SEG-16** At a vertex of the border of the mesh, a step leaves with half a turn on one of its sides, and stops there if no face lies that way.
 - **SEG-17** A new curve that would stay torn in spite of SEG-12 is not created, and the program says so by GES-16.
-- **SEG-16** At a vertex of the border of the mesh, a step leaves with half a turn on one of its sides, and stops there if no face lies that way.
-- **SEG-17** A new curve that would stay torn in spite of SEG-12 is not created, and the program says so by GES-16.
 
 ## Following the mesh
 
@@ -124,7 +117,6 @@
 - **SUI-11** Undoing only the deformation of the mesh computes the curves again.
 - **SUI-12** Computing twice with no change in between gives the same result.
 - **SUI-13** Changing the subdivision level shown is a change of faces, which follows SUI-04.
-- **SUI-14** A curve that following leaves torn keeps its points and its best path of SEG-11.
 - **SUI-14** A curve that following leaves torn keeps its points and its best path of SEG-11.
 
 ## Deleted faces
@@ -150,8 +142,6 @@
 - **PIN-07** When a point goes, its pin keeps the other points, except PIN-08.
 - **PIN-08** A pin left with a single point goes.
 - **PIN-09** Pinning a crossing puts a point on each of the two curves, except PIN-11, and pins these two points.
-- **PIN-10** Pinning a point already pinned makes the two pins one, except CON-05.
-- **PIN-11** No point is added where the curve already has one within 0.5% of the size of the model: that one serves.
 - **PIN-10** Pinning a point already pinned makes the two pins one, except CON-05.
 - **PIN-11** No point is added where the curve already has one within 0.5% of the size of the model: that one serves.
 - **PIN-12** A fusion of CON-01 that would leave two points of one curve in one pin removes that pin, and the program says so in the status bar.
@@ -184,8 +174,6 @@ When two points A and B are brought together:
 - **CON-19** A lasso of *Pin* that surrounds a crossing without any point follows PIN-09.
 - **CON-20** Two points are at the same place when less than a millionth of the size of the model apart.
 - **CON-21** A curve that would have fewer than three points once closed does not close.
-- **CON-20** Two points are at the same place when less than a millionth of the size of the model apart.
-- **CON-21** A curve that would have fewer than three points once closed does not close.
 
 ## Mirror
 
@@ -216,8 +204,6 @@ When two points A and B are brought together:
 - **MIR-25** Two ends brought together on the cut from the two sides of the mirror are pinned, not fused.
 - **MIR-26** Extruding an end on the cut towards the side opposite its curve creates a new curve, pinned to that end.
 - **MIR-27** Each overlay has its own mirror and its own drawn side.
-- **MIR-26** Extruding an end on the cut towards the side opposite its curve creates a new curve, pinned to that end.
-- **MIR-27** Each overlay has its own mirror and its own drawn side.
 
 ## Gestures
 
@@ -237,7 +223,6 @@ When two points A and B are brought together:
 - **GES-14** A gesture is a single undo step, which carries its name.
 - **GES-15** A change of selection is an undo step.
 - **GES-16** A gesture that does nothing says why in the status bar.
-- **GES-17** Neither a click nor a lasso takes what the surface hides from the eye.
 - **GES-17** Neither a click nor a lasso takes what the surface hides from the eye.
 
 ## Tools
@@ -314,7 +299,6 @@ When two points A and B are brought together:
 - **EXT-07** A new point that EXT-06 does not connect, put within 12 pixels of the line of another curve, is pinned to it by PIN-03, to the nearest if there are several.
 - **EXT-08** With the *Extrude* tool, clicking a point that is not selected selects it alone, and any other click with no key held acts as Ctrl+click.
 - **EXT-09** *Toggle Cyclic* acts on each curve with a selected point, closes an open curve by a segment, and opens a closed curve between its last point and its first.
-- **EXT-10** With Ctrl+click, the new points keep their layout on the screen, their middle under the mouse, each laid by GES-07 and GES-08.
 - **EXT-10** With Ctrl+click, the new points keep their layout on the screen, their middle under the mouse, each laid by GES-07 and GES-08.
 
 ## Deleting and splitting
@@ -397,9 +381,6 @@ When two points A and B are brought together:
 | **RAC-34** | Turn the mirror on or off | header *Mirror* X, Y, Z | header *Mirror* X, Y, Z |
 | **RAC-35** | Cancel a gesture, by GES-09 | Esc, right button | side button |
 
-- **RAC-36** The column "Pen" holds for the pen and for the mouse, with no key held.
-- **RAC-37** A dash says that the action has no way in that column.
-- **RAC-38** The clicks and drags with no key held of the column "Keyboard and mouse" are those of *Select*.
 - **RAC-36** The column "Pen" holds for the pen and for the mouse, with no key held.
 - **RAC-37** A dash says that the action has no way in that column.
 - **RAC-38** The clicks and drags with no key held of the column "Keyboard and mouse" are those of *Select*.

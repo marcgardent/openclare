@@ -44,8 +44,6 @@
 - **CAL-08** Les réglages de courbe propres à un programme ne relèvent pas de cette spécification.
 - **CAL-09** Un calque qui vient d'être ajouté devient actif.
 - **CAL-10** Quand le calque actif est supprimé, le suivant de la liste devient actif, sinon le dernier.
-- **CAL-09** Un calque qui vient d'être ajouté devient actif.
-- **CAL-10** Quand le calque actif est supprimé, le suivant de la liste devient actif, sinon le dernier.
 - **CAL-11** Tout geste qui dessine dans un calque actif caché est refusé selon GES-16.
 
 ## Données
@@ -67,8 +65,6 @@
 - **DON-03** Les poignées sont stockées comme des points de l'espace, recalculés selon ARR-10 quand la surface bouge.
 - **DON-04** Les positions et les poignées sont écrites dans le repère du modèle de DON-02.
 - **DON-05** Un point non arrimé garde sa position jusqu'à ce que ARR-12 ou SUI-04 l'arrime.
-- **DON-04** Les positions et les poignées sont écrites dans le repère du modèle de DON-02.
-- **DON-05** Un point non arrimé garde sa position jusqu'à ce que ARR-12 ou SUI-04 l'arrime.
 
 ## Arrimage
 
@@ -84,7 +80,6 @@
 - **ARR-10** Chaque poignée est lue dans le repère du triangle de son point, tourne avec lui et s'étire avec lui, sauf ARR-11.
 - **ARR-11** Sur une arête ou un sommet du maillage, chaque poignée est lue dans le triangle dont le plan la contient le mieux, et à égalité dans celui où elle entre.
 - **ARR-12** Tout geste arrime les points qu'il pose ou déplace, selon ARR-02.
-- **ARR-13** Les poids d'un point dans un triangle sont ceux de sa projection perpendiculaire sur le plan de ce triangle.
 - **ARR-13** Les poids d'un point dans un triangle sont ceux de sa projection perpendiculaire sur le plan de ce triangle.
 
 ## Tracé des segments
@@ -106,8 +101,6 @@
 - **SEG-15** Un geste qui laisserait une courbe déchirée malgré SEG-12 la laisse à sa dernière place sans déchirure, et le programme le dit selon GES-16.
 - **SEG-16** Sur un sommet du bord du maillage, un pas repart en laissant un demi-tour d'un de ses côtés, et s'arrête là si aucune face ne s'y trouve.
 - **SEG-17** Une nouvelle courbe qui resterait déchirée malgré SEG-12 n'est pas créée, et le programme le dit selon GES-16.
-- **SEG-16** Sur un sommet du bord du maillage, un pas repart en laissant un demi-tour d'un de ses côtés, et s'arrête là si aucune face ne s'y trouve.
-- **SEG-17** Une nouvelle courbe qui resterait déchirée malgré SEG-12 n'est pas créée, et le programme le dit selon GES-16.
 
 ## Suivi du maillage
 
@@ -124,7 +117,6 @@
 - **SUI-11** Annuler la seule déformation du maillage recalcule les courbes.
 - **SUI-12** Recalculer deux fois sans rien changer entre les deux donne le même résultat.
 - **SUI-13** Changer le niveau de subdivision affiché est un changement de faces, qui suit SUI-04.
-- **SUI-14** Une courbe que le suivi laisse déchirée garde ses points et son meilleur tracé de SEG-11.
 - **SUI-14** Une courbe que le suivi laisse déchirée garde ses points et son meilleur tracé de SEG-11.
 
 ## Faces supprimées
@@ -150,8 +142,6 @@
 - **PIN-07** Quand un point disparaît, son pin garde les autres points, sauf PIN-08.
 - **PIN-08** Un pin réduit à un seul point disparaît.
 - **PIN-09** Épingler un croisement pose un point sur chacune des deux courbes, sauf PIN-11, et épingle ces deux points.
-- **PIN-10** Épingler un point déjà épinglé réunit les deux pins en un seul, sauf CON-05.
-- **PIN-11** Aucun point n'est ajouté là où la courbe en a déjà un à moins de 0,5 % de la taille du modèle : celui-ci sert.
 - **PIN-10** Épingler un point déjà épinglé réunit les deux pins en un seul, sauf CON-05.
 - **PIN-11** Aucun point n'est ajouté là où la courbe en a déjà un à moins de 0,5 % de la taille du modèle : celui-ci sert.
 - **PIN-12** Une fusion de CON-01 qui laisserait deux points d'une même courbe dans un même pin retire ce pin, et le programme le dit dans la barre d'état.
@@ -184,8 +174,6 @@ Quand deux points A et B sont réunis :
 - **CON-19** Un lasso de *Pin* qui entoure un croisement sans aucun point suit PIN-09.
 - **CON-20** Deux points sont au même endroit quand leur écart est de moins d'un millionième de la taille du modèle.
 - **CON-21** Une courbe qui aurait moins de trois points une fois fermée ne se ferme pas.
-- **CON-20** Deux points sont au même endroit quand leur écart est de moins d'un millionième de la taille du modèle.
-- **CON-21** Une courbe qui aurait moins de trois points une fois fermée ne se ferme pas.
 
 ## Miroir
 
@@ -216,8 +204,6 @@ Quand deux points A et B sont réunis :
 - **MIR-25** Deux bouts réunis sur la coupe depuis les deux côtés du miroir sont épinglés, pas fusionnés.
 - **MIR-26** Extruder un bout de la coupe vers le côté opposé à sa courbe crée une nouvelle courbe, épinglée à ce bout.
 - **MIR-27** Chaque calque a son propre miroir et son propre côté dessiné.
-- **MIR-26** Extruder un bout de la coupe vers le côté opposé à sa courbe crée une nouvelle courbe, épinglée à ce bout.
-- **MIR-27** Chaque calque a son propre miroir et son propre côté dessiné.
 
 ## Gestes
 
@@ -237,7 +223,6 @@ Quand deux points A et B sont réunis :
 - **GES-14** Un geste est un seul pas d'annulation, qui porte son nom.
 - **GES-15** Un changement de sélection est un pas d'annulation.
 - **GES-16** Un geste qui ne fait rien dit pourquoi dans la barre d'état.
-- **GES-17** Ni un clic ni un lasso ne prend ce que la surface cache à l'œil.
 - **GES-17** Ni un clic ni un lasso ne prend ce que la surface cache à l'œil.
 
 ## Outils
@@ -314,7 +299,6 @@ Quand deux points A et B sont réunis :
 - **EXT-07** Un nouveau point que EXT-06 ne connecte pas, posé à moins de 12 pixels de la ligne d'une autre courbe, y est épinglé selon PIN-03, à la plus proche s'il y en a plusieurs.
 - **EXT-08** Avec l'outil *Extrude*, cliquer un point non sélectionné le sélectionne seul, et tout autre clic sans touche agit comme Ctrl+clic.
 - **EXT-09** *Toggle Cyclic* agit sur chaque courbe qui a un point sélectionné, ferme par un segment une courbe ouverte, et ouvre une courbe fermée entre son dernier point et son premier.
-- **EXT-10** Avec Ctrl+clic, les nouveaux points gardent leur disposition à l'écran, leur milieu sous la souris, chacun posé selon GES-07 et GES-08.
 - **EXT-10** Avec Ctrl+clic, les nouveaux points gardent leur disposition à l'écran, leur milieu sous la souris, chacun posé selon GES-07 et GES-08.
 
 ## Suppression et séparation
@@ -397,9 +381,6 @@ Quand deux points A et B sont réunis :
 | **RAC-34** | Allumer ou éteindre le miroir | en-tête *Mirror* X, Y, Z | en-tête *Mirror* X, Y, Z |
 | **RAC-35** | Abandonner un geste, selon GES-09 | Échap, bouton droit | bouton latéral |
 
-- **RAC-36** La colonne « Stylet » vaut pour le stylet et pour la souris, sans touche tenue.
-- **RAC-37** Un tiret dit que l'action n'a pas de chemin dans cette colonne.
-- **RAC-38** Les clics et les glissers sans touche de la colonne « Clavier et souris » sont ceux de *Select*.
 - **RAC-36** La colonne « Stylet » vaut pour le stylet et pour la souris, sans touche tenue.
 - **RAC-37** Un tiret dit que l'action n'a pas de chemin dans cette colonne.
 - **RAC-38** Les clics et les glissers sans touche de la colonne « Clavier et souris » sont ceux de *Select*.
