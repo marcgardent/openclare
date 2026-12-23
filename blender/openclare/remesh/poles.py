@@ -132,6 +132,13 @@ def result_shown(context):
     return active if source.data.openclare_poles.items else None
 
 
+def project_shown(context):
+    """The poles drawn and edited on `result_shown`: those of the object
+    that shows it, or of the original of a result of an earlier version."""
+    active = context.active_object
+    return (getattr(active, "openclare_source", None) or active).data.openclare_poles
+
+
 # The poles of a result found among its vertices, kept while neither changes:
 # the key they were found for, and what `spokes` gives for it. A pole is the
 # vertex of its valence nearest to it within `MATCH_SHARE` of the mean edge:
@@ -211,7 +218,7 @@ def draw_poles():
     # A holder is in no scene: the object that shows it is what is seen.
     if result is None or not context.active_object.visible_get():
         return
-    project = result.openclare_source.data.openclare_poles
+    project = project_shown(context)
     view, region = context.region_data, context.region
     if view is None or region is None or not drawn(context):
         return
@@ -222,7 +229,7 @@ def draw_poles():
     # In an orthographic view, every point looks the same way.
     backwards = view.view_rotation @ Vector((0.0, 0.0, 1.0))
     projection = view.window_matrix
-    matrix = result.matrix_world
+    matrix = context.active_object.matrix_world
     lift = 0.004 * max(context.active_object.dimensions)
     stars = {valence: star(valence, RADIUS) for valence in (3, 5)}
     centre = star(0, CENTRE_RADIUS, spokes=False)
@@ -312,9 +319,13 @@ class OPENCLARE_OT_poles_clear(bpy.types.Operator):
 PICK_PIXELS = 15.0
 
 
-def project_of(result):
-    """The poles of the object `result` was made from."""
-    return result.openclare_source.data.openclare_poles
+def surface_under(context, result, mouse, tree=None):
+    """The point of the surface of `result`, shown by the active object,
+    under the mouse, in its space; None off it. `tree` is that of the
+    surface, if it was read."""
+    tree = tree or mesh_surface.surface_tree(context, result)
+    # A holder is in no scene, at no place: it is seen where the object is.
+    return pixels.hit(context, context.active_object, tree, mouse)
 
 
 def under_mouse(context, result, mouse):
@@ -323,10 +334,11 @@ def under_mouse(context, result, mouse):
     to the point of the surface under it, so that one on the far side is not
     taken through the object."""
     region, view = context.region, context.region_data
-    hit = pixels.hit(context, result, mesh_surface.surface_tree(context, result), mouse)
+    hit = surface_under(context, result, mouse)
+    matrix = context.active_object.matrix_world
     near = []
-    for index, pole in enumerate(project_of(result).items):
-        at = view3d_utils.location_3d_to_region_2d(region, view, result.matrix_world @ Vector(pole.position))
+    for index, pole in enumerate(project_shown(context).items):
+        at = view3d_utils.location_3d_to_region_2d(region, view, matrix @ Vector(pole.position))
         if at is not None and (at - Vector(mouse)).length <= PICK_PIXELS:
             depth = (Vector(pole.position) - Vector(hit)).length if hit is not None else 0.0
             near.append((depth, (at - Vector(mouse)).length, index))
@@ -354,16 +366,16 @@ class OPENCLARE_OT_pole_move(bpy.types.Operator):
         self.index = under_mouse(context, self.result, mouse_of(event))
         if self.index is None:
             return {"CANCELLED", "PASS_THROUGH"}
-        pole = project_of(self.result).items[self.index]
+        pole = project_shown(context).items[self.index]
         self.before = (tuple(pole.position), pole.touched)
         self.tree = mesh_surface.surface_tree(context, self.result)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
-        pole = project_of(self.result).items[self.index]
+        pole = project_shown(context).items[self.index]
         if event.type == "MOUSEMOVE":
-            point = pixels.hit(context, self.result, self.tree, mouse_of(event))
+            point = surface_under(context, self.result, mouse_of(event), self.tree)
             if point is not None:
                 pole.position, pole.touched = point, True
                 context.region.tag_redraw()
@@ -396,10 +408,10 @@ class OPENCLARE_OT_pole_add(bpy.types.Operator):
             self.report({"ERROR"}, "openclare: a pole has a valence of 3 or 5")
             return {"CANCELLED"}
         result = result_shown(context)
-        point = pixels.hit(context, result, mesh_surface.surface_tree(context, result), mouse_of(event))
+        point = surface_under(context, result, mouse_of(event))
         if point is None:
             return {"CANCELLED"}
-        pole = project_of(result).items.add()
+        pole = project_shown(context).items.add()
         pole.position, pole.valence, pole.touched = point, self.valence, True
         redraw_views()
         return {"FINISHED"}
@@ -422,7 +434,7 @@ class OPENCLARE_OT_pole_remove(bpy.types.Operator):
         index = under_mouse(context, result, mouse_of(event))
         if index is None:
             return {"CANCELLED"}
-        project_of(result).items.remove(index)
+        project_shown(context).items.remove(index)
         redraw_views()
         return {"FINISHED"}
 
@@ -444,7 +456,7 @@ class OPENCLARE_OT_pole_pin(bpy.types.Operator):
         index = under_mouse(context, result, mouse_of(event))
         if index is None:
             return {"CANCELLED"}
-        pole = project_of(result).items[index]
+        pole = project_shown(context).items[index]
         pole.touched = not pole.touched
         return {"FINISHED"}
 
@@ -475,7 +487,7 @@ class OPENCLARE_TL_poles(bpy.types.WorkSpaceTool):
         if result is None:
             layout.label(text="Select a result of the remesh to edit its poles")
             return
-        layout.label(text=summary(project_of(result)))
+        layout.label(text=summary(project_shown(context)))
         layout.operator(OPENCLARE_OT_poles_free.bl_idname)
 
 

@@ -167,7 +167,7 @@ assert drafting.in_place(original)
 drafting.show_draft(bpy.context, job)
 held = drafting.draft_object
 models = openclare.remesh.shown
-assert held is not None and original.openclare_draft is held and held.parent == original
+assert held is not None and original.openclare_draft is held
 assert not held.users_scene and len(bpy.context.scene.objects) == objects_before
 assert models.choice(original) == "Draft" and original[openclare.remesh.report.REPORT]["draft"] == "1"
 assert ("Draft: its loops are not closed", "INFO") in openclare.remesh.report.report_lines(original[openclare.remesh.report.REPORT])
@@ -204,9 +204,9 @@ models.choose(original, "Source")
 assert faces_shown() == seen_before
 models.choose(original, "Refined")
 assert models.ensure_source(original) and models.choice(original) == "Source" and faces_shown() == seen_before
-# Saved and loaded again, the holders are kept: in no scene, in a
-# collection with a fake user.
-assert models.models().use_fake_user and held.name in models.models().objects
+# Saved and loaded again, the holders are kept, in no collection: the object
+# uses them.
+assert held.users and not held.users_collection
 # Apply makes the model shown the mesh of the object.
 models.choose(original, "Draft")
 kept_mesh = original.data

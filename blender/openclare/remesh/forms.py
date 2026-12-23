@@ -41,8 +41,9 @@ ON_SOURCE = "openclare_on_source"
 # the scale of the object (`key_of`).
 KEY = "openclare_forms_key"
 # The generation of the shape (`generations`) each object's forms were made
-# from in this session, by its name. Forms of a file opened are taken as
-# made from its shape, as saved.
+# from in this session, by its name and that of their holder (`made_at`):
+# a copy of an object, given the name of one deleted, has forms of its own.
+# Forms of a file opened are taken as made from its shape, as saved.
 MADE_AT = {}
 # How long the forms held took to make, in seconds, on their holder.
 SECONDS = "openclare_forms_seconds"
@@ -80,10 +81,22 @@ def sculpted(owner):
     return holder is not None and bool(holder.get(SCULPTED))
 
 
+def forms_name(owner):
+    """The key of the forms `owner` holds in `MADE_AT`."""
+    holder = shown.holder(owner, MODEL)
+    return owner.name, holder.name if holder is not None else None
+
+
+def made_at(owner):
+    """The generation of the shape the forms of `owner` were made from in
+    this session; None for forms it was given with, a file, a copy."""
+    return MADE_AT.get(forms_name(owner))
+
+
 def source_changed(owner):
     """Whether the source of `owner` changed since its forms were sculpted,
     in this session."""
-    made = MADE_AT.get(owner.name)
+    made = made_at(owner)
     return made is not None and made != generations.generation_of(owner.name)
 
 
@@ -100,7 +113,7 @@ def held(owner):
         return holder
     if holder.get(KEY) != key_of(owner):
         return None
-    made = MADE_AT.get(owner.name)
+    made = made_at(owner)
     if made is not None and made != generations.generation_of(owner.name):
         return None
     return holder
@@ -158,8 +171,9 @@ def given_of(owner, depsgraph, fresh=False):
         if holder.get(SCULPTED) and source_changed(owner):
             # Sculpted, then the source changed: where the forms land on it
             # is sought again.
+            holder = shown.own(owner, MODEL)
             lay_on_source(owner, holder.data, depsgraph)
-            MADE_AT[owner.name] = generations.generation_of(owner.name)
+            MADE_AT[forms_name(owner)] = generations.generation_of(owner.name)
         given.forms = arrays_of(holder, stretch)
         return given
     evaluated = shown.evaluated(owner, depsgraph)
@@ -284,13 +298,13 @@ def hold(owner, given, show):
         del holder[SCULPTED]
     if given.made:
         holder[SECONDS] = given.seconds
-    MADE_AT[owner.name] = given.generation
+    MADE_AT[forms_name(owner)] = given.generation
     return True
 
 
 def drop(owner):
     """Drops the forms of `owner`: no Detail Size is set."""
-    MADE_AT.pop(owner.name, None)
+    MADE_AT.pop(forms_name(owner), None)
     FAILED.pop(owner.name, None)
     shown.drop_model(owner, MODEL)
 
