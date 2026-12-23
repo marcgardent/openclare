@@ -1,0 +1,203 @@
+{
+ "T-mesh": [
+  [
+   "lines",
+   8
+  ]
+ ],
+ "curve objects": [],
+ "density groups": [
+  "painted"
+ ],
+ "faces shown": 72,
+ "inspect.curves": true,
+ "inspect.helices": true,
+ "inspect.let_go": false,
+ "inspect.loose": false,
+ "inspect.marked_seams": true,
+ "inspect.marked_sharp": true,
+ "inspect.patches": true,
+ "inspect.poles": true,
+ "inspect.strict": false,
+ "inspect.symmetry": true,
+ "model shown": "Draft",
+ "model.Draft": 72,
+ "model.Forms": 96,
+ "overlays.active": 1,
+ "overlays.items": 2,
+ "overlays.items[0].items": 2,
+ "overlays.items[0].items[0].closed": true,
+ "overlays.items[0].items[0].controls": 8,
+ "overlays.items[0].items[0].controls[0].co": [
+  0.99435,
+  0.03566,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[0].corner": false,
+ "overlays.items[0].items[0].controls[0].id": 1,
+ "overlays.items[0].items[0].controls[0].left": [
+  0.99435,
+  -0.10437,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[0].pin_kind": 2,
+ "overlays.items[0].items[0].controls[0].pin_target": 9,
+ "overlays.items[0].items[0].controls[0].right": [
+  0.99435,
+  0.10415,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[7].co": [
+  0.95041,
+  -0.31012,
+  0.00078
+ ],
+ "overlays.items[0].items[0].controls[7].corner": false,
+ "overlays.items[0].items[0].controls[7].id": 8,
+ "overlays.items[0].items[0].controls[7].left": [
+  0.91707,
+  -0.39641,
+  0.00078
+ ],
+ "overlays.items[0].items[0].controls[7].right": [
+  0.97439,
+  -0.24805,
+  0.00078
+ ],
+ "overlays.items[0].items[0].name": "Curve 1",
+ "overlays.items[0].items[0].points": 289,
+ "overlays.items[0].items[0].points[0].co": [
+  0.99435,
+  0.03566,
+  0.0
+ ],
+ "overlays.items[0].items[0].points[288].co": [
+  0.99895,
+  0.0063,
+  -0.00057
+ ],
+ "overlays.items[0].items[0].seam": false,
+ "overlays.items[0].items[0].sharp": true,
+ "overlays.items[0].items[1].closed": true,
+ "overlays.items[0].items[1].controls": 6,
+ "overlays.items[0].items[1].controls[0].co": [
+  0.90964,
+  0.03278,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[0].corner": false,
+ "overlays.items[0].items[1].controls[0].id": 9,
+ "overlays.items[0].items[1].controls[0].left": [
+  0.90964,
+  -0.16655,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[0].pin_kind": 2,
+ "overlays.items[0].items[1].controls[0].pin_target": 1,
+ "overlays.items[0].items[1].controls[0].right": [
+  0.90964,
+  0.16655,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[5].co": [
+  0.78232,
+  -0.45206,
+  0.39732
+ ],
+ "overlays.items[0].items[1].controls[5].corner": false,
+ "overlays.items[0].items[1].controls[5].id": 14,
+ "overlays.items[0].items[1].controls[5].left": [
+  0.43272,
+  -1.05556,
+  0.39732
+ ],
+ "overlays.items[0].items[1].controls[5].right": [
+  0.84866,
+  -0.33754,
+  0.39732
+ ],
+ "overlays.items[0].items[1].hide": true,
+ "overlays.items[0].items[1].locked": false,
+ "overlays.items[0].items[1].mirror": [
+  false,
+  true,
+  false
+ ],
+ "overlays.items[0].items[1].name": "Curve 2",
+ "overlays.items[0].items[1].points": 254,
+ "overlays.items[0].items[1].points[0].co": [
+  0.90964,
+  0.03278,
+  0.39926
+ ],
+ "overlays.items[0].items[1].points[253].co": [
+  0.90959,
+  0.00151,
+  0.39941
+ ],
+ "overlays.items[0].items[1].seam": true,
+ "overlays.items[0].items[1].sharp": false,
+ "overlays.items[0].items[1].use": false,
+ "overlays.items[0].known_name": "Overlay",
+ "overlays.items[0].name": "Overlay",
+ "overlays.items[0].next_id": 15,
+ "overlays.items[1].items": 1,
+ "overlays.items[1].items[0].closed": false,
+ "overlays.items[1].items[0].controls": 0,
+ "overlays.items[1].items[0].name": "An open one",
+ "overlays.items[1].items[0].points": 20,
+ "overlays.items[1].items[0].points[0].co": [
+  0.91652,
+  0.0,
+  -0.4
+ ],
+ "overlays.items[1].items[0].points[19].co": [
+  -0.37278,
+  0.83728,
+  -0.4
+ ],
+ "overlays.items[1].items[0].seam": false,
+ "overlays.items[1].items[0].sharp": false,
+ "overlays.items[1].known_name": "Details",
+ "overlays.items[1].mirror": "Y",
+ "overlays.items[1].mirror_follow": false,
+ "overlays.items[1].mirror_side": "NEGATIVE",
+ "overlays.items[1].name": "Details",
+ "overlays.items[1].show": false,
+ "poles.items": 1,
+ "poles.items[0].position": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "poles.items[0].touched": true,
+ "poles.items[0].valence": 5,
+ "settings.adaptive_size": 50.5,
+ "settings.density_factor": 4.5,
+ "settings.density_group": "painted",
+ "settings.export_materials": false,
+ "settings.export_sharp_edges": false,
+ "settings.fewer_irregular": 2.5,
+ "settings.follow_curvature": 0.125,
+ "settings.followed": 2,
+ "settings.followed[0].name": "Overlay",
+ "settings.followed[1].name": "Details",
+ "settings.hard_edge_angle": 1.0236,
+ "settings.largest_quad": 0.5,
+ "settings.output": "TRIANGLES",
+ "settings.project_enabled": true,
+ "settings.quads": 3001,
+ "settings.quads_around": 7,
+ "settings.quads_per_turn": 13,
+ "settings.shading": "SMOOTH",
+ "settings.shape_adaptive_size": 0.5,
+ "settings.shape_quads_per_turn": 1,
+ "settings.smallest_share": 13.0,
+ "settings.symmetry": "X",
+ "settings.target": "SIZE",
+ "settings.triangles_for": "SHAPE",
+ "settings.use_hard_edges": true,
+ "settings.use_marked_seams": true,
+ "settings.use_marked_sharp": true,
+ "settings.volume_fit": 0.5
+}
