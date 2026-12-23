@@ -133,12 +133,12 @@ assert not bpy.types.OPENCLARE_PT_input.poll(bpy.context), "the blocks hide whil
 setup.close()
 assert bpy.types.OPENCLARE_PT_input.poll(bpy.context)
 
-# The panel: an object not set up has the one button; once it is, the blocks.
+# The panel: an object not set up has the one line that starts it; once it is, the blocks.
 owner = fresh()
-panel = bpy.types.OPENCLARE_PT_panel
-assert panel.poll(bpy.context) and bpy.types.OPENCLARE_PT_input.poll(bpy.context) is False
+panel, start = bpy.types.OPENCLARE_PT_panel, bpy.types.OPENCLARE_PT_start
+assert start.poll(bpy.context) and not panel.poll(bpy.context) and bpy.types.OPENCLARE_PT_input.poll(bpy.context) is False
 setup.enable(owner, setup.default_answers())
-assert bpy.types.OPENCLARE_PT_input.poll(bpy.context) is True
+assert panel.poll(bpy.context) and not start.poll(bpy.context) and bpy.types.OPENCLARE_PT_input.poll(bpy.context) is True
 
 # The modifier offers the models there are, and applying it ends the project.
 from openclare.remesh import shown  # noqa: E402
@@ -176,7 +176,7 @@ owner.select_set(True)
 bpy.context.view_layer.objects.active = owner
 bpy.ops.object.modifier_apply(modifier=shown.MODIFIER)
 assert shown.applied(owner) and not is_enabled(owner) and not bpy.types.OPENCLARE_PT_input.poll(bpy.context)
-assert panel.poll(bpy.context)
+assert start.poll(bpy.context) and not panel.poll(bpy.context)
 setup.enable(owner, setup.default_answers())
 assert owner.openclare_draft is None and owner.openclare_refined is None and is_enabled(owner)
 
