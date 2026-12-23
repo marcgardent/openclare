@@ -1,6 +1,6 @@
 # Obtenir openclare
 
-<p class="subtitle">Libre et gratuite, pour Blender 4.2 ou plus récent sous Linux, Windows et macOS. Une seule archive contient tout : rien d'autre à installer, rien de téléchargé pendant qu'elle tourne.</p>
+<p class="subtitle">Libre et gratuite, pour Blender 4.5 ou plus récent sous Linux, Windows et macOS. Une seule archive contient tout : rien d'autre à installer, rien de téléchargé pendant qu'elle tourne.</p>
 
 ## L'installer
 

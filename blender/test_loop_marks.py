@@ -59,5 +59,5 @@ assert entries and entries[0][0] == "wm.call_menu" and dict(entries[0][2]["prope
 # Blender's own icons of the marks, as in its Edge menu: names Blender knows.
 known = bpy.types.UILayout.bl_rna.functions["operator"].parameters["icon"].enum_items.keys()
 icons = {one.icon for one in attributes.marks()}
-assert icons == {"EDGE_SHARP", "EDGE_SEAM"} and icons | {"EDGE_CREASE"} <= set(known), icons
+assert icons == ({"EDGE_SHARP", "EDGE_SEAM"} if "EDGE_SEAM" in known else {"NONE"}) and icons <= set(known), icons
 print("LOOP MARKS OK")

@@ -229,7 +229,8 @@ laid = watching.stop(linger=0.05)
 # The monkey is three pieces, each with its rectangles, borders and cuts.
 assert sorted({how for how, _ in laid}) == ["fill", "lines"] and len(laid) == 9, [shape.path for _, shape in laid]
 folder = pathlib.Path(tempfile.mkdtemp(prefix="openclare-tmesh-"))
-bpy.ops.wm.save_as_mainfile(filepath=str(folder / "without.blend"))
+# Compressed, as Blender 5 saves unless told otherwise, and Blender 4 does not.
+bpy.ops.wm.save_as_mainfile(filepath=str(folder / "without.blend"), compress=True)
 tmesh.keep(monkey, laid)
 kept = tmesh.shapes_of(monkey)
 # The rectangles kept as they were drawn; the lines with fewer points,
@@ -244,7 +245,7 @@ for (how, before), (_, after) in zip(laid, kept):
         ends = lambda shape: shape.positions[numpy.cumsum(shape.counts) - 1]  # noqa: E731
         assert numpy.array_equal(ends(before), ends(after)), before.path
 assert sum(len(shape.positions) for _, shape in kept) < sum(len(shape.positions) for _, shape in laid)
-bpy.ops.wm.save_as_mainfile(filepath=str(folder / "with.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(folder / "with.blend"), compress=True)
 weight = (folder / "with.blend").stat().st_size - (folder / "without.blend").stat().st_size
 print("T-MESH IN THE FILE", weight, "BYTES", "OF", (folder / "with.blend").stat().st_size)
 assert weight < 48 * 1024, weight

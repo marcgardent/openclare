@@ -227,6 +227,10 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
   .site-nav .nav-try + .nav-get { margin-left: 0; }
 }
 
+/* The state of the version, across the top of every page, under the menu. */
+.notice { background: var(--tint); border-bottom: 1px solid var(--rule); }
+.notice p { margin: 0 auto; padding-top: 10px; padding-bottom: 10px; font-size: 1rem; line-height: 1.5; }
+
 /* ------------------------------------------------------------ page intro */
 
 /* The 24 px grid, like squared paper, behind the top of every page. */

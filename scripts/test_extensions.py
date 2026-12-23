@@ -275,10 +275,10 @@ def test_in_blender(root):
     # The next release: the repository served again from its archives only.
     for path in served.iterdir():
         path.unlink()
-    extensions.write(served, extensions.addon_archives(release(root / "second", "1.1.0")))
+    extensions.write(served, extensions.addon_archives(release(root / "second", "2.0.0-beta")))
     output = blender(user, "update", "--sync")
-    assert installed(user) == (system, "1.1.0"), (installed(user), output)
-    print(f"in Blender: {system} installed from the repository, then updated to the next release")
+    assert installed(user) == (system, "2.0.0-beta"), (installed(user), output)
+    print(f"in Blender: {system} installed from the repository, then updated to the beta of the next")
 
 
 def main():

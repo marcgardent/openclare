@@ -1,0 +1,24 @@
+{
+ "curve objects": [
+  [
+   "line 0",
+   [
+    false,
+    false
+   ]
+  ],
+  [
+   "line 1",
+   [
+    true,
+    true
+   ]
+  ]
+ ],
+ "density groups": [],
+ "overlays.items": 0,
+ "poles.items": 0,
+ "settings.followed": 0,
+ "settings.quads": 777,
+ "settings.symmetry": "X"
+}

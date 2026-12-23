@@ -6,7 +6,7 @@ name: release
 # archives, kept with the run:
 #
 # - openclare-<version>-<platform>.zip: the add-on, to install from disk in
-#   Blender 4.2 or later;
+#   Blender 4.5 or later;
 # - openclare-capi-<version>-<platform>.tar.gz: the library for C, with its
 #   header include/openclare.h.
 #

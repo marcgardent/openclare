@@ -1,0 +1,129 @@
+{
+ "curve objects": [],
+ "density groups": [],
+ "overlays.active": 0,
+ "overlays.items": 1,
+ "overlays.items[0].items": 2,
+ "overlays.items[0].items[0].closed": true,
+ "overlays.items[0].items[0].controls": 4,
+ "overlays.items[0].items[0].controls[0].co": [
+  0.99435,
+  0.03566,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[0].corner": false,
+ "overlays.items[0].items[0].controls[0].id": 1,
+ "overlays.items[0].items[0].controls[0].left": [
+  0.99435,
+  -0.19222,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[0].pin_kind": 2,
+ "overlays.items[0].items[0].controls[0].pin_target": 5,
+ "overlays.items[0].items[0].controls[0].right": [
+  0.99435,
+  0.192,
+  0.0
+ ],
+ "overlays.items[0].items[0].controls[3].co": [
+  0.85647,
+  -0.49465,
+  -0.0
+ ],
+ "overlays.items[0].items[0].controls[3].corner": false,
+ "overlays.items[0].items[0].controls[3].id": 4,
+ "overlays.items[0].items[0].controls[3].left": [
+  0.35292,
+  -1.3639,
+  -0.0
+ ],
+ "overlays.items[0].items[0].controls[3].right": [
+  0.93391,
+  -0.36097,
+  -0.0
+ ],
+ "overlays.items[0].items[0].name": "Loop 1",
+ "overlays.items[0].items[0].points": 200,
+ "overlays.items[0].items[0].points[0].co": [
+  0.99435,
+  0.03566,
+  0.0
+ ],
+ "overlays.items[0].items[0].points[199].co": [
+  0.99839,
+  -0.0099,
+  -0.00047
+ ],
+ "overlays.items[0].items[0].seam": false,
+ "overlays.items[0].items[0].sharp": true,
+ "overlays.items[0].items[1].closed": true,
+ "overlays.items[0].items[1].controls": 6,
+ "overlays.items[0].items[1].controls[0].co": [
+  0.90964,
+  0.03278,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[0].corner": false,
+ "overlays.items[0].items[1].controls[0].id": 5,
+ "overlays.items[0].items[1].controls[0].left": [
+  0.90964,
+  -0.16655,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[0].pin_kind": 2,
+ "overlays.items[0].items[1].controls[0].pin_target": 1,
+ "overlays.items[0].items[1].controls[0].right": [
+  0.90964,
+  0.16655,
+  0.39926
+ ],
+ "overlays.items[0].items[1].controls[5].co": [
+  0.78232,
+  -0.45206,
+  0.39732
+ ],
+ "overlays.items[0].items[1].controls[5].corner": false,
+ "overlays.items[0].items[1].controls[5].id": 10,
+ "overlays.items[0].items[1].controls[5].left": [
+  0.43272,
+  -1.05556,
+  0.39732
+ ],
+ "overlays.items[0].items[1].controls[5].right": [
+  0.84866,
+  -0.33754,
+  0.39732
+ ],
+ "overlays.items[0].items[1].locked": false,
+ "overlays.items[0].items[1].name": "Loop 2",
+ "overlays.items[0].items[1].points": 254,
+ "overlays.items[0].items[1].points[0].co": [
+  0.90964,
+  0.03278,
+  0.39926
+ ],
+ "overlays.items[0].items[1].points[253].co": [
+  0.90959,
+  0.00151,
+  0.39941
+ ],
+ "overlays.items[0].items[1].seam": true,
+ "overlays.items[0].items[1].sharp": false,
+ "overlays.items[0].known_name": "Overlay",
+ "overlays.items[0].mirror": "X",
+ "overlays.items[0].name": "Overlay",
+ "overlays.items[0].next_id": 11,
+ "poles.items": 1,
+ "poles.items[0].position": [
+  0.0,
+  0.0,
+  1.0
+ ],
+ "poles.items[0].touched": true,
+ "poles.items[0].valence": 5,
+ "settings.followed": 1,
+ "settings.followed[0].name": "Overlay",
+ "settings.quads": 777,
+ "settings.shading": "FLAT",
+ "settings.symmetry": "X"
+}

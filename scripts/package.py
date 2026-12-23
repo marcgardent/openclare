@@ -47,7 +47,7 @@ LIBRARIES = {
 IMPORT_LIBRARY = "openclare_capi.dll.lib"
 
 PLATFORMS_LINE = re.compile(r"^platforms = .*$", re.MULTILINE)
-VERSION_LINE = re.compile(r'^version = "(\d+\.\d+\.\d+)"', re.MULTILINE)
+VERSION_LINE = re.compile(r'^version = "(\d+\.\d+\.\d+(?:-beta(?:\.\d+)?)?)"', re.MULTILINE)
 
 
 def addon_files():
