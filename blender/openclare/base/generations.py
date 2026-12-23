@@ -30,6 +30,9 @@ class State:
         # The mode each object (by name) was last seen in: an update that
         # finds it in Edit Mode after another mode is its going in.
         self.modes = {}
+        # The objects whose shape was told of already, by the number Blender
+        # gives each for the session: another is new (`copied`).
+        self.known = set()
 
 
 state = State()
@@ -40,6 +43,7 @@ def forget():
     state.__init__()
     views.written_models()
     state.modes = {owner.name: owner.mode for owner in bpy.data.objects}
+    state.known = {owner.session_uid for owner in bpy.data.objects}
 
 
 def loops_written(mesh):
@@ -63,10 +67,12 @@ def shape_changed(scene, depsgraph):
     change that comes after counts. Nor is another model of its remesh
     shown, by the add-on or chosen by hand in the menu of its modifier: the
     source is the same (Apply, which takes the modifier away, is one). Nor
+    is an object duplicated, which Blender tells of it as of its copy. Nor
     is going into Edit Mode, which Blender tells as an update of geometry:
     the mesh is still as it was; nor coming out of it with nothing edited."""
     written, state.loops_written = state.loops_written, set()
     models = views.written_models()
+    new = new_objects(depsgraph)
     for update in depsgraph.updates:
         if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):
             owner = getattr(update.id, "original", update.id)
@@ -77,6 +83,8 @@ def shape_changed(scene, depsgraph):
             if written and loops_only(owner, written):
                 continue
             if name in models:
+                continue
+            if copied(owner, new):
                 continue
             if seen is not None and seen != choice and views.shows_models(owner):
                 continue
@@ -95,6 +103,28 @@ def shape_changed(scene, depsgraph):
                     state.generations[name] = entered[1]
 
 
+def new_objects(depsgraph):
+    """The mesh objects of these updates never told of before: those just
+    made."""
+    told = [getattr(update.id, "original", update.id) for update in depsgraph.updates
+            if update.is_updated_geometry and isinstance(update.id, bpy.types.Object)]
+    new = [owner for owner in told if owner.session_uid not in state.known and owner.type == "MESH"]
+    state.known.update(owner.session_uid for owner in told)
+    return new
+
+
+def copied(owner, new):
+    """Whether the update of `owner` is that of its being duplicated: one of
+    the objects `new` has a mesh of the same sizes, and it is not new."""
+    if not new or owner.type != "MESH" or owner in new:
+        return False
+    return any(mesh_sizes(each.data) == mesh_sizes(owner.data) for each in new)
+
+
+def mesh_sizes(mesh):
+    return len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops)
+
+
 def mesh_signature(mesh):
     """What tells `mesh` is the same, for what the engine reads of it: its
     positions, its edges and faces, the marks of its edges and faces and
@@ -107,7 +137,7 @@ def mesh_signature(mesh):
     left dangling."""
     if not isinstance(mesh, bpy.types.Mesh):
         return None
-    signature = [(len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops))]
+    signature = [mesh_sizes(mesh)]
     for collection, prop, dtype, width in ((mesh.vertices, "co", numpy.float32, 3),
                                            (mesh.edges, "vertices", numpy.int32, 2),
                                            (mesh.edges, "use_edge_sharp", numpy.bool_, 1),

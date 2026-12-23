@@ -29,15 +29,29 @@ HIDDEN = set()
 
 def source_of(copy):
     """The object whose forms `copy` is, being sculpted; None for any other
-    object."""
-    return getattr(copy, "openclare_forms_of", None) if copy is not None else None
+    object, a duplicate the artist made of the one sculpted included."""
+    owner = getattr(copy, "openclare_forms_of", None) if copy is not None else None
+    return owner if owner is not None and copy_of(owner) == copy else None
+
+
+def copies_of(owner):
+    """The object the forms of `owner` are being sculpted in and its
+    duplicates, in the order they were made."""
+    return sorted((each for each in bpy.data.objects if each.openclare_forms_of == owner),
+                  key=lambda each: each.session_uid)
 
 
 def copy_of(owner):
     """The object the forms of `owner` are being sculpted in, or None."""
-    if owner is None:
-        return None
-    return next((each for each in bpy.data.objects if source_of(each) == owner), None)
+    return next(iter(copies_of(owner)), None) if owner is not None else None
+
+
+def leave_duplicates(owner, copy):
+    """`copy` goes, its sculpt stored or not: its duplicates are the artist's,
+    objects as any other."""
+    for each in copies_of(owner):
+        if each != copy:
+            each.openclare_forms_of = None
 
 
 def edit(context, owner):
@@ -106,11 +120,12 @@ def store(context, copy, focus=True):
     forms.lay_on_source(owner, mesh, context.evaluated_depsgraph_get())
     holder = shown.holder(owner, forms.MODEL)
     key = holder.get(forms.KEY) if holder is not None else forms.key_of(owner)
+    leave_duplicates(owner, copy)
     bpy.data.objects.remove(copy)
     holder = shown.hold_model(owner, mesh, forms.MODEL, show=True)
     holder[forms.KEY] = key
     holder[forms.SCULPTED] = True
-    forms.MADE_AT[owner.name] = generations.generation_of(owner.name)
+    forms.MADE_AT[forms.forms_name(owner)] = generations.generation_of(owner.name)
     shown.modifier_of(owner).show_viewport = True
     if focus:
         select_only(context, owner)
@@ -121,6 +136,8 @@ def drop(copy):
     """Removes `copy` and its mesh, nothing stored; its source shown again."""
     owner = source_of(copy)
     mesh = copy.data
+    if owner is not None:
+        leave_duplicates(owner, copy)
     bpy.data.objects.remove(copy)
     if mesh.users == 0:
         bpy.data.meshes.remove(mesh)

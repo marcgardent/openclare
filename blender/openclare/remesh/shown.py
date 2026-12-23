@@ -8,6 +8,14 @@ nothing else is seen or listed. It is Blender's own: the choice is undone as
 any other, and Apply makes the model shown the mesh of the object. Nothing
 watches the menu; the mesh of the object is never touched.
 
+An object duplicated in Blender, or pasted, keeps the models it has: the
+copy points to the same holders, and each object shows them where it is.
+What then changes the models of one of them, a remesh, new forms, their
+sculpt, gives it holders of its own first (`_hold`, `own`), and what drops
+them leaves those another object uses (`_drop`): the others keep theirs. A
+holder knows nothing of the objects that use it. It goes with the last of
+them, as any datablock of Blender nothing uses.
+
 What reads the object reads its own shape: a remesh shows the source
 first (`ensure_source`), the tools that draw on it read its mesh while
 another model is shown (`evaluated`).
@@ -15,10 +23,12 @@ another model is shown (`evaluated`).
 
 import bpy
 
+from ..base import errors
 from .report import REPORT
 
 GROUP = "openclare Show"
 MODIFIER = "openclare Show"
+# Where files of 1.0.0-beta and before kept the holders, with a fake user.
 COLLECTION = "openclare models"
 CHOICES = ("Source", "Forms", "Draft", "Refined")
 # The models held, each by an object in no scene, and the property of the
@@ -40,6 +50,7 @@ def group(choices=CHOICES):
     name = GROUP if choices == BEFORE_FORMS else f"{GROUP} ({', '.join(choices[1:])})"
     there = bpy.data.node_groups.get(name)
     if there is not None and there.bl_idname == "GeometryNodeTree":
+        _shown_in_place(there)
         return there
     tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
     sockets = tree.interface
@@ -63,13 +74,22 @@ def group(choices=CHOICES):
         if item not in choices:
             continue
         info = nodes.new("GeometryNodeObjectInfo")
-        # Where the holder is, seen from the object: the same place.
-        info.transform_space = "RELATIVE"
         links.new(given.outputs[item], info.inputs["Object"])
         links.new(info.outputs["Geometry"], switch.inputs[item])
         info.location = (-250, 150 - 300 * row)
     given.location, switch.location, made.location = (-500, 0), (50, 0), (300, 0)
+    _shown_in_place(tree)
     return tree
+
+
+def _shown_in_place(tree):
+    """Has the node group `tree` read the models in the space of the object
+    that shows them, wherever it is. Files of 1.0.0-beta and before read
+    them from where their holder was, that of the object remeshed: a copy
+    moved away showed them there."""
+    for node in tree.nodes:
+        if node.bl_idname == "GeometryNodeObjectInfo" and node.transform_space != "ORIGINAL":
+            node.transform_space = "ORIGINAL"
 
 
 def models_held(owner):
@@ -196,15 +216,6 @@ def evaluated(owner, depsgraph):
     return owner
 
 
-def models():
-    """The collection the holders are in: in no scene, kept in the file."""
-    there = bpy.data.collections.get(COLLECTION)
-    if there is None:
-        there = bpy.data.collections.new(COLLECTION)
-        there.use_fake_user = True
-    return there
-
-
 def holder(owner, name):
     """The object that holds the model `name` ("Forms", "Draft" or
     "Refined") of `owner`, or None."""
@@ -216,16 +227,20 @@ def shown_holder(owner):
     return holder(owner, choice(owner))
 
 
+def _shared(held, owner):
+    """Whether an object other than `owner` uses the holder `held`: a copy of
+    `owner`, or the object it is a copy of."""
+    users = bpy.data.user_map(subset={held}).get(held, ())
+    return any(isinstance(user, bpy.types.Object) and user != owner for user in users)
+
+
 def _hold(owner, name, mesh):
     """Puts `mesh` into the holder of the model `name` of `owner`, made if
-    need be; the mesh it held goes if nothing else uses it."""
+    need be, or if another object uses the one it has; the mesh it held goes
+    if nothing else uses it."""
     held = holder(owner, name)
-    if held is None:
+    if held is None or _shared(held, owner):
         held = bpy.data.objects.new(f"{owner.name} {name.lower()}", mesh)
-        models().objects.link(held)
-        held.parent = owner
-        # What the poles of the project are read from (`poles.project_of`).
-        held.openclare_source = owner
         setattr(owner, HELD[name], held)
         return held
     before = held.data
@@ -235,12 +250,29 @@ def _hold(owner, name, mesh):
     return held
 
 
+def own(owner, name):
+    """The holder of the model `name` of `owner`, its mesh to be written: a
+    copy of its own if another object uses it. None if it has none."""
+    held = holder(owner, name)
+    if held is None or not _shared(held, owner):
+        return held
+    WRITTEN.add(owner.name)
+    held = held.copy()
+    held.data = held.data.copy()
+    setattr(owner, HELD[name], held)
+    if modifier_of(owner) is not None:
+        _offer(owner)
+    return held
+
+
 def _drop(owner, name):
     held = holder(owner, name)
     if held is None:
         return
-    mesh = held.data
     setattr(owner, HELD[name], None)
+    if _shared(held, owner):
+        return
+    mesh = held.data
     bpy.data.objects.remove(held)
     if mesh.users == 0:
         bpy.data.meshes.remove(mesh)
@@ -326,6 +358,59 @@ def _offer(owner):
             given.value = holder(owner, item)
 
 
+def adopt_holders():
+    """The holders of a file of 1.0.0-beta or before: they named the object
+    remeshed, and were kept by a collection with a fake user. Deleted, the
+    object stayed in the file with its models; copied to another file, a
+    duplicate took it along. They no longer do, and the models are shown
+    where each object is."""
+    show_in_place()
+    kept = bpy.data.collections.get(COLLECTION)
+    kept = kept if kept is not None and kept.library is None else None
+    for held in holders() | set(kept.objects if kept is not None else ()):
+        # One the user put in a scene is an object as any other.
+        if held.library is None and not held.users_scene:
+            held.parent = held.openclare_source = None
+    if kept is not None:
+        bpy.data.collections.remove(kept)
+
+
+def holders():
+    """The objects that hold a model of another one."""
+    return {holder(owner, name) for owner in bpy.data.objects for name in HELD} - {None}
+
+
+def show_in_place():
+    """Every modifier of the file shows the models where its object is."""
+    for tree in bpy.data.node_groups:
+        if tree.name.startswith(GROUP) and tree.library is None:
+            _shown_in_place(tree)
+
+
+@bpy.app.handlers.persistent
+@errors.guarded
+def file_loaded(*_):
+    adopt_holders()
+
+
+@bpy.app.handlers.persistent
+@errors.guarded
+def imported(context, *_):
+    """Objects appended or pasted: Blender puts in the scene all they come
+    with that is in no collection, their holders too, which go out of it."""
+    show_in_place()
+    pointed = holders()
+    for item in context.import_items:
+        held = item.id
+        if held in pointed and held.library is None:
+            for collection in held.users_collection:
+                collection.objects.unlink(held)
+            held.parent = held.openclare_source = None
+
+
+HANDLERS = ((bpy.app.handlers.load_post, file_loaded), (bpy.app.handlers.blend_import_post, imported))
+
+
 def register():
     bpy.types.Object.openclare_forms = bpy.props.PointerProperty(
         name="Forms", description="The object, in no scene, that holds the forms of this object: its shape with the "
@@ -340,9 +425,14 @@ def register():
         name="Refined", description="The object, in no scene, that holds the refined mesh of this object's remesh",
         type=bpy.types.Object,
     )
+    for handlers, handler in HANDLERS:
+        handlers.append(handler)
 
 
 def unregister():
+    for handlers, handler in HANDLERS:
+        if handler in handlers:
+            handlers.remove(handler)
     del bpy.types.Object.openclare_refined
     del bpy.types.Object.openclare_draft
     del bpy.types.Object.openclare_forms

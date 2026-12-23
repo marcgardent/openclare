@@ -183,9 +183,9 @@ context.view_layer.objects.active = ball
 # Held while the shape and the size are those they were made for; a change
 # of either asks for new ones.
 assert not forms.stale(ball)
-forms.MADE_AT[ball.name] = generations.generation_of(ball.name) - 1
+forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name) - 1
 assert forms.held(ball) is None and forms.stale(ball)
-forms.MADE_AT[ball.name] = generations.generation_of(ball.name)
+forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name)
 assert forms.held(ball) is not None
 ball.scale = (2.0, 2.0, 2.0)
 context.view_layer.update()
@@ -197,7 +197,7 @@ bpy.ops.object.openclare_make_forms()
 assert forms.held(ball) is not None
 text, icon, ready = forms.status_of(ball)
 assert text.startswith("Forms made in") and ready, text
-forms.MADE_AT[ball.name] = generations.generation_of(ball.name) - 1
+forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name) - 1
 assert forms.status_of(ball) == ("No Forms of this shape yet", "INFO", False)
 bpy.ops.object.openclare_make_forms()
 print(f"HELD: while the shape, the scale and the size stay; the panel says '{text}'")

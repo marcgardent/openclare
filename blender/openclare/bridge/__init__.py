@@ -275,7 +275,7 @@ def hard_edges_of(owner):
         return None
     angle = owner.openclare.hard_edge_angle
     key = (holder.name, holder.get(forms.KEY), holder.data.as_pointer(), len(holder.data.vertices),
-           bool(holder.get(forms.SCULPTED)), forms.MADE_AT.get(owner.name), round(math.degrees(angle), 4))
+           bool(holder.get(forms.SCULPTED)), forms.made_at(owner), round(math.degrees(angle), 4))
 
     def find():
         search, _ = convert.search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
@@ -388,6 +388,7 @@ def register(package, folder):
         for owner in bpy.data.objects:
             adopt_preset(owner.openclare)
         migrate_overlays()
+        shown.adopt_holders()
     except AttributeError:
         pass
 
