@@ -21,6 +21,9 @@ corner).
 
 import math
 
+# A stroke that turns by more than this has a corner there.
+CORNER_ANGLE = math.radians(70.0)
+
 
 def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
@@ -231,7 +234,7 @@ def smoothed(points, closed, pinned=(), passes=3):
     return points
 
 
-def fit(points, closed, tolerance, corner_angle=math.radians(70.0), reach=3):
+def fit(points, closed, tolerance, corner_angle=CORNER_ANGLE, reach=3):
     """The Bezier curve of a stroke: a list of control points (point, left
     handle, right handle, corner), as few as hold every point of the stroke
     within `tolerance`. A closed stroke gives a closed curve, its last

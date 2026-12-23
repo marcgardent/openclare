@@ -2164,6 +2164,18 @@ curve is made into one.
   when the crossing is close to it. The pieces between two crossings are edges of the mesh by
   then, and are marked to be kept like a crease. Where a crossing was missed, the line goes on
   along the edges that are there.
+- **A curve on a hard edge** (22 December 2026). Such a curve lies on two faces. The sides of a
+  stretch are told in the plane the surface faces there; read from one of the two faces, the other
+  lies in that plane, no edge is seen to cross the curve, and the line was lost there: twelve
+  curves on the edges of a cube, none followed. The surface now faces the mean of the faces that
+  meet at a point. A curve that passes a corner of the shape, where three faces meet, nearer than
+  half an edge of the work mesh goes through it, and the vertex there is held: the line, free to
+  slide along itself, used to cut the corner. The vertices already on a curve, along an edge of the
+  mesh it follows or at one of its ends, are taken as they are: told by the side they are on, they
+  were on one or the other by the last digits, the edge was cut anywhere along it, and where curves
+  meet the slivers left there folded the map. Nor does an edge of the mesh that cuts off the corner
+  a curve ends at cross it: it was made a line of its own, and a cube cut in sixteen had no mesh at
+  500 quads (#539).
 - **From there on, the chain does what it does for creases**: the cross field has an arm along
   the line, the map keeps the line on a grid line, the layout has a wall along it, and the quad
   mesh ends up with edges exactly on it, held on it through relaxation and fitting.

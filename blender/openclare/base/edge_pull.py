@@ -20,7 +20,7 @@ import math
 
 import numpy
 
-from .bezier import carried
+from .bezier import settled
 from .fit import add, bezier, fit, norm, scale, sub, unit
 
 # The samples of the line, as many per radius of the brush.
@@ -166,7 +166,7 @@ def segments_at(i, count, closed):
 def carried_all(controls, surface):
     if surface is None:
         return list(controls)
-    return [carried(control, surface(control[0]), surface) for control in controls]
+    return [settled(control, surface) for control in controls]
 
 
 def spliced(curve, closed, lines, touched, remade, tolerance, surface):

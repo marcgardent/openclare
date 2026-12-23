@@ -207,26 +207,49 @@ impl Surface {
         self.nearest(point.position, None)
     }
 
+    /// The triangles `point` lies on, its own first: several on an edge or a
+    /// vertex of the mesh.
+    fn triangles_at(&self, point: &SurfacePoint) -> Vec<u32> {
+        let reach = 1e-6 * (1.0 + point.position.length());
+        let mut found = vec![point.face];
+        while let Some(hit) = self.bvh.closest_point_where(point.position, reach, |t| !found.contains(&t)) {
+            found.push(hit.triangle);
+        }
+        found
+    }
+
+    /// Whether `way`, laid in the plane of `face`, goes into that triangle
+    /// from `position`, on it, or along its side.
+    fn goes_into(&self, face: u32, position: Vec3, way: Vec3) -> bool {
+        let [a, b, c] = self.mesh.corners(face as usize);
+        let size = (b - a).length().max((c - a).length());
+        let [v, w] = self.place(face, position + 1e-3 * size * way).barycentric;
+        [1.0 - v - w, v, w].iter().all(|&share| share >= -1e-6)
+    }
+
     /// `point` on the triangle whose plane holds `way` best, among those it
     /// lies on: on an edge or a vertex of the mesh, as a point snapped to a
     /// hard edge, the triangle a handle goes into, not the first found. A
     /// handle flattened into the plane of a triangle across the edge would
-    /// shrink to nothing.
+    /// shrink to nothing. Of two triangles in one plane, that `way` goes
+    /// into: from the other, at a corner of a box, the walk would have to go
+    /// round the corner, whose angles do not make a turn, and would leave
+    /// along another way.
     pub fn lying_along(&self, point: &SurfacePoint, way: Vec3) -> SurfacePoint {
         let way = way.normalize_or_zero();
         if way == Vec3::ZERO {
             return *point;
         }
-        let reach = 1e-6 * (1.0 + point.position.length());
-        let mut best = *point;
-        let mut off = self.normal(best.face).dot(way).abs();
-        while let Some(hit) =
-            self.bvh.closest_point_where(point.position, reach, |t| self.normal(t).dot(way).abs() < off - 1e-9)
-        {
-            best = self.place(hit.triangle, point.position);
-            off = self.normal(best.face).dot(way).abs();
+        let read = |face: u32| (self.normal(face).dot(way).abs(), self.goes_into(face, point.position, way));
+        let mut best = (point.face, read(point.face));
+        for face in self.triangles_at(point) {
+            let (off, into) = read(face);
+            let (least, best_into) = best.1;
+            if off < least - 1e-9 || (off < least + 1e-9 && into && !best_into) {
+                best = (face, (off, into));
+            }
         }
-        best
+        if best.0 == point.face { *point } else { self.place(best.0, point.position) }
     }
 
     /// `point` on the triangle whose plane holds `chord` best, among those it
@@ -238,13 +261,14 @@ impl Surface {
         let (way, chord) = (way.normalize_or_zero(), chord.normalize_or_zero());
         let mut best = self.lying_along(point, way);
         let most = self.normal(best.face).dot(way).abs() + 1e-6;
-        let reach = 1e-6 * (1.0 + point.position.length());
+        let into = self.goes_into(best.face, point.position, way);
         let mut off = self.normal(best.face).dot(chord).abs();
-        while let Some(hit) = self.bvh.closest_point_where(point.position, reach, |t| {
-            self.normal(t).dot(way).abs() <= most && self.normal(t).dot(chord).abs() < off - 1e-9
-        }) {
-            best = self.place(hit.triangle, point.position);
-            off = self.normal(best.face).dot(chord).abs();
+        for face in self.triangles_at(point) {
+            let (normal, holds) = (self.normal(face), !into || self.goes_into(face, point.position, way));
+            if holds && normal.dot(way).abs() <= most && normal.dot(chord).abs() < off - 1e-9 {
+                best = self.place(face, point.position);
+                off = normal.dot(chord).abs();
+            }
         }
         best
     }
@@ -895,6 +919,49 @@ mod tests {
                 for curve in [there, back] {
                     let laid = surface.lay(&curve, false, 0.01);
                     assert!(laid.torn.is_empty(), "y {y}, to {:?}: torn", end.position);
+                }
+            }
+        }
+    }
+
+    /// A straight curve from corner to corner of a box, as Convert to Mesh
+    /// Overlay makes of its hard edges, stays on the edge, whichever of the
+    /// faces there each of its ends was found on.
+    #[test]
+    fn a_curve_along_an_edge_of_a_box_stays_on_it() {
+        let mut cubes = vec![crate::mesh::primitives::cube(1)];
+        let corner = |x: u32, y: u32, z: u32| Vec3::new(x as f64, y as f64, z as f64) * 2.0 - Vec3::ONE;
+        // The cube of Blender, its faces cut as Blender cuts them.
+        cubes.push(TriMesh {
+            positions: (0..8).map(|v| corner(v >> 2, v >> 1 & 1, v & 1)).collect(),
+            triangles: [[0, 1, 3, 2], [2, 3, 7, 6], [6, 7, 5, 4], [4, 5, 1, 0], [2, 6, 4, 0], [7, 3, 1, 5]]
+                .iter()
+                .flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]])
+                .collect(),
+        });
+        for cube in &cubes {
+            let surface = Surface::new(cube);
+            for axis in 0..3 {
+                for side in 0..8 {
+                    let mut from = [side & 1, side >> 1 & 1, side >> 2];
+                    let start = corner(from[0], from[1], from[2]);
+                    from[axis] = 1 - from[axis];
+                    let end = corner(from[0], from[1], from[2]);
+                    let along = (end - start) / 3.0;
+                    for (a, b) in (0..cube.triangles.len()).flat_map(|a| (0..cube.triangles.len()).map(move |b| (a, b)))
+                    {
+                        let (a, b) = (surface.place(a as u32, start), surface.place(b as u32, end));
+                        if surface.position(&a).distance(start) > 1e-9 || surface.position(&b).distance(end) > 1e-9 {
+                            continue;
+                        }
+                        let curve = [a, b].map(|point| Control { point, left: -along, right: along, corner: true });
+                        let laid = surface.lay(&curve, false, 0.03);
+                        assert!(laid.torn.is_empty(), "{start:?} to {end:?}: torn");
+                        let way = along.normalize();
+                        let off = laid.points.iter().map(|p| (p.position - start).reject_from(way).length());
+                        let off = off.fold(0.0, f64::max);
+                        assert!(off < 1e-6, "{start:?} on {} to {end:?} on {}: {off} off", a.face, b.face);
+                    }
                 }
             }
         }

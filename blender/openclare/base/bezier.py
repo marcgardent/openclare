@@ -18,7 +18,7 @@ import math
 
 import numpy
 
-from .fit import add, bezier, chord_parameters, dot, fit, handles, norm, placed_again, scale, sub, unit
+from .fit import CORNER_ANGLE, add, bezier, chord_parameters, dot, fit, handles, norm, placed_again, scale, sub, unit
 
 # A walk of a move goes by steps of this part of the size of the object.
 WALK = 0.02
@@ -68,7 +68,7 @@ def off_line(points, line, closed):
     return math.sqrt(worst)
 
 
-def fit_on(points, closed, surface, tolerance, laid, tries=5):
+def fit_on(points, closed, surface, tolerance, laid, tries=5, corner_angle=CORNER_ANGLE):
     """The curve of a stroke on the surface: `fit`, whose tolerance is halved
     until the line laid holds every point of the stroke within `tolerance`
     and is whole. The best curve found, and how far its line is. laid(curve,
@@ -78,7 +78,7 @@ def fit_on(points, closed, surface, tolerance, laid, tries=5):
     asked = tolerance
     for _ in range(tries):
         # `fit` smooths the stroke, so its control points are near the surface.
-        curve = [carried(control, surface(control[0]), surface) for control in fit(points, closed, asked)]
+        curve = [settled(control, surface) for control in fit(points, closed, asked, corner_angle)]
         line, torn = laid(curve, closed)
         off = math.inf if torn or len(line) < 2 else off_line(points, line, closed)
         if best is None or off < gap:
@@ -123,6 +123,30 @@ def carried(control, place, surface):
     left, right = (turned(arm, facing_under(point, arm, facing, onto, surface), place[1])
                    for arm in (sub(left, point), sub(right, point)))
     return place[0], add(place[0], left), add(place[0], right), corner
+
+
+def settled(control, surface):
+    """The control point of a fit put on the surface beside it, its handles
+    along with it, not turned: the surface faces there as where it is put.
+    Turned as those of a point that moves (`carried`), a handle along a hard
+    edge was read as one that goes into the other face, and left the edge."""
+    point, left, right, corner = control
+    place = surface(point)[0]
+    offset = sub(place, point)
+    return place, add(left, offset), add(right, offset), corner
+
+
+def spaced(points, closed, step):
+    """The line `points` with others put on it, evenly, wherever two in a
+    row are more than `step` apart. `fit` reads the turns and the tangents of
+    a line, and `fit_on` how far a curve is from it, at its points: on one as
+    sparse as the edges of a box, it would see neither its corners nor a
+    curve that leaves it between two of them."""
+    found = []
+    for a, b in pairs(list(points), closed):
+        pieces = max(1, math.ceil(norm(sub(b, a)) / step))
+        found += [add(a, scale(sub(b, a), k / pieces)) for k in range(pieces)]
+    return found if closed else found + [points[-1]]
 
 
 def rescaled(before, after, closed):
@@ -417,7 +441,7 @@ def simplified(curve, closed, surface, tolerance, farthest, laid):
     line, torn = laid(curve, closed)
     asked = tolerance
     while not torn and asked <= farthest:
-        fewer = [carried(control, surface(control[0]), surface) for control in fit(line, closed, asked)]
+        fewer = [settled(control, surface) for control in fit(line, closed, asked)]
         if 2 <= len(fewer) < len(curve) and not laid(fewer, closed)[1]:
             return fewer
         asked *= 1.5

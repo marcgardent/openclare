@@ -709,8 +709,10 @@ fn cube_in_a_grid(n: usize) -> TriMesh {
 #[test]
 fn a_loop_past_the_corner_of_a_cube_always_gives_a_mesh() {
     // With its lines held right up to the tips, no field or map can be made
-    // at all, and the error was handed on: no mesh. The curve is now let go
-    // round the tips, as two hard edges are there, and that is told.
+    // at all, and the error was handed on: no mesh. The curve was then let go
+    // round the tips. Now that a curve that runs along an edge takes the
+    // vertices there, it is followed whole: along the top from one edge of
+    // the cube to the other, and on those edges past them.
     let source = cube_in_a_grid(48);
     // To five decimals, as the file it was found on: whether the conditions
     // can be met hangs on little.
@@ -721,7 +723,13 @@ fn a_loop_past_the_corner_of_a_cube_always_gives_a_mesh() {
         .collect();
     let (mesh, report) = remesh(&source, 550, &[GuideCurve { points, closed: true, sharp: false, free: false }]);
     assert!(measure(&source, &mesh, Some(550)).is_valid());
-    assert!(report.tip_edges_let_go > 0 && report.guides_let_go > 0);
+    assert_eq!((report.tip_edges_let_go, report.guides_let_go), (0, 0), "{:?}", report.line_causes);
+    let ends: Vec<Vec3> = joined(&report.guide_edges)
+        .iter()
+        .filter(|(_, neighbours)| neighbours.len() == 1)
+        .map(|(&v, _)| mesh.positions[v as usize])
+        .collect();
+    assert!(ends.len() == 2 && ends.iter().all(|p| (p.x.max(p.y) - 1.0).abs() < 1e-6), "{ends:?}");
     let lengths = along_the_edges_of_the_cube(&mesh);
     assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
 }
@@ -915,4 +923,176 @@ fn a_draft_lays_its_map_out_once_where_it_folds() {
     let (mesh, laid_out, told) = run(true);
     assert_eq!((laid_out, told), (1, 0));
     assert!(measure(&source, &mesh, Some(550)).is_valid());
+}
+
+/// `remesh` with the curves alone, no hard edge found by its angle: what
+/// the add-on asks for since it reads curves only.
+fn remesh_on_curves(source: &TriMesh, quads: usize, curves: &[GuideCurve]) -> (PolyMesh, Report) {
+    let organic = RemeshConfig::for_organic(Target::QuadCount(quads));
+    let config = RemeshConfig { adaptivity: 0.0, edge_angle: None, ..organic };
+    config.remesh_guided(source, &Guides { curves, ..Default::default() }).unwrap()
+}
+
+/// The square round the face x = 1 of the cube of side 2, `inside` its edges.
+fn square_round_a_face(inside: f64, sharp: bool) -> GuideCurve {
+    let c = 1.0 - inside;
+    let corners = [Vec3::new(1.0, -c, -c), Vec3::new(1.0, c, -c), Vec3::new(1.0, c, c), Vec3::new(1.0, -c, c)];
+    let points = (0..200).map(|k| corners[k / 50].lerp(corners[(k / 50 + 1) % 4], (k % 50) as f64 / 50.0)).collect();
+    GuideCurve { points, closed: true, sharp, free: false }
+}
+
+#[test]
+fn curves_on_the_edges_of_a_cube_hold_them_to_the_corners() {
+    // What Convert to Mesh Overlay makes of the hard edges of a cube: a
+    // curve of two points on each. The face found nearest was one side of
+    // the edge or the other, no edge was seen to cross the curve, and none
+    // of the twelve could be followed; then each stopped a triangle short
+    // of the corners.
+    for source in [primitives::cube(1), cube_of_the_file()] {
+        let mut curves = Vec::new();
+        for axis in 0..3 {
+            for [s, t] in [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]] {
+                let end = |along: f64| {
+                    let mut p = [0.0; 3];
+                    (p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3]) = (along, s, t);
+                    Vec3::new(p[0], p[1], p[2])
+                };
+                curves.push(GuideCurve { points: vec![end(-1.0), end(1.0)], closed: false, sharp: false, free: false });
+            }
+        }
+        let (mesh, report) = remesh_on_curves(&source, 1000, &curves);
+        assert!(measure(&source, &mesh, Some(1000)).is_valid());
+        assert_eq!((report.guide_gaps, report.guides_let_go), (0, 0), "{:?}", report.line_causes);
+        let lengths = along_the_edges_of_the_cube(&mesh);
+        assert!(lengths.iter().all(|&length| (length - 2.0).abs() < 1e-6), "{lengths:?}");
+    }
+}
+
+#[test]
+fn a_sharp_curve_round_a_face_of_a_cube_is_one_line_to_its_corners() {
+    // On the edges of the face, and a hair inside them, as a curve drawn by
+    // hand along them: sharp all round, with no break, and through the
+    // corners rather than across them.
+    for inside in [0.0, 0.002] {
+        let source = primitives::cube(1);
+        let (mesh, report) = remesh_on_curves(&source, 1000, &[square_round_a_face(inside, true)]);
+        assert!(measure(&source, &mesh, Some(1000)).is_valid());
+        assert_eq!(report.guide_gaps, 0, "{inside} inside");
+        let line = joined(&report.sharp_curve_edges);
+        assert!(line.values().all(|n| n.len() == 2), "{inside} inside: the line is broken");
+        let length: f64 = report
+            .sharp_curve_edges
+            .iter()
+            .map(|&[a, b]| mesh.positions[a as usize].distance(mesh.positions[b as usize]))
+            .sum();
+        assert!((length - 8.0).abs() < 0.03, "{inside} inside: {length} long");
+        for (y, z) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let near = line.keys().map(|&v| mesh.positions[v as usize].distance(Vec3::new(1.0, y, z)));
+            let near = near.fold(f64::INFINITY, f64::min);
+            assert!(near < 0.01, "{inside} inside: the line passes {near} from the corner");
+        }
+    }
+}
+
+#[test]
+fn curves_on_the_edges_of_the_input_meet_with_no_stray_line() {
+    // The cube subdivided once, a curve on each of its 48 edges, in single
+    // precision as Blender gives them. By the last digits, the vertices of an
+    // edge were on one side of its curve or the other, and the edge was cut
+    // anywhere along it: ends a hair from the corners, and slivers there, on
+    // which the map folded.
+    let (corner, middle, centre) = (0.5_f32, 0.609_375_f32, 0.833_333_3_f32);
+    let place = |p: [i32; 3]| {
+        let size = [0.0, centre, middle, corner][p.iter().filter(|&&x| x != 0).count()];
+        let hair = 1.0 + 6e-8 * (p[0] + 2 * p[1] - p[2]) as f32;
+        Vec3::new(f64::from(p[0] as f32 * size * hair), f64::from(p[1] as f32 * size), f64::from(p[2] as f32 * size))
+    };
+    let mut index: HashMap<[i32; 3], u32> = HashMap::new();
+    let mut source = TriMesh { positions: Vec::new(), triangles: Vec::new() };
+    let mut edges: std::collections::BTreeSet<[u32; 2]> = std::collections::BTreeSet::new();
+    for axis in 0..3 {
+        for side in [-1, 1] {
+            let mut at = |i: i32, j: i32| {
+                let mut p = [0; 3];
+                (p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3]) = (side, i, j);
+                *index.entry(p).or_insert_with(|| {
+                    source.positions.push(place(p));
+                    source.positions.len() as u32 - 1
+                })
+            };
+            for (i, j) in [(-1, -1), (0, -1), (0, 0), (-1, 0)] {
+                let mut quad = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                if side < 0 {
+                    quad.reverse();
+                }
+                let [a, b, c, d] = quad;
+                source.triangles.extend([[a, b, c], [a, c, d]]);
+                edges.extend([[a, b], [b, c], [c, d], [d, a]].map(|[a, b]| [a.min(b), a.max(b)]));
+            }
+        }
+    }
+    assert_eq!((source.positions.len(), edges.len()), (26, 48));
+    let curves: Vec<GuideCurve> = edges
+        .iter()
+        .map(|edge| GuideCurve {
+            points: edge.map(|v| source.positions[v as usize]).to_vec(),
+            closed: false,
+            sharp: false,
+            free: false,
+        })
+        .collect();
+    lines_meet_only_at(&source, &curves, &source.positions, &[4000, 8000, 16000, 29000]);
+    let (mesh, report) = remesh_on_curves(&source, 3000, &curves);
+    assert!(measure(&source, &mesh, Some(3000)).is_valid());
+    assert_eq!((report.guide_gaps, report.guides_let_go), (0, 0), "{:?}", report.line_causes);
+}
+
+/// The lines of the work mesh of `source` with `curves`, for each count of
+/// `triangles`: whole, and with ends or branches at the `corners` alone.
+fn lines_meet_only_at(source: &TriMesh, curves: &[GuideCurve], corners: &[Vec3], triangles: &[usize]) {
+    for &triangles in triangles {
+        let request = preprocess::Request { triangles, curves, ..Default::default() };
+        let work = preprocess::create(Kind::Isotropic).preprocess(source, &request).unwrap();
+        let line = joined(&work.feature_edges);
+        let meet: Vec<Vec3> =
+            line.iter().filter(|(_, n)| n.len() != 2).map(|(&v, _)| work.mesh.positions[v as usize]).collect();
+        assert_eq!((work.guide_gaps, meet.len()), (0, corners.len()), "{triangles} triangles");
+        for p in corners {
+            assert!(meet.iter().any(|q| q.distance(*p) < 1e-6), "{triangles} triangles: no line meets at {p:?}");
+        }
+    }
+}
+
+#[test]
+fn a_curve_does_not_cut_off_the_corner_it_ends_at() {
+    // The cube of #539, each side cut in sixteen, its places as Blender gives
+    // them, in single precision: not all quite 1. The edges across a corner
+    // cross the curve that ends there right at its end, just before it by the
+    // last digits, and were made a line of its own: no mesh at 500 quads.
+    let mut source = primitives::cube(16);
+    for p in &mut source.positions {
+        let sixteenths = (*p * 8.0).round().to_array().map(|c| c as i64);
+        let hair = if sixteenths.iter().sum::<i64>() % 3 == 0 { 0.6e-7 } else { 1.2e-7 };
+        *p *= 1.0 + hair;
+    }
+    let place = |p: Vec3| *source.positions.iter().min_by(|a, b| a.distance(p).total_cmp(&b.distance(p))).unwrap();
+    let mut curves = Vec::new();
+    for axis in 0..3 {
+        for (u, v) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let points = (0..=16).map(|k| {
+                let mut p = [0.0; 3];
+                (p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3]) = (f64::from(k) / 8.0 - 1.0, u, v);
+                place(Vec3::from_array(p))
+            });
+            curves.push(GuideCurve { points: points.collect(), closed: false, sharp: false, free: false });
+        }
+    }
+    let corners: Vec<Vec3> =
+        (0..8).map(|c| Vec3::from_array([c & 1, c >> 1 & 1, c >> 2].map(|x| 2.0 * f64::from(x) - 1.0))).collect();
+    lines_meet_only_at(&source, &curves, &corners, &[3000, 4000, 5000, 6000, 10000, 20000]);
+    for quads in [150, 500, 600] {
+        let (mesh, report) = remesh_on_curves(&source, quads, &curves);
+        assert!(measure(&source, &mesh, Some(quads)).is_valid());
+        assert_eq!((report.guide_gaps, report.guides_let_go), (0, 0), "{quads} quads: {:?}", report.line_causes);
+    }
 }

@@ -42,7 +42,8 @@ under the list of overlays, opens a popup:
 
 - **Source**, one of three: Hard Edges, the edges sharper than the *Angle* given in the popup that
   the quads asked for now would follow, found on the object with its modifiers; Marked Sharp;
-  Marked Seams. The edges are joined into runs, one curve each, cut where they branch.
+  Marked Seams. The edges are joined into runs, one curve each, cut where they branch,
+  with control points to edit it by: one at each end and at each corner, as many more as hold it.
 - **Destination**: New Overlay, named after the source unless another name is typed; or a Mesh
   Overlay of the mesh, the curves added after its own (Append) or in their place (Replace).
 

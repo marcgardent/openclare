@@ -69,17 +69,26 @@ assert settings.export_sharp_edges and settings.shading == "BY_ANGLE"
 assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle) == 12
 converted = cube.data.mesh_overlays.items["Hard Edges"].items
 assert all(loop.locked for loop in converted)
-# Strict, the twelve edges meeting at the corners are not all held by so (#539)
-# few quads: nothing is made, and the curves are named, with what to do.
+# Strict, the twelve edges meeting at the corners are all held, by so few
+# quads too (#539).
+remeshed(cube)
+assert openclare.remesh.curves.let_go(cube) == ([], False)
+print("HELD: the twelve Strict edges, by 600 quads")
+# A Strict ring on the top, smaller than a quad, is not: nothing is made, and
+# the curves are named, with what to do.
+turns = [2.0 * math.pi * k / 32 for k in range(32)]
+ring = [(0.5 + 0.015 * math.cos(turn), 0.5 + 0.015 * math.sin(turn), TOP) for turn in turns]
+openclare.mesh_overlay.loops.add(cube.data, ring, True, (), name="Ring")
+converted["Ring"].locked = True
 try:
     remeshed(cube)
-    raise AssertionError("twelve Strict edges held by 600 quads: the case is no longer a failing one")
+    raise AssertionError("a Strict ring smaller than a quad held: the case is no longer a failing one")
 except RuntimeError as error:
     assert "Hard Edges 1" in str(error) and "Set Follow to Loose" in str(error), error
 # Said until the next remesh: the curves let go marked, the panel's box,
 # Openclare Inspect's red band and line.
 let_go, failed = openclare.remesh.curves.let_go(cube)
-assert failed and len(let_go) == 12 and {loop.name for loop in let_go} == {loop.name for loop in converted}
+assert failed and {loop.name for loop in let_go} == {loop.name for loop in converted}
 log = []
 
 
@@ -96,7 +105,7 @@ class Box:
 
 openclare.remesh.panels.draw_let_go(Box(), cube, settings)
 assert log[0] == "Too many constraints for this quad size" and log[1] == "Ask for more quads", log
-assert "Hard Edges 1" in log[2] and "and 9 more" in log[2] and "Let Go" in log[3], log
+assert "Hard Edges 1" in log[2] and "and 10 more" in log[2] and "Let Go" in log[3], log
 inspect_panel = openclare.bridge.inspect
 boxes = bpy.context.scene.openclare_inspect
 boxes.strict = False
@@ -105,7 +114,7 @@ assert inspect_panel.curve_band(converted[0]) == openclare.mesh_overlay.overlay.
 boxes.let_go = False
 assert not inspect_panel.curve_inspected(converted[0]) and inspect_panel.curve_band(converted[0]) is None
 boxes.strict = boxes.let_go = True
-print("LET GO: the twelve Strict curves said, in the panel and in Inspect")
+print("LET GO: the Strict curves said, in the panel and in Inspect")
 # Loose, the quads follow them where they can; the curves let go before are
 # no longer said.
 for loop in converted:
