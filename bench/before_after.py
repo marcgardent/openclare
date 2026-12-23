@@ -135,6 +135,7 @@ def main():
     lines += detail
     text = "\n".join(lines) + "\n"
     out = Path(options.out) if options.out else Path(options.records).parent
+    out.mkdir(parents=True, exist_ok=True)
     (out / "report.md").write_text(text)
     print(text, end="")
 

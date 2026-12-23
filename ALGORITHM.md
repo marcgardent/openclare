@@ -459,10 +459,10 @@ The Hausdorff distance of the seven that do had to be read with care. It is set 
 about a quad across (a stretch of jerry's open border, the tip of the ogre's horn), where the
 whole lengths of a few short arcs are decided by the closing of loops (M6): it moves whole
 strips by one where the cost hardly cares (targets near a half: 1.52, 0.58, 0.42) and lets the
-spirals decide. The seed changes nothing in this chain (the five seeds of the acceptance rule
-give the same mesh to the byte); the draw of the slight per-arc preference does
-(`OPENCLARE_JITTER_SEED`). Medians over the three budgets and five draws (15 meshes per
-model), against a change meant to be neutral, one more pass of the loop with no removal:
+spirals decide. The seed changed nothing in this chain then (the five seeds of the acceptance
+rule gave the same mesh to the byte; since #292 it sets the draw of the slight per-arc
+preference); that draw did (`OPENCLARE_JITTER_SEED`). Medians over the three budgets and five
+draws (15 meshes per model), against a change meant to be neutral, one more pass of the loop with no removal:
 
 | Model | Hausdorff, ‰: main | with removal | one more pass | Mean distance, ‰: main / removal / more |
 |---|---|---|---|---|
@@ -1459,7 +1459,7 @@ paper; any value turns a `NO_` switch on. (The two papers this section names wer
 | `OPENCLARE_ACTIVE_SET_FLOOR=s` | that floor is `s` (0 to 1) times the real length of each arc, not nothing |
 | `OPENCLARE_NO_FOLD_GUARD` | lengths closing loops may take the vertices further off the folds than the plain search |
 | `OPENCLARE_CORRIDORS` | (an option on, not off) the turns kept are kept in their corridor, by the repair and by rounds of constraint generation (DT-138; "Corridors of the turns" above) |
-| `OPENCLARE_JITTER_SEED=n` | another draw of the per-arc preference (0, the default, is the engine's): a control |
+| `OPENCLARE_JITTER_SEED=n` | another draw of the per-arc preference (0, the default, is the engine's), added to the one of `--seed`: a control |
 | `OPENCLARE_EXTRA_DRAWS=n` | the number of other draws of the per-arc preference (the next seeds) whose lengths join the candidates where the engine's still spiral, each closed as the engine closes: 12 by default, 0 for the engine before them (the engines of the papers up to f992bac) |
 | `OPENCLARE_QUALITY=slow`, `OPENCLARE_SLOW_WORK_LIMIT=w` | read by `openclare remesh` as `--quality` and `--slow-work-limit` (the command line still wins), for scripts that run one command line on every engine |
 | `OPENCLARE_SLOW_LOG=<file>` | appends, after the number of the process, a line per `remesh` call, per solve of HiGHS (status, whether it holds a solution, simplex iterations, work, nodes, gap), per try and round of the slow quality (rings, closed at the reference and by the selector, spirals) and per piece (whose lengths go first), and the same for the other draws |

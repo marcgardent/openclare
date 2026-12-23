@@ -582,7 +582,7 @@ def challenger(name, refresh=False):
 def openclare(method, seeded=True, name=None, options=(), sharp_preset=None):
     """A chain of this repository, run from the command line on the model as
     an OBJ, under `name` if it is run with `options` that set it apart. One
-    that does not use the seed runs once. On models with hard edges it
+    declared not `seeded` runs once, at the first seed. On models with hard edges it
     starts from `sharp_preset`, if given."""
 
     def tool(model, sharp, boundary, target, seeds, directory):
