@@ -58,7 +58,7 @@ Alternatives:
 3. USER draws a lasso.
 4. SYSTEM takes the points inside it, and the other curves whose line runs through it.
 5. SYSTEM puts a point on each curve taken, at the middle of the points taken (on the first curve, if a curve is
-   taken), moves every point taken there and connects them in the order of docs/MESH_OVERLAY.md P5: the two ends of one
+   taken), moves every point taken there and connects them in the order of docs/MESH_OVERLAY.md CON-08: the two ends of one
    curve close it, the ends left fuse two by two, what is left is pinned as one pin (two ends and a curve: the ends
    fuse, then the point fused is pinned on the curve).
 
@@ -129,7 +129,7 @@ Alternatives:
 2. SYSTEM takes them out of their pins; a pin left with one point goes.
 
 - 1a. USER presses Y, OR clicks a point in the Split mode (a pen): SYSTEM unpins the pinned points as in 2, and
-  splits the curve at each other point chosen that is not an end (docs/MESH_OVERLAY.md DOM-20).
+  splits the curve at each other point chosen that is not an end (docs/MESH_OVERLAY.md SUP-09).
 
 ## UC7. Draw a curve (Draw mode)
 

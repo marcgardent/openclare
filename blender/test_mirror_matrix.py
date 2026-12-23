@@ -1,4 +1,4 @@
-"""The mirror (docs/MESH_OVERLAY.md, DOM-24, rules M1 to M4) through every gesture: each
+"""The mirror (docs/MESH_OVERLAY.md, MIR-01 to MIR-25) through every gesture: each
 gesture crossed with the cut of the mirror, the curves drawn on -X, a fresh
 scene for each, the result checked against the rules and printed as a table.
 

@@ -2,7 +2,7 @@
 
 *[English version](LOST_ANCHORS.md)*
 
-<p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (1.4). Lu dans le code au commit <code>21057d7</code>.</p>
+<p class="subtitle">Une courbe dessinée sur le maillage est arrimée à ses faces. Quand une édition change ces faces, les arrimages disparaissent. openclare observe le changement, décide pour chaque point si la surface a été supprimée ou refaite, puis coupe la courbe ou la reprojette. La règle, sans logiciel, est dans le <a href="MESH_OVERLAY.fr.md">Mesh Overlay</a> (FAC-01 à FAC-08). Lu dans le code au commit <code>21057d7</code>.</p>
 
 ## En bref
 

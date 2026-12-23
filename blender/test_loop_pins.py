@@ -133,7 +133,7 @@ except pins.Refused:
     pass
 
 # Three points of three loops, one end at most: one pin of three (two
-# ends would fuse first, P5).
+# ends would fuse first, CON-12).
 middle = tuple(map(float, loops.points_of(items[3])[len(items[3].points) // 2]))
 pins.put_on(context, ball, 3, middle)
 free = [next(n for n, control in enumerate(items[k].controls)
@@ -271,7 +271,7 @@ fused = gl.items[min(a, b)]
 said = pins.join(context, globe, (min(a, b), 0), (min(a, b), len(fused.controls) - 1))
 assert fused.closed, said
 
-# Delete cuts a loop at a point (docs/MESH_OVERLAY.md DOM-15): a wavy upright arc across
+# Delete cuts a loop at a point (docs/MESH_OVERLAY.md SUP-01): a wavy upright arc across
 # the equator, pinned there, cut above the pin; its lower piece is a new
 # loop, and its point keeps the pin.
 
@@ -294,7 +294,7 @@ ids = [control.id for loop in gl.items for control in loop.controls]
 assert len(set(ids)) == len(ids), "no id twice"
 print("Delete: the loop cut, the pin kept on the piece")
 
-# Y (docs/MESH_OVERLAY.md DOM-20): on the pinned point, unpins it, where it is; on an
+# Y (docs/MESH_OVERLAY.md SUP-08): on the pinned point, unpins it, where it is; on an
 # inner point not pinned, splits the loop there, the point in both pieces,
 # nothing moved; an end not pinned, nothing.
 piece_index = len(gl.items) - 1
@@ -336,8 +336,8 @@ print("Y: a closed loop opened, its pins kept")
 
 print("pins: all good")
 
-# The connection rule whatever the gesture (docs/MESH_OVERLAY.md P2, DOM-13, DOM-19,
-# DOM-12): an extrusion let go on the line of another loop is pinned to a
+# The connection rule whatever the gesture (docs/MESH_OVERLAY.md PIN-03, EXT-07, CON-18,
+# EDI-10): an extrusion let go on the line of another loop is pinned to a
 # point put on it there; a lasso round two points of one loop and one of
 # another pins one of the first with the other, the pair left out; Alt+click
 # puts a point on a loop whatever is chosen.
@@ -369,7 +369,7 @@ assert len(pl.items[0].controls) == count + 1 and not pl.items[0].controls[point
 assert sum(1 for loop in pl.items for c in loop.controls if c.pin_kind) == pinned_before
 print("Alt+click:", said)
 
-# A collection pinned at once (docs/MESH_OVERLAY.md P5): two ends and a loop, the ends
+# A collection pinned at once (docs/MESH_OVERLAY.md CON-08): two ends and a loop, the ends
 # fuse first, then the point fused is pinned on the loop; the same with a
 # point of the loop taken, whatever the order of the loops.
 for with_point in (False, True):

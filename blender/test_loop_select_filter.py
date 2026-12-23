@@ -1,4 +1,4 @@
-"""Points, Curves, Pins (docs/MESH_OVERLAY.md R12, DOM-25), driven by real events:
+"""Points, Curves, Pins (docs/MESH_OVERLAY.md OUT-05 to OUT-07), driven by real events:
 1, 2, 3 pick what the Loops tool works on; a click takes a point, a curve
 whole, or a pinned point only; the column shows Select, Draw and the tools
 of the kind; a curve chosen whole is drawn on a band of the selection
@@ -138,7 +138,7 @@ def press(kind):
 def check_curves():
     assert tool_state.select_filter(bpy.context) == "CURVES"
     count = len(layer_to_write(owner().data).items[0].controls)
-    # The point chosen kept as it was: the keys act on it (R12).
+    # The point chosen kept as it was: the keys act on it (OUT-07).
     assert selection.chosen(owner()) == {0: {STATE["free"][0]}}, selection.chosen(owner())
     assert column_modes() == ["openclare.loops", "openclare.loop_draw", "openclare.loop_edit", "openclare.loop_ring",
                               "openclare.loop_slide", "openclare.loop_pull", "openclare.loop_simplify", "openclare.loop_delete"], column_modes()

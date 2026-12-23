@@ -269,7 +269,7 @@ def extrude_inside():
     items = layer_to_write(owner().data).items
     n = min(range(len(items[1].controls)), key=lambda n: math.dist(items[1].controls[n].co, STATE["added"]))
     STATE["inside"], STATE["loops"] = n, len(items)
-    # A free point: the Points filter takes it, Pins would not (R12).
+    # A free point: the Points filter takes it, Pins would not (OUT-05).
     bpy.ops.object.openclare_loops_filter(filter="POINTS")
     click(pixel(tuple(items[1].controls[n].co)))
 
@@ -382,7 +382,7 @@ def check_ctrl_click():
 def alt_click_with_point():
     # The end of the loop Ctrl+click made is chosen; Alt+click on the
     # equator only puts a point there: what is chosen does not count
-    # (docs/MESH_OVERLAY.md DOM-12).
+    # (docs/MESH_OVERLAY.md EDI-10).
     loop = layer_to_write(owner().data).items[-1]
     assert not any(c.pin_kind for c in loop.controls), "Ctrl+click from an end pins nothing"
     STATE["count"] = len(loop.controls)

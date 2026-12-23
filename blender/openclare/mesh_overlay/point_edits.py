@@ -98,7 +98,7 @@ def rebuilt(context, owner, k, session, runs, origin=None):
 
 def delete_points(context, owner, k, points, session):
     """Loop `k` without its control points `points` and the segments on
-    either side of them (docs/MESH_OVERLAY.md DOM-15): an open loop cut in pieces, a
+    either side of them (docs/MESH_OVERLAY.md SUP-01 to SUP-04): an open loop cut in pieces, a
     closed one opened; a piece under two points goes, each point left
     keeping its pins (`rebuilt`). Whether loop `k` stays."""
     runs = bezier.pieces(len(session.curve), session.closed, points)
@@ -106,7 +106,7 @@ def delete_points(context, owner, k, points, session):
 
 
 def split_points(context, owner, k, points, session):
-    """Loop `k` split at its control points `points` (docs/MESH_OVERLAY.md DOM-20):
+    """Loop `k` split at its control points `points` (docs/MESH_OVERLAY.md SUP-08 to SUP-11):
     the pinned ones unpinned, the loop cut at the others that are not ends,
     the point in both pieces; a closed loop opened there. Nothing moves.
     (unpinned, cuts made)."""

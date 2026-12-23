@@ -2,7 +2,7 @@
 
 *[Version française](PATCHES.fr.md)*
 
-<p class="subtitle">Curves drawn on the mesh cut its surface into regions. A region closed by the curves, of one piece and small, is a patch: openclare fills it with quads. The model of the curves is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (1.3.1).</p>
+<p class="subtitle">Curves drawn on the mesh cut its surface into regions. A region closed by the curves, of one piece and small, is a patch: openclare fills it with quads. The model of the curves is in the <a href="MESH_OVERLAY.md">Mesh Overlay</a> (GRA-03).</p>
 
 ## The short answer
 
