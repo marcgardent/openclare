@@ -47,7 +47,7 @@ from ..mesh_overlay import (
 )
 from ..remesh import (
     convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
-    picker, poles, preview, rows_drawn, settings, setup, shown,
+    picker, place, poles, preferences, preview, rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 from . import inspect as inspect_panel
@@ -350,6 +350,7 @@ def register(package, folder):
     install_hooks()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    panels.register()
     inspect_panel.register()
     overlay_convert.register()
     curve_panels.register()
@@ -367,7 +368,9 @@ def register(package, folder):
     forms_sculpt.register()
     live_patches.register()
     column.tools(True)
+    preferences.register()
     experimental.register(poles.tools)
+    place.register()
     bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
     # Where files of 0.1 kept the settings: read once, then given to objects.
     bpy.types.Scene.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
@@ -397,6 +400,7 @@ def unregister(folder):
     if job.RUNNING is not None:
         job.RUNNING.stop.set()
     experimental.unregister()
+    preferences.unregister()
     column.tools(False)
     preview.unregister()
     edit.unregister()
@@ -422,8 +426,10 @@ def unregister(folder):
     curve_panels.unregister()
     overlay_convert.unregister()
     inspect_panel.unregister()
+    panels.unregister()
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    place.unregister()
     errors.unregister()
     remove_hooks()
     free_icons()

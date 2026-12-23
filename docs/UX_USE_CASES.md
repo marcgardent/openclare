@@ -29,6 +29,8 @@ Index of the cases:
 | Id | Case | Tool or place |
 |---|---|---|
 | [PANEL-SHOW](#panel-show--see-the-panel-of-an-object) | See the panel of an object | Properties, Modifiers |
+| [PANEL-START](#panel-start--start-openclare-on-an-object) | Start openclare on an object | menu Add Modifier |
+| [PANEL-PLACE](#panel-place--choose-where-the-panel-is) | Choose where the panel is: Modifiers, Object Data or the sidebar | preferences |
 | [REMESH-RUN](#remesh-run--remesh-to-quads) | Remesh to Quads | panel |
 | [REMESH-STOP](#remesh-stop--stop-a-run) | Stop a run | panel, Esc |
 | [REMESH-AGAIN](#remesh-again--remesh-again) | Remesh Again | panel of a result |
@@ -108,8 +110,8 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 | | |
 |---|---|
-| Place | Properties editor, Modifiers tab (the wrench) |
-| Preconditions | The object shown in the Properties editor is a mesh |
+| Place | Properties editor, Modifiers tab (the wrench), or where [PANEL-PLACE](#panel-place--choose-where-the-panel-is) puts it |
+| Preconditions | The object shown in the Properties editor is a mesh openclare is used on ([PANEL-START](#panel-start--start-openclare-on-an-object)), or a result |
 | Result | The panel *openclare* is shown between *Add Modifier* and the stack: Blender draws the panels of add-ons there |
 | Undo | none |
 | Code | `panels.py`: `OPENCLARE_PT_panel` and its sub-panels |
@@ -143,6 +145,44 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
   *Ask For*, *Remesh*, *Carry*, *Shading*).
 - 2b. *Ask For* is *Sizes*: *Adaptive Size* is greyed.
 - 2c. Output is *N-gons*: *Creases* is replaced by "Creases: always, for N-gons".
+
+### PANEL-START · Start openclare on an object
+
+| | |
+|---|---|
+| Place | Properties editor, Modifiers tab, menu *Add Modifier* |
+| Preconditions | The object is a mesh openclare is not used on, and *Show openclare In* is *Modifiers* |
+| Result | The object has the Default settings, and its panel is shown |
+| Undo | none |
+| Code | `panels.py`: `draw_menu_entry`, `in_use`; `setup.py`: `OPENCLARE_OT_setup` |
+
+**Main scenario**
+
+1. USER opens *Add Modifier*. SYSTEM shows nothing else of openclare on the tab.
+2. USER chooses *openclare*, last in the menu.
+3. SYSTEM gives the object the Default settings and shows the panel; its button *Setup Wizard* asks
+   the questions.
+
+**Extensions**
+
+- 1a. *Show openclare In* is *Object Data* or *3D View Sidebar*: the menu has no such entry. SYSTEM
+  shows the panel there, with *Start Default* and the button of the questions.
+
+### PANEL-PLACE · Choose where the panel is
+
+| | |
+|---|---|
+| Place | Preferences, Add-ons, openclare |
+| Preconditions | none |
+| Result | The panel and its blocks are at the place chosen, for every object and every file |
+| Undo | none |
+| Code | `preferences.py`: `OpenclarePreferences.panel_place`; `place.py` |
+
+**Main scenario**
+
+1. USER sets *Show openclare In* to *Modifiers* (the default), *Object Data* or *3D View Sidebar*.
+2. SYSTEM moves the panel at once: on the tab of the modifiers; on the tab of the mesh, under *Mesh
+   Overlays*; or in the sidebar of the 3D viewport (N), tab *openclare*, above *Openclare Inspect*.
 
 ### REMESH-RUN · Remesh to Quads
 

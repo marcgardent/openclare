@@ -1,10 +1,12 @@
-"""The panel of openclare in the Properties editor, on the tab of the
-modifiers of the object, with the stack: for an object to remesh, the Mesh
-Overlays whose curves it follows, its settings in blocks and the button; for
-a result, how it was made; the poles of the project. The remesh is not
-destructive: the object keeps its own mesh, and the modifier "openclare
-Show" of its stack, which a remesh puts there, shows the model chosen
-(`shown`)."""
+"""The panel of openclare, in the Properties editor with the modifiers of the
+object or with its mesh, or in the sidebar of the 3D viewport, as the
+preferences choose (`place`). With the modifiers, an object openclare is not
+used on (`in_use`) shows nothing of it: an entry of the menu Add Modifier
+starts it. For an object to remesh, the Mesh Overlays whose curves it
+follows, its settings in blocks and the button; for a result, how it was
+made; the poles of the project. The remesh is not destructive: the object
+keeps its own mesh, and the modifier "openclare Show" of its stack, which a
+remesh puts there, shows the model chosen (`shown`)."""
 
 import bpy
 from bl_ui.utils import PresetPanel
@@ -12,22 +14,13 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import convert, curves, experimental, forms, forms_sculpt, job, live_patches, picker, poles, setup, shown
+from . import convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
+from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
 from .settings import SHAPE_PRESETS, decimating, draft_first, legacy_inputs, of_ngons, symmetry_axis
-
-
-class StackPanel:
-    """Where the panels are: in the Properties editor, on the tab of the
-    modifiers of the object. Blender draws the panels of the add-ons there
-    between Add Modifier and the modifiers of the stack."""
-
-    bl_space_type = "PROPERTIES"
-    bl_region_type = "WINDOW"
-    bl_context = "modifier"
 
 
 def draw_remesh(layout, operator, icon, settings=None):
@@ -92,16 +85,49 @@ def draw_progress(row, running):
     row.operator(OPENCLARE_OT_stop.bl_idname, text="", icon="CANCEL")
 
 
-class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
+def in_use(owner):
+    """openclare is used on `owner`: set up or being set up for a remesh, a
+    result, or the copy its Forms are sculpted on."""
+    return (is_enabled(owner) or setup.asking(owner) or source_of(owner) is not None
+            or forms_sculpt.source_of(owner) is not None)
+
+
+def draw_start(layout):
+    """The buttons that set an object up for a remesh. Their tooltips say the
+    rest."""
+    buttons = layout.row(align=True)
+    buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Default").wizard = False
+    buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="", icon="PRESET").wizard = True
+
+
+def draw_menu_entry(menu, context):
+    """In the menu Add Modifier, while the panel is with the modifiers: what
+    starts openclare on an object it is not used on, which has nothing else
+    of it there. No type of modifier can be added to Blender from Python: the
+    entry is the button Start Default."""
+    owner = object_to_remesh(context)
+    if owner is None or in_use(owner) or not place.with_modifiers():
+        return
+    logo = ICONS.get("openclare")
+    menu.layout.separator()
+    menu.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="openclare",
+                         icon_value=logo.icon_id if logo is not None else 0).wizard = False
+
+
+class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
     """For an object to remesh: how; for a result: what it was made from
     and how it went"""
 
     bl_label = "openclare"
-    bl_idname = "OPENCLARE_PT_panel"
+    bl_idname = PANEL
 
     @classmethod
     def poll(cls, context):
-        return object_to_remesh(context) is not None
+        # With the modifiers, only on an object openclare is used on: the menu
+        # Add Modifier starts it (`draw_menu_entry`). An extension (the PRO
+        # edition) hangs panels of its own under this one, for any mesh.
+        owner = object_to_remesh(context)
+        return owner is not None and (in_use(owner) or not place.with_modifiers() or bool(extend.EXTENSIONS))
 
     def draw_header(self, context):
         draw_logo(self.layout)
@@ -123,23 +149,10 @@ class OPENCLARE_PT_panel(StackPanel, bpy.types.Panel):
         elif setup.asking(owner):
             setup.draw_wizard(self.layout, context)
         elif not is_enabled(owner):
-            self.draw_enable(context)
+            draw_start(self.layout)
         elif is_source(context):
             # The questions again, to set the object up anew.
             self.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Setup Wizard", icon="PRESET").wizard = True
-
-    def draw_enable(self, context):
-        """An object not set up yet has the one button: its questions set the
-        remesh up, and the settings come after."""
-        column = self.layout.column(align=True)
-        row = column.row(align=True)
-        row.scale_y = 2.0
-        logo = ICONS.get("openclare")
-        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Default",
-                     icon_value=logo.icon_id if logo is not None else 0).wizard = False
-        row.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Wizard", icon="PRESET").wizard = True
-        setup.wrapped(column, "Enable Remesh Project: the Default settings at once, or a few questions that set the "
-                      "remesh up for this object. Its own mesh is never changed.", dim=True)
 
     def draw_result(self, context, owner):
         layout = self.layout
@@ -183,12 +196,12 @@ class OPENCLARE_PT_shape_presets(PresetPanel, bpy.types.Panel):
     preset_add_operator = OPENCLARE_OT_shape_preset_add.bl_idname
 
 
-class SourcePanel(StackPanel):
+class SourcePanel(PlacedPanel):
     """A block of the panel of an object to remesh, in the order of
     `bl_order`: what is read on the object, what the engine does, what comes
     out, and the button."""
 
-    bl_parent_id = "OPENCLARE_PT_panel"
+    bl_parent_id = PANEL
 
     @classmethod
     def poll(cls, context):
@@ -432,14 +445,14 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
         draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.openclare)
 
 
-class OPENCLARE_PT_poles(StackPanel, bpy.types.Panel):
+class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
     """The poles of the retopo project, on a result: those of the last
     result, drawn on it, and those touched by hand with the Poles tool,
     which the next remesh keeps"""
 
     bl_label = "Poles"
     bl_idname = "OPENCLARE_PT_poles"
-    bl_parent_id = "OPENCLARE_PT_panel"
+    bl_parent_id = PANEL
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
@@ -471,3 +484,11 @@ CLASSES = (
     OPENCLARE_PT_go,
     OPENCLARE_PT_poles,
 )
+
+
+def register():
+    bpy.types.OBJECT_MT_modifier_add.append(draw_menu_entry)
+
+
+def unregister():
+    bpy.types.OBJECT_MT_modifier_add.remove(draw_menu_entry)

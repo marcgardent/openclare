@@ -11,8 +11,8 @@ asks nothing.
 Once enabled (`OpenclareSettings.project_enabled`) the panel of the object is
 the usual one, filled.
 
-The questions are drawn in the panel of the object itself (the modifiers
-tab), not in a dialog: a Blender dialog stays open under its buttons, and a
+The questions are drawn in the panel of the object itself (`place`),
+not in a dialog: a Blender dialog stays open under its buttons, and a
 popup does not open from a script, so Back and Next, and the Quad Picker that
 runs on the object, would each leave a window behind. The answers are kept in
 the window manager (`OpenclareSetup`) while they are asked.

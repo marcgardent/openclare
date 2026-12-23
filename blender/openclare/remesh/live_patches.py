@@ -31,7 +31,7 @@ from ..base import engine, errors
 from ..base.engine import PATCH_STATES
 from ..base.mesh_surface import cut_surface
 from ..base.viewport import lifted_towards
-from . import curves, experimental, loop_rows
+from . import curves, experimental, loop_rows, place
 from .settings import symmetry_axis
 
 # The colours of the quads: their faces, their edges, and the border of a
@@ -104,7 +104,7 @@ def refresh():
         # change of it (the preview's generation).
         STATE["key"], STATE["owner"] = key_of(owner), owner.name
         curves.redraw_views()
-        redraw_panels()
+        place.redraw()
     return None
 
 
@@ -142,13 +142,6 @@ def status_text():
         reasons = sorted(set(empty))
         said += f"; {len(empty)} empty ({', '.join(reasons)})"
     return said + f", {1000.0 * STATE['seconds']:.0f} ms"
-
-
-def redraw_panels():
-    for window in getattr(bpy.context.window_manager, "windows", ()):
-        for area in window.screen.areas if window.screen else ():
-            if area.type == "PROPERTIES":
-                area.tag_redraw()
 
 
 def edges_of(quads):

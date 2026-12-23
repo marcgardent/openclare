@@ -11,7 +11,7 @@ import bpy
 
 from ..base import engine
 from ..base.objects import select_only
-from . import extend, shown, tmesh, watching
+from . import extend, place, shown, tmesh, watching
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
 from .settings import decimating, draft_first
@@ -38,14 +38,6 @@ def progress_of(stages):
     piece = re.match(r"piece \d+ of (\d+): ", stages[-1])
     count = int(piece[1]) if piece else 1
     return min(len(stages) / (count * STAGES), 1.0)
-
-
-def redraw_panels():
-    """The Properties editors redrawn, for the bar of the panel to move."""
-    for window in bpy.context.window_manager.windows:
-        for area in window.screen.areas if window.screen else ():
-            if area.type == "PROPERTIES":
-                area.tag_redraw()
 
 
 class Run:
@@ -169,7 +161,7 @@ class Background:
         self.timer = manager.event_timer_add(0.1, window=context.window)
         manager.modal_handler_add(self)
         self.job.thread.start()
-        redraw_panels()
+        place.redraw()
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
@@ -187,7 +179,7 @@ class Background:
             return {"PASS_THROUGH"}
         self.read_news(context, job)
         watching.tick()
-        redraw_panels()
+        place.redraw()
         if job.thread.is_alive():
             return {"PASS_THROUGH"}
         made = job.made is not None and job.error is None and not job.stop.is_set()
@@ -285,7 +277,7 @@ class Background:
             self.workspace.status_text_set(None)
         except ReferenceError:
             pass
-        redraw_panels()
+        place.redraw()
 
     def execute(self, context):
         return self.done(context, self.run(context, self.target(context)))
