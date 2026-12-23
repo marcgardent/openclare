@@ -491,7 +491,8 @@ curves.
 
 The tool works on the active object, if it is a selected mesh: the *target*. Curves hidden in the
 list ([LIST-CHOOSE](#list-choose--choose-rename-leave-out-or-hide-a-curve)) are not drawn and no
-mode takes them. A point or a handle hidden by the surface is not taken.
+mode takes them. While the active overlay is hidden, no mode draws in it nor takes its curves: the
+status bar says to show it with its eye. A point or a handle hidden by the surface is not taken.
 
 Keys at a glance (a key of a mode works only while that mode is picked; any other key goes to
 Blender's Object Mode):
@@ -734,7 +735,13 @@ Blender's Object Mode):
   the hard edge near the mouse within *Radius*, on a corner of them first, and the header says
   "Edge Snap: the point is on the edge". Holding Ctrl during the drag turns the snap the other
   way.
-- 7a. USER presses Esc or the right button: SYSTEM puts the curve back as before the drag.
+- 5b. The point pressed is one of several chosen, here or in *Select*: they all go as far on the
+  screen as the mouse, as G moves them, with the points pinned to them. With *Edge Snap*, the point
+  pressed lands on the edge and the others go as far as it does. A curve just drawn is chosen whole:
+  a drag of one of its points moves it all; a click on the point first takes it alone.
+- 5c. The curve crosses the cut of the mirror, turned on after it was drawn: the first move keeps
+  the side where it lies most ([CURVES-MIRROR](#curves-mirror--draw-with-a-mirror)).
+- 7a. USER presses Esc or the right button: SYSTEM puts back every curve as before the drag.
 
 ### CURVES-HANDLE-TYPE · Set the handles of a point
 
@@ -876,6 +883,7 @@ Blender's Object Mode):
 **Extensions**
 
 - 3a. Nothing can go: SYSTEM warns "Simplify: nothing to do there, or the curve could not be laid".
+- 3b. Points of the curve are pinned: they stay where they are, with their pins.
 
 ### KEYS-SELECT · Choose points
 
@@ -1141,8 +1149,10 @@ Blender's Object Mode):
 
 1. USER sculpts the object (no Dyntopo), moves vertices in Edit Mode, or changes a shape key or
    an armature: the faces stay the same.
-2. SYSTEM, once the change has stopped (a stroke ended, a move confirmed), moves each point of each
-   curve with the triangle it lies on, and turns its handles with it.
+2. SYSTEM, once the change has stopped (a stroke ended, a move confirmed), moves each control point
+   of each curve with the triangle it lies on, turns its handles with it, and lays again on the
+   surface the line of the segments it changed. The curves of every overlay follow, the active one or
+   not, shown or not.
 
 **Extensions**
 
@@ -1156,7 +1166,10 @@ Blender's Object Mode):
   an open one falls in pieces, each a curve with the settings of the first; a curve all on the faces
   deleted goes, and so does a piece with fewer than two points. A control point left keeps its
   pins; a pin on a point that went goes with it. Faces cut (Subdivide, Knife) or merged (Dissolve)
-  take nothing away. SYSTEM says how many points and curves went in the console only.
+  take nothing away; of a face cut in pieces, a piece deleted takes what was drawn on it. SYSTEM says
+  how many points and curves went in the console only.
+- 1c. USER opens a file saved when only the active overlay followed, its other curves left behind.
+  2. SYSTEM lays them on the mesh as it is now, takes none away, and says so in the status bar.
 
 ### CURVES-MIRROR · Draw with a mirror
 
@@ -1194,6 +1207,10 @@ Blender's Object Mode):
 - 5b. Alt+P, or Unpin: the mirror pin goes; the point stays where it is.
 - 5c. The mesh changes (CURVES-FOLLOW): the points pinned on the cut are put back on it.
 - 1a. The same button again: the mirror is off, its pins kept but not imposed.
+- 2a. A curve drawn before the mirror was on crosses the cut, or the mesh changed under it: it stays
+  whole, also when a pin moves it, until the first gesture that takes it. That gesture cuts it, keeps
+  what is on the side where it lies most, its ends pinned on the cut, each part left a curve; Esc
+  puts it back whole.
 
 ## 5. The Curves panel
 

@@ -21,7 +21,7 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.base import mesh_surface  # noqa: E402
+from openclare.base import bezier, mesh_surface  # noqa: E402
 from openclare.mesh_overlay import anchor, draw, loops  # noqa: E402
 from openclare.mesh_overlay.loops import layer_to_write  # noqa: E402
 
@@ -71,7 +71,7 @@ assert not ring.anchored and not side.anchored, "a loop written is anchored only
 looks()
 assert ring.anchored and ring.anchored == side.anchored, "the timer did not anchor the loops"
 key = ring.anchored
-assert anchor.follow(bpy.context, ball) == 0, "a loop moved while the shape did not"
+assert not anchor.follow(bpy.context, ball), "a loop moved while the shape did not"
 # Anchoring lays the points on their places: those drawn off the surface are on it now.
 tree = mesh_surface.surface_tree(bpy.context, ball)
 assert max(tree.find_nearest(tuple(point))[3] for point in loops.points_of(side)) < 1e-5
@@ -92,13 +92,18 @@ tree = mesh_surface.surface_tree(bpy.context, ball)
 for loop in (ring, side):
     now = loops.points_of(loop).astype(numpy.float64)
     expected = twisted(before_points[loop.name])
-    off = numpy.linalg.norm(now - expected, axis=1).max()
+    if len(loop.controls):
+        # The line between its control points is laid again on the surface
+        # twisted (docs/MESH_OVERLAY.md SEG-02, SUI-02): not point for point.
+        off = bezier.off_line(now, expected, True)
+    else:
+        off = numpy.linalg.norm(now - expected, axis=1).max()
     gap = max(tree.find_nearest(tuple(point))[3] for point in now)
     print(f"ANCHOR {loop.name}: {len(now)} points, at most {off:.2e} from the twisted ones, {gap:.1e} off the surface")
     assert off < 2e-3, f"{loop.name} did not follow the twist ({off})"
     assert gap < 1e-5, f"{loop.name} left the surface ({gap})"
     # Nearest places would have left it where it was: the twist moved it.
-    assert numpy.linalg.norm(now - before_points[loop.name], axis=1).max() > 0.1
+    assert numpy.linalg.norm(now[0] - before_points[loop.name][0]) > 0.1
 
 worst = 0.0
 for control, (co, left, right) in zip(ring.controls, before_controls):

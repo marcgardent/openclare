@@ -96,6 +96,8 @@ def pick(context, owner, mouse, what):
     yet are its ends (`points_shown`). The handles are those of the points
     chosen. None if there is none. The places are put on the screen all
     at once: the mouse is followed over many loops without a lag."""
+    if loops.hidden_said(owner.data):
+        return None  # no tool takes the curves of a hidden overlay (CAL-06)
     tree = mesh_surface.surface_tree(context, owner)
     items = loops.layer(owner.data).items
 

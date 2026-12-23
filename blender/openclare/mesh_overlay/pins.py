@@ -40,17 +40,7 @@ from . import edit_session, loops, mirror, pin_cycles
 def point_at(session, place, near):
     """The curve of `session` with a control point at `place` of its line,
     put there if none is nearer than `near`; and that curve."""
-    curve, closed, surface = session.curve, session.closed, session.surface
-    gaps = [math.dist(control[0], place) for control in curve]
-    if min(gaps) > near:
-        index, t, _ = bezier.nearest_on(curve, closed, place, surface)
-        if 0.0 < t < 1.0:
-            curve = bezier.added(curve, closed, index, t, surface)
-    return curve
-
-
-def nearest_control(curve, place):
-    return min(range(len(curve)), key=lambda n: math.dist(curve[n][0], place))
+    return bezier.with_point(session.curve, session.closed, place, near, session.surface)
 
 
 # The soft pins of each mesh, and what they were found from.
@@ -64,6 +54,8 @@ def soft_pins(owner):
     hard pin (`pin_inside`). Hard pins are those made by the artist and kept
     in the file."""
     mesh = owner.data
+    if loops.hidden_said(mesh):
+        return []
     items = loops.layer(mesh).items
     near = 0.5 * mesh_surface.step_of(owner)
     hard = [tuple(control.co) for loop in items for control in loop.controls if control.pin_kind]
@@ -96,7 +88,37 @@ def soft_pins(owner):
 
 
 class Refused(Exception):
-    """Why the points chosen cannot be pinned."""
+    """Why a gesture does nothing."""
+
+
+TWO_OF_ONE = "Two points of one curve are never pinned together"
+
+
+def refuse_hidden(owner):
+    """Refused when the overlay to draw in is hidden (docs/MESH_OVERLAY.md
+    CAL-11): the curve would be made unseen."""
+    said = loops.hidden_said(owner.data)
+    if said:
+        raise Refused(said)
+
+
+def settled_points(context, owner, taken):
+    """The points `taken` ((loop, index)) where they are once their loops that
+    cross the cut of the mirror have been cut there (`edit_session.settled_sides`);
+    raises Refused if one went with the side not kept."""
+    loops.give_ids(loops.layer(owner.data))
+    items = loops.layer(owner.data).items
+    if not any(mirror.crossed_side(owner, items[k]) for k in {k for k, _ in taken}):
+        return list(taken)
+    ids = [items[k].controls[n].id for k, n in taken]
+    found = {}
+    for k, n in taken:
+        found.setdefault(k, set()).add(n)
+    edit_session.settled_sides(context, owner, found)
+    there = pin_cycles.by_id(loops.layer(owner.data))
+    if any(one not in there for one in ids):
+        raise Refused("That point was across the mirror from most of its curve, which was cut there")
+    return [there[one][:2] for one in ids]
 
 
 def pin_inside(context, owner, points, lines, keep, met=None):
@@ -116,9 +138,6 @@ def pin_inside(context, owner, points, lines, keep, met=None):
         place = tuple(sum(loops.layer(owner.data).items[k].controls[n].co[i] for k, n in taken) / len(taken)
                       for i in range(3))
         place = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))(place)[0]
-        if lines:
-            # On the line: the points go to it, not it to them.
-            place = on_loop(context, owner, lines[0], place)
     else:
         place = crossing_of(context, owner, lines[0], lines[1], keep)
     return pin_together(context, owner, taken, lines, place, met)
@@ -148,7 +167,7 @@ def pin_dropped(context, owner, point, target, place, met=None):
     another point ("POINT", loop, index), brought to it; on a loop ("LINE",
     loop), brought to a point put on it where it was dropped; then the
     connection rule."""
-    k, n = point
+    k, n = point = settled_points(context, owner, [point])[0]
     project = loops.layer(owner.data)
     if target[0] == "MIRROR":
         # On the cut of the mirror: put there, held there (MIR-17).
@@ -206,7 +225,10 @@ def pin_together(context, owner, taken, lines, place, met=None):
     for k in {k for k, _ in taken} | set(lines):
         mine = [n for j, n in taken if j == k]
         if len(mine) + (k in lines) > 1 and not (len(mine) == 2 and k not in lines and all(is_end(owner, k, n) for n in mine)):
-            raise Refused("Two points of one curve are never pinned together")
+            raise Refused(TWO_OF_ONE)
+    if doubled(context, owner, taken, lines, place):
+        raise Refused(TWO_OF_ONE + ": the pins of these points hold two of one")
+    taken = settled_points(context, owner, taken)
     # A pin with a point held on the cut of the mirror is held there (MIR-12).
     place = mirror.held_place(context, owner, [project.items[k].controls[n] for k, n in taken], place)
     sessions = edit_session.Loops(context, owner)
@@ -224,6 +246,74 @@ def pin_together(context, owner, taken, lines, place, met=None):
     said = resolve(context, owner, ids)
     added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the curves" if lines else ""
     return said + added
+
+
+def doubled(context, owner, taken, lines, place):
+    """Whether the points `taken` and those the loops `lines` get at `place`,
+    connected as `resolve` does, would leave two points of one curve in a pin:
+    their pins become one (docs/MESH_OVERLAY.md PIN-10), which is then refused
+    (CON-05), before anything moved. The curves that fuse count as one, and a
+    pin that holds two points of it goes (PIN-12)."""
+    project = loops.layer(owner.data)
+    found = pin_cycles.by_id(project)
+    near = 0.5 * mesh_surface.step_of(owner)
+    # The curve each loop is part of once the ends are fused.
+    curve_of = {k: k for k in range(len(project.items))}
+    met = [(k, n) for k, n in taken]
+    for k in lines:
+        curve, on = edit_session.curve_now(project, k)[0], on_loop(context, owner, k, place)
+        # The point there already, if one is that near, or one put on it.
+        n = bezier.nearest_control(curve, on) if curve else None
+        met.append((k, n if n is not None and math.dist(curve[n][0], on) <= near else None))
+
+    def is_an_end(point):
+        return point[1] is not None and is_end(owner, *point)
+
+    def others(point):
+        """The loops of the other points of the pin of `point`."""
+        control = project.items[point[0]].controls[point[1]] if point[1] is not None else None
+        if control is None or not control.pin_kind or control.id not in found:
+            return []
+        return [found[one][0] for one in pin_cycles.group_of(found, control.id) if one != control.id]
+
+    # The two ends of one loop: one point.
+    left = []
+    for point in met:
+        if not (is_an_end(point) and any(is_an_end(other) and other[0] == point[0] for other in left)):
+            left.append(point)
+    # The ends left, fused two by two, but across the cut of the mirror.
+    closing = {k for k, _ in met if sum(is_an_end(other) and other[0] == k for other in met) == 2}
+    ends = [point for point in left if is_an_end(point) and point[0] not in closing]
+    while len(ends) >= 2:
+        one, other = ends[:2]
+        if across_cut(owner, one, other):
+            ends.remove(other)
+            continue
+        fused = curve_of[one[0]], curve_of[other[0]]
+        curve_of = {k: fused[0] if at == fused[1] else at for k, at in curve_of.items()}
+        left.remove(other)
+        # Fused, inside the curve: an end no more.
+        ends = ends[2:]
+    if len(left) < 2:
+        return False
+    held = []
+    for point in left:
+        mine = [curve_of[k] for k in [point[0]] + others(point)]
+        held += mine if len(set(mine)) == len(mine) else mine[:1]
+    return len(set(held)) < len(held)
+
+
+def drop_doubled(owner):
+    """The pins that hold two points of one curve, left by a fusion, taken
+    away (docs/MESH_OVERLAY.md PIN-12): the words of it, or None."""
+    found = pin_cycles.by_id(loops.layer(owner.data))
+    gone = [group for group in pin_cycles.groups(found) if len({found[one][0] for one in group}) < len(group)]
+    for group in gone:
+        for one in group:
+            pin_cycles.unpin(found[one][2])
+    if not gone:
+        return None
+    return f"{len(gone)} pin{'s' if len(gone) != 1 else ''} removed: a pin never holds two points of one curve"
 
 
 def resolve(context, owner, ids):
@@ -307,14 +397,20 @@ def connect(context, owner, a, b):
     together = same_place(first.co, second.co)
     kind = connection(owner, (k, n), (j, m))
     if kind == "refuse":
-        raise Refused("Two points of one curve are never pinned together")
+        raise Refused(TWO_OF_ONE)
     if kind in ("close", "fuse"):
         said = merge_ends(context, owner, (k, n), (j, m), segment=not together)
+        dropped = drop_doubled(owner)
+        if dropped:
+            said += "; " + dropped
         kept = pin_cycles.by_id(project)
         return (a if a in kept else b), said
     if not together:
         if not is_end(owner, k, n) and is_end(owner, j, m):
             a, b, (k, n), (j, m), second = b, a, (j, m), (k, n), first
+        if is_end(owner, k, n) and k in {found[one][0] for one in pin_cycles.group_of(found, b)}:
+            # The curve of A would go on to a pin that holds it already.
+            raise Refused(TWO_OF_ONE)
         loop, index = extrude(context, owner, k, n, tuple(second.co))
         a = project.items[loop].controls[index].id
     found = pin_cycles.by_id(project)
@@ -366,7 +462,7 @@ def put_on(context, owner, k, place, sessions=None):
     with edit_session.quiet():
         if not session.take(point_at(session, on, 0.5 * mesh_surface.step_of(owner))):
             raise Refused("The curve cannot be laid with a point there")
-    return nearest_control(session.curve, on)
+    return bezier.nearest_control(session.curve, on)
 
 
 def extrude(context, owner, k, n, place=None):
@@ -377,6 +473,8 @@ def extrude(context, owner, k, n, place=None):
     if place is not None and mirror.on_image(owner, tuple(place)):
         # On the side of the mirror's images: nothing is drawn there (MIR-04).
         raise Refused(mirror.refusal(owner))
+    refuse_hidden(owner)
+    k, n = settled_points(context, owner, [(k, n)])[0]
     session = session_of(context, owner, k)
     loop = loops.layer(owner.data).items[k]
     if (place is not None and is_end(owner, k, n) and mirror.on_cut(owner, tuple(loop.controls[n].co))
@@ -624,6 +722,7 @@ def line_near(context, owner, k, here, reach):
 def join(context, owner, a, b):
     """F on two points ((loop, index)): the connection rule, the points
     where they are. Returns what was done, in words; raises Refused."""
+    a, b = settled_points(context, owner, [a, b])
     project = loops.layer(owner.data)
     ids = [project.items[k].controls[n].id for k, n in (a, b)]
     return connect(context, owner, *ids)[1]

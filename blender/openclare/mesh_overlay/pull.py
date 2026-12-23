@@ -63,7 +63,7 @@ class OPENCLARE_OT_loop_pull(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return tool_state.nothing_to_draw_on(mouse)
-        if not loops.layer(owner.data).show:
+        if tool_state.hidden(self, owner):
             return {"CANCELLED"}
         self.owner = owner
         self.tree = mesh_surface.surface_tree(context, owner)
@@ -86,7 +86,8 @@ class OPENCLARE_OT_loop_pull(bpy.types.Operator):
             loops.redraw_views()
             return {"FINISHED"} if self.moved else {"CANCELLED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
-            for session in self.sessions.values():
+            # The last first: a curve cut at the mirror added others after it.
+            for session in reversed(list(self.sessions.values())):
                 if session is not None:
                     session.put_back()
             loops.redraw_views()
@@ -112,7 +113,10 @@ def pull_curves(context, owner, sessions, edges, centre, reach, strength):
     keeps each curve's session, by its index, from one dab to the next.
     Whether a curve moved. Nothing here needs a window."""
     moved = False
-    for index, loop in enumerate(loops.layer(owner.data).items):
+    items = loops.layer(owner.data).items
+    # By their index: a curve cut at the mirror adds one, which moves them all.
+    for index in range(len(items)):
+        loop = items[index]
         if not loops.visible(loop) or len(loop.points) < 2:
             continue
         line = loops.points_of(loop)
