@@ -21,7 +21,7 @@ import bpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import bezier, mesh_surface  # noqa: E402
-from openclare.mesh_overlay import edit_session, keyboard, loops, pins  # noqa: E402
+from openclare.mesh_overlay import edit_session, keyboard, loops, moving, pins  # noqa: E402
 
 openclare.register()
 context = bpy.context
@@ -54,8 +54,10 @@ def follow(k, n, mice):
     places of the cube: what the modal of E does at each move."""
     session = edit_session.Session(context, cube, k)
     session.start = session.curve
-    operator = types.SimpleNamespace(owner=cube, tree=None, moving=[(session, {n: (0.0, 0.0)})], handles=None,
-                                     kind="MOVE", follow=True, last={}, middle=(0.0, 0.0), start=(0.0, 0.0))
+    led = moving.Moving(context, cube, {})
+    led.sessions = [(session, {n: (0.0, 0.0)})]
+    operator = types.SimpleNamespace(owner=cube, moving=led, handles=None,
+                                     kind="MOVE", follow=True, middle=(0.0, 0.0), start=(0.0, 0.0))
     under, screen_hit = [None], keyboard.pixels.hit
     keyboard.pixels.hit = lambda *_: under[0]
     try:

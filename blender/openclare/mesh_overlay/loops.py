@@ -297,6 +297,12 @@ def layer(mesh):
 
 def overlay_of(curve):
     """The overlay `curve` is a curve of."""
+    # Looked for by hand first: Blender finds the path of a property by going
+    # over those of the mesh, its vertices and faces with them, half a second
+    # for 100,000 faces in Edit Mode.
+    for one in getattr(curve.id_data, "mesh_overlays", NO_OVERLAY).items:
+        if any(other == curve for other in one.items):
+            return one
     path = curve.path_from_id()
     return curve.id_data.path_resolve(path[: path.rindex(".items[")])
 

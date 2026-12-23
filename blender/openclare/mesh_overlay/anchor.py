@@ -221,9 +221,26 @@ def places(context, owner, points):
         best[better] = inside[better]
         vertices[better] = corners[better]
         weights[better] = numpy.stack([u, v], axis=1)[better]
-    numbers = face_numbers(seen(context, owner))
+    numbers, _ = numbers_now(context, owner)
     on = numbers[faces] if numbers is not None and len(numbers) else numpy.zeros(len(points), numpy.int32)
     return vertices, weights.astype(numpy.float32), on.astype(numpy.int32)
+
+
+# The numbers of the faces of the objects, read once for all their loops in a
+# look of the timer (`numbers_now`), by name; None out of a look.
+NUMBERS = None
+
+
+def numbers_now(context, owner):
+    """The numbers of the faces of `owner` as it is seen (`face_numbers`),
+    and the set of them; (None, None) if they have none."""
+    if NUMBERS is not None and owner.name in NUMBERS:
+        return NUMBERS[owner.name]
+    numbers = face_numbers(seen(context, owner))
+    found = numbers, set(numbers.tolist()) if numbers is not None else None
+    if NUMBERS is not None:
+        NUMBERS[owner.name] = found
+    return found
 
 
 def face_numbers(mesh):
@@ -453,8 +470,7 @@ def reanchor(context, owner, index, before=None, whole=False):
     tree = mesh_surface.surface_tree(context, owner)
     step = mesh_surface.step_of(owner)
     far, near, reach = ORPHAN * step, CLIP * step, REACH * step
-    numbers = face_numbers(seen(context, owner))
-    left = set(numbers.tolist()) if numbers is not None else None
+    numbers, left = numbers_now(context, owner)
     on_rim = None
     known, normals = (before[1], before[2]) if before is not None else (numpy.zeros(0, numpy.int32), None)
 
@@ -894,7 +910,17 @@ def owners():
 
 
 def step(context):
-    """One look of the timer: the loops of an object whose shape stopped
+    """One look of the timer (`look`), the numbers of the faces read once."""
+    global NUMBERS
+    NUMBERS = {}
+    try:
+        look(context)
+    finally:
+        NUMBERS = None
+
+
+def look(context):
+    """The loops of an object whose shape stopped
     changing follow it, and the loops not yet anchored are, in every overlay,
     active, shown or not (docs/MESH_OVERLAY.md SUI-06)."""
     if editing(context):
@@ -939,6 +965,7 @@ def step(context):
                     for loop in overlay.items:
                         loops.put(loop, "anchored", "")
                 STATE["faces"].pop(name, None)
+            NUMBERS.pop(name, None)
             STATE["numbered"][name] = (generation, key)
         for overlay in overlays:
             for loop in overlay.items:
