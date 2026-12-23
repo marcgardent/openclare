@@ -113,6 +113,12 @@ WORDS = {
     "en": {
         "language_name": "English",
         "skip": "Skip to the content",
+        # Across the top of every page, under the menu.
+        "notice": (
+            "<strong>openclare 1.0 is in beta.</strong> Your data is stable: a file saved with any 1.x version will stay "
+            "readable in every later 1.x version. The software itself is still settling, so bug hunting season is open! "
+            '<a href="{issues}">Report a bug</a>'
+        ),
         "nav_label": "Main",
         "on_this_page": "On this page",
         "home": "Home",
@@ -179,6 +185,11 @@ WORDS = {
     "fr": {
         "language_name": "Français",
         "skip": "Aller au contenu",
+        "notice": (
+            "<strong>openclare 1.0 est en bêta.</strong> Vos données sont stables : un fichier enregistré avec une version "
+            "1.x restera lisible dans toutes les versions 1.x suivantes. Le logiciel, lui, se stabilise encore : la chasse "
+            'aux bugs est ouverte ! <a href="{issues}">Signaler un bug</a>'
+        ),
         "nav_label": "Navigation principale",
         "on_this_page": "Sur cette page",
         "home": "Accueil",
@@ -1054,6 +1065,7 @@ class Site:
             "nav_label": words["nav_label"],
             "nav": "<ul>" + "".join(nav) + "</ul>",
             "kind": kind,
+            "notice": (french_spaces if language == "fr" else str)(words["notice"].format(issues=f"{REPOSITORY}/issues")),
             "intro": intro,
             "layout_class": " full" if kind == "home" else " with-toc" if toc_html else "",
             "toc": toc_html,

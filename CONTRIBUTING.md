@@ -157,6 +157,27 @@ raises the last number of the version in the sources (`MINOR` or `MAJOR` raise t
 `Cargo.toml`, `Cargo.lock` and the manifest of the add-on. It is done on the branch of a change,
 and committed with it: every change of the add-on raises it, so that Blender sees a new version.
 
+`make version INCREMENT=BETA` makes a beta, `1.0.0-beta`, then the next ones, `1.0.0-beta.2`; the version it is a
+beta of comes next (`MAJOR`, `MINOR` or `FIX`, all three `1.0.0`). Blender takes that spelling, Semantic
+Versioning's, and offers any version of the repository that is not the one installed.
+
+**A file saved with any 1.x version stays readable in every later 1.x version**, betas included, what is experimental
+included. What the add-on keeps in a `.blend` file (the properties registered on objects, meshes and scenes, the custom
+properties, the face attribute `.openclare_face`) and the names of the settings, which the presets of the users write,
+therefore change under these rules:
+
+- a property is added with a default that means what files without it meant; none is renamed, removed or given another
+  meaning without moving what files hold as they are opened (`blender/openclare/remesh/legacy.py`, `migrate_overlays` in
+  `blender/openclare/bridge/__init__.py`);
+- the items of an enumeration are kept as numbers: a new one goes last, or all have their number written;
+- Blender 5 and later no longer show as a custom property what an add-on no longer registers: it is read through
+  `blender/openclare/base/old_properties.py`;
+- `blender/test_saved_files.py` opens the files of `blender/saved`, each saved by the version it is named after, and finds
+  in them all they held. A version that keeps something new adds its file; none is ever written again.
+
+There is no number of format in the files: none means that of 1.0. The first change that cannot be told from the data
+itself adds one.
+
 A release is built on GitHub, on demand only, by `.github/workflows/release.yml`: once the change
 is merged, run the workflow `release` on `main` from the Actions tab with *release* ticked, or
 
@@ -175,7 +196,9 @@ Each library first passes the C test (`crates/openclare-capi/tests/c/smoke.c`, `
 here) on its own system, and the header is compared with `src/lib.rs` through cbindgen. The eight
 archives and their `SHA256SUMS` then make a **draft** release `v<version>` of the commit; a version
 already released stops the run. Read the draft on GitHub and publish it by hand: Zenodo archives
-every published release with a DOI, and the tag is made then. Run without *release*, the workflow
+every published release with a DOI, and the tag is made then. A beta is published without ticking
+*Set as a pre-release*: the extension repository takes the latest release, and GitHub never calls a
+pre-release the latest, so Blender would not offer it. Run without *release*, the workflow
 only keeps the archives with the run, from any branch.
 
 ## Licence

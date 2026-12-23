@@ -30,7 +30,7 @@ import math
 import bpy
 import numpy
 
-from ..base import bezier, generations, mesh_surface
+from ..base import bezier, generations, mesh_surface, old_properties
 from ..base.objects import object_to_remesh
 from . import attributes, hooks, pin_cycles
 
@@ -294,6 +294,17 @@ def layer_to_write(mesh):
 def shown_layers(mesh):
     """The overlays of `mesh` whose curves are drawn."""
     return [one for one in mesh.mesh_overlays.items if one.show]
+
+
+def take_back_old():
+    """The curves of the files of before saved by Blender 5 or later put where
+    `migrate` and `old_curves` read them (`base.old_properties`). A mesh that
+    has overlays is left as it is: its curves of before are in them already,
+    or were drawn again."""
+    old_properties.take_back(bpy.types.Mesh, "openclare_loops",
+                             [mesh for mesh in bpy.data.meshes if not mesh.mesh_overlays.items])
+    old_properties.take_back(bpy.types.Object, "openclare_curve",
+                             [drawn for drawn in bpy.data.objects if drawn.type == "CURVE"])
 
 
 def migrate(mesh):

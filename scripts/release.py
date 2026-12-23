@@ -4,7 +4,12 @@
     python3 scripts/release.py version fix      0.1.0 becomes 0.1.1
     python3 scripts/release.py version minor    0.1.0 becomes 0.2.0
     python3 scripts/release.py version major    0.1.0 becomes 1.0.0
+    python3 scripts/release.py version beta     0.1.0 becomes 1.0.0-beta, then 1.0.0-beta.2, 1.0.0-beta.3
     python3 scripts/release.py release          draft a release of `main` on GitHub
+
+A beta comes before the version it is a beta of: the next `major`, `minor` or
+`fix` of 1.0.0-beta.3 is 1.0.0. It is written as Semantic Versioning has it,
+which Cargo and the manifest of a Blender extension both ask for.
 
 The number is kept in Cargo.toml (every crate takes it from the workspace, but
 blendfile, published on its own with its own number), in
@@ -31,13 +36,14 @@ ROOT = Path(__file__).resolve().parent.parent
 CARGO = ROOT / "Cargo.toml"
 MANIFEST = ROOT / "blender" / "openclare" / "blender_manifest.toml"
 BRANCH = "main"
-PARTS = ("major", "minor", "fix")
+PARTS = ("major", "minor", "fix", "beta")
 
 # The line of each file that holds the number: the one of the workspace in
 # Cargo.toml, which comes after `[workspace.package]`, and the first of the
 # manifest, which has only one at the start of a line.
-IN_CARGO = re.compile(r'(\[workspace\.package\]\s*\nversion = ")(\d+\.\d+\.\d+)(")')
-IN_MANIFEST = re.compile(r'(^version = ")(\d+\.\d+\.\d+)(")', re.MULTILINE)
+NUMBER = r"\d+\.\d+\.\d+(?:-beta(?:\.\d+)?)?"
+IN_CARGO = re.compile(rf'(\[workspace\.package\]\s*\nversion = ")({NUMBER})(")')
+IN_MANIFEST = re.compile(rf'(^version = ")({NUMBER})(")', re.MULTILINE)
 
 
 def git(*arguments):
@@ -52,7 +58,13 @@ def version_in(path, pattern):
 
 
 def next_of(version, part):
-    major, minor, fix = (int(number) for number in version.split("."))
+    numbers, _, beta = version.partition("-")
+    major, minor, fix = (int(number) for number in numbers.split("."))
+    if beta:
+        # 1.0.0-beta is the first, 1.0.0-beta.2 the second.
+        return f"{numbers}-beta.{int(beta.partition('.')[2] or 1) + 1}" if part == "beta" else numbers
+    if part == "beta":
+        return f"{major + 1}.0.0-beta"
     if part == "major":
         return f"{major + 1}.0.0"
     if part == "minor":
@@ -101,7 +113,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     asked = parser.add_subparsers(dest="action", required=True)
     raising = asked.add_parser("version", help="raise the version in the sources")
-    raising.add_argument("part", type=str.lower, choices=PARTS, help="the number to raise; those after it go back to 0")
+    raising.add_argument("part", type=str.lower, choices=PARTS, help="the number to raise, those after it going back to 0; or beta, the next beta")
     asked.add_parser("release", help="draft a release of origin/main on GitHub (needs gh)")
     asked = parser.parse_args()
     if asked.action == "version":

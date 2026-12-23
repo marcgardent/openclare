@@ -24,9 +24,9 @@ help:
 	@echo "make capi-test   build the C test of the C interface against its header and the library,"
 	@echo "                 and run it (needs cc, or CC=clang)"
 	@echo "make autoremesher download and install the AutoRemesher challenger into ~/.local/bin"
-	@echo "make version INCREMENT=MAJOR|MINOR|FIX"
+	@echo "make version INCREMENT=MAJOR|MINOR|FIX|BETA"
 	@echo "                 raise that number of the version in the sources, on the branch of a"
-	@echo "                 change (every change of the add-on raises it)"
+	@echo "                 change (every change of the add-on raises it); BETA makes the next beta"
 	@echo "make release     ask GitHub for a draft release of main (needs gh): the add-on and the C"
 	@echo "                 library for Linux, Windows and macOS; read it, then publish it there"
 	@echo "make scenes      make the scenes of the bench that are made from a file as it is"
@@ -276,6 +276,7 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_handles_on_edge.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_rows_hard_edges.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_mesh_overlays.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_saved_files.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_errors.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_refined_keeps_draft.py
 
@@ -319,10 +320,10 @@ capi-test:
 	ulimit -v $(MEMORY_CAP); target/capi-test/smoke $(ADDON_VERSION)
 
 # The next version: MAJOR, MINOR or FIX says which of its three numbers is
-# raised, in the sources, on the branch of a change: main changes only through
+# raised, BETA makes the next beta (1.0.0-beta, 1.0.0-beta.2), in the sources, on the branch of a change: main changes only through
 # pull requests.
 version:
-	@test -n "$(INCREMENT)" || { echo "which number? make version INCREMENT=MAJOR, MINOR or FIX"; exit 2; }
+	@test -n "$(INCREMENT)" || { echo "which number? make version INCREMENT=MAJOR, MINOR, FIX or BETA"; exit 2; }
 	python3 scripts/release.py version $(INCREMENT)
 
 # A release: .github/workflows/release.yml run on main with release=true, as

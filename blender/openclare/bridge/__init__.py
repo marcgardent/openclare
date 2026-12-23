@@ -201,6 +201,7 @@ def migrate_overlays():
     of an object of the mesh was: then one setting mirrored both. An object
     that follows no overlay while its mesh has some follows the active one;
     the one overlay an object of before named is among those it follows."""
+    loops.take_back_old()
     for mesh in bpy.data.meshes:
         made = loops.migrate(mesh)
         users = users_of(mesh)

@@ -4,6 +4,14 @@ Automatic quad retopology for Blender: a mesh of triangles in, a mesh of quads o
 following the shape. Open source, written in Rust. The aim: an open alternative to the commercial
 remeshers, better than QuadriFlow, the one built into Blender.
 
+> **openclare 1.0 is in beta.** Your data is stable: a file saved with any 1.x version will stay
+> readable in every later 1.x version. The software itself is still settling, so bug hunting season
+> is open! [Report a bug](https://github.com/marcgardent/openclare/issues)
+>
+> **openclare 1.0 est en bêta.** Vos données sont stables : un fichier enregistré avec une version
+> 1.x restera lisible dans toutes les versions 1.x suivantes. Le logiciel, lui, se stabilise encore :
+> la chasse aux bugs est ouverte ! [Signaler un bug](https://github.com/marcgardent/openclare/issues)
+
 **Try it** in the browser, with nothing to install: [openclare LITE](https://openclare.ludopant.com/try.html)
 remeshes a `.blend`, an OBJ or an STL on your machine ([in French](https://openclare.ludopant.com/fr/try.html)).
 
