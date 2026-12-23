@@ -14,7 +14,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, setup, shown
+from . import convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
 from .place import PANEL, PlacedPanel
@@ -136,6 +136,9 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
         # The presets set settings of each block below: they are the panel's.
         if is_source(context) and is_enabled(object_to_remesh(context)):
             OPENCLARE_PT_shape_presets.draw_panel_header(self.layout)
+        if removal.removable(object_to_remesh(context)):
+            # Last, as on the panel of a modifier.
+            self.layout.operator(removal.OPENCLARE_OT_remove.bl_idname, text="", icon="X", emboss=False)
 
     def draw(self, context):
         if errors.FAULTS:

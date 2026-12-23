@@ -66,10 +66,11 @@ def shape_changed(scene, depsgraph):
     loops written are forgotten once Blender has told its updates, so that a
     change that comes after counts. Nor is another model of its remesh
     shown, by the add-on or chosen by hand in the menu of its modifier: the
-    source is the same (Apply, which takes the modifier away, is one). Nor
-    is an object duplicated, which Blender tells of it as of its copy. Nor
-    is going into Edit Mode, which Blender tells as an update of geometry:
-    the mesh is still as it was; nor coming out of it with nothing edited."""
+    source is the same, the modifier taken away too, but for Apply, which
+    makes the model shown the mesh. Nor is an object duplicated, which
+    Blender tells of it as of its copy. Nor is going into Edit Mode, which
+    Blender tells as an update of geometry: the mesh is still as it was; nor
+    coming out of it with nothing edited."""
     written, state.loops_written = state.loops_written, set()
     models = views.written_models()
     new = new_objects(depsgraph)

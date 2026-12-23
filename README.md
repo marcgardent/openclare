@@ -54,7 +54,7 @@ install, no Python package, no program beside it, and nothing is downloaded when
 This README describes the add-on of the main branch, whose version is in
 `blender/openclare/blender_manifest.toml`: the latest release can be older.
 
-A panel named *openclare* appears in the Properties editor, on the tab of the modifiers, above the stack.
+On the tab of the modifiers, in the Properties editor, *openclare*, at the bottom of *Add Modifier*, opens its panel above the stack.
 The Linux build runs wherever Blender does (glibc 2.28 or later). The Windows build has been
 installed and run in a Blender for Windows. The macOS builds pass the tests of the C interface
 there but have not yet been run in a Blender; they are signed ad hoc, not notarized.

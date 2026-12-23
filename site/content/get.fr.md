@@ -29,7 +29,7 @@
 ## Votre premier remaillage
 
 1. Sélectionnez un maillage.
-2. Ouvrez le panneau *openclare* : éditeur Properties, onglet des modificateurs (la clé), au-dessus de la pile.
+2. Dans l'éditeur Properties, ouvrez l'onglet des modificateurs, celui avec une clé. Dans *Add Modifier*, choisissez *openclare*, tout en bas : son panneau s'ouvre au-dessus de la pile.
 3. Appuyez sur *Remesh to Quads*, ou sur *Draft* à côté pour un essai rapide.
 
 Le maillage de l'objet n'est jamais touché : le modificateur *openclare Show*, dernier de la pile, montre le résultat, et *Source*, *Draft* et *Refined*, sous les réglages, passent de l'un à l'autre. Blender reste libre pendant le calcul ; Échap l'arrête et garde les meilleures boucles trouvées jusque-là.

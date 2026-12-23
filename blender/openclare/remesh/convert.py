@@ -119,6 +119,8 @@ class Search:
     def __init__(self, owner, angle, done):
         find, self.forms = search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
         self.name, self.done, self.found, self.error = owner.name, done, None, None
+        # Whether what it finds is no longer wanted (`give_up`).
+        self.given_up = False
         self.thread = threading.Thread(target=self.work, args=(find,), name="openclare hard edges", daemon=True)
         SEARCHES[self.name] = self
         self.thread.start()
@@ -136,6 +138,8 @@ class Search:
             return 0.25
         if SEARCHES.get(self.name) is self:
             del SEARCHES[self.name]
+        if self.given_up:
+            return None
         owner = bpy.data.objects.get(self.name)
         if owner is not None:
             if self.forms is not None and self.forms.made:
@@ -150,6 +154,16 @@ class Search:
 def searching(owner):
     """Whether the hard edges of `owner` are being sought."""
     return owner is not None and owner.name in SEARCHES
+
+
+def give_up(owner):
+    """The search of the hard edges of `owner`, if one runs, makes nothing of
+    what it finds. Returns whether one ran."""
+    search = SEARCHES.pop(owner.name, None)
+    if search is None:
+        return False
+    search.given_up = True
+    return True
 
 
 def marked_of(mesh, kind):

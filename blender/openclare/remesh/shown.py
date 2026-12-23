@@ -328,6 +328,23 @@ def drop_model(owner, name):
         _offer(owner)
 
 
+def release(owner):
+    """Takes the models of `owner` and the modifier that shows them away:
+    what it shows is its own shape again. A modifier the user renamed or
+    copied goes too, and the node groups no modifier uses any more."""
+    for modifier in list(owner.modifiers):
+        tree = modifier.node_group if modifier.type == "NODES" else None
+        if tree is None or not tree.name.startswith(GROUP):
+            continue
+        WRITTEN.add(owner.name)
+        owner.modifiers.remove(modifier)
+    for name in HELD:
+        _drop(owner, name)
+    for tree in list(bpy.data.node_groups):
+        if tree.name.startswith(GROUP) and tree.users == 0:
+            bpy.data.node_groups.remove(tree)
+
+
 def offer(owner):
     """The modifier of `owner` made again if it was removed, offering the
     models it holds."""

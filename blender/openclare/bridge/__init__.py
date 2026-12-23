@@ -47,12 +47,12 @@ from ..mesh_overlay import (
 )
 from ..remesh import (
     convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
-    picker, place, poles, preferences, preview, rows_drawn, settings, setup, shown,
+    picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown,
 )
 from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
 from . import inspect as inspect_panel
 
-CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *panels.CLASSES)
+CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *removal.CLASSES, *panels.CLASSES)
 
 # What the remesh reads of each curve, kept by the overlay as attributes of
 # its curves under these names, which files of before kept them by.
@@ -293,7 +293,7 @@ def install_hooks():
         evaluated=shown.evaluated,
         written_models=shown.written_models,
         choice=shown.choice,
-        shows_models=lambda owner: shown.modifier_of(owner) is not None,
+        shows_models=lambda owner: not shown.applied(owner),
     )
     hooks.install(
         source_of=original_of,

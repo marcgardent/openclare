@@ -29,7 +29,8 @@ HOOKS = {
     "written_models": nothing_written,
     # The model `owner` shows, compared from one update to the next.
     "choice": no_choice,
-    # Whether `owner` can show another model than its own shape.
+    # Whether `owner`, which shows another model than before, still has its
+    # own shape: not once a model was applied as its mesh.
     "shows_models": no_models,
 }
 

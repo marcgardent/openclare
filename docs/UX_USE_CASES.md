@@ -30,6 +30,7 @@ Index of the cases:
 |---|---|---|
 | [PANEL-SHOW](#panel-show--see-the-panel-of-an-object) | See the panel of an object | Properties, Modifiers |
 | [PANEL-START](#panel-start--start-openclare-on-an-object) | Start openclare on an object | menu Add Modifier |
+| [PANEL-REMOVE](#panel-remove--remove-openclare-from-an-object) | Remove openclare from an object | panel |
 | [PANEL-PLACE](#panel-place--choose-where-the-panel-is) | Choose where the panel is: Modifiers, Object Data or the sidebar | preferences |
 | [REMESH-RUN](#remesh-run--remesh-to-quads) | Remesh to Quads | panel |
 | [REMESH-STOP](#remesh-stop--stop-a-run) | Stop a run | panel, Esc |
@@ -167,6 +168,34 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
 
 - 1a. *Show openclare In* is *Object Data* or *3D View Sidebar*: the menu has no such entry. SYSTEM
   shows the panel there, with *Start Default* and the button of the questions.
+
+### PANEL-REMOVE · Remove openclare from an object
+
+| | |
+|---|---|
+| Place | panel, the × in its header, wherever the panel is |
+| Preconditions | Object Mode; openclare is used on the object shown, or the object is a result; no run under way on it; its Forms are not being sculpted |
+| Result | The object is as if openclare had never been used on it: its settings, its *Forms*, *Draft* and *Refined*, the modifier *openclare Show*, the report, the T-mesh and the poles are gone; its mesh, its other modifiers, its vertex groups and the curves drawn on it stay |
+| Undo | one step |
+| Code | `removal.py`: `OPENCLARE_OT_remove`, `remove`; `shown.py`: `release` |
+
+**Main scenario**
+
+1. USER clicks the ×.
+2. SYSTEM says which models will be deleted and, if one is shown, that applying the modifier keeps it.
+3. USER clicks *Remove*.
+4. SYSTEM removes openclare from the object, which shows its own shape. With *Show openclare In* on
+   *Modifiers*, the panel is gone and *Add Modifier* offers *openclare* again.
+
+**Extensions**
+
+- 1a. A precondition fails: the × is greyed and its tooltip says what to do first.
+- 1b. The object holds no *Draft*, no *Refined* and no sculpted *Forms*: SYSTEM goes to 4 at once.
+- 1c. Several objects are selected: only the one shown changes.
+- 2a. USER cancels: nothing changes.
+- 4a. A copy of the object: it keeps its settings and its models. The poles, kept on the mesh, stay
+  while openclare is used on another object of the same mesh.
+- 4b. The object is a result of an earlier version: it keeps its mesh, and forgets what it was made from.
 
 ### PANEL-PLACE · Choose where the panel is
 
