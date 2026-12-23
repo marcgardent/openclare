@@ -2,12 +2,11 @@
 object or with its mesh, or in the sidebar of the 3D viewport, as the
 preferences choose (`place`). With the modifiers, an object openclare is not
 used on (`in_use`) shows nothing of it: an entry of the menu Add Modifier
-starts it. For an object to remesh, the Mesh Overlays whose curves it follows, its settings in
-blocks and the button; for a result, how it was made; the poles of the
-project. The remesh is not
-destructive: the object keeps its own mesh, and the modifier "openclare
-Show" of its stack, which a remesh puts there, shows the model chosen
-(`shown`)."""
+starts it. For an object to remesh, the Mesh Overlays whose curves it
+follows, its settings in blocks and the button; for a result, how it was
+made; the poles of the project. The remesh is not destructive: the object
+keeps its own mesh, and the modifier "openclare Show" of its stack, which a
+remesh puts there, shows the model chosen (`shown`)."""
 
 import bpy
 from bl_ui.utils import PresetPanel
