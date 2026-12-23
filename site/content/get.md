@@ -1,6 +1,6 @@
 # Get openclare
 
-<p class="subtitle">Free and open source, for Blender 4.5 or later on Linux, Windows and macOS. One archive holds everything: nothing else to install, nothing downloaded while it runs.</p>
+<p class="subtitle">Free and open source, for the maintained LTS releases of Blender, from 4.5, and its latest release, on Linux, Windows and macOS. One archive holds everything: nothing else to install, nothing downloaded while it runs.</p>
 
 ## Install it
 

@@ -6,6 +6,11 @@
 <title>{title}</title>
 <meta name="description" content="{description}">
 <meta name="color-scheme" content="light dark">
+<script>
+// Before anything is drawn: a closed banner stays closed, without a flash of it.
+document.documentElement.classList.add("can-close");
+try { if (localStorage.getItem("openclare-notice") === "1.0-beta") document.documentElement.classList.add("notice-closed"); } catch (e) {}
+</script>
 <link rel="preload" href="{root}assets/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{root}assets/fonts/source-serif-4-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{root}assets/fonts.css">
@@ -25,7 +30,13 @@
 {language}
 </div>
 </header>
-<div class="notice"><p class="bar">{notice}</p></div>
+<div class="notice"><div class="bar"><p>{notice}</p><button type="button" class="notice-close" aria-label="{notice_close}" title="{notice_close}">×</button></div></div>
+<script>
+document.querySelector(".notice-close").addEventListener("click", function () {
+  document.documentElement.classList.add("notice-closed");
+  try { localStorage.setItem("openclare-notice", "1.0-beta"); } catch (e) {}
+});
+</script>
 <main id="content">
 {intro}
 <div class="layout{layout_class}">
