@@ -29,7 +29,10 @@ bornent toutes les fonctions.
 ## Le greffon : le remaillage
 
 Le panneau *openclare* de l'éditeur Properties, dans l'onglet des modificateurs, au-dessus de la
-pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
+pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton. Un objet qui n'utilise pas openclare
+n'en montre rien à cet endroit : l'entrée *openclare* du menu *Add Modifier* le démarre. *Show
+openclare In*, dans les préférences du greffon, met le panneau dans l'onglet du maillage (*Object
+Data*) ou dans la barre latérale de la vue 3D (N, onglet *openclare*) ; il y est toujours affiché.
 
 | Nom | Ce que c'est | Remarques |
 |---|---|---|

@@ -1,8 +1,9 @@
 """openclare: automatic quad retopology, as a Blender add-on (Community
 edition).
 
-A panel in the Properties editor, on the tab of the modifiers of an object,
-remeshes the object into quads with the settings it keeps.
+A panel in the Properties editor, on the tab of the modifiers of an object
+(or elsewhere, by the preferences: `remesh.place`), remeshes the object into
+quads with the settings it keeps.
 The result is a new object, next to the original, which is left as it is;
 shown, the same panel says what it was made from and how, and remeshes it
 again. A toggle beside the angle of the hard edges shows in the 3D viewport
