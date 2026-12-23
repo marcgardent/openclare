@@ -441,7 +441,9 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             self.stop(context)
             if self.follow:
                 # E: each new point that landed on a point, the connection rule.
-                return self.land(context)
+                project = loops.layer(self.owner.data)
+                new = {project.items[session.index].controls[n].id for session, ats in self.moving for n in ats}
+                land_new(self, context, self.owner, new)
             return {"FINISHED"}
         if event.value == "PRESS" and event.type in {"ESC", "RIGHTMOUSE"}:
             for session, _ in self.moving:
@@ -449,17 +451,6 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
-
-    def land(self, context):
-        project = loops.layer(self.owner.data)
-        # By their ids: a point landed may close or merge loops.
-        ids = [project.items[session.index].controls[n].id for session, ats in self.moving for n in ats]
-        for one in ids:
-            where = pin_cycles.by_id(project).get(one)
-            if where is not None:
-                point = where[:2]
-                done(self, pins.land, context, self.owner, point, landing(context, self.owner, point))
-        return {"FINISHED"}
 
     def stop(self, context):
         tool_state.DRAWING.discard(self)
@@ -575,6 +566,21 @@ def landing(context, owner, point):
     return pixels.PICK * pixels.pixel_at(context, owner, co)
 
 
+def land_new(operator, context, owner, ids):
+    """The connection rule for each point just extruded, of the ids `ids`
+    (docs/PINS.md): by their ids, as a point landed may close or merge loops.
+    What it made stays chosen."""
+    project = loops.layer(owner.data)
+    met = set()
+    for one in ids:
+        where = pin_cycles.by_id(project).get(one)
+        if where is not None:
+            point = where[:2]
+            done(operator, pins.land, context, owner, point, landing(context, owner, point), met)
+    there = pin_cycles.by_id(project)
+    selection.choose_ids(owner, ids if all(one in there for one in ids) else ids | met)
+
+
 def done(operator, action, *arguments):
     """`action` run, its words or why it was refused reported: the one way
     the pins' gestures end. {"FINISHED"} or {"CANCELLED"}."""
@@ -590,14 +596,14 @@ def done(operator, action, *arguments):
 
 
 class OPENCLARE_OT_loops_add(bpy.types.Operator):
-    """Ctrl+click: a new point where clicked if none is chosen, or an extrusion from the point chosen to the click;
+    """Ctrl+click: a new point where clicked if none is chosen, or the points chosen extruded to the click, as E;
 Alt+click: a point on the curve clicked (docs/PINS.md)"""
 
     bl_idname = "object.openclare_loops_add"
     bl_label = "Add Curve Point"
     bl_options = {"REGISTER", "UNDO"}
 
-    # E: from the point chosen, the new point then following the mouse.
+    # E: the new points then follow the mouse, instead of going to the click.
     extrude: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
     # Alt+click: a point on the loop clicked, nothing else.
     on_line: bpy.props.BoolProperty(default=False, options={"SKIP_SAVE", "HIDDEN"})
@@ -612,10 +618,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
         place = pixels.hit(context, owner, mesh_surface.surface_tree(context, owner), mouse)
         if self.on_line:
             return done(self, self.on_loop, context, owner, mouse, place)
-        if self.extrude:
-            return self.extrude_chosen(context, owner)
-        one = selection.one_chosen(owner)
-        if one is None:
+        if not self.extrude and not selection.chosen(owner):
             # Nothing chosen: a point alone, a new loop to extrude from.
             if place is None:
                 return {"CANCELLED"}
@@ -627,19 +630,14 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
             self.show(owner, point)
             # Near the cut of the mirror: on it (docs/MESH_OVERLAY.md MIR-16).
             return done(self, pins.land_on_mirror, context, owner, point, landing(context, owner, point))
+        if not self.extrude and place is None:
+            return {"CANCELLED"}
+        return self.extrude_chosen(context, owner, None if self.extrude else mouse)
 
-        # Ctrl+click: an extrusion from the point chosen to the click.
-        def extruded():
-            point = pins.extrude(context, owner, *one, place)
-            self.show(owner, point)
-            # Landed on a point: the connection rule (docs/PINS.md).
-            return pins.land(context, owner, point, landing(context, owner, point))
-
-        return done(self, extruded)
-
-    def extrude_chosen(self, context, owner):
-        """E (docs/MESH_OVERLAY.md): every point chosen extruded, the points
-        of one pin once, then the new points following the mouse."""
+    def extrude_chosen(self, context, owner, mouse):
+        """The one extrusion of Ctrl+click and E (docs/MESH_OVERLAY.md): every
+        point chosen extruded, the points of one pin once. With `mouse`, the
+        new points go there, their middle under it; without, they follow it."""
         project = loops.layer(owner.data)
         found = selection.chosen(owner)
         if not found:
@@ -656,13 +654,14 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
             if not any(pins.same_place(co, other) for other in places):
                 places.append(co)
                 ids.append(project.items[k].controls[n].id)
+        targets = [None] * len(ids) if mouse is None else self.targets(context, owner, places, mouse)
         made, refused = set(), None
-        for one in ids:
+        for one, target in zip(ids, targets):
             source = pin_cycles.by_id(project).get(one)
-            if source is None:
+            if source is None or (mouse is not None and target is None):
                 continue
             try:
-                k, n = pins.extrude(context, owner, *source[:2], None)
+                k, n = pins.extrude(context, owner, *source[:2], target)
             except pins.Refused as why:
                 refused = why
                 continue
@@ -672,9 +671,26 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
         if not made:
             return {"CANCELLED"}
         selection.choose_ids(owner, made)
+        if mouse is None:
+            bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
+        else:
+            land_new(self, context, owner, made)
         loops.redraw_views()
-        bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind="MOVE", follow=True)
         return {"FINISHED"}
+
+    @staticmethod
+    def targets(context, owner, places, mouse):
+        """Where the points extruded from `places` go on a click at `mouse`:
+        as on the screen, moved together, their middle to the mouse; None off
+        the object."""
+        tree = mesh_surface.surface_tree(context, owner)
+        ats = [screen(context, owner, place) for place in places]
+        seen = [at for at in ats if at is not None]
+        if not seen:
+            return [None] * len(places)
+        middle = (sum(at[0] for at in seen) / len(seen), sum(at[1] for at in seen) / len(seen))
+        return [None if at is None else pixels.hit(context, owner, tree, placed("MOVE", at, middle, mouse, middle))
+                for at in ats]
 
     @staticmethod
     def show(owner, point):
@@ -1088,7 +1104,7 @@ def extrude_word(owner, mouse_in_region, context):
     place = pixels.hit(context, owner, mesh_surface.surface_tree(context, owner), mouse_in_region)
     if place is not None and mirror.on_image(owner, tuple(place)):
         return f"Mirror: draw on {mirror.side_name(owner)}"
-    return "Extrude point" if selection.one_chosen(owner) is not None else "New point"
+    return "Extrude point" if selection.chosen(owner) else "New point"
 
 
 class OPENCLARE_TL_loop_extrude(tool_state.LoopTool):
