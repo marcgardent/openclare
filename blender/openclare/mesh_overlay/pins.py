@@ -558,12 +558,13 @@ def alt_click(context, owner, k, place):
     return (k, put_on(context, owner, k, place)), "Put a point on the curve"
 
 
-def land(context, owner, point, reach):
+def land(context, owner, point, reach, met=None):
     """A point just extruded (Ctrl+click, E) that lands within `reach` of a
     control point of another loop, or of the other end of its own: the two
     brought together and connected by the rule; else within `reach` of the
     line of another loop: pinned to a point put on it there (docs/MESH_OVERLAY.md PIN-03).
-    Returns the words, or None if it landed on nothing."""
+    Returns the words, or None if it landed on nothing; `met` as in
+    `pin_together`."""
     project = loops.layer(owner.data)
     k, n = point
     here = tuple(project.items[k].controls[n].co)
@@ -579,10 +580,10 @@ def land(context, owner, point, reach):
                 best = (gap, (j, m))
     if best is not None:
         j, m = best[1]
-        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
+        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co), met)
     line = line_near(context, owner, k, here, reach)
     if line is not None:
-        return pin_together(context, owner, [point], [line[0]], line[1])
+        return pin_together(context, owner, [point], [line[0]], line[1], met)
     # Near the cut of the mirror: put on it, held there (MIR-16).
     return land_on_mirror(context, owner, point, reach)
 

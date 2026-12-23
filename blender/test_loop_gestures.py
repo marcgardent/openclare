@@ -1,7 +1,7 @@
 """What the gestures of Draw on Mesh leave chosen and reach for
 (docs/MESH_OVERLAY.md), driven by real events: a stroke, Add Point, F, Y and
-the Pin lasso leave what they made chosen; E extrudes every point chosen; V
-sets the handles of every point chosen; only the handles of points chosen are
+the Pin lasso leave what they made chosen; E and Ctrl+click extrude every point
+chosen; V sets the handles of every point chosen; only the handles of points chosen are
 taken; in Curves a lasso takes a curve by its line; Delete Curve takes a
 curve within 12 pixels; Alt frees a handle from the other; a press of Draw
 off the model says so; the points lost with their faces are said.
@@ -249,6 +249,30 @@ def check_extrude():
     print("GESTURES: E extruded the two points chosen, the new ones chosen")
 
 
+def ctrl_two():
+    STATE["counts"] = [len(loop.controls) for loop in items()]
+    selection.choose(owner(), {0: {STATE["counts"][0] - 1}, 1: {STATE["counts"][1] - 1}})
+    window, area, region = view()
+    with in_view():
+        ats = [pixels.to_screen(bpy.context, owner(), loop.controls[-1].co) for loop in items()]
+    middle = (ats[0] + ats[1]) / 2
+    STATE["at"] = (region.x + int(middle.x) + 60, region.y + int(middle.y))
+    click(STATE["at"], ctrl=True)
+    key("LEFT_CTRL")
+
+
+def check_ctrl_two():
+    counts = [len(loop.controls) for loop in items()]
+    assert counts == [n + 1 for n in STATE["counts"]], (STATE["counts"], counts)
+    assert selection.chosen(owner()) == {0: {counts[0] - 1}, 1: {counts[1] - 1}}, selection.chosen(owner())
+    window, area, region = view()
+    with in_view():
+        new = [pixels.to_screen(bpy.context, owner(), loop.controls[-1].co) for loop in items()]
+    gap = (new[0] + new[1]) / 2 - Vector((STATE["at"][0] - region.x, STATE["at"][1] - region.y))
+    assert gap.length < 3, gap
+    print("GESTURES: Ctrl+click extruded the two points chosen to the click, as E")
+
+
 def set_handles():
     selection.choose(owner(), {0: {0, 1}, 1: {1}})
 
@@ -399,7 +423,7 @@ PAUSE = [wait] * 8  # two clicks apart are not a double click
 STEPS = ([warm_up, wait, draw_mode] + PAUSE + [stroke] + PAUSE + [check_stroke, press_off] + PAUSE
          + [check_press_off, delete_mode] + PAUSE + [delete_far] + PAUSE + [delete_near] + PAUSE + [check_delete]
          + [select_mode] + PAUSE + [press_e] + PAUSE + [follow] + PAUSE + [keep] + PAUSE
-         + [check_extrude, set_handles, handles, alt_handle, add_mode] + PAUSE + [add_point] + PAUSE
+         + [check_extrude, ctrl_two] + PAUSE + [check_ctrl_two, set_handles, handles, alt_handle, add_mode] + PAUSE + [add_point] + PAUSE
          + [check_add_point, join_and_split, pin_curves] + PAUSE + [check_pin] + PAUSE + [curves_lasso] + PAUSE
          + [check_curves_lasso, lose_faces] + PAUSE * 4 + [delete_faces] + PAUSE * 4 + [check_said])
 
