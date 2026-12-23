@@ -98,8 +98,14 @@ impl Ord for Candidate {
 pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize, stop: &Stop) {
     let mut quadrics = vertex_quadrics(mesh);
     let mut stamps = vec![0u32; mesh.vertex_count()];
-    let priced: Vec<Candidate> =
-        mesh.edges().into_par_iter().filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+    if stop.is_set() {
+        return;
+    }
+    let edges = mesh.edges().into_par_iter().filter(|_| !stop.is_set());
+    let priced: Vec<Candidate> = edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+    if stop.is_set() {
+        return;
+    }
     let mut heap = BinaryHeap::from(priced);
 
     while mesh.triangle_count() > target_triangles && !stop.is_set() {

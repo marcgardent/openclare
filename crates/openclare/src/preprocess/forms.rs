@@ -138,6 +138,7 @@ pub fn forms_until(source: &TriMesh, detail: f64, held: &[bool], stop: &Stop) ->
     // twice the triangles asked for, then remeshed evenly on the source,
     // its open borders kept as lines.
     let mut mesh = DynamicMesh::new(&source, &lines);
+    stop.check()?;
     for (v, &h) in held.iter().enumerate() {
         if h {
             mesh.pin(v as u32);
