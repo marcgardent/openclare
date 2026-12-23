@@ -99,7 +99,7 @@ class Refused(Exception):
     """Why the points chosen cannot be pinned."""
 
 
-def pin_inside(context, owner, points, lines, keep):
+def pin_inside(context, owner, points, lines, keep, met=None):
     """What a lasso takes, pinned: `points` the control points inside it
     ({loop: indices}), `lines` the other loops whose line runs through it,
     `keep` whether a place is inside it. Two ends of lines are merged, not
@@ -121,7 +121,7 @@ def pin_inside(context, owner, points, lines, keep):
             place = on_loop(context, owner, lines[0], place)
     else:
         place = crossing_of(context, owner, lines[0], lines[1], keep)
-    return pin_together(context, owner, taken, lines, place)
+    return pin_together(context, owner, taken, lines, place, met)
 
 
 def one_per_loop(owner, taken, lines):
@@ -143,7 +143,7 @@ def one_per_loop(owner, taken, lines):
     return kept
 
 
-def pin_dropped(context, owner, point, target, place):
+def pin_dropped(context, owner, point, target, place, met=None):
     """A control point dropped (drag and drop, the end of a Draw stroke): on
     another point ("POINT", loop, index), brought to it; on a loop ("LINE",
     loop), brought to a point put on it where it was dropped; then the
@@ -153,13 +153,15 @@ def pin_dropped(context, owner, point, target, place):
     if target[0] == "MIRROR":
         # On the cut of the mirror: put there, held there (M4).
         hold_points(context, owner, {k: {n}})
+        if met is not None:
+            met.add(project.items[k].controls[n].id)
         return "Pinned the point on the mirror"
     if target[0] == "POINT":
         j, m = target[1:]
-        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co))
+        return pin_together(context, owner, [point, (j, m)], [], tuple(project.items[j].controls[m].co), met)
     if place is None:
         place = tuple(project.items[k].controls[n].co)
-    return pin_together(context, owner, [point], [target[1]], on_loop(context, owner, target[1], place))
+    return pin_together(context, owner, [point], [target[1]], on_loop(context, owner, target[1], place), met)
 
 
 def on_loop(context, owner, k, place):
@@ -191,12 +193,13 @@ def crossing_of(context, owner, a, b, keep=None):
     return places[0]
 
 
-def pin_together(context, owner, taken, lines, place):
+def pin_together(context, owner, taken, lines, place, met=None):
     """The one meeting of points (docs/PINS.md, the connection rule): the
     control points `taken` ((loop, index)) and a control point put on each
     loop of `lines` at `place`, all brought to `place`, then connected two by
     two by `connect`. Every gesture that brings points together comes here.
-    Returns what was done, in words."""
+    Returns what was done, in words; `met`, if given, gets the ids of the
+    points brought together."""
     project = loops.layer(owner.data)
     if len(taken) + len(lines) < 2:
         raise Refused("A pin takes two points or more, of different curves")
@@ -215,7 +218,10 @@ def pin_together(context, owner, taken, lines, place):
         away = {(k, n): tuple(place) for k, n in ends if not same_place(project.items[k].controls[n].co, place)}
         if away and not move_points(context, owner, away):
             raise Refused("The curves cannot be laid with these points together")
-    said = resolve(context, owner, [project.items[k].controls[n].id for k, n in ends])
+    ids = [project.items[k].controls[n].id for k, n in ends]
+    if met is not None:
+        met.update(ids)
+    said = resolve(context, owner, ids)
     added = f", {len(lines)} point{'s' if len(lines) != 1 else ''} put on the curves" if lines else ""
     return said + added
 
@@ -814,7 +820,7 @@ def land_on_mirror(context, owner, point, reach):
     return "Pinned on the mirror"
 
 
-def mirror_lasso(context, owner, points, lines, keep, seen):
+def mirror_lasso(context, owner, points, lines, keep, seen, met=None):
     """A lasso of the Pin mode that takes a stretch of the cut (M4): the
     points inside (or a point put on each loop running through it, where it
     comes nearest the cut) put on the cut and held there; then, with two
@@ -834,6 +840,8 @@ def mirror_lasso(context, owner, points, lines, keep, seen):
         raise Refused("Lasso a point and the mirror's cut")
     count = hold_points(context, owner, taken)
     ends = sorted((k, n) for k, found in taken.items() for n in found)
+    if met is not None:
+        met.update(loops.layer(owner.data).items[k].controls[n].id for k, n in ends)
     if len(ends) >= 2:
-        return pin_inside(context, owner, {k: set(found) for k, found in taken.items()}, [], None)
+        return pin_inside(context, owner, {k: set(found) for k, found in taken.items()}, [], None, met)
     return f"Pinned {count} point{'s' if count != 1 else ''} on the mirror"

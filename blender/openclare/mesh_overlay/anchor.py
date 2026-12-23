@@ -728,8 +728,28 @@ def step(context):
             STATE["settle"].discard(name)
             edit_session.impose(context, owner, set(), settle=True)
         if any(lost):
-            print(f"openclare: {owner.name}: faces gone under the curves: {lost[0]} of their points and "
-                  f"{lost[1]} curves went with them")
+            say(context, f"openclare: {owner.name}: faces gone under the curves: {lost[0]} of their points and "
+                         f"{lost[1]} curves went with them")
+
+
+# How long what the look says stays in the status bar, in seconds.
+SAID_FOR = 8.0
+
+
+def say(context, text):
+    """`text` in the status bar of every window for a while (there is no
+    operator here to report it)."""
+    STATE["said"] = text
+    for window in context.window_manager.windows:
+        window.workspace.status_text_set(text)
+    if bpy.app.timers.is_registered(unsay):
+        bpy.app.timers.unregister(unsay)
+    bpy.app.timers.register(unsay, first_interval=SAID_FOR)
+
+
+def unsay():
+    for window in bpy.context.window_manager.windows:
+        window.workspace.status_text_set(None)
 
 
 def tick():
@@ -754,6 +774,9 @@ def register():
 
 
 def unregister():
+    if bpy.app.timers.is_registered(unsay):
+        bpy.app.timers.unregister(unsay)
+        unsay()
     if bpy.app.timers.is_registered(tick):
         bpy.app.timers.unregister(tick)
     if file_loaded in bpy.app.handlers.load_post:

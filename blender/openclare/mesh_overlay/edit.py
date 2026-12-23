@@ -30,7 +30,7 @@ from . import edit_session, hooks, loops, mirror, overlay, picking, pins, point_
 CLICK = 3.0
 # The size of the ends of the handles drawn, in pixels.
 HANDLE_SIZE = 6.0
-# The control point whose handles V sets: in the orange of what Blender selects.
+# The control points chosen: in the orange of what Blender selects.
 CHOSEN = (1.0, 0.55, 0.0, 1.0)
 # The ring of a soft pin, a crossing that holds nothing yet, in pale blue.
 SOFT = (0.55, 0.75, 1.0, 0.7)
@@ -50,8 +50,7 @@ TAKES = {
 }
 # The Pin mode (`keyboard`), its points drawn as the keyboard mode's.
 PIN = "openclare.loop_pin"
-# The modes whose points are drawn lit when chosen (the keys act on them),
-# beside those of `IDS`, which light the point edited last.
+# The modes whose points are drawn, beside those of `IDS`.
 CHOOSING = (tool_state.LOOPS, PIN, "openclare.loop_split", "openclare.loop_extrude")
 
 
@@ -81,10 +80,12 @@ class Drag:
         if kind == "LINE" and action == "EDIT":
             self.at = bezier.nearest_on(session.curve, session.closed, self.start, session.surface)
 
-    def to(self, target, exact=False):
+    def to(self, target, exact=False, free=False):
         """The loop after the mouse has gone to `target`, a place of the
         surface; False if it could not be laid, and stays. `exact`: a control
-        point is put at `target` itself (snapped), not moved as the mouse."""
+        point is put at `target` itself (snapped), not moved as the mouse.
+        `free` (Alt held): a handle goes alone, the other one left where it
+        was."""
         session, target = self.session, tuple(target)
         curve, closed, surface = session.start, session.closed, session.surface
         if self.action == "SLIDE":
@@ -108,7 +109,7 @@ class Drag:
             arm = session.paper.log(point, target)
             if arm is None or bezier.norm(arm) < 1e-12:
                 return False
-            after = bezier.handle_moved(curve, closed, self.control, side, bezier.add(point, arm), surface)
+            after = bezier.handle_moved(curve, closed, self.control, side, bezier.add(point, arm), surface, free)
         else:
             after = bezier.bent(curve, closed, self.at[0], self.at[1], target, surface)
         return session.take(after, hurried=True)
@@ -120,7 +121,10 @@ def clicked(session, action, control, place):
     curve, closed, surface = session.curve, session.closed, session.surface
     if action == "ADD":
         index, t, _ = bezier.nearest_on(curve, closed, place, surface)
-        return 0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))
+        if not (0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))):
+            return False
+        selection.choose_ids(session.owner, {session.loop.controls[index + 1].id})
+        return True
     fewer = bezier.simplified(curve, closed, surface, session.tolerance, 20.0 * session.step, session.lay)
     return session.take(fewer)
 
@@ -212,7 +216,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             # Pins: a line holds no pin; a click chooses none, a drag draws a
             # lasso, as the click of Select does (`keyboard`).
             return {"PASS_THROUGH"}
-        if self.action in ("EDIT", "SLIDE"):
+        if self.action in ("EDIT", "SLIDE") and kind not in ("LEFT", "RIGHT"):
             # What is dragged is what is selected, as Blender's tweak: the
             # point, or the whole curve for a line, for Slide (it moves the
             # curve whole) or in Curves with Select; Edit Loop stays on the
@@ -258,7 +262,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         return pixels.hit(context, self.owner, self.tree, self.mouse)
 
     def modal(self, context, event):
-        if event.type in {"MOUSEMOVE", "LEFT_CTRL", "RIGHT_CTRL"}:
+        if event.type in {"MOUSEMOVE", "LEFT_CTRL", "RIGHT_CTRL", "LEFT_ALT", "RIGHT_ALT"}:
             self.mouse = (event.mouse_region_x, event.mouse_region_y)
             if not self.moved and math.dist(self.mouse, self.press) < CLICK:
                 return {"RUNNING_MODAL"}
@@ -270,7 +274,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                 if edge is not None:
                     place, exact = snapped, True
             if place is not None:
-                done = self.drag.to(place, exact)
+                done = self.drag.to(place, exact, free=event.alt)
                 context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE" and event.value == "RELEASE":
@@ -303,8 +307,8 @@ def shown_tool(context):
 
 @errors.guarded
 def draw_controls():
-    """The control points of the loops, and the handles of the one edited
-    last, while a tool that edits them is the active one."""
+    """The control points of the loops, and the handles of those chosen,
+    while a tool that edits them is the active one."""
     context = bpy.context
     tool = shown_tool(context)
     if not shows_points(tool):
@@ -314,17 +318,17 @@ def draw_controls():
     if owner is None or not loops.layer(owner.data).show:
         return
     tree = mesh_surface.surface_tree(context, owner)
-    items, active = loops.layer(owner.data).items, loops.layer(owner.data).active
+    items = loops.layer(owner.data).items
     points, ends, lines, chosen = [], [], [], []
     pinned, held = [], []
     axis = mirror.axis_of(owner)
-    picked = loops.layer(owner.data).control
     for k, loop in enumerate(items):
         if not loops.visible(loop):
             continue
         count = len(loop.controls)
-        handles = picking.handle_ends(context, owner, loop) if k == active else None
-        ways = picking.handle_lines(context, owner, loop, handles) if k == active else None
+        shown = [n for n in range(count) if selection.is_chosen(owner, k, n)]
+        handles = picking.handle_ends(context, owner, loop, shown)
+        ways = picking.handle_lines(context, owner, loop, handles)
         if not count:
             # No control points yet: its ends, which a press takes.
             for place in picking.points_shown(loop):
@@ -335,13 +339,13 @@ def draw_controls():
             if not pixels.seen(context, owner, tree, control.co):
                 continue
             at = pixels.to_screen(context, owner, control.co)
-            lit = selection.is_chosen(owner, k, n) if tool in CHOOSING else k == active and n == picked
+            lit = selection.is_chosen(owner, k, n)
             (chosen if lit else points).append((at.x, at.y, 0.0))
             if control.pin_kind:
                 pinned.append((at.x, at.y, 0.0))
             if mirror.is_held(control, axis):
                 held.append((at.x, at.y, 0.0))
-            for side, kind in enumerate(("left", "right")) if k == active else ():
+            for side, kind in enumerate(("left", "right")) if n in handles else ():
                 if not loop.closed and (n, kind) in ((0, "left"), (count - 1, "right")):
                     continue
                 if handles[n][side] is None:
@@ -418,22 +422,18 @@ class OPENCLARE_TL_loop_edit(tool_state.LoopTool):
         hooks.draw_edge_snap(layout, properties)
 
 
-def chosen_control(context):
-    """(owner, loop index, control index) of the control point V sets the
-    handles of: the one pressed last in the loop edited last; None if none."""
+def chosen_points(context):
+    """(owner, {loop: indices}) of the control points V sets the handles of:
+    those chosen; None if none."""
     owner = tool_state.target(context)
     if owner is None:
         return None
-    project = loops.layer(owner.data)
-    if not 0 <= project.active < len(project.items):
-        return None
-    if not 0 <= project.control < len(project.items[project.active].controls):
-        return None
-    return owner, project.active, project.control
+    found = selection.chosen(owner)
+    return (owner, found) if found else None
 
 
 class OPENCLARE_OT_handle_type(bpy.types.Operator):
-    """Set the type of the handles of the control point pressed last, as V does in Blender's Edit Mode"""
+    """Set the type of the handles of the control points chosen, as V does in Blender's Edit Mode"""
 
     bl_idname = "object.openclare_handle_type"
     bl_label = "Set Handle Type"
@@ -452,22 +452,33 @@ class OPENCLARE_OT_handle_type(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        return chosen_control(context) is not None
+        return chosen_points(context) is not None
 
     def execute(self, context):
-        owner, index, control = chosen_control(context)
-        session = edit_session.Session(context, owner, index)
-        if not session.curve or control >= len(session.curve):
-            return {"CANCELLED"}
-        if not session.take(bezier.typed(session.curve, session.closed, control, self.type)):
+        owner, found = chosen_points(context)
+        done, torn = False, False
+        for index, points in sorted(found.items()):
+            session = edit_session.Session(context, owner, index)
+            curve = session.curve
+            if not curve:
+                continue
+            for control in sorted(points):
+                if control < len(curve):
+                    curve = bezier.typed(curve, session.closed, control, self.type)
+            if session.take(curve):
+                done = True
+            else:
+                torn = True
+        if torn:
             self.report({"WARNING"}, TORN)
+        if not done:
             return {"CANCELLED"}
         loops.redraw_views()
         return {"FINISHED"}
 
 
 class OPENCLARE_MT_handle_type(bpy.types.Menu):
-    """The types of the handles of a control point, on V"""
+    """The types of the handles of the control points chosen, on V"""
 
     bl_label = "Handle Type"
     bl_idname = "OPENCLARE_MT_handle_type"

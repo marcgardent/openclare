@@ -274,10 +274,12 @@ def bent(curve, closed, index, t, target, surface, rounds=8):
     return [tuple(control) for control in out]
 
 
-def handle_moved(curve, closed, index, side, target, surface):
+def handle_moved(curve, closed, index, side, target, surface, free=False):
     """The curve with a handle taken to `target` (`side` 1 its left one, 2
     its right one), in the plane of the surface at its control point; at one
-    that is no corner the other handle stays in line, as long as it was."""
+    that is no corner the other handle stays in line, as long as it was.
+    `free`: the other handle is left as it is, and the point, its handles no
+    longer in line, is a corner."""
     out = [list(control) for control in curve]
     point, _, _, corner = curve[index]
     arm = sub(target, point)
@@ -289,7 +291,9 @@ def handle_moved(curve, closed, index, side, target, surface):
     if norm(arm) < 1e-12:
         return curve
     out[index][side] = add(point, arm)
-    if not corner:
+    if free:
+        out[index][3] = True
+    elif not corner:
         other = 3 - side
         out[index][other] = sub(point, scale(unit(arm), norm(sub(curve[index][other], point))))
     return [tuple(control) for control in out]
