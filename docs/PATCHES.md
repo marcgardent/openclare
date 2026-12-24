@@ -683,7 +683,7 @@ The inner vertices are then smoothed on the surface, in 6 rounds.
 
 Remesh does not read the patches. It reads the curves, and each becomes a line of edges that the engine cuts into its work mesh ([imprint()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/preprocess/imprint.rs#L100)). The engine then chooses the field of directions, the T-mesh and the number of quads on each side itself; it may put a pole inside a closed patch.
 
-The patches serve the **Live Patches** preview, and the **Make Mesh** button, which makes them an object as they are ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). Milestone G4 of [Draw on Mesh](DRAW_ON_MESH.md) joins them to the engine: the strokes enter it as walls with fixed nodes, each closed patch keeps its numbers with no pole added, and the engine fills the rest, in one mesh.
+The patches serve the **Live Patches** preview, and the **Make Mesh** button, which makes them an object as they are ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). [Issue #580](https://github.com/marcgardent/openclare/issues/580) joins them to the engine: the strokes enter it as walls with fixed nodes, each closed patch keeps its numbers with no pole added, and the engine fills the rest, in one mesh.
 
 ## Contract
 

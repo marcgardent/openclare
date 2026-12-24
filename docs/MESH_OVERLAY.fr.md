@@ -66,6 +66,18 @@
 - **DON-04** Les positions et les poignées sont écrites dans le repère du modèle de DON-02.
 - **DON-05** Un point non arrimé garde sa position jusqu'à ce que ARR-12 ou SUI-04 l'arrime.
 
+## Fichiers venus d'ailleurs
+
+- **FIC-01** Les calques d'un fichier ouvert, et ceux de ce qui est ajouté ou lié depuis un autre, sont vérifiés avant tout usage.
+- **FIC-02** Une courbe est écartée quand une coordonnée d'un de ses points ou d'une de ses poignées n'est pas un nombre, ou dépasse 10¹² en taille.
+- **FIC-03** Un pin dont les points ne se suivent pas en boucle est défait, de même qu'un pin de miroir sur aucun des trois plans. Les points restent où ils sont.
+- **FIC-04** Un arrimage sur un sommet que le maillage n'a pas, ou avec des poids qu'aucun triangle ne donne, n'est pas suivi : le point est arrimé de nouveau depuis sa position.
+- **FIC-05** Un `id` porté par deux points, ou trop grand pour que d'autres le suivent, est redonné ; les pins sont gardés.
+- **FIC-06** Ce que FIC-02 et FIC-03 retirent est compté dans la barre d'état, une fois. Le fichier sur le disque ne change pas tant qu'il n'est pas enregistré.
+- **FIC-07** Les courbes saines sont gardées telles quelles, quoi que contienne d'autre le fichier.
+- **FIC-08** Le moteur refuse, en le disant, une courbe dont une coordonnée n'est pas un nombre, une courbe loin du maillage, et des courbes trop longues ou trop emmêlées pour lui.
+- **FIC-09** Au-delà de 20 000 endroits où des courbes peuvent se croiser, les pins mous qui restent ne sont pas cherchés.
+
 ## Arrimage
 
 - **ARR-01** Un point arrimé est stocké comme les trois sommets de son triangle et deux coordonnées barycentriques, dans les attributs de DON-01.

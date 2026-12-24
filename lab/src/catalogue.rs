@@ -33,7 +33,7 @@ pub const RECORDS: &str = "records";
 /// The axis that names the reference each cell runs on (SPEC.md, §6b).
 pub const REFERENCE_AXIS: &str = "ref";
 
-/// The timeout of a job of a batch that sets none (decision of 2026-11-13).
+/// The timeout of a job of a batch that sets none (SPEC.md, LAB-52).
 pub const BATCH_TIMEOUT_SECONDS: f64 = 1800.0;
 
 /// The threads of every job (SPEC.md, §7.1): one CPU each, the parallelism across jobs.
@@ -81,7 +81,7 @@ pub struct Job {
     #[serde(default)]
     pub tags: Vec<String>,
     /// The job is ended past it, status `TimedOut`: "90s", "30m", "2h".
-    /// None for a `[[job]]` that sets none (SPEC.md, Q20); a batch's job
+    /// None for a `[[job]]` that sets none (SPEC.md, LAB-52); a batch's job
     /// always has one.
     #[serde(default)]
     pub timeout: Option<Timeout>,
@@ -284,7 +284,7 @@ impl Default for CheckoutChoice {
 #[serde(untagged)]
 enum CheckoutText {
     Word(String),
-    /// The form of the catalogues before M7, read as the branch's name.
+    /// The form of older catalogues, read as the branch's name.
     Branch {
         branch: String,
     },
@@ -952,7 +952,7 @@ mod tests {
         assert_eq!(doubles.checkout, CheckoutChoice::Reference("worktree-borders".to_string()));
         let values = doubles.values(6, "5187ab0", "worktree-borders", None, &BTreeMap::new());
         assert_eq!(render(&doubles.command, &values).unwrap(), "echo worktree-borders 5187ab0");
-        assert_eq!(catalogue.jobs[2].checkout, doubles.checkout, "the form of before M7 still reads");
+        assert_eq!(catalogue.jobs[2].checkout, doubles.checkout, "the older form still reads");
         assert_eq!(CheckoutChoice::Ask.initial(), "main");
     }
 
@@ -1120,12 +1120,9 @@ mod tests {
                 render(prepare, &batch.job.values(6, "12a6675", "main", None, &batch.job.parameters)).unwrap();
             }
         }
-        let tmesh = catalogue.batch("pole-pairs-115-tmesh").unwrap().expand(&[]).unwrap();
-        assert_eq!(tmesh.len(), 72);
-        assert_eq!(tmesh[1].parameters["pairs_flag"], "--no-pairs");
         assert_eq!(catalogue.batch("lean-oracle-seed-1").unwrap().expand(&[]).unwrap().len(), 50);
-        // The witness of R1 (SPEC.md, §15): ticket #115, 72 jobs.
-        let batch = catalogue.batch("pole-pairs-115-remesh").unwrap();
+        // The value of an axis overrides a parameter for its cells only.
+        let batch = catalogue.batch("three-budgets").unwrap();
         let cells = batch.expand(&[]).unwrap();
         assert_eq!(cells.len(), 72);
         for cell in &cells {
@@ -1138,9 +1135,14 @@ mod tests {
             let preset = if ["cage", "part"].contains(&model.as_str()) { "hard-surface" } else { "organic" };
             assert!(command.contains(&format!("--preset {preset} --quads {}", cell.parameters["budget"])), "{command}");
         }
-        // R2: the witness needs the engine and the sources, and prepares nothing.
+        // R2: it needs the engine and the sources, and prepares nothing.
         assert_eq!(batch.needs, ["engine", "source"]);
         assert!(batch.job.prepare.is_none());
+        // Nothing asks for its reference: a sequence runs from end to end.
+        for name in catalogue.sequences.iter().flat_map(|sequence| &sequence.jobs) {
+            let job = catalogue.job(name).or_else(|| catalogue.batch(name).map(|batch| &batch.job)).unwrap();
+            assert_ne!(job.checkout, CheckoutChoice::Ask, "{name}");
+        }
     }
 
     #[test]

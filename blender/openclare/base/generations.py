@@ -16,7 +16,8 @@ class State:
     that is none."""
 
     def __init__(self):
-        # How many times the shape of each object, by name, has changed.
+        # How many times the shape of each object, by `session_uid`, has
+        # changed.
         self.generations = {}
         # The meshes (by address) whose loops or poles the add-on wrote since
         # Blender last told its updates (`loops_written`).
@@ -103,17 +104,18 @@ def shape_changed(scene, depsgraph):
                 continue
             entered = state.edited.get(name)
             if owner.mode == "EDIT" and entered is None:
-                state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(name, 0))
+                state.edited[name] = entered = (mesh_signature(owner.data), state.generations.get(owner.session_uid, 0))
                 if before is not None and before != "EDIT":
                     # Going into Edit Mode. An object not seen before may
                     # have been in it already, and this be an edit: counted.
                     continue
-            state.generations[name] = state.generations.get(name, 0) + 1
+            uid = owner.session_uid
+            state.generations[uid] = state.generations.get(uid, 0) + 1
             if owner.mode != "EDIT" and entered is not None:
                 del state.edited[name]
                 if mesh_signature(owner.data) == entered[0]:
                     # Out of Edit Mode with nothing edited: the same shape.
-                    state.generations[name] = entered[1]
+                    state.generations[uid] = entered[1]
 
 
 def new_objects(depsgraph):
@@ -175,5 +177,7 @@ def loops_only(owner, written):
 
 def generation_of(name):
     """How many times the shape of the object `name` changed, as counted
-    above: what it was read from is still it while this stays the same."""
-    return state.generations.get(name, 0)
+    above: what it was read from is still it while this stays the same.
+    The count stays with the object when it is renamed."""
+    owner = bpy.data.objects.get(name)
+    return 0 if owner is None else state.generations.get(owner.session_uid, 0)

@@ -56,7 +56,7 @@ pub struct Process {
     pub cpu: f64,
     pub ours: bool,
     /// One of lab's own processes (the window, the service): neither a run
-    /// of ours nor something else; its CPU still counts as foreign (SPEC.md, §16).
+    /// of ours nor something else; its CPU still counts as foreign (SPEC.md, §9).
     #[serde(default)]
     pub lab: bool,
 }

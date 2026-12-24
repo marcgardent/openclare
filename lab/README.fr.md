@@ -2,7 +2,7 @@
 
 Le registre et le lanceur des calculs d'openclare : chaque banc, suite de tests, construction Lean et
 expérience des papiers se lance d'ici, et chaque exécution est notée avec son hash, la machine, la charge,
-le verdict de calme et le papier qu'elle étaye. La spécification est `SPEC.fr.md` (anglais : `SPEC.md`).
+le verdict de calme et le papier qu'elle étaye. La spécification est `SPEC.md`, en anglais.
 
 ```sh
 make lab-install
@@ -50,7 +50,7 @@ montrent toutes les exécutions, où qu'elles aient tourné. Il tourne sous Linu
   sur un cœur à lui : tous les cœurs sauf le premier par défaut, gardé pour le bureau (`job_cpus` sous
   `[calm]`, « Job processors » dans l'écran Machine) ; le calme se juge sur ces processeurs seuls, et
   pendant que quelque chose tourne, lab garde le bureau sur le cœur 0 et lui rend tous les processeurs
-  après ; la barre du haut dit lequel (SPEC.fr.md §7.5). kwin et les services du système, il les
+  après ; la barre du haut dit lequel (SPEC.md §7.5). kwin et les services du système, il les
   déplace par `sudo -n`, avec une liste blanche de quatre commandes dans sudoers (§7.5).
 - **Batches** : les jobs d'un batch, une ligne chacun, numérotés (les valeurs de ses axes, son état,
   sa dernière exécution) ; chacun son état en cours ou sa dernière fiche (`ok 41 s`, `failed`,
@@ -106,7 +106,7 @@ l'écran, puis la ferme.
 ## Sans fenêtre
 
 ```sh
-lab run build-release --ref v0.7.0
+lab run test-release --ref v0.46.2
 ```
 
 lance une tâche avec le même lanceur, le même moniteur et les mêmes fiches, son journal sur la sortie
@@ -117,7 +117,7 @@ nombre de threads, `--push` pousse la mémoire de cette machine vers sa branche 
 que soit le réglage. Ctrl-C arrête l'exécution et la note arrêtée. `lab fetch` crée ou récupère le miroir
 et lit les mémoires des autres machines ; `lab push` récupère puis pousse la mémoire de cette machine ;
 `lab status` dit où en sont le miroir, les checkouts, les machines, la file et l'historique.
-La fenêtre et la ligne de commande partagent une file, tenue par un service (`lab serve`, SPEC.fr.md §8.6)
+La fenêtre et la ligne de commande partagent une file, tenue par un service (`lab serve`, SPEC.md §8.6)
 que la première des deux lance par systemd : une chose à la fois, un second `lab run` attend son tour, et
 fermer la fenêtre ou le terminal n'arrête rien ; Ctrl-C arrête son exécution, `--detach` rend la main
 aussitôt. `lab queue` liste les soumissions, `lab log` montre le journal de ce qui tourne, `lab stop [<n>]`,
@@ -129,13 +129,13 @@ mort a laissé tourner.
 Un `[[batch]]` de `jobs.toml` est une grille de jobs, un calcul chacun (SPEC.md, §6b) :
 
 ```sh
-lab run pole-pairs-115-remesh
-lab run pole-pairs-115-remesh --axis model=ogre --axis budget=3000 --timeout 1h
+lab run three-budgets
+lab run three-budgets --axis model=ogre --axis budget=3000 --timeout 1h
 ```
 
 lance chaque case de la grille, chaque job sur un CPU, autant côte à côte que le dit le réglage de
 threads, chacun épinglé sur un cœur à lui (⏱ ou non : un temps pour un papier est celui d'un job seul
-sur son cœur ; SPEC.fr.md §7.5), chacun avec son journal, son dossier
+sur son cœur ; SPEC.md §7.5), chacun avec son journal, son dossier
 (`{out}`), son délai (30 minutes sauf si le batch en donne un) et son verdict de calme, chacun noté à
 sa fin ; un job en échec ou en dépassement est une case en échec et le batch continue. Il écrit une
 ligne par job qui commence et qui finit, puis les comptes, et sort avec 0 quand tous les jobs sont ok.
@@ -156,14 +156,23 @@ peut nommer des batches), ses lignes dans `logs/<lancement>.log`, ses cases dans
 mesure qu'elles commencent et finissent.
 
 ```sh
-lab report pole-pairs-115-remesh
+lab report three-budgets
 ```
 
 écrit la dernière fiche de chaque case du batch dans `~/.openclare-lab/reports/<batch>/<heure>/records.json`
 et lance le `report` du batch dessus, qui lit les fichiers laissés par les jobs et affiche le tableau :
 refait en quelques secondes, rien n'est relancé. `bench/before_after.py` est le rapport des comparaisons
-(#115 : main contre 12a6675, moyennes sur les cases ok des deux côtés). L'écran Batches a un bouton
+(deux références, moyennes sur les cases ok des deux côtés). L'écran Batches a un bouton
 Report.
+
+Une séquence entière se met en file sur une seule référence, quoi que devienne `main` entre-temps, par :
+
+```sh
+python3 lab/campaign.py campaign-1x --ref v1.0.0 --dry-run
+python3 lab/campaign.py campaign-1x --ref v1.0.0
+```
+
+`--from <entrée>` reprend une séquence à partir de là.
 
 ## Tests
 

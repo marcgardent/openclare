@@ -69,8 +69,8 @@ pub struct Tag {
     pub date: String,
 }
 
-/// `owner/name` is a repository of GitHub, fetched over SSH with Marc's key
-/// (Q18); anything else, a URL or a path, is taken as it is.
+/// `owner/name` is a repository of GitHub, fetched over SSH with Marc's
+/// key; anything else, a URL or a path, is taken as it is.
 pub fn url_of(remote: &str) -> String {
     let remote = remote.trim();
     let github = remote.matches('/').count() == 1

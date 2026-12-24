@@ -53,12 +53,12 @@ def remove(owner):
         setup.close(restore=False)
     if picker.STATE["owner"] == owner.name:
         picker.STATE["on"] = False
-    setup.FOUND.pop(owner.name, None)
+    setup.FOUND.pop(owner.session_uid, None)
     if convert.give_up(owner):
         # Read only if the removal is undone.
-        setup.FOUND[owner.name] = "Hard edges not found: the search was stopped"
+        setup.FOUND[owner.session_uid] = "Hard edges not found: the search was stopped"
     forms.stop(owner)
-    forms.FAILED.pop(owner.name, None)
+    forms.FAILED.pop(owner.session_uid, None)
     tmesh.views.pop(owner.name, None)
     shown.release(owner)
     for name in PROPERTIES:

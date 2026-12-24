@@ -203,8 +203,8 @@ impl App {
     }
 
     /// The checkouts of the mirror, their size measured on a thread of its
-    /// own, and the Clean button that removes those off any tag (Q16:
-    /// nothing is removed on its own).
+    /// own, and the Clean button that removes those off any tag
+    /// (SPEC.md, LAB-132: nothing is removed on its own).
     fn checkouts_panel(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new("CHECKOUTS OF THE MIRROR").small().strong().color(MUTED));
         let checkouts = self.mirror.checkouts();

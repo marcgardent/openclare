@@ -1,8 +1,7 @@
 //! Patches closed by curves drawn on a surface, filled with quads at once
-//! (docs/DRAW_ON_MESH.md, milestones G1 and G3, strategy A): what the
-//! add-on shows while the artist draws.
+//! (docs/PATCHES.md): what the add-on shows while the artist draws.
 //!
-//! The method is docs/PATCHES.md. The curves are polylines laid on the
+//! The curves are polylines laid on the
 //! surface. Where they cross, where an end stops on a curve and where a
 //! curve turns sharply, they are cut into edges between nodes ([`graph`]).
 //! Walking round the nodes in the order the edges leave them gives the
@@ -24,7 +23,8 @@
 //! edges with the same vertices, so the quads make one mesh.
 //!
 //! Not yet: a hole of the surface inside a patch (the grid goes over it),
-//! more than six sides (Takayama 2014).
+//! more than six sides (Takayama 2014), and the rest of the surface left to
+//! the engine (#580).
 
 mod counts;
 mod faces;
@@ -32,6 +32,8 @@ mod fill;
 mod graph;
 mod regions;
 
+use crate::drawn;
+use crate::error::{Error, Result};
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
 use crate::spatial::Bvh;
@@ -45,6 +47,13 @@ pub const CORNER: f64 = 40.0 * std::f64::consts::PI / 180.0;
 pub const SMALL: f64 = std::f64::consts::PI;
 /// Rounds of smoothing of the inner vertices of the quads.
 const ROUNDS: usize = 6;
+/// The most quads along the curves, all together: past it, their numbers
+/// would no longer hold in 32 bits once added up.
+const MOST_EDGES: f64 = 1e6;
+
+fn too_many(what: &str) -> Error {
+    Error::InvalidParams(format!("too many {what}"))
+}
 
 /// A curve as laid on the surface: its points, and whether it closes on
 /// itself (a closed one does not repeat its first point).
@@ -96,12 +105,14 @@ pub struct Patches {
 /// change of the curves.
 pub struct Patcher {
     bvh: Bvh,
+    /// The box of the surface.
+    bounds: [Vec3; 2],
     mesh: regions::Mesh,
 }
 
 impl Patcher {
     pub fn new(mesh: &TriMesh) -> Self {
-        Self { bvh: Bvh::build(mesh), mesh: regions::Mesh::new(mesh) }
+        Self { bvh: Bvh::build(mesh), bounds: drawn::box_of(&mesh.positions), mesh: regions::Mesh::new(mesh) }
     }
 
     /// The unit normal of the surface nearest `position`; zero on an empty
@@ -118,11 +129,17 @@ impl Patcher {
     }
 
     /// The patches the curves close, filled with quads of about `size`.
-    pub fn fill(&self, curves: &[Curve], size: f64) -> Patches {
+    /// Fails for curves that were not drawn on this surface, or that would
+    /// take more quads or crossings than can be laid while they are drawn.
+    pub fn fill(&self, curves: &[Curve], size: f64) -> Result<Patches> {
         if size.is_nan() || size <= 0.0 {
-            return Patches::default();
+            return Ok(Patches::default());
         }
-        let graph = graph::Graph::build(curves, size, self);
+        let length = drawn::check(curves.iter().map(|curve| curve.points.as_slice()), self.bounds)?;
+        if length > MOST_EDGES * size {
+            return Err(too_many("quads along the curves"));
+        }
+        let graph = graph::Graph::build(curves, size, self)?;
         let mut found = faces::Faces::find(&graph, self, size);
         found.judge(&regions::Regions::find(&self.mesh, &self.bvh, &graph, &found));
         let numbers = counts::solve(&graph, &found, size);

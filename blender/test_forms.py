@@ -141,7 +141,7 @@ assert preview.state.status == preview.CURRENT, (preview.state.status, preview.s
 assert len(preview.state.shape.positions) == len(holder.data.vertices)
 # As after an edit of the shape: the forms of before are no more.
 forms.drop(ball)
-generations.state.generations[ball.name] = generations.generation_of(ball.name) + 1
+generations.state.generations[ball.session_uid] = generations.generation_of(ball.name) + 1
 preview_steps(2.0)
 assert preview.state.status == preview.UNMADE and preview.state.shown is None, preview.state.status
 assert forms.held(ball) is None and preview.status_text() == "Make the Forms to see them"
@@ -254,7 +254,7 @@ def ended(making):
     assert not making.thread.is_alive(), "the engine goes on once stopped"
     waited = time.monotonic() - began
     assert making.poll() is None and not forms.making(ball)
-    assert ball.name not in forms.FAILED, forms.FAILED
+    assert ball.session_uid not in forms.FAILED, forms.FAILED
     return waited
 
 

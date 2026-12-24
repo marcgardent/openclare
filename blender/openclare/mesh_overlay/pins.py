@@ -1,5 +1,5 @@
-"""Pins: control points of loops held on each other (GP3.1, docs/MESH_OVERLAY.md,
-docs/DRAW_ON_MESH.md section 3 bis).
+"""Pins: control points of loops held on each other (docs/MESH_OVERLAY.md,
+PIN-01 to PIN-12).
 
 A pin holds control points of loops together: two or more points, of one
 loop or several, are one place, kept on each point by the id of the next
@@ -43,6 +43,9 @@ def point_at(session, place, near):
     return bezier.with_point(session.curve, session.closed, place, near, session.surface)
 
 
+# The most pairs of runs of segments looked at for the soft pins of a mesh
+# (`line_crossings.Looks`): the soft pins past it are not shown.
+MOST_LOOKS = 20_000
 # The soft pins of each mesh, and what they were found from.
 SOFT = {}
 
@@ -59,6 +62,7 @@ def soft_pins(owner):
     items = loops.layer(mesh).items
     near = 0.5 * mesh_surface.step_of(owner)
     hard = [tuple(control.co) for loop in items for control in loop.controls if control.pin_kind]
+    held = numpy.array(hard, numpy.float64).reshape(-1, 3)
     # Written by a tool, or moved by a sculpt: the points say it.
     lines = [(loops.points_of(loop), loop.closed and len(loop.points) > 2) if loops.visible(loop) and len(loop.points) >= 2
              else None for loop in items]
@@ -71,17 +75,23 @@ def soft_pins(owner):
     # of: while one loop is dragged, only its pairs are looked at again.
     pairs_before = kept[1] if kept is not None else {}
     pairs, found = {}, []
-    for a in range(len(lines)):
-        for b in range(a + 1, len(lines)):
-            if lines[a] is None or lines[b] is None:
-                continue
+    looks = line_crossings.Looks(MOST_LOOKS)
+    drawn = [k for k, line in enumerate(lines) if line is not None]
+    lows = numpy.array([lines[k][0].min(axis=0) for k in drawn], numpy.float64).reshape(-1, 3) - near
+    highs = numpy.array([lines[k][0].max(axis=0) for k in drawn], numpy.float64).reshape(-1, 3) + near
+    for n, a in enumerate(drawn):
+        # Only the lines whose boxes meet that of `a` can cross it.
+        met = ((lows[n + 1:] <= highs[n]) & (lows[n] <= highs[n + 1:])).all(axis=1)
+        for b in (drawn[n + 1 + k] for k in numpy.nonzero(met)[0]):
+            if not looks.taken(1):
+                break
             pair = (keys[a], keys[b], near)
             places = pairs_before.get(pair)
             if places is None:
-                places = line_crossings.crossings(lines[a][0], lines[a][1], lines[b][0], lines[b][1], near)
+                places = line_crossings.crossings(lines[a][0], lines[a][1], lines[b][0], lines[b][1], near, looks)
             pairs[pair] = places
             for place in places:
-                if all(math.dist(place, other) > 4.0 * near for other in hard):
+                if not len(held) or numpy.linalg.norm(held - place, axis=1).min() > 4.0 * near:
                     found.append(place)
     SOFT[mesh.as_pointer()] = (key, pairs, found)
     return found

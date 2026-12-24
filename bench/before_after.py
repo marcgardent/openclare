@@ -10,7 +10,7 @@ then 12a6675); `--by` gives one line per value of that axis. A cell counts
 when the job of every side of it ended ok: the means (or with `--sum` the
 sums) are over those pairs, so that both sides are measured on the same
 cells. A boolean key (`valid`) counts its true values. The time is lab's,
-with how many of those times count (a calm machine, SPEC.md §7.2). Then one
+with how many of those times count (SPEC.md §7.2). Then one
 line per cell, each side's status and keys.
 
 Writes report.md into `--out` (the folder of records.json by default) and

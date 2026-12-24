@@ -9,6 +9,24 @@ import numpy
 SAME_CROSSING = 1.0
 # How many segments of a line a box of `blocks` holds.
 BLOCK = 32
+# The most pairs of blocks looked at, and of crossings kept, for two lines:
+# far over what two drawn lines need, it bounds the time and the memory lines
+# no one drew would take.
+MOST_LOOKS = 20_000
+MOST_PLACES = 1000
+
+
+class Looks:
+    """How many pairs of blocks may still be looked at."""
+
+    def __init__(self, left=MOST_LOOKS):
+        self.left = left
+
+    def taken(self, count):
+        """How many of `count` pairs may be looked at, now taken."""
+        count = min(count, self.left)
+        self.left -= count
+        return count
 
 
 def blocks(starts, ends, near):
@@ -24,16 +42,25 @@ def blocks(starts, ends, near):
     return low.reshape(count, BLOCK, 3).min(axis=1) - near, high.reshape(count, BLOCK, 3).max(axis=1) + near
 
 
-def overlapping(first, second):
-    """Which boxes of `first` meet which of `second` (`blocks`): a matrix of
-    booleans."""
-    return ((first[0][:, None, :] <= second[1][None, :, :]) & (second[0][None, :, :] <= first[1][:, None, :])).all(-1)
+def overlapping(first, second, looks):
+    """The pairs of a box of `first` and one of `second` (`blocks`) that
+    meet, no more than `looks` allows: one box of `first` at a time, so that
+    lines of any length fit in memory."""
+    for i, (low, high) in enumerate(zip(*first)):
+        met = numpy.nonzero(((low <= second[1]) & (second[0] <= high)).all(-1))[0]
+        for j in met[:looks.taken(len(met))]:
+            yield i, j
+        if not looks.left:
+            return
 
 
-def crossings(first, first_closed, second, second_closed, near):
+def crossings(first, first_closed, second, second_closed, near, looks=None):
     """Where two lines (arrays of n by 3) cross: the places where a segment
     of each passes nearer than `near` to one of the other, between their
-    ends, one for each crossing."""
+    ends, one for each crossing; those found within `looks` (`Looks`), which
+    several calls may share."""
+    looks = looks or Looks()
+
     def segments(points, closed):
         points = numpy.asarray(points, numpy.float64)
         ends = numpy.roll(points, -1, axis=0) if closed else points[1:]
@@ -49,7 +76,7 @@ def crossings(first, first_closed, second, second_closed, near):
     # looked at: two lines cross in a few places, and most of their pairs of
     # segments are far apart.
     a_blocks, b_blocks = blocks(a0, a1, near), blocks(b0, b1, near)
-    for i0, j0 in zip(*numpy.nonzero(overlapping(a_blocks, b_blocks))):
+    for i0, j0 in overlapping(a_blocks, b_blocks, looks):
         a_part = slice(i0 * BLOCK, (i0 + 1) * BLOCK)
         b_part = slice(j0 * BLOCK, (j0 + 1) * BLOCK)
         p, u = a0[a_part, None, :], d1[a_part, None, :]
@@ -71,4 +98,6 @@ def crossings(first, first_closed, second, second_closed, near):
     for _, place in sorted(hits):
         if all(math.dist(place, other) > SAME_CROSSING * near for other in out):
             out.append(place)
+            if len(out) == MOST_PLACES:
+                break
     return out

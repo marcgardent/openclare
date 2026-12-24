@@ -1265,6 +1265,8 @@ void openclare_patcher_free(OpenclarePatcher *patcher);
  * The patches the curves close on the surface of patcher, filled with quads
  * of about size. The curves, as laid on the surface, are given as for
  * openclare_remesh; only OPENCLARE_CURVE_CLOSED is read of their flags.
+ * Refused for a curve with a point that is not finite or far from the
+ * surface, and for curves that would take millions of quads.
  * Never returns NULL; free the handle with openclare_patches_free.
  */
 OpenclarePatches *openclare_patcher_fill(const OpenclarePatcher *patcher,

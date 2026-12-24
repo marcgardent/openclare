@@ -128,6 +128,9 @@ SAME_SHEET = -0.5
 # A corner laid on the nearest place of the surface closer to its station
 # than this share of the size has fallen back over a hard edge.
 SHORT = 0.9
+# The most quads along all the loops of a shape: the loops past them are shown
+# without theirs.
+MOST = 50_000
 
 
 def facing(tree, point, normal, reach):
@@ -184,7 +187,7 @@ def quads_along(context, owner):
     # Each line: the loop it is of, and where its quads go. A loop the
     # remesh does without has no quads along it, and crowds none of the
     # others.
-    placed, of, keys = [], [], []
+    placed, of, keys, quads = [], [], [], 0
     for index, loop in enumerate(curves.items(owner)):
         if not curves.sent(loop):
             continue
@@ -201,6 +204,9 @@ def quads_along(context, owner):
                                        for station, normal, size in zip(stations, normals, at)])
                 here = (stations, normals, at, closed, loop_quads.tangents(stations, closed))
             placed_kept[key] = here
+            quads += len(here[0])
+            if quads > MOST:
+                here = tuple(part if part is closed else part[:1] for part in here)
             placed.append(here)
             of.append(index)
             keys.append(key)
@@ -292,8 +298,14 @@ def row_text(row):
     return said
 
 
+def forget():
+    """Another file, or the add-on going: the rows kept were of its objects,
+    and the timer asked to work them out again is gone with it."""
+    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})
+
+
 def unregister():
     shape_sizes.unregister()
     if bpy.app.timers.is_registered(refresh):
         bpy.app.timers.unregister(refresh)
-    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})
+    forget()

@@ -24,7 +24,7 @@ import textwrap
 
 import bpy
 
-from ..base.objects import object_to_remesh
+from ..base.objects import object_of, object_to_remesh
 from . import convert, curves, experimental, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
@@ -68,10 +68,11 @@ MODELS = (
 )
 APPLY_SAY = "Apply the modifier: the model shown becomes the mesh of the object."
 
-# The questions under way: whether they are asked, the object it is about, its step,
+# The questions under way: whether they are asked, the object it is about (its
+# `session_uid`), its step,
 # the size picked on the object (None while none was), and what the object
 # had before it was picked on, to put back if the questions are given up.
-STATE = {"open": False, "owner": "", "step": 0, "size": None, "before": None}
+STATE = {"open": False, "owner": 0, "step": 0, "size": None, "before": None}
 
 
 # What the answers say -------------------------------------------------------
@@ -161,7 +162,7 @@ def enable(owner, answers):
     the edges marked Sharp the answers follow are made curves of overlays of
     their own (Curves from Edges), at the size of the quads set."""
     settings = owner.openclare
-    FOUND.pop(owner.name, None)
+    FOUND.pop(owner.session_uid, None)
     # An earlier project whose modifier was applied is over.
     shown.forget(owner)
     for name, value in values_of(answers.preset).items():
@@ -194,8 +195,8 @@ def enable(owner, answers):
             convert.Search(owner, angle, lambda found_on, found, error: hard_found(found_on, found, error, without))
 
 
-# What the last search of hard edges of an object came to, by its name, said
-# in the panel until the next.
+# What the last search of hard edges of an object came to, by its
+# `session_uid`, said in the panel until the next.
 FOUND = {}
 
 
@@ -203,10 +204,10 @@ def hard_found(owner, found, error, without):
     """The hard edges `found` on `owner` once Enable sought them: made curves
     of an overlay of their own, or the `error` said."""
     if error is not None:
-        FOUND[owner.name] = f"Hard edges not found: {error}"
+        FOUND[owner.session_uid] = f"Hard edges not found: {error}"
         return
     count = curves.convert(owner, "HARD", owner.openclare.hard_edge_angle, without, found=found)
-    FOUND[owner.name] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
+    FOUND[owner.session_uid] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
 
 
 def default_answers():
@@ -269,12 +270,12 @@ def answers_of(owner, state):
 
 def asking(owner):
     """Whether the questions are being asked about `owner`."""
-    return owner is not None and STATE["open"] and STATE["owner"] == owner.name
+    return owner is not None and STATE["open"] and STATE["owner"] == owner.session_uid
 
 
 def current():
     """The object the questions are about, or None."""
-    return bpy.data.objects.get(STATE["owner"]) if STATE["open"] else None
+    return object_of(STATE["owner"]) if STATE["open"] else None
 
 
 def restart(owner):
@@ -284,7 +285,7 @@ def restart(owner):
         # Earlier questions that were given up: what its picker changed goes back.
         close()
     settings = owner.openclare
-    STATE.update(open=True, owner=owner.name, step=0, size=None,
+    STATE.update(open=True, owner=owner.session_uid, step=0, size=None,
                  before=(settings.largest_quad, settings.target))
     state = bpy.context.window_manager.openclare_setup
     state.source, state.use, state.density, state.symmetry = "sculpt", "subdiv", "3000", "NONE"
@@ -302,7 +303,14 @@ def close(restore=True):
         owner.openclare.target = target
         owner.openclare.largest_quad = largest
 
-    STATE.update(open=False, owner="", step=0, size=None, before=None)
+    STATE.update(open=False, owner=0, step=0, size=None, before=None)
+
+
+def forget():
+    """Another file: the questions and what was found were of the objects of
+    the one before. Nothing of this one is put back."""
+    close(restore=False)
+    FOUND.clear()
 
 
 def picked(_owner, size):

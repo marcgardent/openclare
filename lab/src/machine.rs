@@ -1,7 +1,7 @@
 //! What a record says of the machine: its fixed facts, read once, and a
 //! sample of its load at the start and the end of a run. Read from /proc and
 //! `nvidia-smi`; the CPU percentages need two readings apart and come with
-//! the monitor (milestone M3).
+//! the monitor.
 
 use std::process::Command;
 
@@ -24,7 +24,7 @@ fn kilobytes(text: &str, name: &str) -> Option<u64> {
     field(text, name)?.split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
 }
 
-/// The hostname, the default name of this machine (SPEC.md, §12, Q17);
+/// The hostname, the default name of this machine (SPEC.md, §12);
 /// "machine" if /proc does not say.
 pub fn hostname() -> String {
     let name = read("/proc/sys/kernel/hostname").trim().to_string();

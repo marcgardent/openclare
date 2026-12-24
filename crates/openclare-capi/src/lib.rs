@@ -3405,6 +3405,12 @@ unsafe fn surface_and<'a>(surface: *const OpenclareSurface) -> Option<&'a opencl
     unsafe { surface.as_ref() }.and_then(|surface| surface.surface.as_ref())
 }
 
+/// Whether the `count` vectors at `at` are all finite.
+unsafe fn finite(at: *const f64, count: usize) -> bool {
+    // SAFETY: the caller vouches for three doubles per vector.
+    unsafe { std::slice::from_raw_parts(at, 3 * count) }.iter().all(|value| value.is_finite())
+}
+
 unsafe fn vector_at(at: *const f64, index: usize) -> Vec3 {
     // SAFETY: the caller vouches for three doubles per index.
     unsafe { Vec3::new(*at.add(3 * index), *at.add(3 * index + 1), *at.add(3 * index + 2)) }
@@ -3440,7 +3446,7 @@ pub unsafe extern "C" fn openclare_surface_exp(
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
-            if point.is_null() || tangent.is_null() || end.is_null() {
+            if point.is_null() || tangent.is_null() || end.is_null() || !finite(point, 1) || !finite(tangent, 1) {
                 return 0;
             }
             let Some(place) = surface.nearest(vector_at(point, 0), None) else { return 0 };
@@ -3472,7 +3478,7 @@ pub unsafe extern "C" fn openclare_surface_log(
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
-            if point.is_null() || target.is_null() || tangent.is_null() {
+            if point.is_null() || target.is_null() || tangent.is_null() || !finite(point, 1) || !finite(target, 1) {
                 return 0;
             }
             let (Some(from), Some(to)) =
@@ -3545,7 +3551,8 @@ pub unsafe extern "C" fn openclare_surface_lay(
 }
 
 /// The curve of `count` control points as [`openclare_surface_lay`] takes
-/// them, each laid on the surface; None if one has no place.
+/// them, each laid on the surface; None if one has no place, or a number of
+/// the curve is not finite.
 ///
 /// # Safety
 ///
@@ -3558,6 +3565,10 @@ unsafe fn curve_at(
     corners: *const u8,
     count: usize,
 ) -> Option<Vec<openclare::surface::Control>> {
+    // SAFETY: by contract.
+    if !unsafe { finite(points, count) && finite(lefts, count) && finite(rights, count) } {
+        return None;
+    }
     let mut curve = Vec::with_capacity(count);
     for k in 0..count {
         // SAFETY: by contract.
@@ -3654,6 +3665,7 @@ pub unsafe extern "C" fn openclare_surface_along(
                 || segment.is_null()
                 || s.is_null()
                 || !(step > 0.0)
+                || !finite(position, 1)
             {
                 return 0;
             }
@@ -3746,7 +3758,7 @@ pub unsafe extern "C" fn openclare_laid_free(laid: *mut OpenclareLaid) {
 }
 
 /// A surface to fill the patches drawn on, again and again as the curves
-/// change, by [`openclare_patcher_fill`] (docs/DRAW_ON_MESH.md, G1 and G3).
+/// change, by [`openclare_patcher_fill`] (docs/PATCHES.md).
 pub struct OpenclarePatcher {
     /// None when the mesh could not be read.
     patcher: Option<openclare::patches::Patcher>,
@@ -3857,7 +3869,9 @@ pub const OPENCLARE_PATCH_BORDERS: u8 = 6;
 ///   as laid on the surface, as for [`openclare_remesh`]; only
 ///   [`OPENCLARE_CURVE_CLOSED`] is read of the flags.
 ///
-/// Returns a handle to free with [`openclare_patches_free`], never null.
+/// Returns a handle to free with [`openclare_patches_free`], never null; one
+/// that is not ok for curves with a point that is not finite or far from the
+/// surface, or that would take millions of quads.
 ///
 /// # Safety
 ///
@@ -3881,7 +3895,7 @@ pub unsafe extern "C" fn openclare_patcher_fill(
             .into_iter()
             .map(|curve| openclare::patches::Curve { points: curve.points, closed: curve.closed })
             .collect();
-        Ok(patcher.fill(&curves, size))
+        patcher.fill(&curves, size).map_err(|error| error.to_string())
     }));
     let (patches, error) = match outcome {
         Ok(Ok(patches)) => (patches, CString::default()),
