@@ -1,11 +1,10 @@
 //! Method-independent entry point.
 //!
-//! Every remeshing chain (the Instant Meshes baseline, the parametrization
-//! chain for organic shapes, the patch chain for hard surfaces later) is a
-//! [`Remesher`]. Callers pick one by [`Method`] and get it from [`create`];
-//! nothing outside this module names a concrete chain. A chain the core does
-//! not build, from a crate of its own, is injected by the caller instead
-//! ([`RemeshConfig::chain`]), and names itself.
+//! Every remeshing chain (`quad-layout`, `integer-grid`, the Instant Meshes
+//! baseline, `triangles`) is a [`Remesher`]. Callers pick one by [`Method`]
+//! and get it from [`create`]; nothing outside this module names a concrete
+//! chain. A chain the core does not build, from a crate of its own, is
+//! injected by the caller instead ([`RemeshConfig::chain`]), and names itself.
 
 use crate::clock::Instant;
 use std::fmt;

@@ -130,7 +130,7 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | crate `openclare-cli` | the command line |
 | `blender/openclare` | the Blender add-on, in Python, over the C interface |
 
-The specification and what each milestone delivered are in [ALGORITHM.md](ALGORITHM.md); what is
+The specification is in [ALGORITHM.md](ALGORITHM.md); what is
 left to do, in [ROADMAP.md](ROADMAP.md). The chain the project started from is
 Instant Meshes, written from its paper (ALGORITHM.md, section 1).
 
