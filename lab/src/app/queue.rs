@@ -171,8 +171,9 @@ impl App {
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new(format!(
-                        "{STOPWATCH} its duration counts: a run under load reports no time (with the calm setting \
-                         `wait`, the job waits for a calm machine). Without the mark, the duration is not a measurement."
+                        "{STOPWATCH} its duration counts: a run with something else on the job processors reports no time \
+                         (with the calm setting `wait`, the job waits for them to be free). Without the mark, the \
+                         duration is not a measurement."
                     ))
                     .small()
                     .color(MUTED),

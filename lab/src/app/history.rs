@@ -281,7 +281,8 @@ pub(super) fn markdown(runs: &[&Run], tags: &[Tag], reach: &Reach, label: &str) 
     }
     let valid = runs.iter().filter(|run| run.calm.timing_valid).count();
     text.push_str(&format!(
-        "Timings valid (calm before and during, not forced): {valid} of {}; the others cannot be reported.\n",
+        "Timings valid (nothing else on the job processors during the run, not forced): {valid} of {}; the \
+         others cannot be reported.\n",
         runs.len()
     ));
     let places: BTreeSet<String> = runs
@@ -339,7 +340,10 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("(i7-7700K 4c/8t 2017, 62 GB)"), "{text}");
-        assert!(text.contains("Timings valid (calm before and during, not forced): 1 of 3"), "{text}");
+        assert!(
+            text.contains("Timings valid (nothing else on the job processors during the run, not forced): 1 of 3"),
+            "{text}"
+        );
         assert!(text.contains("Mixed: off-tag, v0.7.0."), "{text}");
         let table = csv(&shown, &tags, &Reach::new());
         assert_eq!(table.lines().count(), 4);

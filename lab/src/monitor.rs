@@ -99,6 +99,36 @@ impl Watch {
         self.points.back()
     }
 
+    /// Whether the samples measure the job processors: a run's time is then
+    /// judged on what ran on them while it was measured, and on nothing else.
+    pub fn on_job_cpus(&self) -> bool {
+        self.latest().is_some_and(|point| point.foreign_jobs.is_some())
+    }
+
+    /// Why a timed job cannot start cleanly now, if it cannot. With job
+    /// processors, only the last sample on them counts: what ran earlier, or
+    /// elsewhere, does not. Without, the calm verdict over the window.
+    pub fn holds(&self, calm: &CalmSettings) -> Option<String> {
+        if let Some(foreign) = self.latest().and_then(|point| point.foreign_jobs) {
+            return (foreign >= calm.foreign_cpu_mean_max)
+                .then(|| format!("foreign CPU on the job processors {foreign:.1} %{}", self.foreign_names()));
+        }
+        let verdict = self.verdict(calm);
+        (!matches!(verdict.calmness, Calmness::Calm | Calmness::Ours)).then_some(verdict.text)
+    }
+
+    /// " · chrome 14 %, ...": the heaviest of what is not ours.
+    fn foreign_names(&self) -> String {
+        let names: Vec<String> = self
+            .heaviest
+            .iter()
+            .filter(|process| !process.ours && process.cpu >= 5.0)
+            .take(3)
+            .map(|process| format!("{} {:.0} %", process.name, process.cpu))
+            .collect();
+        if names.is_empty() { String::new() } else { format!(" · {}", names.join(", ")) }
+    }
+
     /// The calm verdict over the last window (SPEC.md, section 9).
     pub fn verdict(&self, calm: &CalmSettings) -> Verdict {
         let now = Instant::now();
@@ -126,20 +156,10 @@ impl Watch {
         let peak = points.iter().map(foreign).fold(0.0, f64::max);
         let place =
             if pinned { format!(" on the job processors {}", crate::cpus::text(&job_cpus)) } else { String::new() };
-        let foreign_names = || {
-            let names: Vec<String> = self
-                .heaviest
-                .iter()
-                .filter(|process| !process.ours && process.cpu >= 5.0)
-                .take(3)
-                .map(|process| format!("{} {:.0} %", process.name, process.cpu))
-                .collect();
-            if names.is_empty() { String::new() } else { format!(" · {}", names.join(", ")) }
-        };
         if mean >= calm.foreign_cpu_mean_max || peak >= calm.foreign_cpu_peak_max {
             return Verdict {
                 calmness: Calmness::Busy,
-                text: format!("foreign CPU{place} mean {mean:.1} %, peak {peak:.1} %{}", foreign_names()),
+                text: format!("foreign CPU{place} mean {mean:.1} %, peak {peak:.1} %{}", self.foreign_names()),
             };
         }
         let ours = !self.groups.is_empty();
@@ -149,7 +169,7 @@ impl Watch {
         });
         // load1 counts the whole machine: pinned, the desktop's share of it does not matter.
         if !pinned && !ours && !after_ours && load1 >= calm.load1_max {
-            return Verdict { calmness: Calmness::Busy, text: format!("load1 {load1:.2}{}", foreign_names()) };
+            return Verdict { calmness: Calmness::Busy, text: format!("load1 {load1:.2}{}", self.foreign_names()) };
         }
         if ours {
             return Verdict {
