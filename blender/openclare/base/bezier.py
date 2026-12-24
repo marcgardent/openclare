@@ -334,6 +334,21 @@ def added(curve, closed, index, t, surface):
     return out
 
 
+def with_point(curve, closed, place, near, surface):
+    """The curve with a control point at `place` of its line, put there if
+    none is nearer than `near`; itself if one is."""
+    if min(norm(sub(control[0], place)) for control in curve) > near:
+        index, t, _ = nearest_on(curve, closed, place, surface)
+        if 0.0 < t < 1.0:
+            return added(curve, closed, index, t, surface)
+    return curve
+
+
+def nearest_control(curve, place):
+    """The index of the control point nearest `place`."""
+    return min(range(len(curve)), key=lambda n: norm(sub(curve[n][0], place)))
+
+
 def pieces(count, closed, indices):
     """What is left of a curve of `count` control points once the points
     `indices` are deleted with their segments: the runs of points left, each
@@ -438,14 +453,69 @@ def dissolved(curve, closed, indices, samples=16, rounds=40):
     return [tuple(out[index]) for index in kept]
 
 
-def simplified(curve, closed, surface, tolerance, farthest, laid):
+def fitted_between(curve, closed, line, fixed, tolerance, surface):
+    """The curve fitted within `tolerance` on `line`, the one `curve` was laid
+    as, its control points `fixed` (indices) kept where they are, the way
+    their handles point too: each stretch between two of them fitted alone."""
+    fixed = sorted(fixed)
+    # Where the line goes through each of them, in order.
+    at, start = [], 0
+    for index in fixed:
+        start = min(range(start, len(line)), key=lambda k: norm(sub(line[k], curve[index][0])))
+        at.append(start)
+    ends = list(zip(at, fixed))
+    if closed:
+        ends.append((at[0] + len(line), fixed[0]))
+    else:
+        ends = [(0, None)] * (at[0] > 0) + ends + [(len(line) - 1, None)] * (at[-1] < len(line) - 1)
+    way = list(line) + list(line) if closed else list(line)
+    out = []
+    for (a, _), (b, _) in zip(ends, ends[1:]):
+        stretch = fit(way[a:b + 1], False, tolerance)
+        if len(stretch) < 2:
+            stretch = [(tuple(way[k]),) * 3 + (True,) for k in (a, b)]
+        if out:
+            # The two stretches meet at one control point.
+            stretch[0] = (stretch[0][0], out.pop()[1]) + tuple(stretch[0][2:])
+        out += stretch
+    if closed:
+        out[0] = (out[0][0], out.pop()[1]) + tuple(out[0][2:])
+    # Each point kept as it was, its handles as long as the fit says.
+    kept = dict(zip(joints(out, [curve[index][0] for index in fixed]), fixed))
+    return [as_before(control, curve[kept[n]]) if n in kept else settled(control, surface) for n, control in enumerate(out)]
+
+
+def joints(curve, places):
+    """The index of the control point of `curve` at each of `places`, in
+    order."""
+    found, start = [], 0
+    for place in places:
+        start = min(range(start, len(curve)), key=lambda n: norm(sub(curve[n][0], place)))
+        found.append(start)
+        start += 1
+    return found
+
+
+def as_before(control, was):
+    """`control` put where the control point `was` is, its handles pointing
+    as those of `was`, as long as they are."""
+    out = []
+    for side in (1, 2):
+        arm, way = sub(control[side], control[0]), sub(was[side], was[0])
+        out.append(add(was[0], scale(unit(way), norm(arm)) if norm(way) > 1e-12 else arm))
+    return (tuple(was[0]), out[0], out[1], was[3])
+
+
+def simplified(curve, closed, surface, tolerance, farthest, laid, fixed=()):
     """A curve of fewer control points along the line of `curve`: the first
     found as the tolerance grows from `tolerance` to `farthest`; None if
-    there is none. `laid` as for `fit_on`."""
+    there is none. `laid` as for `fit_on`; the control points `fixed`
+    (indices) stay where they are."""
     line, torn = laid(curve, closed)
     asked = tolerance
     while not torn and asked <= farthest:
-        fewer = [settled(control, surface) for control in fit(line, closed, asked)]
+        fewer = (fitted_between(curve, closed, line, fixed, asked, surface) if fixed
+                 else [settled(control, surface) for control in fit(line, closed, asked)])
         if 2 <= len(fewer) < len(curve) and not laid(fewer, closed)[1]:
             return fewer
         asked *= 1.5

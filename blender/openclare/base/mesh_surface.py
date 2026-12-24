@@ -95,15 +95,61 @@ def cut_surface(context, owner):
     surface_tree(context, owner)
     if SURFACE["cut"] is None:
         mesh = seen_of(owner, context.evaluated_depsgraph_get()).data
-        positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
-        mesh.vertices.foreach_get("co", positions)
-        mesh.calc_loop_triangles()
-        triangles = numpy.empty(3 * len(mesh.loop_triangles), numpy.int32)
-        mesh.loop_triangles.foreach_get("vertices", triangles)
-        polygons = numpy.empty(len(mesh.loop_triangles), numpy.int32)
-        mesh.loop_triangles.foreach_get("polygon_index", polygons)
-        SURFACE["cut"] = CutSurface(positions.reshape(-1, 3).astype(numpy.float64), triangles.reshape(-1, 3), polygons)
+        SURFACE["cut"] = CutSurface(positions_of(mesh).astype(numpy.float64), *triangles_of(mesh))
     return SURFACE["cut"]
+
+
+def attribute_read(mesh, name, value, into):
+    """The attribute `name` of `mesh`, whose property is `value`, read in one
+    copy into the array `into`: a hundred times quicker than the property of
+    each vertex or corner it is. Whether it could be: a mesh in Edit Mode
+    shows those of its edit mesh."""
+    attribute = None if mesh.is_editmode else mesh.attributes.get(name)
+    if attribute is None or not len(attribute.data) or into.size not in (len(attribute.data), 3 * len(attribute.data)):
+        return False
+    attribute.data.foreach_get(value, into)
+    return True
+
+
+def positions_of(mesh):
+    """The positions of the vertices of `mesh`, 32-bit floats, n by 3."""
+    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
+    if not attribute_read(mesh, "position", "vector", positions):
+        mesh.vertices.foreach_get("co", positions)
+    return positions.reshape(-1, 3)
+
+
+def corners_of(mesh):
+    """The vertex of each corner of `mesh`."""
+    corners = numpy.empty(len(mesh.loops), numpy.int32)
+    if not attribute_read(mesh, ".corner_vert", "value", corners):
+        mesh.loops.foreach_get("vertex_index", corners)
+    return corners
+
+
+def triangles_of(mesh):
+    """The triangles of `mesh` (n by 3 vertices), and the face each is of."""
+    mesh.calc_loop_triangles()
+    triangles = numpy.empty(3 * len(mesh.loop_triangles), numpy.int32)
+    mesh.loop_triangles.foreach_get("vertices", triangles)
+    polygons = numpy.empty(len(mesh.loop_triangles), numpy.int32)
+    mesh.loop_triangles.foreach_get("polygon_index", polygons)
+    return triangles.reshape(-1, 3), polygons
+
+
+def may_share_places(positions):
+    """Whether two of `positions` may be the very same place, told by a number
+    made of each: ten times quicker than sorting them by their coordinates,
+    which is needed only where two numbers are the same."""
+    # -0 made 0, the same place with other bits.
+    bits = (numpy.asarray(positions, numpy.float64) + 0.0).view(numpy.uint64).reshape(-1, 3)
+    # A 32-bit float held in 64 bits has its low bits empty: filled, or the
+    # numbers of different places would often be the same.
+    bits = bits ^ (bits >> numpy.uint64(32))
+    numbers = bits[:, 0] * numpy.uint64(0x9E3779B97F4A7C15) ^ bits[:, 1] * numpy.uint64(0xC2B2AE3D27D4EB4F) \
+        ^ bits[:, 2] * numpy.uint64(0x165667B19E3779F9)
+    numbers.sort()
+    return bool((numbers[1:] == numbers[:-1]).any())
 
 
 def welded(positions, triangles):
@@ -111,7 +157,7 @@ def welded(positions, triangles):
     made one: a mesh split along its seams, as many imported ones are, is
     then one sheet that a curve rolls across, not pieces whose borders stop
     it. The triangles keep their order."""
-    if not len(positions):
+    if not len(positions) or not may_share_places(positions):
         return positions, triangles
     kept, index = numpy.unique(positions, axis=0, return_inverse=True)
     if len(kept) == len(positions):
@@ -125,11 +171,16 @@ def paper_of(context, owner):
     with the tree."""
     surface = cut_surface(context, owner)
     if SURFACE["paper"] is None:
-        positions, triangles = welded(surface.positions, surface.triangles)
-        positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
-        triangles = numpy.ascontiguousarray(triangles, numpy.uint32).reshape(-1)
-        SURFACE["paper"] = engine.Surface(positions.ctypes.data, len(positions) // 3, triangles.ctypes.data, len(triangles) // 3)
+        SURFACE["paper"] = paper_made(surface.positions, surface.triangles)
     return SURFACE["paper"]
+
+
+def paper_made(positions, triangles):
+    """The engine's surface of `triangles` on `positions`."""
+    positions, triangles = welded(positions, triangles)
+    positions = numpy.ascontiguousarray(positions, numpy.float32).reshape(-1)
+    triangles = numpy.ascontiguousarray(triangles, numpy.uint32).reshape(-1)
+    return engine.Surface(positions.ctypes.data, len(positions) // 3, triangles.ctypes.data, len(triangles) // 3)
 
 
 def laying(context, owner, step):
@@ -143,6 +194,113 @@ def laying(context, owner, step):
         return paper.lay(curve, closed, step)
 
     return lay
+
+
+class Sheet:
+    """The surface of a mesh whose vertices are at `positions` (64-bit
+    floats), of which parts are taken (`part`): what is read of the mesh is
+    read once."""
+
+    # The most cells the box of the surface is cut in along an axis.
+    CELLS = 256
+    # Below this share of the triangles of the mesh, those of a part are read
+    # one by one.
+    FEW = 0.03
+
+    def __init__(self, mesh, positions):
+        self.mesh, self.positions = mesh, positions
+        self.corners = corners_of(mesh)
+        self.starts = numpy.empty(len(mesh.polygons), numpy.int32)
+        mesh.polygons.foreach_get("loop_start", self.starts)
+        self.low = positions.min(axis=0)
+        self.cell = max(float((positions.max(axis=0) - self.low).max()) / self.CELLS, 1e-12)
+        self.cells = numpy.floor((positions - self.low) / self.cell).astype(numpy.int32)
+        self.shape = self.cells.max(axis=0) + 1
+        self.triangles = None
+
+    def part(self, places, vertices):
+        """The part of the surface round `places`, [(points, reach)]: the
+        faces with a vertex within about `reach` of one of `points` (n by 3),
+        and those of the `vertices` given."""
+        taken = self.near(self.cells, places)
+        taken[numpy.asarray(vertices, numpy.int64).reshape(-1)] = True
+        faces = numpy.flatnonzero(numpy.logical_or.reduceat(taken[self.corners], self.starts))
+        return Part(self, *self.read(faces), len(faces) == len(self.starts))
+
+    def near(self, cells, places):
+        """Which of the vertices in `cells` are within about the reach of a
+        point of `places`, [(points, reach)]: all those that are, and some
+        farther."""
+        # The points by the size of the cells that hold their reach, a quarter
+        # larger each time: a vertex is near one if it is in its cell or in
+        # one beside it.
+        sizes = {}
+        for points, reach in places:
+            size = math.ceil(1.25 ** math.ceil(math.log(max(reach / self.cell, 1.0), 1.25)))
+            sizes.setdefault(size, []).append(numpy.asarray(points, numpy.float64))
+        taken = numpy.zeros(len(cells), bool)
+        for size, points in sizes.items():
+            if size >= self.CELLS:
+                taken[:] = True
+                break
+            near = numpy.zeros(self.shape // size + 3, bool)
+            at = numpy.floor((numpy.concatenate(points) - self.low) / self.cell).astype(numpy.int32) // size + 1
+            at = numpy.unique(numpy.clip(at, 1, numpy.array(near.shape) - 2), axis=0)
+            for shift in numpy.ndindex(3, 3, 3):
+                near[tuple((at + shift - 1).T)] = True
+            taken |= near[tuple((cells // size + 1).T)]
+        return taken
+
+    def read(self, faces):
+        """The triangles of `faces`, and the face of each. Blender keeps those
+        of a face of n corners, n - 2 of them, one after the other, the faces
+        in order."""
+        self.mesh.calc_loop_triangles()
+        triangles = self.mesh.loop_triangles
+        sizes = numpy.diff(self.starts, append=len(self.corners))[faces] - 2
+        first = self.starts[faces] - 2 * faces
+        indices = numpy.repeat(first - (numpy.cumsum(sizes) - sizes), sizes) + numpy.arange(int(sizes.sum()))
+        if self.triangles is None and len(indices) < self.FEW * len(triangles):
+            vertices = numpy.array([triangles[index].vertices[:] for index in indices.tolist()], numpy.int32).reshape(-1, 3)
+        else:
+            if self.triangles is None:
+                corners = numpy.empty(3 * len(triangles), numpy.int32)
+                triangles.foreach_get("loops", corners)
+                self.triangles = self.corners[corners].reshape(-1, 3)
+            vertices = self.triangles[indices]
+        return vertices, numpy.repeat(faces, sizes)
+
+
+class Part:
+    """A part of a surface (`Sheet.part`): the engine's surface of its
+    triangles alone (`paper`). A curve that stays on it is laid there as on
+    the whole surface, at the cost of the part, however dense the mesh is;
+    one stopped by its border is torn there, and asks for a larger part.
+    `whole`: whether it is the whole surface."""
+
+    def __init__(self, sheet, triangles, polygons, whole):
+        self.sheet, self.triangles, self.polygons, self.whole = sheet, triangles, polygons, whole
+        used = numpy.zeros(len(sheet.positions), bool)
+        used[triangles.reshape(-1)] = True
+        self.used = numpy.flatnonzero(used)
+        self.positions, self.corners = sheet.positions[self.used], (numpy.cumsum(used) - 1)[triangles]
+        self.paper = paper_made(self.positions, self.corners)
+
+    def triangles_at(self, points):
+        """The triangle of the part nearest each of `points`, which lie on it:
+        its vertices, and its face (two arrays)."""
+        # Only the triangles about there: that of a point has its vertices
+        # within the longest side of a triangle.
+        sides = self.positions[self.corners] - self.positions[numpy.roll(self.corners, 1, axis=1)]
+        longest = math.sqrt(float((sides ** 2).sum(axis=2).max()))
+        near = self.sheet.near(self.sheet.cells[self.used], [(points, longest)])
+        about = numpy.flatnonzero(near[self.corners].all(axis=1))
+        kept = numpy.zeros(len(self.positions), bool)
+        kept[self.corners[about].reshape(-1)] = True
+        corners = (numpy.cumsum(kept) - 1)[self.corners[about]]
+        tree = BVHTree.FromPolygons(self.positions[kept].tolist(), corners.tolist(), all_triangles=True)
+        at = about[[tree.find_nearest(mathutils.Vector(point))[2] for point in points]]
+        return self.triangles[at], self.polygons[at]
 
 
 def cut_loops(surface, point, normal):

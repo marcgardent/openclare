@@ -25,7 +25,7 @@ import gpu
 from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
-from . import edit_session, hooks, loops, mirror, overlay, picking, pins, point_edits, selection, tool_state
+from . import edit_session, hooks, loops, mirror, moving, overlay, picking, pins, point_edits, selection, tool_state
 
 CLICK = 3.0
 # The size of the ends of the handles drawn, in pixels.
@@ -70,15 +70,34 @@ HOVER_NOUNS = {"POINT": "point", "LEFT": "handle", "RIGHT": "handle", "LINE": "s
 
 
 class Drag:
-    """What is dragged, from where: `to` takes it to a place under the mouse."""
+    """What is dragged of one loop, from where: `to` takes it to a place under
+    the mouse."""
 
     def __init__(self, session, kind, control, start, action):
         self.session, self.kind, self.control, self.action = session, kind, control, action
         self.start, self.last = tuple(start), tuple(start)
         self.at = None
+        # Whether the loop was cut at the mirror by the drag (`find_again`).
+        self.cut = False
         self.axis = bezier.axis_of(session.curve, session.closed, session.surface) if action == "SLIDE" else None
         if kind == "LINE" and action == "EDIT":
             self.at = bezier.nearest_on(session.curve, session.closed, self.start, session.surface)
+
+    def find_again(self):
+        """What is dragged found again on its loop, which the first move cut
+        at the mirror (docs/MESH_OVERLAY.md MIR-24): whether it is still
+        there."""
+        session = self.session
+        if self.action == "SLIDE":
+            self.cut = True
+        elif self.kind != "LINE":
+            now = session.where(self.control)
+            if now is not None:
+                self.control, self.cut = now, True
+        elif self.start[mirror.axis_of(session.owner)] * session.uncut.side > 0.0:
+            self.at = bezier.nearest_on(session.start, session.closed, self.start, session.surface)
+            self.cut = True
+        return self.cut
 
     def to(self, target, exact=False, free=False):
         """The loop after the mouse has gone to `target`, a place of the
@@ -87,6 +106,8 @@ class Drag:
         `free` (Alt held): a handle goes alone, the other one left where it
         was."""
         session, target = self.session, tuple(target)
+        if session.went is not None and not self.cut and not self.find_again():
+            return False
         curve, closed, surface = session.start, session.closed, session.surface
         if self.action == "SLIDE":
             offset = bezier.sub(target, self.last)
@@ -115,6 +136,34 @@ class Drag:
         return session.take(after, hurried=True)
 
 
+class DragChosen:
+    """The points chosen dragged by one of them, that of index `control` of
+    the loop `index`: each moves on the screen as the mouse does, as G moves
+    them (docs/MESH_OVERLAY.md EDI-01)."""
+
+    kind = "POINT"
+
+    def __init__(self, context, owner, found, index, control, mouse):
+        self.mouse = mouse
+        # The point pressed, and those pinned with it.
+        self.pressed = [(k, n) for k, points in moving.with_pins(owner, {index: {control}}).items() for n in points]
+        self.moving = moving.Moving(context, owner, moving.with_pins(owner, found))
+        self.at = next((ats.get(control) for session, ats in self.moving.sessions if session.index == index), None)
+
+    def to(self, context, mouse, snapped=None):
+        """The points after the mouse has gone to `mouse`; `snapped`, the
+        place the one pressed lands on, the others going as far as it does."""
+        start, exact = self.mouse, None
+        if snapped is not None and self.at is not None:
+            at = moving.screen(context, self.moving.owner, snapped)
+            if at is not None:
+                start, mouse, exact = self.at, at, dict.fromkeys(self.pressed, snapped)
+        return self.moving.to(context, lambda at: (at[0] + mouse[0] - start[0], at[1] + mouse[1] - start[1]), exact)
+
+    def put_back(self):
+        self.moving.put_back()
+
+
 def clicked(session, action, control, place):
     """A click of Add Point or Simplify Loop on the loop: whether it
     changed it."""
@@ -123,9 +172,13 @@ def clicked(session, action, control, place):
         index, t, _ = bezier.nearest_on(curve, closed, place, surface)
         if not (0.02 < t < 0.98 and session.take(bezier.added(curve, closed, index, t, surface))):
             return False
-        selection.choose_ids(session.owner, {session.loop.controls[index + 1].id})
+        n = bezier.nearest_control(session.curve, place)
+        selection.choose_ids(session.owner, {session.loop.controls[n].id})
         return True
-    fewer = bezier.simplified(curve, closed, surface, session.tolerance, 20.0 * session.step, session.lay)
+    controls = session.loop.controls
+    # The points pinned stay, where they are (docs/MESH_OVERLAY.md PIN-05).
+    pinned = [n for n, c in enumerate(controls) if selection.is_pinned(c)] if len(controls) == len(curve) else ()
+    fewer = bezier.simplified(curve, closed, surface, session.tolerance, 20.0 * session.step, session.lay, pinned)
     return session.take(fewer)
 
 
@@ -191,6 +244,9 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return tool_state.nothing_to_draw_on(mouse)
+        if mode != tool_state.LOOPS and tool_state.hidden(self, owner):
+            # In the keyboard mode, the press takes none and goes on, as below.
+            return {"CANCELLED"}
         found = picking.take(context, owner, mouse, TAKES[self.action])
         if found is None:
             # In the keyboard mode, a press on nothing goes on: a click
@@ -224,6 +280,13 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             whole = self.action == "SLIDE" or kind_of == "CURVES" and mode == tool_state.LOOPS
             take_pressed(context, owner, kind, index, control, whole)
         self.owner, self.mouse = owner, mouse
+        if self.action in ("REMOVE", "DISSOLVE", "ADD", "SIMPLIFY") and session.side:
+            # The loop crosses the cut of the mirror: cut there first.
+            left = edit_session.settled_sides(context, owner, {index: {control} if kind == "POINT" else set()})[index]
+            session = edit_session.Session(context, owner, index)
+            if self.action in ("REMOVE", "DISSOLVE") and not left:
+                return {"FINISHED"}
+            control = next(iter(left), -1)
         if self.action in ("REMOVE", "DISSOLVE"):
             # Delete Point and Dissolve Point: the point clicked, as X and
             # Ctrl X would (`keyboard`).
@@ -247,7 +310,12 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             start = session.curve[control][0]
         if start is None:
             return {"CANCELLED"}
-        self.drag = Drag(session, kind, control, start, self.action)
+        self.drag, self.together = Drag(session, kind, control, start, self.action), None
+        if self.action == "EDIT" and kind == "POINT":
+            found = selection.chosen(owner)
+            if control in found.get(index, ()) and sum(map(len, found.values())) > 1:
+                # One of several points chosen: they all move (EDI-01).
+                self.together = DragChosen(context, owner, found, index, control, mouse)
         # In the keyboard mode, a press let go where it was is a click: on
         # the line, it chooses the whole loop.
         self.press, self.moved, self.keyboard = mouse, False, mode == tool_state.LOOPS
@@ -273,7 +341,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
                                                hooks.hard_edges_of)
                 if edge is not None:
                     place, exact = snapped, True
-            if place is not None:
+            if self.together is not None:
+                done = self.together.to(context, self.mouse, place if exact else None)
+                context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
+            elif place is not None:
                 done = self.drag.to(place, exact, free=event.alt)
                 context.area.header_text_set(TORN if not done else SNAPPED if exact else None)
             return {"RUNNING_MODAL"}
@@ -290,7 +361,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             self.stop(context)
             return {"FINISHED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
-            self.drag.session.put_back()
+            (self.together or self.drag.session).put_back()
             self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
@@ -456,6 +527,7 @@ class OPENCLARE_OT_handle_type(bpy.types.Operator):
 
     def execute(self, context):
         owner, found = chosen_points(context)
+        found = edit_session.settled_sides(context, owner, found)
         done, torn = False, False
         for index, points in sorted(found.items()):
             session = edit_session.Session(context, owner, index)

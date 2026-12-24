@@ -31,6 +31,7 @@ points held there are put back on it after the mesh changed (`strays`, from
 """
 
 import math
+from dataclasses import dataclass
 
 import bpy
 import gpu
@@ -44,6 +45,9 @@ from . import hooks, loops, tool_state
 COLOURS = ((1.0, 0.2, 0.32, 0.9), (0.55, 0.86, 0.0, 0.9), (0.16, 0.56, 1.0, 0.9))
 # A point nearer the plane than this share of the step is on it.
 HAIR = 1e-3
+# A line that goes beyond the plane by less than this share of the step does
+# not cross it.
+CROSSES = 0.25
 # The word of the connection with the cut, lit before a release.
 WORD = "Mirror"
 # How opaque the tint of the side drawn on is.
@@ -251,12 +255,79 @@ def squared(curve, closed, index, axis, side, surface, share=1.0):
     return after
 
 
-def clipped(session, curve, share=1.0):
+def crossed_side(owner, loop):
+    """The side of the mirror to keep of `loop`, where it lies most
+    (docs/MESH_OVERLAY.md MIR-05, MIR-24), if it crosses the cut: made before
+    the mirror was turned on, or the mesh changed since; else 0."""
+    axis = axis_of(owner)
+    if axis is None or len(loop.points) < 2:
+        return 0
+    along = loops.points_of(loop)[:, axis]
+    # A line held on the cut may go a hair over it between two points.
+    slack = CROSSES * mesh_surface.step_of(owner)
+    if along.max() <= slack or along.min() >= -slack:
+        return 0
+    points = [tuple(control.co) for control in loop.controls] or loops.points_of(loop).tolist()
+    return side_of(points, axis, hair_of(owner)) or drawn_side(owner)
+
+
+@dataclass
+class Part:
+    """A part of a curve cut at the mirror: its control points, which each
+    was in the curve (an index, or None for one put at the cut), and those
+    held on the cut."""
+
+    curve: list
+    origin: list
+    held: set
+
+
+def parts(session, curve, side):
+    """The parts of `curve`, of the loop of `session`, on the `side` of the
+    mirror, the longest first: a control point put on the cut wherever its
+    line crosses it, held there. None when it cannot be laid or does not
+    cross the cut."""
+    owner, closed = session.owner, session.closed
+    axis = axis_of(owner)
+    line, torn = session.lay(curve, closed)
+    if torn or len(line) < 2:
+        return []
+    line = [tuple(map(float, point)) for point in line]
+    after = line[1:] + line[:1] if closed else line[1:]
+    places = [onto_cut(bpy.context, owner, axis, crossing(a, b, axis))
+              for a, b in zip(line, after) if (a[axis] > 0.0) != (b[axis] > 0.0)]
+    whole = curve
+    for place in places:
+        if min(math.dist(control[0], place) for control in whole) <= 0.5 * session.step:
+            continue
+        along = session.paper.along(whole, closed, place, session.step)
+        if along is not None and 0.0 < along[1] < 1.0:
+            whole = bezier.added(whole, closed, *along, session.surface)
+    cuts = {bezier.nearest_control(whole, place) for place in places}
+    if not cuts:
+        return []
+    origin = loops.kept_controls([control[0] for control in curve], whole)
+    found = []
+    for run in bezier.split_runs(len(whole), closed, cuts):
+        piece = [whole[n] for n in run]
+        way, torn = session.lay(piece, False) if len(piece) >= 2 else ([], True)
+        if torn or side_of(way, axis, hair_of(owner)) != side:
+            continue
+        # A closed curve cut at one point only: that point is both ends.
+        was = [None if n in run[:k] else origin[n] for k, n in enumerate(run)]
+        length = sum(math.dist(a, b) for a, b in zip(way, way[1:]))
+        found.append((length, Part(piece, was, {k for k in (0, len(run) - 1) if run[k] in cuts})))
+    return [part for _, part in sorted(found, key=lambda one: -one[0])]
+
+
+def clipped(session, curve, share=1.0, kept=None, on_cut=(), whole=False):
     """`curve` for the loop of `session` with the mirror's rules (MIR-08 to MIR-11):
     each control point beyond the cut, or held on it, put on the cut, held
     there, an end there leaving it square by `share` of its handle
-    (`squared`). Returns (curve, the indices held, the axis); the curve as
-    it was when the mirror is off."""
+    (`squared`). `kept` says which control point of the loop each was, as for
+    `loops.set_curve`; `on_cut` are more to hold there; `whole`, the points
+    beyond the cut stay there but those held on it (MIR-24). Returns (curve,
+    the indices held, the axis); the curve as it was when the mirror is off."""
     owner = session.owner
     axis = axis_of(owner)
     if axis is None or not curve:
@@ -264,15 +335,16 @@ def clipped(session, curve, share=1.0):
     hair = hair_of(owner)
     loop = session.loop
     was = [tuple(control.co) for control in loop.controls]
-    kept = loops.kept_controls(was, curve) if was else [None] * len(curve)
-    held = {n for n, k in enumerate(kept) if k is not None and k < len(loop.controls)
-            and is_held(loop.controls[k], axis)}
+    if kept is None:
+        kept = loops.kept_controls(was, curve) if was else [None] * len(curve)
+    held = set(on_cut) | {n for n, k in enumerate(kept) if k is not None and k < len(loop.controls)
+                          and is_held(loop.controls[k], axis)}
     side = side_of(was, axis, hair) or drawn_side(owner)
     if side == 0:
         return curve, held, axis
     context = bpy.context
     for n, (point, *_) in enumerate(curve):
-        beyond = point[axis] * side < -hair
+        beyond = point[axis] * side < -hair and not whole
         if beyond:
             held.add(n)
         if n in held and (beyond or abs(point[axis]) > 1e-9):

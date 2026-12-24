@@ -136,7 +136,8 @@ def stroke_made(context, owner, points, closed, marks, taken, tolerance, reach):
     held there (MIR-16); pinned where they cross the other loops and where an end
     stops on one (`pins.pin_drawn`). Returns what was done, in words, or None
     if nothing was made. Where a pin cannot be laid, the loop stays as
-    drawn."""
+    drawn. Raises `pins.Refused` in a hidden overlay (CAL-11)."""
+    pins.refuse_hidden(owner)
     pieces = mirror.clipped_stroke(context, owner, points, closed)
     if not pieces:
         return None
@@ -283,6 +284,8 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
         self.owner = tool_state.target(context)
         if self.owner is None:
             return tool_state.nothing_to_draw_on(mouse)
+        if tool_state.hidden(self, self.owner):
+            return {"CANCELLED"}
         self.tree = mesh_surface.surface_tree(context, self.owner)
         start = pixels.hit(context, self.owner, self.tree, mouse)
         if start is None:
@@ -684,7 +687,7 @@ def draw_close(context, matrix_world, stroke, radius, colour):
 def loop_pressed(context, owner, mouse, near):
     """The loop a click at `mouse` is on, judged on the screen within `near`
     pixels: (index of the loop, its points on the screen), or (None, None)."""
-    if owner is None:
+    if owner is None or loops.hidden_said(owner.data):
         return None, None
     region = context.region
     # The view of this region: in a quad view, context.region_data may be
@@ -921,7 +924,9 @@ def ring_made(context, owner, points, marks, tolerance, step):
     """The loop a ring makes (Ring, DES-14): closed; cut by the mirror, the
     part on the side drawn on, an open loop, its ends held on the cut; all on
     the side of the images, its image is made, on the side drawn on
-    (docs/MESH_OVERLAY.md MIR-21, MIR-22). Returns its index; None for none."""
+    (docs/MESH_OVERLAY.md MIR-21, MIR-22). Returns its index; None for none.
+    Raises `pins.Refused` in a hidden overlay (CAL-11)."""
+    pins.refuse_hidden(owner)
     pieces = mirror.clipped_stroke(context, owner, points, True, mirror.ring_side(owner, points))
     if not pieces:
         axis = mirror.axis_of(owner)
@@ -965,6 +970,8 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         self.owner = tool_state.target(context)
         if self.owner is None:
             return tool_state.nothing_to_draw_on(self.start)
+        if tool_state.hidden(self, self.owner):
+            return {"CANCELLED"}
         self.tree = mesh_surface.surface_tree(context, self.owner)
         self.surface = mesh_surface.cut_surface(context, self.owner)
         self.farthest = UNDER_STEPS * mesh_surface.step_of(self.owner)
@@ -1105,6 +1112,8 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return tool_state.nothing_to_draw_on((event.mouse_region_x, event.mouse_region_y))
+        if tool_state.hidden(self, owner):
+            return {"CANCELLED"}
         index, _ = loop_pressed(context, owner, (event.mouse_region_x, event.mouse_region_y), pixels.PICK)
         if index is None:
             return {"CANCELLED"}

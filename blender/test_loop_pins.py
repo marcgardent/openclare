@@ -113,14 +113,15 @@ for step in range(1, 5):
 a, b = items[k].controls[n], items[j].controls[m]
 assert abs(a.co[2]) < 0.02 and math.dist(a.co, b.co) < 1e-4, (tuple(a.co), tuple(b.co))
 
-# A point and a loop through the lasso: a point put on the loop, the
-# point taken to it, the two pinned.
+# A point and a loop through the lasso: a point put on the loop, brought to
+# the middle of the points taken, here the one alone (CON-10), the two pinned.
 end = len(items[2].controls) - 1
+place = tuple(items[2].controls[end].co)
 count = len(items[0].controls)
 said = pins.pin_inside(context, ball, {2: {end}}, [0], lambda place: True)
 tip = items[2].controls[end]
 assert len(items[0].controls) in (count, count + 1), said  # a point already there is taken
-assert tip.pin_kind == pin_cycles.X and abs(tip.co[2]) < 0.02 and off(tuple(tip.co), 0) < 1e-3, (said, tuple(tip.co))
+assert tip.pin_kind == pin_cycles.X and math.dist(tip.co, place) < 1e-4 and off(tuple(tip.co), 0) < 1e-3, (said, tuple(tip.co))
 group = pin_cycles.group_of(found(), tip.id)
 assert len(group) == 2 and {found()[one][0] for one in group} == {0, 2}
 print("point and loop:", said)

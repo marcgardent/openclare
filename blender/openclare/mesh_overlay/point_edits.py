@@ -3,7 +3,7 @@ their loops: delete, dissolve and split them, delete a loop, put a point
 alone (docs/MESH_OVERLAY.md). Nothing here needs a window."""
 
 from ..base import bezier
-from . import attributes, edit_session, loops, pin_cycles, pins, selection, tool_state
+from . import edit_session, loops, pin_cycles, pins, selection, tool_state
 
 
 def delete_loops(owner, indices):
@@ -26,6 +26,7 @@ def take_away(context, action):
     found = selection.chosen(owner)
     if not found:
         return {"CANCELLED"}
+    found = {k: points for k, points in edit_session.settled_sides(context, owner, found).items() if points}
     gone = []
     for k, points in found.items():
         session = edit_session.Session(context, owner, k)
@@ -45,13 +46,7 @@ def dissolve_points(context, owner, k, points, session):
     return bool(curve) and len(curve) >= 2 and session.take(curve)
 
 
-def handed_on():
-    """What a loop split by Delete hands on to its pieces: its mirror, its
-    eye and its attributes (`attributes`)."""
-    return ("mirror", "hide", *attributes.names())
-
-
-def rebuilt(context, owner, k, session, runs, origin=None):
+def rebuilt(context, owner, k, session, runs, origin=None, whole=False):
     """Loop `k` made the pieces `runs` of its curve, lists of indices of
     its control points in order, each an open loop: the first stays loop
     `k`, the others are new loops after the last, with its settings. A point
@@ -59,6 +54,7 @@ def rebuilt(context, owner, k, session, runs, origin=None):
     piece (where a loop is split) is a new point there. `origin`, if given,
     says which control point of the loop each point of the curve was (an
     index, or None for one put in since); by default, the same index.
+    `whole` as for `Session.take`.
     Whether loop `k` stays."""
     curve = session.curve
     origin = list(range(len(curve))) if origin is None else origin
@@ -70,10 +66,10 @@ def rebuilt(context, owner, k, session, runs, origin=None):
         loops.add(owner.data, [control[0] for control in piece], False, loops.marks_of(project.items[k]))
         index = len(project.items) - 1
         new, old = project.items[index], project.items[k]
-        for name in handed_on():
+        for name in loops.handed_on():
             loops.put(new, name, getattr(old, name))
         with edit_session.quiet():
-            if not edit_session.Session(context, owner, index).take(piece):
+            if not edit_session.Session(context, owner, index).take(piece, whole=whole):
                 project.items.remove(index)
                 continue
         made, old = project.items[index], project.items[k]
@@ -87,13 +83,13 @@ def rebuilt(context, owner, k, session, runs, origin=None):
             # The id and its pin are the new loop's now: not gone from `k`.
             old.controls[was].id = 0
             pin_cycles.unpin(old.controls[was])
-    session.loop, session.closed = project.items[k], False
+    session.closed = False
     first, seen = runs[0], set()
     kept = []
     for n in first:
         kept.append(None if n in seen else origin[n])
         seen.add(n)
-    return session.take([curve[n] for n in first], kept=kept)
+    return session.take([curve[n] for n in first], kept=kept, whole=whole)
 
 
 def delete_points(context, owner, k, points, session):
@@ -139,6 +135,7 @@ def split_chosen(context, owner, found):
     project = loops.layer(owner.data)
     items = project.items
     loops.give_ids(project)
+    found = edit_session.settled_sides(context, owner, found)
     split = {items[k].controls[n].id for k, points in found.items() for n in points}
     first_new = project.next_id
     unpinned = cuts = 0
@@ -156,7 +153,9 @@ def split_chosen(context, owner, found):
 
 
 def lone_point(owner, place):
-    """A new loop of one point at `place`: its index."""
+    """A new loop of one point at `place`: its index; raises Refused in a
+    hidden overlay."""
+    pins.refuse_hidden(owner)
     place = tuple(place)
     loop = loops.add(owner.data, [place], False, (False, False))
     control = loop.controls.add()
