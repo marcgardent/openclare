@@ -1,4 +1,4 @@
-"""The edges of an object that Convert to Mesh Overlay makes curves of
+"""The edges of an object that Curves from Edges makes curves of
 (`lines_of`), each kind on its own: the hard edges, found by their angle at
 the size of the quads the settings ask for now; the edges marked sharp; the
 edges marked as seams. The edges are joined into runs (`edges.chains_of`),
@@ -197,7 +197,7 @@ def apart_from(positions, pairs, mesh, without):
 
 
 def lines_of(owner, kind, angle=None, depsgraph=None, without=(), found=None):
-    """The curves Convert to Mesh Overlay makes of the edges of `owner` of
+    """The curves Curves from Edges makes of the edges of `owner` of
     `kind` ("HARD", "SHARP" or "SEAMS"): (points, closed) each, in the space
     of the object, leaving out the edges also marked as the kinds `without`
     say. The hard edges are those sharper than `angle`, sought here unless

@@ -8,7 +8,7 @@ Draft. Each of its vertices keeps the point of the source nearest to it
 there, on the source.
 
 The hard edges are sought on the forms when the Detail Size is set
-(`given_of`, `finder_of`): Convert to Mesh Overlay, the questions of
+(`given_of`, `finder_of`): Curves from Edges, the questions of
 Enable Remesh Project and the preview of Openclare Inspect.
 
 Forms of millions of faces take minutes: they are made on a thread of their

@@ -124,7 +124,7 @@ the surface; *torn*, that it could not. The *header* is the tool settings bar at
    - *Input*: *Curves*, one row per overlay of the mesh with a checkbox, the remesh following the
      curves of every overlay ticked, *Density* (a vertex group) and its *Factor*, the button
      *Density from Shape* (Beta); the overlays themselves, their curves and the button
-     *Convert to Mesh Overlay*, which makes the edges of the object curves, are on the Object
+     *Curves from Edges*, which makes the edges of the object curves, are on the Object
      Data tab, in the panel *Mesh Overlays*;
    - *Remesh*: *Symmetry* (None, X, Y, Z), *Adaptive Size*; with the Beta features shown,
      *Quads Around Thin Parts*, *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*;

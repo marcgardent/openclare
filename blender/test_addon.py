@@ -343,7 +343,7 @@ for name in openclare.remesh.settings.SHAPE_NAMES:
     got = getattr(settings, name)
     assert got == wanted or abs(got - wanted) < 1e-6, (name, got, wanted)
 # What the engine is given: no hard edge found by its angle, whatever the
-# shape: they reach it as curves (Convert to Mesh Overlay).
+# shape: they reach it as curves (Curves from Edges).
 shape(settings, "organic")
 assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == "none" and openclare.remesh.settings.shape_of(settings)["alignment"] == 0.05
 assert openclare.remesh.settings.shape_of(settings)["quads_a_turn"] == 12
@@ -1743,7 +1743,7 @@ with tempfile.TemporaryDirectory() as folder:
     after.unlink()
 
 # Edges marked sharp: a smooth sphere whose equator is marked. Not read as
-# they are; made curves (Convert to Mesh Overlay), the quads follow them
+# they are; made curves (Curves from Edges), the quads follow them
 # whatever their angle.
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(60.0, 0.0, 0.0))
 ball = bpy.context.active_object

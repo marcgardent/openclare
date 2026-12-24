@@ -298,7 +298,7 @@ def draw_forms(layout, owner, settings):
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     """What is read on the object: the curves of the Mesh Overlays followed
     and the density painted on it. Its edges, hard, marked sharp or as
-    seams, are read only once made curves (Convert to Mesh Overlay)"""
+    seams, are read only once made curves (Curves from Edges)"""
 
     bl_label = "Input"
     bl_idname = "OPENCLARE_PT_input"
@@ -316,7 +316,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
         if legacy:
             box = layout.box().column(align=True)
             box.label(text=f"No longer read: {', '.join(legacy)}", icon="ERROR")
-            box.label(text="Mesh Overlays (Data) > Convert to Mesh Overlay makes them curves")
+            box.label(text="Mesh Overlays (Data) > Curves from Edges makes them curves")
             box.operator(OPENCLARE_OT_forget_inputs.bl_idname)
         column = layout.column(align=True)
         column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
