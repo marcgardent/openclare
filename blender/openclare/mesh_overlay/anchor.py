@@ -1094,6 +1094,9 @@ def tick():
 @errors.guarded
 def file_loaded(*_):
     STATE.update(fresh_state())
+    # The timer that would take it back went with the file before.
+    if STATE.pop("said", None):
+        unsay()
 
 
 def register():
