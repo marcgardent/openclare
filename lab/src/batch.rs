@@ -487,7 +487,8 @@ pub fn run(context: &mut Context, catalogue: &Catalogue, batch: &Batch, options:
         let calm = calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         let waited = Instant::now();
         let mut said = false;
-        while monitor::lock(watch).verdict(&calm).calmness == Calmness::Measuring
+        while !monitor::lock(watch).on_job_cpus()
+            && monitor::lock(watch).verdict(&calm).calmness == Calmness::Measuring
             && waited.elapsed() < Duration::from_secs(u64::from(calm.window_seconds) + 10)
             && !(context.stopped)()
         {
@@ -1047,11 +1048,12 @@ fn begin(
     log_line(&mut log, &format!("checkout: {} at {} in {}", place.reference, place.git.commit, place.root.display()));
     let before = context.monitor.as_ref().map(|(watch, calm)| {
         let calm = calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
-        monitor::lock(watch).verdict(&calm)
+        let watch = monitor::lock(watch);
+        (watch.verdict(&calm), watch.on_job_cpus())
     });
     // The other jobs of the pool are ours: `Ours` is calm for the one that starts.
     let calm_before =
-        before.as_ref().is_some_and(|verdict| matches!(verdict.calmness, Calmness::Calm | Calmness::Ours));
+        before.as_ref().is_some_and(|(verdict, _)| matches!(verdict.calmness, Calmness::Calm | Calmness::Ours));
     let cell_values: BTreeMap<String, String> = plan.values.iter().cloned().collect();
     let run = Run {
         format: FORMAT,
@@ -1090,8 +1092,8 @@ fn begin(
             timing_valid: false,
             reason: match &before {
                 None => NOT_MEASURED.to_string(),
-                Some(_) if calm_before => String::new(),
-                Some(verdict) => format!("not calm at the start: {}", verdict.text),
+                Some((_, on_job_cpus)) if calm_before || *on_job_cpus => String::new(),
+                Some((verdict, _)) => format!("not calm at the start: {}", verdict.text),
             },
         },
         comment: options.comment.clone(),
@@ -1127,7 +1129,7 @@ fn begin(
         killed: false,
         timed_out: false,
         stopped: false,
-        during: During::default(),
+        during: During::starting(),
     };
     if let Some(why) = &plan.blocked {
         log_line(&mut started_job.log, &format!("{why}: the command does not run"));

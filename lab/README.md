@@ -33,7 +33,7 @@ wherever it ran. It runs on Linux (it reads /proc); `nvidia-smi`, if present, gi
   recorded. Jobs checked, or all those never run, go to the
   queue in one click. A stopwatch ⏱ beside a job says its timing matters:
   its duration is shown plain only when the run's time is valid, muted when its calm was not
-  measured, struck when the machine was not calm. A job without the stopwatch runs under any load; its
+  measured, struck when something else ran while it was measured. A job without the stopwatch runs under any load; its
   duration is an order of magnitude.
 - **Queue**: jobs and sequences picked from the catalogue, reordered with their handle, their parameters
   and reference edited (… lists the tags and the branches), each saying whether it will be on a tag,
@@ -41,8 +41,11 @@ wherever it ran. It runs on Linux (it reads /proc); `nvidia-smi`, if present, gi
   of the job's past runs, with how many and under which load), the running total and the time it should
   end. Run fetches the mirror and starts them one at a time, each in a process group of its own, the
   prepare once per checkout; Stop sends SIGTERM, then SIGKILL. A job whose timing matters (⏱) starts at
-  once like the others, and its time does not count when the machine was not calm; with `wait = true`
-  under `[calm]` in the settings it waits for a calm machine, and "Start anyway" starts it. A reference
+  once like the others. Its time is refused only if something else ran on the job processors while its
+  command was measured, or if it was forced: lab's own work, its prepare included, is never foreign,
+  and load on the other processors, or before the start, is accepted. Without job processors the machine
+  must also have been calm before the start. With `wait = true` under `[calm]` in the settings it waits
+  for free job processors, and "Start anyway" starts it. A reference
   the mirror does not know runs on `main`, with a warning: lab warns, it never holds a Run back.
   Every job runs on one CPU, pinned to a core of its own: every core but the first by default, kept for
   the desktop (`job_cpus` under `[calm]`, "Job processors" on the Machine screen); the calm is judged on
@@ -103,7 +106,7 @@ lab run build-release --ref v0.7.0
 ```
 
 runs one job with the same runner, monitor and records, its log on stdout, and exits with the job's
-status; `--ref` defaults to the job's own reference, `--force` starts it although the machine is not calm
+status; `--ref` defaults to the job's own reference, `--force` starts it although the job processors are busy
 when the `wait` setting makes it wait (its time then not counting), `--threads <n>` sets the thread count, `--push` pushes the memory of this
 machine to its branch after the run, whatever the setting. Ctrl-C stops that run and records it stopped;
 `--detach` returns at once. The window and the command line share one queue, owned by a service

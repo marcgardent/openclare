@@ -39,7 +39,7 @@ const BLUE: Color32 = Color32::from_rgb(169, 196, 255);
 /// its duration is an order of magnitude, not a measurement.
 pub(crate) const STOPWATCH: &str = "⏱";
 const STOPWATCH_HINT: &str =
-    "its duration counts: it waits for a calm machine, and a run under load does not report a time";
+    "its duration counts: a run with something else on the job processors does not report a time";
 
 /// The stopwatch beside a job's name, when its timing matters.
 fn stopwatch(ui: &mut egui::Ui, timing_matters: bool) {
@@ -877,7 +877,7 @@ impl App {
                     (
                         "Timing matters",
                         if job.timing_matters {
-                            format!("{STOPWATCH} yes: it waits for a calm machine; a run under load reports no time")
+                            format!("{STOPWATCH} yes: a run with something else on the job processors reports no time")
                         } else {
                             "no: it runs under any load; its duration is not a measurement".to_string()
                         },

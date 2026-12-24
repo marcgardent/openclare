@@ -234,7 +234,8 @@ pub struct Calm {
     pub during: bool,
     /// Started although the machine was not calm.
     pub forced: bool,
-    /// `before && during && !forced`: only then is the time reported.
+    /// Only then is the time reported: `during && !forced` with job processors,
+    /// `before && during && !forced` without.
     pub timing_valid: bool,
     /// Why not, in words.
     #[serde(default)]

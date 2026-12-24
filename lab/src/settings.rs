@@ -46,9 +46,10 @@ pub struct CalmSettings {
     /// Whether lab keeps the desktop off the job processors while it runs
     /// something, and gives it every processor back after (SPEC.md, §7.5).
     pub pin_desktop: bool,
-    /// Whether a job whose timing matters waits at the head of the queue for a
-    /// calm machine. Off by default: it starts at once, and its time does not
-    /// count when the machine was not calm (SPEC.md, §7.2).
+    /// Whether a job whose timing matters waits at the head of the queue for
+    /// free job processors (a calm machine without them). Off by default: it
+    /// starts at once, and its time does not count if something else runs on
+    /// them while it is measured (SPEC.md, §7.2).
     pub wait: bool,
 }
 

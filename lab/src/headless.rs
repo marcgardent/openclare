@@ -24,8 +24,8 @@ use crate::wire::{Asked, AskedBatch, AskedItem, Reply, Request, Snapshot};
 pub struct RunArguments {
     pub job: String,
     pub reference: Option<String>,
-    /// Start although the machine is not calm, when the `wait` calm setting
-    /// makes a timed job wait: the time will not count.
+    /// Start although the job processors are not free, when the `wait` calm
+    /// setting makes a timed job wait: the time will not count.
     pub force: bool,
     /// Return once the run is queued.
     pub detach: bool,

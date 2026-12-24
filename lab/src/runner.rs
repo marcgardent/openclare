@@ -30,7 +30,7 @@ use crate::home::{GitState, Places};
 use crate::machine;
 use crate::mirror::{Mirror, Target};
 use crate::model::{Calm, FORMAT, FileRef, Git, Machine, PaperRef, Prepare, Run, Source, Status, Threads};
-use crate::monitor::{self, Calmness, Verdict, Watch};
+use crate::monitor::{self, Calmness, Point, Verdict, Watch};
 use crate::settings::{CalmSettings, Policy, Push};
 
 /// How often the runner looks at its child.
@@ -581,33 +581,64 @@ struct Running {
     timed_out: bool,
 }
 
-/// The monitor's samples taken during a run.
+/// The monitor's samples taken while a run's command was measured.
 #[derive(Default)]
 pub struct During {
+    /// When the measured command started: earlier samples do not count.
+    since: Option<Instant>,
     last: Option<Instant>,
+    /// The last sample from before the command, for a run too short to have its own.
+    earlier: Option<Point>,
     foreign: Vec<f64>,
+    /// Some sample did not measure the job processors.
+    off_job_cpus: bool,
     load1_max: f64,
     memory_peak: u64,
     vram_peak: Option<u64>,
 }
 
 impl During {
-    /// The monitor's last point, if it is new.
+    /// The samples of a command started now.
+    pub fn starting() -> During {
+        During { since: Some(Instant::now()), ..During::default() }
+    }
+
+    /// The monitor's last point, if it is new and mostly after the start.
     pub fn take(&mut self, watch: &Watch) {
-        if let Some(point) = watch.latest().filter(|point| self.last.is_none_or(|last| point.at > last)) {
-            self.last = Some(point.at);
-            // Pinned, the foreign CPU on the job processors (SPEC.md, §7.5).
-            self.foreign.push(point.foreign_jobs.unwrap_or(point.foreign));
-            self.load1_max = self.load1_max.max(point.load[0]);
-            self.memory_peak = self.memory_peak.max(point.memory_used);
-            if let Some((used, _)) = point.vram {
-                self.vram_peak = Some(self.vram_peak.unwrap_or(0).max(used));
-            }
+        let Some(point) = watch.latest().filter(|point| self.last.is_none_or(|last| point.at > last)) else {
+            return;
+        };
+        self.last = Some(point.at);
+        // A sample covers the time since the one before it.
+        let previous = watch.points.len().checked_sub(2).map(|index| watch.points[index].at);
+        let middle = previous.map_or(point.at, |previous| previous + point.at.saturating_duration_since(previous) / 2);
+        if self.since.is_some_and(|since| middle < since) {
+            self.earlier = Some(point.clone());
+        } else {
+            self.add(point);
+        }
+    }
+
+    fn add(&mut self, point: &Point) {
+        // Pinned, the foreign CPU on the job processors (SPEC.md, §7.5).
+        self.off_job_cpus |= point.foreign_jobs.is_none();
+        self.foreign.push(point.foreign_jobs.unwrap_or(point.foreign));
+        self.load1_max = self.load1_max.max(point.load[0]);
+        self.memory_peak = self.memory_peak.max(point.memory_used);
+        if let Some((used, _)) = point.vram {
+            self.vram_peak = Some(self.vram_peak.unwrap_or(0).max(used));
         }
     }
 
     /// The load during the run and the calm verdict written into its record.
     pub fn apply(&self, run: &mut Run, calm: &CalmSettings) {
+        if self.foreign.is_empty()
+            && let Some(point) = &self.earlier
+        {
+            let mut short = During::default();
+            short.add(point);
+            return short.apply(run, calm);
+        }
         if !self.foreign.is_empty() {
             let mean = self.foreign.iter().sum::<f64>() / self.foreign.len() as f64;
             let peak = self.foreign.iter().copied().fold(0.0, f64::max);
@@ -639,7 +670,10 @@ impl During {
                 format!("started anyway; {}", run.calm.reason)
             };
         }
-        run.calm.timing_valid = run.calm.before && run.calm.during && !run.calm.forced;
+        // On job processors only what ran on them during the measure counts;
+        // without, the machine must also have been calm before the start.
+        let on_job_cpus = !self.foreign.is_empty() && !self.off_job_cpus;
+        run.calm.timing_valid = (on_job_cpus || run.calm.before) && run.calm.during && !run.calm.forced;
     }
 }
 
@@ -743,6 +777,15 @@ impl Runner {
         let (watch, calm) = self.monitor.as_ref()?;
         let calm = calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         Some(monitor::lock(watch).verdict(&calm))
+    }
+
+    /// Why a timed job would not start cleanly now, and whether that is judged
+    /// on the job processors.
+    fn held(&self) -> Option<(String, bool)> {
+        let (watch, calm) = self.monitor.as_ref()?;
+        let calm = calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+        let watch = monitor::lock(watch);
+        watch.holds(&calm).map(|why| (why, watch.on_job_cpus()))
     }
 
     /// Whether a job whose timing matters waits for a calm machine (the `wait`
@@ -871,15 +914,14 @@ impl Runner {
         if !forced
             && job.timing_matters
             && self.waits_for_calm()
-            && let Some(verdict) = self.verdict()
-            && verdict.calmness != Calmness::Calm
+            && let Some((why, on_job_cpus)) = self.held()
         {
             let since = *self.waiting_since.get_or_insert_with(Local::now);
             self.lock().waiting_for_calm = Some(format!(
-                "{} waits for a calm machine since {} ({})",
+                "{} waits for {} since {} ({why})",
                 job.name,
+                if on_job_cpus { "free job processors" } else { "a calm machine" },
                 since.format("%H:%M"),
-                verdict.text
             ));
             (self.repaint)();
             return;
@@ -1225,15 +1267,17 @@ impl Runner {
         }
         let job = &job;
         let before = self.verdict();
+        let held = self.held();
+        let on_job_cpus = self.monitor.as_ref().is_some_and(|(watch, _)| monitor::lock(watch).on_job_cpus());
         if job.timing_matters
             && !item.forced
-            && let Some(verdict) = &before
-            && verdict.calmness != Calmness::Calm
+            && let Some((why, _)) = &held
         {
-            self.message(format!(
-                "{}: started on a machine not calm ({}); its time will not count",
-                job.name, verdict.text
-            ));
+            self.message(if on_job_cpus {
+                format!("{}: {why}; its time will not count if that goes on", job.name)
+            } else {
+                format!("{}: started on a machine not calm ({why}); its time will not count", job.name)
+            });
         }
         let started = Local::now().fixed_offset();
         let id = self.unique_id(&started, &job.name);
@@ -1293,7 +1337,7 @@ impl Runner {
                 timing_valid: false,
                 reason: match &before {
                     None => NOT_MEASURED.to_string(),
-                    Some(verdict) if verdict.calmness != Calmness::Calm => {
+                    Some(verdict) if !on_job_cpus && verdict.calmness != Calmness::Calm => {
                         format!("not calm at the start: {}", verdict.text)
                     }
                     Some(_) => String::new(),
@@ -1434,6 +1478,9 @@ impl Runner {
             monitor::lock(watch).groups = vec![child.id() as i32];
         }
         running.child = Some(child);
+        if phase == Phase::Command {
+            running.during = During::starting();
+        }
         running.phase = phase;
         running.phase_started = Instant::now();
         running.heartbeat = Heartbeat::new();
@@ -2390,6 +2437,90 @@ mod tests {
 
     fn timed_job() -> Catalogue {
         jobs("[[job]]\nname = \"timed\"\ncategory = \"experiment\"\ncommand = \"true\"\ntiming_matters = true\n")
+    }
+
+    /// A sample `seconds_ago`, with this foreign CPU on the whole machine and on the job processors.
+    fn sample(seconds_ago: u64, foreign: f64, foreign_jobs: f64) -> Point {
+        Point {
+            at: Instant::now() - Duration::from_secs(seconds_ago),
+            cpu: foreign,
+            per_thread: Vec::new(),
+            ours: 0.0,
+            foreign,
+            foreign_jobs: Some(foreign_jobs),
+            load: [4.0, 0.0, 0.0],
+            memory_used: 0,
+            memory_total: 1,
+            vram: None,
+            gpu: None,
+        }
+    }
+
+    /// The record of one timed job run with job processors: the machine loaded
+    /// before the start, then these samples during the command.
+    fn timed_run(name: &str, foreign: f64, foreign_jobs: f64) -> (Run, Vec<String>) {
+        let places = places(name);
+        let catalogue = jobs(
+            "[[job]]\nname = \"timed\"\ncategory = \"experiment\"\ncommand = \"sleep 0.4\"\ntiming_matters = true\n",
+        );
+        // Before the start the job processors were busy, as after a prepare or an earlier load.
+        let watch = Arc::new(Mutex::new(Watch {
+            points: (1..30).rev().map(|second| sample(second * 2, 60.0, 40.0)).collect(),
+            started: Some(Instant::now() - Duration::from_secs(120)),
+            ..Watch::default()
+        }));
+        let calm = Arc::new(Mutex::new(CalmSettings::default()));
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut queue = shared.lock().unwrap();
+            queue.add(catalogue.job("timed").unwrap().clone(), home(&places));
+            queue.start(QueueSettings {
+                id: "test".to_string(),
+                threads: 1,
+                grace_seconds: 1,
+                ..QueueSettings::default()
+            });
+        }
+        let mut runner = new_runner(&shared, &places).with_monitor(watch.clone(), calm);
+        let begun = Instant::now();
+        while shared.lock().unwrap().mode() == Mode::Running || runner.running.is_some() {
+            std::thread::sleep(Duration::from_millis(50));
+            watch.lock().unwrap().points.push_back(sample(0, foreign, foreign_jobs));
+            runner.step();
+            assert!(begun.elapsed() < Duration::from_secs(10));
+        }
+        let run = History::read(&places.runs()).unwrap().runs[0].clone();
+        let messages = shared.lock().unwrap().messages.clone();
+        (run, messages)
+    }
+
+    #[test]
+    fn load_before_the_start_or_on_other_processors_does_not_refuse_a_time() {
+        let (run, messages) = timed_run("other-processors", 60.0, 0.5);
+        assert!(!run.calm.before && run.calm.during && run.calm.timing_valid, "{:?}", run.calm);
+        assert!(run.calm.reason.is_empty(), "{}", run.calm.reason);
+        assert!(!messages.iter().any(|message| message.contains("will not count")), "{messages:?}");
+    }
+
+    #[test]
+    fn foreign_load_on_the_job_processors_refuses_a_time() {
+        let (run, _) = timed_run("job-processors", 60.0, 40.0);
+        assert!(!run.calm.during && !run.calm.timing_valid, "{:?}", run.calm);
+        assert!(run.calm.reason.contains("during the run"), "{}", run.calm.reason);
+    }
+
+    #[test]
+    fn samples_from_before_the_command_do_not_count() {
+        let mut watch = Watch::default();
+        watch.points.push_back(sample(6, 0.0, 90.0));
+        let mut during = During::starting();
+        watch.points.push_back(sample(4, 0.0, 90.0));
+        during.take(&watch);
+        assert!(during.foreign.is_empty(), "a sample that ended before the command");
+        watch.points.push_back(sample(0, 0.0, 1.0));
+        during.since = Some(Instant::now() - Duration::from_secs(3));
+        during.take(&watch);
+        assert_eq!(during.foreign, vec![1.0]);
     }
 
     #[test]
