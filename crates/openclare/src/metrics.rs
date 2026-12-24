@@ -50,8 +50,9 @@ pub struct Metrics {
     /// Of those, the ones of valence over 6: more than any singularity of
     /// a cross field calls for once those of a half turn are split.
     pub valence_over_6_vertices: usize,
-    /// Fewest irregular vertices the topology allows (`4 |χ|` per closed
-    /// component); `None` when the mesh is open or not pure quad.
+    /// Fewest irregular vertices the topology allows (`regular |χ|` per closed
+    /// component, the regular valence being 4 for quads, 6 for triangles);
+    /// `None` when the mesh is open or neither pure quad nor pure triangle.
     pub topological_minimum: Option<usize>,
 
     // Structure.
@@ -1078,12 +1079,15 @@ impl Connectivity {
         metrics.valence_2_vertices = poles().filter(|&valence| valence < 3).count();
         metrics.valence_over_6_vertices = poles().filter(|&valence| valence > MOST_VALENCE).count();
 
-        // In a closed pure quad mesh the valence defects add up to 4 χ per
-        // component, so at least 4 |χ| vertices have to be irregular.
+        // In a closed pure mesh of quads or of triangles, the valence defects
+        // (regular valence minus valence) add up to regular × χ per
+        // component, so at least regular × |χ| vertices have to be irregular.
         let closed = metrics.boundary_edges == 0 && metrics.non_manifold_edges == 0;
-        if !closed || metrics.quads != metrics.faces {
+        let pure = mesh.faces.iter().all(|f| f.len() == 4) || mesh.faces.iter().all(|f| f.len() == 3);
+        if !closed || !pure {
             return;
         }
+        let regular = mesh.regular_valence();
         let mut sets = Components::new(mesh.positions.len());
         for &((a, b), _) in &self.uses {
             sets.union(a, b);
@@ -1101,7 +1105,7 @@ impl Connectivity {
         for polygon in &mesh.faces {
             *euler.entry(sets.find(polygon[0])).or_insert(0) += 1;
         }
-        metrics.topological_minimum = Some(euler.values().map(|chi| 4 * chi.unsigned_abs() as usize).sum());
+        metrics.topological_minimum = Some(euler.values().map(|chi| regular * chi.unsigned_abs() as usize).sum());
     }
 
     /// The half-edge straight on from `h`, through its head: across the
@@ -2018,5 +2022,67 @@ mod pole_count_tests {
         };
         assert_eq!(quad.regular_valence(), 4);
         assert_eq!(quad.stats().irregular_vertices, 0);
+    }
+}
+
+#[cfg(test)]
+mod topological_minimum_tests {
+    use super::*;
+
+    #[test]
+    fn an_icosahedron_needs_twelve_irregular_vertices_and_has_no_excess() {
+        // Closed, pure triangles, twelve vertices of valence 5: χ = 2, so the
+        // minimum is 6 × 2 = 12, and the excess 0.
+        let t = (1.0 + 5f64.sqrt()) / 2.0;
+        let positions = [
+            (-1.0, t, 0.0),
+            (1.0, t, 0.0),
+            (-1.0, -t, 0.0),
+            (1.0, -t, 0.0),
+            (0.0, -1.0, t),
+            (0.0, 1.0, t),
+            (0.0, -1.0, -t),
+            (0.0, 1.0, -t),
+            (t, 0.0, -1.0),
+            (t, 0.0, 1.0),
+            (-t, 0.0, -1.0),
+            (-t, 0.0, 1.0),
+        ]
+        .map(|(x, y, z)| Vec3::new(x, y, z))
+        .to_vec();
+        let faces: Vec<Vec<u32>> = [
+            [0, 11, 5],
+            [0, 5, 1],
+            [0, 1, 7],
+            [0, 7, 10],
+            [0, 10, 11],
+            [1, 5, 9],
+            [5, 11, 4],
+            [11, 10, 2],
+            [10, 7, 6],
+            [7, 1, 8],
+            [3, 9, 4],
+            [3, 4, 2],
+            [3, 2, 6],
+            [3, 6, 8],
+            [3, 8, 9],
+            [4, 9, 5],
+            [2, 4, 11],
+            [6, 2, 10],
+            [8, 6, 7],
+            [9, 8, 1],
+        ]
+        .iter()
+        .map(|f| f.to_vec())
+        .collect();
+        let mesh = PolyMesh { positions, faces };
+        let source = TriMesh {
+            positions: mesh.positions.clone(),
+            triangles: mesh.faces.iter().map(|f| [f[0], f[1], f[2]]).collect(),
+        };
+        let metrics = measure(&source, &mesh, None);
+        assert_eq!(metrics.irregular_vertices, 12);
+        assert_eq!(metrics.topological_minimum, Some(12));
+        assert_eq!(metrics.irregular_excess(), Some(0));
     }
 }
