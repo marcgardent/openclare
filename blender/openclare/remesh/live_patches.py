@@ -1,10 +1,10 @@
 """Live Patches: the patches the loops of the object close, filled with quads
 by the engine at each change of the loops and drawn over the object
-(docs/DRAW_ON_MESH.md, G1 and G3).
+(docs/PATCHES.md).
 
 Where loops cross, where an end stops on a loop and where a loop turns
 sharply, the engine cuts them into a graph; a small region they close is a
-patch (docs/PATCHES.md): a disk of one border, its sides the runs of its
+patch: a disk of one border, its sides the runs of its
 border between corners, or a ring of two, between two loops one inside the
 other. Each patch is filled at once: a grid for four sides, quads round a
 pole for three, five and six, a grid on corners put along the border for

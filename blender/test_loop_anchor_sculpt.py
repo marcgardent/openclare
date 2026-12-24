@@ -1,5 +1,5 @@
 """The loops anchored on the mesh follow a stroke of Sculpt Mode, while still
-in it (docs/DRAW_ON_MESH.md, milestone G0).
+in it (docs/MESH_OVERLAY.md, SUI-01 and SUI-06).
 
 A stroke moves the vertices of the mesh itself and tells Blender a change of
 shading, not of geometry: the evaluated mesh keeps the shape from before the

@@ -91,7 +91,7 @@ Who frees what:
   the cage, not on the subdivided surface: a cage it repairs is repaired by that measure.
 - A hard edge finder copies the mesh it is given, which is the caller's again on return; it is
   used by one thread at a time. So is a patcher, which fills the patches closed by curves drawn on
-  the mesh, again at each change of the curves (docs/DRAW_ON_MESH.md, G1 and G3).
+  the mesh, again at each change of the curves (docs/PATCHES.md).
 - The `copy` functions write into arrays you allocate, of the size the `count` functions give.
 - Texts returned by the library are its own: never free them. Errors and reports live until
   their handle is freed; the version for ever.

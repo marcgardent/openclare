@@ -1,5 +1,5 @@
-"""The loops anchored on the mesh they are drawn on (docs/DRAW_ON_MESH.md,
-milestone G0).
+"""The loops anchored on the mesh they are drawn on (docs/MESH_OVERLAY.md,
+ARR-01 to FAC-09).
 
 Each point of a loop keeps where it lies on the mesh as seen: the three
 vertices of its triangle, and its weights on them. While the faces stay the
@@ -7,14 +7,14 @@ same (a sculpt without Dyntopo, Grab in Edit Mode, a shape key, an
 armature), a loop follows the surface from its anchors, without a nearest
 place looked for: a point stays on its triangle, at its place in it, however
 far the sculpt moved it. The handles of a control point are read in the
-frame of its triangle, so they turn with it (decision M4).
+frame of its triangle, so they turn with it (ARR-10).
 
 Whether the faces are the same is told by a key of the topology
 (`topology_key`): the counts of the mesh and a checksum of the vertices of
 its corners. A loop anchored on other faces (a cut, a dissolve, faces
 deleted) is anchored again from where its points are, at the end of the
 action in Edit Mode, or once back in Object Mode from Sculpt Mode
-(`reanchor`, docs/DRAW_ON_MESH.md section 6): each point goes to the
+(`reanchor`, SUI-04): each point goes to the
 nearest place of the surface. Only faces deleted take points away (Marc, 4
 December 2026): what is drawn on a face goes with it, as a drawing goes
 with a piece cut out of a sheet (Marc, 11 December 2026). Each face carries

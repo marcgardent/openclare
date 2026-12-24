@@ -1,4 +1,4 @@
-"""The loops anchored on the mesh (docs/DRAW_ON_MESH.md, milestone G0): a loop
+"""The loops anchored on the mesh (docs/MESH_OVERLAY.md, ARR-01 to SUI-14): a loop
 keeps the triangle each of its points lies on and its place in it, and
 follows a sculpt that keeps the faces without looking for nearest places;
 its handles turn with their triangle; a change of the faces leaves it where

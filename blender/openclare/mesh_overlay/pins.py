@@ -1,5 +1,5 @@
-"""Pins: control points of loops held on each other (GP3.1, docs/MESH_OVERLAY.md,
-docs/DRAW_ON_MESH.md section 3 bis).
+"""Pins: control points of loops held on each other (docs/MESH_OVERLAY.md,
+PIN-01 to PIN-12).
 
 A pin holds control points of loops together: two or more points, of one
 loop or several, are one place, kept on each point by the id of the next

@@ -3708,7 +3708,7 @@ pub unsafe extern "C" fn openclare_laid_free(laid: *mut OpenclareLaid) {
 }
 
 /// A surface to fill the patches drawn on, again and again as the curves
-/// change, by [`openclare_patcher_fill`] (docs/DRAW_ON_MESH.md, G1 and G3).
+/// change, by [`openclare_patcher_fill`] (docs/PATCHES.md).
 pub struct OpenclarePatcher {
     /// None when the mesh could not be read.
     patcher: Option<openclare::patches::Patcher>,

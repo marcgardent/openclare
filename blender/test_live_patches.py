@@ -1,6 +1,6 @@
 """Live Patches: the patches the loops close, filled with quads by the
 engine at each change of the loops, drawn over the object, and made a mesh
-by Make Mesh (docs/DRAW_ON_MESH.md, G1 and G3).
+by Make Mesh (docs/PATCHES.md).
 
 Run with (no screen needed):
 scripts/blender-hidden.sh -b --factory-startup --python-exit-code 1 --python blender/test_live_patches.py"""

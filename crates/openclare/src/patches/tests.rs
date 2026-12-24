@@ -1,4 +1,4 @@
-//! Probes with answers known in advance (docs/DRAW_ON_MESH.md, section 4).
+//! Probes with answers known in advance.
 
 use std::collections::HashMap;
 
