@@ -366,6 +366,9 @@ struct Cage<'a> {
     /// Whether the mesh is a consistently oriented manifold, so that the
     /// sense of its normals can be trusted.
     oriented: bool,
+    /// The valence of a regular vertex: 4 on a quad mesh, 6 on a triangle
+    /// mesh. Any other valence is a pole.
+    regular: usize,
 }
 
 /// Offsets from counts: `counts[i]` entries for `i`, one after the other.
@@ -464,7 +467,9 @@ impl<'a> Cage<'a> {
                 (raw.length() > 1e-12).then(|| raw.normalize())
             })
             .collect();
+        let regular = if mesh.faces.iter().all(|face| face.len() == 3) { 6 } else { 4 };
         Self {
+            regular,
             faces: &mesh.faces,
             positions: Cow::Borrowed(&mesh.positions),
             edges,
@@ -713,7 +718,7 @@ impl<'a> Cage<'a> {
     fn check_vertex(&self, v: usize, tolerance: f64, poles: &mut usize) -> Option<Fault> {
         let faces = self.faces_round(v as u32);
         let valence = self.neighbours(v as u32).len();
-        if faces.is_empty() || valence < 3 || valence == 4 || self.boundary[v] || self.creased[v] >= 2 {
+        if faces.is_empty() || valence < 3 || valence == self.regular || self.boundary[v] || self.creased[v] >= 2 {
             return None;
         }
         let normals: Vec<Vec3> = faces.iter().filter_map(|&f| self.normals[f as usize]).collect();
@@ -1054,6 +1059,26 @@ pub(super) mod tests {
         // trusted, and the fold reads as its supplement.
         let flipped = PolyMesh { positions, faces: vec![vec![0, 1, 2], vec![0, 1, 3]] };
         assert!(close(pinch(&flipped), 60.0), "{}", pinch(&flipped));
+    }
+
+    #[test]
+    fn on_a_triangle_mesh_a_regular_vertex_has_six_neighbours() {
+        // A flat fan of n triangles round its centre: the centre has n
+        // neighbours, and the rim is on the border, so it is not looked at.
+        let fan = |n: usize| {
+            let mut positions = vec![Vec3::new(0.0, 0.0, 0.0)];
+            let mut faces = Vec::new();
+            for k in 0..n {
+                let angle = std::f64::consts::TAU * k as f64 / n as f64;
+                positions.push(Vec3::new(angle.cos(), angle.sin(), 0.0));
+                faces.push(vec![0, k as u32 + 1, ((k + 1) % n) as u32 + 1]);
+            }
+            PolyMesh { positions, faces }
+        };
+        let regular = check(&fan(6), &[], &Settings::default());
+        assert_eq!((regular.poles, regular.faults.len()), (0, 0), "{:?}", regular.faults);
+        let five = check(&fan(5), &[], &Settings::default());
+        assert_eq!(five.poles, 1, "a valence 5 centre is a pole on a triangle mesh");
     }
 
     #[test]

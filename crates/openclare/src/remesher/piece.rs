@@ -1000,7 +1000,7 @@ impl QuadLayout {
                 time_limit: std::time::Duration::from_secs_f64(config.slow_time_limit),
                 work_limit: (config.slow_work_limit > 0.0).then_some(config.slow_work_limit),
             }),
-            experiment: quantization::Experiment::from_env()?,
+            experiment: quantization::Experiment::from_env()?.seeded(config.seed),
         })
     }
 }

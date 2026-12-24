@@ -159,7 +159,7 @@ def enable(owner, answers):
     """Sets `owner` up as the answers say, with the settings of the panel, and
     marks it as a remesh project. Its mesh is not touched: the hard edges and
     the edges marked Sharp the answers follow are made curves of overlays of
-    their own (Convert to Mesh Overlay), at the size of the quads set."""
+    their own (Curves from Edges), at the size of the quads set."""
     settings = owner.openclare
     FOUND.pop(owner.name, None)
     # An earlier project whose modifier was applied is over.
@@ -212,7 +212,7 @@ def hard_found(owner, found, error, without):
 def default_answers():
     """What Start Default enables: the Default preset, the Largest at the
     size of 3,000 equal squares, no question asked, and no edge made curves:
-    that is the artist's to do, by Convert to Mesh Overlay or the questions
+    that is the artist's to do, by Curves from Edges or the questions
     (on a sculpt, the hard edges are thousands of details sought for
     minutes)."""
     return Answers(hard=False, sharp=False)

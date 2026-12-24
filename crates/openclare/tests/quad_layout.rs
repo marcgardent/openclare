@@ -162,3 +162,19 @@ fn the_chain_is_deterministic_and_checks_its_configuration() {
     assert!(RemeshConfig { alignment: -1.0, ..settings.clone() }.remesh(&sphere).is_err());
     assert!(RemeshConfig { target: Target::QuadCount(0), ..settings }.remesh(&sphere).is_err());
 }
+
+/// The seed draws the slight preference given to each arc of the layout
+/// (#292): on a shape with no symmetry, not one mesh for them all.
+#[test]
+fn the_seed_draws_another_layout() {
+    let mut source = primitives::icosphere(4);
+    for p in &mut source.positions {
+        *p = *p * (1.0 + 0.25 * (3.0 * p.x + 1.0).sin() * (2.0 * p.y).cos() + 0.2 * (4.0 * p.z + p.x).sin());
+    }
+    let made = |seed| {
+        let config = RemeshConfig { seed, ..config(1000) };
+        config.remesh(&source).unwrap().0.positions
+    };
+    let first = made(1);
+    assert!((2..6).any(|seed| made(seed) != first), "no seed changes the mesh");
+}

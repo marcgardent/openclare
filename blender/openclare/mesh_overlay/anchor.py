@@ -24,8 +24,16 @@ went with its face, unless a face merged in its place lies under it (a
 Dissolve). The curve is cut there, as Delete cuts it at its points (Marc,
 6 December 2026), each piece ending on the rim of what is left, where its
 line leaves it (Marc, 10 December 2026). Faces cut (Subdivide, Knife) keep
-their numbers and take no point away. A loop left with fewer than two
-points goes.
+their numbers and take no point away; each piece is then given a number of
+its own, for the next change (`number_faces`). A loop left with fewer than
+two points goes.
+
+Every overlay of the mesh follows, active, shown or not (docs/MESH_OVERLAY.md
+SUI-06): the functions that read the active one are given each in turn
+(`loops.working_in`). The control points alone are held by their anchors:
+the line between them is laid again on the surface as it is now (SEG-02,
+SUI-02), on the part of the mesh round it (`lay_again`), so that a stroke on
+a dense mesh pays for what it moved.
 
 The work is done by a timer, away from the tools: a loop written by a tool
 is anchored a moment later, and the loops follow a change of shape once it
@@ -83,18 +91,26 @@ CLIP = 0.25
 # times its loops had been written at the last tick; the faces of each object
 # by number and the way they face, by topology key (`faces_facing`); the
 # generation its mesh was last brought up to date from the edit mesh, and the
-# one its faces were last numbered at.
-STATE = {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {},
-         "synced": {}, "numbered": {}}
+# one its faces were last numbered at, with their key; the numbers of the
+# faces cut in Edit Mode before they were given their own (`number_faces`);
+# the overlays whose pins are to be put right, (object, index); and the
+# objects looked at since the file was opened (`catch_up`).
+def fresh_state():
+    return {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {},
+            "synced": {}, "numbered": {}, "parents": {}, "caught": set()}
+
+
+STATE = fresh_state()
 
 
 def topology_key(mesh):
     """What tells whether the faces of `mesh` are the same: its counts, and
     checksums of the vertices of its corners and of the sizes of its faces."""
-    corners = numpy.empty(len(mesh.loops), numpy.int32)
-    mesh.loops.foreach_get("vertex_index", corners)
-    sizes = numpy.empty(len(mesh.polygons), numpy.int32)
-    mesh.polygons.foreach_get("loop_total", sizes)
+    corners = mesh_surface.corners_of(mesh)
+    starts = numpy.empty(len(mesh.polygons), numpy.int32)
+    mesh.polygons.foreach_get("loop_start", starts)
+    # Read faster than the sizes themselves, and written as they are.
+    sizes = numpy.diff(starts, append=numpy.int32(len(corners)))
     return (
         f"{len(mesh.vertices)}:{len(mesh.polygons)}:{len(mesh.loops)}:"
         f"{zlib.crc32(corners.tobytes()):08x}:{zlib.crc32(sizes.tobytes()):08x}"
@@ -205,9 +221,26 @@ def places(context, owner, points):
         best[better] = inside[better]
         vertices[better] = corners[better]
         weights[better] = numpy.stack([u, v], axis=1)[better]
-    numbers = face_numbers(seen(context, owner))
+    numbers, _ = numbers_now(context, owner)
     on = numbers[faces] if numbers is not None and len(numbers) else numpy.zeros(len(points), numpy.int32)
     return vertices, weights.astype(numpy.float32), on.astype(numpy.int32)
+
+
+# The numbers of the faces of the objects, read once for all their loops in a
+# look of the timer (`numbers_now`), by name; None out of a look.
+NUMBERS = None
+
+
+def numbers_now(context, owner):
+    """The numbers of the faces of `owner` as it is seen (`face_numbers`),
+    and the set of them; (None, None) if they have none."""
+    if NUMBERS is not None and owner.name in NUMBERS:
+        return NUMBERS[owner.name]
+    numbers = face_numbers(seen(context, owner))
+    found = numbers, set(numbers.tolist()) if numbers is not None else None
+    if NUMBERS is not None:
+        NUMBERS[owner.name] = found
+    return found
 
 
 def face_numbers(mesh):
@@ -227,6 +260,20 @@ def face_numbers(mesh):
     return numbers
 
 
+def numbers_at(mesh, faces):
+    """The numbers of the faces of `mesh` of the indices `faces`, 0 where
+    they have none: in Edit Mode, without going over them all."""
+    if mesh.is_editmode:
+        edited = bmesh.from_edit_mesh(mesh).faces
+        layer = edited.layers.int.get(FACE)
+        if layer is None:
+            return numpy.zeros(len(faces), numpy.int32)
+        edited.ensure_lookup_table()
+        return numpy.array([edited[index][layer] for index in faces.tolist()], numpy.int32)
+    numbers = face_numbers(mesh)
+    return numpy.zeros(len(faces), numpy.int32) if numbers is None else numbers[faces]
+
+
 def faces_facing(mesh):
     """The numbers of the faces of `mesh` in order, and the way each faces
     (its normal), in the same order; empty arrays if they have no numbers."""
@@ -238,27 +285,61 @@ def faces_facing(mesh):
     return numbers[order], normals[order]
 
 
-def number_faces(owner):
+def number_faces(owner, cut=True):
     """Gives a number of its own to each face of the mesh of `owner` that has
-    none (all of them the first time): the faces cut from one keep its
-    number. Only in Object Mode, where the mesh is its own to write. Whether
-    it wrote."""
+    none (all of them the first time), and, with `cut`, to each of those that
+    bear one number together, the pieces of a face cut (docs/MESH_OVERLAY.md
+    FAC-09): none keeps it, so that the number back means the cut undone
+    (`still_there`). In Object Mode the attribute of
+    the mesh, in Edit Mode, where it was made before, that of the edit mesh.
+    Whether it wrote; the points of the curves are then to be anchored again,
+    to take the numbers of their faces."""
     mesh = owner.data
     numbers = face_numbers(mesh)
-    if numbers is not None and (numbers > 0).all():
-        return False
     if numbers is None:
+        if owner.mode != "OBJECT":
+            return False
         if mesh.attributes.get(FACE) is not None:
             mesh.attributes.remove(mesh.attributes[FACE])
         mesh.attributes.new(FACE, "INT", "FACE")
         numbers = numpy.zeros(len(mesh.polygons), numpy.int32)
     new = numbers <= 0
-    numbers[new] = numbers.max(initial=0) + 1 + numpy.arange(int(new.sum()), dtype=numpy.int32)
+    if cut:
+        _, which, bearers = numpy.unique(numbers, return_inverse=True, return_counts=True)
+        new |= bearers[which.reshape(-1)] > 1
+    if not new.any():
+        return False
+    fresh = numbers.max(initial=0) + 1 + numpy.arange(int(new.sum()), dtype=numpy.int32)
+    if mesh.is_editmode:
+        # What each number was before: undoing the cut in Edit Mode brings
+        # back the faces with their old numbers, but not the curves.
+        STATE["parents"].setdefault(owner.name, []).append((int(fresh[0]), numbers[new]))
+        edited = bmesh.from_edit_mesh(mesh)
+        edited.faces.ensure_lookup_table()
+        layer, faces = edited.faces.layers.int[FACE], edited.faces
+        for index, number in zip(numpy.flatnonzero(new).tolist(), fresh.tolist()):
+            faces[index][layer] = number
+        return True
+    numbers[new] = fresh
     # Not a change of shape: the surface read stays (`generations.loops_written`).
     generations.loops_written(mesh)
     mesh.attributes[FACE].data.foreach_set("value", numbers)
     mesh.update()
     return True
+
+
+def still_there(owner, face, left):
+    """Whether the face numbered `face` is among the numbers `left` of the
+    mesh of `owner`, itself or the face it was cut from in Edit Mode, brought
+    back by an undo there (`number_faces`)."""
+    if face in left:
+        return True
+    for start, before in reversed(STATE["parents"].get(owner.name, ())):
+        if start <= face < start + len(before):
+            face = int(before[face - start])
+            if face > 0 and face in left:
+                return True
+    return False
 
 
 def barycentrics(points, a, b, c):
@@ -366,8 +447,8 @@ def clipped_at(at, kept, gone, loose, rounds=24):
     return kept
 
 
-def reanchor(context, owner, index, before=None):
-    """Loop `index`, anchored on faces that are no longer the mesh's, laid
+def reanchor(context, owner, index, before=None, whole=False):
+    """Loop `index` of the overlay worked in, anchored on faces that are no longer the mesh's, laid
     again from where its points are: each on the nearest place of the
     surface. What was drawn on faces deleted goes with them, as a drawing
     on a sheet goes with a piece cut out of it (docs/MESH_OVERLAY.md FAC-03, Marc, 11
@@ -380,15 +461,16 @@ def reanchor(context, owner, index, before=None):
     `before`, (key, numbers, normals) of the faces before the change
     (`faces_facing`), tells which way a face deleted faced: a point drawn on
     it is looked for on the surface left facing that way only, so that a
-    point of the top of a thin plate does not fall on its bottom. Returns how
+    point of the top of a thin plate does not fall on its bottom. `whole`:
+    the loop is laid again with all its points, none taken for gone, where
+    nothing says which faces went (`catch_up`). Returns how
     many control points or points went, and whether the loop went (no piece
     left). Anchored by the timer a moment later."""
     loop = loops.layer(owner.data).items[index]
     tree = mesh_surface.surface_tree(context, owner)
     step = mesh_surface.step_of(owner)
     far, near, reach = ORPHAN * step, CLIP * step, REACH * step
-    numbers = face_numbers(seen(context, owner))
-    left = set(numbers.tolist()) if numbers is not None else None
+    numbers, left = numbers_now(context, owner)
     on_rim = None
     known, normals = (before[1], before[2]) if before is not None else (numpy.zeros(0, numpy.int32), None)
 
@@ -405,10 +487,12 @@ def reanchor(context, owner, index, before=None):
         """Whether a point at `point`, drawn on the face numbered `face`,
         went with its face."""
         nonlocal on_rim
+        if whole:
+            return False
         place, _, polygon, gap = tree.find_nearest(tuple(point))
         if place is None:
             return True
-        if face > 0 and left is not None and (face in left or gap <= near):
+        if face > 0 and left is not None and (gap <= near or still_there(owner, face, left)):
             return False
         if on_rim is None:
             on_rim = rim(context, owner)
@@ -463,7 +547,7 @@ def reanchor(context, owner, index, before=None):
         for piece in pieces[1:]:
             loops.add(owner.data, piece, False, loops.marks_of(loop))
             made, loop = loops.layer(owner.data).items[-1], loops.layer(owner.data).items[index]
-            for name in point_edits.handed_on():
+            for name in loops.handed_on():
                 loops.put(made, name, getattr(loop, name))
         loops.set_points(loop, pieces[0], False)
         return len(dead), False
@@ -538,14 +622,15 @@ def reanchor(context, owner, index, before=None):
     if runs == [list(range(len(curve)))]:
         # Nothing cut: the curve laid again where its points are, each
         # keeping its id and its pin (`pins`).
-        laid, _ = mesh_surface.laying(context, owner, step)(moved, closed)
-        if len(laid) < 2:
+        laid = ([moved[0][0]] if len(moved) == 1  # a point alone, which has no line
+                else mesh_surface.laying(context, owner, step)(moved, closed)[0])
+        if len(laid) < min(2, len(moved)):
             return len(old), True
         loops.set_curve(loop, moved, laid, closed, origin)
         return 0, False
     session = edit_session.Session(context, owner, index)
     session.curve = moved
-    if not point_edits.rebuilt(context, owner, index, session, runs, origin):
+    if not point_edits.rebuilt(context, owner, index, session, runs, origin, whole=True):
         return len(old), True
     return went, False
 
@@ -614,41 +699,196 @@ def clip_run(line, run, closed, loose, placed):
     return [point for point in laid if point is not None]
 
 
+def carried(loop, positions):
+    """Where the control points of `loop` and their handles are on a mesh
+    whose vertices are at `positions`, by their anchors: three arrays of n by
+    3, the points, the left handles and the right ones."""
+    vertices = read(loop.controls, "anchor_vertices", 3, numpy.int32)
+    points = located(vertices, read(loop.controls, "anchor_weights", 2, numpy.float32), positions)
+    first, second = (positions[vertices[:, k]] - positions[vertices[:, 0]] for k in (1, 2))
+    normal = numpy.cross(first, second)
+    area = numpy.linalg.norm(normal, axis=1, keepdims=True)
+    normal = numpy.divide(normal, numpy.sqrt(area), out=numpy.zeros_like(normal), where=area > 0.0)
+    axes = numpy.stack([first, second, normal], axis=2)
+    sides = [points + numpy.einsum("nij,nj->ni", axes, read(loop.controls, side + "_frame", 3, numpy.float32))
+             for side in ("left", "right")]
+    return points.astype(numpy.float32), *(side.astype(numpy.float32) for side in sides)
+
+
 def follow(context, owner):
     """Moves the loops of `owner` anchored on its faces as they are now to
-    their anchors. Returns how many moved."""
+    their anchors, in every overlay, active, shown or not (docs/MESH_OVERLAY.md
+    SUI-06): each control point stays at its place in its triangle, and the
+    segments that moved are laid again between them (`lay_again`). Returns the
+    overlays, by their index, of which a loop moved."""
     key = key_of(context, owner)
+    anchored = [(n, loop) for n, overlay in enumerate(owner.data.mesh_overlays.items) for loop in overlay.items
+                if loop.anchored and loop.anchored == key and len(loop.points)]
+    if not anchored:
+        return set()
     mesh = seen(context, owner)
-    positions = None
-    moved = 0
-    for loop in loops.layer(owner.data).items:
-        if not loop.anchored or loop.anchored != key or not len(loop.points):
+    positions = mesh_surface.positions_of(mesh).astype(numpy.float64)
+    moved, segments = set(), []
+    for n, loop in anchored:
+        line = Line(owner, loop, positions)
+        if line.still():
             continue
-        if positions is None:
-            positions = read(mesh.vertices, "co", 3, numpy.float32).astype(numpy.float64)
-        vertices = read(loop.points, "anchor_vertices", 3, numpy.int32)
-        weights = read(loop.points, "anchor_weights", 2, numpy.float32)
-        faces = read(loop.points, "anchor_face", 1, numpy.int32)[:, 0]
-        points = located(vertices, weights, positions)
-        if numpy.abs(points - loops.points_of(loop)).max() < MOVED:
-            continue
-        loops.put_points(loop, {"co": points.astype(numpy.float32), "anchor_vertices": vertices,
-                                "anchor_weights": weights, "anchor_face": faces})
-        for control in loop.controls:
-            vertices = numpy.array(control.anchor_vertices, numpy.int32)
-            co = located(vertices[None], numpy.array([control.anchor_weights], numpy.float32), positions)[0]
-            axes = frame(*(positions[vertex] for vertex in vertices))
-            control.co = co.tolist()
-            control.left = (co + axes @ numpy.array(control.left_frame)).tolist()
-            control.right = (co + axes @ numpy.array(control.right_frame)).tolist()
-        moved += 1
+        moved.add(n)
+        line.put_controls()
+        segments += [(line, k) for k in line.touched]
+        if not line.touched:
+            line.put()
+    lay_again(owner, mesh, positions, segments)
     if moved:
         loops.redraw_views()
     return moved
 
 
+class Line:
+    """A loop whose mesh moved: its points where their anchors take them, its
+    control points too, and which of its segments moved."""
+
+    def __init__(self, owner, loop, positions):
+        self.loop, self.positions = loop, positions
+        before = loops.points_of(loop)
+        vertices = read(loop.points, "anchor_vertices", 3, numpy.int32)
+        weights = read(loop.points, "anchor_weights", 2, numpy.float32)
+        # The points and their anchors, as `loops.put_points` takes them.
+        self.columns = {"co": located(vertices, weights, positions).astype(numpy.float32), "anchor_vertices": vertices,
+                        "anchor_weights": weights, "anchor_face": read(loop.points, "anchor_face", 1, numpy.int32)[:, 0]}
+        self.controls = carried(loop, positions)
+        self.closed = loop.closed and len(loop.points) > 2
+        count = len(loop.controls)
+        self.count = 0 if count < 2 else count if self.closed else count - 1
+        step = mesh_surface.step_of(owner)
+        self.moved = numpy.abs(self.columns["co"] - before).max(axis=1) >= MOVED
+        # A handle turned by less than a hair did not move: it is kept as it
+        # was written, and its frame gives it back to a hair only.
+        self.turned = numpy.zeros(count, bool)
+        for name, now in zip(("co", "left", "right"), self.controls):
+            self.turned |= numpy.abs(now - read(loop.controls, name, 3, numpy.float32)).max(axis=1, initial=0.0) >= 1e-4 * step
+        # The points of each segment, from its control point to before the
+        # next; None where they cannot be told.
+        self.spans = self.found_spans(before, 1e-4 * step) if self.count else None
+        self.touched = [k for k in range(self.count) if self.is_touched(k)] if not self.still() else []
+        # The segments laid again, by their index: their columns.
+        self.laid = {}
+
+    def still(self):
+        return not self.moved.any() and not self.turned.any()
+
+    def found_spans(self, before, hair):
+        """The first point and the one after the last of each segment in the
+        line `before`, which goes through the control points."""
+        starts, at = [], 0
+        for control in read(self.loop.controls, "co", 3, numpy.float32):
+            near = numpy.flatnonzero(numpy.abs(before[at:] - control).max(axis=1) <= hair)
+            if not len(near):
+                return None
+            starts.append(at + int(near[0]))
+            at = starts[-1] + 1
+        if starts[0] != 0 or not self.closed and starts[-1] != len(before) - 1:
+            return None
+        ends = starts[1:] + ([len(before)] if self.closed else [])
+        return list(zip(starts, ends))
+
+    def is_touched(self, k):
+        """Whether segment `k` is to be laid again: one of its points, or a
+        face it crosses, moved (docs/MESH_OVERLAY.md SUI-02)."""
+        after = (k + 1) % len(self.turned)
+        if self.spans is None or self.turned[k] or self.turned[after]:
+            return True
+        start, end = self.spans[k]
+        return bool(self.moved[start:end].any() or self.moved[end % len(self.moved)])
+
+    def segment(self, k):
+        """The control points at the ends of segment `k`, as `bezier` takes
+        them."""
+        controls = self.loop.controls
+        return [(tuple(c.co), tuple(c.left), tuple(c.right), c.corner) for c in (controls[k], controls[(k + 1) % len(controls)])]
+
+    def round(self, k, step):
+        """Where segment `k` is, (points, how far round them its path may
+        go), and the vertices of its triangles."""
+        start, end = self.spans[k] if self.spans is not None else (0, len(self.moved))
+        points, vertices = self.columns["co"][start:end + 1], self.columns["anchor_vertices"][start:end + 1]
+        sides = self.positions[vertices] - self.positions[numpy.roll(vertices, 1, axis=1)]
+        reach = max(ROUND * step, SHARE * float(numpy.linalg.norm(points.max(axis=0) - points.min(axis=0))),
+                    float(numpy.linalg.norm(sides, axis=2).max()))
+        return (points, reach), vertices
+
+    def put_controls(self):
+        for control, *places in zip(self.loop.controls, *(array.tolist() for array in self.controls)):
+            control.co, control.left, control.right = places
+
+    def put(self):
+        """Writes the points: the segments laid again, the others as they
+        are."""
+        if self.laid:
+            parts = [self.laid.get(k) or {name: column[slice(*self.spans[k])] for name, column in self.columns.items()}
+                     for k in range(self.count)]
+            if not self.closed:
+                parts.append({name: column[-1:] for name, column in self.columns.items()})
+            self.columns = {name: numpy.concatenate([part[name] for part in parts]) for name in self.columns}
+        loops.put_points(self.loop, self.columns)
+
+
+# How far round a segment laid again the surface is taken first: in steps of
+# the object, and as a share of the size of the segment, whose first tries
+# end off its end (docs/MESH_OVERLAY.md SEG-10); and how many times farther
+# where that is not enough.
+ROUND = 0.5
+SHARE = 0.06
+FARTHER = 4.0
+
+
+def lay_again(owner, mesh, positions, segments):
+    """The `segments` of `owner`, (`Line`, index) each, whose control points
+    just followed `mesh` (its vertices at `positions`), laid again between
+    them (docs/MESH_OVERLAY.md SEG-02, SUI-02), their points anchored on it.
+    Only the part of the mesh round them is given to the engine, a larger one
+    where a segment reaches its border, so that a stroke of Sculpt Mode costs
+    what it touches and not the whole mesh. A segment torn on the whole mesh
+    keeps its best path (SUI-14)."""
+    if not segments:
+        return
+    step = mesh_surface.step_of(owner)
+    lines = list(dict.fromkeys(line for line, _ in segments))
+    sheet, farther = mesh_surface.Sheet(mesh, positions), 1.0
+    while segments:
+        rounds, vertices = zip(*(line.round(k, step) for line, k in segments))
+        part = sheet.part([(points, farther * reach) for points, reach in rounds], numpy.concatenate(vertices))
+        laid, torn = {}, []
+        for line, k in segments:
+            points, stopped = part.paper.lay(line.segment(k), False, step)
+            if stopped and not part.whole:
+                torn.append((line, k))
+            elif len(points) >= 2:
+                laid[line, k] = points[:-1]
+        if laid:
+            points = numpy.concatenate(list(laid.values())).astype(numpy.float64)
+            columns = anchored_on(mesh, part, positions, points)
+            at = 0
+            for (line, k), own in laid.items():
+                line.laid[k] = {name: column[at:at + len(own)] for name, column in columns.items()}
+                at += len(own)
+        segments, farther = torn, FARTHER * farther
+    for line in lines:
+        line.put()
+
+
+def anchored_on(mesh, part, positions, points):
+    """`points`, laid on `part` of the surface, each anchored on its triangle:
+    the columns `loops.put_points` takes."""
+    corners, faces = part.triangles_at(points)
+    weights = numpy.stack(barycentrics(points, *(positions[corners[:, k]] for k in range(3))), axis=1).astype(numpy.float32)
+    return {"co": located(corners, weights, positions).astype(numpy.float32), "anchor_vertices": corners,
+            "anchor_weights": weights, "anchor_face": numbers_at(mesh, faces)}
+
+
 def remove(owner, index):
-    """Loop `index` of `owner` taken away, the list keeping its place."""
+    """Loop `index` of the overlay of `owner` worked in taken away, the list
+    keeping its place."""
     project = loops.layer(owner.data)
     pin_cycles.forget_loop(project, index)
     project.items.remove(index)
@@ -658,20 +898,31 @@ def remove(owner, index):
 
 
 def owners():
-    """The objects whose mesh has loops, one for each mesh."""
+    """The objects whose mesh has loops, in any overlay, one for each mesh."""
     done = set()
     for owner in bpy.data.objects:
         data = owner.data
         if owner.type != "MESH" or data is None or data.as_pointer() in done:
             continue
-        if len(loops.layer(data).items):
+        if any(len(overlay.items) for overlay in data.mesh_overlays.items):
             done.add(data.as_pointer())
             yield owner
 
 
 def step(context):
-    """One look of the timer: the loops of an object whose shape stopped
-    changing follow it, and the loops not yet anchored are."""
+    """One look of the timer (`look`), the numbers of the faces read once."""
+    global NUMBERS
+    NUMBERS = {}
+    try:
+        look(context)
+    finally:
+        NUMBERS = None
+
+
+def look(context):
+    """The loops of an object whose shape stopped
+    changing follow it, and the loops not yet anchored are, in every overlay,
+    active, shown or not (docs/MESH_OVERLAY.md SUI-06)."""
     if editing(context):
         return
     for owner in owners():
@@ -681,9 +932,10 @@ def step(context):
         if last != generation:
             continue  # still changing, or just seen: wait for the next look
         if STATE["followed"].get(name) != generation:
-            if follow(context, owner):
-                STATE["settle"].add(name)
+            moved = follow(context, owner)
+            STATE["settle"] |= {(name, n) for n in moved}
             STATE["followed"][name] = generation
+            catch_up(context, owner, moved)
         writes = loops.WRITES.get(owner.data.as_pointer(), 0)
         if STATE["writes"].get(name) != writes:
             STATE["writes"][name] = writes
@@ -695,41 +947,92 @@ def step(context):
             # brought up to date from the edit mesh (`seen`): the loops are
             # cut at the end of each action there (Marc, 10 December 2026).
             continue
-        if owner.mode == "OBJECT" and STATE["numbered"].get(name) != generation and number_faces(owner):
-            # The faces numbered: each loop anchored again, its points then
-            # knowing their faces.
-            for loop in loops.layer(owner.data).items:
-                loops.put(loop, "anchored", "")
-        if owner.mode == "OBJECT":
-            STATE["numbered"][name] = generation
         key = key_of(context, owner)
-        items = loops.layer(owner.data).items
+        overlays = owner.data.mesh_overlays.items
         lost = [0, 0]
-        for index in reversed(range(len(items))):
-            loop = items[index]
-            if not len(loop.points):
-                continue
-            if not loop.anchored:
-                anchor(context, owner, loop)
-            elif loop.anchored != key:
-                gone, whole = reanchor(context, owner, index, STATE["faces"].get(name))
-                STATE["settle"].add(name)
-                lost[0] += gone
-                if whole:
-                    remove(owner, index)
-                    lost[1] += 1
+        for n in range(len(overlays)):
+            with loops.working_in(owner.data, n):
+                gone = laid_on(context, owner, n, key)
+            lost = [lost[0] + gone[0], lost[1] + gone[1]]
+        if STATE["numbered"].get(name) != (generation, key):
+            # The faces numbered, once the loops that knew the numbers of
+            # before are laid on them (docs/MESH_OVERLAY.md FAC-09): every
+            # loop is then anchored anew, its points taking the numbers of
+            # their faces.
+            before = STATE["numbered"].get(name)
+            if number_faces(owner, cut=before is None or before[1] != key):
+                for overlay in overlays:
+                    for loop in overlay.items:
+                        loops.put(loop, "anchored", "")
+                STATE["faces"].pop(name, None)
+            NUMBERS.pop(name, None)
+            STATE["numbered"][name] = (generation, key)
+        for overlay in overlays:
+            for loop in overlay.items:
+                if len(loop.points) and not loop.anchored:
+                    anchor(context, owner, loop)
         if STATE["faces"].get(name, (None,))[0] != key:
             # The faces as they are now: the way each faces, by its number,
             # for the next change to know where its faces deleted were.
             STATE["faces"][name] = (key, *faces_facing(seen(context, owner)))
-        if name in STATE["settle"]:
-            # The pins put right on the loops moved by the shape: after the
-            # points are found again, the pins are imposed again (docs/MESH_OVERLAY.md).
-            STATE["settle"].discard(name)
-            edit_session.impose(context, owner, set(), settle=True)
+        for n in range(len(overlays)):
+            if (name, n) in STATE["settle"]:
+                # The pins put right on the loops moved by the shape: after the
+                # points are found again, the pins are imposed again (docs/MESH_OVERLAY.md).
+                STATE["settle"].discard((name, n))
+                with loops.working_in(owner.data, n):
+                    edit_session.impose(context, owner, set(), settle=True)
         if any(lost):
             say(context, f"openclare: {owner.name}: faces gone under the curves: {lost[0]} of their points and "
                          f"{lost[1]} curves went with them")
+
+
+def laid_on(context, owner, n, key):
+    """The loops of the overlay `n` of `owner`, worked in, that were anchored
+    on other faces than those of the topology `key`, laid on these
+    (`reanchor`). How many of their points and how many loops went with their
+    faces."""
+    items = loops.layer(owner.data).items
+    lost = [0, 0]
+    for index in reversed(range(len(items))):
+        loop = items[index]
+        if not len(loop.points) or loop.anchored in ("", key):
+            continue
+        gone, whole = reanchor(context, owner, index, STATE["faces"].get(owner.name))
+        STATE["settle"].add((owner.name, n))
+        lost[0] += gone
+        if whole:
+            remove(owner, index)
+            lost[1] += 1
+    return lost
+
+
+def catch_up(context, owner, moved):
+    """At the first look at `owner` since the file was opened: the overlays
+    that are not active may have been left behind, for an openclare of before
+    moved the active one only. Those anchored on its faces as they are now
+    have just followed (`moved`, their indices). The faces of the others
+    changed since, and nothing tells which went: their loops are laid on the
+    nearest surface with all their points, none taken for gone. Says which
+    overlays moved, for the artist to look at them."""
+    if owner.name in STATE["caught"] or owner.mode == "SCULPT":
+        return
+    STATE["caught"].add(owner.name)
+    overlays, key = owner.data.mesh_overlays, key_of(context, owner)
+    behind = {n for n in moved if n != overlays.active}
+    for n, overlay in enumerate(overlays.items):
+        if n == overlays.active:
+            continue
+        for index, loop in enumerate(overlay.items):
+            if len(loop.points) and loop.anchored and loop.anchored != key:
+                with loops.working_in(owner.data, n):
+                    reanchor(context, owner, index, whole=True)
+                behind.add(n)
+                STATE["settle"].add((owner.name, n))
+    if behind:
+        names = ", ".join(overlays.items[n].name for n in sorted(behind))
+        say(context, f"openclare: {owner.name}: the mesh changed while these overlays did not follow it, their curves "
+                     f"are laid on it again, check them: {names}")
 
 
 # How long what the look says stays in the status bar, in seconds.
@@ -763,7 +1066,7 @@ def tick():
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={}, synced={}, numbered={})
+    STATE.update(fresh_state())
 
 
 def register():
@@ -783,4 +1086,4 @@ def unregister():
         bpy.app.handlers.load_post.remove(file_loaded)
     if sculpted in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sculpted)
-    STATE.update(seen={}, followed={}, keys={}, writes={}, sculpted={}, settle=set(), faces={}, synced={}, numbered={})
+    STATE.update(fresh_state())

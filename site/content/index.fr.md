@@ -37,7 +37,7 @@ Tracez une loop autour d'un œil ou le long d'un muscle avec l'outil *Loops* : l
 
 ## Des doigts qui restent des doigts
 
-Un corps entier à 3 000 quads laisse peu de quads à chaque main, et beaucoup de remailleurs abandonnent les doigts : ils fondent en moufle. openclare garde au moins six quads autour de chaque partie fine, un doigt ou le bout d'une oreille, avec des quads plus petits là et plus grands ailleurs : la partie garde son volume au lieu de sortir aplatie (*Quads Around Thin Parts*).
+Un corps entier à 3 000 quads laisse peu de quads à chaque main, et beaucoup de remailleurs abandonnent les doigts : ils fondent en moufle. openclare garde au moins six quads autour de chaque partie fine, un doigt, avec des quads plus petits là et plus grands ailleurs : la partie garde son volume au lieu de sortir aplatie (*Quads Around Thin Parts*).
 
 ![La main droite d'un corps humain à 3 000 quads : la source, openclare avec cinq doigts, Instant Meshes avec une moufle](../../docs/images/fingers.webp)
 

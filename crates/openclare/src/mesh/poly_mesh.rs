@@ -40,6 +40,12 @@ impl MeshStats {
 }
 
 impl PolyMesh {
+    /// The valence of a regular vertex: 6 when every face is a triangle, 4
+    /// otherwise (quads, and mixed meshes, count as quads).
+    pub fn regular_valence(&self) -> usize {
+        if self.faces.iter().all(|face| face.len() == 3) { 6 } else { 4 }
+    }
+
     /// Undirected edges with the number of faces using each. Ordered, so that
     /// whatever is derived from it does not depend on hashing.
     pub fn edge_uses(&self) -> BTreeMap<(u32, u32), u32> {
@@ -84,12 +90,13 @@ impl PolyMesh {
                 _ => stats.ngons += 1,
             }
         }
+        let regular = self.regular_valence();
         for (v, &val) in valence.iter().enumerate() {
             if on_boundary[v] || val == 0 {
                 continue;
             }
             *stats.valences.entry(val).or_insert(0) += 1;
-            if val != 4 {
+            if val != regular {
                 stats.irregular_vertices += 1;
             }
         }

@@ -58,8 +58,8 @@ Variantes :
 2. SYSTEM dit dans l'en-tête : trace un lasso ; Échap abandonne.
 3. USER trace un lasso.
 4. SYSTEM prend les points dedans, et les autres courbes dont la ligne le traverse.
-5. SYSTEM pose un point sur chaque courbe prise, au milieu des points pris (sur la première courbe, si une courbe est
-   prise), y amène chaque point pris et les connecte dans l'ordre de docs/MESH_OVERLAY.md CON-08 : les deux bouts d'une même
+5. SYSTEM pose un point sur chaque courbe prise, les amène tous au milieu des points pris, posé sur la surface, et les
+   connecte dans l'ordre de docs/MESH_OVERLAY.md CON-08 : les deux bouts d'une même
    courbe la ferment, les bouts restants fusionnent deux à deux, ce qui reste est épinglé en un seul pin (deux bouts
    et une courbe : les bouts fusionnent, puis le point fusionné est épinglé sur la courbe).
 
@@ -69,6 +69,10 @@ Variantes :
 - 4b. Exactement deux bouts dedans, rien d'autre : SYSTEM les fusionne (R3).
 - 4c. Deux points ou plus d'une même courbe dedans : SYSTEM garde celui qui est le plus près du milieu des points pris
   et laisse les autres (R1) ; s'il reste moins de deux points, il refuse et dit pourquoi.
+- 5a. Les points pris sont déjà épinglés, et leurs pins réunis tiennent deux points d'une même courbe : SYSTEM refuse et
+  dit pourquoi, sans rien déplacer (R1).
+- 5b. Deux bouts fusionnent, et un pin tenait un point de chacune des deux courbes : SYSTEM retire ce pin, qui
+  tiendrait deux points de la courbe obtenue, et le dit.
 - 4d. Rien à épingler : SYSTEM le dit, ne fait rien.
 - 3a. USER presse Échap : SYSTEM ne fait rien.
 

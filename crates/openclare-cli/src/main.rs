@@ -105,7 +105,8 @@ OPTIONS (remesh):
                                  which is what a picture of it is taken from
     --record <FILE.rrd>          record what each stage makes, to open in the Rerun viewer
                                  (needs a build with `--features rerun`)
-    --seed <N>                   random seed
+    --seed <N>                   another draw of the engine's random choices, for another layout of the quads
+                                 (default 1); two seeds may give the same mesh
     --symmetry <x|y|z|none>      the plane through the origin across that axis is a plane of symmetry: the quads
                                  come out the same on both sides of it
 

@@ -265,7 +265,10 @@ addon-test: addon test-trace
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_curves.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_anchor.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_faces_deleted.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_overlay_follow.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_rules.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_pins.py
+	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_extrude_follow.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_pull.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_quiet_writes.py
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python-exit-code 1 --python blender/test_loop_marks.py
@@ -304,6 +307,7 @@ addon-test-sculpt: addon
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_pull_events.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_radius_events.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_drag_select.py
+	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_drag_chosen.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_click_modes.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_loop_converted_ends.py
 	ulimit -v $(BLENDER_MEMORY_CAP); scripts/blender-hidden.sh --factory-startup --enable-event-simulate --python-exit-code 1 --python blender/test_mirror_keys.py

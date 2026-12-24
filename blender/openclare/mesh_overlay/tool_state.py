@@ -7,7 +7,7 @@ here."""
 
 import bpy
 
-from . import hooks
+from . import hooks, loops
 
 # The one tool of the loops in the toolbar, and its modes, picked in the
 # column beside the toolbar (column.py): what a press does. A mode is kept on
@@ -106,6 +106,16 @@ def nothing_to_draw_on(mouse):
     is the tool's: a drag moves nothing."""
     bpy.ops.view3d.select(location=(int(mouse[0]), int(mouse[1])))
     return {"CANCELLED"}
+
+
+def hidden(operator, owner):
+    """Whether the overlay the tools draw in is hidden, which `operator` says:
+    no tool draws in it nor takes its curves (docs/MESH_OVERLAY.md CAL-06,
+    CAL-11, GES-16)."""
+    said = loops.hidden_said(owner.data)
+    if said:
+        operator.report({"WARNING"}, said)
+    return bool(said)
 
 
 def active_tool(context):

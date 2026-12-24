@@ -23,21 +23,21 @@ outputs, what it made.
 | Inputs | Strict, Loose | among those, the curves whose *Follow* is Strict, the quads keeping to them, or Loose, the quads following them where they can; their marks show in their colour |
 | Inputs | Let Go | the curves the last remesh let go of, on a red band, whatever Strict and Loose say, and how many: the Strict ones it could not hold when it made nothing, or the Loose ones it made no edge along; on by default |
 | Inputs | Symmetry | the cut of the mirror of the curves on the object |
-| Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Convert to Mesh Overlay* would make curves of |
+| Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Curves from Edges* would make curves of |
 | Inputs | Marked Sharp | the edges of the mesh of the object marked sharp, in the colour of a curve marked Sharp |
 | Inputs | Marked Seams | the edges marked as seams, in the colour of a curve marked Seam |
 | Outputs | Poles | the poles of the last result, on it; not while a tool of the curves is active, where they would be taken for its points |
 | Outputs | Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
 | Outputs | Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept in the file, on the object, so that a file opened again shows them: some 35 KB for a Suzanne of 800 quads, its lines thinned to a thousandth of its size |
 
-The marked edges are drawn in the colour of the curves *Convert to Mesh Overlay* makes of them.
+The marked edges are drawn in the colour of the curves *Curves from Edges* makes of them.
 
-## Convert to Mesh Overlay
+## Curves from Edges
 
 The edges of the object reach the remesh only as curves the artist owns: seen, edited, dropped.
 The settings *Hard Edges*, *Marked Sharp* and *Marked Seams*, which had the remesh read them
 unseen, are gone; a file of before that had one on is told, in the block Input, that it is no
-longer read. The button *Convert to Mesh Overlay*, in the panel *Mesh Overlays* of the Data tab,
+longer read. The button *Curves from Edges*, in the panel *Mesh Overlays* of the Data tab,
 under the list of overlays, opens a popup:
 
 - **Source**, one of three: Hard Edges, the edges sharper than the *Angle* given in the popup that
@@ -108,20 +108,20 @@ and made curves. The forms are held as a model of the object, as the draft and t
 the menu *Show* of its modifier offers them between Source and Draft.
 
 Setting the Detail Size makes nothing. The button *Make Forms* under it, or *Forms*, before *Draft*
-under the settings, makes the forms, on a thread of their own, Blender free meanwhile, and shows them once made. While they are
-made it becomes *Stop Forms*, which interrupts the engine: the forms made before, if any, stay.
-Another Detail Size set meanwhile stops them too, and starts none. Under the Detail Size, the block
-Input counts the time while they are made, then says how long they took, with *Show Forms* and *Show
-Source* beside; it says when there are none yet, or when those held are out of date, made of another
-shape, scale or Detail Size: those can still be shown, and nothing reads them. The smaller the Detail
-Size, the longer: half the size is up to four times the triangles. The eyedropper beside the Detail
-Size picks it on the object, as the Quad Picker picks the Largest: a disc dragged on a face, as wide
-as the details to smooth out.
+under the settings, makes the forms, on a thread of their own, Blender free meanwhile, and shows
+them once made. While they are made it becomes *Stop Forms*, which interrupts the engine: the forms
+made before, if any, stay. Another Detail Size set meanwhile stops them too, and starts none. Under
+the Detail Size, the block Input counts the time while they are made, then says how long they took,
+with *Show Forms* and *Show Source* beside; it says when there are none yet, or when those held are
+out of date, made of another shape, scale or Detail Size: those can still be shown, and nothing
+reads them. The smaller the Detail Size, the longer: half the size is up to four times the
+triangles. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker picks
+the Largest: a disc dragged on a face, as wide as the details to smooth out.
 
-Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
-Inspect read the forms when the Detail Size is set. The first two make them when none are held. The
-Hard Edges of Openclare Inspect never do: they say to make the Forms, and show once these are made.
-The density painted on the object is not read there.
+Curves from Edges, the questions of *Enable Remesh Project* and the Hard Edges of Openclare Inspect
+read the forms when the Detail Size is set. The first two make them when none are held. The Hard
+Edges of Openclare Inspect never do: they say to make the Forms, and show once these are made. The
+density painted on the object is not read there.
 
 The remesh is decided on the forms too (`RemeshConfig::remesh_on_forms`): the chain runs on them, so
 the sizes from the shape and the directions of the rows are read there, not on the grain. No edge of
@@ -132,9 +132,10 @@ the triangle of the object nearest to each of their triangles; the curves and th
 laid on the forms as on any surface. The quads made are then laid on the object, each vertex at the
 nearest point of it whose face looks the same way, so that a vertex is not pulled through a thin
 wall; a bake of normals or of displacement reads the sculpt, not its forms. Remesh makes the forms
-when none are held, and holds them; stopped meanwhile, by its button or Esc, it stops them. On a ball of blocks, the quads decided on the forms have 8 poles,
-those decided on the blocks 12. The command line takes the same as `--detail-size`, a length or a
-share of the diagonal of the box round the model, as `0.5%`.
+when none are held, and holds them; stopped meanwhile, by its button or Esc, it stops them. On a
+ball of blocks, the quads decided on the forms have 8 poles, those decided on the blocks 12. The
+command line takes the same as `--detail-size`, a length or a share of the diagonal of the box round
+the model, as `0.5%`.
 
 ### Sculpting the Forms
 

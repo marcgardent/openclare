@@ -42,7 +42,7 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
 from . import (
-    attributes, edit, edit_session, hooks, loops, mirror, overlay, picking, pin_cycles, pins, point_edits, radius,
+    attributes, edit, edit_session, hooks, loops, mirror, moving, overlay, picking, pin_cycles, pins, point_edits, radius,
     selection,
     tool_state,
 )
@@ -162,6 +162,8 @@ class OPENCLARE_OT_loops_select_all(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"CANCELLED"}
+        if tool_state.hidden(self, owner):
+            return {"CANCELLED"}
         items = loops.layer(owner.data).items
         if self.action != "DESELECT":
             for k, loop in enumerate(items):
@@ -229,7 +231,7 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
             self.report({"WARNING"}, "Toggle Cyclic: choose a point of the curve")
             return {"CANCELLED"}
         done_any = False
-        for k in sorted(selection.chosen(owner)):
+        for k in sorted(edit_session.settled_sides(context, owner, selection.chosen(owner))):
             session = edit_session.Session(context, owner, k)
             if not session.curve:
                 continue
@@ -328,11 +330,6 @@ back"""
             return bpy.ops.object.openclare_loops_transform("INVOKE_DEFAULT", kind=self.kind)
 
 
-def screen(context, owner, point):
-    at = pixels.to_screen(context, owner, point)
-    return None if at is None else (at.x, at.y)
-
-
 def placed(kind, at, middle, mouse, start):
     """Where a point at `at` on the screen goes as the mouse goes from
     `start` to `mouse`: moved with it, turned round `middle`, or scaled from
@@ -369,6 +366,8 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"CANCELLED"}
+        if tool_state.hidden(self, owner):
+            return {"CANCELLED"}
         found = selection.chosen(owner)
         if not found:
             pressed = picking.take(context, owner, mouse, ("POINT",))
@@ -376,57 +375,48 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
                 return {"CANCELLED"}
             found = {pressed[1]: {pressed[2]}}
             selection.choose(owner, found)
-        self.owner, self.tree, self.start = owner, mesh_surface.surface_tree(context, owner), mouse
-        self.moving = []
-        for k, points in sorted(found.items()):
-            session = edit_session.Session(context, owner, k)
-            if not session.curve:
-                continue
-            if not session.before[1] and not session.take(session.curve):
-                continue
-            session.start = session.curve
-            ats = {n: screen(context, owner, session.curve[n][0]) for n in points if n < len(session.curve)}
-            self.moving.append((session, {n: at for n, at in ats.items() if at is not None}))
-        count = sum(len(ats) for _, ats in self.moving)
-        if not count:
+        self.owner, self.start = owner, mouse
+        alone = sum(map(len, found.values())) == 1
+        turned = alone and self.kind != "MOVE" and not self.follow
+        self.moving = moving.Moving(context, owner, found if turned or self.follow else moving.with_pins(owner, found))
+        self.tree = self.moving.tree
+        every = self.moving.ats()
+        if not every:
             return {"CANCELLED"}
-        self.handles, self.last = None, {}
-        if count == 1 and self.kind != "MOVE" and not self.follow:
+        self.handles = None
+        if turned:
             # One point alone: R and S turn and scale its handles.
-            session, ats = self.moving[0]
+            session, ats = self.moving.sessions[0]
             n = next(iter(ats))
             ends = picking.handle_ends(context, owner, session.loop, [n])[n]
-            self.handles = (n, [screen(context, owner, end) if end is not None else None for end in ends])
-        every = [at for _, ats in self.moving for at in ats.values()]
+            self.handles = (n, [moving.screen(context, owner, end) if end is not None else None for end in ends])
         self.middle = (sum(at[0] for at in every) / len(every), sum(at[1] for at in every) / len(every))
         tool_state.DRAWING.add(self)
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
     def apply(self, context, mouse):
-        torn = False
-        for session, ats in self.moving:
-            curve, closed = session.start, session.closed
-            if self.handles is not None:
-                n, ends = self.handles
-                point = curve[n][0]
-                middle = screen(context, self.owner, point) or self.middle
-                for side, end in zip((1, 2), ends):
-                    if end is None:
-                        continue
-                    place = pixels.hit(context, self.owner, self.tree, placed(self.kind, end, middle, mouse, self.start))
-                    arm = session.paper.log(point, tuple(place)) if place is not None else None
-                    if arm is not None and bezier.norm(arm) > 1e-12:
-                        curve = bezier.handle_moved(curve, closed, n, side, bezier.add(point, arm), session.surface)
-            else:
-                for n, at in ats.items():
-                    place = pixels.hit(context, self.owner, self.tree, placed(self.kind, at, self.middle, mouse, self.start))
-                    # Off the object, a point stays where it was last on it.
-                    place = self.last[id(session), n] = tuple(place) if place is not None else self.last.get((id(session), n))
-                    if place is not None:
-                        curve = bezier.moved(curve, closed, n, place, session.surface)
-            torn |= not session.take(curve, hurried=True)
-        return not torn
+        """The points after the mouse has gone to `mouse`: whether every loop
+        could be laid."""
+        if self.handles is None:
+            move = (lambda curve, _closed, n, place, surface: pins.led(curve, n, place, surface)) if self.follow else None
+            return self.moving.to(context, lambda at: placed(self.kind, at, self.middle, mouse, self.start), move=move)
+        session = self.moving.sessions[0][0]
+        n, ends = self.handles
+        n = session.where(n)
+        if n is None:
+            return False
+        curve, closed = session.start, session.closed
+        point = curve[n][0]
+        middle = moving.screen(context, self.owner, point) or self.middle
+        for side, end in zip((1, 2), ends):
+            if end is None:
+                continue
+            place = pixels.hit(context, self.owner, self.tree, placed(self.kind, end, middle, mouse, self.start))
+            arm = session.paper.log(point, tuple(place)) if place is not None else None
+            if arm is not None and bezier.norm(arm) > 1e-12:
+                curve = bezier.handle_moved(curve, closed, n, side, bezier.add(point, arm), session.surface)
+        return session.take(curve, hurried=True)
 
     def modal(self, context, event):
         if event.type == "MOUSEMOVE":
@@ -442,12 +432,11 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
             if self.follow:
                 # E: each new point that landed on a point, the connection rule.
                 project = loops.layer(self.owner.data)
-                new = {project.items[session.index].controls[n].id for session, ats in self.moving for n in ats}
+                new = {project.items[session.index].controls[n].id for session, ats in self.moving.sessions for n in ats}
                 land_new(self, context, self.owner, new)
             return {"FINISHED"}
         if event.value == "PRESS" and event.type in {"ESC", "RIGHTMOUSE"}:
-            for session, _ in self.moving:
-                session.put_back()
+            self.moving.put_back()
             self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
@@ -613,7 +602,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
             return {"PASS_THROUGH"}
         mouse = (event.mouse_region_x, event.mouse_region_y)
         owner = tool_state.target(context)
-        if owner is None:
+        if owner is None or tool_state.hidden(self, owner):
             return {"CANCELLED"}
         place = pixels.hit(context, owner, mesh_surface.surface_tree(context, owner), mouse)
         if self.on_line:
@@ -684,7 +673,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
         as on the screen, moved together, their middle to the mouse; None off
         the object."""
         tree = mesh_surface.surface_tree(context, owner)
-        ats = [screen(context, owner, place) for place in places]
+        ats = [moving.screen(context, owner, place) for place in places]
         seen = [at for at in ats if at is not None]
         if not seen:
             return [None] * len(places)
@@ -732,7 +721,7 @@ completed by a new point at the other, pinned with it"""
 
     def execute(self, context):
         owner = tool_state.target(context)
-        if owner is None:
+        if owner is None or tool_state.hidden(self, owner):
             return {"CANCELLED"}
         taken = sorted((k, n) for k, points in selection.chosen(owner).items() for n in points)
         project = loops.layer(owner.data)
@@ -805,6 +794,8 @@ Pin mode: pin what the lasso takes"""
         owner = tool_state.target(context)
         if owner is None:
             return {"PASS_THROUGH"}
+        if tool_state.hidden(self, owner):
+            return {"CANCELLED"}
         self.owner = owner
         if self.mode == "SET":
             # No key held: the header's mode (a pen).
@@ -1153,6 +1144,7 @@ class OPENCLARE_MT_loops_curve(bpy.types.Menu):
 
     def draw(self, context):
         layout = self.layout
+        layout.operator(OPENCLARE_OT_loops_join.bl_idname, text="Join")
         layout.operator(OPENCLARE_OT_loops_cyclic.bl_idname)
         layout.operator(OPENCLARE_OT_loops_split.bl_idname, text="Split")
         layout.operator(OPENCLARE_OT_loops_unpin.bl_idname, text="Unpin")

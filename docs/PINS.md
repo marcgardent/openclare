@@ -57,8 +57,8 @@ Alternatives:
 2. SYSTEM says in the header: draw a lasso; Esc gives up.
 3. USER draws a lasso.
 4. SYSTEM takes the points inside it, and the other curves whose line runs through it.
-5. SYSTEM puts a point on each curve taken, at the middle of the points taken (on the first curve, if a curve is
-   taken), moves every point taken there and connects them in the order of docs/MESH_OVERLAY.md CON-08: the two ends of one
+5. SYSTEM puts a point on each curve taken, brings all of them to the middle of the points taken, laid on the
+   surface, and connects them in the order of docs/MESH_OVERLAY.md CON-08: the two ends of one
    curve close it, the ends left fuse two by two, what is left is pinned as one pin (two ends and a curve: the ends
    fuse, then the point fused is pinned on the curve).
 
@@ -67,6 +67,10 @@ Alternatives:
 - 4b. Exactly two ends inside, nothing else: SYSTEM merges them (R3).
 - 4c. Two points or more of one curve inside: SYSTEM keeps the one nearest the middle of the points taken and leaves
   the others out (R1); if that leaves fewer than two points, it refuses and says why.
+- 5a. The points taken are pinned already, and their pins together hold two points of one curve: SYSTEM refuses and
+  says why, nothing moved (R1).
+- 5b. Two ends fuse, and a pin held a point of each of the two curves: SYSTEM removes that pin, which would hold two
+  points of the curve they make, and says so.
 - 4d. Nothing to pin: SYSTEM says so, does nothing.
 - 3a. USER presses Esc: SYSTEM does nothing.
 

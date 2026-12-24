@@ -9,7 +9,11 @@ CHOSEN = {}
 
 
 def chosen(owner):
-    """The points chosen of `owner`, those that still are."""
+    """The points chosen of `owner`, those that still are; none while the
+    overlay is hidden, whose curves no tool takes (docs/MESH_OVERLAY.md CAL-06):
+    they are chosen again once it is shown."""
+    if loops.hidden_said(owner.data):
+        return {}
     items = loops.layer(owner.data).items
     found = CHOSEN.get(owner.data.as_pointer(), {})
     kept = {k: {n for n in points if n < len(items[k].controls)} for k, points in found.items() if k < len(items)}
@@ -52,6 +56,13 @@ def choose_ids(owner, ids):
         loops.put(project, "active", k)
         loops.put(project, "control", min(found[k]))
     choose(owner, found)
+
+
+def keep_ids(owner, ids):
+    """The points of the ids `ids` still there chosen, wherever they are now:
+    the choice kept when the loops they are of were cut."""
+    choose(owner, {k: {n for n, control in enumerate(loop.controls) if control.id in ids}
+                   for k, loop in enumerate(loops.layer(owner.data).items)})
 
 
 def filtered(owner, found, kind):

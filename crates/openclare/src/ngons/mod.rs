@@ -295,6 +295,33 @@ mod tests {
     }
 
     #[test]
+    fn a_face_with_an_edge_seen_from_behind_is_refused() {
+        // A face of the bench model `part` (#331), in hundredths: the middle
+        // of its corners, below its lower side, sees an edge of that side
+        // from behind. Each quad of its subdivision keeps the right way
+        // round, and some fold on themselves.
+        let face = [
+            (49, -2),
+            (55, -2),
+            (55, 3),
+            (-38, 5),
+            (-44, 5),
+            (-44, 1),
+            (-38, 1),
+            (-27, 0),
+            (-10, -1),
+            (-5, -2),
+            (1, -2),
+            (6, -2),
+            (12, -2),
+            (28, -2),
+        ];
+        let face = face.map(|(x, y)| (x as f64, y as f64));
+        assert!(!subdivides(&face, &[true; 14], 3));
+        assert!(!subdivides(&face, &[false; 14], 3));
+    }
+
+    #[test]
     fn nothing_is_merged_across_a_held_edge_or_two_groups() {
         let sheet = plane_quads(4);
         // The line of edges at x = 0, from border to border.

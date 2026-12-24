@@ -10,6 +10,8 @@ Author, source and licence: [CREDITS.md](../../CREDITS.md).
 | ![Source](img/human_male__source.webp) | ![Modelled by hand](img/human_male__handmade.webp) | ![AutoRemesher](img/human_male__autoremesher.webp) | ![openclare](img/human_male__openclare.webp) |
 | 1 354 880 triangles | 10 590 quads | 854 quads | 2 979 quads |
 
+QuadriFlow refuses this model at its own scale. The bench then runs it once more with the model scaled by 100 and brings the output back to the source's scale (`QUADRIFLOW_RETRY` in the bench log). Measured on this model at 3000 quads asked for: 35.5 s in all, the refused attempt included, against 32.1 s for the scaled run alone (both timed under load, about 8 to 12 on 4 cores, so not fair timings). Suzanne and the ogre are unchanged by this rule, their outputs being identical to before. The QuadriFlow figures in the tables below are not regenerated: the published marks are not rebuilt in this change, and the measured QuadriFlow results of this model at 1000, 3000 and 8000 quads are in bench/results/RESULTS-*.md.
+
 ## Edge loops
 
 At 3000 quads asked for. Each loop is followed straight on through every regular vertex: it closes, comes back beside itself a quad further (a spiral), stops at an irregular vertex, or runs from a border to a border. Share of the edges on each, those of borders and of faces that are not quads left out; "—" where the mesh is not a manifold.

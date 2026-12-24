@@ -1,6 +1,6 @@
 """The hard edges of the object, shown over it in the 3D viewport while the
 checkbox Hard Edges of Openclare Inspect is on: in solid lines those
-Convert to Mesh Overlay would make curves of, sharper than the angle and
+Curves from Edges would make curves of, sharper than the angle and
 still sharp at the size of the quads asked for; in faint lines those
 sharper than the angle that the engine leaves out, too small for those
 quads (the grain of a sculpt).
@@ -334,7 +334,7 @@ def start(owner, key, now):
     try:
         engine_settings, density = engine_settings_of(owner, evaluated, source)
         # The angle of the object, whatever the remesh reads: the hard edges
-        # it shows are those Convert to Mesh Overlay would make curves of.
+        # it shows are those Curves from Edges would make curves of.
         engine_settings["edge_angle"] = round(math.degrees(owner.openclare.hard_edge_angle), 4)
         given = None if shape is not None else engine_input(
             source, BASE_PRESET, engine_settings, density, copy=True, stretch=stretch_of(owner)
@@ -556,7 +556,7 @@ def register():
         name="Hard Edges",
         description=(
             "Draw over the object its hard edges: those sharper than the angle that the quads asked for would "
-            "follow (solid), which Convert to Mesh Overlay makes curves of, and those left out, too small for the "
+            "follow (solid), which Curves from Edges makes curves of, and those left out, too small for the "
             "quads (faint). Nothing is written into the mesh"
         ),
         default=False,

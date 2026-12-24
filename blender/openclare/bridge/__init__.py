@@ -23,7 +23,7 @@ What it tells:
 - the curves are drawn outside their tool as the panel Openclare Inspect
   says, by their marks, and no longer once the model shown is applied
   (`inspect`);
-- the sources of Convert to Mesh Overlay: the hard edges, the edges marked
+- the sources of Curves from Edges: the hard edges, the edges marked
   sharp, the edges marked as seams (`SOURCES`, from `remesh.convert`), and
   the overlay written followed by the remesh;
 - the hard edges the snap of the curves and Pull to Hard Edges keep to: on
@@ -83,7 +83,7 @@ ATTRIBUTES = (
 
 
 
-# What Convert to Mesh Overlay makes curves of: the edges the remesh read
+# What Curves from Edges makes curves of: the edges the remesh read
 # before it read curves alone, made free curves with their marks.
 SOURCES = [
     overlay_convert.Source(
@@ -102,7 +102,7 @@ def overlay_written(owner, into):
 
 def convert_into(owner, key, angle=None, without=(), **options):
     """The edges of `owner` of the source `key` made curves of a new overlay
-    named after them (Convert to Mesh Overlay without its popup), leaving
+    named after them (Curves from Edges without its popup), leaving
     out those of the sources `without`, with the `options` of the source;
     returns how many."""
     return overlay_convert.write(owner, key, overlay_convert.NEW, angle=angle, without=without, **options)[1]

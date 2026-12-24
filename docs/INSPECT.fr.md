@@ -23,16 +23,16 @@ remaillage, ce qu'il lit sur l'objet, et ses sorties, ce qu'il a fait.
 | Inputs | Strict, Loose | parmi elles, les courbes dont le *Follow* est Strict, que les quads tiennent, ou Loose, que les quads suivent là où ils peuvent ; leurs marques se voient à leur couleur |
 | Inputs | Let Go | les courbes que le dernier remaillage a lâchées, sur une bande rouge, quoi que disent Strict et Loose, et leur nombre : les Strict qu'il n'a pas pu tenir quand il n'a rien fait, ou les Loose le long desquelles il n'a fait aucune arête ; cochée par défaut |
 | Inputs | Symmetry | la coupe du miroir des courbes sur l'objet |
-| Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Convert to Mesh Overlay* ferait courbes |
+| Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Curves from Edges* ferait courbes |
 | Inputs | Marked Sharp | les arêtes du maillage de l'objet marquées sharp, de la couleur d'une courbe marquée Sharp |
 | Inputs | Marked Seams | les arêtes marquées seam, de la couleur d'une courbe marquée Seam |
 | Outputs | Poles | les pôles du dernier résultat, sur lui ; pas tant qu'un outil des courbes est actif, où on les prendrait pour ses points |
 | Outputs | Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
 | Outputs | Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé dans le fichier, sur l'objet, pour qu'un fichier rouvert les montre : quelque 35 Ko pour une Suzanne de 800 quads, ses lignes allégées au millième de sa taille |
 
-Les arêtes marquées sont dessinées de la couleur des courbes qu'en fait *Convert to Mesh Overlay*.
+Les arêtes marquées sont dessinées de la couleur des courbes qu'en fait *Curves from Edges*.
 
-## Convert to Mesh Overlay
+## Curves from Edges
 
 Les arêtes de l'objet n'arrivent au remaillage que sous forme de courbes qui appartiennent à
 l'artiste : vues, éditées, abandonnées. Les réglages *Hard Edges*, *Marked Sharp* et *Marked Seams*,
@@ -114,36 +114,37 @@ dessinées et changées en courbes. Les formes sont gardées comme un modèle de
 brouillon et le maillage raffiné : le menu *Show* de son modificateur les propose entre Source et
 Draft.
 
-Régler Detail Size ne fait rien. Le bouton *Make Forms* dessous, ou *Forms*, avant *Draft* sous les réglages, fait les formes,
-dans un thread à part, Blender restant libre, et les montre une fois faites. Pendant qu'elles se font
-il devient *Stop Forms*, qui interrompt le moteur : les formes faites avant, s'il y en a, restent. Une
-autre Detail Size réglée pendant ce temps les arrête aussi, et n'en lance pas. Sous Detail Size, le
-bloc Input compte le temps pendant qu'elles se font, puis dit combien elles ont pris, avec *Show
-Forms* et *Show Source* à côté ; il dit quand il n'y en a pas encore, ou quand celles gardées sont
-périmées, faites d'une autre forme, d'une autre échelle ou d'une autre Detail Size : on peut encore
-les montrer, et rien ne les lit. Plus Detail Size est petite, plus c'est long : la moitié de la taille
-donne jusqu'à quatre fois plus de triangles. La pipette à côté de Detail Size la choisit sur l'objet,
-comme le Quad Picker choisit Largest : un disque tiré sur une face, aussi large que les détails à
-lisser.
+Régler Detail Size ne fait rien. Le bouton *Make Forms* dessous, ou *Forms*, avant *Draft* sous les
+réglages, fait les formes, dans un thread à part, Blender restant libre, et les montre une fois
+faites. Pendant qu'elles se font il devient *Stop Forms*, qui interrompt le moteur : les formes
+faites avant, s'il y en a, restent. Une autre Detail Size réglée pendant ce temps les arrête aussi,
+et n'en lance pas. Sous Detail Size, le bloc Input compte le temps pendant qu'elles se font, puis
+dit combien elles ont pris, avec *Show Forms* et *Show Source* à côté ; il dit quand il n'y en a pas
+encore, ou quand celles gardées sont périmées, faites d'une autre forme, d'une autre échelle ou
+d'une autre Detail Size : on peut encore les montrer, et rien ne les lit. Plus Detail Size est
+petite, plus c'est long : la moitié de la taille donne jusqu'à quatre fois plus de triangles. La
+pipette à côté de Detail Size la choisit sur l'objet, comme le Quad Picker choisit Largest : un
+disque tiré sur une face, aussi large que les détails à lisser.
 
-Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
-Inspect lisent les formes quand Detail Size est réglé. Les deux premiers les font quand aucune n'est
-gardée. Les Hard Edges d'Openclare Inspect n'en font jamais : ils disent de faire les Forms, et se
-montrent une fois les formes faites. La densité peinte sur l'objet n'y est pas lue.
+Curves from Edges, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare Inspect
+lisent les formes quand Detail Size est réglé. Les deux premiers les font quand aucune n'est gardée.
+Les Hard Edges d'Openclare Inspect n'en font jamais : ils disent de faire les Forms, et se montrent
+une fois les formes faites. La densité peinte sur l'objet n'y est pas lue.
 
 Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne
 sur elles, si bien que les tailles tirées de la forme et les directions des rangées s'y lisent, et
 non sur le grain. Aucune arête des formes n'est lue par son angle : les arêtes vives n'atteignent le
 remesh que comme les courbes dessinées sur l'objet, celles trouvées sur les formes une fois
-converties. Ce qui a été peint ou dessiné sur l'objet est reporté : la densité au point de l'objet le
-plus proche de chaque sommet des formes, le matériau du triangle de l'objet le plus proche de chacun
-de leurs triangles ; les courbes et les pôles sont des points, posés sur les formes comme sur toute
-surface. Les quads faits sont ensuite posés sur l'objet, chaque sommet au point le plus proche dont
-la face regarde du même côté, pour qu'aucun sommet ne passe à travers une paroi fine ; un bake de
-normales ou de déplacement lit la sculpture, pas ses formes. Remesh fait les formes quand aucune
-n'est tenue, et les garde ; arrêté pendant ce temps, par son bouton ou Esc, il les arrête. Sur une boule de blocs, les quads décidés sur les formes ont 8 pôles,
-ceux décidés sur les blocs 12. La ligne de commande prend la même chose avec `--detail-size`, une
-longueur ou une part de la diagonale de la boîte autour du modèle, comme `0.5%`.
+converties. Ce qui a été peint ou dessiné sur l'objet est reporté : la densité au point de l'objet
+le plus proche de chaque sommet des formes, le matériau du triangle de l'objet le plus proche de
+chacun de leurs triangles ; les courbes et les pôles sont des points, posés sur les formes comme sur
+toute surface. Les quads faits sont ensuite posés sur l'objet, chaque sommet au point le plus proche
+dont la face regarde du même côté, pour qu'aucun sommet ne passe à travers une paroi fine ; un bake
+de normales ou de déplacement lit la sculpture, pas ses formes. Remesh fait les formes quand aucune
+n'est tenue, et les garde ; arrêté pendant ce temps, par son bouton ou Esc, il les arrête. Sur une
+boule de blocs, les quads décidés sur les formes ont 8 pôles, ceux décidés sur les blocs 12. La
+ligne de commande prend la même chose avec `--detail-size`, une longueur ou une part de la diagonale
+de la boîte autour du modèle, comme `0.5%`.
 
 ### Sculpter les formes
 

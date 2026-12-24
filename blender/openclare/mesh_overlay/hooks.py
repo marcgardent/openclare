@@ -26,10 +26,10 @@ drawn but the curves, nothing said in their list but their names.
   outside the Loops tool, by its marks; the tool shows every curve.
 - `curve_band(loop)`: a colour (four floats) the curve `loop` is drawn on
   a wide band of, under its line, to stand out; None for none.
-- `convert_sources`: what Convert to Mesh Overlay makes curves of
+- `convert_sources`: what Curves from Edges makes curves of
   (`convert.Source`), in the order its popup lists them; with none, the
   edges of the mesh marked sharp or as seams are not known as anything.
-- `overlay_written(owner, overlay)`: Convert to Mesh Overlay wrote curves
+- `overlay_written(owner, overlay)`: Curves from Edges wrote curves
   of `owner` into `overlay`.
 - `hard_edges_of(owner)`: the hard edges the snap and Pull to Hard Edges
   keep to in place of the folds of the mesh, as `mesh_surface.hard_edges`

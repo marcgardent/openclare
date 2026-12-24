@@ -12,7 +12,7 @@ import math
 import bpy
 
 from ..base import bezier, mesh_surface
-from . import loops, mirror, pin_cycles
+from . import loops, mirror, pin_cycles, selection
 
 # A line converted from edges that turns by more than this has a corner
 # there: the ring of a prism of eight sides goes through its vertices.
@@ -25,7 +25,6 @@ class Session:
 
     def __init__(self, context, owner, index):
         self.owner, self.index = owner, index
-        self.loop = loops.layer(owner.data).items[index]
         self.closed = self.loop.closed and len(self.loop.points) > 2
         self.surface = mesh_surface.surface_of(mesh_surface.surface_tree(context, owner))
         self.step = mesh_surface.step_of(owner)
@@ -50,38 +49,168 @@ class Session:
                     self.curve = curve
                     break
         self.start = self.curve
+        # The side of the mirror kept of a loop that crosses its cut, at the
+        # first curve taken; 0 when it does not cross it.
+        self.side = mirror.crossed_side(owner, self.loop)
+        # Once cut there: what the loop was, and where its points went.
+        self.uncut, self.went = None, None
 
-    def take(self, curve, hurried=False, kept=None):
+    @property
+    def loop(self):
+        """The loop, looked up each time: one added moves them all."""
+        return loops.layer(self.owner.data).items[self.index]
+
+    def where(self, n):
+        """The index now of the control point that was `n` when the session
+        began: another one once the loop was cut at the mirror, None for a
+        point that went with the side not kept."""
+        return n if self.went is None else self.went.get(n)
+
+    def take(self, curve, hurried=False, kept=None, whole=False):
         """`curve` made that of the loop, if it can be laid whole: whether it
-        was. `hurried` while the mouse moves; `kept` as for `loops.set_curve`."""
+        was. `hurried` while the mouse moves; `kept` as for `loops.set_curve`.
+        A loop that crosses the cut of the mirror keeps the side where it
+        lies most (docs/MESH_OVERLAY.md MIR-24), but if `whole`: moved by its
+        pins, or with the mesh, it is not what the gesture takes."""
         if not curve:
             return False
+        if kept is not None and len(kept) != len(curve):
+            kept = None
+        if self.side and not whole:
+            parts = mirror.parts(self, curve, self.side)
+            if parts:
+                return self.take_part(curve, parts, hurried, kept)
+        return self.write(curve, hurried, kept, whole=whole and self.side != 0)
+
+    def write(self, curve, hurried, kept, held=(), whole=False):
+        """`curve` clipped, laid and written: whether it could be."""
         # Clipped at the cut of the mirror, the points beyond it held there,
         # an end held there leaving it square, by a shorter handle where a
         # long one cannot be laid.
         for share in mirror.SQUARED_SHARES:
-            clipped, held, axis = mirror.clipped(self, curve, share)
+            clipped, on_cut, axis = mirror.clipped(self, curve, share, kept, held, whole)
             line, torn = self.lay(clipped, self.closed)
             if not torn and len(line) >= 2:
                 break
-            if not held:
+            if not on_cut:
                 return False
         else:
             return False
         curve = clipped
         self.curve = curve
-        loops.set_curve(self.loop, curve, line, self.closed, kept if kept is not None and len(kept) == len(curve) else None)
-        if held:
-            mirror.hold(self.loop, held, axis)
+        loops.set_curve(self.loop, curve, line, self.closed, kept)
+        if on_cut:
+            mirror.hold(self.loop, on_cut, axis)
         # The points pinned on this loop follow it (`pins`).
         impose(bpy.context, self.owner, {self.index}, hurried)
         return True
 
+    def take_part(self, curve, parts, hurried, kept):
+        """The first of `parts` (`mirror.parts` of `curve`) made the loop, the
+        others loops of their own with its settings; each point keeps its id
+        and its pin. Whether it could be: else nothing is changed."""
+        project = loops.layer(self.owner.data)
+        loops.give_ids(project)
+        uncut = Uncut(self)
+        was = [tuple(control.co) for control in self.loop.controls]
+        kept = kept if kept is not None else loops.kept_controls(was, curve) if was else [None] * len(curve)
+        started = mirror.parts(self, self.start, self.side) if len(curve) == len(self.start) else parts
+        first = parts[0]
+        # The same part of the curve the session began with.
+        start = max(started, key=lambda part: len(set(part.origin) & set(first.origin) - {None}), default=first)
+        for part in parts[1:]:
+            uncut.added.append(self.split_off(part, kept))
+        closed, self.closed = self.closed, False
+        side, self.side = self.side, 0
+        if not self.write(first.curve, hurried, [None if n is None else kept[n] for n in first.origin], first.held):
+            self.closed, self.side = closed, side
+            uncut.put_back()
+            return False
+        self.uncut, self.start = uncut, start.curve
+        self.went = {n: k for k, n in enumerate(start.origin) if n is not None}
+        selection.keep_ids(self.owner, uncut.chosen)
+        return True
+
+    def split_off(self, part, kept):
+        """`part` of the curve made a loop of its own, its points taking the
+        ids and the pins they had in this one: the id of its first point."""
+        project = loops.layer(self.owner.data)
+        # Adding to the collection moves its items: each looked up again.
+        loops.add(self.owner.data, [control[0] for control in part.curve], False, loops.marks_of(self.loop))
+        index = len(project.items) - 1
+        for name in loops.handed_on():
+            loops.put(project.items[index], name, getattr(self.loop, name))
+        with quiet():
+            fresh = Session(bpy.context, self.owner, index)
+            fresh.side = 0
+            fresh.write(part.curve, False, [None] * len(part.curve), part.held)
+        for control, n in zip(project.items[index].controls, part.origin):
+            if n is not None and kept[n] is not None:
+                old = self.loop.controls[kept[n]]
+                control.id, control.pin_kind, control.pin_target = old.id, old.pin_kind, old.pin_target
+                old.id = 0
+                pin_cycles.unpin(old)
+        return project.items[index].controls[0].id
+
     def put_back(self):
-        points, curve = self.before
-        loops.set_curve(self.loop, curve, points, self.closed)
+        if self.uncut is not None:
+            self.uncut.put_back()
+            self.closed, self.side = self.uncut.closed, self.uncut.side
+            self.start, self.uncut, self.went = self.uncut.start, None, None
+        else:
+            points, curve = self.before
+            loops.set_curve(self.loop, curve, points, self.closed)
         self.curve = self.start
         impose(bpy.context, self.owner, {self.index})
+
+
+class Uncut:
+    """A loop as it was before it was cut at the mirror (`Session.take_part`),
+    with every pin of its overlay and the points chosen, to put it all back."""
+
+    def __init__(self, session):
+        self.session, self.owner = session, session.owner
+        self.closed, self.side, self.start = session.closed, session.side, session.start
+        project = loops.layer(self.owner.data)
+        self.points = [tuple(getattr(control, name) for name in loops.KEPT) for control in session.loop.controls]
+        self.pins = {one: (control.pin_kind, control.pin_target) for one, (_, _, control) in pin_cycles.by_id(project).items()}
+        self.chosen = selection.chosen_ids(self.owner)
+        # The loops its other parts were made, by the id of a point of each.
+        self.added = []
+
+    def put_back(self):
+        project, session = loops.layer(self.owner.data), self.session
+        for one in self.added:
+            found = pin_cycles.by_id(project).get(one)
+            if found is not None:
+                project.items.remove(found[0])
+        points, curve = session.before
+        loops.set_curve(session.loop, curve, points, self.closed)
+        for control, values in zip(session.loop.controls, self.points):
+            for name, value in zip(loops.KEPT, values):
+                setattr(control, name, value)
+        for one, (_, _, control) in pin_cycles.by_id(project).items():
+            if one in self.pins:
+                control.pin_kind, control.pin_target = self.pins[one]
+        selection.keep_ids(self.owner, self.chosen)
+
+
+def settled_sides(context, owner, found):
+    """The control points `found`, {loop: indices}, where they are once each
+    of their loops that crosses the cut of the mirror has been cut there
+    (docs/MESH_OVERLAY.md MIR-24): what a gesture that takes points by their
+    index does first. A point that went with the side not kept is left out."""
+    after = {}
+    for k, points in found.items():
+        loop = loops.layer(owner.data).items[k]
+        if not mirror.crossed_side(owner, loop):
+            after[k] = set(points)
+            continue
+        session = Session(context, owner, k)
+        if session.curve:
+            session.take(session.curve)
+        after[k] = {session.where(n) for n in points} - {None}
+    return after
 
 
 # How many times the pins are imposed in a row, each loop moved telling the
@@ -92,8 +221,15 @@ STILL = 1e-3
 # A pin being imposed: the writes it makes impose none.
 IMPOSING = [False]
 # Where each control point was when the pins were last imposed, by the
-# address of the mesh: {id: position}. What moved since is what was dragged.
+# overlay (`last_key`): {id: position}. What moved since is what was dragged.
 LAST = {}
+
+
+def last_key(owner):
+    """The overlay of `owner` worked in, as `LAST` knows it: the ids of the
+    points are of one overlay, two overlays give the same. By its name too, so
+    that an overlay that takes the index of one removed is not taken for it."""
+    return owner.data.as_pointer(), loops.layer_index(owner.data), loops.layer(owner.data).name
 
 
 def give_points(context, owner, k):
@@ -135,9 +271,9 @@ class Loops:
             self.sessions[k] = session if session.curve else None
         return self.sessions[k]
 
-    def take(self, k, curve):
+    def take(self, k, curve, whole=False):
         session = self[k]
-        return session is not None and session.take(curve, hurried=self.hurried)
+        return session is not None and session.take(curve, hurried=self.hurried, whole=whole)
 
 
 def curve_now(project, k):
@@ -162,7 +298,7 @@ def impose(context, owner, moved, hurried=False, settle=False):
 def remember(owner, found=None):
     """Where the control points of `owner` are now, for the next `impose`."""
     found = pin_cycles.by_id(loops.layer(owner.data)) if found is None else found
-    LAST[owner.data.as_pointer()] = {one: tuple(control.co) for one, (_, _, control) in found.items()}
+    LAST[last_key(owner)] = {one: tuple(control.co) for one, (_, _, control) in found.items()}
 
 
 def _impose(context, owner, project, changed, hurried, settle):
@@ -173,7 +309,7 @@ def _impose(context, owner, project, changed, hurried, settle):
     moved_now = set()
     for _ in range(ROUNDS):
         found = pin_cycles.tidy(project)
-        places = _places(context, owner, found, LAST.get(owner.data.as_pointer(), {}), changed, still, settle)
+        places = _places(context, owner, found, LAST.get(last_key(owner), {}), changed, still, settle)
         remember(owner, found)
         if not places:
             break
@@ -228,6 +364,6 @@ def _moved(sessions, places):
         for n, place in moves.items():
             if n < len(curve):
                 curve = bezier.moved(curve, session.closed, n, place, session.surface)
-        if sessions.take(k, curve):
+        if sessions.take(k, curve, whole=True):
             changed.add(k)
     return changed

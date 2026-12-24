@@ -104,9 +104,9 @@ shares = []
 real_clipped, real_laying = mirror.clipped, mesh_surface.laying
 
 
-def clipped(session, curve, share=1.0):
+def clipped(session, curve, share=1.0, *others):
     shares.append(share)
-    return real_clipped(session, curve, share)
+    return real_clipped(session, curve, share, *others)
 
 
 def laying(context, owner, step):

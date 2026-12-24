@@ -256,16 +256,53 @@ NO_OVERLAY = NoOverlay()
 FIRST = "Overlay"
 
 
+# The overlay worked in for a while in place of the active one, by its index,
+# for each mesh by its address (`working_in`).
+WORKED = {}
+
+
+class working_in:
+    """The overlay `index` of `mesh` taken for the active one by all that asks
+    `layer`, for the time of a `with`: how the curves of an overlay that is
+    not active follow the mesh (docs/MESH_OVERLAY.md SUI-06). The choice of
+    the artist, `MeshOverlays.active`, is not touched."""
+
+    def __init__(self, mesh, index):
+        self.key, self.index = mesh.as_pointer(), index
+
+    def __enter__(self):
+        self.was = WORKED.get(self.key)
+        WORKED[self.key] = self.index
+
+    def __exit__(self, *_):
+        if self.was is None:
+            del WORKED[self.key]
+        else:
+            WORKED[self.key] = self.was
+
+
+def layer_index(mesh):
+    """The index of the active overlay of `mesh`, or of the one worked in
+    (`working_in`)."""
+    return WORKED.get(mesh.as_pointer(), mesh.mesh_overlays.active) if WORKED else mesh.mesh_overlays.active
+
+
 def layer(mesh):
-    """The active overlay of `mesh`, the one the tools draw in; `NO_OVERLAY`
-    if it has none."""
+    """The active overlay of `mesh`, the one the tools draw in, or the one
+    worked in (`working_in`); `NO_OVERLAY` if it has none."""
     overlays = mesh.mesh_overlays
-    index = overlays.active
+    index = layer_index(mesh)
     return overlays.items[index] if 0 <= index < len(overlays.items) else NO_OVERLAY
 
 
 def overlay_of(curve):
     """The overlay `curve` is a curve of."""
+    # Looked for by hand first: Blender finds the path of a property by going
+    # over those of the mesh, its vertices and faces with them, half a second
+    # for 100,000 faces in Edit Mode.
+    for one in getattr(curve.id_data, "mesh_overlays", NO_OVERLAY).items:
+        if any(other == curve for other in one.items):
+            return one
     path = curve.path_from_id()
     return curve.id_data.path_resolve(path[: path.rindex(".items[")])
 
@@ -289,6 +326,13 @@ def layer_to_write(mesh):
     """The active overlay of `mesh`, made if it has none."""
     found = layer(mesh)
     return add_layer(mesh) if found is NO_OVERLAY else found
+
+
+def hidden_said(mesh):
+    """Why nothing is drawn nor taken in the active overlay of `mesh`, when it
+    is hidden (docs/MESH_OVERLAY.md CAL-06, CAL-11); None when it is shown."""
+    overlay = layer(mesh)
+    return None if overlay.show else f"The overlay {overlay.name} is hidden: show it with its eye to work in it"
 
 
 def shown_layers(mesh):
@@ -479,6 +523,12 @@ def made_curve(context, owner, loop, points, closed, tolerance):
         set_points(loop, points, closed)
     else:
         set_curve(loop, found[0], found[1], closed)
+
+
+def handed_on():
+    """What a loop cut in pieces hands on to them: its mirror, its eye and
+    its attributes (`attributes`)."""
+    return ("mirror", "hide", *attributes.names())
 
 
 def visible(loop):

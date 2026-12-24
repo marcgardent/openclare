@@ -444,21 +444,20 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Quads Around Thin Parts",
         description=(
-            "Beta. Fewest quads that go round a thin part, a finger or the tip of an ear: smaller quads there and "
-            "larger elsewhere, for the part to keep its volume instead of coming out flat. 0 does not look "
-            "at thickness"
+            "Beta. Fewest quads that go round a thin part, a finger: smaller quads there and larger elsewhere, "
+            "for the part to keep its volume instead of coming out flat. 0 does not look at thickness"
         ),
         default=6,
         min=0,
         soft_max=16,
     )
     # Read only in files of before the remesh read curves alone: the edges
-    # these followed are made curves by Convert to Mesh Overlay, and the
+    # these followed are made curves by Curves from Edges, and the
     # panel says that they are no longer read (`legacy_inputs`).
     use_hard_edges: bpy.props.BoolProperty(
         options=set(),
         name="Hard Edges",
-        description="Read only in files of before: the remesh followed the hard edges. Convert to Mesh Overlay makes "
+        description="Read only in files of before: the remesh followed the hard edges. Curves from Edges makes "
         "them curves",
         default=False,
     )
@@ -466,7 +465,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Angle",
         description="How sharp an edge of the object must be to be a hard edge: drawn by Openclare Inspect, made "
-        "curves by Convert to Mesh Overlay, and shaded sharp by Shading By Angle",
+        "curves by Curves from Edges, and shaded sharp by Shading By Angle",
         subtype="ANGLE",
         default=math.radians(30.0),
         min=0.0,
