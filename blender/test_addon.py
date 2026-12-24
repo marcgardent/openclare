@@ -881,7 +881,7 @@ ring = openclare.base.trace.resampled([tuple(point) for point in loop[0]], step,
 belt = openclare.mesh_overlay.loops.add(ball.data, ring, True, (True, False))
 openclare.mesh_overlay.loops.made_curve(bpy.context, ball, belt, ring, True, step)
 # Fitted in space but laid rolled on the surface, a ring takes a few more
-# control points than a fit made on the surface would (S3 of SURFACE_BEZIER).
+# control points than a fit made on the surface would (SUR-20 of SURFACE_BEZIER).
 assert belt.closed and belt.sharp and 2 <= len(belt.controls) <= 6, len(belt.controls)
 print("CUT a loop of", len(loop[0]), "points round the ball, made", len(belt.controls), "control points")
 project.items.clear()
