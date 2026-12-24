@@ -47,9 +47,9 @@ from ..mesh_overlay import (
 )
 from ..remesh import (
     convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
-    picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown,
+    picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
-from ..remesh.legacy import adopt_preset, adopt_scene_settings, after_loading
+from ..remesh.legacy import after_loading
 from . import inspect as inspect_panel
 
 CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *removal.CLASSES, *panels.CLASSES)
@@ -223,7 +223,27 @@ def overlays_after_loading(*_):
     migrate_overlays()
 
 
+@bpy.app.handlers.persistent
+@errors.guarded
+def forget_closed_file(*_):
+    """Another file: what the panel held of the one before goes. Its timers
+    are gone with it, but not what they would have cleared."""
+    setup.forget()
+    convert.forget()
+    loop_rows.forget()
+    watching.stop()
+
+
+def adopt_open_file():
+    """The file open when the add-on is enabled, taken over as one being
+    read is."""
+    after_loading()
+    overlays_after_loading()
+    shown.adopt_holders()
+
+
 HANDLERS = (
+    (bpy.app.handlers.load_post, forget_closed_file),
     (bpy.app.handlers.load_post, after_loading),
     (bpy.app.handlers.load_post, overlays_after_loading),
 )
@@ -382,23 +402,20 @@ def register(package, folder):
     for handlers, handler in HANDLERS:
         handlers.append(handler)
     bpy.utils.register_preset_path(folder)
-    # The file open now, when Blender lets it be read (a script, not the
-    # start of Blender: there, the file is read after, and the handler does
-    # it).
-    try:
-        for scene in bpy.data.scenes:
-            adopt_scene_settings(scene)
-        for owner in bpy.data.objects:
-            adopt_preset(owner.openclare)
-        migrate_overlays()
-        shown.adopt_holders()
-    except AttributeError:
-        pass
+    # The file open now. Blender keeps it from being read while it enables an
+    # add-on (the preferences, its own start): then a moment after, and a
+    # file read meanwhile has its handlers.
+    if hasattr(bpy.data, "objects"):
+        adopt_open_file()
+    else:
+        bpy.app.timers.register(adopt_open_file, first_interval=0.0)
 
 
 def unregister(folder):
     if job.RUNNING is not None:
         job.RUNNING.stop.set()
+    if bpy.app.timers.is_registered(adopt_open_file):
+        bpy.app.timers.unregister(adopt_open_file)
     experimental.unregister()
     preferences.unregister()
     column.tools(False)

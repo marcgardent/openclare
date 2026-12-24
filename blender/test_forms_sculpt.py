@@ -126,7 +126,7 @@ print("DONE: the sculpt stored as the Forms, triangulated, laid on the source; t
 
 # The source changes: the sculpt stays, said so, and is laid on it anew
 # when read.
-generations.state.generations[cube.name] = generations.generation_of(cube.name) + 1
+generations.state.generations[cube.session_uid] = generations.generation_of(cube.name) + 1
 assert forms.held(cube) == holder
 assert forms.status_of(cube)[0] == "Forms sculpted; the source changed since"
 given = forms.given_of(cube, context.evaluated_depsgraph_get())
@@ -186,7 +186,7 @@ bpy.ops.wm.save_as_mainfile(filepath=path)
 bpy.ops.wm.open_mainfile(filepath=path)
 cube = bpy.data.objects["Cube"]
 copy = forms_sculpt.copy_of(cube)
-assert copy is not None and cube.name in forms_sculpt.HIDDEN
+assert copy is not None and cube.session_uid in forms_sculpt.HIDDEN
 context.view_layer.objects.active = copy
 bpy.ops.object.openclare_forms_done()
 assert forms_sculpt.copy_of(cube) is None and not cube.hide_get() and forms.sculpted(cube)

@@ -244,8 +244,8 @@ def draw_hard_search(layout, owner):
     and what it came to."""
     if convert.searching(owner):
         layout.box().label(text=f"Finding the hard edges of {owner.name}…", icon="TIME")
-    elif setup.FOUND.get(owner.name):
-        layout.label(text=setup.FOUND[owner.name], icon="INFO")
+    elif setup.FOUND.get(owner.session_uid):
+        layout.label(text=setup.FOUND[owner.session_uid], icon="INFO")
 
 
 def draw_let_go(layout, owner, settings):

@@ -386,11 +386,11 @@ assert forms.given_of(ball, context.evaluated_depsgraph_get()).forms is not None
 assert forms.held(ball) != held == forms.held(copy) and forms.sculpted(ball) and forms.sculpted(copy)
 assert not forms.source_changed(ball)
 # A copy given the name of one deleted: its forms are not taken for those.
-name = copy.name
+name, uid = copy.name, copy.session_uid
 forms.start(copy)
 select(copy)
 bpy.ops.object.delete()
-forms.MADE_AT = {key: made - 1 if key[0] == name else made for key, made in forms.MADE_AT.items()}
+forms.MADE_AT = {key: made - 1 if key[0] == uid else made for key, made in forms.MADE_AT.items()}
 copy, = duplicate(ball)
 assert copy.name == name and forms.held(copy) == forms.held(ball) and not forms.source_changed(copy)
 print("FORMS: made again and sculpted, those of the others stay")

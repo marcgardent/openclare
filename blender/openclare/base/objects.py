@@ -2,6 +2,7 @@
 scale of an object bears on what is asked for. What an object was remeshed
 from is the remesh's (`remesh.results`)."""
 
+import bpy
 import numpy
 
 
@@ -16,6 +17,14 @@ def object_to_remesh(context):
     """The object the panel is about, if it is a mesh; None otherwise."""
     chosen = shown_object(context)
     return chosen if chosen is not None and chosen.type == "MESH" else None
+
+
+def object_of(uid):
+    """The object whose `session_uid` is `uid`, whatever it is named now;
+    None if there is none. What is kept of an object beyond the call that
+    reads it is kept by this number: a name changes, and another file may
+    give it to another object."""
+    return next((each for each in bpy.data.objects if each.session_uid == uid), None)
 
 
 def scale_of(owner):
