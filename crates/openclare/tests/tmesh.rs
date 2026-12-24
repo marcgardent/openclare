@@ -65,6 +65,15 @@ fn check_structure(tmesh: &TMesh) {
     // Round a node, every arc that touches it is listed once.
     let listed: usize = tmesh.nodes.iter().map(|node| node.arcs.len()).sum();
     assert_eq!(listed, 2 * tmesh.arcs.len());
+
+    // The arcs of a trace, end to end, are the whole of it.
+    let mut lengths = vec![0.0; tmesh.traces.len()];
+    for arc in &tmesh.arcs {
+        lengths[arc.trace as usize] += arc.length;
+    }
+    let longest = lengths.iter().copied().fold(0.0, f64::max);
+    assert!(longest > 0.0);
+    assert!((report.longest_trace - longest).abs() < 1e-9, "{} for {longest}", report.longest_trace);
 }
 
 #[test]
@@ -93,6 +102,7 @@ fn the_cuts_of_a_cube_are_its_edges() {
     assert_eq!((report.singularities, report.traces, report.off_grid_edges), (8, 0, 0));
     assert_eq!((report.nodes, report.arcs, report.patches), (8, 12, 6));
     assert_eq!(report.t_junctions, 0);
+    assert!((report.longest_trace - 20.0).abs() < 1e-3, "{}", report.longest_trace);
     for arc in &tmesh.arcs {
         assert!(arc.feature && !arc.border);
         // An edge of a cube of side 2, in quads of 0.1.

@@ -151,3 +151,23 @@ fn optimizers_are_reachable_by_name_and_keep_changes_nothing() {
     assert_eq!(first.angles, second.angles);
     assert_eq!(first.indices, second.indices);
 }
+
+#[test]
+fn singularities_of_several_quarter_turns_are_split_and_counted() {
+    let mut work = as_is(&primitives::icosphere(3));
+    work.imposed = vec![(0, 2), (100, -2), (200, 3)];
+    let before = field(&work, 0.0);
+    for &(v, index) in &work.imposed {
+        assert_eq!(before.indices[v as usize], index);
+    }
+    // One quarter turn stays on each, the others go to neighbours.
+    let extra: usize = before.indices.iter().map(|index| index.unsigned_abs().saturating_sub(1) as usize).sum();
+    assert_eq!(extra, 1 + 1 + 2);
+    // No pair within reach: nothing but the splitting.
+    let (after, report) = cancel_within(&work, &before, 0.0, 1.0, Some(0.0));
+    assert_eq!((report.split, report.tried, report.cancelled), (extra, 0, 0));
+    assert!(after.indices.iter().all(|index| index.abs() <= 1), "{:?}", after.singularities());
+    assert_eq!(after.total_index(), before.total_index());
+    assert_eq!((report.singularities_before, report.singularities_after), (count(&before), count(&before) + extra));
+    assert_eq!(count(&after), report.singularities_after);
+}
