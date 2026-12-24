@@ -27,33 +27,41 @@ From 0 to 100; how they are made is in [SCORES.md](../../bench/results/SCORES.md
 
 ### 1000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| openclare-uniform | 1002 | **94** | 100 | 100 | 100 | 79 | 100 | 71 | 88 | 99 | 79 |
-| **openclare** | 1010 | **94** | 100 | 100 | 100 | 84 | 100 | 61 | 86 | 96 | 77 |
-| integer-grid | 867 | **84** | 100 | 100 | 90 | 65 | 100 | 31 | — | 47 | 65 |
-| instant-meshes | 1036 | **74** | 100 | 32 | 100 | 70 | 84 | 0 | — | 86 | 87 |
-| autoremesher | 400 | **70** | 100 | 94 | 74 | 66 | 100 | 21 | 31 | 0 | 100 |
-| quadriflow | 941 | **59** | 80 | 31 | 93 | 71 | 100 | 0 | 0 | 76 | 85 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| openclare-uniform | 1002 | **94** | 100 | 100 | 100 | 79 | — | 100 | 71 | 88 | 99 | 82 |
+| **openclare** | 1010 | **94** | 100 | 100 | 100 | 84 | — | 100 | 61 | 86 | 96 | 67 |
+| quadwild-bimdf | 976 | **86** | 100 | 95 | 99 | 71 | — | 100 | 70 | 50 | 90 | 39 |
+| integer-grid | 835 | **77** | 100 | 100 | 90 | 73 | — | 100 | 20 | 29 | 34 | 62 |
+| instant-meshes-jakob | 998 | **70** | 100 | 57 | 100 | 62 | — | 98 | 0 | 0 | 99 | 100 |
+| autoremesher | 400 | **70** | 100 | 94 | 74 | 66 | — | 100 | 21 | 31 | 0 | 100 |
+| instant-meshes | 1036 | **69** | 100 | 32 | 100 | 70 | — | 84 | 0 | 34 | 86 | 96 |
+| quadriflow | 941 | **59** | 80 | 31 | 93 | 71 | — | 100 | 0 | 0 | 76 | 89 |
 
 ### 3000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **openclare** | 3047 | **94** | 100 | 100 | 100 | 95 | 100 | 72 | 73 | 94 | 66 |
-| openclare-uniform | 2976 | **91** | 100 | 100 | 100 | 93 | 100 | 64 | 51 | 97 | 70 |
-| integer-grid | 2507 | **90** | 100 | 100 | 100 | 90 | 100 | 62 | — | 34 | 66 |
-| autoremesher | 1165 | **80** | 97 | 100 | 91 | 87 | 100 | — | 50 | 0 | 100 |
-| instant-meshes | 3090 | **80** | 100 | 47 | 100 | 80 | 100 | 1 | — | 88 | 87 |
-| quadriflow | 2781 | **59** | 60 | 35 | 96 | 83 | 100 | 3 | 15 | 71 | 81 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| openclare-uniform | 2971 | **95** | 100 | 100 | 100 | 94 | — | 100 | 64 | 82 | 96 | 63 |
+| **openclare** | 3047 | **94** | 100 | 100 | 100 | 95 | — | 100 | 72 | 73 | 94 | 68 |
+| quadwild-bimdf | 2966 | **86** | 100 | 93 | 97 | 83 | — | 100 | 36 | 50 | 95 | 39 |
+| autoremesher | 1165 | **80** | 97 | 100 | 91 | 87 | — | 100 | — | 50 | 0 | 95 |
+| instant-meshes-jakob | 3058 | **79** | 100 | 70 | 100 | 81 | — | 100 | 0 | 32 | 92 | 100 |
+| instant-meshes | 3090 | **76** | 100 | 47 | 100 | 80 | — | 100 | 1 | 49 | 88 | 88 |
+| integer-grid | 2429 | **60** | 0 | 100 | 100 | 80 | — | 100 | 41 | 50 | 24 | 50 |
+| quadriflow | 2781 | **59** | 60 | 35 | 96 | 83 | — | 100 | 3 | 15 | 71 | 75 |
 
 ### 8000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **openclare** | 7934 | **93** | 100 | 100 | 100 | 96 | 100 | 70 | 61 | 97 | 50 |
-| integer-grid | 7124 | **91** | 100 | 100 | 100 | 95 | 100 | 21 | — | 56 | 42 |
-| openclare-uniform | 8020 | **85** | 100 | 100 | 100 | 97 | 100 | 5 | 20 | 99 | 52 |
-| instant-meshes | 8164 | **83** | 100 | 51 | 100 | 90 | 100 | 0 | — | 92 | 85 |
-| autoremesher | 2795 | **82** | 100 | 100 | 93 | 94 | 100 | 58 | 56 | 0 | 77 |
-| quadriflow | 7590 | **63** | 60 | 53 | 100 | 90 | 100 | 2 | 3 | 80 | 64 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **openclare** | 8093 | **90** | 100 | 100 | 100 | 96 | — | 100 | 50 | 50 | 95 | 40 |
+| openclare-uniform | 8126 | **90** | 100 | 100 | 100 | 97 | — | 100 | 47 | 50 | 94 | 45 |
+| quadwild-bimdf | 7983 | **89** | 100 | 99 | 100 | 92 | — | 100 | 35 | 50 | 99 | 32 |
+| autoremesher | 2795 | **82** | 100 | 100 | 93 | 94 | — | 100 | 58 | 56 | 0 | 82 |
+| instant-meshes-jakob | 8152 | **81** | 100 | 70 | 100 | 91 | — | 100 | 0 | 46 | 92 | 98 |
+| integer-grid | 7529 | **80** | 100 | 100 | 100 | 95 | — | 100 | 0 | 0 | 76 | 31 |
+| instant-meshes | 8164 | **79** | 100 | 51 | 100 | 90 | — | 100 | 0 | 49 | 92 | 91 |
+| quadriflow | 7590 | **63** | 60 | 53 | 100 | 90 | — | 100 | 2 | 3 | 80 | 68 |
+
+Lines of the scene, as openclare reports them: 1 edges laid along the guide curves and the borders between materials.

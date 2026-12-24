@@ -19,7 +19,7 @@ At 3000 quads asked for. Each loop is followed straight on through every regular
 | Modelled by hand | — | — | — | — | — | — |
 | QuadriFlow (Blender) | — | — | — | — | — | — |
 | AutoRemesher | — | — | — | — | — | — |
-| openclare | 11 % | 15 % | 74 % | 0 % | 46 | 104 |
+| openclare | 16 % | 18 % | 65 % | 0 % | 53 | 94 |
 
 ## Marks
 
@@ -27,39 +27,45 @@ From 0 to 100; how they are made is in [SCORES.md](../../bench/results/SCORES.md
 
 ### 1000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| integer-grid | 742 | **28** | 0 | 56 | 89 | 15 | 0 | — | — | 0 | 50 |
-| openclare-uniform | 589 | **27** | 0 | 64 | 52 | 29 | 0 | — | 29 | 0 | 47 |
-| **openclare** | 758 | **23** | 0 | 52 | 36 | 30 | 0 | — | 33 | 3 | 41 |
-| autoremesher | 2390 | **23** | 0 | 96 | 0 | 18 | 0 | — | — | 0 | 100 |
-| instant-meshes | 639 | **23** | 0 | 66 | 43 | 11 | 0 | 28 | — | 0 | 100 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| openclare-uniform | 997 | **64** | 100 | 83 | 50 | 50 | 20 | 0 | 51 | 73 | 99 | 46 |
+| **openclare** | 953 | **54** | 92 | 74 | 70 | 37 | 28 | 0 | — | 13 | 81 | 0 |
+| instant-meshes-jakob | 1002 | **31** | 0 | 63 | 52 | 17 | 8 | 0 | — | — | 99 | 100 |
+| integer-grid | 769 | **30** | 0 | 59 | 64 | 37 | 10 | 0 | — | 57 | 8 | 38 |
+| quadwild-bimdf | 7265 | **30** | 0 | 85 | 0 | 61 | 47 | 0 | — | — | 0 | 0 |
+| autoremesher | 2390 | **20** | 0 | 96 | 0 | 18 | 5 | 0 | — | — | 0 | 98 |
+| instant-meshes | 639 | **20** | 0 | 66 | 43 | 11 | 10 | 0 | 28 | 15 | 0 | 100 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | — |
 
-Lines of the scene, as openclare reports them: 34 edges laid along the guide curves and the borders between materials, 300 faces left across a border, lines let go on 5 pieces.
+Lines of the scene, as openclare reports them: 0 edges laid along the guide curves and the borders between materials, 369 faces left across a border, lines let go on 6 pieces.
 
 ### 3000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| openclare-uniform | 2700 | **69** | 97 | 76 | 95 | 32 | 72 | — | 30 | 60 | 33 |
-| **openclare** | 3828 | **49** | 98 | 53 | 69 | 36 | 0 | — | 18 | 0 | 24 |
-| integer-grid | 2412 | **46** | 0 | 76 | 99 | 25 | 80 | — | — | 22 | 24 |
-| instant-meshes | 2489 | **34** | 0 | 74 | 66 | 31 | 0 | 41 | — | 32 | 99 |
-| autoremesher | 4046 | **20** | 0 | 74 | 0 | 26 | 0 | — | — | 0 | 87 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | 100 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| openclare-uniform | 2852 | **71** | 97 | 85 | 92 | 45 | 46 | 78 | — | 31 | 80 | 28 |
+| **openclare** | 2905 | **65** | 97 | 73 | 80 | 44 | 44 | 56 | — | 21 | 87 | 15 |
+| integer-grid | 2729 | **65** | 97 | 73 | 91 | 34 | 10 | 80 | — | 49 | 64 | 28 |
+| instant-meshes-jakob | 3017 | **35** | 0 | 65 | 70 | 11 | 2 | 28 | — | — | 98 | 100 |
+| instant-meshes | 2489 | **33** | 0 | 74 | 66 | 31 | 7 | 0 | 41 | 47 | 32 | 100 |
+| quadwild-bimdf | 7839 | **28** | 0 | 83 | 0 | 72 | 24 | 2 | — | — | 0 | 0 |
+| autoremesher | 4046 | **17** | 0 | 74 | 0 | 26 | 3 | 0 | — | — | 0 | 95 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | — |
 
-Lines of the scene, as openclare reports them: 30 edges laid along the guide curves and the borders between materials, 904 faces left across a border, lines let go on 6 pieces.
+Lines of the scene, as openclare reports them: 12 edges laid along the guide curves and the borders between materials, 668 faces left across a border, lines let go on 4 pieces.
 
 ### 8000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| integer-grid | 6950 | **79** | 99 | 84 | 100 | 24 | 100 | — | — | 48 | 0 |
-| openclare-uniform | 7624 | **78** | 99 | 87 | 100 | 27 | 100 | — | 40 | 81 | 2 |
-| **openclare** | 8945 | **63** | 100 | 74 | 96 | 29 | 34 | — | 11 | 53 | 2 |
-| instant-meshes | 7693 | **50** | 0 | 78 | 86 | 57 | 23 | 45 | — | 85 | 91 |
-| autoremesher | 7212 | **30** | 0 | 85 | 0 | 34 | 0 | — | — | 61 | 85 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| openclare-uniform | 7942 | **77** | 98 | 89 | 100 | 47 | 40 | 100 | — | 40 | 97 | 0 |
+| integer-grid | 7234 | **73** | 97 | 81 | 100 | 61 | 40 | 100 | — | 30 | 62 | 0 |
+| **openclare** | 8236 | **70** | 98 | 82 | 89 | 48 | 40 | 84 | — | 24 | 88 | 0 |
+| instant-meshes-jakob | 7990 | **52** | 0 | 87 | 100 | 32 | 8 | 89 | — | — | 100 | 91 |
+| instant-meshes | 7693 | **45** | 0 | 78 | 86 | 57 | 10 | 23 | 45 | 50 | 85 | 91 |
+| quadwild-bimdf | 10870 | **33** | 0 | 90 | 9 | 81 | 5 | 46 | — | — | 0 | 0 |
+| autoremesher | 7212 | **28** | 0 | 85 | 0 | 34 | 20 | 0 | — | — | 61 | 90 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | — |
 
-Lines of the scene, as openclare reports them: 98 edges laid along the guide curves and the borders between materials, 1504 faces left across a border, lines let go on 6 pieces.
+Lines of the scene, as openclare reports them: 16 edges laid along the guide curves and the borders between materials, 1137 faces left across a border, lines let go on 7 pieces.
