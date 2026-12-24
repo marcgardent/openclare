@@ -87,8 +87,14 @@ class OPENCLARE_OT_loops_radius(bpy.types.Operator):
     def stop(self, context, result):
         bpy.types.SpaceView3D.draw_handler_remove(self.handle, "WINDOW")
         tool_state.DRAWING.discard(self)
-        context.area.tag_redraw()
+        if context.area is not None:
+            context.area.tag_redraw()
         return result
+
+    def cancel(self, context):
+        """Ended by Blender: the circle goes, the radius as it was."""
+        setattr(self.properties_of, self.setting, self.before)
+        self.stop(context, {"CANCELLED"})
 
     @errors.guarded
     def draw_circle(self):

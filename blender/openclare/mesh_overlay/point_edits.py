@@ -3,7 +3,11 @@ their loops: delete, dissolve and split them, delete a loop, put a point
 alone (docs/MESH_OVERLAY.md). Nothing here needs a window."""
 
 from ..base import bezier
-from . import edit_session, loops, pin_cycles, pins, selection, tool_state
+from . import edit_session, loops, pin_cycles, pins, rollback, selection, tool_state
+
+# Why a gesture that takes points away, or splits, does nothing.
+NOT_LAID = "The curve cannot be laid without these points: nothing changed"
+NOT_SPLIT = "The curve cannot be split there: nothing changed"
 
 
 def delete_loops(owner, indices):
@@ -15,10 +19,11 @@ def delete_loops(owner, indices):
             loops.put(project, "active", project.active - 1)
 
 
-def take_away(context, action):
+def take_away(operator, context, action):
     """The control points chosen taken away from their loops by
     `action(context, owner, k, points, session)`, which says whether loop `k`
-    stays; a loop left with fewer than two, or all chosen, goes.
+    stays; a loop left with fewer than two, or all chosen, goes. Where a loop
+    cannot be laid so, nothing changes and `operator` says why.
     {"FINISHED"} or {"CANCELLED"}."""
     owner = tool_state.target(context)
     if owner is None:
@@ -26,14 +31,19 @@ def take_away(context, action):
     found = selection.chosen(owner)
     if not found:
         return {"CANCELLED"}
-    found = {k: points for k, points in edit_session.settled_sides(context, owner, found).items() if points}
-    gone = []
-    for k, points in found.items():
-        session = edit_session.Session(context, owner, k)
-        if not session.curve or not action(context, owner, k, points, session):
-            gone.append(k)
-    if gone:
-        delete_loops(owner, gone)
+    try:
+        with rollback.all_or_nothing(owner):
+            found = {k: points for k, points in edit_session.settled_sides(context, owner, found).items() if points}
+            gone = []
+            for k, points in found.items():
+                session = edit_session.Session(context, owner, k)
+                if not session.curve or not action(context, owner, k, points, session):
+                    gone.append(k)
+            if gone:
+                delete_loops(owner, gone)
+    except pins.Refused as why:
+        operator.report({"WARNING"}, str(why))
+        return {"CANCELLED"}
     loops.put(loops.layer(owner.data), "control", -1)
     selection.choose(owner, {})
     return {"FINISHED"}
@@ -41,9 +51,14 @@ def take_away(context, action):
 
 def dissolve_points(context, owner, k, points, session):
     """Loop `k` without its control points `points`, its line kept
-    (`bezier.dissolved`): whether it stays."""
+    (`bezier.dissolved`): whether it stays. Raises `pins.Refused` if what
+    stays cannot be laid."""
     curve = bezier.dissolved(session.curve, session.closed, points)
-    return bool(curve) and len(curve) >= 2 and session.take(curve)
+    if not curve or len(curve) < 2:
+        return False
+    if not session.take(curve):
+        raise pins.Refused(NOT_LAID)
+    return True
 
 
 def rebuilt(context, owner, k, session, runs, origin=None, whole=False):
@@ -55,7 +70,8 @@ def rebuilt(context, owner, k, session, runs, origin=None, whole=False):
     says which control point of the loop each point of the curve was (an
     index, or None for one put in since); by default, the same index.
     `whole` as for `Session.take`.
-    Whether loop `k` stays."""
+    Whether loop `k` could be laid; raises `pins.Refused` if another piece
+    cannot be."""
     curve = session.curve
     origin = list(range(len(curve))) if origin is None else origin
     project = loops.layer(owner.data)
@@ -70,8 +86,7 @@ def rebuilt(context, owner, k, session, runs, origin=None, whole=False):
             loops.put(new, name, getattr(old, name))
         with edit_session.quiet():
             if not edit_session.Session(context, owner, index).take(piece, whole=whole):
-                project.items.remove(index)
-                continue
+                raise pins.Refused(NOT_LAID)
         made, old = project.items[index], project.items[k]
         for n, control in zip(run, made.controls):
             was = origin[n]
@@ -96,9 +111,14 @@ def delete_points(context, owner, k, points, session):
     """Loop `k` without its control points `points` and the segments on
     either side of them (docs/MESH_OVERLAY.md SUP-01 to SUP-04): an open loop cut in pieces, a
     closed one opened; a piece under two points goes, each point left
-    keeping its pins (`rebuilt`). Whether loop `k` stays."""
+    keeping its pins (`rebuilt`). Whether loop `k` stays; raises
+    `pins.Refused` if a piece cannot be laid."""
     runs = bezier.pieces(len(session.curve), session.closed, points)
-    return bool(runs) and rebuilt(context, owner, k, session, runs)
+    if not runs:
+        return False
+    if not rebuilt(context, owner, k, session, runs):
+        raise pins.Refused(NOT_LAID)
+    return True
 
 
 def split_points(context, owner, k, points, session):
@@ -115,7 +135,7 @@ def split_points(context, owner, k, points, session):
         return unpinned, 0
     session = edit_session.Session(context, owner, k)
     if not rebuilt(context, owner, k, session, bezier.split_runs(count, closed, cuts)):
-        return unpinned, 0
+        raise pins.Refused(NOT_SPLIT)
     return unpinned, len(cuts)
 
 
@@ -131,23 +151,28 @@ def split_said(unpinned, cuts):
 
 def split_chosen(context, owner, found):
     """`split_points` on each loop of `found` ({loop: points}): the words of
-    what was done, or None. The points split are chosen, both of each cut."""
-    project = loops.layer(owner.data)
-    items = project.items
-    loops.give_ids(project)
-    found = edit_session.settled_sides(context, owner, found)
-    split = {items[k].controls[n].id for k, points in found.items() for n in points}
-    first_new = project.next_id
-    unpinned = cuts = 0
-    for k, points in sorted(found.items()):
-        session = edit_session.Session(context, owner, k)
-        if not session.curve:
-            continue
-        one, two = split_points(context, owner, k, set(points), session)
-        unpinned, cuts = unpinned + one, cuts + two
-    said = split_said(unpinned, cuts)
-    if said is not None:
-        selection.choose_ids(owner, split | set(range(first_new, loops.layer(owner.data).next_id)))
+    what was done, or None with nothing changed. The points split are chosen,
+    both of each cut. Raises `pins.Refused` where a curve cannot be split,
+    nothing changed."""
+    with rollback.all_or_nothing(owner) as before:
+        project = loops.layer(owner.data)
+        items = project.items
+        loops.give_ids(project)
+        found = edit_session.settled_sides(context, owner, found)
+        split = {items[k].controls[n].id for k, points in found.items() for n in points}
+        first_new = project.next_id
+        unpinned = cuts = 0
+        for k, points in sorted(found.items()):
+            session = edit_session.Session(context, owner, k)
+            if not session.curve:
+                continue
+            one, two = split_points(context, owner, k, set(points), session)
+            unpinned, cuts = unpinned + one, cuts + two
+        said = split_said(unpinned, cuts)
+        if said is None:
+            before.put_back()
+        else:
+            selection.choose_ids(owner, split | set(range(first_new, loops.layer(owner.data).next_id)))
     loops.redraw_views()
     return said
 

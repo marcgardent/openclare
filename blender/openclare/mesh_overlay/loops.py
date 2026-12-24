@@ -307,6 +307,11 @@ def overlay_of(curve):
     return curve.id_data.path_resolve(path[: path.rindex(".items[")])
 
 
+# Called with the mesh when an overlay of it is made: what was kept in memory
+# for one of the same index and name is not its own (`selection.forget`).
+NEW_OVERLAY = []
+
+
 def add_layer(mesh, name=FIRST):
     """A new overlay of `mesh`, named after `name`, made the active one."""
     overlays = mesh.mesh_overlays
@@ -318,6 +323,8 @@ def add_layer(mesh, name=FIRST):
     made.name = unique
     # As the tools write: a new overlay is no change of the mesh.
     put(overlays, "active", len(overlays.items) - 1)
+    for forget in NEW_OVERLAY:
+        forget(mesh)
     hooks.overlay_added(mesh, made)
     return made
 
