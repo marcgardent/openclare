@@ -46,11 +46,10 @@
 //! system (`make capi-test` here).
 
 use std::any::Any;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use openclare::math::Vec3;
@@ -3301,7 +3300,13 @@ pub struct OpenclareSurface {
     surface: Option<openclare::surface::Surface>,
     /// Why there is none, or why the last call on it failed; empty when all
     /// went well.
-    error: RefCell<CString>,
+    error: Mutex<CString>,
+}
+
+impl OpenclareSurface {
+    fn error(&self) -> MutexGuard<'_, CString> {
+        self.error.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 /// Takes in a mesh to draw on. The arguments are as for
@@ -3336,7 +3341,7 @@ pub unsafe extern "C" fn openclare_surface(
         Ok(Err(message)) => (None, text(message)),
         Err(_) => (None, text("openclare failed unexpectedly while reading the mesh".to_string())),
     };
-    Box::into_raw(Box::new(OpenclareSurface { surface, error: RefCell::new(error) }))
+    Box::into_raw(Box::new(OpenclareSurface { surface, error: Mutex::new(error) }))
 }
 
 /// 1 if the mesh was read, 0 if not or if `surface` is null.
@@ -3362,7 +3367,7 @@ pub unsafe extern "C" fn openclare_surface_ok(surface: *const OpenclareSurface) 
 pub unsafe extern "C" fn openclare_surface_error(surface: *const OpenclareSurface) -> *const c_char {
     // SAFETY: null or a live handle, by contract.
     match unsafe { surface.as_ref() } {
-        Some(surface) => surface.error.borrow().as_ptr(),
+        Some(surface) => surface.error().as_ptr(),
         None => c"no mesh".as_ptr(),
     }
 }
@@ -3380,12 +3385,6 @@ pub unsafe extern "C" fn openclare_surface_free(surface: *mut OpenclareSurface) 
     }
 }
 
-/// The surface of a live handle; None for null or a mesh not read.
-unsafe fn surface_and<'a>(surface: *const OpenclareSurface) -> Option<&'a openclare::surface::Surface> {
-    // SAFETY: null or a live handle, by contract.
-    unsafe { surface.as_ref() }.and_then(|surface| surface.surface.as_ref())
-}
-
 /// What `call`, made on the surface of `handle`, gives; None if it panicked,
 /// and what the panic said is then the error of the handle.
 fn asked<T>(handle: Option<&OpenclareSurface>, call: impl FnOnce() -> T) -> Option<T> {
@@ -3395,9 +3394,15 @@ fn asked<T>(handle: Option<&OpenclareSurface>, call: impl FnOnce() -> T) -> Opti
     };
     // A mesh that could not be read keeps saying why.
     if let Some(handle) = handle.filter(|handle| handle.surface.is_some()) {
-        *handle.error.borrow_mut() = error;
+        *handle.error() = error;
     }
     given
+}
+
+/// The surface of a live handle; None for null or a mesh not read.
+unsafe fn surface_and<'a>(surface: *const OpenclareSurface) -> Option<&'a openclare::surface::Surface> {
+    // SAFETY: null or a live handle, by contract.
+    unsafe { surface.as_ref() }.and_then(|surface| surface.surface.as_ref())
 }
 
 unsafe fn vector_at(at: *const f64, index: usize) -> Vec3 {
@@ -4337,7 +4342,7 @@ mod tests {
         let cube = openclare::mesh::primitives::cube(1);
         let handle = OpenclareSurface {
             surface: Some(openclare::surface::Surface::new(&cube)),
-            error: RefCell::new(CString::default()),
+            error: Mutex::new(CString::default()),
         };
         // SAFETY: a live handle.
         let error = || unsafe { CStr::from_ptr(openclare_surface_error(&handle)) }.to_str().unwrap().to_string();
@@ -4350,8 +4355,8 @@ mod tests {
 
     #[test]
     fn a_mesh_not_read_keeps_saying_why() {
-        let handle = OpenclareSurface { surface: None, error: RefCell::new(text("no triangle".to_string())) };
+        let handle = OpenclareSurface { surface: None, error: Mutex::new(text("no triangle".to_string())) };
         assert_eq!(asked(Some(&handle), || 0), Some(0));
-        assert_eq!(handle.error.borrow().to_str(), Ok("no triangle"));
+        assert_eq!(handle.error().to_str(), Ok("no triangle"));
     }
 }
