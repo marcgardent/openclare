@@ -3,9 +3,10 @@
 //! runs of curve between two nodes. Runs that lead nowhere (an end left
 //! free) are taken away, as they close nothing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use super::{CORNER, Curve, Patcher};
+use super::{CORNER, Curve, Patcher, too_many};
+use crate::error::Result;
 use crate::math::Vec3;
 
 /// Nodes nearer than this, as a part of the size, are one.
@@ -20,6 +21,10 @@ const GRAZING: f64 = 0.1;
 /// point both curves pass through is found on two segments, not on none,
 /// and the two are made one node.
 const SLACK: f64 = 1e-3;
+/// The most pairs of segments looked at for a crossing: some seconds.
+const MOST_PAIRS: usize = 200_000_000;
+/// The most places the curves are cut at.
+const MOST_PLACES: usize = 100_000;
 
 /// A run of curve between two nodes, as laid on the surface, its first and
 /// last points at its nodes.
@@ -93,6 +98,8 @@ impl Cuts {
 /// Segments in the cells of a grid, to find those near each other.
 struct Cells {
     size: f64,
+    /// How far round a segment its cells go.
+    reach: f64,
     held: HashMap<[i64; 3], Vec<(u32, u32)>>,
 }
 
@@ -102,12 +109,17 @@ impl Cells {
         [cell.x.floor() as i64, cell.y.floor() as i64, cell.z.floor() as i64]
     }
 
+    /// The lowest and the highest of the cells segment `i` of `line` is in.
+    fn cells_of(&self, line: &Line<'_>, i: usize) -> ([i64; 3], [i64; 3]) {
+        let (a, b, reach) = (line.point(i), line.point(i + 1), Vec3::splat(self.reach));
+        (self.key(a.min(b) - reach), self.key(a.max(b) + reach))
+    }
+
     fn new(lines: &[Line<'_>], size: f64, reach: f64) -> Self {
-        let mut cells = Self { size, held: HashMap::new() };
+        let mut cells = Self { size, reach, held: HashMap::new() };
         for (k, line) in lines.iter().enumerate() {
             for i in 0..line.segments() {
-                let (a, b) = (line.point(i), line.point(i + 1));
-                let (low, high) = (cells.key(a.min(b) - Vec3::splat(reach)), cells.key(a.max(b) + Vec3::splat(reach)));
+                let (low, high) = cells.cells_of(line, i);
                 for x in low[0]..=high[0] {
                     for y in low[1]..=high[1] {
                         for z in low[2]..=high[2] {
@@ -120,17 +132,25 @@ impl Cells {
         cells
     }
 
-    /// Every pair of segments that share a cell, once.
-    fn pairs(&self) -> HashSet<((u32, u32), (u32, u32))> {
-        let mut pairs = HashSet::new();
-        for held in self.held.values() {
+    /// Calls `found` with every pair of segments that share a cell, once:
+    /// in the lowest of the cells they share.
+    fn each_pair(&self, lines: &[Line<'_>], mut found: impl FnMut((u32, u32), (u32, u32)) -> Result<()>) -> Result<()> {
+        let looked: usize = self.held.values().map(|held| held.len() * (held.len() - 1) / 2).sum();
+        if looked > MOST_PAIRS {
+            return Err(too_many("pieces of curves in one place"));
+        }
+        for (cell, held) in &self.held {
+            let lows: Vec<[i64; 3]> =
+                held.iter().map(|&(k, i)| self.cells_of(&lines[k as usize], i as usize).0).collect();
             for (n, &first) in held.iter().enumerate() {
-                for &second in &held[n + 1..] {
-                    pairs.insert(if first < second { (first, second) } else { (second, first) });
+                for (m, &second) in held.iter().enumerate().skip(n + 1) {
+                    if (0..3).all(|axis| lows[n][axis].max(lows[m][axis]) == cell[axis]) {
+                        found(first.min(second), first.max(second))?;
+                    }
                 }
             }
         }
-        pairs
+        Ok(())
     }
 
     /// The segments in the cells round `point`.
@@ -183,7 +203,7 @@ fn root(parent: &mut [u32], mut i: u32) -> u32 {
 }
 
 impl Graph {
-    pub fn build(curves: &[Curve], size: f64, surface: &Patcher) -> Self {
+    pub fn build(curves: &[Curve], size: f64, surface: &Patcher) -> Result<Self> {
         let lines: Vec<Line<'_>> = curves
             .iter()
             .filter(|curve| curve.points.len() >= 2 + curve.closed as usize)
@@ -197,9 +217,12 @@ impl Graph {
             .collect();
         let mut cuts = Cuts { places: Vec::new(), on: vec![Vec::new(); lines.len()] };
         let cells = Cells::new(&lines, (STOP * size).max(longest(&lines)), STOP * size);
-        crossings(&lines, &cells, &mut cuts);
+        crossings(&lines, &cells, &mut cuts)?;
         stops(&lines, &cells, STOP * size, &mut cuts);
         corners(&lines, &mut cuts);
+        if cuts.places.len() > MOST_PLACES {
+            return Err(too_many("crossings and corners of the curves"));
+        }
         let (nodes, node_of) = merged(&cuts.places, MERGE * size);
         let mut graph = Graph { nodes, edges: Vec::new() };
         for (k, line) in lines.iter().enumerate() {
@@ -211,7 +234,7 @@ impl Graph {
             graph.add_runs(line, on, MERGE * size);
         }
         graph.prune();
-        graph
+        Ok(graph)
     }
 
     /// The runs of `line` between its cuts, as edges.
@@ -265,19 +288,23 @@ fn longest(lines: &[Line<'_>]) -> f64 {
 
 /// Cuts where two segments cross, not two that follow each other on one
 /// curve.
-fn crossings(lines: &[Line<'_>], cells: &Cells, cuts: &mut Cuts) {
-    for ((k, i), (l, j)) in cells.pairs() {
+fn crossings(lines: &[Line<'_>], cells: &Cells, cuts: &mut Cuts) -> Result<()> {
+    cells.each_pair(lines, |(k, i), (l, j)| {
         let (first, second) = (&lines[k as usize], &lines[l as usize]);
         if k == l && first.adjacent(i as usize, j as usize) {
-            continue;
+            return Ok(());
         }
         let (p0, p1) = (first.point(i as usize), first.point(i as usize + 1));
         let (q0, q1) = (second.point(j as usize), second.point(j as usize + 1));
         let normal = (first.normals[i as usize] + second.normals[j as usize]).normalize_or_zero();
         if let Some((t, s, place)) = crossing(p0, p1, q0, q1, normal) {
+            if cuts.places.len() >= MOST_PLACES {
+                return Err(too_many("crossings of the curves"));
+            }
             cuts.add(place, &[(k as usize, i as f64 + t), (l as usize, j as f64 + s)]);
         }
-    }
+        Ok(())
+    })
 }
 
 /// Cuts where an end of an open curve stops on a curve, the nearest within

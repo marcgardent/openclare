@@ -41,7 +41,7 @@ class Session:
             # the press on the line would do nothing.
             self.curve = []
             line = bezier.spaced(self.before[0], self.closed, self.step)
-            for looser in (0.25, 1.0, 4.0, 16.0):
+            for looser in (0.25, 1.0, 4.0, 16.0) if line else ():
                 tolerance = looser * self.step
                 curve, gap = bezier.fit_on(line, self.closed, self.surface, tolerance, self.lay,
                                          corner_angle=EDGE_CORNER)

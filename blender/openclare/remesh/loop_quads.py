@@ -29,6 +29,10 @@ ALONGSIDE = 0.5 ** 0.5
 # Stations of the loop itself nearer than this, along it, are its neighbours
 # and do not crowd it.
 OWN_REACH = 2
+# The most quads along one loop: with more, none are shown along it.
+MOST = 20_000
+# Stations looked at together for what crowds them.
+BLOCK = 512
 
 
 def unit(vectors):
@@ -60,7 +64,7 @@ def stations(points, sizes, closed):
     # In edges asked for: how many quads of the size there fit along it.
     along = numpy.append(0.0, numpy.cumsum(lengths / (0.5 * (sizes[:-1] + sizes[1:]))))
     total = along[-1]
-    if not numpy.isfinite(total):
+    if not total <= MOST:
         return points[:1], sizes[:1], 0
     count = max(3 if closed else 1, int(round(total)))
     at = numpy.linspace(0.0, total, count + 1)
@@ -117,18 +121,20 @@ def crowded(positions, sizes, left, closed, others, own=True):
         points, directions = numpy.asarray(line[0], numpy.float64), unit(numpy.asarray(line[1], numpy.float64))
         if not len(points):
             continue
-        offset = points[None, :, :] - positions[:, None, :]
-        near = numpy.linalg.norm(offset, axis=2) < sizes[:, None]
-        near &= numpy.abs(directions @ tangent.T).T > ALONGSIDE
-        if len(line) > 2:
-            # The loop itself: its neighbours along it are not something else.
-            apart = numpy.abs(numpy.arange(count)[:, None] - numpy.arange(count)[None, :])
-            if closed:
-                apart = numpy.minimum(apart, count - apart)
-            near &= apart > OWN_REACH
-        side = numpy.einsum("ijk,ik->ij", offset, left)
-        on_left |= (near & (side > 0.0)).any(axis=1)
-        on_right |= (near & (side <= 0.0)).any(axis=1)
+        for start in range(0, count, BLOCK):
+            some = slice(start, start + BLOCK)
+            offset = points[None, :, :] - positions[some, None, :]
+            near = numpy.linalg.norm(offset, axis=2) < sizes[some, None]
+            near &= numpy.abs(directions @ tangent[some].T).T > ALONGSIDE
+            if len(line) > 2:
+                # The loop itself: its neighbours along it are not something else.
+                apart = numpy.abs(numpy.arange(count)[some, None] - numpy.arange(count)[None, :])
+                if closed:
+                    apart = numpy.minimum(apart, count - apart)
+                near &= apart > OWN_REACH
+            side = numpy.einsum("ijk,ik->ij", offset, left[some])
+            on_left[some] |= (near & (side > 0.0)).any(axis=1)
+            on_right[some] |= (near & (side <= 0.0)).any(axis=1)
     return on_left, on_right
 
 

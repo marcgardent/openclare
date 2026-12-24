@@ -26,6 +26,7 @@ use std::f64::consts::TAU;
 
 use glam::{DMat3, DQuat, DVec2};
 
+use crate::drawn::box_of;
 use crate::math::{INVALID, Vec3, tangent_frame};
 use crate::mesh::TriMesh;
 use crate::mesh::topology::twins;
@@ -37,6 +38,9 @@ const ROUNDS: usize = 40;
 const CLOSED: f64 = 1e-9;
 /// How many times the handles of a segment that runs off the mesh are halved.
 const HANDLE_HALVINGS: usize = 8;
+/// A handle is not longer than this, in diagonals of the box of the mesh:
+/// past it, a segment would go round and round the model.
+const LONGEST_HANDLE: f64 = 10.0;
 /// Triangles a single trace may cross before it gives up.
 const CROSSINGS: usize = 1 << 16;
 /// A walk this near a corner, as a part of the edge it crosses, goes through
@@ -132,12 +136,16 @@ pub struct Surface {
     opposite: Vec<u32>,
     bvh: Bvh,
     normals: Vec<Vec3>,
+    /// The longest handle taken (`LONGEST_HANDLE`).
+    longest: f64,
 }
 
 impl Surface {
     pub fn new(mesh: &TriMesh) -> Self {
         let normals = (0..mesh.triangles.len()).map(|f| mesh.area_vector(f).normalize_or_zero()).collect();
-        Self { mesh: mesh.clone(), opposite: twins(mesh).0, bvh: Bvh::build(mesh), normals }
+        let [low, high] = box_of(&mesh.positions);
+        let longest = LONGEST_HANDLE * low.distance(high);
+        Self { mesh: mesh.clone(), opposite: twins(mesh).0, bvh: Bvh::build(mesh), normals, longest }
     }
 
     pub fn mesh(&self) -> &TriMesh {
@@ -515,7 +523,7 @@ impl Surface {
     pub fn exp(&self, point: &SurfacePoint, tangent: Vec3) -> SurfacePoint {
         let frame = tangent_frame(self.normal(point.face));
         let frame = [frame.0, frame.1];
-        self.trace(point, tangent, tangent.length(), frame).end
+        self.trace(point, tangent, tangent.length().min(self.longest), frame).end
     }
 
     /// A first guess of the end of the segment from `a` to `b` in the plane
@@ -614,6 +622,10 @@ impl Surface {
     /// curve stays on it: a border met by the curve itself, with the handles
     /// all in, tears the segment.
     pub fn segment(&self, a: &Control, b: &Control, step: f64) -> Segment {
+        let (a, b) = (
+            &Control { right: a.right.clamp_length_max(self.longest), ..*a },
+            &Control { left: b.left.clamp_length_max(self.longest), ..*b },
+        );
         let segment = self.roll_segment(a, b, step);
         let mut share = 1.0;
         for _ in 0..HANDLE_HALVINGS {

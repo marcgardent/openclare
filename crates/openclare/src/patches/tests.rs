@@ -63,7 +63,7 @@ fn a_hash_drawn_on_a_plane_closes_one_square_filled_by_a_grid() {
         open(v(-0.4, -0.9, 0.0), v(-0.4, 0.9, 0.0)),
         open(v(0.4, -0.9, 0.0), v(0.4, 0.9, 0.0)),
     ];
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!(patches.patches[0].sides, 4);
     assert_eq!(patches.patches[0].unfilled, None);
@@ -81,7 +81,7 @@ fn a_circle_is_one_patch_without_corner_filled_by_an_even_grid() {
         let angle = std::f64::consts::TAU * k as f64 / 64.0;
         v(0.5 * angle.cos(), 0.5 * angle.sin(), 0.0)
     });
-    let patches = patcher.fill(&[Curve { points: points.collect(), closed: true }], 0.1);
+    let patches = patcher.fill(&[Curve { points: points.collect(), closed: true }], 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (0, None));
     // 31 steps round it, made even: 32, a grid of 8 by 8.
@@ -95,7 +95,7 @@ fn a_triangle_is_filled_round_one_pole() {
     let corners = [v(-0.6, -0.5, 0.0), v(0.6, -0.5, 0.0), v(0.0, 0.55, 0.0)];
     let past = |a: Vec3, b: Vec3| open(a + (a - b) * 0.2, b + (b - a) * 0.2);
     let curves = [past(corners[0], corners[1]), past(corners[1], corners[2]), past(corners[2], corners[0])];
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (3, None));
     assert_one_mesh(&patches);
@@ -113,7 +113,7 @@ fn two_squares_side_by_side_share_the_vertices_of_their_border() {
         polygon(&[v(-0.6, -0.3, 0.0), v(0.6, -0.3, 0.0), v(0.6, 0.3, 0.0), v(-0.6, 0.3, 0.0)]),
         open(v(0.0, -0.3, 0.0), v(0.0, 0.3, 0.0)),
     ];
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 2);
     assert!(patches.patches.iter().all(|patch| patch.sides == 4 && patch.unfilled.is_none()));
     assert_eq!(patches.quads.len(), 2 * 36);
@@ -138,7 +138,7 @@ fn the_three_mid_rings_of_a_cube_close_its_eight_corners_into_one_closed_mesh() 
             .collect();
         polygon(&corners)
     };
-    let patches = patcher.fill(&[ring(0), ring(1), ring(2)], 0.5);
+    let patches = patcher.fill(&[ring(0), ring(1), ring(2)], 0.5).unwrap();
     assert_eq!(patches.patches.len(), 8);
     assert!(patches.patches.iter().all(|patch| patch.sides == 3 && patch.unfilled.is_none()));
     // Sides of 4 quads, spokes of 2: 12 quads a corner.
@@ -163,7 +163,7 @@ fn three_great_circles_on_a_sphere_make_eight_three_sided_patches() {
             .collect();
         Curve { points, closed: true }
     };
-    let patches = patcher.fill(&[circle(0), circle(1), circle(2)], 0.2);
+    let patches = patcher.fill(&[circle(0), circle(1), circle(2)], 0.2).unwrap();
     assert_eq!(patches.patches.len(), 8);
     assert!(patches.patches.iter().all(|patch| patch.sides == 3 && patch.unfilled.is_none()));
     assert_one_mesh(&patches);
@@ -179,7 +179,7 @@ fn a_seven_sided_patch_is_named_and_left_empty() {
             v(0.7 * angle.cos(), 0.7 * angle.sin(), 0.0)
         })
         .collect();
-    let patches = patcher.fill(&[polygon(&corners)], 0.1);
+    let patches = patcher.fill(&[polygon(&corners)], 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!(patches.patches[0].unfilled, Some(Unfilled::Sides(7)));
     assert!(patches.quads.is_empty() && patches.positions.is_empty());
@@ -188,7 +188,7 @@ fn a_seven_sided_patch_is_named_and_left_empty() {
 #[test]
 fn a_curve_left_open_closes_nothing() {
     let patcher = Patcher::new(&plane(8));
-    let patches = patcher.fill(&[open(v(-0.5, 0.0, 0.0), v(0.5, 0.2, 0.0))], 0.1);
+    let patches = patcher.fill(&[open(v(-0.5, 0.0, 0.0), v(0.5, 0.2, 0.0))], 0.1).unwrap();
     assert!(patches.patches.is_empty() && patches.quads.is_empty());
 }
 
@@ -196,7 +196,7 @@ fn a_curve_left_open_closes_nothing() {
 fn a_trapezoid_gets_as_many_quads_on_its_short_side_as_on_its_long_one() {
     let patcher = Patcher::new(&plane(8));
     let curves = [polygon(&[v(-0.6, -0.4, 0.0), v(0.6, -0.4, 0.0), v(0.3, 0.4, 0.0), v(-0.3, 0.4, 0.0)])];
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (4, None));
     assert_eq!(patches.quads.len(), 12 * 9);
@@ -218,7 +218,7 @@ fn curves_that_cross_at_a_point_both_pass_through_still_meet() {
         closed: false,
     };
     let curves = [stroke(true, -3), stroke(true, 3), stroke(false, -3), stroke(false, 3)];
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].sides, patches.patches[0].unfilled), (4, None));
     assert_eq!(patches.quads.len(), 36);
@@ -237,7 +237,7 @@ fn circle(centre: Vec3, radius: f64) -> Curve {
 
 /// The walks of the curves, gathered by region and judged.
 fn judged(patcher: &Patcher, curves: &[Curve], size: f64) -> Faces {
-    let graph = super::graph::Graph::build(curves, size, patcher);
+    let graph = super::graph::Graph::build(curves, size, patcher).unwrap();
     let mut found = Faces::find(&graph, patcher, size);
     found.judge(&super::regions::Regions::find(&patcher.mesh, &patcher.bvh, &graph, &found));
     found
@@ -280,7 +280,7 @@ fn two_concentric_circles_make_a_disk_and_a_ring_with_no_quad_covered_twice() {
         verdicts(&judged(&patcher, &curves, 0.1)),
         [(1, -100, Verdict::Open), (1, 100, Verdict::Disk), (2, 0, Verdict::Ring)]
     );
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     assert_eq!(patches.patches.len(), 2);
     assert!(patches.patches.iter().all(|patch| patch.unfilled.is_none()));
     let ring = patches.patches.iter().position(|patch| patch.borders.len() == 2).expect("a ring");
@@ -306,7 +306,7 @@ fn a_face_and_its_two_eyes_leave_the_face_red() {
         verdicts(&judged(&patcher, &curves, 0.1)),
         [(1, -100, Verdict::Open), (1, 100, Verdict::Disk), (1, 100, Verdict::Disk), (3, -100, Verdict::Borders)]
     );
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     let red: Vec<_> = patches.patches.iter().filter(|patch| patch.unfilled.is_some()).collect();
     assert_eq!(red.len(), 1);
     assert_eq!((red[0].unfilled, red[0].borders.len()), (Some(Unfilled::Borders(3)), 3));
@@ -350,7 +350,7 @@ fn two_rings_round_an_arm_close_a_ring_between_them() {
     };
     let found = judged(&patcher, &[round(-0.4), round(0.4)], 0.1);
     assert_eq!(verdicts(&found), [(1, 0, Verdict::Rest), (1, 0, Verdict::Rest), (2, 0, Verdict::Ring)]);
-    let patches = patcher.fill(&[round(-0.4), round(0.4)], 0.1);
+    let patches = patcher.fill(&[round(-0.4), round(0.4)], 0.1).unwrap();
     assert_eq!(patches.patches.len(), 1);
     assert_eq!((patches.patches[0].borders.len(), patches.patches[0].unfilled), (2, None));
     assert_one_mesh(&patches);
@@ -383,7 +383,7 @@ fn regions_cost_on_a_mesh_of_a_million_faces() {
     let patcher = Patcher::new(&mesh);
     let build = built.elapsed();
     let curves = [circle(Vec3::ZERO, 0.3), circle(Vec3::ZERO, 0.8)];
-    let graph = super::graph::Graph::build(&curves, 0.1, &patcher);
+    let graph = super::graph::Graph::build(&curves, 0.1, &patcher).unwrap();
     let found = Faces::find(&graph, &patcher, 0.1);
     let mut best = std::time::Duration::MAX;
     for _ in 0..5 {
@@ -393,7 +393,7 @@ fn regions_cost_on_a_mesh_of_a_million_faces() {
         assert_eq!(regions.walks.len(), 3);
     }
     let filled = std::time::Instant::now();
-    let patches = patcher.fill(&curves, 0.1);
+    let patches = patcher.fill(&curves, 0.1).unwrap();
     eprintln!(
         "{} triangles: patcher built in {:.0} ms; regions in {:.1} ms (best of 5); whole fill in {:.1} ms, {} quads",
         mesh.triangles.len(),

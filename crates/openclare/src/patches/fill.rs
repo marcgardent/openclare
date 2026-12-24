@@ -14,8 +14,13 @@ use std::collections::HashMap;
 
 use super::faces::{Face, Faces, Verdict, points_of, ring_of};
 use super::graph::Graph;
-use super::{Patch, Patcher, Patches, Unfilled};
+use super::{Patch, Patcher, Patches, Unfilled, too_many};
+use crate::error::Result;
 use crate::math::Vec3;
+
+/// The most quads laid in the patches: they are shown while the curves are
+/// drawn, not made to be kept.
+const MOST_QUADS: f64 = 4e6;
 
 pub(super) struct Filler<'a> {
     surface: &'a Patcher,
@@ -109,7 +114,7 @@ impl<'a> Filler<'a> {
         }
     }
 
-    pub fn run(mut self, rounds: usize) -> Patches {
+    pub fn run(mut self, rounds: usize) -> Result<Patches> {
         let faces = self.faces;
         for region in &faces.regions {
             let walks: Vec<&Face> = region.walks.iter().map(|&w| &faces.faces[w as usize]).collect();
@@ -127,6 +132,10 @@ impl<'a> Filler<'a> {
                     let unfilled = verdict(&numbers);
                     self.out.patches.push(Patch { borders, sides: face.corners.len(), unfilled });
                     if unfilled.is_none() {
+                        // At most a square of that many quads round it, or
+                        // six corners of one.
+                        let round = numbers.iter().sum::<u32>() as f64;
+                        self.room_for(round * round / 12.0)?;
                         self.fill(face, &numbers, index);
                     }
                 }
@@ -143,7 +152,9 @@ impl<'a> Filler<'a> {
                     };
                     self.out.patches.push(Patch { borders, sides: 0, unfilled });
                     if unfilled.is_none() {
-                        self.rows(walks[0], walks[1], index);
+                        // Every point of a border is paired with the other's.
+                        self.room_for(outer as f64 * inner as f64 / 16.0)?;
+                        self.rows(walks[0], walks[1], index)?;
                     }
                 }
                 Verdict::Twice => {
@@ -157,14 +168,14 @@ impl<'a> Filler<'a> {
             }
         }
         self.relax(rounds);
-        self.out
+        Ok(self.out)
     }
 
     /// A ring filled by rows between its borders `first` and `second`: the
     /// second taken the other way round, so that both go the same way, and
     /// paired with the first from their nearest pair of points, so that the
     /// spokes do not twist; as many rows as the mean gap over the size.
-    fn rows(&mut self, first: &Face, second: &Face, patch: u32) {
+    fn rows(&mut self, first: &Face, second: &Face, patch: u32) -> Result<()> {
         let (bottom, _) = self.ring(first);
         let (mut top, _) = self.ring(second);
         top.reverse();
@@ -181,6 +192,7 @@ impl<'a> Filler<'a> {
         }
         let paired = |i: usize| top[(i + shift) % count];
         let gap = (0..count).map(|i| at(bottom[i]).distance(at(paired(i)))).sum::<f64>() / count as f64;
+        self.room_for(gap / self.size * count as f64)?;
         let rows = ((gap / self.size).round() as usize).max(1);
         let ends: Vec<(Vec3, Vec3)> = (0..count).map(|i| (at(bottom[i]), at(paired(i)))).collect();
         let mut ids: Vec<Vec<u32>> = vec![bottom.clone()];
@@ -202,6 +214,15 @@ impl<'a> Filler<'a> {
                 self.out.quad_patch.push(patch);
             }
         }
+        Ok(())
+    }
+
+    /// Fails if `quads` more would be past the most that are laid.
+    fn room_for(&self, quads: f64) -> Result<()> {
+        if self.out.quads.len() as f64 + quads > MOST_QUADS {
+            return Err(too_many("quads in the patches"));
+        }
+        Ok(())
     }
 
     fn vertex(&mut self, position: Vec3, fixed: bool) -> u32 {

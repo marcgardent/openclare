@@ -43,7 +43,7 @@ from ..base import errors, icons, views
 from ..base.icons import free_icons, load_icons
 from ..mesh_overlay import (
     anchor, attributes, column, convert as overlay_convert, edit, hooks, loops, mirror, overlay,
-    panels as curve_panels, tool_state,
+    panels as curve_panels, stored, tool_state,
 )
 from ..remesh import (
     convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
@@ -200,7 +200,8 @@ def migrate_overlays():
     overlay of their own (`loops.migrate`), mirrored as the remesh's Symmetry
     of an object of the mesh was: then one setting mirrored both. An object
     that follows no overlay while its mesh has some follows the active one;
-    the one overlay an object of before named is among those it follows."""
+    the one overlay an object of before named is among those it follows. What
+    cannot be used of all these is then taken out (`stored`)."""
     loops.take_back_old()
     for mesh in bpy.data.meshes:
         made = loops.migrate(mesh)
@@ -214,6 +215,7 @@ def migrate_overlays():
             if not settings.followed_names(obj.openclare) and active is not loops.NO_OVERLAY:
                 settings.follow(obj.openclare, active.name, True)
             settings.adopt_followed(obj.openclare)
+    stored.look_over(bpy.data.meshes)
 
 
 @bpy.app.handlers.persistent
@@ -384,6 +386,7 @@ def register(package, folder):
     loops.register()
     overlay.register()
     anchor.register()
+    stored.register()
     shown.register()
     forms_sculpt.register()
     live_patches.register()
@@ -424,6 +427,7 @@ def unregister(folder):
     mirror.unregister()
     column.unregister()
     poles.unregister()
+    stored.unregister()
     anchor.unregister()
     overlay.unregister()
     loop_rows.unregister()

@@ -23,6 +23,7 @@ pub mod creases;
 pub mod crossfield;
 pub mod curvature;
 pub mod diffusion;
+mod drawn;
 pub mod error;
 pub mod extract;
 pub mod field;

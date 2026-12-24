@@ -22,6 +22,8 @@ from .fit import CORNER_ANGLE, add, bezier, chord_parameters, dot, fit, handles,
 
 # A walk of a move goes by steps of this part of the size of the object.
 WALK = 0.02
+# The most steps of a walk, and of the points put on a line (`spaced`).
+MOST = 20_000
 # How far toward a way a point is moved to read the face that way goes into,
 # as a share of the way.
 NUDGE = 1e-3
@@ -93,7 +95,7 @@ def walk(point, offset, surface, size):
     """Where `point` of the surface goes when moved by `offset`: by short
     steps, each in the plane of the surface where it is, so that it goes
     round the volume and not through it. The place, (point, facing)."""
-    count = max(1, math.ceil(norm(offset) / (WALK * size)))
+    count = min(max(1, math.ceil(norm(offset) / (WALK * size))), MOST)
     at = surface(point)
     piece = scale(offset, 1.0 / count)
     for _ in range(count):
@@ -143,6 +145,10 @@ def spaced(points, closed, step):
     sparse as the edges of a box, it would see neither its corners nor a
     curve that leaves it between two of them."""
     found = []
+    if not len(points):
+        return found
+    # On a line out of all proportion with the step, no more than MOST put.
+    step = max(step, sum(norm(sub(b, a)) for a, b in pairs(list(points), closed)) / MOST)
     for a, b in pairs(list(points), closed):
         pieces = max(1, math.ceil(norm(sub(b, a)) / step))
         found += [add(a, scale(sub(b, a), k / pieces)) for k in range(pieces)]
