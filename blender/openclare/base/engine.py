@@ -90,7 +90,10 @@ def library():
     path = Path(__file__).parent.parent / "lib" / name
     if not path.exists():
         raise EngineError(f"the openclare engine is missing: {path}")
-    lib = ctypes.CDLL(str(_own_copy(path)))
+    try:
+        lib = ctypes.CDLL(str(_own_copy(path)))
+    except OSError as error:
+        raise EngineError(f"the openclare engine could not be loaded: {error}") from error
 
     pointer, size, text = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p
     lib.openclare_version.restype = text

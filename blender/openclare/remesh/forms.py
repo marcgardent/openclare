@@ -31,7 +31,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from ..base import engine, generations
-from ..base.objects import scale_of, stretch_of
+from ..base.objects import object_of, scale_of, stretch_of
 from . import shown
 from .request import engine_input
 from .settings import BASE_PRESET
@@ -44,8 +44,8 @@ ON_SOURCE = "openclare_on_source"
 # the scale of the object (`key_of`).
 KEY = "openclare_forms_key"
 # The generation of the shape (`generations`) each object's forms were made
-# from in this session, by its name and that of their holder (`made_at`):
-# a copy of an object, given the name of one deleted, has forms of its own.
+# from in this session, by its `session_uid` and the name of their holder
+# (`made_at`): a copy of an object has forms of its own.
 # Forms of a file opened are taken as made from its shape, as saved.
 MADE_AT = {}
 # How long the forms held took to make, in seconds, on their holder.
@@ -53,9 +53,9 @@ SECONDS = "openclare_forms_seconds"
 # On the holder of forms the artist sculpted: they are theirs, never made
 # again but by Make Forms Again.
 SCULPTED = "openclare_forms_sculpted"
-# The forms being made, by the name of their object.
+# The forms being made, by the `session_uid` of their object.
 JOBS = {}
-# Why the last forms of an object could not be made, by its name.
+# Why the last forms of an object could not be made, by its `session_uid`.
 FAILED = {}
 
 
@@ -87,7 +87,7 @@ def sculpted(owner):
 def forms_name(owner):
     """The key of the forms `owner` holds in `MADE_AT`."""
     holder = shown.holder(owner, MODEL)
-    return owner.name, holder.name if holder is not None else None
+    return owner.session_uid, holder.name if holder is not None else None
 
 
 def made_at(owner):
@@ -311,7 +311,7 @@ def hold(owner, given, show):
 def drop(owner):
     """Drops the forms of `owner`: no Detail Size is set."""
     MADE_AT.pop(forms_name(owner), None)
-    FAILED.pop(owner.name, None)
+    FAILED.pop(owner.session_uid, None)
     shown.drop_model(owner, MODEL)
 
 
@@ -328,59 +328,60 @@ class Job:
 
     def __init__(self, owner):
         self.given = given_of(owner, bpy.context.evaluated_depsgraph_get(), fresh=True)
-        self.name, self.error, self.began = owner.name, None, time.monotonic()
-        FAILED.pop(self.name, None)
+        self.uid, self.error, self.began = owner.session_uid, None, time.monotonic()
+        FAILED.pop(self.uid, None)
         self.thread = threading.Thread(target=self.work, name="openclare forms", daemon=True)
-        JOBS[self.name] = self
+        JOBS[self.uid] = self
         self.thread.start()
         bpy.app.timers.register(self.poll, first_interval=0.25)
 
     def work(self):
         try:
             made_of(self.given)
-        except engine.EngineError as error:
+        except Exception as error:  # noqa: BLE001 - said in the panel, whatever it is
             self.error = error
 
     def elapsed(self):
         return time.monotonic() - self.began
 
     def poll(self):
-        if JOBS.get(self.name) is not self:
+        if JOBS.get(self.uid) is not self:
             # Forgotten: another file was opened.
             return None
         if self.thread.is_alive():
             # The time it takes, counted in the panel.
             redraw()
             return 0.5
-        del JOBS[self.name]
-        owner = bpy.data.objects.get(self.name)
+        del JOBS[self.uid]
+        owner = object_of(self.uid)
         if self.given.stop.is_set:
             pass
         elif self.error is not None:
-            FAILED[self.name] = str(self.error)
+            kind = "" if isinstance(self.error, engine.EngineError) else f"{type(self.error).__name__}: "
+            FAILED[self.uid] = f"{kind}{self.error}"
         elif owner is not None and not hold(owner, self.given, show=True):
             # Not made again by themselves: it would never end while the
             # artist works on the object.
-            FAILED[self.name] = "the object changed while they were made"
+            FAILED[self.uid] = "the object changed while they were made"
         redraw()
         return None
 
 
 def making(owner):
     """Whether the forms of `owner` are being made."""
-    return owner is not None and owner.name in JOBS
+    return owner is not None and owner.session_uid in JOBS
 
 
 def stopping(owner):
     """Whether the forms of `owner` being made are being given up: the engine
     ends within a second or so."""
-    return making(owner) and JOBS[owner.name].given.stop.is_set
+    return making(owner) and JOBS[owner.session_uid].given.stop.is_set
 
 
 def stop(owner):
     """Gives up the forms of `owner` being made, if any: those it had stay."""
     if making(owner):
-        JOBS[owner.name].given.stop.set()
+        JOBS[owner.session_uid].given.stop.set()
 
 
 def stop_all():
@@ -396,13 +397,13 @@ def status_of(owner):
     and whether they can be shown. None without a Detail Size."""
     if detail_of(owner) <= 0.0:
         return None
-    job = JOBS.get(owner.name)
+    job = JOBS.get(owner.session_uid)
     if job is not None:
         if stopping(owner):
             return "Stopping…", "TIME", False
         return f"Making… {clock(job.elapsed())}", "TIME", False
-    if owner.name in FAILED:
-        return f"No Forms: {FAILED[owner.name]}", "ERROR", False
+    if owner.session_uid in FAILED:
+        return f"No Forms: {FAILED[owner.session_uid]}", "ERROR", False
     holder = held(owner)
     if holder is None:
         before = shown.holder(owner, MODEL) is not None
@@ -443,8 +444,8 @@ def detail_changed(settings, context):
     owner = settings.id_data
     if not isinstance(owner, bpy.types.Object) or owner.type != "MESH":
         return
-    FAILED.pop(owner.name, None)
-    if making(owner) and JOBS[owner.name].given.key != key_of(owner):
+    FAILED.pop(owner.session_uid, None)
+    if making(owner) and JOBS[owner.session_uid].given.key != key_of(owner):
         stop(owner)
     # Sculpted forms are the artist's: kept, unread, until a Detail Size is
     # set again.

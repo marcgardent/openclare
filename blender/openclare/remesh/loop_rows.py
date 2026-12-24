@@ -292,8 +292,14 @@ def row_text(row):
     return said
 
 
+def forget():
+    """Another file, or the add-on going: the rows kept were of its objects,
+    and the timer asked to work them out again is gone with it."""
+    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})
+
+
 def unregister():
     shape_sizes.unregister()
     if bpy.app.timers.is_registered(refresh):
         bpy.app.timers.unregister(refresh)
-    QUADS.update(key=None, made=None, pending=False, field_key=None, field=None, kept_for=None, placed_kept={}, rows_kept={})
+    forget()

@@ -17,7 +17,7 @@ import bmesh
 import bpy
 
 from ..base import errors, generations
-from ..base.objects import object_to_remesh, select_only
+from ..base.objects import object_of, object_to_remesh, select_only
 from . import forms, shown
 
 # What the copy is named after its source.
@@ -71,7 +71,7 @@ def edit(context, owner):
     copy.matrix_world = owner.matrix_world.copy()
     copy.openclare_forms_of = owner
     owner.hide_set(True)
-    HIDDEN.add(owner.name)
+    HIDDEN.add(owner.session_uid)
     select_only(context, copy)
     try:
         bpy.ops.object.mode_set(mode="SCULPT")
@@ -114,7 +114,7 @@ def store(context, copy, focus=True):
         drop(copy)
         return None
     owner.hide_set(False)
-    HIDDEN.discard(owner.name)
+    HIDDEN.discard(owner.session_uid)
     mesh = copy.data
     triangulated(mesh)
     forms.lay_on_source(owner, mesh, context.evaluated_depsgraph_get())
@@ -143,7 +143,7 @@ def drop(copy):
         bpy.data.meshes.remove(mesh)
     if owner is not None:
         owner.hide_set(False)
-        HIDDEN.discard(owner.name)
+        HIDDEN.discard(owner.session_uid)
     return owner
 
 
@@ -276,11 +276,11 @@ def left():
             select_only(context, owner)
         bpy.ops.ed.undo_push(message="Store the sculpted Forms")
     # A copy deleted by hand: a Cancel, its source shown again.
-    for name in list(HIDDEN):
-        owner = bpy.data.objects.get(name)
+    for uid in list(HIDDEN):
+        owner = object_of(uid)
         if owner is None or copy_of(owner) is None:
-            HIDDEN.discard(name)
-            if owner is not None and name in view_layer.objects:
+            HIDDEN.discard(uid)
+            if owner is not None and owner.name in view_layer.objects:
                 owner.hide_set(False)
                 if view_layer.objects.active is None:
                     select_only(context, owner)
@@ -306,7 +306,7 @@ def watch():
 def file_loaded(*_):
     forms.stop_all()
     HIDDEN.clear()
-    HIDDEN.update(source_of(each).name for each in bpy.data.objects if source_of(each) is not None)
+    HIDDEN.update(source_of(each).session_uid for each in bpy.data.objects if source_of(each) is not None)
     watch()
 
 

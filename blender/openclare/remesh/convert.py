@@ -12,7 +12,7 @@ import bpy
 import numpy
 
 from ..base import engine
-from ..base.objects import stretch_of
+from ..base.objects import object_of, stretch_of
 from . import forms, shown
 from .edges import chains_of, marked_seams, marked_sharp
 from .request import engine_input, engine_settings_of
@@ -106,7 +106,7 @@ def hard_edges(owner, depsgraph, angle=ANGLE):
     return positions, kept, left_out
 
 
-# The searches of hard edges running, by the name of their object.
+# The searches of hard edges running, by the `session_uid` of their object.
 SEARCHES = {}
 
 
@@ -118,29 +118,32 @@ class Search:
 
     def __init__(self, owner, angle, done):
         find, self.forms = search_of(owner, bpy.context.evaluated_depsgraph_get(), angle)
-        self.name, self.done, self.found, self.error = owner.name, done, None, None
-        # Whether what it finds is no longer wanted (`give_up`).
-        self.given_up = False
+        self.uid, self.done, self.found, self.error = owner.session_uid, done, None, None
         self.thread = threading.Thread(target=self.work, args=(find,), name="openclare hard edges", daemon=True)
-        SEARCHES[self.name] = self
+        SEARCHES[self.uid] = self
         self.thread.start()
         bpy.app.timers.register(self.poll, first_interval=0.25)
+
+    def stop(self):
+        """Has the Forms it may be making given up."""
+        if self.forms is not None:
+            self.forms.stop.set()
 
     def work(self, find):
         try:
             kept, _, positions = find()
             self.found = (positions, kept)
-        except engine.EngineError as error:
+        except Exception as error:  # noqa: BLE001 - given to `done`, whatever it is
             self.error = error
 
     def poll(self):
         if self.thread.is_alive():
             return 0.25
-        if SEARCHES.get(self.name) is self:
-            del SEARCHES[self.name]
-        if self.given_up:
+        if SEARCHES.get(self.uid) is not self:
+            # Given up, or forgotten: another file was opened.
             return None
-        owner = bpy.data.objects.get(self.name)
+        del SEARCHES[self.uid]
+        owner = object_of(self.uid)
         if owner is not None:
             if self.forms is not None and self.forms.made:
                 forms.hold(owner, self.forms, show=False)
@@ -153,19 +156,24 @@ class Search:
 
 def searching(owner):
     """Whether the hard edges of `owner` are being sought."""
-    return owner is not None and owner.name in SEARCHES
+    return owner is not None and owner.session_uid in SEARCHES
 
 
 def give_up(owner):
     """The search of the hard edges of `owner`, if one runs, makes nothing of
     what it finds. Returns whether one ran."""
-    search = SEARCHES.pop(owner.name, None)
+    search = SEARCHES.pop(owner.session_uid, None)
     if search is None:
         return False
-    search.given_up = True
-    if search.forms is not None:
-        search.forms.stop.set()
+    search.stop()
     return True
+
+
+def forget():
+    """Gives up all the searches and forgets them: their file is closed."""
+    for search in SEARCHES.values():
+        search.stop()
+    SEARCHES.clear()
 
 
 def marked_of(mesh, kind):

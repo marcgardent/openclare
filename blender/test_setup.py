@@ -62,7 +62,7 @@ for (source, use), name in picks.items():
     assert setup.preset_of(source, use) == name, (source, use)
 owner = fresh()
 setup.restart(owner)
-assert setup.STATE["open"] and setup.STATE["owner"] == owner.name and setup.STATE["step"] == 0
+assert setup.STATE["open"] and setup.STATE["owner"] == owner.session_uid and setup.STATE["step"] == 0
 state.source, state.use = "hard", "subdiv"
 assert (state.hard, state.sharp) == (True, True), "Hard Surface follows hard edges and Sharp"
 state.source = "sculpt"
