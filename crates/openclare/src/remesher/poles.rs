@@ -42,7 +42,7 @@ pub(super) fn imposed_on(work: &WorkMesh, poles: &[ImposedPole], reach: f64) -> 
 /// The irregular vertices of `mesh` away from its borders, each found on
 /// `input`, and matched to the pole placed by the user of its valence
 /// within `reach` of it, the nearest.
-pub(super) fn poles_of(mesh: &PolyMesh, input: &TriMesh, placed: &[ImposedPole], reach: f64) -> Vec<Pole> {
+pub(crate) fn poles_of(mesh: &PolyMesh, input: &TriMesh, placed: &[ImposedPole], reach: f64) -> Vec<Pole> {
     let mut valence = vec![0u8; mesh.positions.len()];
     let mut sides: HashMap<(u32, u32), usize> = HashMap::new();
     for face in &mesh.faces {

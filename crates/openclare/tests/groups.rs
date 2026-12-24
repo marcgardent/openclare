@@ -93,6 +93,35 @@ fn borders_torn_apart_are_stitched() {
 }
 
 #[test]
+fn torn_sheets_that_meet_along_a_line_are_whole_once_stitched() {
+    // Three sheets of 4 by 4 squares that meet along one line, two of them
+    // in one plane, written with three vertices to each triangle: the two
+    // go straight on through the line, the third ends on it, and none is
+    // left torn next to it.
+    let mut torn = TriMesh::default();
+    for (k, out) in [Vec3::X, Vec3::Y, -Vec3::X].into_iter().enumerate() {
+        let at = |i: u32, j: u32| out * i as f64 + Vec3::Z * j as f64;
+        for (i, j) in (0..16).map(|cell| (cell / 4, cell % 4)) {
+            let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            for mut corner in [[0, 1, 2], [0, 2, 3]] {
+                if k == 2 {
+                    corner.swap(1, 2);
+                }
+                let first = torn.positions.len() as u32;
+                torn.positions.extend(corner.map(|c: usize| corners[c]));
+                torn.triangles.push([first, first + 1, first + 2]);
+            }
+        }
+    }
+    let mended = torn.stitched().expect("a torn mesh is mended");
+    assert_eq!(mended.taken_apart, 4);
+    let mut sizes: Vec<_> = mended.mesh.pieces().iter().map(|(p, _)| (p.triangles.len(), p.positions.len())).collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [(32, 25), (64, 45)]);
+    assert_eq!(Topology::build(&mended.mesh).non_manifold_edges, 0);
+}
+
+#[test]
 fn faces_that_share_an_edge_in_threes_are_taken_apart() {
     // Three square sheets that meet along one line, like the pages of a
     // book: no surface as it is, three surfaces once taken apart.

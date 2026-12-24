@@ -2,7 +2,7 @@
 //! coincide welded, and the faces round an edge with more than two taken
 //! apart into sheets. See [`TriMesh::stitched`].
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::TriMesh;
 use crate::math::{INVALID, Vec3};
@@ -49,11 +49,11 @@ impl TriMesh {
     /// coincide or an edge with more than two faces.
     ///
     /// Only vertices on an open border are welded: inside a closed shell
-    /// there is nothing to stitch. And a weld that would leave an edge with
-    /// more than two faces is not made: three sheets that meet along a line
-    /// are better left as three.
+    /// there is nothing to stitch. A weld may leave an edge with more than
+    /// two faces, where torn sheets meet along a line: undone, it would tear
+    /// each sheet along that line too.
     ///
-    /// Where the mesh itself has an edge with more than two faces, the
+    /// Where an edge has more than two faces, welded or not, the
     /// faces that go straight on from one another across it stay joined, as
     /// the one sheet they are, and the others are taken apart along it,
     /// each keeping the edge as a border of its own: what comes out is a
@@ -67,7 +67,7 @@ impl TriMesh {
             return None;
         }
         let own: Vec<u32> = (0..self.positions.len() as u32).collect();
-        let remap = self.border_welds(&edge_uses(&self.triangles, &own));
+        let remap = self.border_welds();
 
         // The triangles kept, and their corners joined into vertices across
         // the edges that have two faces, and across those only: an edge with
@@ -108,28 +108,15 @@ impl TriMesh {
         in_pairs && no_third && used.iter().all(|&used| used)
     }
 
-    /// Where each vertex goes once the vertices on an open border of
-    /// `before` are welded into the first at the same place. A weld that
-    /// gives an edge more faces than two, which it did not have, is undone,
-    /// and the welds made again, up to four times.
-    fn border_welds(&self, before: &HashMap<Edge, u32>) -> Vec<u32> {
+    /// Where each vertex goes once the vertices on an open border are
+    /// welded into the first at the same place.
+    fn border_welds(&self) -> Vec<u32> {
         let mut welds = vec![false; self.positions.len()];
-        for (&(a, b), _) in before.iter().filter(|&(_, &count)| count == 1) {
+        for (&(a, b), _) in edge_uses(&self.triangles).iter().filter(|&(_, &count)| count == 1) {
             welds[a as usize] = true;
             welds[b as usize] = true;
         }
-        let mut remap: Vec<u32> = (0..self.positions.len() as u32).collect();
-        for _ in 0..4 {
-            remap = self.welded(&welds);
-            let spoilt = spoilt(&self.triangles, &remap, before);
-            if spoilt.is_empty() {
-                break;
-            }
-            for v in 0..self.positions.len() {
-                welds[v] &= !spoilt.contains(&remap[v]);
-            }
-        }
-        remap
+        self.welded(&welds)
     }
 
     /// Where each vertex goes when those flagged in `welds` go to the first
@@ -151,12 +138,11 @@ impl TriMesh {
     }
 }
 
-/// How many faces each edge has once the vertices go where `remap` sends
-/// them; the triangles that this collapses count for none.
-fn edge_uses(triangles: &[[u32; 3]], remap: &[u32]) -> HashMap<Edge, u32> {
+/// How many faces each edge has; a triangle with a vertex twice counts for
+/// none.
+fn edge_uses(triangles: &[[u32; 3]]) -> HashMap<Edge, u32> {
     let mut uses: HashMap<Edge, u32> = HashMap::new();
-    for tri in triangles {
-        let [a, b, c] = tri.map(|v| remap[v as usize]);
+    for &[a, b, c] in triangles {
         if a != b && b != c && c != a {
             for (a, b) in [(a, b), (b, c), (c, a)] {
                 *uses.entry(key(a, b)).or_default() += 1;
@@ -164,18 +150,6 @@ fn edge_uses(triangles: &[[u32; 3]], remap: &[u32]) -> HashMap<Edge, u32> {
         }
     }
     uses
-}
-
-/// The vertices of the edges that have more faces than two once the
-/// vertices go where `remap` sends them, and did not before.
-fn spoilt(triangles: &[[u32; 3]], remap: &[u32], before: &HashMap<Edge, u32>) -> HashSet<u32> {
-    let mut spoilt: HashSet<u32> = HashSet::new();
-    for (&(a, b), _) in
-        edge_uses(triangles, remap).iter().filter(|&(edge, &count)| count > 2 && !before.contains_key(edge))
-    {
-        spoilt.extend([a, b]);
-    }
-    spoilt
 }
 
 /// The sides of the triangles kept round each edge.

@@ -5,7 +5,7 @@ use super::lengths::numbers;
 use super::repair::repair;
 use super::trace::work;
 use super::turns::{check_turns, debug_turns};
-use super::{Lengths, Problem, Report, Trace, WalkCancelling, count_quads, export, tubes};
+use super::{Lengths, Problem, Report, Trace, WalkCancelling, count_quads, export, flow, tubes};
 
 impl WalkCancelling {
     /// Whole lengths for `tmesh` with the turns `held` brought back onto
@@ -63,7 +63,8 @@ impl WalkCancelling {
         if let Some(imported) = way.and_then(|way| experiment.way_lengths(problem.tmesh, way)) {
             found.whole = imported;
         } else {
-            let mending = Mending::new(problem, every, &least.held, corridors, cut, &found.whole);
+            let effort = flow::Effort { hurry: self.hurry.clone(), ..flow::Effort::at_most(self.search_work) };
+            let mending = Mending::new(problem, every, &least.held, corridors, cut, &found.whole, effort);
             mending.mend(&least.aimed, &mut found, report);
             self.widen(&mut least, &mending, &mut found, report, &trace);
         }
@@ -98,6 +99,10 @@ impl WalkCancelling {
             let Some(widened) = least.widened(corridors, &out, &numbers(&found.whole), found.scale) else { break };
             let from = Lengths { quads: count_quads(problem.tmesh, &found.whole), ..found.clone() };
             let mut again = self.search(problem, &widened, report, Some(&from));
+            // Cut short before it gave any lengths.
+            if again.quads == 0 {
+                break;
+            }
             mending.mend(&widened, &mut again, report);
             if trace.corridors {
                 eprintln!(
@@ -148,6 +153,9 @@ impl WalkCancelling {
         let mut out = Vec::new();
         let mut current = first.clone();
         for round in 0..CUT_ROUNDS {
+            if self.hurry.is_set() {
+                break;
+            }
             let Lengths { whole: x, scale, quads, lower_bounds: lower } = &current;
             let lengths: Vec<f64> = x.iter().map(|&length| length as f64).collect();
             let side = (*quads as f64).sqrt().max(1.0);
@@ -309,6 +317,8 @@ struct Mending<'a> {
     aimed_at: Vec<&'a tubes::Turn>,
     corridors: Corridors<'a>,
     budget: Option<(usize, usize)>,
+    /// The most each repair may do, and what cuts it short.
+    effort: flow::Effort,
 }
 
 impl<'a> Mending<'a> {
@@ -320,6 +330,7 @@ impl<'a> Mending<'a> {
         corridors: Corridors<'a>,
         cut: bool,
         x: &[i64],
+        effort: flow::Effort,
     ) -> Self {
         let request = problem.request;
         let (budget, aimed_at) = if cut {
@@ -330,7 +341,7 @@ impl<'a> Mending<'a> {
         } else {
             (None, held.to_vec())
         };
-        Self { problem, every, aimed_at, corridors, budget }
+        Self { problem, every, aimed_at, corridors, budget, effort }
     }
 
     /// Repairs the whole `lengths` the search gave for the lengths `aimed`
@@ -352,6 +363,7 @@ impl<'a> Mending<'a> {
             self.budget,
             sphere,
             request.merge_singularities,
+            &self.effort,
             report,
         );
         check_turns(tmesh, network, self.every, sphere, x, false);

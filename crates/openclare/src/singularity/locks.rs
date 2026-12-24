@@ -1,7 +1,6 @@
-//! Acute corners between a curve drawn and another line.
+//! Acute corners between a curve drawn and a line of the shape.
 //!
-//! Where a curve drawn meets a line of the shape, or another curve, at a
-//! sharp angle, the field matches the arms of the two nearest each other,
+//! Where a curve drawn meets a line of the shape at a sharp angle, the field matches the arms of the two nearest each other,
 //! and the corner between them gets no quarter turn: in the map the two
 //! lines are then one grid line, the triangles between them fold, and the
 //! curve is let go (#361). A line drawn is a constraint to keep: such a
@@ -21,14 +20,16 @@ use crate::preprocess::WorkMesh;
 /// What [`lock_acute_corners`] did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Locks {
-    /// Corners between two lines, one at least drawn, with no quarter turn.
+    /// Corners between a curve drawn and a line of the shape, with no
+    /// quarter turn.
     pub found: usize,
     /// Of those, the ones given one.
     pub locked: usize,
 }
 
-/// Gives a quarter turn to every corner between two lines of `work` where
-/// a curve drawn is one of them and the field gives none.
+/// Gives a quarter turn to every corner of `work` between a curve drawn
+/// and a line of the shape where the field gives none. Where two curves
+/// drawn meet, or two lines of the shape, the field is left as it is.
 pub fn lock_acute_corners(work: &WorkMesh, field: &CrossField, alignment: f64) -> Result<(CrossField, Locks)> {
     let mut locks = Locks::default();
     if work.guide_lines.is_empty() || work.feature_edges.is_empty() {
@@ -95,8 +96,6 @@ pub fn lock_acute_corners(work: &WorkMesh, field: &CrossField, alignment: f64) -
             let count = (last_edge + fan.len() - first - 1) % fan.len() + 1;
             let faces: Vec<usize> = (0..count).map(|i| fan[(first + i) % fan.len()]).collect();
             let (a, b) = (end_of(fan[first]), end_of(fan[last_edge]));
-            // A curve drawn against a line of the shape: where two curves
-            // drawn meet, the field is left as it is.
             if drawn(key(v, a)) == drawn(key(v, b)) {
                 continue;
             }

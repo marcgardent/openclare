@@ -971,6 +971,70 @@ mod tests {
     }
 
     #[test]
+    fn a_repair_keeps_to_its_work_and_ends_when_hurried() {
+        let tmesh = ring();
+        let request = Request { quads: Some(400), ..Default::default() };
+        let quantizer = WalkCancelling::default();
+        let real: Vec<f64> = tmesh.arcs.iter().map(|arc| arc.length).collect();
+        let problem = Problem {
+            tmesh: &tmesh,
+            request: &request,
+            network: strip_network(&tmesh),
+            pull: folds_by_arc(&tmesh),
+            exact: real.clone(),
+            real,
+            sphere: tubes::on_spheres(&tmesh),
+        };
+        let trace = Trace::from_environment();
+        let mut report = Report::default();
+        let plain = quantizer.plain_search(&problem, &mut report, &trace);
+        let ways = problem.ways(&plain, &mut report, &trace);
+        let repaired = |way: &ways::Way, effort: flow::Effort| {
+            let mut x = plain.whole.clone();
+            let mut report = Report::default();
+            let target: Vec<f64> = problem.real.iter().map(|length| plain.scale * length).collect();
+            repair::repair(
+                &tmesh,
+                &problem.network,
+                &problem.pull,
+                &target,
+                &plain.lower_bounds,
+                &mut x,
+                &way.found,
+                &way.held.iter().collect::<Vec<_>>(),
+                &[],
+                None,
+                &problem.sphere,
+                false,
+                &effort,
+                &mut report,
+            );
+            (x, report)
+        };
+        let free_work = |way: &ways::Way| repaired(way, flow::Effort::at_most(SEARCH_WORK)).1;
+        let way = ways.iter().max_by_key(|way| free_work(way).moves).unwrap();
+        let free = free_work(way);
+        assert!(free.moves > 0 && !free.bounded, "nothing to repair: {free:?}");
+        // Each of its two passes goes past its work by one round of the
+        // search at most, which looks at every state once.
+        let states = 4 * tmesh.arcs.len() as u64 + 1;
+        let most = free.scans / 8;
+        let (x, starved) = repaired(way, flow::Effort::at_most(most));
+        assert!(starved.bounded && starved.scans <= 2 * (most + states), "{} scans for {most}", starved.scans);
+        assert!(problem.balanced_and_intact(&x), "the walks taken leave the lengths sound");
+        let hurry = crate::hurry::Hurry::new();
+        hurry.set();
+        let (x, hurried) = repaired(way, flow::Effort { hurry, ..flow::Effort::at_most(SEARCH_WORK) });
+        assert_eq!((x, hurried.scans), (plain.whole.clone(), 0));
+        // Given little to close the loops with, the whole run stays within
+        // sight of it: unbounded, the repairs alone took four times that.
+        let work =
+            2 * quantizer.quantize(&tmesh, &Request { close_turns: false, ..request.clone() }).unwrap().report.scans;
+        let closed = quantizer.quantize(&tmesh, &Request { closing_work: Some(work), ..request.clone() }).unwrap();
+        assert!(closed.report.scans < 2 * work, "{} scans for {work}", closed.report.scans);
+    }
+
+    #[test]
     fn hurried_from_the_start_the_plain_lengths_are_kept() {
         let tmesh = ball();
         let hurry = crate::hurry::Hurry::new();

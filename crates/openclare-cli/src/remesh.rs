@@ -343,7 +343,10 @@ fn forms_of(options: &Options, mesh: &TriMesh) -> Result<Option<TriMesh>, String
         }
         None => parse("--detail-size", asked)?,
     };
-    if detail <= 0.0 {
+    if !(detail.is_finite() && detail >= 0.0) {
+        return Err(format!("--detail-size: '{asked}' is not a size, 0 for none"));
+    }
+    if detail == 0.0 {
         return Ok(None);
     }
     let start = std::time::Instant::now();
@@ -595,15 +598,19 @@ fn tell_valences_and_timings(report: &Report) {
 
 /// Guide curves from text: one point per line as `x y z`; a blank line ends
 /// a curve; a line `closed` says the curve it is in joins its first point,
-/// a line `sharp` that the edges along it are hard edges of the result.
+/// a line `sharp` that the edges along it are hard edges of the result. A
+/// curve of a single point is an error: it goes nowhere.
 fn read_curves(text: &str) -> Result<Vec<GuideCurve>, String> {
     let mut curves = vec![GuideCurve::default()];
+    // The line each curve has its last point on.
+    let mut last_line = vec![0];
     for (number, line) in text.lines().enumerate() {
         let line = line.trim();
         let current = curves.last_mut().expect("never empty");
         if line.is_empty() {
             if !current.points.is_empty() {
                 curves.push(GuideCurve::default());
+                last_line.push(0);
             }
         } else if line == "closed" {
             current.closed = true;
@@ -621,9 +628,13 @@ fn read_curves(text: &str) -> Result<Vec<GuideCurve>, String> {
                 return Err(format!("line {}: a point is three numbers", number + 1));
             };
             current.points.push(openclare::math::Vec3::new(x, y, z));
+            *last_line.last_mut().expect("never empty") = number + 1;
         }
     }
-    curves.retain(|curve| curve.points.len() >= 2);
+    if let Some(alone) = curves.iter().position(|curve| curve.points.len() == 1) {
+        return Err(format!("line {}: a curve of a single point", last_line[alone]));
+    }
+    curves.retain(|curve| !curve.points.is_empty());
     Ok(curves)
 }
 
@@ -765,6 +776,25 @@ mod tests {
         assert!(error.starts_with("--smallest: "), "{error}");
         assert!(options("in.obj out.obj --quads").err().unwrap().contains("--quads expects a value"));
         assert!(options("in.obj out.obj --config a --preset organic").is_err());
+    }
+
+    #[test]
+    fn a_curve_of_one_point_is_an_error() {
+        let error = read_curves("0 0 0\n1 0 0\n\n# alone\n2 0 0\nclosed\n").unwrap_err();
+        assert_eq!(error, "line 5: a curve of a single point");
+        let curves = read_curves("\n0 0 0\n1 0 0\n\n\nsharp\n\n").unwrap();
+        assert_eq!(curves.len(), 1);
+        assert!(read_curves("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_detail_size_that_is_no_size_is_an_error() {
+        let mesh = openclare::mesh::primitives::cube(2);
+        for asked in ["-0.1", "-5%", "nan", "inf"] {
+            let error = forms_of(&options(&format!("a b --detail-size {asked}")).unwrap(), &mesh).unwrap_err();
+            assert!(error.contains(asked), "{error}");
+        }
+        assert!(forms_of(&options("a b --detail-size 0").unwrap(), &mesh).unwrap().is_none());
     }
 
     #[test]

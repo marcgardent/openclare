@@ -94,7 +94,7 @@ Who frees what:
   the mesh, again at each change of the curves (docs/PATCHES.md).
 - The `copy` functions write into arrays you allocate, of the size the `count` functions give.
 - Texts returned by the library are its own: never free them. Errors and reports live until
-  their handle is freed; the version for ever.
+  their handle is freed, the error of a surface until the next call on it; the version for ever.
 
 A failure inside the library comes back as the error of the handle; nothing unwinds into the
 caller.

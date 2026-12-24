@@ -123,6 +123,63 @@ fn hard_edges_and_creases_are_said_of_the_mirrored_mesh() {
     }
 }
 
+/// The irregular vertices of a closed `mesh`, each with its valence.
+fn irregular(mesh: &openclare::PolyMesh) -> Vec<(Vec3, u8)> {
+    let mut valence = vec![0u8; mesh.positions.len()];
+    mesh.faces.iter().flatten().for_each(|&v| valence[v as usize] += 1);
+    mesh.positions.iter().copied().zip(valence).filter(|&(_, valence)| valence != 4).collect()
+}
+
+/// Checks that the poles `report` tells are the irregular vertices of the
+/// closed `mesh`, each at the point of `source` nearest to its vertex.
+fn poles_are_those_of(source: &TriMesh, mesh: &openclare::PolyMesh, report: &openclare::pipeline::Report) {
+    let surface = openclare::spatial::Bvh::build(source);
+    let vertices = irregular(mesh);
+    assert_eq!(report.poles.len(), vertices.len());
+    for (position, valence) in vertices {
+        let there = surface.closest_point(position).unwrap().point;
+        let pole = report.poles.iter().find(|pole| pole.valence == valence && pole.position.distance(there) < 1e-9);
+        let pole = pole.unwrap_or_else(|| panic!("no pole at the vertex of valence {valence} at {position:?}"));
+        let corners = source.triangles[pole.triangle as usize].map(|v| source.positions[v as usize]);
+        let told: Vec3 = corners.iter().zip(pole.barycentric).map(|(&corner, weight)| corner * weight).sum();
+        assert!(told.distance(pole.position) < 1e-9, "a pole told on another triangle than its own");
+    }
+}
+
+#[test]
+fn the_poles_told_are_those_of_the_mirrored_mesh() {
+    for source in [primitives::icosphere(4), primitives::torus(1.0, 0.35, 64, 24), primitives::cube(15)] {
+        for &axis in Axis::ALL {
+            let (mesh, report) = config(800, axis).remesh(&source).unwrap();
+            poles_are_those_of(&source, &mesh, &report);
+        }
+    }
+}
+
+#[test]
+fn a_remesh_on_the_forms_is_symmetric_on_the_source_too() {
+    // A ball with a grain, the same on both sides of the plane.
+    let mut source = primitives::icosphere(5);
+    for p in &mut source.positions {
+        let grain = (40.0 * p.x).cos() * (37.0 * p.y).sin() * (43.0 * p.z).sin();
+        *p *= 1.0 + 0.01 * grain;
+    }
+    let forms = openclare::forms(&source, 0.2, &[]).unwrap().mesh;
+    for faces in [openclare::config::Faces::Quads, openclare::config::Faces::Ngons] {
+        let config = RemeshConfig { faces, ..config(600, Axis::X) };
+        let (mesh, report) =
+            config.remesh_on_forms(&source, &forms, &openclare::Guides::default(), &mut openclare::Silent).unwrap();
+        let off = symmetry::asymmetry(&mesh, Axis::X);
+        assert!(off <= 1e-9, "a vertex has no image, {off} away");
+        let surface = openclare::spatial::Bvh::build(&source);
+        for &p in &mesh.positions {
+            let off = surface.closest_point(p).unwrap().distance_squared.sqrt();
+            assert!(off < 1e-6, "a vertex {off} off the source at {p:?}");
+        }
+        poles_are_those_of(&source, &mesh, &report);
+    }
+}
+
 /// Remeshes `source` symmetric across `axis` with `guides`, and returns the
 /// mesh and its report, checked to be its own mirror image.
 fn symmetric_with(

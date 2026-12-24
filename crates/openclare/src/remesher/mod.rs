@@ -33,6 +33,7 @@ mod triangles;
 pub use hard_edges::HardEdgeFinder;
 pub use instant::InstantMeshes;
 pub use integer_grid::IntegerGrid;
+pub(crate) use poles::poles_of;
 pub use quad_layout::QuadLayout;
 pub use sizes::{Analysis, PROPOSED_COUNT, PROPOSED_RANGE, PROPOSED_STEP, PROPOSED_TRIES, PROPOSED_YIELD};
 pub use triangles::Triangles;

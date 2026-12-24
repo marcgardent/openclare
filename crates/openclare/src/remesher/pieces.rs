@@ -224,8 +224,11 @@ impl Stitching<'_> {
         while !self.config.drafting() && made as f64 > OVERSHOOT * share.max(4) as f64 && least < chain.min_triangles {
             least = (least * 4).min(chain.min_triangles);
             let note = format!("{made} quads for {share}: done again on a work mesh of {least} triangles");
-            super::piece::again_under(&mut recorder, "notes/work mesh", &note);
+            super::piece::again_under(&mut recorder, "notes/work mesh", &note)?;
             let again = among_given(chain.remesh_piece(piece, &guides, &config, least, &mut recorder), given);
+            if matches!(again, Err(Error::Cancelled)) {
+                return again;
+            }
             let Ok((mesh, _)) = &again else { break };
             let off = |quads: usize| quads.abs_diff(share);
             let nearest = done.as_ref().map_or(usize::MAX, |(mesh, _)| off(mesh.faces.len()));
@@ -236,8 +239,9 @@ impl Stitching<'_> {
         }
         // Told, for those who follow the run: the pieces are meshed at the
         // same time, and a small one is done while a large one is still
-        // being prepared. A stop asked for now changes nothing: it is done.
-        let _ = recorder.begin(PIECE_DONE);
+        // being prepared. This piece is done, but not the run: a stop asked
+        // for now ends it.
+        recorder.begin(PIECE_DONE)?;
         done
     }
 }

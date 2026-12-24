@@ -45,10 +45,11 @@
 //! cbindgen, and compiles `tests/c/smoke.c` against the header on each
 //! system (`make capi-test` here).
 
+use std::any::Any;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use openclare::math::Vec3;
@@ -127,6 +128,8 @@ struct Watcher {
     /// The stages whose shapes the host wants.
     wanted: Vec<String>,
     user: *mut c_void,
+    /// The host said to stop: it need not say it again.
+    stopped: bool,
 }
 
 impl Watcher {
@@ -219,16 +222,14 @@ impl Recorder for Watcher {
         let name = text(stage.to_string());
         // SAFETY: the host gave this function and this pointer to be called
         // together; the name is a NUL-terminated string that outlives the call.
-        match unsafe { on_stage(name.as_ptr(), self.user) } {
-            0 => Ok(()),
-            _ => Err(openclare::Error::Cancelled),
-        }
+        self.stopped |= unsafe { on_stage(name.as_ptr(), self.user) } != 0;
+        if self.stopped { Err(openclare::Error::Cancelled) } else { Ok(()) }
     }
 
     fn count(&mut self, what: &str, value: usize) {
         // Told as a stage line the host tells apart by its " = ", to a host
-        // that watches the run alone; what it says back stops nothing
-        // here: the next stage hears it.
+        // that watches the run alone; a stop it says back is heard at the
+        // next stage.
         if self.is_listening() {
             let _ = self.begin(&format!("{what} = {value}"));
         }
@@ -320,8 +321,9 @@ pub struct OpenclareResult {
     poles: Vec<Pole>,
     /// The group of the input each face lies in; empty if it had none.
     face_groups: Vec<u32>,
-    /// Texture coordinates, worked out the first time they are asked for.
-    layers: OnceLock<uv::Layers>,
+    /// Texture coordinates, worked out the first time they are asked for;
+    /// None if working them out failed.
+    layers: OnceLock<Option<uv::Layers>>,
     /// Empty when all went well.
     error: CString,
     /// What happened, as `key = value` lines.
@@ -342,6 +344,20 @@ impl OpenclareResult {
             report: CString::default(),
         }
     }
+
+    fn layers(&self) -> Option<&uv::Layers> {
+        self.layers.get_or_init(|| catch_unwind(AssertUnwindSafe(|| uv::unfold(&self.mesh))).ok()).as_ref()
+    }
+}
+
+/// What a panic said.
+fn unexpected(panic: Box<dyn Any + Send>) -> String {
+    let what = panic
+        .downcast_ref::<&str>()
+        .map(|what| what.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown cause".into());
+    format!("openclare failed unexpectedly: {what}")
 }
 
 /// A C string from Rust text; a NUL inside it, which nothing here writes,
@@ -633,21 +649,14 @@ pub unsafe extern "C" fn openclare_remesh_watched(
     // SAFETY: null or not yet freed, as documented.
     let hurry = unsafe { hurry.as_ref() }.map(|hurry| hurry.0.clone()).unwrap_or_default();
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let mut watcher = Watcher { on_stage, on_shape, wanted, user };
+        let mut watcher = Watcher { on_stage, on_shape, wanted, user, stopped: false };
         // SAFETY: the caller vouches for the pointers and their lengths.
         unsafe { remesh(&mesh, forms.as_ref(), &drawn, preset, settings, hurry, &mut watcher) }
     }));
     let result = match outcome {
         Ok(Ok(result)) => result,
         Ok(Err(message)) => OpenclareResult::failed(message),
-        Err(panic) => {
-            let what = panic
-                .downcast_ref::<&str>()
-                .map(|message| message.to_string())
-                .or_else(|| panic.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "unknown cause".into());
-            OpenclareResult::failed(format!("openclare failed unexpectedly: {what}"))
-        }
+        Err(panic) => OpenclareResult::failed(unexpected(panic)),
     };
     Box::into_raw(Box::new(result))
 }
@@ -1110,7 +1119,8 @@ pub const OPENCLARE_UV_ATLAS: u32 = 1;
 
 /// Writes a layer of texture coordinates, u v for each corner of each face,
 /// in the order of [`openclare_result_copy_faces`], into `coordinates`.
-/// Returns 1 if it did, 0 if `layer` is not one of the two.
+/// Returns 1 if it did, 0 if `layer` is not one of the two or the layers
+/// could not be worked out.
 ///
 /// # Safety
 ///
@@ -1126,7 +1136,7 @@ pub unsafe extern "C" fn openclare_result_copy_uv(
     if coordinates.is_null() {
         return 0;
     }
-    let layers = result.layers.get_or_init(|| uv::unfold(&result.mesh));
+    let Some(layers) = result.layers() else { return 0 };
     let layer = match layer {
         OPENCLARE_UV_GRID => &layers.grid,
         OPENCLARE_UV_ATLAS => &layers.atlas,
@@ -1140,14 +1150,15 @@ pub unsafe extern "C" fn openclare_result_copy_uv(
     1
 }
 
-/// How many edges the atlas is cut along.
+/// How many edges the atlas is cut along; 0 if the layers could not be worked
+/// out, which [`openclare_result_copy_uv`] tells.
 ///
 /// # Safety
 ///
 /// See [`openclare_result_ok`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openclare_result_seam_count(result: *const OpenclareResult) -> usize {
-    unsafe { held(result) }.map_or(0, |result| result.layers.get_or_init(|| uv::unfold(&result.mesh)).seams.len())
+    unsafe { held(result) }.map_or(0, |result| result.layers().map_or(0, |layers| layers.seams.len()))
 }
 
 /// Writes the seams of the atlas, two vertices per edge, into `vertices`.
@@ -1158,10 +1169,9 @@ pub unsafe extern "C" fn openclare_result_seam_count(result: *const OpenclareRes
 /// [`openclare_result_seam_count`] numbers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openclare_result_copy_seams(result: *const OpenclareResult, vertices: *mut u32) {
-    let Some(result) = (unsafe { held(result) }) else { return };
-    let seams = &result.layers.get_or_init(|| uv::unfold(&result.mesh)).seams;
+    let Some(layers) = (unsafe { held(result) }).and_then(OpenclareResult::layers) else { return };
     // SAFETY: room as documented.
-    unsafe { copy_edges(seams, vertices) }
+    unsafe { copy_edges(&layers.seams, vertices) }
 }
 
 /// How many edges of the mesh run along a hard edge of the input.
@@ -3288,8 +3298,15 @@ unsafe fn write<T>(array: *mut T, index: usize, value: T) {
 pub struct OpenclareSurface {
     /// None when the mesh could not be read.
     surface: Option<openclare::surface::Surface>,
-    /// Empty when all went well.
-    error: CString,
+    /// Why there is none, or why the last call on it failed; empty when all
+    /// went well.
+    error: Mutex<CString>,
+}
+
+impl OpenclareSurface {
+    fn error(&self) -> MutexGuard<'_, CString> {
+        self.error.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 /// Takes in a mesh to draw on. The arguments are as for
@@ -3324,7 +3341,7 @@ pub unsafe extern "C" fn openclare_surface(
         Ok(Err(message)) => (None, text(message)),
         Err(_) => (None, text("openclare failed unexpectedly while reading the mesh".to_string())),
     };
-    Box::into_raw(Box::new(OpenclareSurface { surface, error }))
+    Box::into_raw(Box::new(OpenclareSurface { surface, error: Mutex::new(error) }))
 }
 
 /// 1 if the mesh was read, 0 if not or if `surface` is null.
@@ -3339,7 +3356,9 @@ pub unsafe extern "C" fn openclare_surface_ok(surface: *const OpenclareSurface) 
     unsafe { surface.as_ref() }.is_some_and(|surface| surface.surface.is_some()) as i32
 }
 
-/// Why the mesh could not be read; empty if it was. Valid until freed.
+/// Why the mesh could not be read, or why the last call on the surface failed
+/// inside the library, which then returned 0 or an empty line; empty if all
+/// went well. Valid until the next call on the surface.
 ///
 /// # Safety
 ///
@@ -3348,7 +3367,7 @@ pub unsafe extern "C" fn openclare_surface_ok(surface: *const OpenclareSurface) 
 pub unsafe extern "C" fn openclare_surface_error(surface: *const OpenclareSurface) -> *const c_char {
     // SAFETY: null or a live handle, by contract.
     match unsafe { surface.as_ref() } {
-        Some(surface) => surface.error.as_ptr(),
+        Some(surface) => surface.error().as_ptr(),
         None => c"no mesh".as_ptr(),
     }
 }
@@ -3364,6 +3383,20 @@ pub unsafe extern "C" fn openclare_surface_free(surface: *mut OpenclareSurface) 
         // SAFETY: made by `Box::into_raw` in `openclare_surface`.
         drop(unsafe { Box::from_raw(surface) });
     }
+}
+
+/// What `call`, made on the surface of `handle`, gives; None if it panicked,
+/// and what the panic said is then the error of the handle.
+fn asked<T>(handle: Option<&OpenclareSurface>, call: impl FnOnce() -> T) -> Option<T> {
+    let (given, error) = match catch_unwind(AssertUnwindSafe(call)) {
+        Ok(given) => (Some(given), CString::default()),
+        Err(panic) => (None, text(unexpected(panic))),
+    };
+    // A mesh that could not be read keeps saying why.
+    if let Some(handle) = handle.filter(|handle| handle.surface.is_some()) {
+        *handle.error() = error;
+    }
+    given
 }
 
 /// The surface of a live handle; None for null or a mesh not read.
@@ -3408,7 +3441,8 @@ pub unsafe extern "C" fn openclare_surface_exp(
     tangent: *const f64,
     end: *mut f64,
 ) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
+    // SAFETY: null or a live handle, by contract.
+    asked(unsafe { surface.as_ref() }, || {
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
@@ -3421,7 +3455,7 @@ pub unsafe extern "C" fn openclare_surface_exp(
             write_vector(end, 0, surface.exp(&place, vector_at(tangent, 0)).position);
             1
         }
-    }))
+    })
     .unwrap_or(0)
 }
 
@@ -3439,7 +3473,8 @@ pub unsafe extern "C" fn openclare_surface_log(
     target: *const f64,
     tangent: *mut f64,
 ) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
+    // SAFETY: null or a live handle, by contract.
+    asked(unsafe { surface.as_ref() }, || {
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
@@ -3457,7 +3492,7 @@ pub unsafe extern "C" fn openclare_surface_log(
             write_vector(tangent, 0, surface.log(&from, &to));
             1
         }
-    }))
+    })
     .unwrap_or(0)
 }
 
@@ -3494,7 +3529,8 @@ pub unsafe extern "C" fn openclare_surface_lay(
     closed: i32,
     step: f64,
 ) -> *mut OpenclareLaid {
-    let laid = catch_unwind(AssertUnwindSafe(|| {
+    // SAFETY: null or a live handle, by contract.
+    let laid = asked(unsafe { surface.as_ref() }, || {
         // SAFETY: by contract.
         unsafe {
             let empty = OpenclareLaid { points: Vec::new(), torn: Vec::new() };
@@ -3509,7 +3545,7 @@ pub unsafe extern "C" fn openclare_surface_lay(
                 torn: laid.torn.iter().map(|&segment| segment as u32).collect(),
             }
         }
-    }))
+    })
     .unwrap_or(OpenclareLaid { points: Vec::new(), torn: Vec::new() });
     Box::into_raw(Box::new(laid))
 }
@@ -3573,7 +3609,8 @@ pub unsafe extern "C" fn openclare_surface_at(
     step: f64,
     place: *mut f64,
 ) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
+    // SAFETY: null or a live handle, by contract.
+    asked(unsafe { surface.as_ref() }, || {
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
@@ -3586,7 +3623,7 @@ pub unsafe extern "C" fn openclare_surface_at(
             write_vector(place, 0, found.position);
             1
         }
-    }))
+    })
     .unwrap_or(0)
 }
 
@@ -3615,7 +3652,8 @@ pub unsafe extern "C" fn openclare_surface_along(
     segment: *mut usize,
     s: *mut f64,
 ) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
+    // SAFETY: null or a live handle, by contract.
+    asked(unsafe { surface.as_ref() }, || {
         // SAFETY: by contract.
         unsafe {
             let Some(surface) = surface_and(surface) else { return 0 };
@@ -3639,7 +3677,7 @@ pub unsafe extern "C" fn openclare_surface_along(
             *s = along;
             1
         }
-    }))
+    })
     .unwrap_or(0)
 }
 
@@ -4257,5 +4295,82 @@ pub unsafe extern "C" fn openclare_forms_free(forms: *mut OpenclareForms) {
     if !forms.is_null() {
         // SAFETY: made by `Box::into_raw` in `openclare_forms`.
         drop(unsafe { Box::from_raw(forms) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layers_that_cannot_be_worked_out_are_refused_not_thrown() {
+        // What a panic in there leaves.
+        let mut result = OpenclareResult::failed(String::new());
+        result.error = CString::default();
+        result.layers = OnceLock::from(None);
+        let (mut coordinates, mut seams) = ([7.0f32; 8], [7u32; 2]);
+        // SAFETY: a live result, and more room than it needs.
+        unsafe {
+            assert_eq!(openclare_result_copy_uv(&result, OPENCLARE_UV_ATLAS, coordinates.as_mut_ptr()), 0);
+            assert_eq!(openclare_result_seam_count(&result), 0);
+            openclare_result_copy_seams(&result, seams.as_mut_ptr());
+        }
+        assert_eq!((coordinates, seams), ([7.0; 8], [7; 2]));
+    }
+
+    #[test]
+    fn a_stop_said_to_a_count_is_heard_at_the_next_stage() {
+        /// Says to stop when told a count, and nothing to a stage.
+        unsafe extern "C" fn at_counts(line: *const c_char, _: *mut c_void) -> i32 {
+            // SAFETY: a text of the watcher's.
+            unsafe { CStr::from_ptr(line) }.to_string_lossy().contains(" = ") as i32
+        }
+        unsafe extern "C" fn unseen(
+            _: *const c_char,
+            _: u32,
+            _: *const f32,
+            _: usize,
+            _: *const u32,
+            _: usize,
+            _: *const u32,
+            _: usize,
+            _: *const f32,
+            _: u32,
+            _: *mut c_void,
+        ) {
+        }
+        let mut watcher = Watcher {
+            on_stage: Some(at_counts),
+            on_shape: Some(unseen),
+            wanted: vec!["work".to_string()],
+            user: std::ptr::null_mut(),
+            stopped: false,
+        };
+        assert!(watcher.begin("layout").is_ok());
+        watcher.count("rects", 12);
+        assert!(matches!(watcher.begin("quantization"), Err(openclare::Error::Cancelled)));
+    }
+
+    #[test]
+    fn a_call_on_a_surface_that_panics_says_what_happened() {
+        let cube = openclare::mesh::primitives::cube(1);
+        let handle = OpenclareSurface {
+            surface: Some(openclare::surface::Surface::new(&cube)),
+            error: Mutex::new(CString::default()),
+        };
+        // SAFETY: a live handle.
+        let error = || unsafe { CStr::from_ptr(openclare_surface_error(&handle)) }.to_str().unwrap().to_string();
+        assert_eq!(asked(Some(&handle), || -> i32 { panic!("no way on") }), None);
+        assert_eq!(error(), "openclare failed unexpectedly: no way on");
+        // The next call that goes well empties it.
+        assert_eq!(asked(Some(&handle), || 3), Some(3));
+        assert_eq!(error(), "");
+    }
+
+    #[test]
+    fn a_mesh_not_read_keeps_saying_why() {
+        let handle = OpenclareSurface { surface: None, error: Mutex::new(text("no triangle".to_string())) };
+        assert_eq!(asked(Some(&handle), || 0), Some(0));
+        assert_eq!(handle.error().to_str(), Ok("no triangle"));
     }
 }

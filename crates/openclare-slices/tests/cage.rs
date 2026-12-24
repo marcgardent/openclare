@@ -8,7 +8,8 @@ use openclare::config::RemeshConfig;
 use openclare::math::Vec3;
 use openclare::mesh::{PolyMesh, TriMesh, primitives};
 use openclare::pipeline::Target;
-use openclare::remesher::Chain;
+use openclare::preprocess::GuideCurve;
+use openclare::remesher::{Chain, Guides};
 use openclare::spatial::Bvh;
 use openclare::subdivision;
 use openclare_slices::{Cage, Slices};
@@ -203,4 +204,21 @@ fn injected_chain_gives_the_cage() {
     assert!(!report.creases.is_empty(), "no crease in the report");
     assert_eq!(report.poles.len(), mesh.stats().irregular_vertices);
     assert_eq!(report.stats.quads, mesh.faces.len());
+}
+
+/// The curves given to the chain are told let go: it follows none.
+#[test]
+fn curves_given_to_the_chain_are_told_let_go() {
+    let input = primitives::blocks_quads(&[[0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3]], 8).triangulated();
+    let config = RemeshConfig {
+        target: Target::QuadCount(200),
+        chain: Some(Chain::new(Slices::default())),
+        ..RemeshConfig::default()
+    };
+    let curve = GuideCurve { points: input.positions[..2].to_vec(), ..Default::default() };
+    let guides = Guides { curves: &[curve], ..Default::default() };
+    let (_, report) = config.remesh_guided(&input, &guides).expect("remeshed");
+    assert_eq!((report.guides_let_go, report.line_causes.len()), (1, 1));
+    let (_, report) = config.remesh(&input).expect("remeshed");
+    assert_eq!((report.guides_let_go, report.line_causes.len()), (0, 0));
 }

@@ -326,11 +326,12 @@ void openclare_result_copy_faces(const OpenclareResult *result, uint32_t *sizes,
 /* Writes a layer of texture coordinates, u v for each corner of each face,
  * in the order of openclare_result_copy_faces, into coordinates (room for
  * 2 * openclare_result_corner_count floats). Returns 1 if it did, 0 if layer
- * is not one of the two or coordinates is NULL. The layers are worked out on
- * the first call that needs them. */
+ * is not one of the two, coordinates is NULL or the layers could not be worked
+ * out. The layers are worked out on the first call that needs them. */
 int32_t openclare_result_copy_uv(const OpenclareResult *result, uint32_t layer, float *coordinates);
 
-/* How many edges the atlas is cut along. */
+/* How many edges the atlas is cut along; 0 if the layers could not be worked
+ * out, which openclare_result_copy_uv tells. */
 size_t openclare_result_seam_count(const OpenclareResult *result);
 
 /* Writes the seams of the atlas, two vertices per edge, into vertices (room
@@ -1113,7 +1114,9 @@ OpenclareSurface *openclare_surface(const float *positions,
 /* 1 if the mesh was read, 0 if not or if surface is NULL. */
 int32_t openclare_surface_ok(const OpenclareSurface *surface);
 
-/* Why the mesh could not be read; "" if it was. Owned by the handle. */
+/* Why the mesh could not be read, or why the last call on the surface failed
+ * inside the library, which then returned 0 or an empty line; "" if all went
+ * well. Owned by the handle, valid until the next call on the surface. */
 const char *openclare_surface_error(const OpenclareSurface *surface);
 
 /* Frees a surface. NULL is fine; twice is not. */
