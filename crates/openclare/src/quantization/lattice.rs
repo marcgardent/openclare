@@ -250,8 +250,8 @@ impl<'a> Points<'a> {
 /// Largest valence a vertex inside the surface may have. The singularity
 /// stage spreads every index beyond a quarter turn over free neighbours, so
 /// the field asks for valences 3 and 5; an index of -2 (valence 6) is left
-/// only where no free neighbour is found (the ogre has such vertices before
-/// the split, ALGORITHM.md, M2), and merged singularities make 3 to 5.
+/// only where no free neighbour is found (ALGORITHM.md, M3), and merged
+/// singularities make 3 to 5.
 /// Beyond 6 the field never asks, so a vertex there is a fault. Below 3 is
 /// one as well: two quads that share two edges.
 pub(super) const MOST_VALENCE: usize = 6;
