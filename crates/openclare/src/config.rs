@@ -522,6 +522,24 @@ impl RemeshConfig {
                 self.density_contrast
             )));
         }
+        match self.target {
+            Target::QuadCount(0) => return Err(Error::InvalidParams("target quad count is zero".into())),
+            Target::EdgeLength(length) if !(length.is_finite() && length > 0.0) => {
+                return Err(Error::InvalidParams(format!("edge length {length} is not positive")));
+            }
+            Target::SizeRange { largest, smallest }
+                if !(largest.is_finite() && smallest > 0.0 && smallest <= largest) =>
+            {
+                return Err(Error::InvalidParams(format!(
+                    "quads from {smallest} to {largest}: not a smallest and a largest size"
+                )));
+            }
+            _ => {}
+        }
+        // From every edge to none: a host may offer the whole range.
+        if let Some(angle) = self.edge_angle.filter(|angle| !(0.0..=180.0).contains(angle)) {
+            return Err(Error::InvalidParams(format!("edge_angle must be from 0 to 180 degrees, not {angle}")));
+        }
         match self.crease_angle {
             Some(angle) if !(angle.is_finite() && angle > 0.0 && angle < 180.0) => {
                 Err(Error::InvalidParams(format!("crease_angle must be between 0 and 180 degrees, not {angle}")))
@@ -757,6 +775,30 @@ fn degrees_or_none(value: &str) -> std::result::Result<Option<f64>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_angle_or_a_target_that_means_nothing_is_refused() {
+        let good = RemeshConfig::default();
+        for angle in [None, Some(0.0), Some(30.0), Some(180.0)] {
+            RemeshConfig { edge_angle: angle, ..good.clone() }.validate().unwrap();
+        }
+        for angle in [-1.0, 181.0, f64::NAN, f64::INFINITY] {
+            let refused = RemeshConfig { edge_angle: Some(angle), ..good.clone() }.validate();
+            assert!(refused.unwrap_err().to_string().contains("edge_angle"), "{angle}");
+        }
+        RemeshConfig { target: Target::SizeRange { largest: 0.1, smallest: 0.1 }, ..good.clone() }.validate().unwrap();
+        for target in [
+            Target::QuadCount(0),
+            Target::EdgeLength(0.0),
+            Target::EdgeLength(f64::NAN),
+            Target::EdgeLength(f64::INFINITY),
+            Target::SizeRange { largest: 0.1, smallest: 0.2 },
+            Target::SizeRange { largest: 0.1, smallest: 0.0 },
+            Target::SizeRange { largest: f64::NAN, smallest: 0.1 },
+        ] {
+            assert!(RemeshConfig { target, ..good.clone() }.validate().is_err(), "{target:?}");
+        }
+    }
 
     #[test]
     fn every_preset_is_valid_and_survives_a_round_trip_through_text() {

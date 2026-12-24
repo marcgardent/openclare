@@ -190,10 +190,10 @@ pub fn cut(mesh: &TriMesh, edges: &Edges, height: &[f64], spacing: f64) -> Level
             }
         }
         if !closed {
-            // A level set that runs into a border, or a piece of one whose
-            // start was found from its middle: walk back to complete it, and
-            // leave it out.
-            open += 1;
+            // A level set that runs into a border, left out. Come upon from
+            // its middle, it is walked in several pieces, each up to the one
+            // before: only the piece that reaches the border counts.
+            open += usize::from(!starting.contains_key(&(level, segments[at].end_edge)));
             continue;
         }
         if chain.len() < 3 {
@@ -276,6 +276,33 @@ impl UnionFind {
 mod tests {
     use super::*;
     use openclare::mesh::primitives;
+
+    /// The side of a tube open at both ends, cut into slices across: each
+    /// level is one line, from an end to the other, on either side.
+    #[test]
+    fn a_level_that_ends_on_a_border_counts_once() {
+        let (around, along) = (48u32, 16u32);
+        let mut mesh = TriMesh::default();
+        for j in 0..=along {
+            for i in 0..around {
+                let angle = std::f64::consts::TAU * i as f64 / around as f64;
+                mesh.positions.push(Vec3::new(angle.cos(), angle.sin(), 0.25 * j as f64));
+            }
+        }
+        for j in 0..along {
+            for i in 0..around {
+                let (a, b) = (j * around + i, j * around + (i + 1) % around);
+                mesh.triangles.push([a, b, b + around]);
+                mesh.triangles.push([a, b + around, a + around]);
+            }
+        }
+        let edges = Edges::build(&mesh);
+        let height: Vec<f64> = mesh.positions.iter().map(|p| p.x).collect();
+        let levels = cut(&mesh, &edges, &height, 0.5);
+        assert_eq!(levels.values.len(), 4);
+        assert_eq!(levels.rings.len(), 0);
+        assert_eq!(levels.open, 8);
+    }
 
     /// A torus lying flat, cut by its height: two circles at each level,
     /// joined to the two above by the pieces in between; the lowest piece is

@@ -204,7 +204,7 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("error: {message}\n\n{USAGE}");
+            eprintln!("error: {message}\n\n'openclare --help' lists the commands and their options.");
             ExitCode::FAILURE
         }
     }
