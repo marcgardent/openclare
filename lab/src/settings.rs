@@ -12,7 +12,7 @@ pub struct Settings {
     /// The repository the mirror is fetched from: `owner/name` on GitHub, or a URL.
     pub remote: String,
     /// The name of this machine (SPEC.md, §4b): its branch `lab/runs-<machine>`
-    /// in the repository. The hostname by default (Q17).
+    /// in the repository. The hostname by default.
     pub machine: String,
     /// When the live memory is pushed to that branch (§4b).
     pub push: Push,
@@ -25,7 +25,7 @@ pub struct Settings {
     pub stop_grace_seconds: u32,
     pub on_stop: Policy,
     pub on_failure: Policy,
-    /// The hardware line of the exports, checked against what is detected.
+    /// The hardware line of the exports.
     pub machine_label: String,
     pub calm: CalmSettings,
 }

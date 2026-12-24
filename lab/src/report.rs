@@ -1,4 +1,4 @@
-//! The report of a batch (SPEC.md, §6b, amendment R4): the last record of
+//! The report of a batch (SPEC.md, §6b, R4): the last record of
 //! each cell written to `records.json`, then the batch's `report` command run
 //! on it in a checkout. It computes nothing again: the table comes from the
 //! files the jobs left, in seconds, as often as asked.

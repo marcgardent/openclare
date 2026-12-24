@@ -2,7 +2,7 @@
 
 The record and the launcher of openclare's computations: every bench, test suite, Lean build and
 experiment of the papers is launched from here, and each run is recorded with its hash, machine, load,
-calm verdict and the paper it backs. The specification is `SPEC.md` (French: `SPEC.fr.md`).
+calm verdict and the paper it backs. The specification is `SPEC.md`.
 
 ```sh
 make lab-install

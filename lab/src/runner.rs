@@ -36,7 +36,7 @@ use crate::settings::{CalmSettings, Policy, Push};
 /// How often the runner looks at its child.
 const TICK: Duration = Duration::from_millis(200);
 
-/// What a run records of its calm until the monitor exists (milestone M3).
+/// What a run records of its calm without the monitor.
 pub const NOT_MEASURED: &str = "not measured: lab ran without its monitor";
 
 /// The file at the root of a checkout of the mirror that lists the prepares
@@ -335,7 +335,7 @@ impl Shared {
 /// The file that says what is under way.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct State {
-    /// As lab before amendment S wrote it: one queue for every item.
+    /// As an older lab wrote it: one queue for every item.
     #[serde(default)]
     pub queue: QueueSettings,
     #[serde(default)]
@@ -460,7 +460,7 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
     let paused = why.unwrap_or_else(|| "The last session ended with jobs waiting.".to_string());
     shared.submissions = state.submissions;
     if shared.submissions.is_empty() && !state.items.is_empty() {
-        // A state written before amendment S: its items are one submission.
+        // A state written by an older lab: its items are one submission.
         shared.submissions.push(Submission { id: 1, origin: "window".to_string(), queue: state.queue, paused: None });
     }
     for submission in &mut shared.submissions {
@@ -469,7 +469,7 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
     shared.next_submission = shared.submissions.iter().map(|submission| submission.id).max().unwrap_or(0);
     for saved in state.items {
         let submission = saved.submission.max(1);
-        // "." named the clone lab sat in, before M7: the clone it is started in now, if any.
+        // "." named the clone lab sat in, in an older state: the clone it is started in now, if any.
         let target = match (saved.checkout.as_str(), &places.home) {
             (".", Some(home)) => home.to_string_lossy().into_owned(),
             (".", None) => {
@@ -788,9 +788,9 @@ impl Runner {
         watch.holds(&calm).map(|why| (why, watch.on_job_cpus()))
     }
 
-    /// Whether a job whose timing matters waits for a calm machine (the `wait`
-    /// calm setting). Off by default: it starts at once and its time does not
-    /// count when the machine was not calm (SPEC.md, §7.2).
+    /// Whether a job whose timing matters waits for free job processors (the
+    /// `wait` calm setting), or for a calm machine without them. Off by
+    /// default: it starts at once (SPEC.md, §7.2).
     fn waits_for_calm(&self) -> bool {
         self.monitor.as_ref().is_some_and(|(_, calm)| calm.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).wait)
     }

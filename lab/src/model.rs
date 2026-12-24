@@ -150,8 +150,8 @@ pub struct Git {
     #[serde(default)]
     pub branch: Option<String>,
     /// The commit is reachable from a branch, a tag or a pull request of the
-    /// remote, as the mirror knew when the run started (§10b). A record from
-    /// before M7 says nothing: false.
+    /// remote, as the mirror knew when the run started (§10b). An older
+    /// record says nothing: false.
     #[serde(default)]
     pub pushed: bool,
 }
