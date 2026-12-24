@@ -10,7 +10,7 @@ Une source avec des sommets doublés, des trous ou des pièces qui se croisent t
 
 - [Merge by Distance](https://docs.blender.org/manual/fr/latest/modeling/meshes/editing/mesh/merge.html) et le menu [Clean Up](https://docs.blender.org/manual/fr/latest/modeling/meshes/editing/mesh/cleanup.html) : sommets doublés, géométrie isolée, faces dégénérées, trous.
 - [Voxel Remesh](https://docs.blender.org/manual/fr/latest/modeling/meshes/retopology.html) : soude les pièces qui se chevauchent en une seule coque fermée.
-- [Decimate](https://docs.blender.org/manual/fr/latest/modeling/modifiers/generate/decimate.html) : allège un scan de millions de triangles, pour que la vue et l'accrochage restent rapides.
+- [Decimate](https://docs.blender.org/manual/fr/latest/modeling/modifiers/generate/decimate.html) : allège un scan de millions de triangles, pour que la vue et l'accrochage restent rapides. Pour des triangles à nombre égal face à son mode Collapse, voir la [comparaison mesurée](https://github.com/marcgardent/openclare/blob/main/docs/TRIANGLES.fr.md).
 - [Snap to Symmetry](https://docs.blender.org/manual/fr/latest/modeling/meshes/editing/mesh/snap_symmetry.html) : rend exactement symétrique une source qui l'est presque, pour pouvoir n'en faire qu'une moitié.
 
 ## 2. Prévoir le flux

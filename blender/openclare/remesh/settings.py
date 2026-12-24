@@ -437,9 +437,8 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Quads Around Thin Parts",
         description=(
-            "Beta. Fewest quads that go round a thin part, a finger or the tip of an ear: smaller quads there and "
-            "larger elsewhere, for the part to keep its volume instead of coming out flat. 0 does not look "
-            "at thickness"
+            "Beta. Fewest quads that go round a thin part, a finger: smaller quads there and larger elsewhere, "
+            "for the part to keep its volume instead of coming out flat. 0 does not look at thickness"
         ),
         default=6,
         min=0,
