@@ -242,7 +242,7 @@ pins.pin_inside(context, globe, {}, [0, index], lambda place: True)
 assert not pins.soft_pins(globe), pins.soft_pins(globe)
 print("soft pins: one where two loops cross, hard once a lasso takes it")
 
-# F (docs/PINS.md UC3). An end and an inner point of another loop: the
+# F (docs/MESH_OVERLAY.md CON-15). An end and an inner point of another loop: the
 # loop of the end completed by a new point at the inner point's place,
 # pinned with it, nothing moved. Two inner points: a new loop. Two ends of
 # two loops: fused into one. The two ends of one loop: closed.

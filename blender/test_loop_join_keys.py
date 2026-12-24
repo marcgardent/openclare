@@ -1,5 +1,5 @@
-"""F and Ctrl P join two points in the modes of the Loops tool (docs/PINS.md
-UC3, docs/MESH_OVERLAY.md CON-15 and GES-03), driven by real events: two ends of two
+"""F and Ctrl P join two points in the modes of the Loops tool (docs/MESH_OVERLAY.md
+CON-15 and GES-03), driven by real events: two ends of two
 curves chosen in the keyboard mode, F pressed in the Pin mode, fuse the curves
 into one; an end and an inner point of another curve, Ctrl P pressed in the
 Draw mode, where F sets the radius of the snap,

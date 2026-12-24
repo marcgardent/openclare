@@ -64,9 +64,11 @@ with its header, for other programs ([crates/openclare-capi/README.md](crates/op
 
 ### Using it
 
-Select a mesh, set what follows, press *Remesh to Quads*. The result is a new object,
-`<name>.quads`, at the same place as the original, which is left as it is. What is remeshed is
-the object as it is seen, modifiers applied. The engine runs in the background and Blender stays
+Select a mesh, set what follows, press *Remesh to Quads*. The mesh of the object is left as it
+is: the modifier *openclare Show*, last in its stack, shows the result, and *Source*, *Draft* and
+*Refined*, in the panel, switch between the object and the results it holds. Applying the modifier
+makes the one shown the mesh of the object. What is remeshed is the object as it is seen, its
+other modifiers applied. The engine runs in the background and Blender stays
 free: the panel shows a bar of its progress, with a button to stop it (Esc stops it too), and
 the status bar each stage as it begins. It takes about eight seconds for the 200,000 triangles
 of the ogre at 3000 quads.
@@ -143,7 +145,7 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
 - **Ring Curve** draws a straight line across a limb: the curve goes round it, the hidden side
   too, shown while the line is drawn.
 - **Pins** hold curves together where they meet: P then a lasso, the *Pin* mode, or a stroke that
-  ends on a curve; F joins two ends ([docs/PINS.md](docs/PINS.md)).
+  ends on a curve; F joins two ends ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md)).
 - The curves are anchored on the faces of the mesh: they follow a sculpt and an edit, and faces
   deleted cut the curves that ran over them. The eye of an overlay in the list hides its curves,
   their points and their pins; *Mirror* X, Y or Z mirrors all its curves.
@@ -152,12 +154,12 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
   below sets the curve chosen: its marks, *Follow* (*Strict*: the quads keep to it, or nothing is made and it is named; *Loose*: they follow it where they can), and *Mirror* X, Y, Z. Curve objects drawn by an
   older openclare are told there, and *Convert Old Curves* makes them curves of the overlay.
 
-With the result selected, the same panel says what it was remeshed from and how the run went:
-how many quads, and, as a warning, what did not go as asked (far fewer quads than asked for, a
-part that could not be meshed, hard edges let go, halves of a symmetric result that meet across
-their quads).
-The arrow beside the name of the original selects it; *Remesh Again* remeshes the original with
-the settings it has now, in place of the result, which keeps its name and place.
+Under the settings, the panel says how the last run went: how many quads, and, as a warning, what
+did not go as asked (far fewer quads than asked for, a part that could not be meshed, hard edges
+let go, halves of a symmetric result that meet across their quads).
+A *SubD Cage*, or a result made by an older openclare, is an object of its own: its panel names
+the original, the arrow selects it, and *Remesh Again* remeshes the original with the settings it
+has now, in place of the result, which keeps its name and place.
 
 ## Further
 

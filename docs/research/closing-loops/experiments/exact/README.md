@@ -9,10 +9,9 @@ Appendix `app:provenance` that point to it. They read the export of the male bod
 turns paper reads too, with its module `tmesh.py`
 (`../../../turns-of-a-t-mesh/experiments/`, whose README says how an export is made and read).
 
-> **No number here yet.** The scripts were checked on 2026-10-28 against the drafts' old export
-> (`male6`, below, "Checked"); those runs are not kept. The paper's numbers are made on the engine
-> of v0.7.0 as published (the `as-is` export and `remesh.py --engine as-is`, `NIGHT.md`), and their
-> summaries then go to `results/`. Where an example of the draft is not found on that engine, the
+> The numbers are in `results/`, made on the engine of commit `e13fadb` as `NIGHT.md` says; each
+> summary names it. The check of the scripts on 2026-10-28 against the drafts' old export (`male6`,
+> below, "Checked") is not kept. Where an example of the draft is not found on that engine, the
 > text is rewritten from what the scripts find.
 
 The conventions are those of `../README.md` and of the turns paper's scripts: run from the root of

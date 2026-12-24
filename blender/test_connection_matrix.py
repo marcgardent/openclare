@@ -1,4 +1,4 @@
-"""The connection rule (docs/PINS.md) through every gesture that brings two
+"""The connection rule (docs/MESH_OVERLAY.md CON-01 to CON-05) through every gesture that brings two
 points together: each gesture crossed with each case, a fresh scene for each
 cell, the result checked against the rule and printed as a table.
 

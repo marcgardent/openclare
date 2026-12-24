@@ -95,7 +95,7 @@ chosen, an extrusion from it to the click (from an end, the curve goes on; from 
 curve pinned to it); landed on a point or on the line of another curve, the connection rule
 applies. Alt+click puts a point on the curve clicked, or pins the curves at a soft pin clicked,
 whatever is chosen. E extrudes from the point chosen, the new point following the mouse (from inside a
-curve, a new curve pinned to it). The pins: [PINS.md](PINS.md).
+curve, a new curve pinned to it). The pins: [MESH_OVERLAY.md](MESH_OVERLAY.md), PIN-01 to PIN-12.
 V sets the handles.
 A drag from nothing draws a lasso: the points inside are chosen, Shift adds them, Ctrl takes them
 away. P then a lasso pins what the lasso takes ([MESH_OVERLAY.md](MESH_OVERLAY.md), `pins.py`). Only points
@@ -105,7 +105,7 @@ through it; with no point inside, where two curves cross in it. Two ends of line
 merged, not pinned: the two curves become one, or one curve closes. Alt+P unpins the points chosen.
 F joins two points chosen, in every mode but *Draw Curve* and *Pull to Hard Edges*, where F sets the radius
 of the circle round the mouse as in Sculpt Mode and Ctrl P joins: the two ends of a curve close it; of two curves, the curve of one is
-completed by a new point at the other, pinned with it ([PINS.md](PINS.md) UC3). These are **hard pins**, declared and
+completed by a new point at the other, pinned with it ([MESH_OVERLAY.md](MESH_OVERLAY.md) CON-15). These are **hard pins**, declared and
 kept in the file; where curves cross with no hard pin is a **soft pin**, a pale dot found again as
 the curves move and gone when they no longer cross; a lasso round it makes it hard. A pin names its points by ids of their own, never by a position: it outlives the points put
 in or taken out, a sculpt and the anchoring again after a change of faces, the pins imposed again

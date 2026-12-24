@@ -213,7 +213,7 @@ def crossing_of(context, owner, a, b, keep=None):
 
 
 def pin_together(context, owner, taken, lines, place, met=None):
-    """The one meeting of points (docs/PINS.md, the connection rule): the
+    """The one meeting of points (docs/MESH_OVERLAY.md CON-06, the connection rule): the
     control points `taken` ((loop, index)) and a control point put on each
     loop of `lines` at `place`, all brought to `place`, then connected two by
     two by `connect`. Every gesture that brings points together comes here.
@@ -361,7 +361,7 @@ def same_place(a, b):
 
 
 def connection(owner, a, b):
-    """The connection rule (docs/PINS.md): what the control points `a` and
+    """The connection rule (docs/MESH_OVERLAY.md CON-01 to CON-05): what the control points `a` and
     `b` ((loop, index)) become brought together: "close" (the two ends of
     one loop), "fuse" (ends of two loops), "pin", or "refuse" (two points of
     one loop, not its two ends)."""
@@ -466,7 +466,7 @@ def put_on(context, owner, k, place, sessions=None):
 
 
 def extrude(context, owner, k, n, place=None):
-    """The one extrusion (docs/PINS.md UC3, UC4): a new point joined to
+    """The one extrusion (docs/MESH_OVERLAY.md EXT-01 to EXT-07): a new point joined to
     control point `n` of loop `k`, at `place` or a little out: from an end
     the loop goes on; from inside a loop, a new loop from the point, pinned
     to it. Ctrl+click, E and F. Returns (loop, index) of the new point."""
@@ -528,7 +528,7 @@ def drawn_pins(owner, points, closed, reach, skip=None):
     the other visible loops, and each end within `reach` of one, each with
     the word of the connection rule ("Pin", or "Fuse" for an end on an end).
     [(place, word)], for the Draw mode to light before the release
-    (docs/PINS.md UC7)."""
+    (docs/MESH_OVERLAY.md AFF-08)."""
     points = numpy.asarray(points, numpy.float64).reshape(-1, 3)
     if len(points) < 2:
         return []
