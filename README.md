@@ -166,7 +166,7 @@ has now, in place of the result, which keeps its name and place.
 - [USAGE.md](USAGE.md): the command line, sizes and their analysis, the library, the C interface
   for other hosts, and watching the chain at work.
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, testing, the bench, the layout of the code.
-- [ALGORITHM.md](ALGORITHM.md): how it works, stage by stage, and what each milestone delivered.
+- [ALGORITHM.md](ALGORITHM.md): what it does, stage by stage.
 - [docs/FEATURES.md](docs/FEATURES.md): every feature, stable or experimental.
 - [ROADMAP.md](ROADMAP.md): what is left to do, feature by feature. Tickets are the
   [issues](https://github.com/marcgardent/openclare/issues).
