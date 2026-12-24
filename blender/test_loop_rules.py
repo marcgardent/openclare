@@ -349,7 +349,7 @@ def hidden_overlay():
             refused.append(name)
     assert len(items(owner)) == count, f"{len(items(owner)) - count} curves drawn unseen"
     assert refused == ["stroke", "ring", "point", "extrude"], refused
-    selection.CHOSEN[owner.data.as_pointer()] = {0: {1}}
+    selection.choose(owner, {0: {1}})
     assert not selection.chosen(owner), "a point of a hidden overlay is taken"
     layer_to_write(owner.data).show = True
     assert selection.chosen(owner) == {0: {1}}, "the points chosen are lost by hiding their overlay"

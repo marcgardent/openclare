@@ -8,7 +8,7 @@ gives the curves, as runs of points, and the attributes they take."""
 import bpy
 
 from ..base.objects import object_to_remesh
-from . import attributes, edit_session, hooks, loops, mirror
+from . import attributes, edit_session, hooks, loops, mirror, rollback
 
 # A new overlay, as the destination of the popup.
 NEW = "NEW"
@@ -67,7 +67,8 @@ def write(owner, key, destination, name="", replace=False, angle=None, **options
     chosen = source(key)
     mesh = owner.data
     lines = chosen.lines(owner, angle, **options)
-    if destination == NEW and not lines:
+    if not lines:
+        # Nothing to write: nothing is made, nothing replaced.
         return None, 0
     if destination == NEW:
         overlay = loops.add_layer(mesh, name or chosen.name)
@@ -75,24 +76,27 @@ def write(owner, key, destination, name="", replace=False, angle=None, **options
         index = int(destination[1:])
         loops.put(mesh.mesh_overlays, "active", index)
         overlay = mesh.mesh_overlays.items[index]
-        if replace:
+    with rollback.all_or_nothing(owner) as before:
+        if replace and destination != NEW:
             overlay.items.clear()
             loops.put(overlay, "active", -1)
-    axis = mirror.axis_of(owner, overlay)
-    if axis is not None:
-        side, hair = mirror.drawn_side(owner, overlay), mirror.hair_of(owner)
-        lines = [(points, closed) for points, closed in lines
-                 if (points[:, axis] * side).max() > hair or abs(points[:, axis]).max() <= hair]
-    first = len(overlay.items)
-    marks = tuple(bool(chosen.attributes.get(one.name, False)) for one in attributes.marks())
-    for k, (points, closed) in enumerate(lines):
-        loop = loops.add(mesh, points, closed, marks, name=f"{chosen.name} {first + k + 1}")
-        for attribute, value in chosen.attributes.items():
-            if hasattr(loop, attribute):
-                loops.put(loop, attribute, value)
-        # Its control points, to be edited as a curve drawn; its line stays
-        # on the edges.
-        edit_session.give_points(bpy.context, owner, first + k)
+        axis = mirror.axis_of(owner, overlay)
+        if axis is not None:
+            side, hair = mirror.drawn_side(owner, overlay), mirror.hair_of(owner)
+            lines = [(points, closed) for points, closed in lines
+                     if (points[:, axis] * side).max() > hair or abs(points[:, axis]).max() <= hair]
+        if not lines:
+            before.put_back()
+        first = len(overlay.items)
+        marks = tuple(bool(chosen.attributes.get(one.name, False)) for one in attributes.marks())
+        for k, (points, closed) in enumerate(lines):
+            loop = loops.add(mesh, points, closed, marks, name=f"{chosen.name} {first + k + 1}")
+            for attribute, value in chosen.attributes.items():
+                if hasattr(loop, attribute):
+                    loops.put(loop, attribute, value)
+            # Its control points, to be edited as a curve drawn; its line stays
+            # on the edges.
+            edit_session.give_points(bpy.context, owner, first + k)
     hooks.overlay_written(owner, overlay)
     loops.redraw_views()
     return overlay, len(lines)

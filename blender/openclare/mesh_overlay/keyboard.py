@@ -43,7 +43,7 @@ from gpu_extras.batch import batch_for_shader
 from ..base import bezier, errors, mesh_surface, pixels
 from . import (
     attributes, edit, edit_session, hooks, loops, mirror, moving, overlay, picking, pin_cycles, pins, point_edits, radius,
-    selection,
+    rollback, selection,
     tool_state,
 )
 
@@ -100,7 +100,7 @@ Alt+click does; a drag, or a press elsewhere, turns the view as before"""
             bpy.ops.view3d.rotate("INVOKE_DEFAULT")
             return {"FINISHED"}
         if event.type == "MIDDLEMOUSE" and event.value == "RELEASE":
-            done = bpy.ops.object.openclare_loops_add("INVOKE_DEFAULT", on_line=True)
+            done = bpy.ops.object.openclare_loops_add("INVOKE_DEFAULT", True, on_line=True)
             return {"FINISHED"} if "FINISHED" in done else {"CANCELLED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
             return {"CANCELLED"}
@@ -230,7 +230,7 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
         if owner is None or not selection.chosen(owner):
             self.report({"WARNING"}, "Toggle Cyclic: choose a point of the curve")
             return {"CANCELLED"}
-        done_any = False
+        done_any, before = False, rollback.Kept(owner)
         for k in sorted(edit_session.settled_sides(context, owner, selection.chosen(owner))):
             session = edit_session.Session(context, owner, k)
             if not session.curve:
@@ -240,6 +240,8 @@ class OPENCLARE_OT_loops_cyclic(bpy.types.Operator):
                 continue
             session.closed = not session.closed
             done_any |= session.take(session.curve)
+        if not done_any:
+            before.put_back()
         loops.redraw_views()
         return {"FINISHED"} if done_any else {"CANCELLED"}
 
@@ -446,8 +448,28 @@ class OPENCLARE_OT_loops_transform(bpy.types.Operator):
         context.workspace.status_text_set(None)
         loops.redraw_views()
 
+    def cancel(self, context):
+        """Ended by Blender: what it shows goes; the curves are left as they
+        are, their data maybe gone already."""
+        self.stop(context)
+
 
 NOTHING_TO_SPLIT = "Split: no point chosen is pinned or inside a curve (an end cannot split it)"
+
+
+def split_said(operator, context, owner, found):
+    """`found` split (`point_edits.split_chosen`), its words or why nothing
+    was done reported. {"FINISHED"} or {"CANCELLED"}."""
+    try:
+        said = point_edits.split_chosen(context, owner, found)
+    except pins.Refused as why:
+        operator.report({"WARNING"}, str(why))
+        return {"CANCELLED"}
+    if said is None:
+        operator.report({"WARNING"}, NOTHING_TO_SPLIT)
+        return {"CANCELLED"}
+    operator.report({"INFO"}, said)
+    return {"FINISHED"}
 
 
 class OPENCLARE_OT_loops_split(bpy.types.Operator):
@@ -462,12 +484,7 @@ class OPENCLARE_OT_loops_split(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None or not selection.chosen(owner):
             return {"CANCELLED"}
-        said = point_edits.split_chosen(context, owner, selection.chosen(owner))
-        if said is None:
-            self.report({"WARNING"}, NOTHING_TO_SPLIT)
-            return {"CANCELLED"}
-        self.report({"INFO"}, said)
-        return {"FINISHED"}
+        return split_said(self, context, owner, selection.chosen(owner))
 
 
 def split_word(owner, k, n):
@@ -505,12 +522,7 @@ class OPENCLARE_OT_loop_split_click(bpy.types.Operator):
         if split_word(owner, k, n) is None:
             self.report({"WARNING"}, "Split: an end that is not pinned cannot split its curve")
             return {"CANCELLED"}
-        said = point_edits.split_chosen(context, owner, {k: {n}})
-        if said is None:
-            self.report({"WARNING"}, NOTHING_TO_SPLIT)
-            return {"CANCELLED"}
-        self.report({"INFO"}, said)
-        return {"FINISHED"}
+        return split_said(self, context, owner, {k: {n}})
 
 
 def draw_split_hover(context, owner, mouse, corner):
@@ -533,7 +545,7 @@ class OPENCLARE_OT_loops_delete(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        return point_edits.take_away(context, point_edits.delete_points)
+        return point_edits.take_away(self, context, point_edits.delete_points)
 
 
 class OPENCLARE_OT_loops_dissolve(bpy.types.Operator):
@@ -545,7 +557,7 @@ class OPENCLARE_OT_loops_dissolve(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        return point_edits.take_away(context, point_edits.dissolve_points)
+        return point_edits.take_away(self, context, point_edits.dissolve_points)
 
 
 def landing(context, owner, point):
@@ -839,12 +851,18 @@ Pin mode: pin what the lasso takes"""
             if self.mode == "PIN":
                 points, lines = self.inside_lasso(context)
                 return self.pin(context, points, lines, self.keep(context))
+            bare = self.without_controls()
             self.choose_inside(context)
-            return {"FINISHED"}
+            # A choice is no change to undo, but for the points a curve that
+            # had none was given.
+            return {"FINISHED"} if self.without_controls() != bare else {"CANCELLED"}
         if event.type in {"ESC", "RIGHTMOUSE"}:
             self.stop(context)
             return {"CANCELLED"}
         return {"RUNNING_MODAL"}
+
+    def without_controls(self):
+        return sum(not len(loop.controls) for loop in loops.layer(self.owner.data).items)
 
     def pin(self, context, points, lines, keep):
         # Refused, what the lasso took stays chosen, to be seen.
@@ -941,6 +959,9 @@ Pin mode: pin what the lasso takes"""
             context.workspace.status_text_set(None)
         loops.redraw_views()
 
+    def cancel(self, context):
+        self.stop(context)
+
     @errors.guarded
     def draw_path(self):
         if len(self.path) < 2:
@@ -1028,10 +1049,17 @@ one place"""
         return {"RUNNING_MODAL"}
 
     def stop(self, context):
-        bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
-        context.area.header_text_set(None)
+        self.remove_drag(context)
         selection.choose(self.owner, {})
         loops.redraw_views()
+
+    def remove_drag(self, context):
+        bpy.types.SpaceView3D.draw_handler_remove(self.handler, "WINDOW")
+        if context.area is not None:
+            context.area.header_text_set(None)
+
+    def cancel(self, context):
+        self.remove_drag(context)
 
     @errors.guarded
     def draw_drag(self):
@@ -1270,7 +1298,9 @@ class OPENCLARE_OT_loops_key(bpy.types.Operator):
         idname, _, extra = found[0]
         given = dict(extra["properties"]) if extra else {}
         group, name = idname.split(".")
-        done = getattr(getattr(bpy.ops, group), name)("INVOKE_DEFAULT", **given)
+        # True: the step of undo of the operator called. One called from
+        # another pushes none otherwise, and this one has none of its own.
+        done = getattr(getattr(bpy.ops, group), name)("INVOKE_DEFAULT", True, **given)
         if "PASS_THROUGH" in done:
             # Not for the curves (a middle drag, an Alt+drag with the
             # emulation): on to Blender, which turns the view.

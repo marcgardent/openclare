@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import numpy
 
 from ..base import bezier, line_crossings, mesh_surface
-from . import edit_session, loops, mirror, pin_cycles
+from . import edit_session, loops, mirror, pin_cycles, rollback
 
 
 def point_at(session, place, near):
@@ -131,6 +131,7 @@ def settled_points(context, owner, taken):
     return [there[one][:2] for one in ids]
 
 
+@rollback.whole
 def pin_inside(context, owner, points, lines, keep, met=None):
     """What a lasso takes, pinned: `points` the control points inside it
     ({loop: indices}), `lines` the other loops whose line runs through it,
@@ -172,6 +173,7 @@ def one_per_loop(owner, taken, lines):
     return kept
 
 
+@rollback.whole
 def pin_dropped(context, owner, point, target, place, met=None):
     """A control point dropped (drag and drop, the end of a Draw stroke): on
     another point ("POINT", loop, index), brought to it; on a loop ("LINE",
@@ -222,6 +224,7 @@ def crossing_of(context, owner, a, b, keep=None):
     return places[0]
 
 
+@rollback.whole
 def pin_together(context, owner, taken, lines, place, met=None):
     """The one meeting of points (docs/MESH_OVERLAY.md CON-06, the connection rule): the
     control points `taken` ((loop, index)) and a control point put on each
@@ -475,6 +478,7 @@ def put_on(context, owner, k, place, sessions=None):
     return bezier.nearest_control(session.curve, on)
 
 
+@rollback.whole
 def extrude(context, owner, k, n, place=None):
     """The one extrusion (docs/MESH_OVERLAY.md EXT-01 to EXT-07): a new point joined to
     control point `n` of loop `k`, at `place` or a little out: from an end
@@ -673,12 +677,14 @@ def pin_drawn(context, owner, k, reach):
     return f"Pinned the curve drawn: {pinned} end{'s' if pinned != 1 else ''}, {crossed} crossing{'s' if crossed != 1 else ''}"
 
 
+@rollback.whole
 def alt_click(context, owner, k, place):
     """Alt+click on the line of loop `k` at `place` (docs/MESH_OVERLAY.md EDI-10): a
     point put there, whatever is chosen. Returns (the point put, the words)."""
     return (k, put_on(context, owner, k, place)), "Put a point on the curve"
 
 
+@rollback.whole
 def land(context, owner, point, reach, met=None):
     """A point just extruded (Ctrl+click, E) that lands within `reach` of a
     control point of another loop, or of the other end of its own: the two
@@ -729,6 +735,7 @@ def line_near(context, owner, k, here, reach):
     return None if best is None else best[1:]
 
 
+@rollback.whole
 def join(context, owner, a, b):
     """F on two points ((loop, index)): the connection rule, the points
     where they are. Returns what was done, in words; raises Refused."""
@@ -897,6 +904,7 @@ def snap_ends(context, owner, k, reach):
     return hold_points(context, owner, {k: set(near)}) if near else 0
 
 
+@rollback.whole
 def hold_points(context, owner, points):
     """The control points `points` ({loop: indices}) put on the cut, each at
     its nearest place, and held there: how many."""
@@ -925,6 +933,7 @@ def hold_points(context, owner, points):
     return count
 
 
+@rollback.whole
 def land_on_mirror(context, owner, point, reach):
     """A point just made (Ctrl+click, E) within `reach` of the cut put on
     it and held there (MIR-16): the words, or None."""
@@ -943,6 +952,7 @@ def land_on_mirror(context, owner, point, reach):
     return "Pinned on the mirror"
 
 
+@rollback.whole
 def mirror_lasso(context, owner, points, lines, keep, seen, met=None):
     """A lasso of the Pin mode that takes a stretch of the cut (MIR-17): the
     points inside (or a point put on each loop running through it, where it

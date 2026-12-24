@@ -1,11 +1,32 @@
-"""The control points chosen (docs/MESH_OVERLAY.md OUT-05): for each mesh, the points of
+"""The control points chosen (docs/MESH_OVERLAY.md OUT-05): for each overlay, the points of
 its loops that the keys of the Loops tool act on, kept while Blender runs,
 not in the file."""
 
 from . import loops
 
-# The points chosen, for each mesh: {index of the loop: indices of points}.
+# The points chosen, for each overlay (`key`): {index of the loop: indices of points}.
 CHOSEN = {}
+
+
+def key(owner):
+    """The overlay of `owner` worked in, as `CHOSEN` knows it: the numbers of
+    its loops and points say nothing in another one. By its name too, so that
+    an overlay that takes the index of one removed is not taken for it."""
+    return owner.data.as_pointer(), loops.layer_index(owner.data), loops.layer(owner.data).name
+
+
+def forget(mesh):
+    """Nothing chosen in the overlay of `mesh` just made, though one of its
+    index and name was removed."""
+    CHOSEN.pop((mesh.as_pointer(), loops.layer_index(mesh), loops.layer(mesh).name), None)
+
+
+def kept(owner):
+    """The points chosen of `owner` as they are kept, hidden or not."""
+    return {k: set(points) for k, points in CHOSEN.get(key(owner), {}).items()}
+
+
+loops.NEW_OVERLAY.append(forget)
 
 
 def chosen(owner):
@@ -15,20 +36,20 @@ def chosen(owner):
     if loops.hidden_said(owner.data):
         return {}
     items = loops.layer(owner.data).items
-    found = CHOSEN.get(owner.data.as_pointer(), {})
-    kept = {k: {n for n in points if n < len(items[k].controls)} for k, points in found.items() if k < len(items)}
-    kept = {k: points for k, points in kept.items() if points}
-    CHOSEN[owner.data.as_pointer()] = kept
-    return kept
+    found = CHOSEN.get(key(owner), {})
+    still = {k: {n for n in points if n < len(items[k].controls)} for k, points in found.items() if k < len(items)}
+    still = {k: points for k, points in still.items() if points}
+    CHOSEN[key(owner)] = still
+    return still
 
 
 def choose(owner, found):
-    CHOSEN[owner.data.as_pointer()] = {k: set(points) for k, points in found.items() if points}
+    CHOSEN[key(owner)] = {k: set(points) for k, points in found.items() if points}
     loops.redraw_views()
 
 
 def is_chosen(owner, k, n):
-    return n in CHOSEN.get(owner.data.as_pointer(), {}).get(k, ())
+    return n in CHOSEN.get(key(owner), {}).get(k, ())
 
 
 def is_pinned(control):

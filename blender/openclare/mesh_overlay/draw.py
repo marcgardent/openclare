@@ -513,8 +513,13 @@ class OPENCLARE_OT_draw_loop(bpy.types.Operator):
             return
         for handle in handles:
             bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
-        context.region.tag_redraw()
+        if context.region is not None:
+            context.region.tag_redraw()
         self.timings.report()
+
+    def cancel(self, context):
+        """Ended by Blender: the stroke under way is dropped."""
+        self.stop(context)
 
     def draw(self, context):
         self.timings.frame()
@@ -686,7 +691,8 @@ def draw_close(context, matrix_world, stroke, radius, colour):
 
 def loop_pressed(context, owner, mouse, near):
     """The loop a click at `mouse` is on, judged on the screen within `near`
-    pixels: (index of the loop, its points on the screen), or (None, None)."""
+    pixels, where the object does not hide it: (index of the loop, its points
+    on the screen), or (None, None)."""
     if owner is None or loops.hidden_said(owner.data):
         return None, None
     region = context.region
@@ -694,6 +700,7 @@ def loop_pressed(context, owner, mouse, near):
     # that of another.
     view = getattr(region, "data", None) or context.region_data
     matrix = numpy.array(view.perspective_matrix @ owner.matrix_world)
+    tree = mesh_surface.surface_tree(context, owner)
     best = None
     for index, loop in enumerate(loops.layer(owner.data).items):
         points = loops.points_of(loop)
@@ -703,9 +710,12 @@ def loop_pressed(context, owner, mouse, near):
         seen = clip[:, 3] > 1e-9
         screen = numpy.full((len(points), 2), numpy.inf)
         screen[seen] = (clip[seen, :2] / clip[seen, 3:4] + 1.0) * 0.5 * numpy.array((region.width, region.height))
-        gap = float(numpy.hypot(screen[:, 0] - mouse[0], screen[:, 1] - mouse[1]).min())
-        if gap <= near and (best is None or gap < best[0]):
-            best = (gap, index, screen)
+        gaps = numpy.hypot(screen[:, 0] - mouse[0], screen[:, 1] - mouse[1])
+        close = numpy.flatnonzero(gaps <= (near if best is None else min(near, best[0])))
+        for i in close[numpy.argsort(gaps[close], kind="stable")]:
+            if pixels.seen(context, owner, tree, tuple(map(float, points[i]))):
+                best = (float(gaps[i]), index, screen)
+                break
     return (None, None) if best is None else best[1:]
 
 
@@ -1068,9 +1078,15 @@ class OPENCLARE_OT_ring_loop(bpy.types.Operator):
         context.window_manager.event_timer_remove(self.timer)
         for handle in handles:
             bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
-        context.area.header_text_set(None)
-        context.region.tag_redraw()
+        if context.area is not None:
+            context.area.header_text_set(None)
+        if context.region is not None:
+            context.region.tag_redraw()
         self.timings.report(self.cutter.times)
+
+    def cancel(self, context):
+        """Ended by Blender: the line under way is dropped."""
+        self.stop(context)
 
     @errors.guarded
     def draw_loop(self, context):

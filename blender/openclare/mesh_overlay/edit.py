@@ -25,7 +25,7 @@ import gpu
 from gpu_extras.batch import batch_for_shader
 
 from ..base import bezier, errors, mesh_surface, pixels
-from . import edit_session, hooks, loops, mirror, moving, overlay, picking, pins, point_edits, selection, tool_state
+from . import edit_session, hooks, loops, mirror, moving, overlay, picking, pins, point_edits, rollback, selection, tool_state
 
 CLICK = 3.0
 # The size of the ends of the handles drawn, in pixels.
@@ -280,6 +280,7 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             whole = self.action == "SLIDE" or kind_of == "CURVES" and mode == tool_state.LOOPS
             take_pressed(context, owner, kind, index, control, whole)
         self.owner, self.mouse = owner, mouse
+        before = rollback.Kept(owner) if self.action in ("REMOVE", "DISSOLVE", "ADD", "SIMPLIFY") else None
         if self.action in ("REMOVE", "DISSOLVE", "ADD", "SIMPLIFY") and session.side:
             # The loop crosses the cut of the mirror: cut there first.
             left = edit_session.settled_sides(context, owner, {index: {control} if kind == "POINT" else set()})[index]
@@ -291,16 +292,23 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
             # Delete Point and Dissolve Point: the point clicked, as X and
             # Ctrl X would (`keyboard`).
             remove = point_edits.delete_points if self.action == "REMOVE" else point_edits.dissolve_points
-            if not remove(context, owner, index, {control}, session):
-                point_edits.delete_loops(owner, [index])
+            try:
+                if not remove(context, owner, index, {control}, session):
+                    point_edits.delete_loops(owner, [index])
+            except pins.Refused as why:
+                before.put_back()
+                self.report({"WARNING"}, str(why))
+                return {"CANCELLED"}
             loops.put(loops.layer(owner.data), "control", -1)
             selection.choose(owner, {})
             return {"FINISHED"}
         if self.action in ("ADD", "SIMPLIFY"):
             place = pixels.hit(context, owner, self.tree, mouse)
             if place is None and self.action == "ADD":
+                before.put_back()
                 return {"CANCELLED"}
             if not clicked(session, self.action, control, place):
+                before.put_back()
                 self.report({"WARNING"}, f"{WORDS[self.action]}: nothing to do there, or the curve could not be laid")
                 return {"CANCELLED"}
             return {"FINISHED"}
@@ -527,6 +535,7 @@ class OPENCLARE_OT_handle_type(bpy.types.Operator):
 
     def execute(self, context):
         owner, found = chosen_points(context)
+        before = rollback.Kept(owner)
         found = edit_session.settled_sides(context, owner, found)
         done, torn = False, False
         for index, points in sorted(found.items()):
@@ -544,6 +553,7 @@ class OPENCLARE_OT_handle_type(bpy.types.Operator):
         if torn:
             self.report({"WARNING"}, TORN)
         if not done:
+            before.put_back()
             return {"CANCELLED"}
         loops.redraw_views()
         return {"FINISHED"}
