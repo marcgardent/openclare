@@ -469,7 +469,7 @@ pub fn recover(places: &Places, catalogue: Option<&Catalogue>, shared: &mut Shar
     shared.next_submission = shared.submissions.iter().map(|submission| submission.id).max().unwrap_or(0);
     for saved in state.items {
         let submission = saved.submission.max(1);
-        // "." named the clone lab sat in in an older state: the clone it is started in now, if any.
+        // "." named the clone lab sat in, in an older state: the clone it is started in now, if any.
         let target = match (saved.checkout.as_str(), &places.home) {
             (".", Some(home)) => home.to_string_lossy().into_owned(),
             (".", None) => {
