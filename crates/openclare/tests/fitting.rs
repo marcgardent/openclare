@@ -262,3 +262,78 @@ fn the_border_of_an_open_sheet_stays_where_it_is() {
     }
     assert_eq!((held, moved), (32, 49));
 }
+
+#[test]
+fn a_face_looks_for_the_surface_no_farther_than_it_is_wide() {
+    // Four faces of side 1 leaning by half their side, so that one of their
+    // diagonals is 1.80 long and the other 1.12. The longer is the width.
+    let mut start = primitives::plane_quads(2);
+    for p in &mut start.positions {
+        p.x += 0.5 * p.y;
+    }
+    let middle = vertex_at(&start, Vec3::ZERO);
+    let fitted_under = |height: f64| {
+        let mut source = primitives::plane(16);
+        for p in &mut source.positions {
+            *p = Vec3::new(4.0 * p.x, 4.0 * p.y, height);
+        }
+        let mut fitted = start.clone();
+        LeastSquares::default().fit(&mut fitted, &source, &Bvh::build(&source), None, 1.0);
+        fitted.positions[middle].z
+    };
+    for height in [0.5, 1.0, 1.7] {
+        let z = fitted_under(height);
+        assert!((z - 0.25).abs() < 1e-9, "surface at {height}: {z}, not all the leash allows");
+    }
+    // (The middle is 0.25 nearer once it has moved: it must not have.)
+    assert_eq!(fitted_under(1.9), 0.0);
+}
+
+#[test]
+fn a_face_that_would_fold_is_put_back() {
+    // A roof with a flat ridge, a fifth of a side wide in its middle and a
+    // whole side farther on, and a source under it. The vertices of the
+    // ridge go down along normals that lean out, hence towards each other:
+    // given that much leash, they cross where the ridge is narrow. The faces
+    // there would be bow ties, which face up as before.
+    let half_ridge = |y: f64| if y == 0.0 { 0.1 } else { 0.5 };
+    let mut start = PolyMesh::default();
+    for j in 0..5 {
+        let y = j as f64 - 2.0;
+        let ridge = half_ridge(y);
+        for x in [-2.5, -1.5, -ridge, ridge, 1.5, 2.5] {
+            start.positions.push(Vec3::new(x, y, ridge - f64::max(x.abs(), ridge)));
+        }
+    }
+    for j in 0..4 {
+        for i in 0..5 {
+            let a = 6 * j + i;
+            start.faces.push(vec![a, a + 1, a + 7, a + 6]);
+        }
+    }
+    let mut source = start.triangulated();
+    for p in &mut source.positions {
+        p.z -= 0.3;
+    }
+    let surface = Bvh::build(&source);
+    let turning_back = |mesh: &PolyMesh| {
+        let folded = |face: &&Vec<u32>| {
+            let at = |k: usize| mesh.positions[face[k % 4] as usize];
+            let facing = (at(2) - at(0)).cross(at(3) - at(1));
+            (0..4).any(|k| (at(k + 1) - at(k)).cross(at(k + 3) - at(k)).dot(facing) <= 0.0)
+        };
+        mesh.faces.iter().filter(folded).count()
+    };
+    assert_eq!(turning_back(&start), 0);
+    let mut fitted = start.clone();
+    LeastSquares { reach: 1.0, ..Default::default() }.fit(&mut fitted, &source, &surface, None, 1.0);
+    assert_eq!(turning_back(&fitted), 0);
+    // The narrow part of the ridge is back where it was; beside it, the
+    // roof went down.
+    for x in [-0.1, 0.1] {
+        let v = vertex_at(&start, Vec3::new(x, 0.0, 0.0));
+        assert_eq!(fitted.positions[v], start.positions[v]);
+    }
+    let beside = vertex_at(&start, Vec3::new(1.5, 0.0, -1.4));
+    assert!(fitted.positions[beside].z < -1.5, "{}", fitted.positions[beside]);
+}
