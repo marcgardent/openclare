@@ -62,6 +62,11 @@ VIEWS = {
 }
 # Models no picture of which is to be published. None at the moment.
 UNPICTURED = set()
+# What a page says of its model beyond what the bench results tell, written
+# under the pictures.
+NOTES = {
+    "human_male": "QuadriFlow refuses this model at its own scale. The bench then runs it once more with the model scaled by 100 and brings the output back to the source's scale (`QUADRIFLOW_RETRY` in the bench log). Measured on this model at 3000 quads asked for: 35.5 s in all, the refused attempt included, against 32.1 s for the scaled run alone (both timed under load, about 8 to 12 on 4 cores, so not fair timings). Suzanne and the ogre are unchanged by this rule, their outputs being identical to before.",
+}
 # A source with more triangles than this is shown without its edges.
 DENSE = 20_000
 
@@ -256,6 +261,8 @@ def main():
             lines += [f"## At {options.target} quads asked for", ""] + gallery(shown)
         if not shown and model in UNPICTURED:
             lines += ["No picture of this one is published.", ""]
+        if model in NOTES:
+            lines += [NOTES[model], ""]
         lines += edge_loops(model)
         lines += ["## Marks", "", "From 0 to 100; how they are made is in [SCORES.md](../../bench/results/SCORES.md).", ""]
         for target in (1000, 3000, 8000):
