@@ -18,7 +18,7 @@ Object Mode while it is active:
   clicked; with a point chosen, an extrusion from it to the click (from an
   end, the loop goes on; from inside a loop, a new loop pinned to it).
   Alt+click puts a point on the loop clicked. E extrudes from the point
-  chosen, the new point following the mouse until a click (docs/PINS.md).
+  chosen, the new point following the mouse until a click (docs/MESH_OVERLAY.md EXT-04).
 - V sets the type of the handles, as in Edit Loop.
 - A drag from nothing draws a lasso: the points inside are chosen, Shift
   adds them, Ctrl takes them away.
@@ -26,7 +26,7 @@ Object Mode while it is active:
   one place. Two points; a point and a loop running through it, a point put
   on the loop there; two loops crossing in it, a point put in each at the
   crossing. Alt+P unpins the points chosen.
-- F joins two points chosen (docs/PINS.md UC3): the two ends of a loop
+- F joins two points chosen (docs/MESH_OVERLAY.md CON-15): the two ends of a loop
   close it; of two loops, the loop of one is completed by a new point at
   the other, pinned with it.
 
@@ -557,7 +557,7 @@ def landing(context, owner, point):
 
 def land_new(operator, context, owner, ids):
     """The connection rule for each point just extruded, of the ids `ids`
-    (docs/PINS.md): by their ids, as a point landed may close or merge loops.
+    (docs/MESH_OVERLAY.md CON-06): by their ids, as a point landed may close or merge loops.
     What it made stays chosen."""
     project = loops.layer(owner.data)
     met = set()
@@ -586,7 +586,7 @@ def done(operator, action, *arguments):
 
 class OPENCLARE_OT_loops_add(bpy.types.Operator):
     """Ctrl+click: a new point where clicked if none is chosen, or the points chosen extruded to the click, as E;
-Alt+click: a point on the curve clicked (docs/PINS.md)"""
+Alt+click: a point on the curve clicked (docs/MESH_OVERLAY.md EDI-10)"""
 
     bl_idname = "object.openclare_loops_add"
     bl_label = "Add Curve Point"
@@ -712,7 +712,7 @@ Alt+click: a point on the curve clicked (docs/PINS.md)"""
 
 
 class OPENCLARE_OT_loops_join(bpy.types.Operator):
-    """Join two points chosen (docs/PINS.md UC3): the two ends of a curve close it; of two curves, the curve of one is
+    """Join two points chosen (docs/MESH_OVERLAY.md CON-15): the two ends of a curve close it; of two curves, the curve of one is
 completed by a new point at the other, pinned with it"""
 
     bl_idname = "object.openclare_loops_join"

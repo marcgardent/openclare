@@ -53,7 +53,7 @@ cargo build --release && cargo build --profile wasm -p openclare-wasm --target w
 node --test crates/openclare-wasm/node/test.mjs
 ```
 
-The page of the website that runs it, not published yet: built by its own script, visited in a headless
+The page of the website that runs it: built by its own script, visited in a headless
 Chrome (Node 22 or later), or opened by hand at `http://localhost:8000/try.html`:
 
 ```bash
@@ -126,13 +126,13 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | `recorder` | the `Recorder` interface through which the stages show their work, and `Silent`, which listens to nothing |
 | crate `openclare-capi` | C interface of the engine: a shared library, for Blender and other hosts |
 | crate `openclare-wasm` | the remesh in WebAssembly, for the page of the website that runs it, openclare LITE ([docs/WEB_REMESH.md](docs/WEB_REMESH.md)) |
-| crate `blendfile` | the meshes of a Blender file, read without Blender, for that page; published on its own on crates.io, under MIT OR Apache-2.0 |
+| crate `blendfile` | the meshes of a Blender file, read without Blender, for that page; not on crates.io, taken from this repository at a tag `blendfile-v<version>`, under MIT OR Apache-2.0 |
 | crate `openclare-cli` | the command line |
 | `blender/openclare` | the Blender add-on, in Python, over the C interface |
 
 The specification and what each milestone delivered are in [ALGORITHM.md](ALGORITHM.md); what is
-left to do, in [ROADMAP.md](ROADMAP.md). The chain the project started from is described in
-[docs/REFERENCE_INSTANT_MESHES.md](docs/REFERENCE_INSTANT_MESHES.md).
+left to do, in [ROADMAP.md](ROADMAP.md). The chain the project started from is
+Instant Meshes, written from its paper (ALGORITHM.md, section 1).
 
 ## How work is done here
 

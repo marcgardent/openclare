@@ -1,7 +1,7 @@
 # openclare — specification of the quad retopology engine
 
 **Status: validated on 6 October 2026. Milestones 0 to 9 and quality track Q1 done. Tools tracks T1 (scores, renders, pages per model) and T2 (recording of the stages for Rerun) done and merged. Quality track Q2 (thin parts) done and merged. Track Q2 bis (keeping the volume) done and merged. Milestone 10 (Blender add-on), milestone 12 (creases) and guide curves, in two categories, done and merged on 9 October 2026 (guide curves are not reliable everywhere yet: DT-044). What is left: [ROADMAP.md](ROADMAP.md).**
-What was set aside, approximated or put off on the way is followed ticket by ticket in [BACKLOG.md](BACKLOG.md).
+What was set aside, approximated or put off on the way is followed ticket by ticket in the [issues](https://github.com/marcgardent/openclare/issues).
 The project is called **openclare**, and so is its code since milestone 10 (it was called `retopo` before). The points marked
 *to decide* await a decision; they are gathered in section 7.
 
@@ -2536,7 +2536,7 @@ Taken:
 - two close singularities stay apart (DT-005);
 - the code was renamed `openclare` at milestone 10, on 8 October 2026 (DT-015); it was called
   `retopo`;
-- everything that is set aside, approximated or put off gets a numbered ticket in BACKLOG.md;
+- everything that is set aside, approximated or put off gets a numbered ticket, an issue of the repository;
 - density: a single sizing field for adaptive density and painted density; the latter is given
   as weights from 0 (lowest density) to 1 (highest density), with a contrast that can be set,
   and is painted in Weight Paint in Blender (DT-026);

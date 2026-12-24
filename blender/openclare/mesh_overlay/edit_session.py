@@ -5,7 +5,7 @@ loop. Nothing here needs a window.
 A curve taken (`Session.take`) is clipped at the cut of the mirror
 (`mirror.clipped`), laid on the surface, written (`loops.set_curve`), and
 the points pinned with those of the loop follow it, each moved only through
-its own loop's curve, laid again (docs/MESH_OVERLAY.md, docs/PINS.md)."""
+its own loop's curve, laid again (docs/MESH_OVERLAY.md, PIN-04)."""
 
 import math
 

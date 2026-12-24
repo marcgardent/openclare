@@ -8,9 +8,8 @@ Scripts that make again every applied number and figure of the paper (`../paper.
 `app:provenance`), on one engine given to them. Section `sec:exact` has its own scripts, in
 `exact/` (its README and NIGHT.md).
 
-> **No number here yet.** The scripts were run once on the engine of f992bac to check that they
-> work; those numbers are not kept, the engine having changed since (version 0.7.0). The scripts
-> are run on the commit the paper will cite, and their summaries then go to `results/`.
+> The numbers are in `results/`, made on the engine of commit `e13fadb`, except those of
+> `structure.json`, which measures the bench's stored meshes.
 
 Each script runs from the root of a clone, takes the engine as `--openclare <binary>` (default
 `target/release/openclare`) and the commit it was built from as `--commit` (default the clone's),

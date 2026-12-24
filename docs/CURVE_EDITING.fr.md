@@ -101,7 +101,7 @@ ou sur la ligne d'une autre courbe, la règle de connexion s'applique.
 Alt+clic pose un point sur la courbe cliquée, ou épingle les courbes sur un soft pin cliqué, quoi qu'il
 y ait de choisi. E extrude
 depuis le point choisi, le nouveau point suivant la souris (depuis l'intérieur d'une courbe, une
-nouvelle courbe épinglée à lui). Les pins : [PINS.fr.md](PINS.fr.md).
+nouvelle courbe épinglée à lui). Les pins : [MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md), PIN-01 à PIN-12.
 V règle les poignées. Un glisser depuis le vide trace un lasso : les points dedans sont choisis,
 Shift les ajoute, Ctrl les retire. P puis un lasso épingle ce que le lasso prend
 ([MESH_OVERLAY.md](MESH_OVERLAY.md), `pins.py`). Seuls des points sont épinglés, deux ou plus, jamais deux
@@ -111,7 +111,7 @@ point dedans, là où deux courbes s'y croisent. Deux bouts de ligne pris seuls 
 les deux courbes n'en font qu'une, ou une courbe se ferme. Alt+P désépingle les points choisis.
 F joint deux points choisis, dans tous les modes sauf *Draw Curve* et *Pull to Hard Edges*, où F règle le
 rayon du cercle autour de la souris comme en Sculpt Mode et Ctrl P joint : les deux bouts d'une courbe la ferment ; de deux courbes, la courbe de l'un
-est complétée d'un nouveau point à l'endroit de l'autre, épinglé avec lui ([PINS.fr.md](PINS.fr.md) UC3). Ce sont des **hard
+est complétée d'un nouveau point à l'endroit de l'autre, épinglé avec lui ([MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md) CON-15). Ce sont des **hard
 pins**, déclarés et gardés dans le fichier ; là où des courbes se croisent sans hard pin, c'est un
 **soft pin**, un point pâle retrouvé quand les courbes bougent et qui disparaît quand elles ne se
 croisent plus ; un lasso autour le durcit. Un
