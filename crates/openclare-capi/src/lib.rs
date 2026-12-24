@@ -129,6 +129,8 @@ struct Watcher {
     /// The stages whose shapes the host wants.
     wanted: Vec<String>,
     user: *mut c_void,
+    /// The host said to stop: it need not say it again.
+    stopped: bool,
 }
 
 impl Watcher {
@@ -221,16 +223,14 @@ impl Recorder for Watcher {
         let name = text(stage.to_string());
         // SAFETY: the host gave this function and this pointer to be called
         // together; the name is a NUL-terminated string that outlives the call.
-        match unsafe { on_stage(name.as_ptr(), self.user) } {
-            0 => Ok(()),
-            _ => Err(openclare::Error::Cancelled),
-        }
+        self.stopped |= unsafe { on_stage(name.as_ptr(), self.user) } != 0;
+        if self.stopped { Err(openclare::Error::Cancelled) } else { Ok(()) }
     }
 
     fn count(&mut self, what: &str, value: usize) {
         // Told as a stage line the host tells apart by its " = ", to a host
-        // that watches the run alone; what it says back stops nothing
-        // here: the next stage hears it.
+        // that watches the run alone; a stop it says back is heard at the
+        // next stage.
         if self.is_listening() {
             let _ = self.begin(&format!("{what} = {value}"));
         }
@@ -650,7 +650,7 @@ pub unsafe extern "C" fn openclare_remesh_watched(
     // SAFETY: null or not yet freed, as documented.
     let hurry = unsafe { hurry.as_ref() }.map(|hurry| hurry.0.clone()).unwrap_or_default();
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let mut watcher = Watcher { on_stage, on_shape, wanted, user };
+        let mut watcher = Watcher { on_stage, on_shape, wanted, user, stopped: false };
         // SAFETY: the caller vouches for the pointers and their lengths.
         unsafe { remesh(&mesh, forms.as_ref(), &drawn, preset, settings, hurry, &mut watcher) }
     }));
@@ -4297,6 +4297,39 @@ mod tests {
             openclare_result_copy_seams(&result, seams.as_mut_ptr());
         }
         assert_eq!((coordinates, seams), ([7.0; 8], [7; 2]));
+    }
+
+    #[test]
+    fn a_stop_said_to_a_count_is_heard_at_the_next_stage() {
+        /// Says to stop when told a count, and nothing to a stage.
+        unsafe extern "C" fn at_counts(line: *const c_char, _: *mut c_void) -> i32 {
+            // SAFETY: a text of the watcher's.
+            unsafe { CStr::from_ptr(line) }.to_string_lossy().contains(" = ") as i32
+        }
+        unsafe extern "C" fn unseen(
+            _: *const c_char,
+            _: u32,
+            _: *const f32,
+            _: usize,
+            _: *const u32,
+            _: usize,
+            _: *const u32,
+            _: usize,
+            _: *const f32,
+            _: u32,
+            _: *mut c_void,
+        ) {
+        }
+        let mut watcher = Watcher {
+            on_stage: Some(at_counts),
+            on_shape: Some(unseen),
+            wanted: vec!["work".to_string()],
+            user: std::ptr::null_mut(),
+            stopped: false,
+        };
+        assert!(watcher.begin("layout").is_ok());
+        watcher.count("rects", 12);
+        assert!(matches!(watcher.begin("quantization"), Err(openclare::Error::Cancelled)));
     }
 
     #[test]

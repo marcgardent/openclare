@@ -397,6 +397,9 @@ impl RemeshConfig {
                 } else {
                     quads.remesh_recorded(&opened.mesh, &left, recorder)
                 };
+                if matches!(made, Err(Error::Cancelled)) {
+                    return made;
+                }
                 if let Ok((mesh, mut report)) = made
                     && let Some(mesh) = opened.close(mesh, &mut report)
                 {

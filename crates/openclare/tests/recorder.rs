@@ -141,6 +141,115 @@ fn a_host_can_stop_a_run_between_two_stages() {
     assert_eq!(stages.begun.last().map(String::as_str), Some("layout"));
 }
 
+/// Says once that the run is to stop, at the stage of that number, and never
+/// again: what a key pressed once does.
+struct StopOnce {
+    begun: Vec<String>,
+    at: usize,
+}
+
+impl Recorder for StopOnce {
+    fn is_listening(&self) -> bool {
+        false
+    }
+
+    fn record(&mut self, _: &str, _: Shape<'_>) {}
+
+    fn begin(&mut self, stage: &str) -> openclare::Result<()> {
+        self.begun.push(stage.to_string());
+        if self.begun.len() == self.at { Err(openclare::Error::Cancelled) } else { Ok(()) }
+    }
+}
+
+/// Checks that `run` ends at the stage it is told to stop at once, for each
+/// stage `chosen` out of all of them by its number and its name.
+fn stops_when_told_once(
+    run: impl Fn(&mut StopOnce) -> openclare::Result<(openclare::PolyMesh, openclare::Report)>,
+    chosen: impl Fn(&[String]) -> Vec<usize>,
+) {
+    let mut whole = StopOnce { begun: Vec::new(), at: 0 };
+    run(&mut whole).unwrap();
+    let chosen = chosen(&whole.begun);
+    assert!(!chosen.is_empty(), "nowhere to stop in {:?}", whole.begun);
+    for k in chosen {
+        let mut stopped = StopOnce { begun: Vec::new(), at: k + 1 };
+        let end = run(&mut stopped);
+        assert!(matches!(end, Err(openclare::Error::Cancelled)), "stopped at {:?}, and it went on", whole.begun[k]);
+        assert_eq!(stopped.begun.len(), k + 1, "stopped at {:?}, then {:?}", whole.begun[k], stopped.begun.last());
+    }
+}
+
+#[test]
+fn a_run_told_once_to_stop_stops_in_whatever_try_it_is() {
+    // A line drawn from a corner of the cube, at an acute angle with its
+    // edges: the map lets go of it, and it is tried in every way there is.
+    let source = primitives::cube(1);
+    let curves = [openclare::GuideCurve {
+        points: vec![Vec3::new(-1.0, -1.0, 1.0), Vec3::new(1.0, -0.6, 1.0)],
+        closed: false,
+        sharp: false,
+        free: true,
+    }];
+    let guides = Guides { curves: &curves, ..Default::default() };
+    let config = RemeshConfig::for_hard_surface(Target::QuadCount(300));
+    stops_when_told_once(
+        |recorder| config.remesh_recorded(&source, &guides, recorder),
+        // As a try begins, and at its first stage.
+        |begun| {
+            let tries: Vec<usize> =
+                (0..begun.len()).filter(|&k| begun[k].starts_with(openclare::recorder::AGAIN)).collect();
+            assert!(tries.len() >= 3, "{begun:?}");
+            tries.into_iter().flat_map(|k| [k, k + 1]).collect()
+        },
+    );
+}
+
+#[test]
+fn a_run_that_leaves_flat_parts_out_stops_when_told_once() {
+    // The caps of the cylinder are not meshed: a stop is no reason to begin
+    // again with them.
+    let source = primitives::cylinder(32);
+    let faces = openclare::config::Faces::Ngons;
+    let config = RemeshConfig { faces, ..RemeshConfig::for_hard_surface(Target::QuadCount(300)) };
+    stops_when_told_once(
+        |recorder| config.remesh_recorded(&source, &Guides::default(), recorder),
+        |begun| vec![0, begun.len() - 1],
+    );
+}
+
+#[test]
+fn pieces_meshed_one_after_the_other_stop_when_told_once() {
+    // As the first piece is done, when its own mesh is safe.
+    let mut mesh = TriMesh::default();
+    for offset in [Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)] {
+        let (piece, first) = (primitives::icosphere(3), mesh.positions.len() as u32);
+        mesh.positions.extend(piece.positions.iter().map(|&p| p + offset));
+        mesh.triangles.extend(piece.triangles.iter().map(|tri| tri.map(|v| v + first)));
+    }
+    let mut stopped = StopAtDone(false);
+    let end = config(600).remesh_recorded(&mesh, &Guides::default(), &mut stopped);
+    assert!(matches!(end, Err(openclare::Error::Cancelled)));
+}
+
+/// Says once that the run is to stop, as the first piece is done.
+struct StopAtDone(bool);
+
+impl Recorder for StopAtDone {
+    fn is_listening(&self) -> bool {
+        false
+    }
+
+    fn record(&mut self, _: &str, _: Shape<'_>) {}
+
+    fn begin(&mut self, stage: &str) -> openclare::Result<()> {
+        if !self.0 && stage.ends_with(openclare::recorder::PIECE_DONE) {
+            self.0 = true;
+            return Err(openclare::Error::Cancelled);
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn the_stages_of_a_piece_say_which_piece() {
     let mut mesh = TriMesh::default();
