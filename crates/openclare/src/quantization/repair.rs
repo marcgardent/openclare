@@ -4,7 +4,7 @@
 use super::flow::{self, Cost, Network};
 use super::lengths::{PatchSizes, numbers};
 use super::trace::work;
-use super::{Report, SEARCH_WORK, count_quads, lattice, tubes};
+use super::{Report, count_quads, lattice, tubes};
 use crate::tmesh::TMesh;
 
 /// How far a set of turns is shifted in all at whole lengths: the sizes of
@@ -98,7 +98,8 @@ impl<'a> Shifts<'a> {
 /// away from `target`, keep the number of quads within `budget` if there is
 /// one (the number asked for, and how far from it is close enough) and
 /// leave the structure intact; then for each turn of `held` still shifted,
-/// one at a time.
+/// one at a time. Each of the two is given as much as `effort`: out of work,
+/// or hurried, the walks taken so far are kept.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn repair(
     tmesh: &TMesh,
@@ -113,6 +114,7 @@ pub(super) fn repair(
     budget: Option<(usize, usize)>,
     sphere: &[bool],
     merging: bool,
+    effort: &flow::Effort,
     report: &mut Report,
 ) {
     let repairing = Repairing {
@@ -126,6 +128,7 @@ pub(super) fn repair(
         budget,
         sizes: PatchSizes::of(tmesh),
         merging,
+        effort,
     };
     let mut shifts = Shifts::new(every, x.len());
     repairing.lessen_all(x, every, &mut shifts, report);
@@ -144,6 +147,7 @@ struct Repairing<'a> {
     budget: Option<(usize, usize)>,
     sizes: PatchSizes,
     merging: bool,
+    effort: &'a flow::Effort,
 }
 
 impl Repairing<'_> {
@@ -200,10 +204,11 @@ impl Repairing<'_> {
             }
         }
         let mut judge = |x: &[i64], change: &[i64]| self.judge_walk(shifts, x, change);
-        let mut effort = flow::Effort::at_most(SEARCH_WORK);
+        let mut effort = self.effort.clone();
         self.network.improve_judged(x, &self.cost(&bias), 1, REPAIR_WALKS, &mut effort, &mut judge);
         report.moves += effort.moves;
         report.scans += effort.scans;
+        report.bounded |= effort.is_spent();
         if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
             eprintln!(
                 "  repaired in {:.1} s: {} walks taken, {} turned down",
@@ -248,9 +253,12 @@ impl Repairing<'_> {
         report: &mut Report,
     ) {
         let clock = crate::clock::Instant::now();
-        let mut effort = flow::Effort::at_most(SEARCH_WORK);
+        let mut effort = self.effort.clone();
         let debug_repair = std::env::var_os("OPENCLARE_DEBUG_REPAIR").is_some();
         for &turn in held {
+            if effort.is_spent() {
+                break;
+            }
             let left = shift_of(turn, x);
             if left.abs() < 0.5 {
                 continue;
@@ -269,6 +277,7 @@ impl Repairing<'_> {
         }
         report.moves += effort.moves;
         report.scans += effort.scans;
+        report.bounded |= effort.is_spent();
         if std::env::var_os("OPENCLARE_DEBUG_TUBES").is_some() {
             eprintln!(
                 "  aimed in {:.1} s: {} walks taken, {} turned down, {} quads",
