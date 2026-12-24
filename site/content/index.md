@@ -37,7 +37,7 @@ Draw a loop round an eye or along a muscle with the *Loops* tool: the next remes
 
 ## Fingers that stay fingers
 
-A whole body at 3,000 quads leaves little for each hand, and many remeshers give the fingers up: they melt into a mitten. openclare keeps at least six quads round every thin part, a finger or the tip of an ear, with smaller quads there and larger ones elsewhere, so the part keeps its volume instead of coming out flat (*Quads Around Thin Parts*).
+A whole body at 3,000 quads leaves little for each hand, and many remeshers give the fingers up: they melt into a mitten. openclare keeps at least six quads round every thin part, a finger, with smaller quads there and larger ones elsewhere, so the part keeps its volume instead of coming out flat (*Quads Around Thin Parts*).
 
 ![The right hand of a human body at 3,000 quads: the source, openclare with five fingers, Instant Meshes with a mitten](../../docs/images/fingers.webp)
 

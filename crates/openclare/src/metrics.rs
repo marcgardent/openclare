@@ -973,6 +973,8 @@ struct Connectivity {
     /// Undirected edges used twice in the same direction.
     misoriented: usize,
     valence: Vec<u32>,
+    /// The valence of a regular vertex: see [`PolyMesh::regular_valence`].
+    regular: u32,
     on_boundary: Vec<bool>,
     /// Vertices off the borders whose faces make more than one fan: two
     /// cones meeting at their tips.
@@ -1045,7 +1047,8 @@ impl Connectivity {
                 met != leaving[v]
             })
             .collect();
-        Self { origin, next, face, twin, uses, misoriented, valence, on_boundary, pinched }
+        let regular = mesh.regular_valence() as u32;
+        Self { origin, next, face, twin, uses, misoriented, valence, regular, on_boundary, pinched }
     }
 
     fn head(&self, h: u32) -> u32 {
@@ -1059,7 +1062,7 @@ impl Connectivity {
 
     /// An irregular vertex off the borders: what the metrics count.
     fn is_pole(&self, v: usize) -> bool {
-        self.valence[v] > 0 && !self.on_boundary[v] && self.valence[v] != 4
+        self.valence[v] > 0 && !self.on_boundary[v] && self.valence[v] != self.regular
     }
 
     fn validity(&self, mesh: &PolyMesh, metrics: &mut Metrics) {
@@ -1969,4 +1972,51 @@ impl LevelDetail {
 
 fn json_number(value: f64) -> String {
     if value.is_finite() { format!("{value}") } else { "null".into() }
+}
+
+#[cfg(test)]
+mod pole_count_tests {
+    use super::*;
+
+    /// A flat fan of `n` triangles round its centre: the centre has `n`
+    /// neighbours; the rim is on the border.
+    fn fan(n: usize) -> PolyMesh {
+        let mut positions = vec![Vec3::new(0.0, 0.0, 0.0)];
+        let mut faces = Vec::new();
+        for k in 0..n {
+            let angle = std::f64::consts::TAU * k as f64 / n as f64;
+            positions.push(Vec3::new(angle.cos(), angle.sin(), 0.0));
+            faces.push(vec![0, k as u32 + 1, ((k + 1) % n) as u32 + 1]);
+        }
+        PolyMesh { positions, faces }
+    }
+
+    #[test]
+    fn a_triangle_mesh_counts_a_centre_of_six_as_regular() {
+        let six = fan(6);
+        assert_eq!(six.regular_valence(), 6);
+        assert!(!Connectivity::build(&six).is_pole(0));
+        assert_eq!(six.stats().irregular_vertices, 0);
+        let five = fan(5);
+        assert!(Connectivity::build(&five).is_pole(0));
+        assert_eq!(five.stats().irregular_vertices, 1);
+    }
+
+    #[test]
+    fn a_quad_mesh_keeps_four_as_regular() {
+        // A flat quad, centre valence 4: regular, as before.
+        let quad = PolyMesh {
+            positions: vec![
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(1.0, 1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+                Vec3::new(-1.0, 1.0, 0.0),
+            ],
+            faces: vec![vec![0, 1, 2, 3], vec![4, 0, 3, 5]],
+        };
+        assert_eq!(quad.regular_valence(), 4);
+        assert_eq!(quad.stats().irregular_vertices, 0);
+    }
 }
