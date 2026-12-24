@@ -13,7 +13,10 @@
 //! its triangles; the curves and the poles are points, laid on the forms as
 //! on any surface. The quads made are then laid on the source, each vertex
 //! at the point of the source nearest to it that faces the same way: a bake
-//! of normals or of displacement reads the sculpt, not its forms.
+//! of normals or of displacement reads the sculpt, not its forms. Under
+//! Symmetry one half is laid, and the other is its mirror image.
+
+use std::collections::{HashMap, VecDeque};
 
 use crate::config::RemeshConfig;
 use crate::error::Result;
@@ -23,6 +26,7 @@ use crate::pipeline::Report;
 use crate::recorder::Recorder;
 use crate::remesher::Guides;
 use crate::spatial::Bvh;
+use crate::symmetry::Axis;
 
 impl RemeshConfig {
     /// Remeshes `source` as decided on `forms`, its forms (see the module):
@@ -48,11 +52,14 @@ impl RemeshConfig {
         let on_forms = Guides { density: density.as_deref(), groups: groups.as_deref(), ..*guides };
         let config = Self { crease_angle: None, edge_angle: None, ..self.clone() };
         let (mut mesh, mut report) = config.remesh_recorded(forms, &on_forms, recorder)?;
-        laid_on(&mut mesh, source, &surface);
-        // The poles are said where they lie on the source, and on which of
-        // its triangles, as on a remesh of the source.
-        for pole in &mut report.poles {
-            if let Some(hit) = surface.closest_point(pole.position) {
+        // The poles are said where their vertices lie on the source, and on
+        // which of its triangles, as on a remesh of the source.
+        let vertices = Bvh::from_triangles(mesh.positions.iter().map(|&p| [p, p, p]).collect());
+        let vertex_of: Vec<Option<u32>> =
+            report.poles.iter().map(|pole| vertices.closest_point(pole.position).map(|hit| hit.triangle)).collect();
+        laid_on(&mut mesh, source, &surface, self.symmetry);
+        for (pole, vertex) in report.poles.iter_mut().zip(vertex_of) {
+            if let Some(hit) = vertex.and_then(|v| surface.closest_point(mesh.positions[v as usize])) {
                 let [a, b, c] = source.triangles[hit.triangle as usize];
                 pole.barycentric = barycentric([a, b, c].map(|v| source.positions[v as usize]), hit.point);
                 (pole.position, pole.triangle) = (hit.point, hit.triangle);
@@ -97,8 +104,10 @@ fn barycentric([a, b, c]: [Vec3; 3], p: Vec3) -> [f64; 3] {
 /// `surface` holds, nearest to it among those facing the same way as the
 /// mesh there, within the longest edge of the mesh; at the nearest of all
 /// if none does. A vertex is not pulled through a thin wall to its other
-/// side.
-fn laid_on(mesh: &mut PolyMesh, source: &TriMesh, surface: &Bvh) {
+/// side. A mesh its own mirror image across the plane of `symmetry` stays
+/// so: a vertex on the plane is laid where the source crosses it, one on the
+/// negative side at the image of its own image.
+fn laid_on(mesh: &mut PolyMesh, source: &TriMesh, surface: &Bvh, symmetry: Option<Axis>) {
     let facing: Vec<Vec3> = (0..source.triangles.len()).map(|t| source.area_vector(t)).collect();
     let mut normals = vec![Vec3::ZERO; mesh.positions.len()];
     let mut reach: f64 = 0.0;
@@ -113,11 +122,44 @@ fn laid_on(mesh: &mut PolyMesh, source: &TriMesh, surface: &Bvh) {
             normals[v as usize] += normal;
         }
     }
-    for (p, normal) in mesh.positions.iter_mut().zip(normals) {
-        let normal = normal.normalize_or_zero();
+    let laid = |p: Vec3, normal: Vec3| {
         let same_side = |t: u32| facing[t as usize].dot(normal) > 0.0;
-        if let Some(hit) = surface.closest_point_where(*p, reach, same_side).or_else(|| surface.closest_point(*p)) {
-            *p = hit.point;
-        }
+        let hit = surface.closest_point_where(p, reach, same_side).or_else(|| surface.closest_point(p));
+        hit.map_or(p, |hit| hit.point)
+    };
+    let image = symmetry.map(|axis| (axis, images(&mesh.positions, axis)));
+    let before = mesh.positions.clone();
+    for ((p, normal), v) in mesh.positions.iter_mut().zip(&normals).zip(0..) {
+        let normal = normal.normalize_or_zero();
+        *p = match &image {
+            // Onto the source and onto the plane in turn, to where they
+            // cross.
+            Some((axis, _)) if axis.side(*p) == 0.0 => (0..ONTO_BOTH).fold(*p, |p, _| axis.onto(laid(p, normal))),
+            Some((axis, image)) if axis.side(*p) < 0.0 && image[v] != NONE => {
+                let of = image[v] as usize;
+                axis.mirror(laid(before[of], normals[of].normalize_or_zero()))
+            }
+            _ => laid(*p, normal),
+        };
     }
+}
+
+/// How many times a vertex on the plane of symmetry is put on the source and
+/// back on the plane.
+const ONTO_BOTH: usize = 16;
+
+/// No vertex.
+const NONE: u32 = u32::MAX;
+
+/// For each of `positions` on the negative side of the plane, the one it is
+/// the exact mirror image of; of several at one place, the first is the
+/// image of the first. [`NONE`] for the others.
+fn images(positions: &[Vec3], axis: Axis) -> Vec<u32> {
+    let place = |p: Vec3| p.to_array().map(|x| (x + 0.0).to_bits());
+    let mut at: HashMap<[u64; 3], VecDeque<u32>> = HashMap::new();
+    for (v, &p) in positions.iter().enumerate().filter(|&(_, &p)| axis.side(p) > 0.0) {
+        at.entry(place(p)).or_default().push_back(v as u32);
+    }
+    let of = |&p: &Vec3| at.get_mut(&place(axis.mirror(p))).filter(|_| axis.side(p) < 0.0)?.pop_front();
+    positions.iter().map(of).map(|image| image.unwrap_or(NONE)).collect()
 }

@@ -465,6 +465,12 @@ impl RemeshConfig {
         if !report.face_groups.is_empty() {
             report.face_groups = carried.faces.iter().map(|&f| report.face_groups[f as usize]).collect();
         }
+        // The poles of the chains that tell them: which vertices are irregular
+        // changed along the plane, and so did where they are on the input.
+        if self.chain.is_some() || self.method == Method::QuadLayout {
+            let placed = if self.chain.is_some() { &[] } else { guides.poles };
+            report.poles = crate::remesher::poles_of(&mesh, input, placed, 2.0 * report.edge_length);
+        }
         let edge = (high - low).length() / (mesh.faces.len().max(1) as f64).sqrt();
         report.off_the_plane = carried.moved.iter().filter(|&&d| d > OFF_THE_PLANE * edge).count();
         report.stats = mesh.stats();
