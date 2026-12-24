@@ -1,4 +1,4 @@
-"""Pull to Hard Edges, a mode of the Draw on Mesh tool (docs/CURVE_EDITING.md):
+"""Pull to Hard Edges, a mode of the Draw on Mesh tool (docs/MESH_OVERLAY.md):
 a brush that pulls the curves under it onto the hard edges of the mesh, a
 share of the way at each dab, as a brush of Sculpt Mode does
 (`edge_pull`). The hard edges are those the snap of Draw Curve keeps to

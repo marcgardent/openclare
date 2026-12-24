@@ -1,5 +1,5 @@
 """The tools of the loops, one for each action, in the toolbar of the 3D
-viewport (T) in Object Mode (docs/CURVE_EDITING.md): Draw Loop, Ring Loop and
+viewport (T) in Object Mode (docs/MESH_OVERLAY.md): Draw Loop, Ring Loop and
 Delete Loop; those that edit a loop are in `edit`. Their strokes make loops
 of the mesh (`loops`), kept as Bezier curves (`bezier`): lines drawn with
 the mouse straight on a mesh, for the result to have a line of edges along
@@ -1141,7 +1141,7 @@ def loop_key():
 
 
 class OPENCLARE_TL_loop_draw(tool_state.LoopTool):
-    """Draw Curve (docs/CURVE_EDITING.md): the left button draws with
+    """Draw Curve (docs/MESH_OVERLAY.md): the left button draws with
     `OPENCLARE_OT_draw_loop`, the marks of the curves to come set in the
     header of the tool."""
 

@@ -1,5 +1,5 @@
 """The modes of the Loops tool that edit a loop as a Bezier curve
-(docs/CURVE_EDITING.md, column.py), one for each action, in Object Mode, no
+(docs/MESH_OVERLAY.md, column.py), one for each action, in Object Mode, no
 modifier key: Edit Loop drags a control
 point, a handle, or the line between two points, which bends; Slide Loop
 drags the whole loop along the surface; Add Point and Delete Point take a
