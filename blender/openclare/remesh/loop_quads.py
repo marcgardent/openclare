@@ -1,4 +1,4 @@
-"""The quads along a loop (docs/CURVE_EDITING.md, section 5): one row of quads
+"""The quads along a loop (docs/CURVE_EDITING.md, Rows of quads): one row of quads
 either side of it, of the size the project asks for, and where they cannot
 be laid.
 

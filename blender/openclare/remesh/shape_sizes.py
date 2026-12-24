@@ -1,5 +1,5 @@
 """The size of quad the shape calls for at each vertex, `h(p)`, as the engine
-sizes a run (`engine.Analysis`, docs/CURVE_EDITING.md section 1): what the
+sizes a run (`engine.Analysis`, docs/CURVE_EDITING.md, CUR-12): what the
 rows of quads along the curves are laid with (`loop_rows`), so that they
 grow smaller where the quads of the result will, in bends and round thin
 parts, with a number of quads asked for as with sizes.

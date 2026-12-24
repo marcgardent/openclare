@@ -122,7 +122,7 @@ line of edges and nothing more. The curves are kept in the mesh, as Bezier curve
 surface, in a **Mesh Overlay**. A mesh may have several, listed on its Object Data tab: the tools
 draw in the active one, and the *Mesh Overlay* setting of the openclare panel names the one the
 remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
-[docs/CURVE_EDITING.md](docs/CURVE_EDITING.md) says each tool.
+[docs/CURVE_EDITING.md](docs/CURVE_EDITING.md) says what the remesh makes of them.
 
 - **Draw on Mesh**, one tool in the toolbar of the 3D viewport (T) in Object Mode. Its first mode,
   *Select*, lit when the tool is taken, edits the curves with the keys of Blender's curves: click

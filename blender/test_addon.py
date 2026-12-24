@@ -888,7 +888,7 @@ project.items.clear()
 
 
 # Curve objects of an openclare of before the loops (docs/CURVE_EDITING.md,
-# milestone 1): two circles held on the ball by a Shrinkwrap, children of it,
+# CUR-23): two circles held on the ball by a Shrinkwrap, children of it,
 # their marks kept as the file kept them. A remesh no longer reads them;
 # Convert Curves to Loops makes them loops of its mesh, their points and marks
 # kept, and takes the curve objects away. A curve child of the ball that
@@ -988,7 +988,7 @@ assert openclare.mesh_overlay.loops.owner_shown(bpy.context) == ball
 assert bpy.ops.object.openclare_loops_clear() == {"FINISHED"} and not project.items
 
 
-# The quads along the loops (milestone 2): a loop round the equator of the
+# The quads along the loops: a loop round the equator of the
 # ball, of radius r = 1, has 2πr / h edges round it, h the quad size of the
 # project, the size the shape calls for once the engine has read it; a
 # second loop closer than h is red on the side facing the other, one further
@@ -1069,7 +1069,7 @@ assert len(rows[0]["ends"]) == 2 and openclare.remesh.loop_rows.row_text(rows[0]
 project.items.clear()
 settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 
-# A stroke of Draw Loop let go (milestone 3, Draw): a loop of the mesh
+# A stroke of Draw Loop let go: a loop of the mesh
 # with the marks of the header, no curve object; a stroke from its end takes
 # it up again, and closing it closes the loop.
 stroke_points = latitude(0.2)[:120]
