@@ -221,26 +221,9 @@ tâche. Une marque inconnue est
 une erreur montrée dans le catalogue, pas au lancement. `checkout` est la référence sur laquelle la tâche
 tourne, `main` quand le champ est absent, ou `"ask"` : Marc la choisit sur l'élément de la file.
 
-Le catalogue est amorcé avec les tâches que le dépôt a aujourd'hui : le tableau de `SPEC.md` §6 les
-donne une par une, avec la durée **écrite** dans les documents (pas mesurée par l'application ;
-« ? » quand rien n'est écrit). En résumé :
-
-- constructions : `build-release`, `addon` ;
-- suites de tests : `test-release` (plafond 40 Go, ~15 min selon Marc), `addon-test` ;
-- bancs : `quick-bench` (préparation `cargo build --release && make addon`), `bench` (budget et
-  outils en paramètres ; c'est aussi la comparaison aux autres remailleurs), `remeasure`, `scores`,
-  `three-budgets` (les douze modèles à 2970, 3000 et 3030 quads, métriques et valences ; `{engine}`
-  un commit à construire, ou vide pour le moteur construit ici ; checkout demandé) ;
-- Lean : `lean-build`, `lean-oracle-seed-1`, `lean-oracle-doubles` (branche `worktree-borders`,
-  PR #271, `--borders`, ~18 h d'un cœur au total), `lean-check-export` ;
-- papier B : `export-male-body` (8 threads fixes, plafond 24 Go), les sept scripts rapides de
-  l'étape 3 de NIGHT.md, `forced-whole-lower` (l'expérience des longueurs forcées, 1 à 4 h),
-  `forced-sound`, `holonomy`, `strict`, `certify`, `conjugacy`, `parity`, `gadget` ;
-- papier A : `twelve-models`, `ablation`, `male-body`, `figures`, `structure`, `against-remeshers`
-  (lit seulement `bench/results/results.json`), `compare`, et les étapes de `exact/NIGHT.md`.
-
-Séquences amorcées : `paper-B-data` (NIGHT.md, étapes 1 à 4 dans l'ordre), `paper-A-exact`
-(exact/NIGHT.md, 1 à 4), `before-merge` (`build-release`, `test-release`, `quick-bench`).
+Les entrées et les séquences sont celles de `lab/jobs.toml`, chacune avec sa description. Les entrées
+des papiers lisent ce que les précédentes ont laissé dans le checkout de leur commit :
+`lab/campaign.py` met une séquence entière en file sur une seule référence.
 
 ## 6 bis. Batches (amendement R1)
 
@@ -289,16 +272,15 @@ moteur, `timeout = "30m"`.
   | `strict` | ligne de la table des conflits | `merge.py` |
   | `twelve-models`, `ablation`, `end-to-end`, `end-to-end-time-5`, `end-to-end-time-300` | (ligne ou variante ×) modèle × budget | `closing-loops/experiments/collect.py`, puis le script relit les exécutions |
   | `end-to-end-male-body`, `male-body`, `exact-remesh`, `forced-valid-remesh`, `most-closable` | variante, exécution ou voie | `collect.py` |
-  | `three-budgets`, `pole-pairs-115-remesh`, `pole-pairs-115-tmesh` | modèle × budget × ref (ou pairs) | `bench/before_after.py` |
-  | `pole-pairs-115-male-body` | côté (`ref`) : l'export, puis conflicts dessus | — |
-  | `quick-bench`, `bench`, `remeasure` | modèle, modèle × outil, budget | `bench/run.py --merge` (bench) |
+  | `three-budgets` | modèle × budget × ref | `bench/before_after.py` |
+  | `quick-bench`, `bench` | modèle, modèle × outil × budget | `bench/run.py --merge`, puis `scripts/scores.py` (bench) |
 
   `rings` est coupé en deux jobs : les anneaux avec leur arrondi (l'arrondi lit le sous-ensemble que
   les anneaux ont choisi), et `local-search`, qui ne lit que l'export. Restent un seul job, par la
   règle ou parce qu'ils durent quelques secondes : les compilations et suites de tests, `lean-build`,
   `export-male-body`, `census`, `conflicts` (sa table regroupe les voies), `pairs`, `combs`, `fox`
   (ses relations mettent toutes les voies ensemble), `forced-sound` (une famille), `parity`, `gadget`
-  (un seul flux aléatoire), `scores`, `figures`, `structure`, `against-remeshers`, `compare`,
+  (un seul flux aléatoire), `figures`, `structure`, `against-remeshers`, `compare`,
   `exact-relaxation`. Les batches des papiers lisent l'export du corps masculin dans `scratch/`, hors
   de leur clé : `skip_done = false`.
 

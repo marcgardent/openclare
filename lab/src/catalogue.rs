@@ -1120,12 +1120,9 @@ mod tests {
                 render(prepare, &batch.job.values(6, "12a6675", "main", None, &batch.job.parameters)).unwrap();
             }
         }
-        let tmesh = catalogue.batch("pole-pairs-115-tmesh").unwrap().expand(&[]).unwrap();
-        assert_eq!(tmesh.len(), 72);
-        assert_eq!(tmesh[1].parameters["pairs_flag"], "--no-pairs");
         assert_eq!(catalogue.batch("lean-oracle-seed-1").unwrap().expand(&[]).unwrap().len(), 50);
-        // The witness of R1 (SPEC.md, §15): ticket #115, 72 jobs.
-        let batch = catalogue.batch("pole-pairs-115-remesh").unwrap();
+        // The value of an axis overrides a parameter for its cells only.
+        let batch = catalogue.batch("three-budgets").unwrap();
         let cells = batch.expand(&[]).unwrap();
         assert_eq!(cells.len(), 72);
         for cell in &cells {
@@ -1138,9 +1135,14 @@ mod tests {
             let preset = if ["cage", "part"].contains(&model.as_str()) { "hard-surface" } else { "organic" };
             assert!(command.contains(&format!("--preset {preset} --quads {}", cell.parameters["budget"])), "{command}");
         }
-        // R2: the witness needs the engine and the sources, and prepares nothing.
+        // R2: it needs the engine and the sources, and prepares nothing.
         assert_eq!(batch.needs, ["engine", "source"]);
         assert!(batch.job.prepare.is_none());
+        // Nothing asks for its reference: a sequence runs from end to end.
+        for name in catalogue.sequences.iter().flat_map(|sequence| &sequence.jobs) {
+            let job = catalogue.job(name).or_else(|| catalogue.batch(name).map(|batch| &batch.job)).unwrap();
+            assert_ne!(job.checkout, CheckoutChoice::Ask, "{name}");
+        }
     }
 
     #[test]

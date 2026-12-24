@@ -106,7 +106,7 @@ l'écran, puis la ferme.
 ## Sans fenêtre
 
 ```sh
-lab run build-release --ref v0.7.0
+lab run test-release --ref v0.46.2
 ```
 
 lance une tâche avec le même lanceur, le même moniteur et les mêmes fiches, son journal sur la sortie
@@ -129,8 +129,8 @@ mort a laissé tourner.
 Un `[[batch]]` de `jobs.toml` est une grille de jobs, un calcul chacun (SPEC.md, §6b) :
 
 ```sh
-lab run pole-pairs-115-remesh
-lab run pole-pairs-115-remesh --axis model=ogre --axis budget=3000 --timeout 1h
+lab run three-budgets
+lab run three-budgets --axis model=ogre --axis budget=3000 --timeout 1h
 ```
 
 lance chaque case de la grille, chaque job sur un CPU, autant côte à côte que le dit le réglage de
@@ -156,14 +156,23 @@ peut nommer des batches), ses lignes dans `logs/<lancement>.log`, ses cases dans
 mesure qu'elles commencent et finissent.
 
 ```sh
-lab report pole-pairs-115-remesh
+lab report three-budgets
 ```
 
 écrit la dernière fiche de chaque case du batch dans `~/.openclare-lab/reports/<batch>/<heure>/records.json`
 et lance le `report` du batch dessus, qui lit les fichiers laissés par les jobs et affiche le tableau :
 refait en quelques secondes, rien n'est relancé. `bench/before_after.py` est le rapport des comparaisons
-(#115 : main contre 12a6675, moyennes sur les cases ok des deux côtés). L'écran Batches a un bouton
+(deux références, moyennes sur les cases ok des deux côtés). L'écran Batches a un bouton
 Report.
+
+Une séquence entière se met en file sur une seule référence, quoi que devienne `main` entre-temps, par :
+
+```sh
+python3 lab/campaign.py campaign-1x --ref v1.0.0 --dry-run
+python3 lab/campaign.py campaign-1x --ref v1.0.0
+```
+
+`--from <entrée>` reprend une séquence à partir de là.
 
 ## Tests
 

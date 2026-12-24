@@ -311,38 +311,9 @@ job runs in), `{commit}` (its short hash), `{ref}` (the reference asked for), an
 placeholder is an error shown in the catalogue, not at run time. `checkout` is the reference the job
 runs on, `main` when the field is absent, or `"ask"`: Marc picks it on the item of the queue.
 
-The catalogue is seeded with the jobs the repository has today. Durations are what the
-documents say, not measured by the app; "?" where nothing is written.
-
-| Job | Category | Command (shortened) | Prepare | Threads | Timing matters | Written duration |
-|---|---|---|---|---|---|---|
-| `build-release` | build | `cargo build --release` | | setting | no | ? |
-| `addon` | build | `make addon` | | setting | no | ? |
-| `test-release` | test suite | `cargo test --release` (40 GB cap) | | setting | no | ~15 min (Marc) |
-| `addon-test` | test suite | `make addon-test` | | setting | no | ? |
-| `quick-bench` | quick bench | `python3 bench/quick.py --models {models} --target {target} --jobs {threads}`, `OPENCLARE_THREADS=1` | `cargo build --release && make addon` | setting (Q8) | no | a couple of minutes (quick.py) |
-| `three-budgets` | quick bench | `python3 bench/budgets.py --engine '{engine}' ...`: the twelve models at 2970, 3000, 3030 quads, metrics and valences; `{engine}` a commit to build, or empty for the one built here; checkout asked | `cargo build --release` | setting, one engine thread per run | no | ? |
-| `bench` | bench | `python3 bench/run.py --target {target} --tools {tools}` | `cargo build --release && make addon` | ? (Q8) | yes | an hour (quick.py docstring); about 3 h in all (Marc) |
-| `remeasure` | bench | `make remeasure` | | setting | no | ? |
-| `scores` | bench | `make scores` | | 1 | no | seconds |
-| `lean-build` | Lean build | `make proofs NOTE=turns-of-a-t-mesh` | | ? (Q9) | no | ? |
-| `lean-oracle-seed-1` | Lean oracle | `generate.py --count 50 --seed 1`, then `check_exports.py ... --jobs {threads}` | `make proofs NOTE=turns-of-a-t-mesh` | setting | yes | ~3 s per instance (property/README) |
-| `lean-oracle-doubles` | Lean oracle | `generate.py --count 50 --seed 1 --borders`, then `check_exports.py ... --jobs {threads}`, on branch `worktree-borders` (PR #271) | `make proofs NOTE=turns-of-a-t-mesh` | setting | yes | ~18 h of one core in all (memory note) |
-| `lean-check-export` | Lean oracle | `make lean-check EXPORT={export}/export JOBS={threads}` | | setting | yes | ~15 min, 3 jobs (NIGHT.md) |
-| `export-male-body` | experiment (B) | `export.py --commit e13fadb --engine as-is --source scratch/torso/source.obj` (24 GB cap) | `cargo build --release` | fixed 8 | yes | ~2 min (NIGHT.md) |
-| `census`, `lattice`, `conflicts`, `pairs`, `combs`, `fox`, `forced-bounds` | experiment (B) | one job per script of NIGHT.md stage 3 | | fixed 1 | yes | 15 min in all (NIGHT.md) |
-| `forced-whole-lower` | experiment (B) | above | | setting | yes | 1 to 4 h (NIGHT.md) |
-| `forced-sound`, `holonomy`, `strict`, `certify` | experiment (B) | NIGHT.md stage 4 | | setting, fixed 1, fixed 4 | yes | 0.5 to 1 h each (NIGHT.md) |
-| `conjugacy`, `parity`, `gadget` | experiment (B) | experiments/README.md | | fixed 1 | yes | 626 s under load, ?, 352 s under load |
-| `twelve-models` | experiment (A) | `twelve_models.py --jobs 1`, the engine on the setting | `cargo build --release` | setting | yes | 529 s from load 1.5 (results) |
-| `ablation`, `male-body`, `figures`, `structure`, `against-remeshers`, `compare` | experiment (A) | closing-loops/experiments/README.md | `cargo build --release` where the engine runs | setting or 1 | yes, but `compare`, `against-remeshers` | 1406 s and 368 s under load (results) |
-| `exact-quick`, `most-closable`, `rings`, `exact-remesh`, `end-to-end` | experiment (A) | closing-loops/experiments/exact/NIGHT.md | | fixed 1 to 4 | yes | minutes to 4 h (exact/NIGHT.md) |
-
-The comparison against other remeshers is the `bench` job with every tool (`--tools` default);
-`against-remeshers` only reads `bench/results/results.json`.
-
-Seeded sequences: `paper-B-data` (NIGHT.md stages 1 to 4 in order), `paper-A-exact`
-(exact/NIGHT.md 1 to 4), `before-merge` (`build-release`, `test-release`, `quick-bench`).
+The entries and the sequences are those of `lab/jobs.toml`, each with its description. The entries of
+the papers read what those before them left in the checkout of their commit: `lab/campaign.py` queues
+a whole sequence on one reference.
 
 ## 6b. Batches (amendment R1)
 
@@ -408,15 +379,14 @@ ref = ["main", "12a6675"]
   | `strict` | row of the table of conflicts | `merge.py` |
   | `twelve-models`, `ablation`, `end-to-end`, `end-to-end-time-5`, `end-to-end-time-300` | (line or variant ×) model × budget | `closing-loops/experiments/collect.py`, then the script reads the runs back |
   | `end-to-end-male-body`, `male-body`, `exact-remesh`, `forced-valid-remesh`, `most-closable` | variant, run or way | `collect.py` |
-  | `three-budgets`, `pole-pairs-115-remesh`, `pole-pairs-115-tmesh` | model × budget × ref (or pairs) | `bench/before_after.py` |
-  | `pole-pairs-115-male-body` | side (`ref`): the export, then conflicts on it | — |
-  | `quick-bench`, `bench`, `remeasure` | model, model × tool, budget | `bench/run.py --merge` (bench) |
+  | `three-budgets` | model × budget × ref | `bench/before_after.py` |
+  | `quick-bench`, `bench` | model, model × tool × budget | `bench/run.py --merge`, then `scripts/scores.py` (bench) |
 
   `rings` split in two jobs: the rings with their rounding (the rounding reads the subset the rings
   chose), and `local-search`, which reads the export alone. Stay one job, by the rule or for being
   seconds: the builds and test suites, `lean-build`, `export-male-body`, `census`, `conflicts` (its
   table groups the ways), `pairs`, `combs`, `fox` (its relations pool every way), `forced-sound` (one
-  family), `parity`, `gadget` (one random stream), `scores`, `figures`, `structure`,
+  family), `parity`, `gadget` (one random stream), `figures`, `structure`,
   `against-remeshers`, `compare`, `exact-relaxation`. The batches of the papers read the export of
   the male body in `scratch/`, outside their key: `skip_done = false`.
 
