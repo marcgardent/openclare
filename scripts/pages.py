@@ -15,6 +15,7 @@ while the first time.
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -157,6 +158,20 @@ def gallery(shown):
     return lines
 
 
+def kept_of(page):
+    """What a page already written says that only its meshes could tell: the
+    triangles of the source, and the section with the pictures and their
+    captions (empty if it has none). `None` if there is no page."""
+    if not page.exists():
+        return None
+    text = page.read_text()
+    triangles = re.search(r"; ([\d ]+ triangles) in the source\.", text)
+    if not triangles:
+        return None
+    section = re.search(r"^## At \d+ quads asked for\n\n(?:\|.*\n)+\n", text, re.MULTILINE)
+    return triangles.group(1), section.group(0).split("\n")[:-1] if section else []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", default=",".join(available_models()))
@@ -192,8 +207,11 @@ def main():
         if model not in wanted:
             continue
 
-        source = source_path(model)
-        triangles = f"{spaced(triangles_of(source))} triangles"
+        # Without rendering, a page already written keeps its pictures and
+        # what it says of them: the meshes they were made from may be gone.
+        kept = kept_of(PAGES / f"{model}.md") if options.no_render else None
+        source = None if kept else source_path(model)
+        triangles = kept[0] if kept else f"{spaced(triangles_of(source))} triangles"
         # What is shown: the label of each picture, the picture, and how
         # many faces the mesh in it has.
         shown = []
@@ -215,7 +233,7 @@ def main():
                 else:
                     picture.unlink(missing_ok=True)
                     print(f"{model}: no picture for {tool} ({failure or 'render failed'})", file=sys.stderr)
-        elif model not in UNPICTURED:
+        elif model not in UNPICTURED and not kept:
             if (pictures / f"{model}__source.webp").exists():
                 shown.append(("Source", pictures / f"{model}__source.webp", triangles))
             for tool, label in PICTURED:
@@ -232,7 +250,9 @@ def main():
         if model in LOCAL_MODELS:
             lines += ["Its licence does not allow passing it on: the model is not in the repository (`make blenderkit`)."]
         lines += ["Author, source and licence: [CREDITS.md](../../CREDITS.md).", ""]
-        if shown:
+        if kept and kept[1]:
+            lines += kept[1]
+        elif shown:
             lines += [f"## At {options.target} quads asked for", ""] + gallery(shown)
         if not shown and model in UNPICTURED:
             lines += ["No picture of this one is published.", ""]
@@ -244,7 +264,7 @@ def main():
                 lines += [f"### {target} quads", ""] + rows_of(table, bold="openclare") + [""]
                 lines += lines_kept(model, target)
         (PAGES / f"{model}.md").write_text("\n".join(lines))
-        print(f"{model}: {len(shown)} pictures", flush=True)
+        print(f"{model}: " + ("pictures kept" if kept else f"{len(shown)} pictures"), flush=True)
 
     (PAGES / "README.md").write_text("\n".join(index) + "\n")
     print(f"written: {PAGES}")

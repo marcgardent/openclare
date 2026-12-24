@@ -1,6 +1,6 @@
 # Shortcuts for the common tasks. `make help` lists them.
 
-.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test capi-test version release proofs lean-check site site-serve lab-install lab-uninstall
+.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test scores-test capi-test version release proofs lean-check site site-serve lab-install lab-uninstall
 
 help:
 	@echo "make build       build the openclare binary (release)"
@@ -245,6 +245,10 @@ test-trace:
 	python3 blender/test_edge_snap.py
 	python3 blender/test_edge_pull.py
 	python3 blender/test_progress.py
+
+# The marks of the bench (scripts/scores.py), on made-up measurements.
+scores-test:
+	python3 scripts/test_scores.py
 
 # The extension repository that the site serves (scripts/extensions.py, #344).
 extensions-test:
