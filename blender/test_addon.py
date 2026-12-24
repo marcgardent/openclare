@@ -829,7 +829,9 @@ def snap_pixels(snap):
 try:
     import gpu as gpu_started  # noqa: E402
 
-    gpu_started.init()
+    # Blender 4.5 has no gpu.init(): without a window it draws nothing, and says so below.
+    if hasattr(gpu_started, "init"):
+        gpu_started.init()
     ring_none, word_none = snap_pixels(False)
     ring_ridge, word_ridge = snap_pixels(True)
     print("SNAP CURSOR circle of", ring_none, "pixels dashed,", ring_ridge, "whole; its name", word_none, "and",
