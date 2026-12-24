@@ -278,7 +278,9 @@ impl<'a> Islands<'a> {
         let shapes = Shapes { sizes: (0..self.boxes.len()).map(|island| self.size_of(island)).collect(), cells_of };
         let total: usize = FINER * FINER * shapes.cells_of.iter().map(Vec::len).sum::<usize>();
         let widest = (0..self.boxes.len())
-            .map(|island| shapes.width_of(island, 0).min(shapes.width_of(island, 1)))
+            .map(|island| {
+                (0..shapes.ways_of(island)).map(|quarter| shapes.width_of(island, quarter)).min().unwrap_or(0)
+            })
             .max()
             .unwrap_or(FINER);
         let mut order: Vec<usize> = (0..self.boxes.len()).collect();
@@ -368,6 +370,13 @@ struct Shapes {
 }
 
 impl Shapes {
+    /// How many ways round an island is tried. A few quads are not worth
+    /// turning: there are thousands of such islands on a model in many
+    /// pieces, and they fit anywhere.
+    fn ways_of(&self, island: usize) -> usize {
+        if self.cells_of[island].len() < TURNED_FROM { 1 } else { 4 }
+    }
+
     /// How many lines of the sheet an island takes across, turned by
     /// `quarter`.
     fn width_of(&self, island: usize, quarter: usize) -> usize {
@@ -431,14 +440,12 @@ impl Sheet {
         (corner_of, self.width.max(self.closed.len().saturating_sub(1)).max(FINER))
     }
 
-    /// The first place that takes the island, each way round; the lowest of
-    /// them, then the leftmost, is where it goes. A few quads are not worth
-    /// turning: there are thousands of such islands on a model in many
-    /// pieces, and they fit anywhere.
+    /// The first place that takes the island, each way round it is tried; the
+    /// lowest of them, then the leftmost, is where it goes. The sheet is wide
+    /// enough for one of them at least.
     fn place_of(&mut self, shapes: &Shapes, island: usize) -> ([usize; 2], usize, Vec<[usize; 2]>) {
         let mut best: Option<([usize; 2], usize, Vec<[usize; 2]>)> = None;
-        let ways = if shapes.cells_of[island].len() < TURNED_FROM { 1 } else { 4 };
-        for quarter in 0..ways {
+        for quarter in 0..shapes.ways_of(island) {
             let width = shapes.width_of(island, quarter);
             if width > self.width {
                 continue;
@@ -544,6 +551,7 @@ fn pieces_of(mesh: &PolyMesh, edge_of: &HashMap<(u32, u32), (usize, usize)>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::Vec3;
     use crate::mesh::primitives;
 
     /// Twice the signed area of a quad of the layer.
@@ -642,6 +650,25 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_of_a_few_quads_fits_either_way_round() {
+        // The unfolding starts from the first corner of the first quad: a
+        // strip runs along the sheet or up it, as that quad is turned.
+        for count in 1..=12u32 {
+            for first in 0..4 {
+                let positions = (0..=count).flat_map(|x| [0.0, 1.0].map(|y| Vec3::new(x as f64, y, 0.0))).collect();
+                let faces = (0..count).map(|x| [2 * x, 2 * x + 2, 2 * x + 3, 2 * x + 1]);
+                let mesh = PolyMesh {
+                    positions,
+                    faces: faces.map(|quad| (0..4).map(|k| quad[(first + k) % 4]).collect()).collect(),
+                };
+                let layers = unfold(&mesh);
+                assert_eq!((layers.islands, layers.seams.len()), (1, 0), "{count} quads from corner {first}");
+                assert!(layers.atlas.iter().flatten().all(|&c| (0.0..=1.0).contains(&c)));
+            }
+        }
+    }
+
+    #[test]
     fn a_closed_shape_has_to_be_cut_somewhere() {
         let cube = unfold(&primitives::cube_quads(5));
         assert!(!cube.seams.is_empty());
@@ -655,7 +682,7 @@ mod tests {
     fn faces_that_are_not_quads_get_a_place_too() {
         let mut mesh = primitives::plane_quads(2);
         let (a, b, c) = (mesh.positions.len() as u32, mesh.positions.len() as u32 + 1, mesh.positions.len() as u32 + 2);
-        mesh.positions.extend([crate::math::Vec3::X * 5.0, crate::math::Vec3::X * 6.0, crate::math::Vec3::Y * 5.0]);
+        mesh.positions.extend([Vec3::X * 5.0, Vec3::X * 6.0, Vec3::Y * 5.0]);
         mesh.faces.push(vec![a, b, c]);
         let layers = unfold(&mesh);
         assert_eq!(layers.grid.len(), 4 * 4 + 3);
