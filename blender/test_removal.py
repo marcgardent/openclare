@@ -73,6 +73,7 @@ def used(name):
     draw_curve(owner)
     owner.openclare.quads = 1234
     owner.openclare.detail_size = 0.01
+    forms.start(owner)
     for model, count in (("Draft", 20), ("Refined", 40)):
         shown.hold_model(owner, points(count), model, True)
     owner[REPORT] = {"quads": "40"}
@@ -196,6 +197,7 @@ owner = cube("owner")
 setup.enable(owner, setup.default_answers())
 assert removal.warning(owner) is None
 owner.openclare.detail_size = 0.01
+forms.start(owner)
 assert forms.held(owner) is not None and removal.warning(owner) is None
 shown.holder(owner, "Forms")[forms.SCULPTED] = True
 assert removal.lost(owner) == ["Forms"]

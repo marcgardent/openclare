@@ -7,9 +7,11 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use glam::DMat3;
+use rayon::prelude::*;
 
 use super::dynamic_mesh::DynamicMesh;
 use crate::math::Vec3;
+use crate::stop::Stop;
 
 /// Weight of the planes that pin feature edges in place, relative to the
 /// ordinary face planes.
@@ -92,16 +94,21 @@ impl Ord for Candidate {
 }
 
 /// Collapses edges, cheapest first, until `target_triangles` remain or no
-/// collapse is possible any more.
-pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize) {
+/// collapse is possible any more; fewer of them once `stop` is set.
+pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize, stop: &Stop) {
     let mut quadrics = vertex_quadrics(mesh);
     let mut stamps = vec![0u32; mesh.vertex_count()];
-    let mut heap = BinaryHeap::new();
-    for (a, b) in mesh.edges() {
-        heap.extend(price(mesh, &quadrics, &stamps, a, b));
+    if stop.is_set() {
+        return;
     }
+    let edges = mesh.edges().into_par_iter().filter(|_| !stop.is_set());
+    let priced: Vec<Candidate> = edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+    if stop.is_set() {
+        return;
+    }
+    let mut heap = BinaryHeap::from(priced);
 
-    while mesh.triangle_count() > target_triangles {
+    while mesh.triangle_count() > target_triangles && !stop.is_set() {
         let Some(candidate) = heap.pop() else { break };
         let Candidate { from, to, position, .. } = candidate;
         let current = (stamps[from as usize], stamps[to as usize]);
@@ -214,7 +221,7 @@ mod tests {
         assert_eq!(source.triangles.len(), 1728);
         for (target, reached) in [(5000, 1728), (1728, 1728), (1727, 1726), (1000, 1000), (301, 300)] {
             let mut mesh = DynamicMesh::new(&source, &edges_of_the_cube(&source));
-            decimate(&mut mesh, target);
+            decimate(&mut mesh, target, &Stop::default());
             assert_eq!(mesh.triangle_count(), reached, "{target} asked for");
             assert_eq!(mesh.triangles().count(), reached, "{target} asked for");
         }
@@ -223,7 +230,7 @@ mod tests {
     #[test]
     fn a_count_out_of_reach_ends_with_the_simplest_mesh() {
         let mut mesh = DynamicMesh::new(&primitives::icosphere(2), &[]);
-        decimate(&mut mesh, 0);
+        decimate(&mut mesh, 0, &Stop::default());
         assert!(mesh.triangle_count() >= 4 && mesh.triangle_count() < 40, "{} triangles", mesh.triangle_count());
         assert_closed_sphere(&mesh.finish().0);
     }
@@ -237,7 +244,7 @@ mod tests {
         for features in [&edges[..], &[]] {
             let held = !features.is_empty();
             let mut mesh = DynamicMesh::new(&source, features);
-            decimate(&mut mesh, 100);
+            decimate(&mut mesh, 100, &Stop::default());
             assert_eq!(mesh.triangle_count(), 100, "edges held: {held}");
             let (mesh, features) = mesh.finish();
             assert_closed_sphere(&mesh);
@@ -261,7 +268,7 @@ mod tests {
         // as many triangles with their vertices on it.
         let source = primitives::icosphere(4);
         let mut mesh = DynamicMesh::new(&source, &[]);
-        decimate(&mut mesh, 320);
+        decimate(&mut mesh, 320, &Stop::default());
         let (mesh, _) = mesh.finish();
         assert_eq!(mesh.triangles.len(), 320);
         assert_closed_sphere(&mesh);
@@ -290,7 +297,7 @@ mod tests {
         let features: Vec<[u32; 2]> = edges.into_iter().filter(|&(a, b)| on_border(a, b)).map(Into::into).collect();
         assert_eq!(features.len(), 40);
         let mut mesh = DynamicMesh::new(&source, &features);
-        decimate(&mut mesh, 60);
+        decimate(&mut mesh, 60, &Stop::default());
         let (mesh, _) = mesh.finish();
         assert!(mesh.triangles.len() <= 60);
         let top = mesh.positions.iter().map(|p| p.z).fold(0.0, f64::max);

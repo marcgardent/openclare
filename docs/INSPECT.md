@@ -107,17 +107,21 @@ Each vertex of the forms keeps the point of the object nearest to it, where the 
 and made curves. The forms are held as a model of the object, as the draft and the refined mesh are:
 the menu *Show* of its modifier offers them between Source and Draft.
 
-Setting the Detail Size makes the forms at once, on a thread of their own: a sculpt of millions of
-faces takes two to four minutes, Blender free meanwhile. Under the Detail Size, the block Input counts
-the time while they are made, then says how long they took, with *Show Forms* and *Show Source*
-beside; they are shown once made. The button *Forms*, before *Draft* under the settings, makes them
-when none are held of the shape and scale now, else shows them, and counts the time while they are
-made. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
-picks the Largest: a disc dragged on a face, as wide as the details to smooth out.
+Setting the Detail Size makes nothing. The button *Make Forms* under it, or *Forms*, before *Draft*
+under the settings, makes the forms, on a thread of their own, Blender free meanwhile, and shows
+them once made. While they are made it becomes *Stop Forms*, which interrupts the engine: the forms
+made before, if any, stay. Another Detail Size set meanwhile stops them too, and starts none. Under
+the Detail Size, the block Input counts the time while they are made, then says how long they took,
+with *Show Forms* and *Show Source* beside; it says when there are none yet, or when those held are
+out of date, made of another shape, scale or Detail Size: those can still be shown, and nothing
+reads them. The smaller the Detail Size, the longer: half the size is up to four times the
+triangles. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker picks
+the Largest: a disc dragged on a face, as wide as the details to smooth out.
 
-Curves from Edges, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
-Inspect read the forms when the Detail Size is set. The density painted on the object is not read
-there.
+Curves from Edges, the questions of *Enable Remesh Project* and the Hard Edges of Openclare Inspect
+read the forms when the Detail Size is set. The first two make them when none are held. The Hard
+Edges of Openclare Inspect never do: they say to make the Forms, and show once these are made. The
+density painted on the object is not read there.
 
 The remesh is decided on the forms too (`RemeshConfig::remesh_on_forms`): the chain runs on them, so
 the sizes from the shape and the directions of the rows are read there, not on the grain. No edge of
@@ -128,9 +132,10 @@ the triangle of the object nearest to each of their triangles; the curves and th
 laid on the forms as on any surface. The quads made are then laid on the object, each vertex at the
 nearest point of it whose face looks the same way, so that a vertex is not pulled through a thin
 wall; a bake of normals or of displacement reads the sculpt, not its forms. Remesh makes the forms
-when none are held, and holds them. On a ball of blocks, the quads decided on the forms have 8 poles,
-those decided on the blocks 12. The command line takes the same as `--detail-size`, a length or a
-share of the diagonal of the box round the model, as `0.5%`.
+when none are held, and holds them; stopped meanwhile, by its button or Esc, it stops them. On a
+ball of blocks, the quads decided on the forms have 8 poles, those decided on the blocks 12. The
+command line takes the same as `--detail-size`, a length or a share of the diagonal of the box round
+the model, as `0.5%`.
 
 ### Sculpting the Forms
 

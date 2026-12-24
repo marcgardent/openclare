@@ -74,6 +74,7 @@ cube.data = fine
 cube.openclare.project_enabled = True
 cube.openclare.target, cube.openclare.largest_quad = "SIZE", 0.5
 cube.openclare.detail_size = 0.2
+bpy.ops.object.openclare_make_forms()
 source = positions_of(cube.data)
 holder = forms.held(cube)
 assert holder is not None and not forms.sculpted(cube)

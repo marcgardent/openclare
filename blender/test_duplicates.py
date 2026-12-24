@@ -349,6 +349,7 @@ clean()
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24)
 ball = context.active_object
 ball.openclare.detail_size = 0.2
+forms.start(ball)
 holder = forms.held(ball)
 assert holder is not None and shown.choice(ball) == "Forms"
 count = len(holder.data.vertices)
@@ -358,6 +359,7 @@ context.view_layer.update()
 assert forms.held(copy) == holder, "the copy asks for forms it has"
 assert forms.held(ball) == holder, "duplicated, an object asks for the forms it has"
 copy.openclare.detail_size = 0.4
+forms.start(copy)
 assert forms.held(copy) not in (None, holder) and forms.held(ball) == holder and len(holder.data.vertices) == count
 copy.openclare.detail_size = 0.0
 assert shown.models_held(copy) == ("Source",) and forms.held(ball) == holder

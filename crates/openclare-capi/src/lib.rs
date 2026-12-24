@@ -113,6 +113,12 @@ pub const OPENCLARE_SHAPE_POLYGONS: u32 = 3;
 /// [`openclare_hurry_free`] once no run uses it.
 pub struct OpenclareHurry(openclare::hurry::Hurry);
 
+/// A host's wish that a computation be dropped: it ends soon, and makes
+/// nothing. Made with [`openclare_stop_new`], set with
+/// [`openclare_stop_set`] from any thread, freed with
+/// [`openclare_stop_free`] once nothing uses it.
+pub struct OpenclareStop(openclare::stop::Stop);
+
 /// Passes the stages on to the host, and its wish to stop back to the chain;
 /// and, if the host listens, what the stages it wants show.
 struct Watcher {
@@ -261,6 +267,42 @@ pub unsafe extern "C" fn openclare_hurry_free(hurry: *mut OpenclareHurry) {
         // SAFETY: made by `openclare_hurry_new` and not yet freed, as the
         // caller vouches.
         drop(unsafe { Box::from_raw(hurry) });
+    }
+}
+
+/// A new stop, not set, for [`openclare_forms_until`]. Never null; free it
+/// with [`openclare_stop_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn openclare_stop_new() -> *mut OpenclareStop {
+    Box::into_raw(Box::new(OpenclareStop(openclare::stop::Stop::new())))
+}
+
+/// Sets `stop`, from any thread: the computation that was given it ends
+/// soon, and its handle says it was stopped. Does nothing with null.
+///
+/// # Safety
+///
+/// `stop` must be null or not yet freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_stop_set(stop: *const OpenclareStop) {
+    // SAFETY: as the caller vouches.
+    if let Some(stop) = unsafe { stop.as_ref() } {
+        stop.0.set();
+    }
+}
+
+/// Frees a stop; null is allowed.
+///
+/// # Safety
+///
+/// `stop` must be null or not yet freed, and no computation may still be
+/// using it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_stop_free(stop: *mut OpenclareStop) {
+    if !stop.is_null() {
+        // SAFETY: made by `openclare_stop_new` and not yet freed, as the
+        // caller vouches.
+        drop(unsafe { Box::from_raw(stop) });
     }
 }
 
@@ -4039,6 +4081,45 @@ pub unsafe extern "C" fn openclare_forms(
     held: *const u8,
     detail: f64,
 ) -> *mut OpenclareForms {
+    // SAFETY: as the caller vouches; nothing stops it.
+    unsafe {
+        openclare_forms_until(
+            positions,
+            vertex_count,
+            triangles,
+            triangle_count,
+            corner_vertices,
+            corner_count,
+            held,
+            detail,
+            std::ptr::null(),
+        )
+    }
+}
+
+/// [`openclare_forms`], which the host may stop while it goes on: `stop` is
+/// null, or a stop to set from another thread (see [`OpenclareStop`]). The
+/// forms are then not made, and [`openclare_forms_error`] says "stopped on
+/// request".
+///
+/// # Safety
+///
+/// As for [`openclare_forms`]; `stop` must be null or not freed until this
+/// returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn openclare_forms_until(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+    corner_vertices: *const u32,
+    corner_count: usize,
+    held: *const u8,
+    detail: f64,
+    stop: *const OpenclareStop,
+) -> *mut OpenclareForms {
+    // SAFETY: null or a live stop, by contract.
+    let stop = unsafe { stop.as_ref() }.map(|stop| stop.0.clone()).unwrap_or_default();
     let mesh = MeshArrays { positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count };
     // SAFETY: null or `vertex_count` bytes, by contract.
     let held: Vec<bool> = if held.is_null() {
@@ -4049,7 +4130,7 @@ pub unsafe extern "C" fn openclare_forms(
     // SAFETY: the caller vouches for the pointers and their lengths.
     let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<openclare::Forms, String> {
         let input = unsafe { mesh.read() }?;
-        openclare::forms(&input, detail, &held).map_err(|error| error.to_string())
+        openclare::forms_until(&input, detail, &held, &stop).map_err(|error| error.to_string())
     }));
     let made = match outcome {
         Ok(Ok(forms)) => OpenclareForms {

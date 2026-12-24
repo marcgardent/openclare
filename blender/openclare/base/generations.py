@@ -21,6 +21,9 @@ class State:
         # The meshes (by address) whose loops or poles the add-on wrote since
         # Blender last told its updates (`loops_written`).
         self.loops_written = set()
+        # The objects (by name) whose settings were written since Blender last
+        # told its updates (`settings_written`).
+        self.settings_written = set()
         # The model each object (by name) was last seen to show (see
         # `shape_changed`).
         self.choices = {}
@@ -58,13 +61,21 @@ def loops_written(mesh):
     state.loops_written.add(mesh.as_pointer())
 
 
+def settings_written(owner):
+    """A setting of the remesh of `owner` that answers to its change (its
+    `update`) was set: Blender tells that as an update of geometry, which is
+    not counted as a change of shape. Forgotten at the next updates, as the
+    loops written are."""
+    state.settings_written.add(owner.name)
+
+
 @bpy.app.handlers.persistent
 @errors.guarded
 def shape_changed(scene, depsgraph):
     """Counts the changes of shape of each object: an edit, a modifier. An
-    update of an object whose mesh only had its loops written is none; the
-    loops written are forgotten once Blender has told its updates, so that a
-    change that comes after counts. Nor is another model of its remesh
+    update of an object whose mesh only had its loops written, or that only
+    had its settings written, is none; both are forgotten once Blender has
+    told its updates, so that a change that comes after counts. Nor is another model of its remesh
     shown, by the add-on or chosen by hand in the menu of its modifier: the
     source is the same, the modifier taken away too, but for Apply, which
     makes the model shown the mesh. Nor is an object duplicated, which
@@ -72,7 +83,8 @@ def shape_changed(scene, depsgraph):
     Blender tells as an update of geometry: the mesh is still as it was; nor
     coming out of it with nothing edited."""
     written, state.loops_written = state.loops_written, set()
-    models = views.written_models()
+    models = views.written_models() | state.settings_written
+    state.settings_written = set()
     new = new_objects(depsgraph)
     for update in depsgraph.updates:
         if update.is_updated_geometry and isinstance(update.id, bpy.types.Object):

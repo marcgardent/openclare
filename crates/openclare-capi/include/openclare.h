@@ -16,7 +16,7 @@
  * - The calls that do work (openclare_remesh, openclare_remesh_watched,
  *   openclare_bake_height,
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
- *   openclare_hard_edge_finder_find, openclare_forms,
+ *   openclare_hard_edge_finder_find, openclare_forms, openclare_forms_until,
  *   openclare_reflection_check,
  *   openclare_reflection_repair, openclare_project_level,
  *   openclare_surface, openclare_surface_lay, openclare_patcher,
@@ -28,7 +28,7 @@
  *   openclare_hard_edges_free, openclare_hard_edge_finder_free,
  *   openclare_forms_free, openclare_reflection_free, openclare_repair_free,
  *   openclare_surface_free, openclare_laid_free, openclare_patcher_free,
- *   openclare_patches_free, openclare_hurry_free.
+ *   openclare_patches_free, openclare_hurry_free, openclare_stop_free.
  *   Freeing NULL is allowed.
  * - The copy functions write into arrays the caller allocates, of the size
  *   the matching count function gives.
@@ -208,6 +208,22 @@ void openclare_hurry_set(const OpenclareHurry *hurry);
 
 /* Frees a hurry no run still uses; NULL is allowed. */
 void openclare_hurry_free(OpenclareHurry *hurry);
+
+/*
+ * A host's wish that a computation be dropped: it ends soon, and makes
+ * nothing. Opaque; free with openclare_stop_free once nothing uses it.
+ */
+typedef struct OpenclareStop OpenclareStop;
+
+/* A new stop, not set, for openclare_forms_until. Never NULL. */
+OpenclareStop *openclare_stop_new(void);
+
+/* Sets `stop`, from any thread: the computation that was given it ends soon,
+ * and its handle says it was stopped. Does nothing with NULL. */
+void openclare_stop_set(const OpenclareStop *stop);
+
+/* Frees a stop nothing still uses; NULL is allowed. */
+void openclare_stop_free(OpenclareStop *stop);
 
 /*
  * openclare_remesh, showing the host what the stages do as they go and
@@ -757,6 +773,22 @@ OpenclareForms *openclare_forms(const float *positions,
                                 size_t corner_count,
                                 const uint8_t *held,
                                 double detail);
+
+/*
+ * openclare_forms, which the host may stop while it goes on: stop is NULL,
+ * or a stop to set from another thread. The forms are then not made, and
+ * openclare_forms_error says "stopped on request". The stop is not to be
+ * freed until this returns; the handle is freed as that of openclare_forms.
+ */
+OpenclareForms *openclare_forms_until(const float *positions,
+                                      size_t vertex_count,
+                                      const uint32_t *triangles,
+                                      size_t triangle_count,
+                                      const uint32_t *corner_vertices,
+                                      size_t corner_count,
+                                      const uint8_t *held,
+                                      double detail,
+                                      const OpenclareStop *stop);
 
 /* The functions below take a handle from openclare_forms not yet freed, or
  * NULL. */

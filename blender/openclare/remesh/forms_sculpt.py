@@ -304,6 +304,7 @@ def watch():
 @bpy.app.handlers.persistent
 @errors.guarded
 def file_loaded(*_):
+    forms.stop_all()
     HIDDEN.clear()
     HIDDEN.update(source_of(each).name for each in bpy.data.objects if source_of(each) is not None)
     watch()
@@ -325,6 +326,7 @@ def register():
 
 
 def unregister():
+    forms.stop_all()
     bpy.msgbus.clear_by_owner(OWNER)
     if file_loaded in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(file_loaded)

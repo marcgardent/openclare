@@ -9,6 +9,8 @@ blender -b --factory-startup --python-exit-code 1 --python blender/test_forms.py
 import math
 import pathlib
 import sys
+import time
+import types
 
 import bpy
 import numpy
@@ -16,7 +18,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.base import generations  # noqa: E402
+from openclare.base import engine, generations  # noqa: E402
 from openclare.remesh import convert, forms, job, picker, preview, results, shown  # noqa: E402
 from openclare.remesh.report import last_report  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
@@ -74,9 +76,12 @@ assert shown.models_held(ball) == ("Source",)
 source_faces = len(ball.evaluated_get(context.evaluated_depsgraph_get()).data.polygons)
 print(f"WITHOUT FORMS: {len(steps)} curves along the steps")
 
-# A Detail Size makes the forms (here, in the background, at once), held as
-# a model the menu offers, and shown.
+# A Detail Size makes nothing by itself; the button Forms makes them (here, in
+# the background, at once), held as a model the menu offers, and shown.
 settings.detail_size = 0.2
+assert not forms.making(ball) and shown.models_held(ball) == ("Source",)
+assert forms.status_of(ball) == ("No Forms yet", "INFO", False)
+bpy.ops.object.openclare_make_forms()
 holder = forms.held(ball)
 assert holder is not None and shown.holder(ball, "Forms") == holder
 assert shown.models_held(ball) == ("Source", "Forms") and shown.choice(ball) == "Forms"
@@ -116,8 +121,8 @@ assert bridge.hard_edges_of(ball)[0] == key, "the key changed with nothing chang
 print(f"SNAP ON THE FORMS: {len(snapped.edges)} hard edges to keep to, {len(folds.edges)} folds of the source")
 
 # The preview of Openclare Inspect seeks them on the forms too, and draws
-# them where the forms land on the source; without forms held, it makes
-# them, and they are held once it is done.
+# them where the forms land on the source; without forms held, it
+# makes none, says to press Forms, and seeks the edges once they are made.
 NOW = [0.0]
 
 
@@ -138,12 +143,16 @@ assert len(preview.state.shape.positions) == len(holder.data.vertices)
 forms.drop(ball)
 generations.state.generations[ball.name] = generations.generation_of(ball.name) + 1
 preview_steps(2.0)
+assert preview.state.status == preview.UNMADE and preview.state.shown is None, preview.state.status
+assert forms.held(ball) is None and preview.status_text() == "Make the Forms to see them"
+bpy.ops.object.openclare_make_forms()
+preview_steps(2.0)
 assert preview.state.status == preview.CURRENT, (preview.state.status, preview.state.error)
 holder = forms.held(ball)
 assert holder is not None and len(preview.state.shape.positions) == len(holder.data.vertices)
 context.window_manager.openclare_show_hard_edges = False
 preview_steps(0.5)
-print("PREVIEW: sought on the forms, which it makes when none are held")
+print("PREVIEW: sought on the forms, once they are made")
 
 # The edges of a cube are forms, not grain: kept sharp on its forms, found
 # there and laid on it.
@@ -172,6 +181,7 @@ bpy.ops.mesh.primitive_cube_add(location=(10.0, 0.0, 0.0))
 plain = context.active_object
 plain.openclare.project_enabled = True
 plain.openclare.detail_size = 0.2
+bpy.ops.object.openclare_make_forms()
 made = shown.holder(plain, "Forms").data
 assert len(made.vertices) == 8 and len(made.polygons) == 12, (len(made.vertices), len(made.polygons))
 # A face of its made small, subdivided: only that one is remeshed.
@@ -183,6 +193,15 @@ context.view_layer.objects.active = ball
 # Held while the shape and the size are those they were made for; a change
 # of either asks for new ones.
 assert not forms.stale(ball)
+# Blender tells the change of a setting as one of the shape: it is none.
+generation = generations.generation_of(ball.name)
+for largest, detail in ((0.3, 0.1), (0.25, 0.2)):
+    settings.largest_quad = largest
+    context.view_layer.update()
+    settings.detail_size = detail
+    context.view_layer.update()
+    assert generations.generation_of(ball.name) == generation, "a setting taken for a change of the shape"
+assert forms.held(ball) is not None, "the forms lost by a size set and set back"
 forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name) - 1
 assert forms.held(ball) is None and forms.stale(ball)
 forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name)
@@ -198,7 +217,7 @@ assert forms.held(ball) is not None
 text, icon, ready = forms.status_of(ball)
 assert text.startswith("Forms made in") and ready, text
 forms.MADE_AT[forms.forms_name(ball)] = generations.generation_of(ball.name) - 1
-assert forms.status_of(ball) == ("No Forms of this shape yet", "INFO", False)
+assert forms.status_of(ball) == ("Forms out of date", "INFO", False)
 bpy.ops.object.openclare_make_forms()
 print(f"HELD: while the shape, the scale and the size stay; the panel says '{text}'")
 
@@ -212,9 +231,67 @@ point = disc.centre + 0.15 * disc.u + 0.15 * disc.v + 0.3 * disc.normal
 assert abs(disc.reached(point) - 2.0 * math.hypot(0.15, 0.15)) < 1e-6
 picker.apply(settings, 0.15, "DETAIL")
 assert abs(settings.detail_size - 0.15) < 1e-6 and settings.largest_quad == largest
-assert forms.held(ball) is not None
+assert forms.held(ball) is None and shown.holder(ball, "Forms") is not None, "picking a size made the forms, or lost them"
 picker.apply(settings, 0.2, "DETAIL")
-print("PICKED: the disc of the eyedropper sets the Detail Size, the Forms made again")
+assert forms.held(ball) is not None
+print("PICKED: the disc of the eyedropper sets the Detail Size, and makes nothing")
+
+
+# Made on a thread, as from the panel, and stopped: the engine ends soon, and
+# the forms of before stay. Blender's timers do not run here: `poll` is called
+# as they would.
+def begun(detail):
+    settings.detail_size = detail
+    making = forms.Job(ball)
+    time.sleep(0.3)
+    assert making.thread.is_alive() and forms.making(ball) and not forms.stopping(ball)
+    return making
+
+
+def ended(making):
+    began = time.monotonic()
+    making.thread.join(30.0)
+    assert not making.thread.is_alive(), "the engine goes on once stopped"
+    waited = time.monotonic() - began
+    assert making.poll() is None and not forms.making(ball)
+    assert ball.name not in forms.FAILED, forms.FAILED
+    return waited
+
+
+before = shown.holder(ball, "Forms")
+vertices = len(before.data.vertices)
+making = begun(0.01)
+bpy.ops.object.openclare_stop_forms()
+assert forms.stopping(ball) and forms.status_of(ball)[0] == "Stopping…"
+assert not bpy.ops.object.openclare_stop_forms.poll() and not bpy.ops.object.openclare_make_forms.poll()
+waited = ended(making)
+assert isinstance(making.error, engine.Stopped), making.error
+assert shown.holder(ball, "Forms") == before and len(before.data.vertices) == vertices
+assert forms.status_of(ball)[0] == "Forms out of date"
+# Another size set meanwhile gives them up, and starts none.
+making = begun(0.01)
+settings.detail_size = 0.2
+assert forms.stopping(ball)
+ended(making)
+assert forms.held(ball) == before and not forms.making(ball)
+# So does another file, whose objects may have the same names.
+making = begun(0.01)
+forms.stop_all()
+making.thread.join(30.0)
+assert not making.thread.is_alive() and making.poll() is None and shown.holder(ball, "Forms") == before
+# A remesh that makes them first is stopped as soon.
+settings.detail_size = 0.01
+run = job.Run(types.SimpleNamespace(counts=(0, 0, 0), forms=forms.given_of(ball, context.evaluated_depsgraph_get())))
+assert run.stage == "making the Forms"
+run.thread.start()
+time.sleep(0.3)
+assert run.thread.is_alive() and not run.hurry_up(), "forms being made are not to be hurried"
+run.stop.set()
+run.thread.join(30.0)
+assert not run.thread.is_alive() and isinstance(run.error, engine.Stopped), run.error
+settings.detail_size = 0.2
+assert forms.held(ball) == before
+print(f"STOPPED: the engine over {waited:.2f} s after Stop, the forms of before still there")
 
 # A remesh takes its own models beside them: the forms stay, offered first.
 # It is decided on the forms, and its quads laid on the source.

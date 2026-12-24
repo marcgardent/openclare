@@ -184,6 +184,24 @@ class OPENCLARE_OT_make_forms(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class OPENCLARE_OT_stop_forms(bpy.types.Operator):
+    """Stop making the Forms of this object: those it had, if any, stay"""
+
+    bl_idname = "object.openclare_stop_forms"
+    bl_label = "Stop"
+    bl_options = {"REGISTER", "INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return forms.making(owner) and not forms.stopping(owner)
+
+    def execute(self, context):
+        forms.stop(object_to_remesh(context))
+        forms.redraw()
+        return {"FINISHED"}
+
+
 class OPENCLARE_OT_show_model(bpy.types.Operator):
     """Show this model of the remesh in the object: its source, the draft or the refined mesh"""
 
@@ -271,6 +289,7 @@ CLASSES = (
     OPENCLARE_OT_stop,
     OPENCLARE_OT_select_original,
     OPENCLARE_OT_make_forms,
+    OPENCLARE_OT_stop_forms,
     OPENCLARE_OT_show_model,
     OPENCLARE_OT_shape_preset_add,
 )

@@ -16,7 +16,7 @@ from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
 from . import convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
-from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop
+from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
@@ -51,16 +51,15 @@ def draw_buttons(layout, row, operator, icon, settings):
         draw_live_patches(layout)
 
 
-def draw_forms_button(row, owner):
-    """Forms, before Draft: makes them, or shows them once made; while they
-    are made, the time it takes. Greyed out without a Detail Size."""
+def draw_forms_button(row, owner, text="Forms"):
+    """Forms, before Draft and under the Detail Size (`text`): makes them, or
+    shows them once made; while they are made, Stop Forms. Greyed out without
+    a Detail Size."""
     if forms.making(owner):
-        waiting = row.row(align=True)
-        waiting.enabled = False
-        waiting.operator(OPENCLARE_OT_make_forms.bl_idname, text=f"Forms {forms.clock(forms.JOBS[owner.name].elapsed())}",
-                         icon="TIME")
+        row.operator(OPENCLARE_OT_stop_forms.bl_idname, icon="CANCEL",
+                     text="Stopping…" if forms.stopping(owner) else "Stop Forms")
         return
-    row.operator(OPENCLARE_OT_make_forms.bl_idname, text="Forms", icon="MOD_SMOOTH")
+    row.operator(OPENCLARE_OT_make_forms.bl_idname, text=text, icon="MOD_SMOOTH")
 
 
 def draw_live_patches(layout):
@@ -269,8 +268,8 @@ def draw_let_go(layout, owner, settings):
 
 def draw_forms(layout, owner, settings):
     """The Detail Size with its eyedropper, then where its Forms are: being
-    made and since when, made and how big, with a button to see them, or
-    to make again."""
+    made and since when, made, out of date, with the buttons to see those
+    held and to edit them."""
     column = layout.column(align=True)
     picker.draw_button(column, settings, "DETAIL")
     status = forms.status_of(owner)
@@ -282,13 +281,18 @@ def draw_forms(layout, owner, settings):
     if forms_sculpt.copy_of(owner) is not None:
         box.label(text="Sculpting the Forms", icon="SCULPTMODE_HLT")
         return
-    if ready:
+    if not ready:
+        # Beside the size, the same button as before Draft.
+        draw_forms_button(box, owner, "Make Forms")
+    if shown.holder(owner, forms.MODEL) is not None:
+        # Out of date too: they are still to be seen until made again.
         seen = shown.choice(owner) == forms.MODEL
         row = box.row(align=True)
         row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Forms", icon="MOD_SMOOTH",
                      depress=seen).model = forms.MODEL
         row.operator(OPENCLARE_OT_show_model.bl_idname, text="Show Source", icon="MESH_DATA",
                      depress=not seen).model = "Source"
+    if ready:
         row = box.row(align=True)
         row.operator(forms_sculpt.OPENCLARE_OT_edit_forms.bl_idname, icon="SCULPTMODE_HLT")
         if forms.sculpted(owner):

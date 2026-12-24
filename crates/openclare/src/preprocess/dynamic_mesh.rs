@@ -6,6 +6,9 @@
 //! non-manifold edge of a real-world input (such edges are simply left alone).
 
 use std::collections::HashSet;
+use std::ops::Deref;
+
+use rayon::prelude::*;
 
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
@@ -26,6 +29,70 @@ fn key(a: u32, b: u32) -> (u32, u32) {
     (a.min(b), a.max(b))
 }
 
+/// How many vertices a [`Ring`] holds in place: few vertices of a mesh
+/// being evened out have more neighbours.
+const NEAR: usize = 12;
+
+/// The vertices round one, in the order they are met. Asked for several
+/// times for each edge of meshes of millions of triangles: held in place
+/// rather than allocated, but round the few vertices that have many.
+pub(crate) struct Ring {
+    near: [u32; NEAR],
+    count: usize,
+    /// All of them, once there are more than `near` holds.
+    far: Vec<u32>,
+}
+
+impl Ring {
+    fn new() -> Self {
+        Self { near: [0; NEAR], count: 0, far: Vec::new() }
+    }
+
+    fn push(&mut self, v: u32) {
+        if self.far.is_empty() && self.count < NEAR {
+            self.near[self.count] = v;
+        } else {
+            if self.far.is_empty() {
+                self.far.extend_from_slice(&self.near);
+            }
+            self.far.push(v);
+        }
+        self.count += 1;
+    }
+}
+
+impl Deref for Ring {
+    type Target = [u32];
+
+    fn deref(&self) -> &[u32] {
+        if self.far.is_empty() { &self.near[..self.count] } else { &self.far }
+    }
+}
+
+impl IntoIterator for Ring {
+    type Item = u32;
+    type IntoIter = RingIter;
+
+    fn into_iter(self) -> RingIter {
+        RingIter { ring: self, at: 0 }
+    }
+}
+
+pub(crate) struct RingIter {
+    ring: Ring,
+    at: usize,
+}
+
+impl Iterator for RingIter {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        let v = self.ring.get(self.at).copied();
+        self.at += 1;
+        v
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct DynamicMesh {
     pub positions: Vec<Vec3>,
@@ -34,6 +101,9 @@ pub(crate) struct DynamicMesh {
     incident: Vec<Vec<u32>>,
     /// Edges that must survive as edges: creases and open boundaries.
     features: HashSet<(u32, u32)>,
+    /// Whether an edge of `features` was ever at each vertex: where none
+    /// was, there is no need to look for one.
+    lined: Vec<bool>,
     /// Vertices where feature lines meet or turn sharply: they never move.
     corner: Vec<bool>,
     /// Vertices held where they are, whatever the lines through them: they
@@ -55,10 +125,14 @@ impl DynamicMesh {
             triangles: mesh.triangles.clone(),
             incident,
             features: feature_edges.iter().map(|&[a, b]| key(a, b)).collect(),
+            lined: vec![false; mesh.positions.len()],
             corner: vec![false; mesh.positions.len()],
             pinned: vec![false; mesh.positions.len()],
             live: mesh.triangles.len(),
         };
+        for &v in feature_edges.iter().flatten() {
+            mesh.lined[v as usize] = true;
+        }
         for v in 0..mesh.positions.len() as u32 {
             mesh.refresh_corner(v);
         }
@@ -68,7 +142,13 @@ impl DynamicMesh {
     /// Makes the edge `a-b` one that must survive as an edge. The corners
     /// at its ends are to be looked at again ([`Self::refresh_corner`]).
     pub fn mark_feature(&mut self, a: u32, b: u32) {
+        self.insert_feature(a, b);
+    }
+
+    fn insert_feature(&mut self, a: u32, b: u32) {
         self.features.insert(key(a, b));
+        self.lined[a as usize] = true;
+        self.lined[b as usize] = true;
     }
 
     /// Says that `v`, on a feature line that merely runs through it, is no
@@ -137,17 +217,30 @@ impl DynamicMesh {
         self.triangles.iter().copied().filter(|tri| *tri != DEAD)
     }
 
-    /// Every undirected edge, once.
+    /// The live triangles, several at a time, in the same order.
+    pub fn par_triangles(&self) -> impl ParallelIterator<Item = [u32; 3]> + '_ {
+        self.triangles.par_iter().copied().filter(|tri| *tri != DEAD)
+    }
+
+    /// Every undirected edge, once, in order.
     pub fn edges(&self) -> Vec<(u32, u32)> {
-        let mut edges: Vec<(u32, u32)> = self
-            .triangles
-            .iter()
-            .filter(|tri| **tri != DEAD)
-            .flat_map(|tri| (0..3).map(move |k| key(tri[k], tri[(k + 1) % 3])))
-            .collect();
-        edges.sort_unstable();
-        edges.dedup();
-        edges
+        self.edges_where(|_, _| true)
+    }
+
+    /// The edges `keep` says yes to, each once, in order.
+    pub fn edges_where(&self, keep: impl Fn(u32, u32) -> bool + Sync) -> Vec<(u32, u32)> {
+        // Each from the first of its ends: in order as the vertices are.
+        (0..self.incident.len() as u32)
+            .into_par_iter()
+            .with_min_len(1024)
+            .fold(Vec::new, |mut found, a| {
+                let start = found.len();
+                found.extend(self.neighbors(a).into_iter().filter(|&b| b > a && keep(a, b)).map(|b| (a, b)));
+                found[start..].sort_unstable();
+                found
+            })
+            .collect::<Vec<_>>()
+            .concat()
     }
 
     /// Triangles on edge `a-b` (the first two) and how many there are in all.
@@ -182,8 +275,8 @@ impl DynamicMesh {
         self.triangles[t as usize].into_iter().find(|&v| v != a && v != b).unwrap()
     }
 
-    pub fn neighbors(&self, v: u32) -> Vec<u32> {
-        let mut out: Vec<u32> = Vec::with_capacity(8);
+    pub fn neighbors(&self, v: u32) -> Ring {
+        let mut out = Ring::new();
         for &t in &self.incident[v as usize] {
             for w in self.triangles[t as usize] {
                 if w != v && !out.contains(&w) {
@@ -195,20 +288,21 @@ impl DynamicMesh {
     }
 
     pub fn is_feature(&self, a: u32, b: u32) -> bool {
-        self.features.contains(&key(a, b))
+        self.lined[a as usize] && self.lined[b as usize] && self.features.contains(&key(a, b))
     }
 
     /// 0 for a free vertex, 2 on a feature line, anything else is a corner.
     pub fn feature_degree(&self, v: u32) -> usize {
-        if self.features.is_empty() {
-            return 0;
-        }
-        self.neighbors(v).into_iter().filter(|&n| self.is_feature(v, n)).count()
+        self.feature_neighbors(v).len()
     }
 
     /// The feature neighbours of `v`.
-    pub fn feature_neighbors(&self, v: u32) -> Vec<u32> {
-        self.neighbors(v).into_iter().filter(|&n| self.is_feature(v, n)).collect()
+    pub fn feature_neighbors(&self, v: u32) -> Ring {
+        let mut out = Ring::new();
+        if self.lined[v as usize] {
+            self.neighbors(v).into_iter().filter(|&n| self.is_feature(v, n)).for_each(|n| out.push(n));
+        }
+        out
     }
 
     fn area_vector_of(&self, [a, b, c]: [u32; 3]) -> Vec3 {
@@ -229,13 +323,20 @@ impl DynamicMesh {
     /// the same way? Triangles that also contain `ignore` are skipped (they
     /// are about to disappear).
     pub fn move_keeps_orientation(&self, v: u32, position: Vec3, ignore: u32) -> bool {
+        self.move_keeps_orientation_among(v, position, ignore, |w| self.positions[w as usize])
+    }
+
+    /// As [`Self::move_keeps_orientation`], the vertices being where `at`
+    /// says.
+    pub fn move_keeps_orientation_among(&self, v: u32, position: Vec3, ignore: u32, at: impl Fn(u32) -> Vec3) -> bool {
         self.incident[v as usize].iter().all(|&t| {
             let tri = self.triangles[t as usize];
             if tri.contains(&ignore) {
                 return true;
             }
-            let before = self.area_vector_of(tri);
-            let corner = |w: u32| if w == v { position } else { self.positions[w as usize] };
+            let [a, b, c] = tri.map(&at);
+            let before = 0.5 * (b - a).cross(c - a);
+            let corner = |w: u32| if w == v { position } else { at(w) };
             let after = 0.5 * (corner(tri[1]) - corner(tri[0])).cross(corner(tri[2]) - corner(tri[0]));
             let (Some(before), Some(after)) = (before.try_normalize(), after.try_normalize()) else {
                 // Already degenerate triangles cannot get worse; new ones must not appear.
@@ -252,6 +353,7 @@ impl DynamicMesh {
         self.incident.push(Vec::new());
         self.corner.push(false);
         self.pinned.push(false);
+        self.lined.push(false);
 
         let on_edge: Vec<u32> =
             self.incident[a as usize].iter().copied().filter(|&t| self.triangles[t as usize].contains(&b)).collect();
@@ -274,8 +376,8 @@ impl DynamicMesh {
         }
 
         if self.features.remove(&key(a, b)) {
-            self.features.insert(key(a, m));
-            self.features.insert(key(m, b));
+            self.insert_feature(a, m);
+            self.insert_feature(m, b);
         }
         m
     }
@@ -369,7 +471,7 @@ impl DynamicMesh {
         for x in self.feature_neighbors(from) {
             self.features.remove(&key(from, x));
             if x != to {
-                self.features.insert(key(to, x));
+                self.insert_feature(to, x);
             }
         }
 
@@ -477,9 +579,9 @@ impl DynamicMesh {
         [[a, d, c], [d, b, c]]
     }
 
-    /// Replaces edge `a-b` by the edge joining the two vertices facing it.
-    /// Only call after [`Self::can_flip`].
-    pub fn flip(&mut self, a: u32, b: u32) {
+    /// Replaces edge `a-b` by the edge joining the two vertices facing it,
+    /// which it returns. Only call after [`Self::can_flip`].
+    pub fn flip(&mut self, a: u32, b: u32) -> (u32, u32) {
         let (shared, _) = self.edge_triangles(a, b);
         let (c, d) = (self.opposite(shared[0], a, b), self.opposite(shared[1], a, b));
         let replacement = self.flipped(shared[0], a, b, c, d);
@@ -492,15 +594,13 @@ impl DynamicMesh {
                 self.incident[v as usize].push(t);
             }
         }
+        (c, d)
     }
 
-    /// Number of edges at `v`.
-    pub fn valence(&self, v: u32) -> usize {
-        self.neighbors(v).len()
-    }
-
-    pub fn is_boundary_vertex(&self, v: u32) -> bool {
-        self.neighbors(v).len() != self.incident[v as usize].len()
+    /// Number of edges at `v`, and whether it is on an open border.
+    pub fn valence(&self, v: u32) -> (usize, bool) {
+        let edges = self.neighbors(v).len();
+        (edges, edges != self.incident[v as usize].len())
     }
 
     /// The compact mesh, and for each of its vertices whether it is pinned.
@@ -569,7 +669,7 @@ mod tests {
             let middle = 0.5 * (mesh.positions[a as usize] + mesh.positions[b as usize]);
             mesh.split(a, b, middle);
         }
-        let (after_split, _) = mesh_clone(&mesh).finish();
+        let (after_split, _) = mesh.clone().finish();
         check_closed_manifold(&after_split, 2);
         assert!((after_split.signed_volume() - volume).abs() < 1e-9, "splitting must not move the surface");
 
@@ -592,18 +692,6 @@ mod tests {
         let (result, _) = mesh.finish();
         check_closed_manifold(&result, 2);
         assert!(result.signed_volume() > 0.5 * volume);
-    }
-
-    fn mesh_clone(mesh: &DynamicMesh) -> DynamicMesh {
-        DynamicMesh {
-            positions: mesh.positions.clone(),
-            triangles: mesh.triangles.clone(),
-            incident: mesh.incident.clone(),
-            features: mesh.features.clone(),
-            corner: mesh.corner.clone(),
-            pinned: mesh.pinned.clone(),
-            live: mesh.live,
-        }
     }
 
     #[test]

@@ -49,6 +49,20 @@ def progress_of(stages):
     return min(len(stages) / (count * STAGES), 1.0)
 
 
+class Stop(threading.Event):
+    """The wish that a run be stopped: heard between its stages, and by the
+    making of the Forms it is decided on, if it has to make them."""
+
+    def __init__(self, given):
+        super().__init__()
+        self.forms = given.forms
+
+    def set(self):
+        super().set()
+        if self.forms is not None:
+            self.forms.stop.set()
+
+
 class Run:
     """A run of the engine going on in a thread of its own. The thread only
     calls the engine; what it says of its stages is queued, and read on
@@ -57,7 +71,7 @@ class Run:
     def __init__(self, given, draft=False, view=None):
         self.given = given
         self.told = queue.SimpleQueue()
-        self.stop = threading.Event()
+        self.stop = Stop(given)
         self.made = self.error = None
         # With `draft`, a run whose loops are not closed comes first: what it
         # made, once in, is `drafted`, until the main thread shows it.
@@ -69,7 +83,8 @@ class Run:
         if view is not None:
             view.progress.passes = 2 if draft else 1
         # Read on the main thread, for the panel: where the run is.
-        self.stages, self.stage, self.done = [], "starting", 0.0
+        self.stages, self.done = [], 0.0
+        self.stage = "making the Forms" if self.makes_forms() else "starting"
         self.thread = threading.Thread(target=self.work, name="openclare", daemon=True)
 
     def work(self):
@@ -87,11 +102,16 @@ class Run:
         finally:
             self.hurry.free()
 
+    def makes_forms(self):
+        """Whether the run has the Forms it is decided on still to make."""
+        return self.given.forms is not None and self.given.forms.forms is None
+
     def hurry_up(self):
         """While the loops are being closed, has the run keep those it has
-        closed so far and end; whether it did. Otherwise (the draft under
-        way, or hurried already) it is for the caller to stop it."""
-        if not self.closing or self.hurry.is_set or self.stop.is_set():
+        closed so far and end; whether it did. Otherwise (the Forms or the
+        draft under way, or hurried already) it is for the caller to stop
+        it."""
+        if not self.closing or self.makes_forms() or self.hurry.is_set or self.stop.is_set():
             return False
         self.hurry.set()
         return self.hurry.is_set

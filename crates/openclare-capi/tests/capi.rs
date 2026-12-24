@@ -1851,3 +1851,58 @@ fn the_forms_of_a_mesh_come_out_with_where_they_land_on_it() {
         assert_eq!(openclare_forms_ok(null()), 0);
     }
 }
+
+#[test]
+fn the_forms_are_given_up_on_request() {
+    let (positions, triangles) = ball();
+    let (positions, triangles) = (&positions[..], &triangles[..]);
+    // The pointer to the stop, handed to the thread that sets it.
+    struct Given(*mut OpenclareStop);
+    unsafe impl Sync for Given {}
+    impl Given {
+        fn set(&self) {
+            unsafe { openclare_stop_set(self.0) }
+        }
+    }
+    unsafe {
+        let made = |detail: f64, stop: *const OpenclareStop| {
+            let (vertices, count) = (positions.len() / 3, triangles.len() / 3);
+            openclare_forms_until(
+                positions.as_ptr(),
+                vertices,
+                triangles.as_ptr(),
+                count,
+                null(),
+                0,
+                null(),
+                detail,
+                stop,
+            )
+        };
+        // Not set, or none: the forms as without.
+        let stop = Given(openclare_stop_new());
+        for given in [null(), stop.0.cast_const()] {
+            let forms = made(0.3, given);
+            assert_eq!(openclare_forms_ok(forms), 1);
+            openclare_forms_free(forms);
+        }
+        // Set while they are made, of a detail so small that they would take
+        // hours and more memory than there is.
+        let began = std::time::Instant::now();
+        let forms = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                stop.set();
+            });
+            made(0.001, stop.0)
+        });
+        assert_eq!(openclare_forms_ok(forms), 0);
+        assert_eq!(text(openclare_forms_error(forms)), "stopped on request");
+        assert_eq!(openclare_forms_vertex_count(forms), 0);
+        openclare_forms_free(forms);
+        assert!(began.elapsed().as_secs() < 30, "{:?}", began.elapsed());
+        openclare_stop_free(stop.0);
+        openclare_stop_free(null_mut());
+        openclare_stop_set(null());
+    }
+}

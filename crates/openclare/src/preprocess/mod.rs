@@ -24,8 +24,9 @@ use crate::geometry::{feature_edges, vertex_areas, vertex_normals};
 use crate::math::{INVALID, Vec3};
 use crate::mesh::{Topology, TriMesh};
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 use dynamic_mesh::DynamicMesh;
-pub use forms::{Forms, forms};
+pub use forms::{Forms, forms, forms_until};
 pub use imprint::GuideCurve;
 
 /// What the solvers work on.
@@ -361,7 +362,7 @@ fn prepare(source: &TriMesh, request: &Request, ceiling: usize) -> Result<Arc<Pr
         (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
     let mut mesh = DynamicMesh::new(&source, &features);
     if mesh.triangle_count() > ceiling {
-        decimate::decimate(&mut mesh, ceiling);
+        decimate::decimate(&mut mesh, ceiling, &Stop::default());
     }
     let made = Arc::new(Prepared {
         key,
@@ -404,7 +405,7 @@ impl Preprocessor for Isotropic {
         if request.curves.iter().any(|curve| curve.points.len() >= 2) {
             isotropic::split_to(&mut mesh, edge_length, most);
         }
-        let laid = imprint::imprint(&mut mesh, surface, face_normals, request.curves);
+        let laid = imprint::imprint(&mut mesh, surface, face_normals, request.curves, &Stop::default());
 
         // What the vertices of a line are held on: the creases of the source
         // and the curves as laid.
@@ -428,7 +429,7 @@ impl Preprocessor for Isotropic {
         };
 
         let target = isotropic::Target { surface, face_normals, features: lines.as_ref() };
-        isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement);
+        isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement, &Stop::default());
         if !laid.segments.is_empty() || !request.lines.is_empty() || request.edge_angle.is_some() {
             imprint::unpinch(&mut mesh);
         }

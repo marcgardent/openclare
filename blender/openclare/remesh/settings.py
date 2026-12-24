@@ -7,6 +7,7 @@ import math
 import bpy
 import numpy
 
+from ..base import generations
 from ..base.objects import scale_of
 from . import experimental, shown
 
@@ -43,6 +44,12 @@ def detail_changed(settings, context):
     from .forms import detail_changed as changed
 
     changed(settings, context)
+    generations.settings_written(settings.id_data)
+
+
+def size_changed(settings):
+    fill_largest(settings)
+    generations.settings_written(settings.id_data)
 
 
 def symmetry_axis(owner):
@@ -343,7 +350,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             ),
         ],
         default="COUNT",
-        update=lambda settings, context: fill_largest(settings),
+        update=lambda settings, context: size_changed(settings),
     )
     quads: bpy.props.IntProperty(
         options=set(),
@@ -365,7 +372,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=0.0,
         subtype="DISTANCE",
         precision=4,
-        update=lambda settings, context: fill_largest(settings),
+        update=lambda settings, context: size_changed(settings),
     )
     smallest_share: bpy.props.FloatProperty(
         options=set(),
@@ -538,9 +545,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Detail Size",
         description=(
-            "Details smaller than this are smoothed out of what is read on the object, the steps of a voxel "
-            "remesh, the pores, the scratches. Set, it makes these Forms at once, on a thread of their own, and "
-            "shows them once made; the hard edges are then sought on them. 0 for none"
+            "Details smaller than this, the steps of a voxel remesh, the pores, the scratches, are smoothed out "
+            "of the Forms, on which the remesh is decided. Press Forms to make them; the smaller, the longer "
+            "it takes. 0 for none"
         ),
         subtype="DISTANCE",
         unit="LENGTH",
