@@ -199,8 +199,10 @@ def engine_input(
     given.forms = None
     if stretch is not None:
         given.curves = [(curve[0] * numpy.float32(stretch), *curve[1:]) for curve in curves]
-    # The materials the faces of the result take, kept as references.
-    given.materials = list(source.materials)
+    # The materials the faces of the result take, kept as references: those of
+    # the file. The ones an evaluated mesh has are Blender's own copies, freed
+    # at a later update of the scene, which a mesh of the file must not hold.
+    given.materials = [None if material is None else material.original for material in source.materials]
     return given
 
 

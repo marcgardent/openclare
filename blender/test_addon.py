@@ -1112,7 +1112,8 @@ alone(sheet)
 settings.quads, settings.adaptive_size = 400, 0.0
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 mesh = bpy.context.active_object.data
-assert [material.name for material in mesh.materials] == ["body", "trim"]
+# Those of the file, not the copies Blender evaluates (blender/test_result_materials.py).
+assert list(mesh.materials) == [bpy.data.materials["body"], bpy.data.materials["trim"]], list(mesh.materials)
 used = {polygon.material_index for polygon in mesh.polygons}
 assert used == {0, 1}, f"materials used: {used}"
 for polygon in mesh.polygons:
