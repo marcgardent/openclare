@@ -181,7 +181,10 @@ def speed_score(seconds):
 
 
 def median(values):
-    values = [v for v in values if v is not None]
+    """The median of the numbers among `values`. The rest is left out: a
+    metric that was not measured, or one that is a list (the edges on helices
+    by pitch) and has no median."""
+    values = [v for v in values if isinstance(v, (int, float))]
     return statistics.median(values) if values else None
 
 

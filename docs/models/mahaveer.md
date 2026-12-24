@@ -17,33 +17,39 @@ From 0 to 100; how they are made is in [SCORES.md](../../bench/results/SCORES.md
 
 ### 1000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| integer-grid | 532 | **63** | 77 | 96 | 81 | 17 | 65 | — | — | 0 | 37 |
-| instant-meshes | 562 | **35** | 0 | 76 | 58 | 0 | 100 | 25 | — | 0 | 58 |
-| autoremesher | 636 | **20** | 0 | 94 | 0 | 0 | 0 | — | — | 0 | 92 |
-| openclare-uniform | 2115 | **13** | 0 | 70 | 0 | 0 | 0 | — | 2 | 0 | 39 |
-| **openclare** | 1958 | **4** | 0 | 22 | 0 | 0 | 0 | — | 2 | 0 | 41 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | 100 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| integer-grid | 670 | **62** | 82 | 93 | 72 | 25 | 17 | 78 | — | 86 | 0 | 33 |
+| instant-meshes | 530 | **22** | 0 | 72 | 53 | 0 | 12 | 0 | 19 | 28 | 0 | 61 |
+| openclare-uniform | 1993 | **22** | 0 | 87 | 0 | 0 | 30 | 0 | 74 | 19 | 0 | 0 |
+| autoremesher | 636 | **19** | 0 | 94 | 0 | 0 | 17 | 0 | — | — | 0 | 98 |
+| **openclare** | 1837 | **14** | 0 | 43 | 0 | 0 | 29 | 0 | 69 | 13 | 0 | 0 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | 100 |
+
+Lines of the scene, as openclare reports them: 4 edges laid along the guide curves and the borders between materials, lines let go on 3 pieces.
 
 ### 3000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| integer-grid | 2080 | **78** | 94 | 100 | 100 | 38 | 100 | — | — | 0 | 28 |
-| openclare-uniform | 2838 | **40** | 0 | 91 | 40 | 16 | 0 | 72 | 49 | 78 | 45 |
-| instant-meshes | 1699 | **37** | 0 | 86 | 90 | 0 | 47 | 28 | — | 0 | 52 |
-| **openclare** | 3322 | **32** | 0 | 100 | 15 | 16 | 3 | — | — | 57 | 39 |
-| autoremesher | 1325 | **20** | 0 | 91 | 0 | 9 | 0 | — | — | 0 | 93 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | 100 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| integer-grid | 2070 | **70** | 86 | 100 | 92 | 36 | 13 | 100 | — | 99 | 0 | 2 |
+| instant-meshes | 1680 | **33** | 0 | 85 | 91 | 0 | 1 | 48 | 23 | 41 | 0 | 62 |
+| **openclare** | 3215 | **30** | 0 | 96 | 1 | 14 | 31 | 0 | — | — | 71 | 0 |
+| openclare-uniform | 1810 | **19** | 0 | 56 | 0 | 14 | 31 | 0 | 69 | 19 | 0 | 0 |
+| autoremesher | 1325 | **19** | 0 | 91 | 0 | 9 | 7 | 0 | — | — | 0 | 92 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | 100 |
+
+Lines of the scene, as openclare reports them: 4 edges laid along the guide curves and the borders between materials, lines let go on 4 pieces.
 
 ### 8000 quads
 
-| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Regularity | Structure | Edge loops | Budget | Speed |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| **openclare** | 7958 | **61** | 0 | 100 | 98 | 37 | 77 | — | — | 98 | 41 |
-| integer-grid | 6148 | **54** | 0 | 100 | 100 | 40 | 100 | — | — | 7 | 0 |
-| openclare-uniform | 6577 | **51** | 0 | 100 | 85 | 40 | 68 | — | — | 29 | 42 |
-| instant-meshes | 5345 | **43** | 0 | 88 | 98 | 18 | 71 | 25 | — | 0 | 53 |
-| autoremesher | 2996 | **27** | 0 | 91 | 30 | 14 | 10 | — | — | 0 | 73 |
-| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | 100 |
+| Remesher | Quads | Overall | Validity | Alignment | Quad shape | Fidelity | Sharp edges | Regularity | Structure | Edge loops | Budget | Speed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| integer-grid | 5713 | **68** | 92 | 100 | 97 | 34 | 20 | 100 | — | 64 | 0 | 0 |
+| openclare-uniform | 7925 | **58** | 0 | 100 | 91 | 40 | 47 | 84 | — | 50 | 96 | 0 |
+| **openclare** | 7765 | **50** | 0 | 85 | 66 | 39 | 38 | 79 | — | — | 88 | 0 |
+| instant-meshes | 5308 | **40** | 0 | 90 | 98 | 15 | 3 | 72 | 28 | 55 | 0 | 57 |
+| autoremesher | 2996 | **25** | 0 | 91 | 30 | 14 | 10 | 10 | — | — | 0 | 80 |
+| quadriflow | — | **0** | 0 | — | — | — | — | — | — | — | — | 100 |
+
+Lines of the scene, as openclare reports them: 24 edges laid along the guide curves and the borders between materials, lines let go on 3 pieces.
