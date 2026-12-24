@@ -6,15 +6,16 @@
 # (the root of the checkout), {commit} (its short hash), {ref} (the reference
 # asked for), and the job's own `parameters`, editable per queue item.
 # `${...}` is left to the shell.
-# threads: "setting" (the global setting, the default) or a fixed number.
-# The app sets OPENCLARE_THREADS, RAYON_NUM_THREADS, RUST_TEST_THREADS and
-# CARGO_BUILD_JOBS to the effective count; `environment` overrides them.
+# threads: every job runs on one core of its own (SPEC.md, section 7.5). The app
+# sets OPENCLARE_THREADS, RAYON_NUM_THREADS, RUST_TEST_THREADS, HIGHS_THREADS
+# and CARGO_BUILD_JOBS to 1; `environment` overrides them.
 # checkout: the reference the job runs on, resolved in the mirror of the
 # repository: a tag ("v0.7.0"), a branch ("main", the default), a pull request
 # ("pull/301") or a hash; or "ask", Marc picking it per queue item. The
 # prepare of a job runs once per checkout (SPEC.md, section 7.3).
 # memory_limit_gb: the cap of `ulimit -v`, per process.
-# timing_matters: the job waits for a calm machine; its time may go into a paper.
+# timing_matters: the time of the job is a result; it is refused only when
+# something else than lab ran on the job processors while it was measured.
 # timeout: the job is ended past it ("90s", "30m", "2h"); none for a [[job]]
 # unless it sets one.
 #
@@ -25,8 +26,7 @@
 # other keys override the batch's parameters for that cell. The axis `ref` is
 # the reference each cell runs on. {out} is the job's own empty folder, every
 # file in it recorded. The prepare runs once per checkout, before any job,
-# with the whole thread setting. The jobs run `setting / threads` at a time;
-# timeout 30 minutes when the batch sets none. Run with `lab run <batch>`.
+# on every core lab has. The jobs run side by side, a core each; timeout 30 minutes when the batch sets none. Run with `lab run <batch>`.
 #
 # [[dependency]] (SPEC.md, section 6b, R2): a job made once per key and kept in
 # <lab>/cache/<name>/<key>/, shared by every batch that `needs` it: {<name>}
@@ -39,32 +39,18 @@
 # summary: the JSON that records a run of the job in the repository (`#key` for a
 # record nested in it); lab reads it at every opening (SPEC.md, section 13).
 #
-# The durations in the descriptions are what the documents say, not what lab
-# measured.
-
-# ---------------------------------------------------------------- builds
-
-[[job]]
-name = "build-release"
-description = "The engine and its command line, release (make build)."
-category = "build"
-command = "cargo build --release"
-
-[[job]]
-name = "addon"
-description = "The Blender add-on for this system, into dist/ (make addon)."
-category = "build"
-command = "make addon"
-outputs = ["dist/*.zip"]
+# The durations in the descriptions are those of one core of an i7-7700K (2017)
+# unless they say otherwise.
 
 # ---------------------------------------------------------------- test suites
 
 [[job]]
 name = "test-release"
-description = "The engine's test suite, release; about 15 minutes (Marc). It does not rebuild target/release/openclare."
+description = "The engine's test suite, release: 72 minutes, one test at a time. The engine gets three threads, on the one core of the job: on a single thread a test of the quantization fails. It does not rebuild target/release/openclare."
 category = "test-suite"
 command = "cargo test --release"
 memory_limit_gb = 40
+environment = { OPENCLARE_THREADS = "3", RAYON_NUM_THREADS = "3" }
 
 [[job]]
 name = "addon-test"
@@ -77,7 +63,7 @@ memory_limit_gb = 32
 
 [[batch]]
 name = "quick-bench"
-description = "One run of the add-on per model next to what the bench stored (bench/quick.py), one job per model, the engine on the thread setting; its comparison in the job's log. The prepare builds the engine and the add-on and exports the sources."
+description = "One run of the add-on per model next to what the bench stored (bench/quick.py), one job per model; its comparison in the job's log. The prepare builds the engine and the add-on and exports the sources."
 category = "quick-bench"
 prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot"
 command = "python3 bench/quick.py --models {model} --target {target} --jobs 1 --out {out}"
@@ -88,75 +74,55 @@ axes = { model = ["creature", "blob", "suzanne", "spot"] }
 [[batch]]
 name = "bench"
 summary = "bench/results/results.json"
-description = "Every remesher on every model of the checkout at one budget (bench/run.py), one job per model and tool; the seeds and the retries of a tool stay in its job. The tools use the whole machine and their times are compared: one job at a time. The prepare builds the engine and the add-on and makes every scene and source. instant-meshes-jakob and quadwild-bimdf need their programs (OPENCLARE_INSTANT_MESHES_JAKOB, OPENCLARE_QUADWILD_BIMDF), else they say not found; handmade and the local challengers run apart. The report merges the jobs into results{-T}.json and its Markdown, in its folder: to bench/results by PR."
+description = "Every remesher on every model at the three budgets of the site (bench/run.py), one job per model, tool and budget; the seeds and the retries of a tool stay in its job. Every tool runs on one core, so that the times compare: the site says so beside them. The job of openclare also measures the mesh modelled by hand and openclare at its number of quads, on the two bodies that have one. The prepare builds the engine and the add-on, fetches the remeshers and the BlenderKit models that are not in the repository (needs the network), and makes every scene and source. The report merges the jobs into the results and their Markdown and makes the scores (make scores), in its folder and in bench/results of the checkout, where the entries of paper A read them: to bench/results of the repository by PR. A job whose time was refused is left out and named: launch the batch again and only those run."
 category = "bench"
-prepare = "cargo build --release && make addon && python3 bench/run.py --prepare"
-command = "python3 bench/run.py --models {model} --tools {tool} --target {target} --results {out} {options}"
-report = "python3 bench/run.py --merge {records} --target {target} --results {out}"
-parameters = { target = "3000", options = "" }
+prepare = "cargo build --release && make addon && python3 bench/fetch_remeshers.py && python3 bench/fetch_blenderkit.py && python3 bench/run.py --prepare"
+command = "python3 bench/run.py --models {model} --tools {tool}{also} --target {target} --results {out} {options}"
+report = "for T in 3000 1000 8000; do python3 bench/run.py --merge {records} --target $T --results {out} || exit 1; done; cp {out}/results*.json {out}/RESULTS*.md bench/results/ && python3 scripts/scores.py && cp bench/results/SCORES.md bench/results/scores.json {out}/"
+parameters = { also = "", options = "" }
 memory_limit_gb = 32
-timeout = "1h"
+timeout = "5h"
 timing_matters = true
 paper = "A"
 
 [batch.axes]
-model = ["blob", "rock", "creature", "cage", "suzanne", "ogre", "spot", "bob", "blub", "pig", "jerry", "rose", "bridge",
-         "part", "cube", "lblock", "cylinder", "venturi", "ogre_hp", "watermill", "towermill", "stonemill", "windmill", "sphere", "torus"]
-tool = ["quadriflow", "autoremesher", "instant-meshes-jakob", "quadwild-bimdf", "instant-meshes", "integer-grid", "openclare-uniform", "openclare"]
-
-[[batch]]
-name = "remeasure"
-description = "Measure again the meshes of the results, without remeshing, one job per budget (bench/run.py --remeasure): its results file copied into the job's folder and measured there, to bench/results by PR. It measures the meshes in bench/out of the checkout: run it where the bench ran."
-category = "bench"
-prepare = "cargo build --release"
-command = "cp bench/results/results{suffix}.json {out}/ && python3 bench/run.py --remeasure --target {target} --results {out}"
-parameters = { suffix = "" }
-skip_done = false
-axes = { target = [{ value = "3000", suffix = "" }, { value = "1000", suffix = "-1000" }, { value = "8000", suffix = "-8000" }] }
-
-[[job]]
-name = "scores"
-summary = "bench/results/scores.json"
-description = "The comparative report, marks from 0 to 100 (make scores): seconds."
-category = "bench"
-command = "make scores"
-outputs = ["bench/results/SCORES.md", "bench/results/scores.json"]
+model = ["blob", "rock", "creature", "cage", "suzanne", "ogre", "human_male", "human_female", "spot", "bob", "blub", "pig", "jerry", "rose", "bridge",
+         "part", "cube", "lblock", "cylinder", "venturi", "ogre_hp", "watermill", "towermill", "stonemill", "windmill",
+         "terrain", "mahaveer", "marine", "f16", "camera", "wolf", "sphere", "torus"]
+tool = ["quadriflow", "autoremesher", "instant-meshes-jakob", "quadwild-bimdf", "instant-meshes", "integer-grid", "openclare-uniform",
+        { value = "openclare", also = ",handmade,openclare-as-handmade" }]
+target = [3000, 1000, 8000]
 
 [[batch]]
 name = "watching-cost"
-description = "What showing a run in the viewport costs the engine (bench/watching_cost.py): Remesh to Quads at 3,000 quads, the run that closes the loops, watched as the add-on watches it and not watched, alternated three times, one job per model; the medians, the grids shown and whether both give the same mesh, in the job's log and its watching_cost.json. About 12 minutes on the ogre."
+description = "What showing a run in the viewport costs the engine (bench/watching_cost.py): Remesh to Quads at 3,000 quads, the run that closes the loops, watched as the add-on watches it and not watched, alternated three times, one job per model; the medians, the grids shown and whether both give the same mesh, in the job's log and its watching_cost.json. On the ogre it takes 31 minutes: `--axis model=ogre`."
 category = "bench"
 prepare = "make addon"
 command = "blender -b --factory-startup --python-exit-code 1 --python bench/watching_cost.py -- --model assets/{model}.obj --quads {quads} --rounds {rounds} --out {out}"
 parameters = { quads = "3000", rounds = "3" }
-checkout = "ask"
 memory_limit_gb = 32
 timing_matters = true
 timeout = "60m"
-axes = { model = ["ogre"] }
+axes = { model = ["suzanne"] }
 
 [[batch]]
 name = "tools-profile"
-description = "How long the loop tools of the add-on take, without a window (bench/tools_profile.py), on the checkout and on the reference `against` (main) side by side, one job per mesh: the first stroke, Draw Loop let go, each frame with the loops, the frame after a tool wrote a loop, the rows of quads, the hover and the drags of Edit Loop and Slide Loop; and whether the rows of quads are the same. ico:8 is a sphere of 1.3 million triangles, the size of a sculpt. Seconds to a few minutes; the table in the job's log."
+description = "How long the loop tools of the add-on take, without a window (bench/tools_profile.py), on the checkout and on the reference `against`, the last release, side by side, one job per mesh: the first stroke, Draw Loop let go, each frame with the loops, the frame after a tool wrote a loop, the rows of quads, the hover and the drags of Edit Loop and Slide Loop; and whether the rows of quads are the same. ico:8 is a sphere of 327,680 triangles. Seconds to a few minutes; the table in the job's log. Set `against` to the last release at each release; the script does not load an add-on from before v0.44."
 category = "bench"
 prepare = "make addon"
 command = "python3 bench/tools_profile.py {mesh} --loops {loops} --against {against} --out {out}"
-parameters = { loops = "12", against = "main" }
-checkout = "ask"
-threads = 1
+parameters = { loops = "12", against = "v0.46.2" }
 memory_limit_gb = 32
 timing_matters = true
 axes = { mesh = ["ico:6", "ico:8"] }
 
 [[batch]]
 name = "dom-profile"
-description = "Where the time goes when curves are edited on a heavy mesh (bench/dom_profile.py): a real Blender window with no screen, driven by events as a hand would (hover, a click, A, a drag of a point, G, P and a lasso that pins, a drag of a pinned point), on the checkout and on the reference `against` (main) side by side, one job per scene: the time of each gesture, the evaluations of the scene it caused, the functions that took the most. human_male is a Multires of 680,000 faces, ogre 200,000 triangles. A few minutes; the table in the job's log."
+description = "Where the time goes when curves are edited on a heavy mesh (bench/dom_profile.py): a real Blender window with no screen, driven by events as a hand would (hover, a click, A, a drag of a point, G, P and a lasso that pins, a drag of a pinned point), on the checkout and on the reference `against`, the last release, side by side, one job per scene: the time of each gesture, the evaluations of the scene it caused, the functions that took the most. human_male is a Multires of 680,000 faces, ogre 200,000 triangles. A few minutes; the table in the job's log. Set `against` to the last release at each release; the script does not load an add-on from before v0.44."
 category = "bench"
 prepare = "make addon"
 command = "python3 bench/dom_profile.py {case} --loops {loops} --against {against} --out {out}"
-parameters = { loops = "12", against = "main" }
-checkout = "ask"
-threads = 1
+parameters = { loops = "12", against = "v0.46.2" }
 memory_limit_gb = 32
 timing_matters = true
 axes = { case = ["human_male:3000", "ogre:20000"] }
@@ -165,7 +131,7 @@ axes = { case = ["human_male:3000", "ogre:20000"] }
 
 [[job]]
 name = "lean-build"
-description = "The Lean proofs of the turns paper on the pinned Mathlib (make proofs); the first run downloads about 10 GB. How to cap its threads is open (SPEC.md, Q9)."
+description = "The Lean proofs of the turns paper on the pinned Mathlib (make proofs); the first run downloads about 10 GB."
 category = "lean-build"
 command = "make proofs NOTE=turns-of-a-t-mesh"
 memory_limit_gb = 32
@@ -217,19 +183,19 @@ tags = ["paper-B-data"]
 axes = { index = [0, 1, 2, 3, 4, 5, 6, 7] }
 
 # ---------------------------------------------------------------- paper B, the turns of a T-mesh
-# docs/research/turns-of-a-t-mesh/experiments/NIGHT.md, in its order. HiGHS on
-# the thread setting (HIGHS_THREADS, which lab sets as the others), one job at a
-# time when its timing matters.
+# docs/research/turns-of-a-t-mesh/experiments/NIGHT.md, in its order. Each entry
+# reads what those before it left in scratch/ and results/ of the checkout: run
+# them all on one commit, whose engine makes the export (lab/campaign.py). The
+# prepare is the same for every entry of the two papers, so that it runs once.
 
 [[job]]
 name = "export-male-body"
 summary = "docs/research/turns-of-a-t-mesh/experiments/results/census.json#export_record"
-description = "Stage 1 of NIGHT.md: the export both papers read, the male body on the engine of v0.7.0 (about 2 minutes, the engine on the thread setting). The prepare refuses a checkout whose engine is not that of {frozen}: run it on v0.7.0."
+description = "Stage 1 of NIGHT.md: the export both papers read, the male body on the engine of the checkout. The prepare makes its source from the scene of the bench, the same file as the one of NIGHT.md (MD5 f1fe33002b731d1d41846daed6c59f5e)."
 category = "experiment"
-command = "python3 docs/research/turns-of-a-t-mesh/experiments/export.py --openclare target/release/openclare --commit {frozen} --engine {variant} --source scratch/torso/source.obj"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release"
-checkout = "ask"
-parameters = { frozen = "e13fadb", variant = "as-is" }
+command = "python3 docs/research/turns-of-a-t-mesh/experiments/export.py --openclare target/release/openclare --commit {commit} --engine {variant} --source bench/out/human_male/source.obj"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+parameters = { variant = "as-is" }
 memory_limit_gb = 24
 timing_matters = true
 outputs = ["scratch/data-package/turns-of-a-t-mesh/male-body/record.json"]
@@ -410,13 +376,11 @@ family = [{ value = "0-held", way = 0 }, { value = "1-held", way = 1 }, { value 
 [[batch]]
 name = "forced-valid-remesh"
 summary = "docs/research/closing-loops/experiments/exact/results/remesh-valid.json"
-description = "After forced-valid (#211): the engine meshes the male body way by way with the whole lengths P_valid found within the cap and the window (remesh.py), one job per way and variant (engine, whole); valid says whether they are a sound quad mesh, which P_valid only bounds. The engine on the thread setting, a few minutes a job. Each job first writes the lengths forced-valid left. The prepare refuses a checkout whose engine is not that of {frozen}."
+description = "After forced-valid (#211): the engine meshes the male body way by way with the whole lengths P_valid found within the cap and the window (remesh.py), one job per way and variant (engine, whole); valid says whether they are a sound quad mesh, which P_valid only bounds. A few minutes a job. Each job first writes the lengths forced-valid left."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release"
-command = "D=scratch/data-package/turns-of-a-t-mesh; L=$D/forced-valid/lengths/$(basename $(ls -d $D/male-body/export/call-*/ | head -1)); mkdir -p $L && for f in $D/forced-valid/way-*-held-size.txt; do k=$(basename $f | cut -d- -f2); tail -n +2 $f | tr '\\n' ' ' > $L/way-$k-integer.txt; done && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {frozen} --engine as-is --source scratch/torso/source.obj --variants {variant}-{way} --most-closable $D/forced-valid/lengths --out {out} --summary {out}/summary.json"
-report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/remesh-valid && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {frozen} --engine as-is --source scratch/torso/source.obj --variants whole --most-closable scratch/data-package/turns-of-a-t-mesh/forced-valid/lengths --out scratch/data-package/closing-loops/remesh-valid --summary {out}/remesh-valid.json"
-checkout = "ask"
-parameters = { frozen = "e13fadb" }
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "D=scratch/data-package/turns-of-a-t-mesh; L=$D/forced-valid/lengths/$(basename $(ls -d $D/male-body/export/call-*/ | head -1)); mkdir -p $L && for f in $D/forced-valid/way-*-held-size.txt; do k=$(basename $f | cut -d- -f2); tail -n +2 $f | tr '\\n' ' ' > $L/way-$k-integer.txt; done && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {commit} --engine as-is --source bench/out/human_male/source.obj --variants {variant}-{way} --most-closable $D/forced-valid/lengths --out {out} --summary {out}/summary.json"
+report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/remesh-valid && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {commit} --engine as-is --source bench/out/human_male/source.obj --variants whole --most-closable scratch/data-package/turns-of-a-t-mesh/forced-valid/lengths --out scratch/data-package/closing-loops/remesh-valid --summary {out}/remesh-valid.json"
 memory_limit_gb = 24
 timeout = "1h"
 timing_matters = false
@@ -447,7 +411,7 @@ axes = { way = [0, 1, 2, 3, 4, 5, 6, 7] }
 [[batch]]
 name = "strict"
 summary = "docs/research/turns-of-a-t-mesh/experiments/results/strict.json"
-description = "Stage 4 of NIGHT.md: the question read strictly (after conflicts), one job per row of the table of conflicts (8 to 73 s each); the axis row follows the size of that table, 41 rows today. The report merges the rows into strict.json."
+description = "Stage 4 of NIGHT.md: the question read strictly (after conflicts), one job per row of the table of conflicts (8 to 73 s each). The axis row follows the size of that table, which the engine of the export decides: 33 rows with the engine of December 2026, 41 with v0.7.0. Set it to the rows conflicts wrote: a row past the table fails, one left out is missing. The report merges the rows into strict.json."
 category = "experiment"
 command = "python3 docs/research/turns-of-a-t-mesh/experiments/strict.py {export} --rows {row} --out {out} --summary {out}/strict.json"
 report = "python3 docs/research/turns-of-a-t-mesh/experiments/merge.py {records} --file strict.json --mode concat --out {out}"
@@ -458,16 +422,16 @@ timing_matters = true
 skip_done = false
 paper = "B"
 tags = ["paper-B-data", "stage-4"]
-axes = { row = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41] }
+axes = { row = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33] }
 
 [[batch]]
 name = "certify"
 summary = "docs/research/turns-of-a-t-mesh/lean/Check/certificates/male-body.json"
-description = "Stage 4 of NIGHT.md: the certificates of tab:iis for the Lean check, one job per way (20 to 70 minutes of processor time in all, ways 5 and 7 the longest), written into the export where lean-check-export reads them; run lean-check-export after it. The prepare removes the certificates of an earlier layout. The report makes the union of the ways (Check/certificates/male-body.json is that union)."
+description = "Stage 4 of NIGHT.md: the certificates of tab:iis for the Lean check, one job per way (20 to 70 minutes of processor time in all, ways 5 and 7 the longest), written into the export where lean-check-export reads them; run lean-check-export after it. The prepare removes the certificates of an earlier layout. The report makes the union of the ways and puts it in Check/certificates/male-body.json of the checkout, which parity reads."
 category = "experiment"
 prepare = "rm -rf {export}/export/certificates"
 command = "mkdir -p {export}/export/certificates/way-{way} && python3 docs/research/turns-of-a-t-mesh/lean/Check/certify.py {export}/export/call-*/way-{way}.json --claims scratch/data-package/turns-of-a-t-mesh/conflicts/claims.json --out {export}/export/certificates/way-{way}/certificates.json && cp {export}/export/certificates/way-{way}/certificates.json {out}/"
-report = "python3 docs/research/turns-of-a-t-mesh/experiments/merge.py {records} --file certificates.json --mode certify --out {out}"
+report = "python3 docs/research/turns-of-a-t-mesh/experiments/merge.py {records} --file certificates.json --mode certify --out {out} && cp {out}/certificates.json docs/research/turns-of-a-t-mesh/lean/Check/certificates/male-body.json"
 parameters = { export = "scratch/data-package/turns-of-a-t-mesh/male-body" }
 memory_limit_gb = 16
 timeout = "2h"
@@ -495,7 +459,7 @@ axes = { way = [0, 1, 2, 3, 4, 5, 6, 7] }
 [[job]]
 name = "parity"
 summary = "docs/research/turns-of-a-t-mesh/experiments/results/parity.json"
-description = "Proposition Feet modulo 2 on the male body."
+description = "Proposition Feet modulo 2 on the male body (after certify, whose certificates it reads)."
 category = "experiment"
 command = "python3 -I docs/research/turns-of-a-t-mesh/experiments/parity.py {export}"
 parameters = { export = "scratch/data-package/turns-of-a-t-mesh/male-body" }
@@ -516,14 +480,15 @@ outputs = ["docs/research/turns-of-a-t-mesh/experiments/results/gadget.json"]
 paper = "B"
 
 # ---------------------------------------------------------------- paper A, closing edge loops
-# docs/research/closing-loops/experiments/README.md
+# docs/research/closing-loops/experiments/README.md. against-remeshers and
+# structure read what the batch bench left in the checkout: run it before.
 
 [[batch]]
 name = "twelve-models"
 summary = "docs/research/closing-loops/experiments/results/twelve_models.json"
-description = "Twelve models at the 21 budgets of common.BUDGETS (2900 to 3100 by 10), one job per run (sec:experiments); the engine on the engine on the thread setting, one job at a time. The report copies the runs back and lets twelve_models.py read them into its summary, nothing remeshed."
+description = "Twelve models at the 21 budgets of common.BUDGETS (2900 to 3100 by 10), one job per run (sec:experiments). The report copies the runs back and lets twelve_models.py read them into its summary, nothing remeshed."
 category = "experiment"
-prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
 command = "python3 docs/research/closing-loops/experiments/twelve_models.py --openclare target/release/openclare --commit {commit} --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
 report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/twelve_models && python3 docs/research/closing-loops/experiments/twelve_models.py --openclare target/release/openclare --commit {commit} --jobs 1 --summary {out}/twelve_models.json"
 memory_limit_gb = 32
@@ -537,9 +502,9 @@ budget = [2900, 2910, 2920, 2930, 2940, 2950, 2960, 2970, 2980, 2990, 3000, 3010
 [[batch]]
 name = "ablation"
 summary = "docs/research/closing-loops/experiments/results/ablation.json"
-description = "Table tab:dev as an ablation, 11 lines × 12 models × 21 budgets, one job per run (3 to 5 s each); one at a time, the engine on the thread setting. The report copies the runs back, then ablation.py reads them, compares each line with the one before and checks the engine line against twelve-models' meshes (run twelve-models first)."
+description = "Table tab:dev as an ablation, 11 lines × 12 models × 21 budgets, one job per run. The report copies the runs back, then ablation.py reads them, compares each line with the one before and checks the engine line against twelve-models' meshes (run twelve-models first)."
 category = "experiment"
-prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
 command = "python3 docs/research/closing-loops/experiments/ablation.py --openclare target/release/openclare --commit {commit} --lines {line} --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
 report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/ablation && python3 docs/research/closing-loops/experiments/ablation.py --openclare target/release/openclare --commit {commit} --jobs 1 --check scratch/data-package/closing-loops/twelve_models --summary {out}/ablation.json"
 memory_limit_gb = 32
@@ -554,9 +519,9 @@ budget = [2900, 2910, 2920, 2930, 2940, 2950, 2960, 2970, 2980, 2990, 3000, 3010
 [[batch]]
 name = "male-body"
 summary = "docs/research/closing-loops/experiments/results/male_body.json"
-description = "The male body at 10,590 quads, one job per run: with closing, without it, and with the lean bound 0.05 alone; the engine on the thread setting. The report copies them back, measures the hand-made mesh and writes the summary."
+description = "The male body at 10,590 quads, one job per run: with closing, without it, and with the lean bound 0.05 alone. The report copies them back, measures the hand-made mesh and writes the summary."
 category = "experiment"
-prepare = "cargo build --release"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
 command = "python3 docs/research/closing-loops/experiments/male_body.py --openclare target/release/openclare --commit {commit} --runs {run} --out {out} --summary {out}/summary.json"
 report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/male_body && python3 docs/research/closing-loops/experiments/male_body.py --openclare target/release/openclare --commit {commit} --summary {out}/male_body.json"
 memory_limit_gb = 32
@@ -571,7 +536,7 @@ summary = "docs/research/closing-loops/experiments/results/figures.json"
 description = "Figures fig:overview and fig:closeups, then their numbers (needs blender and Pillow)."
 category = "experiment"
 command = "WORK=scratch/data-package/closing-loops/figures OPENCLARE=target/release/openclare COMMIT={commit} docs/research/closing-loops/figures/make_figures.sh && python3 docs/research/closing-loops/experiments/figure_numbers.py scratch/data-package/closing-loops/figures"
-prepare = "cargo build --release"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
 memory_limit_gb = 32
 outputs = ["docs/research/closing-loops/figures/*.png", "docs/research/closing-loops/experiments/results/figures.json"]
 paper = "A"
@@ -579,7 +544,7 @@ paper = "A"
 [[job]]
 name = "structure"
 summary = "docs/research/closing-loops/experiments/results/structure.json"
-description = "Measures of structure the selection does not use (DT-137), on the bench's stored meshes; nothing remeshed."
+description = "Measures of structure the selection does not use (DT-137), on the meshes and the results at 3000 quads of the batch bench on the same checkout, whose report puts the results where this reads them; nothing remeshed."
 category = "experiment"
 command = "python3 -I docs/research/closing-loops/experiments/structure.py"
 outputs = ["docs/research/closing-loops/experiments/results/structure.json"]
@@ -588,7 +553,7 @@ paper = "A"
 [[job]]
 name = "against-remeshers"
 summary = "docs/research/closing-loops/experiments/results/against_remeshers.json"
-description = "Table tab:remeshers, read from bench/results/results.json and the files the paper used; runs nothing."
+description = "Table tab:remeshers, read from bench/results/results.json (after the batch bench on the same checkout) and the files the paper used; runs nothing."
 category = "experiment"
 command = "python3 docs/research/closing-loops/experiments/against_remeshers.py --git 5bc16c6 --git b0fba91 --no-closing-from docs/research/closing-loops/experiments/results/against_remeshers.json"
 outputs = ["docs/research/closing-loops/experiments/results/against_remeshers.json"]
@@ -652,13 +617,11 @@ tags = ["paper-A-exact"]
 [[batch]]
 name = "exact-remesh"
 summary = "docs/research/closing-loops/experiments/exact/results/remesh.json"
-description = "Stage 3 of exact/NIGHT.md: Table tab:rounding, the engine's meshes, one job per variant (59 to 215 s each, the engine on the thread setting, one at a time); whole-<k> ends at once when most-closable found no whole lengths for way k. The prepare refuses a checkout whose engine is not that of {frozen}. The report copies the runs back and writes the summary."
+description = "Stage 3 of exact/NIGHT.md: Table tab:rounding, the engine's meshes, one job per variant; whole-<k> ends at once when most-closable found no whole lengths for way k. The report copies the runs back and writes the summary."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release"
-command = "python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {frozen} --engine as-is --source scratch/torso/source.obj --variants {variant} --out {out} --summary {out}/summary.json"
-report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/remesh && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {frozen} --engine as-is --source scratch/torso/source.obj --summary {out}/remesh.json"
-checkout = "ask"
-parameters = { frozen = "e13fadb" }
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {commit} --engine as-is --source bench/out/human_male/source.obj --variants {variant} --out {out} --summary {out}/summary.json"
+report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/remesh && python3 docs/research/closing-loops/experiments/exact/remesh.py --openclare target/release/openclare --commit {commit} --engine as-is --source bench/out/human_male/source.obj --summary {out}/remesh.json"
 memory_limit_gb = 24
 timeout = "1h"
 timing_matters = true
@@ -674,13 +637,11 @@ variant = ["engine", "projection-clamped", "active-set-floor-0", "active-set-flo
 [[batch]]
 name = "end-to-end"
 summary = "docs/research/closing-loops/experiments/exact/results/end_to_end.json"
-description = "Stage 4 of exact/NIGHT.md: the slow quality mode, deterministic variants, one job per variant, model and budget (6 to 36 s each); the engine on the thread setting, one at a time. The male body is end-to-end-male-body, whose report writes the summary of all: run this one first, its report copies its runs back."
+description = "Stage 4 of exact/NIGHT.md: the slow quality mode, deterministic variants, one job per variant, model and budget. The male body is end-to-end-male-body, whose report writes the summary of all: run this one first, its report copies its runs back."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part"
-command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants {variant} --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants {variant} --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
 report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end"
-checkout = "ask"
-parameters = { frozen = "e13fadb" }
 memory_limit_gb = 24
 timing_matters = true
 paper = "A"
@@ -694,13 +655,11 @@ budget = [2900, 2910, 2920, 2930, 2940, 2950, 2960, 2970, 2980, 2990, 3000, 3010
 [[batch]]
 name = "end-to-end-time-5"
 summary = "docs/research/closing-loops/experiments/exact/results/end_to_end-time-5.json"
-description = "Stage 4 of exact/NIGHT.md: the variant limited to 5 s, on processors 0 to 3, one job per model and budget, one at a time. Its male body is in end-to-end-male-body. The report copies its runs back."
+description = "Stage 4 of exact/NIGHT.md: the variant limited to 5 s, one job per model and budget, on its one core: what the limit leaves time for depends on it, so the results are not those of the four processors of NIGHT.md. Its male body is in end-to-end-male-body. The report copies its runs back."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part"
-command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants slow-time-5 --models {model} --budgets {budget} --jobs 1 --cpus 0-3 --out {out} --summary {out}/summary.json"
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants slow-time-5 --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
 report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end"
-checkout = "ask"
-parameters = { frozen = "e13fadb" }
 memory_limit_gb = 24
 timing_matters = true
 paper = "A"
@@ -713,13 +672,11 @@ budget = [2900, 2910, 2920, 2930, 2940, 2950, 2960, 2970, 2980, 2990, 3000, 3010
 [[batch]]
 name = "end-to-end-time-300"
 summary = "docs/research/closing-loops/experiments/exact/results/end_to_end-time-300.json"
-description = "Stage 4 of exact/NIGHT.md: the variant limited to 300 s, on processors 0 to 3, one job per model and budget, one at a time; lowest priority. The report copies the runs back and writes its summary (no male body)."
+description = "Stage 4 of exact/NIGHT.md: the variant limited to 300 s, one job per model and budget, on its one core as end-to-end-time-5; about 21 hours in all, lowest priority. The report copies the runs back and writes its summary (no male body)."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part"
-command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants slow-time-300 --models {model} --budgets {budget} --jobs 1 --cpus 0-3 --out {out} --summary {out}/summary.json"
-report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants slow-time-300 --jobs 1 --cpus 0-3 --summary {out}/end_to_end-time-300.json"
-checkout = "ask"
-parameters = { frozen = "e13fadb" }
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants slow-time-300 --models {model} --budgets {budget} --jobs 1 --out {out} --summary {out}/summary.json"
+report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants slow-time-300 --jobs 1 --summary {out}/end_to_end-time-300.json"
 memory_limit_gb = 24
 timeout = "1h"
 timing_matters = true
@@ -732,19 +689,17 @@ budget = [2900, 2910, 2920, 2930, 2940, 2950, 2960, 2970, 2980, 2990, 3000, 3010
 
 [[batch]]
 name = "end-to-end-male-body"
-description = "Stage 4 of exact/NIGHT.md: the male body of the end-to-end variants, one job per variant (slow-time-5 on processors 0 to 3), after end-to-end and end-to-end-time-5, whose runs their reports copied back: its report writes end_to_end.json and end_to_end-time-5.json from all of them."
+description = "Stage 4 of exact/NIGHT.md: the male body of the end-to-end variants, one job per variant, after end-to-end and end-to-end-time-5, whose runs their reports copied back: its report writes end_to_end.json and end_to_end-time-5.json from all of them."
 category = "experiment"
-prepare = "git diff --quiet {frozen} HEAD -- crates Cargo.toml Cargo.lock && cargo build --release"
-command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants {variant} --models human_male --jobs 1 {cpus} --out {out} --summary {out}/summary.json"
-report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants draws-0,draws-3,engine,slow-draws-0 --male-body --jobs 1 --summary {out}/end_to_end.json && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {frozen} --variants slow-time-5 --male-body --jobs 1 --cpus 0-3 --summary {out}/end_to_end-time-5.json"
-checkout = "ask"
-parameters = { frozen = "e13fadb", cpus = "" }
+prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models creature,blob,suzanne,spot,pig,ogre,bob,jerry,blub,rock,cage,part,human_male"
+command = "python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants {variant} --models human_male --jobs 1 --out {out} --summary {out}/summary.json"
+report = "python3 docs/research/closing-loops/experiments/collect.py {records} --into scratch/data-package/closing-loops/end_to_end && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants draws-0,draws-3,engine,slow-draws-0 --male-body --jobs 1 --summary {out}/end_to_end.json && python3 docs/research/closing-loops/experiments/exact/end_to_end.py --openclare target/release/openclare --commit {commit} --variants slow-time-5 --male-body --jobs 1 --summary {out}/end_to_end-time-5.json"
 memory_limit_gb = 24
 timeout = "2h"
 timing_matters = true
 paper = "A"
 tags = ["paper-A-exact"]
-axes = { variant = ["draws-0", "draws-3", "engine", "slow-draws-0", { value = "slow-time-5", cpus = "--cpus 0-3" }] }
+axes = { variant = ["draws-0", "draws-3", "engine", "slow-draws-0", "slow-time-5"] }
 
 # ---------------------------------------------------------------- dependencies
 
@@ -792,24 +747,23 @@ timeout = "30m"
 
 [[batch]]
 name = "wasm-native"
-description = "The remesh in WebAssembly against the native engine (docs/WEB_REMESH.md, milestone 1): five scenes from 15,744 to 1,354,880 triangles at four budgets, one thread each, one job a side. {out}/run.json: the faces; for wasm, also the memory at its peak and the seconds of each stage. A job is a whole run, the OBJ read and written. What it settles: the limits of the page (D4: the triangles, the quads) and whether one thread will do (D5). A timeout is a result: ogre at 20,000 quads did not end within 50 minutes in wasm, on a loaded machine, and was not run native."
+description = "The remesh in WebAssembly against the native engine (docs/WEB_REMESH.md): three scenes from 15,744 to 1,354,880 triangles at 3000 quads, one job a side, the native engine under the same bound on the closing of the loops as the page (--closing-work 300). {out}/run.json: the faces; for wasm, also the memory at its peak and the seconds of each stage. A job is a whole run, the OBJ read and written."
 category = "bench"
 needs = ["engine", "wasm", "source"]
-command = "case {side} in native) {engine} remesh {source} {out}/mesh.obj --preset organic --quads {budget} && printf '{\"faces\": %d}\\n' $(grep -c '^f ' {out}/mesh.obj) > {out}/run.json ;; wasm) node crates/openclare-wasm/node/remesh.mjs {wasm} {source} {out}/mesh.obj --quads {budget} --report {out}/run.json ;; esac"
+command = "case {side} in native) {engine} remesh {source} {out}/mesh.obj --preset organic --quads {budget} --closing-work 300 && printf '{\"faces\": %d}\\n' $(grep -c '^f ' {out}/mesh.obj) > {out}/run.json ;; wasm) node crates/openclare-wasm/node/remesh.mjs {wasm} {source} {out}/mesh.obj --quads {budget} --report {out}/run.json ;; esac"
 report = "python3 bench/before_after.py {records} --side side --by model --file run.json --keys faces,memory_mib --out {out}"
-threads = 1
 memory_limit_gb = 32
 timeout = "1h"
 timing_matters = true
 
 [batch.axes]
-model = ["suzanne", "spot", "ogre", "rose", "human_male"]
-budget = [1000, 3000, 10000, 20000]
+model = ["suzanne", "ogre", "human_male"]
+budget = [3000]
 side = ["native", "wasm"]
 
 [[batch]]
 name = "three-budgets"
-description = "The twelve models at 2970, 3000 and 3030 quads, one job each: the remesh and its measure (measure's metrics in {out}/measure.json, the mesh beside it for the valences), the engine on the thread setting. The references to compare are the axis ref: `lab run three-budgets --axis ref=main,<branch>`, run side by side. The engine of each commit and the sources are dependencies, made once and shared."
+description = "The twelve models at 2970, 3000 and 3030 quads, one job each: the remesh and its measure (measure's metrics in {out}/measure.json, the mesh beside it for the valences), on the last release and on main. Other references: `lab run three-budgets --axis ref=main,<branch>`. The engine of each commit and the sources are dependencies, made once and shared. Set the first reference to the last release at each release."
 category = "quick-bench"
 needs = ["engine", "source"]
 command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
@@ -822,7 +776,7 @@ timing_matters = false
 model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
          { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
 budget = [2970, 3000, 3030]
-ref = ["main"]
+ref = ["v0.46.2", "main"]
 
 [[batch]]
 name = "bounded-search"
@@ -838,90 +792,6 @@ timing_matters = false
 [batch.axes]
 model = [{ value = "ogre", budget = "20000" }, { value = "human_male", budget = "3000" }]
 ref = ["main"]
-
-[[batch]]
-name = "analyse-sizes"
-description = "Ticket #253 before and after: on each model, the sizes Analyse proposes (on 946203c, the main before PR #348, from its constant of 1,500 quads; on 1e03c8b, PR #348 squashed on main, for {budget} quads), a remesh at those sizes and its measure, one job each, the engine on the thread setting; untimed. {out}/analyse.json holds the sizes and the quads proposed, {out}/measure.json the measure (thin_quads_around and thin_quads_around_low on 1e03c8b only: 946203c has no such measure). Accepted on #253: human_male, human_female, ogre at least 6 quads round the thin parts at the median (thin_quads_around; the 5 % quantile is reported but not judged, set on the bodies by detail of the face finer than the analysis sees); on 1e03c8b the quads made within 5 % of {budget}; creature and part within 2 % of the proposal of 946203c; thin_distance no worse than on 946203c. The engine of each side and the sources are dependencies."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} analyse {source} --preset {preset} {ask} > {out}/analyse.txt && P=$(sed -n 's/^proposal quads from \\([0-9.]*\\) to \\([0-9.]*\\): \\([0-9]*\\) quads.*/\\1 \\2 \\3/p' {out}/analyse.txt) && set -- $P && test $# -eq 3 && {engine} remesh {source} {out}/mesh.obj --preset {preset} --largest $2 --smallest $1 && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json && printf '{\"smallest\": %s, \"largest\": %s, \"proposed\": %s}\\n' $1 $2 $3 > {out}/analyse.json"
-report = "python3 bench/before_after.py {records} --side ref --by model --file analyse.json --keys smallest,largest,proposed --out {out}/analyse && python3 bench/before_after.py {records} --side ref --by model --keys faces,valid,thin_distance,thin_quads_around,thin_quads_around_low,hausdorff --out {out}/measure"
-parameters = { preset = "organic", budget = "3000", ask = "" }
-memory_limit_gb = 32
-timeout = "1h"
-timing_matters = false
-
-[batch.axes]
-model = ["human_male", "human_female", "ogre", "creature", "part"]
-ref = ["946203c", { value = "1e03c8b", ask = "--quads 3000" }]
-
-[[batch]]
-name = "pole-pairs-115-male-body"
-description = "Ticket #115, the male body: the export on the engine of each side, then conflicts.py on it (one job a side: conflicts reads the export), on main and on 5e73f2f (the head of claude/pole-pairs-115-on-main: 12a6675 rebased on main, with the scene, which 12a6675 has not, and the layout chosen without the other draws). Its source is the dependency source of bench/scenes/human_male.blend (the file of research/NIGHT.md, MD5 f1fe33002b731d1d41846daed6c59f5e). The whole thread setting for each, one side after the other."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "python3 docs/research/turns-of-a-t-mesh/experiments/export.py --openclare {engine} --commit {commit} --source {source} --out {out}/male-body && python3 docs/research/turns-of-a-t-mesh/experiments/conflicts.py {out}/male-body --out {out}/conflicts --summary {out}/conflicts.json"
-parameters = { model = "human_male" }
-memory_limit_gb = 32
-timeout = "1h"
-timing_matters = false
-skip_done = false
-axes = { ref = ["main", "5e73f2f"] }
-
-[[batch]]
-name = "pole-pairs-115-remesh"
-description = "Ticket #115 before and after: the twelve models of bench/budgets.py at 2970, 3000 and 3030 quads, on main and on 5e73f2f (the head of claude/pole-pairs-115-on-main, where the layout is chosen without the other draws, drawn once on the one kept), interleaved; one job is the remesh and its measure, the engine on the thread setting. The engine of each commit and the sources are dependencies, made once and shared."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timeout = "30m"
-timing_matters = true
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
-budget = [2970, 3000, 3030]
-ref = ["main", "5e73f2f"]
-
-[[batch]]
-name = "pole-pairs-115-tmesh"
-description = "Ticket #115, the T-mesh (bench/pole_pairs.py, part tmesh): `openclare tmesh --json` of the twelve models at 1000, 3000 and 8000 quads, the pole pairs joined and with --no-pairs (which only 12a6675, the head of claude/pole-pairs-115, has), one job each the engine on the thread setting: patches, thin patches, short arcs, T-junctions in {out}/tmesh.json."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} tmesh {source} --quads {budget} --simplify 2 --json {crease} {pairs_flag} > {out}/tmesh.json"
-report = "python3 bench/before_after.py {records} --side pairs --by budget --file tmesh.json --keys patches,thin_patches,short_arcs,t_junctions,arcs,pole_pairs_joined,valid --sum --out {out}"
-checkout = "12a6675"
-parameters = { crease = "", pairs_flag = "" }
-memory_limit_gb = 32
-timeout = "30m"
-timing_matters = true
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", crease = "--crease-angle 30" }, { value = "part", crease = "--crease-angle 30" }]
-budget = [1000, 3000, 8000]
-pairs = [{ value = "joined", pairs_flag = "" }, { value = "no-pairs", pairs_flag = "--no-pairs" }]
-
-[[batch]]
-name = "map-distortion-passes"
-description = "The map stiffened against stretch and skew (--map-distortion-passes, an experiment on the branch claude/m4-distortion-stiffening) off and on: the twelve models at 2970, 3000 and 3030 quads, one job the remesh and its measure. The cells at 0 passes, beside a three-budgets run on main, say whether the option off leaves the meshes as they were."
-category = "quick-bench"
-needs = ["engine", "source"]
-checkout = "claude/m4-distortion-stiffening"
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} --map-distortion-passes {passes} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side passes --by budget --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timing_matters = false
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
-budget = [2970, 3000, 3030]
-passes = [0, 2]
 
 # ---------------------------------------------------------------- multires (PRO #6)
 
@@ -969,7 +839,7 @@ row = [{ value = "creature-openclare", model = "creature" },
 
 [[batch]]
 name = "multires-click"
-description = "Milestone 4 of the Multires feature: the seconds of one click of Add Level of the PRO edition, cage to L4 (260k quads at L4), on the ogre's 1,000-quad cage of multires-baseline. bench/multires.py --mode addon does what Add Level does: Multires subdivides, the level and the source are read from Blender's meshes, the engine places the level through the add-on's binding (the library of `make addon`), reshape writes it; each step is timed, the measure left out. To be run on a calm machine: the time is what the batch is for. Under a minute."
+description = "Milestone 4 of the Multires feature: the seconds of one click of Add Level of the PRO edition, cage to L4 (260k quads at L4), on the ogre's 1,000-quad cage of multires-baseline. bench/multires.py --mode addon does what Add Level does: Multires subdivides, the level and the source are read from Blender's meshes, the engine places the level through the add-on's binding (the library of `make addon`), reshape writes it; each step is timed, the measure left out. The time is what the batch is for. Under a minute."
 category = "bench"
 needs = ["multires-cage"]
 prepare = "cargo build --release -p openclare-cli && make addon"
@@ -1017,11 +887,11 @@ row = [{ value = "ogre-990", quads = "990" },
        { value = "ogre-1010", quads = "1010" }]
 
 [[batch]]
-name = "curve-rings-350"
-description = "PR #350 before and after: a closed guide curve round a cube (40 x 40 quads a face) at 2000 quads, kept as a loop of edges or let go (bench/curve_rings.py). 37 heights on the rows of edges (multiples of 0.05), 37 off them, and a tilted ring; on 612f990, the main before PR #350, and on c812084, PR #350 squashed on main. The script is read from a590220, the commit that brought it: neither side has it. A few seconds a job, the engine on the thread setting. The report sums kept and let_go per side."
+name = "curve-rings"
+description = "A closed guide curve round a cube (40 x 40 quads a face) at 2000 quads, kept as a loop of edges or let go (bench/curve_rings.py, #350): 37 heights on the rows of edges (multiples of 0.05), 37 off them, and a tilted ring. A few seconds a job. The report sums kept and let_go."
 category = "quick-bench"
 needs = ["engine"]
-command = "git show a590220:bench/curve_rings.py | python3 - --openclare {engine} --ring {ring} --out {out}"
+command = "python3 bench/curve_rings.py --openclare {engine} --ring {ring} --out {out}"
 report = "python3 bench/before_after.py {records} --side ref --by ring --file rings.json --keys kept,let_go,guide_edges --sum --out {out}"
 memory_limit_gb = 32
 timeout = "10m"
@@ -1038,67 +908,15 @@ ring = ["z-0.90", "z-0.85", "z-0.80", "z-0.75", "z-0.70", "z-0.65", "z-0.60", "z
         "z0.065", "z0.115", "z0.165", "z0.215", "z0.265", "z0.315", "z0.365", "z0.415",
         "z0.465", "z0.515", "z0.565", "z0.615", "z0.665", "z0.715", "z0.765", "z0.815",
         "z0.865", "z0.915", "tilted"]
-ref = ["612f990", "c812084"]
-
-[[batch]]
-name = "three-budgets-350"
-description = "PR #350 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (612f990, the main before it, and c812084, PR #350 squashed on main). The bench scenes draw no curve: the meshes should be the same on both sides, which is what this checks."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timing_matters = false
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
-budget = [2970, 3000, 3030]
-ref = ["612f990", "c812084"]
-
-[[batch]]
-name = "three-budgets-372"
-description = "PR #372 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (111ead0, the main before it, and 8b7041a, PR #372 squashed on main). The bench scenes draw no curve: the meshes should be the same on both sides, which is what this checks."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timing_matters = false
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
-budget = [2970, 3000, 3030]
-ref = ["111ead0", "8b7041a"]
-
-[[batch]]
-name = "three-budgets-525"
-description = "PR #525 before and after on the twelve models at 2970, 3000 and 3030 quads, as three-budgets (e2be1c1, the main it branched from, and 2069ae2, the head of PR #525): the curvature and the size diffused over a length instead of averaged with the neighbours, which changes the sizes of every run. Its test of the ogre at 2000 quads finds the corners 9.28 degrees off a right angle against 8.67 on main, and the mesh closer at 600: this says whether that holds over the models."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads {budget} && {engine} measure {source} {out}/mesh.obj --target {budget} --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by budget --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timing_matters = false
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock",
-         { value = "cage", preset = "hard-surface" }, { value = "part", preset = "hard-surface" }]
-budget = [2970, 3000, 3030]
-ref = ["e2be1c1", "2069ae2"]
+ref = ["main"]
 
 [[batch]]
 name = "on-forms"
-description = "Forms, milestone 3: the remesh decided on the forms of the model and laid on it (--detail-size, docs/INSPECT.md, Forms), against the remesh of the model itself (0), on the ten organic models at 3000 quads, with a Detail Size of 0.5 and 1 percent of the diagonal of the box round each. The two hard-surface models are left out: on the forms no hard edge is found by its angle, and the bench draws no curve on them. Before, the forms made on one model took 11 to 41 s and the remesh 22 to 66 s."
+description = "The remesh decided on the forms of the model and laid on it (--detail-size, docs/INSPECT.md, Forms), against the remesh of the model itself (0), on the ten organic models at 3000 quads, with a Detail Size of 0.5 and 1 percent of the diagonal of the box round each. The two hard-surface models are left out: on the forms no hard edge is found by its angle, and the bench draws no curve on them."
 category = "quick-bench"
 needs = ["engine", "source"]
 command = "{engine} remesh {source} {out}/mesh.obj --preset organic --quads 3000 --detail-size {detail} && {engine} measure {source} {out}/mesh.obj --target 3000 --json > {out}/measure.json"
 report = "python3 bench/before_after.py {records} --side detail --by model --keys valid,irregular_vertices,angle_deviation_mean,aspect_mean,hausdorff,mean_distance,loop_edges_spiral --out {out}"
-checkout = "ask"
 memory_limit_gb = 32
 timing_matters = false
 
@@ -1107,26 +925,11 @@ model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "
 detail = ["0", "0.5%", "1%"]
 
 [[batch]]
-name = "forms-envelope"
-description = "Forms brought back into an envelope as thick as the grain of the model, with no grain the model itself (PR of the branch claude/project-thread-w8rm5h): the remesh decided on the forms and laid on the model as on-forms, on the ten organic models at 3000 quads with a Detail Size of 0.5 and 1 percent of the diagonal, on aab7c82, the main it branched from, and on the head of the branch. The forms alone, measured by a script on the twelve models, strayed from the model by 0.4 to 0.98 of what they did before, at the most."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset organic --quads 3000 --detail-size {detail} && {engine} measure {source} {out}/mesh.obj --target 3000 --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by detail --keys valid,irregular_vertices,angle_deviation_mean,aspect_mean,hausdorff,mean_distance,loop_edges_spiral --out {out}"
-memory_limit_gb = 32
-timing_matters = false
-
-[batch.axes]
-model = ["creature", "blob", "suzanne", "spot", "pig", "ogre", "bob", "jerry", "blub", "rock"]
-detail = ["0.5%", "1%"]
-ref = ["aab7c82", "claude/project-thread-w8rm5h"]
-
-[[batch]]
 name = "drawn-loops"
-description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py): 188 drawings, ten a job, on four triangulations of the cube; on 111ead0, the main before PR #372, and on 8b7041a, PR #372 squashed on main. The script is read from ebb4c82, the commit that brought it: neither side has it. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. Up to half an hour a job. Accepted on #372: no_mesh, broken_files and lost no higher than on 111ead0 on any solid, turned_quads 1 at most in all, told."
+description = "Loops drawn on the top of a cube at 550 quads, kept or let go, and the quads turned over beside them (bench/drawn_loops.py, #372): 188 drawings, ten a job, on four triangulations of the cube. The report sums, per solid, held, tips, other, no_mesh, turned_files, turned_quads, told_turned, broken_files, lost and edges. The time of a job on one core is not known: launch one, `--axis solid=cube --axis loops=a0`, before the 68. In no sequence until then."
 category = "quick-bench"
 needs = ["engine"]
-command = "git show ebb4c82:bench/drawn_loops.py | python3 - --openclare {engine} --solid {solid} --loops {loops} --out {out}"
+command = "python3 bench/drawn_loops.py --openclare {engine} --solid {solid} --loops {loops} --out {out}"
 report = "python3 bench/before_after.py {records} --side ref --by solid --file loops.json --keys files,held,tips,other,no_mesh,turned_files,turned_quads,told_turned,broken_files,lost,edges --sum --out {out}"
 memory_limit_gb = 32
 timeout = "3h"
@@ -1135,36 +938,59 @@ timing_matters = false
 [batch.axes]
 solid = ["cube", "grid", "quarters", "open"]
 loops = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7", "rims"]
-ref = ["111ead0", "8b7041a"]
+ref = ["main"]
 
 # ---------------------------------------------------------------- sequences
 
 [[sequence]]
-name = "paper-B-data"
-description = "docs/research/turns-of-a-t-mesh/experiments/NIGHT.md, stages 1 to 4 in order (the aside of stage 5 left out)."
-jobs = ["export-male-body", "lean-check-export", "census", "lattice", "conflicts", "pairs", "combs", "fox", "forced-bounds", "forced-whole-lower", "forced-sound", "forced-valid-bounds", "forced-valid", "holonomy", "strict", "certify", "lean-check-export"]
-
-[[sequence]]
-name = "paper-A-exact"
-description = "docs/research/closing-loops/experiments/exact/NIGHT.md, stages 1 to 4, after paper-B-data's export."
-jobs = ["exact-relaxation", "most-closable", "rings", "local-search", "exact-remesh", "end-to-end", "end-to-end-time-5", "end-to-end-male-body", "end-to-end-time-300"]
-
-[[sequence]]
 name = "before-merge"
-description = "The engine built, its tests, and a quick look at the bench."
-jobs = ["build-release", "test-release", "quick-bench"]
+description = "The engine's tests, and a quick look at the bench."
+jobs = ["test-release", "quick-bench"]
 
-[[batch]]
-name = "highs-24"
-description = "The solver of the slow quality mode before and after the crate highs 1.12 to 2.4 (and highs-sys 1.16.1 either side), on six models at 3000 quads: the mesh of `--quality slow` must be the same, byte for byte, on both sides. The work limit is on (its default), so the answer does not depend on the load. {out}/mesh.sha256 is the hash of the mesh; the report counts the pairs whose hashes agree."
-category = "quick-bench"
-needs = ["engine", "source"]
-command = "{engine} remesh {source} {out}/mesh.obj --preset {preset} --quads 3000 --quality slow && sha256sum {out}/mesh.obj | cut -d' ' -f1 > {out}/mesh.sha256 && {engine} measure {source} {out}/mesh.obj --target 3000 --json > {out}/measure.json"
-report = "python3 bench/before_after.py {records} --side ref --by model --out {out}"
-parameters = { preset = "organic" }
-memory_limit_gb = 32
-timing_matters = false
+[[sequence]]
+name = "paper-B-data"
+description = "docs/research/turns-of-a-t-mesh/experiments/NIGHT.md, stages 1 to 4 in order, then parity and gadget."
+jobs = [
+    "export-male-body", "lean-check-export", "census", "lattice", "conflicts", "pairs",
+    "combs", "fox", "conjugacy", "forced-bounds", "forced-whole-lower", "forced-sound",
+    "forced-valid-bounds", "forced-valid", "forced-valid-remesh", "holonomy", "strict", "certify",
+    "lean-check-export", "parity", "gadget",
+]
 
-[batch.axes]
-model = ["blob", "suzanne", "spot", "pig", "ogre", "rock", { value = "cage", preset = "hard-surface" }]
-ref = ["1ba3883", "31ba2d0"]
+[[sequence]]
+name = "paper-A-data"
+description = "docs/research/closing-loops/experiments, then exact/NIGHT.md, stages 1 to 4. After bench and paper-B-data's export, on the same checkout."
+jobs = [
+    "twelve-models", "ablation", "male-body", "figures", "against-remeshers", "structure",
+    "exact-relaxation", "most-closable", "rings", "local-search", "exact-remesh", "end-to-end",
+    "end-to-end-time-5", "end-to-end-male-body",
+    "end-to-end-time-300",
+]
+
+[[sequence]]
+name = "campaign-1x"
+description = "Everything again on a release of the 1.x: the tests, the bench, the regressions, the add-on and the PRO edition, the Lean proofs, papers B and A, then the two longest. About 110 hours of one core, before any run of it. Every entry on the commit of the release, whatever main becomes meanwhile: python3 lab/campaign.py campaign-1x --ref <tag>."
+jobs = [
+    # Tests.
+    "test-release", "addon-test",
+    # The bench of the site.
+    "bench",
+    # Regressions of the engine.
+    "three-budgets", "bounded-search", "on-forms", "curve-rings", "wasm-native",
+    # The add-on and the PRO edition.
+    "watching-cost", "tools-profile", "dom-profile", "multires-baseline", "multires-projection", "multires-click",
+    "multires-advice", "multires-refine",
+    # Lean.
+    "lean-build", "lean-oracle-seed-1",
+    # Paper B.
+    "export-male-body", "lean-check-export", "census", "lattice", "conflicts", "pairs",
+    "combs", "fox", "conjugacy", "forced-bounds", "forced-whole-lower", "forced-sound",
+    "forced-valid-bounds", "forced-valid", "forced-valid-remesh", "holonomy", "strict", "certify",
+    "lean-check-export", "parity", "gadget",
+    # Paper A, after bench and paper B's export.
+    "twelve-models", "ablation", "male-body", "figures", "against-remeshers", "structure",
+    "exact-relaxation", "most-closable", "rings", "local-search", "exact-remesh", "end-to-end",
+    "end-to-end-time-5", "end-to-end-male-body",
+    # The longest: 21 and 18 hours.
+    "end-to-end-time-300", "lean-oracle-doubles",
+]

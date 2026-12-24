@@ -227,7 +227,13 @@ def memory_cap(model):
     return MEMORY_CAPS.get(model, MEMORY_CAP)
 
 
-def run(command, timeout=1800, memory=MEMORY_CAP, cwd=None):
+# The longest a process the bench starts may take, in seconds: on one core of an
+# i7-7700K the slowest run measured, openclare-uniform on the marine, takes
+# about 2,500.
+TIME_LIMIT = 5400
+
+
+def run(command, timeout=TIME_LIMIT, memory=MEMORY_CAP, cwd=None):
     """Runs a command to its end, with at most `memory` bytes of address
     space for it and what it starts."""
 
@@ -793,13 +799,35 @@ def cell(summary, key, pattern):
     return "—" if value is None else pattern.format(value * SCALE.get(key, 1.0))
 
 
-def report(results, target, seeds, tools):
+def siblings_of(cpu):
+    """The logical processors of the core of this one, as Linux names them:
+    "1,5", say; the processor alone where it does not."""
+    try:
+        return Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip()
+    except OSError:
+        return str(cpu)
+
+
+def physical_cores(cpus, siblings=siblings_of):
+    """How many cores these logical processors are: lab gives a job a whole
+    core, both of its threads."""
+    return len({siblings(cpu) for cpu in cpus})
+
+
+def on_one_core(raw):
+    """What to say of the times of these runs: that each was run on one
+    core, if they all were, as in the batch of lab; else nothing."""
+    timed = [run for by_tool in raw.values() for runs in by_tool.values() for run in runs if run.get("seconds")]
+    return "Every tool ran on one core." if timed and all(run.get("cores") == 1 for run in timed) else ""
+
+
+def report(results, target, seeds, tools, times=""):
     lines = [
         "# Bench results",
         "",
         f"Requested budget: {target} quads. Median over {len(seeds)} seeds; AutoRemesher, integer-grid, "
         "instant-meshes-jakob and quadwild-bimdf have no seed and run once. The first row is how many quads each tool made; below it, lower is better "
-        "for every metric. \"—\" means it could not be measured.",
+        "for every metric. \"—\" means it could not be measured." + (f" {times}" if times else ""),
         "",
     ]
     for model, category, *_ in MODELS:
@@ -858,7 +886,7 @@ def write_results(directory, raw, kept, shown, target, seeds):
     (directory / f"results{suffix}.json").write_text(
         json.dumps({"target": target, "seeds": seeds, "runs": runs, "summary": results}, indent=1))
     report_path = directory / f"RESULTS{suffix}.md"
-    report_path.write_text(report(results, target, seeds, reported))
+    report_path.write_text(report(results, target, seeds, reported, on_one_core(raw)))
     print(f"\nwritten: {report_path}")
 
 
@@ -869,7 +897,8 @@ def merge(records_path, directory, target):
     from `results{-T}.json` in its folder, and they replace those of the same
     model and tool in the results of `directory` (those of bench/results if
     `directory` has none yet). The jobs not done are listed, and what was
-    stored of them is left as it was. Then the data file and the report are
+    stored of them is left as it was; so are those whose time lab refused, since
+    the times are part of the results. Then the data file and the report are
     written again, as a run of the bench would have."""
     suffix = suffix_of(target)
     records = json.loads(Path(records_path).read_text())
@@ -884,6 +913,9 @@ def merge(records_path, directory, target):
         job = Path(entry["out"]) / f"results{suffix}.json" if entry.get("out") else None
         if entry.get("status") != "ok":
             left.append(f"{label}: {entry.get('status') or 'not run'}")
+            continue
+        if entry.get("timing_valid") is False:
+            left.append(f"{label}: its time was refused by lab")
             continue
         if job is None or not job.exists():
             left.append(f"{label}: no results{suffix}.json in its folder")
@@ -1016,7 +1048,8 @@ def main():
                 # measured against, instead of the budget of the bench.
                 against = own[0] if own and own[0] else options.target
                 metrics = measure(model, path, against) if path else None
-                runs.append({"seed": seed, "seconds": seconds, "failure": failure, "metrics": metrics, "against": against})
+                runs.append({"seed": seed, "seconds": seconds, "failure": failure, "metrics": metrics, "against": against,
+                             "cores": physical_cores(os.sched_getaffinity(0))})
                 if path:
                     runs[-1]["mesh"] = kept_as(path)
                 # And what the engine says of the run, if it is ours.

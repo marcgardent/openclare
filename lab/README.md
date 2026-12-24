@@ -102,7 +102,7 @@ writes a picture of the window itself, never of the screen, then closes it.
 ## Without a window
 
 ```sh
-lab run build-release --ref v0.7.0
+lab run test-release --ref v0.46.2
 ```
 
 runs one job with the same runner, monitor and records, its log on stdout, and exits with the job's
@@ -123,8 +123,8 @@ queue and the history stand.
 A `[[batch]]` of `jobs.toml` is a grid of jobs, one computation each (SPEC.md, §6b):
 
 ```sh
-lab run pole-pairs-115-remesh
-lab run pole-pairs-115-remesh --axis model=ogre --axis budget=3000 --timeout 1h
+lab run three-budgets
+lab run three-budgets --axis model=ogre --axis budget=3000 --timeout 1h
 ```
 
 runs every cell of the grid, each job on one CPU, as many side by side as the thread setting says,
@@ -147,13 +147,22 @@ cell's past times. In the window, a batch is one item of the queue (a sequence m
 lines in `logs/<launch>.log`, its cells in the Batches screen as they start and end.
 
 ```sh
-lab report pole-pairs-115-remesh
+lab report three-budgets
 ```
 
 writes the last record of each cell of the batch to `~/.openclare-lab/reports/<batch>/<time>/records.json`
 and runs the batch's `report` on it, which reads the files the jobs left and prints the table: computed
-again in seconds, nothing run again. `bench/before_after.py` is the report of the comparisons (#115:
-main against 12a6675, means over the cells ok on both sides). The Batches screen has a Report button.
+again in seconds, nothing run again. `bench/before_after.py` is the report of the comparisons
+(two references, means over the cells ok on both sides). The Batches screen has a Report button.
+
+A whole sequence goes in the queue on one reference, whatever `main` becomes meanwhile, with:
+
+```sh
+python3 lab/campaign.py campaign-1x --ref v1.0.0 --dry-run
+python3 lab/campaign.py campaign-1x --ref v1.0.0
+```
+
+`--from <entry>` goes on with one from there.
 
 ## Tests
 

@@ -52,9 +52,10 @@ makes the scenes and the sources once, before the jobs; the jobs that run side b
 share no file they write. The quick look is one job per model (`python3 bench/quick.py --models
 {model} --target {target} --jobs 1 --out {out}`); the bench one job per model and tool
 (`python3 bench/run.py --models {model} --tools {tool} --target {target} --results {out}`),
-its meshes still in `bench/out/<model>/<budget>/`; the measures again one job per budget (`cp
-bench/results/results{-T}.json {out}/ && python3 bench/run.py --remeasure --target {target}
---results {out}`). The batch's report puts the bench's jobs together:
+its meshes still in `bench/out/<model>/<budget>/`. Before them, `bench/fetch_remeshers.py` and
+`bench/fetch_blenderkit.py` fetch what the repository does not hold. Every tool has one core, so
+that their times compare. The batch's report puts the bench's jobs together, budget by budget,
+then makes the scores:
 
 ```bash
 python3 bench/run.py --merge records.json --target 3000 [--results DIR]
@@ -62,7 +63,8 @@ python3 bench/run.py --merge records.json --target 3000 [--results DIR]
 
 It takes the runs of each job done from its folder, puts them in place of those of the same model
 and tool in the results of `DIR` (or of `results/` while `DIR` has none), and writes the data file
-and the report again, as a run would have; the jobs not done are listed and keep what was stored.
+and the report again, as a run would have; the jobs not done, and those whose time lab refused, are
+listed and keep what was stored.
 The local challengers are not jobs of the batch: they share `local/results`, and a run reads and
 writes it only when one of them is among its tools.
 
@@ -82,7 +84,7 @@ Loop. The view is a stand-in and nothing is drawn; rings cut across the mesh are
 python3 bench/tools_profile.py ico:8 --against main
 ```
 
-`ico:N` is an ico sphere of N subdivisions (8: 1.3 million triangles, the size of a sculpt), or
+`ico:N` is an ico sphere of N subdivisions (8: 327,680 triangles), or
 give an OBJ. `--against` profiles the add-on of another commit too, with the engine library of
 this checkout, side by side, and says whether the rows of quads along the loops are the same. In
 lab it is the batch `tools-profile`, one job per mesh.
