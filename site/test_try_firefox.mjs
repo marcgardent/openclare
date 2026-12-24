@@ -224,7 +224,7 @@ test("the sample and a Blender file go through", { timeout: 300_000 }, async () 
   await pressed(say.sample);
   await state("ready");
   const blend = join(folder, "scene.blend");
-  writeFileSync(blend, readFileSync(fileURLToPath(new URL("../crates/blendfile/tests/data/scene-5.2.blend", import.meta.url))));
+  writeFileSync(blend, readFileSync(fileURLToPath(new URL("../crates/openclare-wasm/tests/data/scene-5.2.blend", import.meta.url))));
   await choose(blend);
   await until(`document.getElementById("try-file").textContent === "scene.blend" && document.getElementById("try").dataset.state === "ready"`);
   await remeshed();

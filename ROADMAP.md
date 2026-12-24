@@ -89,7 +89,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | Name | What it is | What it lacks |
 |---|---|---|
 | **Rust library** | The Rust library `openclare`: the engine, for a program in Rust | version 0: its interface changes from one version to the next |
-| **Blender files** | The Rust library `blendfile`: the mesh objects of a Blender file read and written, without Blender | new on 17 December 2026, version 0 |
+| **Blender files** | The Rust library [`blendfile`](https://github.com/marcgardent/blendfile): the mesh objects of a Blender file read and written, without Blender | new on 17 December 2026, version 0 |
 
 ## 2. Experimental to stable
 

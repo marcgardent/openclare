@@ -122,7 +122,7 @@ def licences():
             "(rust-library.html, beside this file). The 3D view is three.js. Where a crate\n"
             "lets one choose between licences, MIT is taken. The sources of each crate are at\n"
             "https://crates.io/crates/<name>/<version>; those of openclare are linked from the\n"
-            "page.\n\n",
+            "page, and those of blendfile are at https://github.com/marcgardent/blendfile.\n\n",
             *(section("\n".join(names), body) for body, names in sorted(shared.items(), key=lambda item: item[1])),
             section("three.js (MIT)", three.read_text(encoding="utf-8")),
             section("openclare (GPL-3.0-or-later)", (ROOT / "LICENSE").read_text(encoding="utf-8")),

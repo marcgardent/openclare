@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_blender_file_comes_out_as_an_obj() {
-        let file = include_bytes!("../../blendfile/tests/data/scene-5.2.blend");
+        let file = include_bytes!("../tests/data/scene-5.2.blend");
         let blend = Blend::open(file.to_vec()).unwrap();
         let text = objects(&blend);
         assert!(text.contains("\"name\": \"XYZ é\", \"vertices\": 8, \"faces\": 7, \"triangles\": 12"), "{text}");
