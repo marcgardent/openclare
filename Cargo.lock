@@ -1030,6 +1030,7 @@ dependencies = [
 [[package]]
 name = "blendfile"
 version = "0.1.0"
+source = "git+https://github.com/marcgardent/blendfile?tag=v0.1.0#d98f9559089a71e32f15625417eeaea74d786d48"
 dependencies = [
  "flate2",
  "ruzstd",

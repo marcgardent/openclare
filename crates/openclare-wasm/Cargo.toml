@@ -14,5 +14,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 openclare = { path = "../openclare" }
-blendfile = { path = "../blendfile" }
+# Reads Blender files; its own repository, MIT OR Apache-2.0.
+blendfile = { git = "https://github.com/marcgardent/blendfile", tag = "v0.1.0" }
 rayon.workspace = true

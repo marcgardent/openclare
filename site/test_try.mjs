@@ -388,7 +388,7 @@ test("the sample and an STL go through", { timeout: 300_000 }, async () => {
 
 test("a Blender file shows its objects, one or all, and remeshes", { timeout: 300_000 }, async () => {
   await open();
-  await choose(fileURLToPath(new URL("../crates/blendfile/tests/data/scene-5.2.blend", import.meta.url)));
+  await choose(fileURLToPath(new URL("../crates/openclare-wasm/tests/data/scene-5.2.blend", import.meta.url)));
   await state("ready");
   const names = await evaluate(`[...document.querySelectorAll("#try-object option")].map((o) => o.textContent)`);
   assert.equal(names.length, 9);
@@ -655,7 +655,7 @@ test("a result not downloaded is not lost without a word", { timeout: 300_000 },
     await state("done");
   };
   await open();
-  await choose(fileURLToPath(new URL("../crates/blendfile/tests/data/scene-5.2.blend", import.meta.url)));
+  await choose(fileURLToPath(new URL("../crates/openclare-wasm/tests/data/scene-5.2.blend", import.meta.url)));
   await state("ready");
   assert.equal(await unloading(), false);
   await remeshed();

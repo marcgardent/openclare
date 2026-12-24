@@ -11,8 +11,7 @@ A beta comes before the version it is a beta of: the next `major`, `minor` or
 `fix` of 1.0.0-beta.3 is 1.0.0. It is written as Semantic Versioning has it,
 which Cargo and the manifest of a Blender extension both ask for.
 
-The number is kept in Cargo.toml (every crate takes it from the workspace, but
-blendfile, published on its own with its own number), in
+The number is kept in Cargo.toml (every crate takes it from the workspace), in
 Cargo.lock and in the manifest of the Blender add-on. `main` changes only
 through pull requests: the number is raised on the branch of a change, with
 the change (a change of the add-on raises it, so that Blender sees a new

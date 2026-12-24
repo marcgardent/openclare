@@ -126,7 +126,7 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | `recorder` | the `Recorder` interface through which the stages show their work, and `Silent`, which listens to nothing |
 | crate `openclare-capi` | C interface of the engine: a shared library, for Blender and other hosts |
 | crate `openclare-wasm` | the remesh in WebAssembly, for the page of the website that runs it, openclare LITE ([docs/WEB_REMESH.md](docs/WEB_REMESH.md)) |
-| crate `blendfile` | the meshes of a Blender file, read without Blender, for that page; not on crates.io, taken from this repository at a tag `blendfile-v<version>`, under MIT OR Apache-2.0 |
+| crate `blendfile` | the meshes of a Blender file, read without Blender, for that page; in [its own repository](https://github.com/marcgardent/blendfile), taken by a tag `v<version>`, under MIT OR Apache-2.0 |
 | crate `openclare-cli` | the command line |
 | `blender/openclare` | the Blender add-on, in Python, over the C interface |
 

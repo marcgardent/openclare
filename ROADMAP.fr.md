@@ -91,7 +91,7 @@ L'outil *Draw on Mesh*, dans la vue 3D.
 | Nom | Ce que c'est | Ce qui lui manque |
 |---|---|---|
 | **Bibliothèque Rust** | La bibliothèque Rust `openclare` : le moteur, pour un programme en Rust | version 0 : son interface change d'une version à l'autre |
-| **Fichiers Blender** | La bibliothèque Rust `blendfile` : les objets maillages d'un fichier Blender lus et écrits, sans Blender | nouvelle le 17 décembre 2026, version 0 |
+| **Fichiers Blender** | La bibliothèque Rust [`blendfile`](https://github.com/marcgardent/blendfile) : les objets maillages d'un fichier Blender lus et écrits, sans Blender | nouvelle le 17 décembre 2026, version 0 |
 
 ## 2. D'expérimental à stable
 
