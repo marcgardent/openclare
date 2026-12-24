@@ -85,7 +85,7 @@ The code of others:
 
 - **ALG-16** The input is a triangle mesh; the engine is made for 10⁵ to 10⁷ triangles.
 - **ALG-17** Open borders and separate pieces are accepted; pieces that go through one another are meshed one by one, not merged.
-- **ALG-18** Vertices of open borders at the same place are welded, unless that would give an edge more than two faces.
+- **ALG-18** Vertices of open borders at the same place are welded, even where that gives an edge more than two faces.
 - **ALG-19** Round an edge with more than two faces, those that go straight on from one another stay one sheet, and the others are taken apart along it.
 - **ALG-20** A mesh with neither defect is left as it is, its numbering included.
 - **ALG-21** After that, every stage demands an oriented surface with at most two faces per edge, checks it, and refuses anything else with the reason.
