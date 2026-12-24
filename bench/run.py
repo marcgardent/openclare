@@ -799,6 +799,21 @@ def cell(summary, key, pattern):
     return "—" if value is None else pattern.format(value * SCALE.get(key, 1.0))
 
 
+def siblings_of(cpu):
+    """The logical processors of the core of this one, as Linux names them:
+    "1,5", say; the processor alone where it does not."""
+    try:
+        return Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list").read_text().strip()
+    except OSError:
+        return str(cpu)
+
+
+def physical_cores(cpus, siblings=siblings_of):
+    """How many cores these logical processors are: lab gives a job a whole
+    core, both of its threads."""
+    return len({siblings(cpu) for cpu in cpus})
+
+
 def on_one_core(raw):
     """What to say of the times of these runs: that each was run on one
     core, if they all were, as in the batch of lab; else nothing."""
@@ -1034,7 +1049,7 @@ def main():
                 against = own[0] if own and own[0] else options.target
                 metrics = measure(model, path, against) if path else None
                 runs.append({"seed": seed, "seconds": seconds, "failure": failure, "metrics": metrics, "against": against,
-                             "cores": len(os.sched_getaffinity(0))})
+                             "cores": physical_cores(os.sched_getaffinity(0))})
                 if path:
                     runs[-1]["mesh"] = kept_as(path)
                 # And what the engine says of the run, if it is ours.
