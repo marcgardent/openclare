@@ -10,7 +10,7 @@ A source with doubled vertices, holes or parts that cross each other misleads ev
 
 - [Merge by Distance](https://docs.blender.org/manual/en/latest/modeling/meshes/editing/mesh/merge.html) and the [Clean Up](https://docs.blender.org/manual/en/latest/modeling/meshes/editing/mesh/cleanup.html) menu: doubled vertices, loose geometry, degenerate faces, holes.
 - [Voxel Remesh](https://docs.blender.org/manual/en/latest/modeling/meshes/retopology.html): welds overlapping parts into one closed shell.
-- [Decimate](https://docs.blender.org/manual/en/latest/modeling/modifiers/generate/decimate.html): lightens a scan of millions of triangles, so that the viewport and snapping stay fast.
+- [Decimate](https://docs.blender.org/manual/en/latest/modeling/modifiers/generate/decimate.html): lightens a scan of millions of triangles, so that the viewport and snapping stay fast. For triangles at a given count against its Collapse mode, see the [measured comparison](https://github.com/marcgardent/openclare/blob/main/docs/TRIANGLES.md).
 - [Snap to Symmetry](https://docs.blender.org/manual/en/latest/modeling/meshes/editing/mesh/snap_symmetry.html): makes a nearly symmetric source exactly symmetric, so that one half can be mirrored.
 
 ## 2. Plan the flow

@@ -50,8 +50,9 @@ pub struct Metrics {
     /// Of those, the ones of valence over 6: more than any singularity of
     /// a cross field calls for once those of a half turn are split.
     pub valence_over_6_vertices: usize,
-    /// Fewest irregular vertices the topology allows (`4 |χ|` per closed
-    /// component); `None` when the mesh is open or not pure quad.
+    /// Fewest irregular vertices the topology allows (`regular |χ|` per closed
+    /// component, the regular valence being 4 for quads, 6 for triangles);
+    /// `None` when the mesh is open or neither pure quad nor pure triangle.
     pub topological_minimum: Option<usize>,
 
     // Structure.
@@ -973,6 +974,8 @@ struct Connectivity {
     /// Undirected edges used twice in the same direction.
     misoriented: usize,
     valence: Vec<u32>,
+    /// The valence of a regular vertex: see [`PolyMesh::regular_valence`].
+    regular: u32,
     on_boundary: Vec<bool>,
     /// Vertices off the borders whose faces make more than one fan: two
     /// cones meeting at their tips.
@@ -1045,7 +1048,8 @@ impl Connectivity {
                 met != leaving[v]
             })
             .collect();
-        Self { origin, next, face, twin, uses, misoriented, valence, on_boundary, pinched }
+        let regular = mesh.regular_valence() as u32;
+        Self { origin, next, face, twin, uses, misoriented, valence, regular, on_boundary, pinched }
     }
 
     fn head(&self, h: u32) -> u32 {
@@ -1059,7 +1063,7 @@ impl Connectivity {
 
     /// An irregular vertex off the borders: what the metrics count.
     fn is_pole(&self, v: usize) -> bool {
-        self.valence[v] > 0 && !self.on_boundary[v] && self.valence[v] != 4
+        self.valence[v] > 0 && !self.on_boundary[v] && self.valence[v] != self.regular
     }
 
     fn validity(&self, mesh: &PolyMesh, metrics: &mut Metrics) {
@@ -1075,12 +1079,15 @@ impl Connectivity {
         metrics.valence_2_vertices = poles().filter(|&valence| valence < 3).count();
         metrics.valence_over_6_vertices = poles().filter(|&valence| valence > MOST_VALENCE).count();
 
-        // In a closed pure quad mesh the valence defects add up to 4 χ per
-        // component, so at least 4 |χ| vertices have to be irregular.
+        // In a closed pure mesh of quads or of triangles, the valence defects
+        // (regular valence minus valence) add up to regular × χ per
+        // component, so at least regular × |χ| vertices have to be irregular.
         let closed = metrics.boundary_edges == 0 && metrics.non_manifold_edges == 0;
-        if !closed || metrics.quads != metrics.faces {
+        let pure = mesh.faces.iter().all(|f| f.len() == 4) || mesh.faces.iter().all(|f| f.len() == 3);
+        if !closed || !pure {
             return;
         }
+        let regular = mesh.regular_valence();
         let mut sets = Components::new(mesh.positions.len());
         for &((a, b), _) in &self.uses {
             sets.union(a, b);
@@ -1098,7 +1105,7 @@ impl Connectivity {
         for polygon in &mesh.faces {
             *euler.entry(sets.find(polygon[0])).or_insert(0) += 1;
         }
-        metrics.topological_minimum = Some(euler.values().map(|chi| 4 * chi.unsigned_abs() as usize).sum());
+        metrics.topological_minimum = Some(euler.values().map(|chi| regular * chi.unsigned_abs() as usize).sum());
     }
 
     /// The half-edge straight on from `h`, through its head: across the
@@ -1969,4 +1976,113 @@ impl LevelDetail {
 
 fn json_number(value: f64) -> String {
     if value.is_finite() { format!("{value}") } else { "null".into() }
+}
+
+#[cfg(test)]
+mod pole_count_tests {
+    use super::*;
+
+    /// A flat fan of `n` triangles round its centre: the centre has `n`
+    /// neighbours; the rim is on the border.
+    fn fan(n: usize) -> PolyMesh {
+        let mut positions = vec![Vec3::new(0.0, 0.0, 0.0)];
+        let mut faces = Vec::new();
+        for k in 0..n {
+            let angle = std::f64::consts::TAU * k as f64 / n as f64;
+            positions.push(Vec3::new(angle.cos(), angle.sin(), 0.0));
+            faces.push(vec![0, k as u32 + 1, ((k + 1) % n) as u32 + 1]);
+        }
+        PolyMesh { positions, faces }
+    }
+
+    #[test]
+    fn a_triangle_mesh_counts_a_centre_of_six_as_regular() {
+        let six = fan(6);
+        assert_eq!(six.regular_valence(), 6);
+        assert!(!Connectivity::build(&six).is_pole(0));
+        assert_eq!(six.stats().irregular_vertices, 0);
+        let five = fan(5);
+        assert!(Connectivity::build(&five).is_pole(0));
+        assert_eq!(five.stats().irregular_vertices, 1);
+    }
+
+    #[test]
+    fn a_quad_mesh_keeps_four_as_regular() {
+        // A flat quad, centre valence 4: regular, as before.
+        let quad = PolyMesh {
+            positions: vec![
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(1.0, 1.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+                Vec3::new(-1.0, 1.0, 0.0),
+            ],
+            faces: vec![vec![0, 1, 2, 3], vec![4, 0, 3, 5]],
+        };
+        assert_eq!(quad.regular_valence(), 4);
+        assert_eq!(quad.stats().irregular_vertices, 0);
+    }
+}
+
+#[cfg(test)]
+mod topological_minimum_tests {
+    use super::*;
+
+    #[test]
+    fn an_icosahedron_needs_twelve_irregular_vertices_and_has_no_excess() {
+        // Closed, pure triangles, twelve vertices of valence 5: χ = 2, so the
+        // minimum is 6 × 2 = 12, and the excess 0.
+        let t = (1.0 + 5f64.sqrt()) / 2.0;
+        let positions = [
+            (-1.0, t, 0.0),
+            (1.0, t, 0.0),
+            (-1.0, -t, 0.0),
+            (1.0, -t, 0.0),
+            (0.0, -1.0, t),
+            (0.0, 1.0, t),
+            (0.0, -1.0, -t),
+            (0.0, 1.0, -t),
+            (t, 0.0, -1.0),
+            (t, 0.0, 1.0),
+            (-t, 0.0, -1.0),
+            (-t, 0.0, 1.0),
+        ]
+        .map(|(x, y, z)| Vec3::new(x, y, z))
+        .to_vec();
+        let faces: Vec<Vec<u32>> = [
+            [0, 11, 5],
+            [0, 5, 1],
+            [0, 1, 7],
+            [0, 7, 10],
+            [0, 10, 11],
+            [1, 5, 9],
+            [5, 11, 4],
+            [11, 10, 2],
+            [10, 7, 6],
+            [7, 1, 8],
+            [3, 9, 4],
+            [3, 4, 2],
+            [3, 2, 6],
+            [3, 6, 8],
+            [3, 8, 9],
+            [4, 9, 5],
+            [2, 4, 11],
+            [6, 2, 10],
+            [8, 6, 7],
+            [9, 8, 1],
+        ]
+        .iter()
+        .map(|f| f.to_vec())
+        .collect();
+        let mesh = PolyMesh { positions, faces };
+        let source = TriMesh {
+            positions: mesh.positions.clone(),
+            triangles: mesh.faces.iter().map(|f| [f[0], f[1], f[2]]).collect(),
+        };
+        let metrics = measure(&source, &mesh, None);
+        assert_eq!(metrics.irregular_vertices, 12);
+        assert_eq!(metrics.topological_minimum, Some(12));
+        assert_eq!(metrics.irregular_excess(), Some(0));
+    }
 }
