@@ -23,21 +23,21 @@ outputs, what it made.
 | Inputs | Strict, Loose | among those, the curves whose *Follow* is Strict, the quads keeping to them, or Loose, the quads following them where they can; their marks show in their colour |
 | Inputs | Let Go | the curves the last remesh let go of, on a red band, whatever Strict and Loose say, and how many: the Strict ones it could not hold when it made nothing, or the Loose ones it made no edge along; on by default |
 | Inputs | Symmetry | the cut of the mirror of the curves on the object |
-| Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Convert to Mesh Overlay* would make curves of |
+| Inputs | Hard Edges | the hard edges sharper than its *Angle*, shown under it while ticked, that the quads asked for would follow (solid), and those left out as too small for them (faint), and how many: what *Curves from Edges* would make curves of |
 | Inputs | Marked Sharp | the edges of the mesh of the object marked sharp, in the colour of a curve marked Sharp |
 | Inputs | Marked Seams | the edges marked as seams, in the colour of a curve marked Seam |
 | Outputs | Poles | the poles of the last result, on it; not while a tool of the curves is active, where they would be taken for its points |
 | Outputs | Helices | the edges of the mesh the active object shows that are on helices, in red, and how many |
 | Outputs | Patches | the T-mesh of the last remesh, on the object: its rectangles, the patches the quads are laid in, each in a soft colour, with their borders and the cuts of the layout, as the run showed them; kept in the file, on the object, so that a file opened again shows them: some 35 KB for a Suzanne of 800 quads, its lines thinned to a thousandth of its size |
 
-The marked edges are drawn in the colour of the curves *Convert to Mesh Overlay* makes of them.
+The marked edges are drawn in the colour of the curves *Curves from Edges* makes of them.
 
-## Convert to Mesh Overlay
+## Curves from Edges
 
 The edges of the object reach the remesh only as curves the artist owns: seen, edited, dropped.
 The settings *Hard Edges*, *Marked Sharp* and *Marked Seams*, which had the remesh read them
 unseen, are gone; a file of before that had one on is told, in the block Input, that it is no
-longer read. The button *Convert to Mesh Overlay*, in the panel *Mesh Overlays* of the Data tab,
+longer read. The button *Curves from Edges*, in the panel *Mesh Overlays* of the Data tab,
 under the list of overlays, opens a popup:
 
 - **Source**, one of three: Hard Edges, the edges sharper than the *Angle* given in the popup that
@@ -115,7 +115,7 @@ when none are held of the shape and scale now, else shows them, and counts the t
 made. The eyedropper beside the Detail Size picks it on the object, as the Quad Picker
 picks the Largest: a disc dragged on a face, as wide as the details to smooth out.
 
-Convert to Mesh Overlay, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
+Curves from Edges, the questions of *Enable Remesh Project* and the Hard Edges of Openclare
 Inspect read the forms when the Detail Size is set. The density painted on the object is not read
 there.
 

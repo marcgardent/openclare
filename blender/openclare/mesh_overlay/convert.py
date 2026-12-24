@@ -1,4 +1,4 @@
-"""Convert to Mesh Overlay: edges of the mesh made curves of an overlay,
+"""Curves from Edges: edges of the mesh made curves of an overlay,
 chosen in a popup of the panel of the overlays: one source among those
 another module declares (`hooks.convert_sources`), and the overlay the
 curves go to, a new one or one of the mesh, after its curves (Append) or in
@@ -17,7 +17,7 @@ ITEMS = {"source": [], "destination": []}
 
 
 class Source:
-    """What a source of Convert to Mesh Overlay is: its `key`, its `name`
+    """What a source of Curves from Edges is: its `key`, its `name`
     (that of a new overlay by default), what it is (`said`), the attributes
     of the curves it makes (name: value), `lines(owner, angle, **options)`,
     its curves, the options being those `write` is given:
@@ -99,11 +99,10 @@ def write(owner, key, destination, name="", replace=False, angle=None, **options
 
 
 class OPENCLARE_OT_convert_to_overlay(bpy.types.Operator):
-    """Make curves of a Mesh Overlay of one kind of edges of the object, chosen in a popup, into a new overlay or one
-    of the mesh: then seen, edited and dropped as any curve"""
+    """Make curves of one kind of the object's edges, in a new or existing Mesh Overlay"""
 
     bl_idname = "object.openclare_convert_to_overlay"
-    bl_label = "Convert to Mesh Overlay"
+    bl_label = "Curves from Edges"
     bl_options = {"REGISTER", "UNDO"}
 
     source: bpy.props.EnumProperty(name="Source", description="The edges made curves of", items=sources,
@@ -139,7 +138,7 @@ class OPENCLARE_OT_convert_to_overlay(bpy.types.Operator):
         angled = next((one for one in hooks.convert_sources() if one.angle is not None), None)
         if angled is not None:
             self.angle = angled.angle(object_to_remesh(context))
-        return context.window_manager.invoke_props_dialog(self, width=380)
+        return context.window_manager.invoke_props_dialog(self, width=380, confirm_text="Generate")
 
     def draw(self, context):
         layout = self.layout

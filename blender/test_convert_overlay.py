@@ -1,4 +1,4 @@
-"""Convert to Mesh Overlay, in the panel of the overlays: one kind of edges
+"""Curves from Edges, in the panel of the overlays: one kind of edges
 of the object, hard, marked sharp or marked as seams, made curves of a
 Mesh Overlay, new or existing (appended or replaced), which the remesh then
 follows; the answers of Enable Remesh Project made curves the same way; the
@@ -64,6 +64,8 @@ print("SOURCES: marked sharp, marked seams and hard edges joined into runs")
 known = bpy.ops.object.openclare_convert_to_overlay.get_rna_type().properties
 assert [one.key for one in overlay_convert.hooks.convert_sources()] == ["HARD", "SHARP", "SEAMS"]
 assert not known["source"].is_enum_flag
+# The name the artist reads, in the menu and the popup title.
+assert bpy.ops.object.openclare_convert_to_overlay.get_rna_type().name == "Curves from Edges"
 # All locked: the quads keep to them, or the remesh says which it could not
 # follow.
 assert all(one.attributes["locked"] for one in overlay_convert.hooks.convert_sources())

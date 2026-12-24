@@ -23,16 +23,16 @@ remaillage, ce qu'il lit sur l'objet, et ses sorties, ce qu'il a fait.
 | Inputs | Strict, Loose | parmi elles, les courbes dont le *Follow* est Strict, que les quads tiennent, ou Loose, que les quads suivent là où ils peuvent ; leurs marques se voient à leur couleur |
 | Inputs | Let Go | les courbes que le dernier remaillage a lâchées, sur une bande rouge, quoi que disent Strict et Loose, et leur nombre : les Strict qu'il n'a pas pu tenir quand il n'a rien fait, ou les Loose le long desquelles il n'a fait aucune arête ; cochée par défaut |
 | Inputs | Symmetry | la coupe du miroir des courbes sur l'objet |
-| Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Convert to Mesh Overlay* ferait courbes |
+| Inputs | Hard Edges | les arêtes plus vives que son *Angle*, montré dessous tant qu'elle est cochée, que suivraient les quads demandés (en plein), et celles laissées comme trop petites pour eux (en pâle), et leur nombre : ce que *Curves from Edges* ferait courbes |
 | Inputs | Marked Sharp | les arêtes du maillage de l'objet marquées sharp, de la couleur d'une courbe marquée Sharp |
 | Inputs | Marked Seams | les arêtes marquées seam, de la couleur d'une courbe marquée Seam |
 | Outputs | Poles | les pôles du dernier résultat, sur lui ; pas tant qu'un outil des courbes est actif, où on les prendrait pour ses points |
 | Outputs | Helices | les arêtes du maillage que montre l'objet actif qui sont sur des hélices, en rouge, et leur nombre |
 | Outputs | Patches | le T-mesh du dernier remaillage, sur l'objet : ses rectangles, les patchs où sont posés les quads, chacun d'une couleur douce, avec leurs bords et les coupes de la disposition, tels que le calcul les a montrés ; gardé dans le fichier, sur l'objet, pour qu'un fichier rouvert les montre : quelque 35 Ko pour une Suzanne de 800 quads, ses lignes allégées au millième de sa taille |
 
-Les arêtes marquées sont dessinées de la couleur des courbes qu'en fait *Convert to Mesh Overlay*.
+Les arêtes marquées sont dessinées de la couleur des courbes qu'en fait *Curves from Edges*.
 
-## Convert to Mesh Overlay
+## Curves from Edges
 
 Les arêtes de l'objet n'arrivent au remaillage que sous forme de courbes qui appartiennent à
 l'artiste : vues, éditées, abandonnées. Les réglages *Hard Edges*, *Marked Sharp* et *Marked Seams*,
@@ -122,7 +122,7 @@ fait quand aucune n'est gardée pour la forme et l'échelle d'alors, sinon les m
 temps pendant qu'elles se font. La pipette à côté de Detail Size le choisit sur l'objet, comme le Quad Picker
 choisit Largest : un disque tiré sur une face, aussi large que les détails à lisser.
 
-Convert to Mesh Overlay, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
+Curves from Edges, les questions d'*Enable Remesh Project* et les Hard Edges d'Openclare
 Inspect lisent les formes quand Detail Size est réglé. La densité peinte sur l'objet n'y est pas lue.
 
 Le remesh se décide lui aussi sur les formes (`RemeshConfig::remesh_on_forms`) : la chaîne tourne
