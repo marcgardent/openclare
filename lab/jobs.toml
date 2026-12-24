@@ -105,18 +105,6 @@ model = ["blob", "rock", "creature", "cage", "suzanne", "ogre", "spot", "bob", "
 tool = ["quadriflow", "autoremesher", "instant-meshes-jakob", "quadwild-bimdf", "instant-meshes", "integer-grid", "openclare-uniform", "openclare"]
 
 [[batch]]
-name = "male-quadriflow"
-description = "Issue #117: QuadriFlow on the male body alone at the three budgets the docs publish (1000, 3000, 8000 quads), through bench/run.py, with the refused attempt and the scaled retry in its time. One job per budget, timed: one at a time on the machine. Results to bench/results by PR."
-category = "bench"
-prepare = "cargo build --release && make addon && python3 bench/run.py --prepare --models human_male"
-command = "python3 bench/run.py --models human_male --tools quadriflow --target {target} --results {out}"
-parameters = { target = "3000" }
-memory_limit_gb = 32
-timeout = "1h"
-timing_matters = true
-axes = { target = ["1000", "3000", "8000"] }
-
-[[batch]]
 name = "remeasure"
 description = "Measure again the meshes of the results, without remeshing, one job per budget (bench/run.py --remeasure): its results file copied into the job's folder and measured there, to bench/results by PR. It measures the meshes in bench/out of the checkout: run it where the bench ran."
 category = "bench"
