@@ -290,4 +290,29 @@ mod tests {
         }
         assert!("no-such-fitter".parse::<Kind>().is_err());
     }
+
+    #[test]
+    fn a_corner_that_folds_turns_the_other_way() {
+        let square = [Vec3::ZERO, Vec3::X, Vec3::new(1.0, 1.0, 0.0), Vec3::Y];
+        let face = [0, 1, 2, 3];
+        assert_eq!(turns(&square, &face), [true; 4]);
+        // Told the other way round, a face still turns its own way.
+        assert_eq!(turns(&square, &[3, 2, 1, 0]), [true; 4]);
+
+        // The third corner brought in past the diagonal: an arrowhead, whose
+        // area is still up.
+        let mut dart = square;
+        dart[2] = Vec3::new(0.3, 0.3, 0.0);
+        assert!(facing(&dart, &face).z > 0.0);
+        assert_eq!(turns(&dart, &face), [true, true, false, true]);
+        // On the diagonal, the corner is flat: it does not turn either.
+        dart[2] = Vec3::new(0.5, 0.5, 0.0);
+        assert_eq!(turns(&dart, &face), [true, true, false, true]);
+
+        // Of a face of five corners, the one pushed in.
+        let mut five = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 3.0), (0.0, 2.0)].map(|(x, y)| Vec3::new(x, y, 0.0));
+        assert_eq!(turns(&five, &[0, 1, 2, 3, 4]), [true; 5]);
+        five[3].y = 1.0;
+        assert_eq!(turns(&five, &[0, 1, 2, 3, 4]), [true, true, true, false, true]);
+    }
 }
