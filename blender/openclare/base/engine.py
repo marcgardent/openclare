@@ -736,8 +736,8 @@ class Patched:
 
 class Patcher:
     """A mesh to fill the patches drawn on it, again at each change of the
-    loops (docs/DRAW_ON_MESH.md, G1 and G3): taken in once by the engine.
-    Used by one thread at a time."""
+    loops (docs/PATCHES.md): taken in once by the engine. Used by one
+    thread at a time."""
 
     def __init__(self, positions, vertex_count, triangles, triangle_count, corner_vertices=None, corner_count=0):
         """The mesh as `hard_edges` takes it, read in place and copied."""

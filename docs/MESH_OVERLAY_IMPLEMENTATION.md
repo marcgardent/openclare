@@ -6,7 +6,7 @@ it: the use cases of Blade each requirement matches, what they add or name other
 concept behind the proposal.
 
 Related documents: Blade's `docs/ux/draw-on-mesh-use-cases.md` (what Blade does, case by case),
-[DRAW_ON_MESH.md](DRAW_ON_MESH.md) (the design study), [SURFACE_BEZIER.md](SURFACE_BEZIER.md) (curves
+[SURFACE_BEZIER.md](SURFACE_BEZIER.md) (curves
 on the surface).
 
 ## Names
@@ -90,8 +90,8 @@ the Mesh Overlay as an add-on over its own curve data, with the geometry in Rust
   the surface within 1e-7;
 - Bezier segments rolled on the mesh, handles ended on the model by the exponential map
   ([SURFACE_BEZIER.md](SURFACE_BEZIER.md));
-- `at` and `along` on a segment (PR #409), and the pins themselves (milestone G1 bis of
-  [DRAW_ON_MESH.md](DRAW_ON_MESH.md), PRs #414 and #421): stable point ids, pins of two or more
+- `at` and `along` on a segment (PR #409), and the pins themselves (PRs #414
+  and #421): stable point ids, pins of two or more
   points as a cycle of point attributes, never two of one curve; a point pinned on a curve by a
   control point put on the curve there; one connection rule (CON-01 to CON-06) behind every gesture that brings
   two points together (F, Ctrl P, the end of a Draw stroke, drag and drop, lasso, Alt+click, Ctrl+click

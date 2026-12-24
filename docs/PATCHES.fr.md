@@ -683,7 +683,7 @@ Les sommets intérieurs sont ensuite lissés sur la surface, en 6 passes.
 
 Remesh ne lit pas les patchs. Il lit les courbes, et chacune devient une ligne d'arêtes que le moteur grave dans son maillage de travail ([imprint()](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/crates/openclare/src/preprocess/imprint.rs#L100)). Le moteur choisit ensuite lui-même le champ de directions, le T-mesh et le nombre de quads de chaque côté ; il peut placer un pôle dans un patch fermé.
 
-Les patchs servent à l'aperçu **Live Patches**, et au bouton **Make Mesh**, qui en fait un objet tel quel ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). Le jalon G4 de [Draw on Mesh](DRAW_ON_MESH.md) les relie au moteur : les traits y entrent comme des murs à nœuds fixes, chaque patch fermé garde ses nombres sans pôle ajouté, et le moteur remplit le reste, en un seul maillage.
+Les patchs servent à l'aperçu **Live Patches**, et au bouton **Make Mesh**, qui en fait un objet tel quel ([OPENCLARE_OT_patches_to_mesh](https://github.com/marcgardent/openclare/blob/f29bf40bf24d259098d055053f4cc389adff0cef/blender/openclare/remesh/live_patches.py#L217-L245)). Le [ticket #580](https://github.com/marcgardent/openclare/issues/580) les relie au moteur : les traits y entrent comme des murs à nœuds fixes, chaque patch fermé garde ses nombres sans pôle ajouté, et le moteur remplit le reste, en un seul maillage.
 
 ## Contrat
 

@@ -1,8 +1,7 @@
 //! Patches closed by curves drawn on a surface, filled with quads at once
-//! (docs/DRAW_ON_MESH.md, milestones G1 and G3, strategy A): what the
-//! add-on shows while the artist draws.
+//! (docs/PATCHES.md): what the add-on shows while the artist draws.
 //!
-//! The method is docs/PATCHES.md. The curves are polylines laid on the
+//! The curves are polylines laid on the
 //! surface. Where they cross, where an end stops on a curve and where a
 //! curve turns sharply, they are cut into edges between nodes ([`graph`]).
 //! Walking round the nodes in the order the edges leave them gives the
@@ -24,7 +23,8 @@
 //! edges with the same vertices, so the quads make one mesh.
 //!
 //! Not yet: a hole of the surface inside a patch (the grid goes over it),
-//! more than six sides (Takayama 2014).
+//! more than six sides (Takayama 2014), and the rest of the surface left to
+//! the engine (#580).
 
 mod counts;
 mod faces;

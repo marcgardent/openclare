@@ -761,7 +761,7 @@ impl Surface {
 
     /// The place `s` of the way (0 to 1, by length along the line laid
     /// with `step`) along segment `segment` of `curve`: where the end of a
-    /// T pin rests on that segment (GP3.1, DRAW_ON_MESH.md §3 bis). None if
+    /// T pin, an end held on another curve, rests on that segment. None if
     /// the curve has no such segment.
     pub fn at(&self, curve: &[Control], closed: bool, segment: usize, s: f64, step: f64) -> Option<SurfacePoint> {
         let line = self.segment_line(curve, closed, segment, step)?;
