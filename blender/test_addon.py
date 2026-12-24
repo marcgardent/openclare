@@ -70,11 +70,12 @@ stages = []
 openclare.remesh.result.quads_of(source, "organic", {"quads": 800}, on_stage=lambda stage: stages.append(stage))
 print("STAGES", ", ".join(stages))
 # Suzanne is a head and two eyes: three pieces, each with its stages in
-# their order, those of one piece among those of the others when the pieces
-# are meshed at the same time.
+# their order, then "done", those of one piece among those of the others when
+# the pieces are meshed at the same time.
 for piece in ("piece 1 of 3", "piece 2 of 3", "piece 3 of 3"):
     own = [stage for stage in stages if stage.startswith(piece)]
-    assert own[0] == f"{piece}: preprocessing" and own[-1] == f"{piece}: fitting" and len(own) >= 8, stages
+    assert own[0] == f"{piece}: preprocessing" and len(own) >= 9, stages
+    assert own[-2:] == [f"{piece}: fitting", f"{piece}: done"], stages
 assert len(stages) == sum(stage.startswith("piece ") for stage in stages), stages
 assert "piece 2 of 3: cross field" in stages
 assert openclare.remesh.report.worth_a_line("cross field") and openclare.remesh.report.worth_a_line("piece 2 of 3: layout")
@@ -727,7 +728,7 @@ bpy.context.view_layer.objects.active = ball
 draw_properties = bpy.ops.object.openclare_draw_loop.get_rna_type().properties
 assert draw_properties["rope"].default == 30.0 and draw_properties["edge_snap"].default is False
 assert draw_properties["snap_radius"].default == 15.0
-assert [draw_properties[name].default for name in ("width", "spacing", "back_band", "close", "fit")] == [8.0, 5.0, 30.0, 15.0, 5.0]
+assert [draw_properties[name].default for name in ("width", "spacing", "back_band", "close", "fit")] == [8.0, 5.0, 30.0, 12.0, 5.0]
 # The settings of the stroke are in the popover of the header, as those of
 # Blender's own tools: drawn without fault in a layout of a panel.
 draw_tool = next(item for item in tools if item.idname == "openclare.loops")
@@ -2169,7 +2170,7 @@ print("EXPERIMENTAL hidden and shown again")
 # with the same words share a row; a key changed there shows as it is.
 shortcuts = openclare.mesh_overlay.shortcuts
 keymap = shortcuts.tool_keymap(bpy.context)
-assert keymap is not None and keymap.name.endswith("Loops (openclare)"), keymap
+assert keymap is not None and keymap.name.endswith(openclare.mesh_overlay.column.OPENCLARE_TL_loops.bl_label), keymap
 rows = shortcuts.rows(keymap)
 shown = [key for _, _, _, keys in rows for key in keys]
 assert sorted(shown) == sorted(openclare.mesh_overlay.tool_state.signature(entry[1])

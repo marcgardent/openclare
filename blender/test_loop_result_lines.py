@@ -1,7 +1,9 @@
 """On a result, the loops of its source are lines alone (docs/CURVE_EDITING.md,
 CUR-11): the rows of quads along them are drawn while the source is the
 active object, not while a result made from it is, its quads being of a
-size of their own.
+size of their own. The Loops tool is not the active one here, so the curves
+are shown by the checkbox Curves of Openclare Inspect (docs/INSPECT.md,
+INS-02).
 
 Run with (no screen needed):
 scripts/blender-hidden.sh --factory-startup --python-exit-code 1 --python blender/test_loop_result_lines.py"""
@@ -57,6 +59,7 @@ def redraw():
 def setup():
     for one in list(bpy.data.objects):
         bpy.data.objects.remove(one)
+    bpy.context.scene.openclare_inspect.curves = True
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.0) for k in range(40)], False,
