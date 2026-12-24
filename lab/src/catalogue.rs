@@ -33,7 +33,7 @@ pub const RECORDS: &str = "records";
 /// The axis that names the reference each cell runs on (SPEC.md, §6b).
 pub const REFERENCE_AXIS: &str = "ref";
 
-/// The timeout of a job of a batch that sets none (decision of 2026-11-13).
+/// The timeout of a job of a batch that sets none (SPEC.md, LAB-52).
 pub const BATCH_TIMEOUT_SECONDS: f64 = 1800.0;
 
 /// The threads of every job (SPEC.md, §7.1): one CPU each, the parallelism across jobs.
@@ -81,7 +81,7 @@ pub struct Job {
     #[serde(default)]
     pub tags: Vec<String>,
     /// The job is ended past it, status `TimedOut`: "90s", "30m", "2h".
-    /// None for a `[[job]]` that sets none (SPEC.md, Q20); a batch's job
+    /// None for a `[[job]]` that sets none (SPEC.md, LAB-52); a batch's job
     /// always has one.
     #[serde(default)]
     pub timeout: Option<Timeout>,
@@ -284,7 +284,7 @@ impl Default for CheckoutChoice {
 #[serde(untagged)]
 enum CheckoutText {
     Word(String),
-    /// The form of the catalogues before M7, read as the branch's name.
+    /// The form of older catalogues, read as the branch's name.
     Branch {
         branch: String,
     },
@@ -952,7 +952,7 @@ mod tests {
         assert_eq!(doubles.checkout, CheckoutChoice::Reference("worktree-borders".to_string()));
         let values = doubles.values(6, "5187ab0", "worktree-borders", None, &BTreeMap::new());
         assert_eq!(render(&doubles.command, &values).unwrap(), "echo worktree-borders 5187ab0");
-        assert_eq!(catalogue.jobs[2].checkout, doubles.checkout, "the form of before M7 still reads");
+        assert_eq!(catalogue.jobs[2].checkout, doubles.checkout, "the older form still reads");
         assert_eq!(CheckoutChoice::Ask.initial(), "main");
     }
 

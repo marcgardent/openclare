@@ -1,4 +1,4 @@
-//! The Batches screen (SPEC.md, §6b, amendment R3): the batches of the
+//! The Batches screen (SPEC.md, §6b, R3): the batches of the
 //! catalogue, and for the one chosen its grid, one line per job (a cell:
 //! one value of each axis), numbered in the grid's order. A cell shows the
 //! batch under way's state, else its last record; cells are selected and

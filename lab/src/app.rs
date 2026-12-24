@@ -923,7 +923,7 @@ impl App {
                 ui.add_space(12.0);
                 ui.label(
                     RichText::new(format!(
-                        "Read from {}. Edit jobs.toml by hand; a catalogue file is read again within two seconds, the mirror's at the next fetch. Editing here is not in M1.",
+                        "Read from {}. Edit jobs.toml by hand; a catalogue file is read again within two seconds, the mirror's at the next fetch.",
                         self.catalogue_source
                     ))
                     .color(MUTED),
