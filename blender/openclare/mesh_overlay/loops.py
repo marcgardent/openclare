@@ -136,7 +136,7 @@ class OpenclareLoop(bpy.types.PropertyGroup):
 def name_changed(overlay, _context=None):
     """The update of the name of an overlay: told to who follows it by name
     (`hooks.overlay_renamed`)."""
-    old, new = overlay.get("known_name", ""), overlay.name
+    old, new = overlay.known_name, overlay.name
     put(overlay, "known_name", new)
     if old and old != new:
         hooks.overlay_renamed(overlay.id_data, old, new)
@@ -356,14 +356,20 @@ def migrate(mesh):
     read as the ID property the file kept) moved to an overlay of their own,
     named `FIRST`. Returns it; None if `mesh` had none."""
     old = mesh.get("openclare_loops")
-    if old is None or mesh.library is not None:
+    if old is None or mesh.library is not None or not hasattr(old, "to_dict"):
         return None
-    made = None
-    if len(old.get("items", ())):
+    kept = old.to_dict()
+    curves, made = kept.pop("items", []), None
+    if not isinstance(curves, list) or not all(isinstance(curve, dict) for curve in curves):
+        # Not curves an openclare wrote: left where they are.
+        return None
+    if curves:
         made = add_layer(mesh)
-        for key in old.keys():
-            made[key] = old[key].to_dict() if hasattr(old[key], "to_dict") else (
-                [item.to_dict() for item in old[key]] if key == "items" else old[key])
+        made["items"] = curves
+        for key, value in kept.items():
+            # Its own name is the one it was just given.
+            if key not in {"name", "known_name"}:
+                made[key] = value
     del mesh["openclare_loops"]
     return made
 

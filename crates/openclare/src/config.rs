@@ -372,6 +372,10 @@ impl RemeshConfig {
         recorder: &mut dyn crate::recorder::Recorder,
     ) -> Result<(crate::PolyMesh, crate::pipeline::Report)> {
         use crate::recorder::Shape;
+        if !guides.curves.is_empty() {
+            let curves = guides.curves.iter().map(|curve| curve.points.as_slice());
+            crate::drawn::check(curves, crate::drawn::box_of(&input.positions))?;
+        }
         if self.faces == Faces::Ngons {
             // The quads first, mirrored if they are to be, then their flat
             // parts merged.

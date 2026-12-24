@@ -66,6 +66,18 @@
 - **DON-04** Positions and handles are written in the space of the model of DON-02.
 - **DON-05** A point that is not anchored keeps its position until ARR-12 or SUI-04 anchors it.
 
+## Files from elsewhere
+
+- **FIC-01** The overlays of a file opened, and those of what is appended or linked, are looked over before anything uses them.
+- **FIC-02** A curve is left out when a coordinate of one of its points or handles is not a number, or is beyond 10¹² in size.
+- **FIC-03** A pin whose points do not go round in a loop is undone, as is a mirror pin on none of the three planes. The points stay where they are.
+- **FIC-04** An anchor on a vertex the mesh does not have, or with weights no triangle gives, is not followed: the point is anchored again from its position.
+- **FIC-05** An `id` two points carry, or one too large for others to follow, is given again; the pins are kept.
+- **FIC-06** What FIC-02 and FIC-03 take away is counted in the status bar, once. The file on disk is not changed until it is saved.
+- **FIC-07** The curves that are sound are kept as they are, whatever else the file holds.
+- **FIC-08** The engine refuses, in words, a curve with a coordinate that is not a number, one far from the mesh, and curves too long or too tangled for it.
+- **FIC-09** Past 20,000 places where curves may cross, the soft pins that are left are not looked for.
+
 ## Anchoring
 
 - **ARR-01** An anchored point is stored as the three vertices of its triangle and two barycentric coordinates, in the attributes of DON-01.

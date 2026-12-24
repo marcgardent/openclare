@@ -70,6 +70,12 @@ from . import edit_session, loops, pin_cycles, point_edits
 INTERVAL = 0.25
 # A loop moved less than this (in the space of the object) is not written.
 MOVED = 1e-7
+# The weights of a place in its triangle are within 0 and 1. Past this they
+# were not made by `places`, even on a sliver.
+MOST_WEIGHT = 10.0
+# A coordinate past this is no place on a model: 32-bit floats would soon be
+# off in the infinite, squared.
+FAR = 1e12
 # A point anchored again on an open edge of the mesh (the rim of a hole),
 # further than this from it in steps of the object (`mesh_surface.step_of`), had its
 # faces deleted: it goes with them.
@@ -309,7 +315,11 @@ def number_faces(owner, cut=True):
         new |= bearers[which.reshape(-1)] > 1
     if not new.any():
         return False
-    fresh = numbers.max(initial=0) + 1 + numpy.arange(int(new.sum()), dtype=numpy.int32)
+    if int(numbers.max(initial=0)) + int(new.sum()) > numpy.iinfo(numpy.int32).max:
+        # No room left past the greatest: every face numbered anew.
+        new[:] = True
+    start = 1 if new.all() else int(numbers.max(initial=0)) + 1
+    fresh = start + numpy.arange(int(new.sum()), dtype=numpy.int32)
     if mesh.is_editmode:
         # What each number was before: undoing the cut in Edit Mode brings
         # back the faces with their old numbers, but not the curves.
@@ -699,6 +709,18 @@ def clip_run(line, run, closed, loose, placed):
     return [point for point in laid if point is not None]
 
 
+def sound(loop, count):
+    """Whether the anchors of `loop` can be read on a mesh of `count`
+    vertices. A file may hold any (docs/MESH_OVERLAY.md FIC-04)."""
+    for kept in (loop.points, loop.controls):
+        vertices = read(kept, "anchor_vertices", 3, numpy.int32)
+        weights = read(kept, "anchor_weights", 2, numpy.float32)
+        # Not a number is not below MOST_WEIGHT either.
+        if not (((vertices >= 0) & (vertices < count)).all() and (numpy.abs(weights) <= MOST_WEIGHT).all()):
+            return False
+    return True
+
+
 def carried(loop, positions):
     """Where the control points of `loop` and their handles are on a mesh
     whose vertices are at `positions`, by their anchors: three arrays of n by
@@ -730,7 +752,11 @@ def follow(context, owner):
     positions = mesh_surface.positions_of(mesh).astype(numpy.float64)
     moved, segments = set(), []
     for n, loop in anchored:
-        line = Line(owner, loop, positions)
+        line = Line(owner, loop, positions) if sound(loop, len(positions)) else None
+        if line is None or not (numpy.abs(line.controls) <= FAR).all():
+            # Anchored again from where its points are, by this look.
+            loops.put(loop, "anchored", "")
+            continue
         if line.still():
             continue
         moved.add(n)
@@ -823,8 +849,9 @@ class Line:
 
     def put(self):
         """Writes the points: the segments laid again, the others as they
-        are."""
-        if self.laid:
+        are. A segment that could not be laid, of a line whose segments cannot
+        be told, leaves them all where their anchors are."""
+        if self.laid and (self.spans is not None or len(self.laid) == self.count):
             parts = [self.laid.get(k) or {name: column[slice(*self.spans[k])] for name, column in self.columns.items()}
                      for k in range(self.count)]
             if not self.closed:
@@ -1039,7 +1066,7 @@ def catch_up(context, owner, moved):
 SAID_FOR = 8.0
 
 
-def say(context, text):
+def say(context, text, seconds=SAID_FOR):
     """`text` in the status bar of every window for a while (there is no
     operator here to report it)."""
     STATE["said"] = text
@@ -1047,7 +1074,7 @@ def say(context, text):
         window.workspace.status_text_set(text)
     if bpy.app.timers.is_registered(unsay):
         bpy.app.timers.unregister(unsay)
-    bpy.app.timers.register(unsay, first_interval=SAID_FOR)
+    bpy.app.timers.register(unsay, first_interval=seconds)
 
 
 def unsay():

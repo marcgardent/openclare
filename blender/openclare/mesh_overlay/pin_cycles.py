@@ -88,12 +88,12 @@ def successor(control):
 
 def group_of(found, one):
     """The ids of the X cycle `one` is in (itself alone if none)."""
-    group, at = [one], one
+    group, at = {one: None}, one
     while True:
         at = successor(found[at][2])
-        if at == one or at not in found or at in group:
-            return group
-        group.append(at)
+        if at in group or at not in found:
+            return list(group)
+        group[at] = None
 
 
 def groups(found):
