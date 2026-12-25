@@ -214,7 +214,7 @@ addon-windows:
 		cargo build --release -p openclare-capi --target $(WINDOWS_TARGET)
 	rm -rf $(WINDOWS_STAGE)
 	mkdir -p $(WINDOWS_STAGE)/lib
-	cd blender/openclare && find . -name '*.py' -not -path '*/__pycache__/*' -exec cp --parents {} ../../$(WINDOWS_STAGE)/ \;
+	cd blender/openclare && find . -type f -not -path './lib/*' -not -path '*/__pycache__/*' -not -name '*.pyc' -not -name blender_manifest.toml -exec cp --parents {} ../../$(WINDOWS_STAGE)/ \;
 	sed 's/^platforms = .*/platforms = ["windows-x64"]/' blender/openclare/blender_manifest.toml \
 		> $(WINDOWS_STAGE)/blender_manifest.toml
 	cp target/$(WINDOWS_TARGET)/release/openclare_capi.dll $(WINDOWS_STAGE)/lib/
