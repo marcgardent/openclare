@@ -13,11 +13,11 @@ import math
 import os
 import pathlib
 import sys
-import tempfile
 import time
 import traceback
 
 import bpy
+import gpu
 import numpy
 from bpy_extras import view3d_utils
 from mathutils import Vector
@@ -30,9 +30,11 @@ from openclare.remesh import computed, computed_drawn, curves, job, shown  # noq
 
 openclare.register()
 bpy.context.preferences.view.show_splash = False
-SHOT = pathlib.Path(tempfile.mkdtemp()) / "view.png"
 SAID, STATE = [], {}
 MODES = tool_state.MODES
+# How long a computation may take, in seconds: a machine at work on something
+# else takes several times longer.
+LONGEST = 240.0
 # The three edges of the cube its faces hide, from the corner in view of each.
 HIDDEN = [(corner, (-1.0, 1.0, -1.0)) for corner in ((1.0, 1.0, -1.0), (-1.0, -1.0, -1.0), (-1.0, 1.0, 1.0))]
 # On the front edge of the top of the cube, at a quarter of it: where the
@@ -125,17 +127,32 @@ def mode(name):
     return step
 
 
+def drawn():
+    """What the 3D viewport shows, over nothing: its rows of pixels from the
+    foot. Read where it is drawn: a screenshot is black on a hidden screen
+    before Blender 5.3."""
+    read = []
+
+    def reading():
+        _, _, width, height = gpu.state.viewport_get()
+        buffer = gpu.state.active_framebuffer_get().read_color(0, 0, width, height, 4, 0, "FLOAT")
+        buffer.dimensions = width * height * 4
+        read.append(numpy.array(buffer, numpy.float32).reshape(height, width, 4)[:, :, :3])
+
+    handle = bpy.types.SpaceView3D.draw_handler_add(reading, (), "WINDOW", "POST_PIXEL")
+    with in_view():
+        view()[1].tag_redraw()
+        bpy.ops.wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=1)
+    bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
+    return read[-1]
+
+
 def along(colour):
     """What is drawn from one end to the other of the front edge of the top:
     for each pixel, whether it is of `colour`, to within its own width."""
-    with in_view():
-        bpy.ops.screen.screenshot_area(filepath=str(SHOT))
-    image = bpy.data.images.load(str(SHOT))
-    width, height = image.size
-    shot = numpy.array(image.pixels[:], numpy.float32).reshape(height, width, 4)[:, :, :3]
-    bpy.data.images.remove(image)
-    _, area, _ = view()
-    start, end = (numpy.array(pixel(point)) - (area.x, area.y) for point in ((-1, -1, 1), (1, -1, 1)))
+    shot = drawn()
+    _, _, region = view()
+    start, end = (numpy.array(pixel(point)) - (region.x, region.y) for point in ((-1, -1, 1), (1, -1, 1)))
     count, found = int(math.dist(start, end)), []
     for k in range(count + 1):
         x, y = numpy.round(start + (end - start) * k / count).astype(int)
@@ -177,15 +194,10 @@ def corner_clean():
     start from."""
     owner = cube()
     colour = curves.colour_of(computed.curves_of(owner)[1])
-    with in_view():
-        bpy.ops.screen.screenshot_area(filepath=str(SHOT))
-    image = bpy.data.images.load(str(SHOT))
-    width, height = image.size
-    shot = numpy.array(image.pixels[:], numpy.float32).reshape(height, width, 4)[:, :, :3]
-    bpy.data.images.remove(image)
-    _, area, _ = view()
+    shot = drawn()
+    _, _, region = view()
     for corner, end in HIDDEN:
-        start, stop = (numpy.array(pixel(one)) - (area.x, area.y) for one in (corner, end))
+        start, stop = (numpy.array(pixel(one)) - (region.x, region.y) for one in (corner, end))
         way = (stop - start) / numpy.linalg.norm(stop - start)
         for ahead in range(9, 40):
             x, y = numpy.round(start + ahead * way).astype(int)
@@ -209,15 +221,15 @@ def compute():
     with in_view():
         assert bpy.ops.object.openclare_compute("INVOKE_DEFAULT") == {"FINISHED"}
     assert computed.computing(cube())
-    STATE["until"] = time.monotonic() + 60.0
+    STATE["until"] = time.monotonic() + LONGEST
 
 
 def waited(done):
-    """Waits for `done()`, at most a minute."""
+    """Waits for `done()`, at most LONGEST seconds."""
     def step():
         if done():
             return None
-        assert time.monotonic() < STATE["until"], "a minute went by"
+        assert time.monotonic() < STATE["until"], f"{LONGEST:.0f} s went by"
         return step
     return step
 
@@ -241,7 +253,7 @@ def remesh():
     owner = cube()
     assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
     owner.openclare.quads = 200
-    STATE["until"], STATE["phases"] = time.monotonic() + 100.0, []
+    STATE["until"], STATE["phases"] = time.monotonic() + LONGEST, []
     assert computed.out_of_date(owner)
     with in_view():
         assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}
@@ -263,7 +275,7 @@ def remesh_stopped():
     with in_view():
         assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}
     assert bpy.ops.object.openclare_stop() == {"FINISHED"}
-    STATE["until"] = time.monotonic() + 60.0
+    STATE["until"] = time.monotonic() + LONGEST
 
 
 def nothing_made():
@@ -294,7 +306,8 @@ def wait():
 
 
 PAUSE = [wait] * 5
-STEPS = [key("ESC")] + PAUSE + [compute, waited(lambda: not computed.computing(cube()))] + PAUSE + [computed_now, drawn_dashed, corner_clean, pixel_known]
+STEPS = [key("ESC")] + PAUSE + [compute, waited(lambda: not computed.computing(cube()))] + PAUSE
+STEPS += [computed_now, drawn_dashed, corner_clean, pixel_known]
 STEPS += [seen_from(True)] + PAUSE + [drawn_dashed, corner_clean, pixel_known, seen_from(False)] + PAUSE
 STEPS += [key("Z", ctrl=True)] + PAUSE + [undone, key("Z", ctrl=True, shift=True)] + PAUSE + [redone]
 STEPS += [mode(tool_state.LOOPS), click(ON_FACE)] + PAUSE + [say([], "beside the curve")]
