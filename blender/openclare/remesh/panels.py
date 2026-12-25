@@ -218,25 +218,40 @@ class SourcePanel(PlacedPanel):
         self.draw_settings(context, layout, owner, owner.openclare)
 
 
+class OPENCLARE_UL_followed_overlays(bpy.types.UIList):
+    """The Mesh Overlays of the mesh: a checkbox, ticked when the remesh
+    follows its curves, the name and the number of curves. Renaming, adding
+    and removing are done in the Mesh Overlays panel."""
+
+    def draw_item(self, context, layout, data, overlay, icon, active_data, active_property, index=0, flt_flag=0):
+        on = overlay.name in curves.followed(object_to_remesh(context))
+        row = layout.row(align=True)
+        button = row.operator(OPENCLARE_OT_follow_overlay.bl_idname, text="",
+                              icon="CHECKBOX_HLT" if on else "CHECKBOX_DEHLT", emboss=False)
+        button.overlay, button.follow = overlay.name, not on
+        row.label(text=overlay.name, translate=False)
+        count = row.row()
+        count.alignment = "RIGHT"
+        count.label(text=f"{len(overlay.items)}")
+
+
 def draw_overlays(layout, owner):
-    """The Mesh Overlays of the mesh, a checkbox each: those whose curves the
-    remesh follows ticked, one after the other. Unticked, an overlay is kept
-    and no longer followed. Nothing for a mesh with no overlay: the first
-    curve drawn makes one, followed."""
+    """The list of the Mesh Overlays of the mesh, the one the tools draw in
+    highlighted: those whose curves the remesh follows ticked, one after the
+    other. Unticked, an overlay is kept and no longer followed. Nothing for a
+    mesh with no overlay: the first curve drawn makes one, followed."""
     listed = curves.overlays_of(owner)
     if listed is None:
         return
-    followed = set(curves.followed(owner))
-    column = layout.column(heading="Curves", align=True)
-    for overlay in getattr(*listed):
-        on = overlay.name in followed
-        row = column.row(align=True)
-        button = row.operator(OPENCLARE_OT_follow_overlay.bl_idname, text=overlay.name,
-                              icon="CHECKBOX_HLT" if on else "CHECKBOX_DEHLT", emboss=False)
-        button.overlay, button.follow = overlay.name, not on
-        row.label(text=f"{len(overlay.items)}")
-    if not followed:
-        layout.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
+    overlays, items = listed
+    column = layout.column()
+    column.label(text="Curves")
+    column.template_list(
+        "OPENCLARE_UL_followed_overlays", "", overlays, items, overlays, "active",
+        rows=min(len(getattr(overlays, items)), 6), maxrows=6,
+    )
+    if not curves.followed(owner):
+        column.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
 
 
 def draw_hard_search(layout, owner):
@@ -483,6 +498,7 @@ class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
 
 
 CLASSES = (
+    OPENCLARE_UL_followed_overlays,
     OPENCLARE_PT_shape_presets,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
