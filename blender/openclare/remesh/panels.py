@@ -14,7 +14,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
+from . import computed, convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
@@ -114,6 +114,9 @@ def addable(owner):
     entries = []
     if not forms.has_forms(owner):
         entries.append((removal.OPENCLARE_OT_add_forms.bl_idname, "Forms", {"icon": "MOD_SMOOTH"}, {}))
+    if not computed.has(owner):
+        entries.append((computed.OPENCLARE_OT_add_computed.bl_idname, "Computed Mesh Overlay",
+                        {"icon": "MOD_EDGESPLIT"}, {}))
     if not in_use(owner):
         logo = ICONS.get("openclare")
         entries.append((setup.OPENCLARE_OT_setup.bl_idname, "openclare",
@@ -201,6 +204,91 @@ class OPENCLARE_PT_forms(PlacedPanel, bpy.types.Panel):
         # Turned off, greyed out as a modifier turned off.
         layout.active = owner.openclare.forms_on
         draw_forms(layout, owner, owner.openclare)
+
+
+def draw_computed_source(layout, owner, source, count):
+    """The foldable block of a source of the computed overlay: its checkbox,
+    its name and how many curves it gave (`count`, None before they are
+    computed), then its settings. Returns the layout of these, None while it
+    is folded."""
+    settings = computed.of(owner)
+    name = {computed.MARKED: "marked", computed.DEGREES: "degrees", computed.MATERIALS: "materials"}[source]
+    header, body = layout.panel(f"OPENCLARE_computed_{name}")
+    header.use_property_split = False
+    header.prop(settings, name, text=computed.NAMES[source])
+    if count is not None:
+        row = header.row()
+        row.alignment = "RIGHT"
+        row.label(text=f"{count}")
+    if body is None:
+        return None
+    # Unticked, greyed out as a modifier turned off.
+    body.active = getattr(settings, name)
+    return body.column()
+
+
+def draw_computed(layout, owner):
+    """The three sources, then where the curves are, and the two buttons."""
+    settings = computed.of(owner)
+    counts = computed.counts(owner) if computed.computed(owner) else {}
+    column = draw_computed_source(layout, owner, computed.MARKED, counts.get(computed.MARKED))
+    if column is not None:
+        row = column.row(align=True, heading="Edges")
+        row.prop(settings, "sharp", toggle=True)
+        row.prop(settings, "seam", toggle=True)
+        column.row().prop(settings, "marked_follow", expand=True)
+    column = draw_computed_source(layout, owner, computed.DEGREES, counts.get(computed.DEGREES))
+    if column is not None:
+        column.prop(settings, "angle")
+        # Split by hand, as the properties around are: a prop_enum under the
+        # property split draws its name in the label column.
+        split = column.split(factor=0.4)
+        split.use_property_split = False
+        name = split.row()
+        name.alignment = "RIGHT"
+        name.label(text="Measured On")
+        row = split.row(align=True)
+        row.prop_enum(settings, "measured_now", computed.SOURCE)
+        smooth = row.row(align=True)
+        smooth.enabled = forms.detail_of(owner) > 0.0
+        smooth.prop_enum(settings, "measured_now", computed.FORMS)
+        column.row().prop(settings, "degrees_follow", expand=True)
+    column = draw_computed_source(layout, owner, computed.MATERIALS, counts.get(computed.MATERIALS))
+    if column is not None:
+        column.row().prop(settings, "materials_follow", expand=True)
+    text, icon = computed.status_of(owner)
+    layout.label(text=text, icon=icon)
+    row = layout.row(align=True)
+    row.scale_y = 1.5
+    if computed.computing(owner):
+        row.operator(computed.OPENCLARE_OT_stop_computing.bl_idname, icon="CANCEL")
+    else:
+        row.operator(computed.OPENCLARE_OT_compute.bl_idname, icon="FILE_REFRESH")
+    row.operator(computed.OPENCLARE_OT_apply_computed.bl_idname, icon="CHECKMARK")
+
+
+class OPENCLARE_PT_computed(PlacedPanel, bpy.types.Panel):
+    """The curves computed from the edges of the object, until they are
+    applied"""
+
+    bl_label = "Computed Mesh Overlay"
+    bl_idname = "OPENCLARE_PT_computed"
+
+    @classmethod
+    def poll(cls, context):
+        return computed.has(modifiable(context))
+
+    def draw_header(self, context):
+        draw_logo(self.layout)
+
+    def draw_header_preset(self, context):
+        self.layout.operator(computed.OPENCLARE_OT_remove_computed.bl_idname, text="", icon="X", emboss=False)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        draw_computed(layout, object_to_remesh(context))
 
 
 class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
@@ -328,22 +416,39 @@ class OPENCLARE_UL_followed_overlays(bpy.types.UIList):
         count.label(text=f"{len(overlay.items)}")
 
 
+def draw_computed_row(layout, owner):
+    """The computed overlay, above the Mesh Overlays and as a row of their
+    list: whether the remesh follows it, and its number of curves."""
+    settings = computed.of(owner)
+    row = layout.box().row(align=True)
+    row.use_property_split = False
+    row.prop(settings, "followed", text="", icon="CHECKBOX_HLT" if settings.followed else "CHECKBOX_DEHLT",
+             emboss=False)
+    row.label(text=computed.NAME)
+    count = row.row()
+    count.alignment = "RIGHT"
+    count.label(text=f"{len(settings.curves)}")
+
+
 def draw_overlays(layout, owner):
-    """The list of the Mesh Overlays of the mesh, the one the tools draw in
+    """The computed overlay of the object, then the list of the Mesh Overlays of the mesh, the one the tools draw in
     highlighted: those whose curves the remesh follows ticked, one after the
     other. Unticked, an overlay is kept and no longer followed. Nothing for a
     mesh with no overlay: the first curve drawn makes one, followed."""
     listed = curves.overlays_of(owner)
-    if listed is None:
+    if listed is None and not computed.has(owner):
         return
-    overlays, items = listed
-    column = layout.column()
+    column = layout.column(align=True)
     column.label(text="Curves")
-    column.template_list(
-        "OPENCLARE_UL_followed_overlays", "", overlays, items, overlays, "active",
-        rows=min(len(getattr(overlays, items)), 6), maxrows=6,
-    )
-    if not curves.followed(owner):
+    if computed.has(owner):
+        draw_computed_row(column, owner)
+    if listed is not None:
+        overlays, items = listed
+        column.template_list(
+            "OPENCLARE_UL_followed_overlays", "", overlays, items, overlays, "active",
+            rows=min(len(getattr(overlays, items)), 6), maxrows=6,
+        )
+    if not curves.followed(owner) and not computed.followed(owner):
         column.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
 
 
@@ -369,6 +474,8 @@ def draw_let_go(layout, owner, settings):
         box.label(text="Too many constraints for this quad size", icon="ERROR")
         box.label(text="Ask for more quads" if settings.target == "COUNT" else "Make the quads smaller")
         box.label(text=f"or simplify the curves let go: {named}")
+        if any(isinstance(curve, computed.Curve) for curve in let_go):
+            box.label(text="or set the computed ones to Loose")
     else:
         box.label(text=f"{len(let_go)} Loose curve{'s' if len(let_go) > 1 else ''} let go: {named}", icon="INFO")
     box.label(text="Openclare Inspect > Let Go shows them")
@@ -410,7 +517,7 @@ def draw_forms(layout, owner, settings):
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
     """What is read on the object: the curves of the Mesh Overlays followed
     and the density painted on it. Its edges, hard, marked sharp or as
-    seams, are read only once made curves (Curves from Edges)"""
+    seams, are read only once made curves (`computed`)"""
 
     bl_label = "Input"
     bl_idname = "OPENCLARE_PT_input"
@@ -427,7 +534,7 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
         if legacy:
             box = layout.box().column(align=True)
             box.label(text=f"No longer read: {', '.join(legacy)}", icon="ERROR")
-            box.label(text="Mesh Overlays (Data) > Curves from Edges makes them curves")
+            box.label(text="Add Modifier > Computed Mesh Overlay makes them curves")
             box.operator(OPENCLARE_OT_forget_inputs.bl_idname)
         column = layout.column(align=True)
         column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
@@ -595,6 +702,7 @@ CLASSES = (
     OPENCLARE_MT_add,
     OPENCLARE_PT_add,
     OPENCLARE_PT_forms,
+    OPENCLARE_PT_computed,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,

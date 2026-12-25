@@ -92,7 +92,7 @@ class OpenclareInspect(bpy.types.PropertyGroup):
         options=set(),
         name="Marked Sharp",
         description="Draw on the object the edges of its mesh marked sharp, in the colour of the curves marked Sharp: "
-        "what Curves from Edges makes curves of",
+        "what Computed Mesh Overlay makes curves of",
         default=False,
         update=redraw_views,
     )
@@ -100,7 +100,7 @@ class OpenclareInspect(bpy.types.PropertyGroup):
         options=set(),
         name="Marked Seams",
         description="Draw on the object the edges of its mesh marked as seams, in the colour of the curves marked "
-        "Seam: what Curves from Edges makes curves of",
+        "Seam: what Computed Mesh Overlay makes curves of",
         default=False,
         update=redraw_views,
     )

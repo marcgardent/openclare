@@ -6,7 +6,8 @@ the remesh runs, and nothing is drawn along them.
 
 The curves of an object are those of the Mesh Overlays its settings follow
 (`OpenclareSettings.followed`), among those the mesh has, one overlay after
-the other.
+the other, after those of its computed overlay (`computed`), if they are
+followed.
 
 A curve, as the functions below give it, is a record with `points`,
 `closed`, `use` (the remesh follows it), `mirror` (three booleans), and
@@ -96,6 +97,13 @@ HOOKS = {
     # Makes the edges of an object of a kind ("HARD", "SHARP", "SEAMS") the
     # curves of a new overlay, followed: (owner, kind, angle); how many.
     "convert": lambda *_args, **_options: 0,
+    # Writes curves in a new overlay of the mesh of an object, named after a
+    # name: (owner, name, curves), each curve (name, points, closed, {its
+    # attributes}); the name of the overlay.
+    "write": none,
+    # The side of the mirror of an object a new overlay is drawn on: (axis,
+    # side, how near the plane is on it), None without a mirror.
+    "drawn_side": none,
     # Where the overlays of the mesh of an object are listed, for the
     # setting that names the one followed: (data, name of its collection),
     # `data.active` the index of the active one; None if the mesh has none.
@@ -219,6 +227,14 @@ def follow(owner, name, on):
 
 def convert(owner, kind, angle=None, without=(), **options):
     return HOOKS["convert"](owner, kind, angle, without, **options)
+
+
+def write(owner, name, made):
+    return HOOKS["write"](owner, name, made)
+
+
+def drawn_side(owner):
+    return HOOKS["drawn_side"](owner)
 
 
 def overlays_of(owner):

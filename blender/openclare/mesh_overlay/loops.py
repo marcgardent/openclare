@@ -387,7 +387,10 @@ def marks_of(loop):
 
 
 def points_of(loop):
-    """The points of `loop`, a numpy array of three 32-bit floats each."""
+    """The points of `loop`, a numpy array of three 32-bit floats each: as it
+    has them, for a curve that is not kept by an overlay."""
+    if isinstance(loop.points, numpy.ndarray):
+        return loop.points
     flat = numpy.empty(3 * len(loop.points), numpy.float32)
     loop.points.foreach_get("co", flat)
     return flat.reshape(-1, 3)

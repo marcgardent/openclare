@@ -142,6 +142,7 @@ class OPENCLARE_OT_loops_select(bpy.types.Operator):
         mode = "TOGGLE" if self.extend else tool_state.pen_mode(context)
         now = {} if mode == "SET" else selection.chosen(owner)
         if found is None:
+            tool_state.nothing_taken(self, context, owner, mouse)
             selection.choose(owner, now)
             return {"FINISHED"}
         selection.click_choose(owner, found, mode, now)
@@ -515,8 +516,10 @@ class OPENCLARE_OT_loop_split_click(bpy.types.Operator):
         owner = tool_state.target(context)
         if owner is None:
             return {"PASS_THROUGH"}
-        found = picking.take(context, owner, (event.mouse_region_x, event.mouse_region_y), ("POINT",))
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        found = picking.take(context, owner, mouse, ("POINT",))
         if found is None:
+            tool_state.nothing_taken(self, context, owner, mouse)
             return {"CANCELLED"}
         _, k, n = found
         if split_word(owner, k, n) is None:
@@ -996,6 +999,7 @@ one place"""
         found = picking.take(context, owner, mouse, ("POINT",))
         if found is None:
             # Not on a point: the press draws a lasso, which pins.
+            tool_state.nothing_taken(self, context, owner, mouse)
             return bpy.ops.object.openclare_loops_lasso("INVOKE_DEFAULT", mode="PIN")
         self.owner, self.point, self.mouse, self.target = owner, found[1:], mouse, None
         selection.choose(owner, {found[1]: {found[2]}})
@@ -1036,6 +1040,7 @@ one place"""
             self.stop(context)
             target = self.under(context)
             if target is None:
+                tool_state.nothing_taken(self, context, self.owner, self.mouse)
                 return {"CANCELLED"}
             place = pixels.hit(context, self.owner, mesh_surface.surface_tree(context, self.owner), self.mouse)
             met = set()

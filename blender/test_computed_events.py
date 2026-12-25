@@ -1,0 +1,283 @@
+"""The computed overlay in a window, driven by real events
+(docs/MESH_OVERLAY.md CPT-08 to CPT-15): its curves drawn dashed, in the
+colour of their marks; a click of each tool on one, which takes nothing and
+says that it is to be applied; Compute on a thread, kept in one step of undo;
+a remesh that computes them first, and one stopped while it does; applied,
+the same click takes the curve.
+
+Run with (no screen needed):
+scripts/blender-hidden.sh --factory-startup \\
+    --enable-event-simulate --python-exit-code 1 --python blender/test_computed_events.py"""
+
+import math
+import os
+import pathlib
+import sys
+import tempfile
+import time
+import traceback
+
+import bpy
+import numpy
+from bpy_extras import view3d_utils
+from mathutils import Vector
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import openclare  # noqa: E402
+from openclare.mesh_overlay import hooks, selection, tool_state  # noqa: E402
+from openclare.remesh import computed, computed_drawn, curves, job, shown  # noqa: E402
+
+openclare.register()
+bpy.context.preferences.view.show_splash = False
+SHOT = pathlib.Path(tempfile.mkdtemp()) / "view.png"
+SAID, STATE = [], {}
+MODES = tool_state.MODES
+# On the front edge of the top of the cube, away from its corners.
+ON_EDGE, ON_FACE = (0.3, -1.0, 1.0), (0.3, 0.2, 1.0)
+
+
+def view():
+    window = bpy.context.window_manager.windows[0]
+    area = next(area for area in window.screen.areas if area.type == "VIEW_3D")
+    region = next(region for region in area.regions if region.type == "WINDOW")
+    return window, area, region
+
+
+def in_view():
+    window, area, region = view()
+    return bpy.context.temp_override(window=window, area=area, region=region)
+
+
+def pixel(point):
+    _, area, region = view()
+    at = view3d_utils.location_3d_to_region_2d(region, area.spaces.active.region_3d, Vector(point))
+    return region.x + int(round(at.x)), region.y + int(round(at.y))
+
+
+def cube():
+    return bpy.data.objects["Cube"]
+
+
+def event(kind, value, at, **keys):
+    view()[0].event_simulate(type=kind, value=value, x=at[0], y=at[1], **keys)
+
+
+def click(point):
+    def step():
+        SAID.clear()
+        at = pixel(point)
+        event("MOUSEMOVE", "NOTHING", at)
+        event("LEFTMOUSE", "PRESS", at)
+        event("LEFTMOUSE", "RELEASE", at)
+    return step
+
+
+def key(kind, **keys):
+    def step():
+        at = pixel(ON_FACE)
+        event("MOUSEMOVE", "NOTHING", at)
+        event(kind, "PRESS", at, **keys)
+        event(kind, "RELEASE", at, **keys)
+    return step
+
+
+def setup():
+    """A cube seen from above its front, the front edge of its top marked
+    sharp, its curves computed."""
+    for one in list(bpy.data.objects):
+        bpy.data.objects.remove(one)
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    owner = bpy.context.active_object
+    vertices = owner.data.vertices
+    front = next(edge for edge in owner.data.edges
+                 if all(vertices[v].co.y < 0 < vertices[v].co.z for v in edge.vertices))
+    front.use_edge_sharp = True
+    bpy.ops.object.openclare_add_computed()
+    known = hooks.HOOKS["click_said"]
+
+    def listened(context, one, mouse):
+        said = known(context, one, mouse)
+        SAID.append(said)
+        return said
+
+    hooks.HOOKS["click_said"] = listened
+    _, area, _ = view()
+    with in_view():
+        area.spaces.active.region_3d.view_rotation = Vector((-0.5, 1.0, -0.8)).to_track_quat("-Z", "Y")
+        bpy.ops.view3d.view_selected()
+        area.spaces.active.overlay.show_floor = area.spaces.active.overlay.show_axis_x = False
+        area.spaces.active.overlay.show_axis_y = area.spaces.active.overlay.show_outline_selected = False
+        area.spaces.active.show_gizmo = False
+        bpy.ops.wm.tool_set_by_id(name=tool_state.LOOPS)
+
+
+def mode(name):
+    def step():
+        with in_view():
+            bpy.ops.object.openclare_loops_filter(filter=tool_state.filter_for(name))
+            if tool_state.loop_tool(bpy.context) != name:
+                bpy.ops.object.openclare_loops_mode(mode=next(key for key, one in MODES.items() if one == name))
+        assert tool_state.loop_tool(bpy.context) == name
+    return step
+
+
+def along(colour):
+    """What is drawn from one end to the other of the front edge of the top:
+    for each pixel, whether it is of `colour`, to within its own width."""
+    with in_view():
+        bpy.ops.screen.screenshot_area(filepath=str(SHOT))
+    image = bpy.data.images.load(str(SHOT))
+    width, height = image.size
+    shot = numpy.array(image.pixels[:], numpy.float32).reshape(height, width, 4)[:, :, :3]
+    bpy.data.images.remove(image)
+    _, area, _ = view()
+    start, end = (numpy.array(pixel(point)) - (area.x, area.y) for point in ((-1, -1, 1), (1, -1, 1)))
+    count, found = int(math.dist(start, end)), []
+    for k in range(count + 1):
+        x, y = numpy.round(start + (end - start) * k / count).astype(int)
+        near = shot[y - 2:y + 3, x - 1:x + 2].reshape(-1, 3)
+        found.append(bool((numpy.abs(near - numpy.array(colour[:3])).max(axis=1) < 0.15).any()))
+    return found
+
+
+def drawn_dashed():
+    owner = cube()
+    curve = computed.curves_of(owner)[0]
+    assert curve.sharp and curve.source == "MARKED"
+    assert not selection.chosen(owner)
+    found = along(curves.colour_of(curve))
+    starts = sum(b and not a for a, b in zip(found, found[1:]))
+    assert starts >= 8 and 0.4 < sum(found) / len(found) < 0.95, (starts, sum(found) / len(found))
+    print(f"DRAWN: {starts} dashes along an edge marked sharp, {sum(found) / len(found):.0%} of it")
+
+
+def say(expected, what):
+    def step():
+        assert [one for one in SAID if one] == expected, (what, SAID)
+        assert not len(cube().data.mesh_overlays.items) or not any(
+            len(one.items) for one in cube().data.mesh_overlays.items), what
+        assert len(computed.curves_of(cube())) == STATE["count"], what
+        print(f"CLICK: {what}: {expected}")
+    return step
+
+
+def compute():
+    computed.of(cube()).marked_follow = "LOOSE"
+    with in_view():
+        assert bpy.ops.object.openclare_compute("INVOKE_DEFAULT") == {"FINISHED"}
+    assert computed.computing(cube())
+    STATE["until"] = time.monotonic() + 60.0
+
+
+def waited(done):
+    """Waits for `done()`, at most a minute."""
+    def step():
+        if done():
+            return None
+        assert time.monotonic() < STATE["until"], "a minute went by"
+        return step
+    return step
+
+
+def computed_now():
+    assert computed.changed(cube()) is None and len(computed.curves_of(cube())) == 12
+    STATE["count"] = 12
+    print("COMPUTE: on its thread, kept")
+
+
+def undone():
+    assert not computed.computed(cube()), computed.status_of(cube())
+    print("COMPUTE: one step of undo")
+
+
+def redone():
+    assert len(computed.curves_of(cube())) == 12
+
+
+def remesh():
+    owner = cube()
+    assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
+    owner.openclare.quads = 200
+    STATE["until"], STATE["phases"] = time.monotonic() + 100.0, []
+    assert computed.out_of_date(owner)
+    with in_view():
+        assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}
+    assert isinstance(job.RUNNING, computed.BeforeRemesh) and job.running_on(owner)
+    assert not bpy.ops.object.openclare_compute.poll() and not bpy.ops.object.openclare_remove_computed.poll()
+
+
+def remeshed():
+    assert computed.changed(cube()) is None, computed.changed(cube())
+    assert shown.choice(cube()) != "Source" and shown.models_held(cube()), shown.models_held(cube())
+    print(f"REMESH: the curves computed first, then {shown.models_held(cube())}")
+
+
+def remesh_stopped():
+    owner = cube()
+    shown.ensure_source(owner)
+    owner.openclare.quads = 260
+    STATE["stamp"], STATE["models"] = computed.of(owner).stamp, shown.models_held(owner)
+    with in_view():
+        assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}
+    assert bpy.ops.object.openclare_stop() == {"FINISHED"}
+    STATE["until"] = time.monotonic() + 60.0
+
+
+def nothing_made():
+    owner = cube()
+    assert computed.of(owner).stamp == STATE["stamp"] and shown.models_held(owner) == STATE["models"]
+    assert computed.out_of_date(owner) and not computed.computing(owner)
+    print("REMESH: stopped while it computes the curves, nothing made")
+
+
+def apply():
+    with in_view():
+        assert bpy.ops.object.openclare_apply_computed() == {"FINISHED"}
+    assert not computed.has(cube())
+
+
+def whole_curves():
+    with in_view():
+        bpy.ops.object.openclare_loops_filter(filter="CURVES")
+
+
+def taken():
+    assert not any(SAID) and list(selection.chosen(cube())) == [0], (SAID, selection.chosen(cube()))
+    print("APPLY: the same click takes the curve")
+
+
+def wait():
+    pass
+
+
+PAUSE = [wait] * 5
+STEPS = [key("ESC")] + PAUSE + [compute, waited(lambda: not computed.computing(cube()))] + PAUSE + [computed_now, drawn_dashed]
+STEPS += [key("Z", ctrl=True)] + PAUSE + [undone, key("Z", ctrl=True, shift=True)] + PAUSE + [redone]
+STEPS += [mode(tool_state.LOOPS), click(ON_FACE)] + PAUSE + [say([], "beside the curve")]
+for name in ("KEYBOARD", "EDIT", "DELETE", "SLIDE", "SPLIT", "PIN"):
+    STEPS += [mode(MODES[name])] + PAUSE + [click(ON_EDGE)] + PAUSE + [say([computed_drawn.SAID], name)]
+STEPS += [mode(tool_state.LOOPS)] + PAUSE
+STEPS += [remesh, waited(lambda: job.RUNNING is None)] + PAUSE + [remeshed]
+STEPS += [remesh_stopped, waited(lambda: job.RUNNING is None)] + PAUSE + [nothing_made]
+STEPS += [apply] + PAUSE + [whole_curves, click(ON_EDGE)] + PAUSE + [taken]
+
+
+def run():
+    try:
+        step = STEPS.pop(0)
+        again = step()
+        if again is not None:
+            STEPS.insert(0, again)
+    except BaseException:
+        traceback.print_exc()
+        sys.stdout.flush()
+        os._exit(1)
+    if not STEPS:
+        print("COMPUTED EVENTS OK")
+        sys.stdout.flush()
+        os._exit(0)
+    return 0.1
+
+
+bpy.app.timers.register(setup, first_interval=1.0)
+bpy.app.timers.register(run, first_interval=3.0)

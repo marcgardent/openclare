@@ -29,17 +29,17 @@
 - **INS-07** Toutes sont décochées au départ, sauf *Strict*, *Loose* et *Let Go*, qui ne montrent rien tant que *Curves* n'est pas cochée.
 - **INS-08** Le T-mesh est enregistré sur l'objet, ses lignes allégées au millième de la taille du modèle.
 
-## Curves from Edges
+## Les arêtes faites courbes
 
 - **INS-09** Le remaillage ne suit les arêtes de l'objet qu'à travers des courbes.
-- **INS-10** *Curves from Edges*, dans le panneau *Mesh Overlays*, fait des courbes d'une source : *Hard Edges*, *Marked Sharp* ou *Marked Seams*.
+- **INS-10** Le panneau *Computed Mesh Overlay* en fait des courbes, selon CPT-01 à CPT-17 de [MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md) et OCP-01 à OCP-17 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md) ; INS-11 à INS-16 sont celles des courbes de INS-17.
 - **INS-11** Les arêtes vives sont celles que les quads demandés à ce moment peuvent suivre, cherchées sur l'objet avec ses modificateurs ; changer la taille ensuite ne les convertit pas de nouveau.
 - **INS-12** Les arêtes sont jointes en suites, une courbe chacune, coupées à chaque embranchement, avec un point de contrôle à chaque bout et à chaque coin, et autant d'autres qu'il en faut pour tenir la ligne.
-- **INS-13** Les courbes vont dans un nouveau calque, qui prend le nom de la source sauf avis contraire, ou dans un calque du maillage, à la suite de ses courbes ou à leur place.
-- **INS-14** Les courbes sont *Strict* ; celles de *Marked Sharp* portent la marque Sharp, celles de *Marked Seams* la marque Seam, celles de *Hard Edges* aucune.
+- **INS-13** Les courbes vont dans un nouveau calque pour chaque source, qui porte son nom : *Hard Edges*, *Marked Sharp*.
+- **INS-14** Les courbes sont *Strict* ; celles de *Marked Sharp* portent la marque Sharp, celles de *Hard Edges* aucune.
 - **INS-15** Avec un miroir, seules les courbes qui atteignent le côté dessiné sont gardées.
 - **INS-16** Le remaillage suit aussitôt le calque écrit.
-- **INS-17** Les questions de *Enable Remesh Project* convertissent de la même façon les arêtes que désignent les réponses ; *Start Default* n'en convertit aucune.
+- **INS-17** Les questions de *Enable Remesh Project* écrivent en courbes les arêtes que désignent les réponses ; *Start Default* n'en écrit aucune.
 - **INS-18** Si les anciens réglages d'un fichier faisaient lire directement les arêtes, le panneau dit qu'ils ne sont plus lus.
 
 ## Forms
@@ -52,7 +52,7 @@
 - **INS-24** Régler le Detail Size ne fabrique rien ; *Make Forms* les fabrique sans bloquer Blender, puis les montre.
 - **INS-25** *Stop Forms*, ou un autre Detail Size, arrête le moteur, et les Forms d'avant restent.
 - **INS-26** Des Forms faites pour une autre forme, une autre échelle ou un autre Detail Size sont dites périmées ; on peut les montrer, et rien ne les lit.
-- **INS-27** Avec un Detail Size, et les Forms activées (OCP-11 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), le remaillage, *Curves from Edges*, les questions de *Enable Remesh Project* et la case *Hard Edges* du panneau lisent les Forms.
+- **INS-27** Avec un Detail Size, et les Forms activées (OCP-11 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), le remaillage, les *Degrees* du calque calculé (OCP-03), les questions de *Enable Remesh Project* et la case *Hard Edges* du panneau lisent les Forms.
 - **INS-28** Ils fabriquent les Forms s'il n'y en a pas, sauf la case *Hard Edges*, qui demande de les faire.
 - **INS-29** Le remaillage ne lit sur les Forms aucune arête vive d'après son angle ; la densité peinte, les matériaux, les courbes et les pôles sont repris de l'objet.
 - **INS-30** Les quads faits sur les Forms sont posés sur l'objet, chaque sommet au point le plus proche dont la face regarde du même côté.

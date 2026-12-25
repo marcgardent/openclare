@@ -7,7 +7,7 @@ import bpy
 
 from ..base.icons import draw_logo
 from ..base.objects import object_to_remesh
-from . import attributes, convert, draw, hooks, loops, mirror
+from . import attributes, draw, hooks, loops, mirror
 
 
 class DataPanel:
@@ -59,9 +59,6 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
         side = row.column(align=True)
         side.operator(loops.OPENCLARE_OT_mesh_overlay_add.bl_idname, text="", icon="ADD")
         side.operator(loops.OPENCLARE_OT_mesh_overlay_remove.bl_idname, text="", icon="REMOVE")
-        if hooks.convert_sources():
-            # Edges of the mesh made curves, into a new overlay or this one.
-            layout.operator(convert.OPENCLARE_OT_convert_to_overlay.bl_idname, icon="CURVE_BEZCURVE")
         overlay = loops.layer(overlays.id_data)
         if overlay is loops.NO_OVERLAY:
             layout.label(text="Draw with the Draw on Mesh tool (T): it adds one", icon="INFO")

@@ -1,6 +1,6 @@
 """The edges of the mesh of the object marked sharp or as seams, drawn over
 it in the 3D viewport while Openclare Inspect asks (`base.inspect`): in the
-colour a curve with that mark has, since Curves from Edges makes them
+colour a curve with that mark has, since Computed Mesh Overlay makes them
 such curves. The object is the active one, if it is a mesh to remesh (not a
 result); its own mesh is read, not its modifiers', as the remesh reads its
 marks. What is read is kept until the shape of the object changes."""

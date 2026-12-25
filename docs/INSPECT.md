@@ -29,17 +29,17 @@
 - **INS-07** All are off at first, but *Strict*, *Loose* and *Let Go*, which show only while *Curves* is ticked.
 - **INS-08** The T-mesh is saved on the object, its lines thinned to a thousandth of the size of the model.
 
-## Curves from Edges
+## Edges made curves
 
 - **INS-09** The remesh follows the edges of the object only through curves.
-- **INS-10** *Curves from Edges*, in the panel *Mesh Overlays*, makes curves of one source: *Hard Edges*, *Marked Sharp* or *Marked Seams*.
+- **INS-10** The panel *Computed Mesh Overlay* makes them curves, by CPT-01 to CPT-17 of [MESH_OVERLAY.md](MESH_OVERLAY.md) and OCP-01 to OCP-17 of [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md); INS-11 to INS-16 are those of the curves of INS-17.
 - **INS-11** The hard edges are those the quads asked for now can follow, found on the object with its modifiers; a later change of size does not convert them again.
 - **INS-12** The edges are joined into runs, one curve each, cut where they branch, with a control point at each end and corner and as many more as hold the line.
-- **INS-13** The curves go to a new overlay, named after the source unless told otherwise, or to an overlay of the mesh, added to its curves or in their place.
-- **INS-14** The curves are *Strict*; those of *Marked Sharp* are marked Sharp, those of *Marked Seams* Seam, those of *Hard Edges* have no mark.
+- **INS-13** The curves go to a new overlay for each source, named after it: *Hard Edges*, *Marked Sharp*.
+- **INS-14** The curves are *Strict*; those of *Marked Sharp* are marked Sharp, those of *Hard Edges* have no mark.
 - **INS-15** With a mirror, only the curves that reach the drawn side are kept.
 - **INS-16** The remesh follows the overlay written at once.
-- **INS-17** The questions of *Enable Remesh Project* convert in the same way the edges their answers name; *Start Default* converts none.
+- **INS-17** The questions of *Enable Remesh Project* write as curves the edges their answers name; *Start Default* writes none.
 - **INS-18** A file whose old settings had the remesh read the edges directly is told that they are no longer read.
 
 ## Forms
@@ -52,7 +52,7 @@
 - **INS-24** Setting the Detail Size makes nothing; *Make Forms* makes them without blocking Blender, then shows them.
 - **INS-25** *Stop Forms*, or another Detail Size, stops the engine, and the Forms made before stay.
 - **INS-26** Forms made of another shape, scale or Detail Size are said to be out of date; they can be shown, and nothing reads them.
-- **INS-27** With a Detail Size, and the Forms turned on (OCP-11 of [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), the remesh, *Curves from Edges*, the questions of *Enable Remesh Project* and the *Hard Edges* of the panel read the Forms.
+- **INS-27** With a Detail Size, and the Forms turned on (OCP-11 of [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), the remesh, the *Degrees* of the computed overlay (OCP-03), the questions of *Enable Remesh Project* and the *Hard Edges* of the panel read the Forms.
 - **INS-28** They make the Forms when there are none, except the *Hard Edges* of the panel, which ask for them.
 - **INS-29** The remesh reads no hard edge on the Forms by its angle; painted density, materials, curves and poles are carried over from the object.
 - **INS-30** The quads made on the Forms are laid on the object, each vertex at the nearest point whose face looks the same way.

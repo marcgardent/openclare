@@ -18,7 +18,7 @@ import openclare  # noqa: E402
 from openclare.remesh import extend, panels, place, setup  # noqa: E402
 
 BLOCKS = ("input", "engine", "output", "go", "poles")
-TOP = ("add", "forms", "panel")
+TOP = ("add", "forms", "computed", "panel")
 
 
 class PRO_PT_hung(bpy.types.Panel):
@@ -61,10 +61,10 @@ def entry():
     return menu.drawn
 
 
-ENTRY = [("object.openclare_add_forms", "Forms"), ("object.openclare_setup", "openclare"),
-         ("object.openclare_setup", "Setup Wizard")]
+ENTRY = [("object.openclare_add_forms", "Forms"), ("object.openclare_add_computed", "Computed Mesh Overlay"),
+         ("object.openclare_setup", "openclare"), ("object.openclare_setup", "Setup Wizard")]
 # openclare used, what is left to add.
-FORMS = ENTRY[:1]
+LEFT = ENTRY[:2]
 
 
 def expect_all_at(space, region, context, category):
@@ -104,11 +104,11 @@ assert panel("panel").bl_context == "modifier"
 # With the modifiers: the entry of the menu, until the object uses openclare.
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY
 setup.restart(owner)
-assert panel("panel").poll(bpy.context) and entry() == FORMS, "the questions are asked in the panel"
+assert panel("panel").poll(bpy.context) and entry() == LEFT, "the questions are asked in the panel"
 setup.close()
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY
 assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
-assert panel("panel").poll(bpy.context) and entry() == FORMS
+assert panel("panel").poll(bpy.context) and entry() == LEFT
 bpy.ops.mesh.primitive_cube_add()
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY, "each object has its own"
 

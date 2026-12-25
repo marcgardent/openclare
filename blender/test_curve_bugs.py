@@ -1,7 +1,7 @@
 """What the curves must not lose: the points chosen
 are those of one overlay; a gesture that cannot be done leaves the curves as
-they were, and says so rather than delete one; Curves from Edges replaces
-nothing with nothing; Delete Curve takes no curve through the object; a modal
+they were, and says so rather than delete one; no edge to make curves of
+makes no overlay; Delete Curve takes no curve through the object; a modal
 tool ended by Blender takes its drawing away; a key of the curves is a step
 of undo, a lasso that only chooses is none.
 
@@ -23,7 +23,7 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.mesh_overlay import (  # noqa: E402
-    draw, edit_session, keyboard, loops, mirror, pins, radius, selection, tool_state)
+    convert as overlay_convert, draw, edit_session, keyboard, loops, mirror, pins, radius, selection, tool_state)
 
 openclare.register()
 MARKS = (False, False)
@@ -142,13 +142,13 @@ def point_not_dissolved():
         assert selection.chosen(owner()) == {0: {inner}}, (name, selection.chosen(owner()))
 
 
-def replace_with_nothing():
+def made_of_nothing():
     fresh()
     curve(arc(0.2))
     before = state()
     with in_view():
-        bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="#0", mode="REPLACE")
-    same(before, "Curves from Edges with no seam, Replace")
+        assert overlay_convert.write(owner(), "SEAMS") == (None, 0)
+    same(before, "curves made of the seams of a mesh that has none")
 
 
 def pin_refused():
@@ -348,7 +348,7 @@ def checked(name, check):
 
 
 def direct():
-    for check in (overlays_apart, point_not_dissolved, replace_with_nothing, pin_refused, hold_refused,
+    for check in (overlays_apart, point_not_dissolved, made_of_nothing, pin_refused, hold_refused,
                   cut_then_refused, delete_behind, ended_by_blender):
         checked(check.__name__, check)
 

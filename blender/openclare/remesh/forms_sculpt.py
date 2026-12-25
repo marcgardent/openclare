@@ -13,6 +13,8 @@ deleted, stores nothing. The mesh of the source is never touched.
 The copy names its source (`openclare_forms_of`): a file saved while
 sculpting opens with Done and Cancel offered again."""
 
+import uuid
+
 import bmesh
 import bpy
 
@@ -124,7 +126,7 @@ def store(context, copy, focus=True):
     bpy.data.objects.remove(copy)
     holder = shown.hold_model(owner, mesh, forms.MODEL, show=True)
     holder[forms.KEY] = key
-    holder[forms.SCULPTED] = True
+    holder[forms.SCULPTED], holder[forms.STAMP] = True, uuid.uuid4().hex
     forms.MADE_AT[forms.forms_name(owner)] = generations.generation_of(owner.name)
     shown.modifier_of(owner).show_viewport = True
     if focus:

@@ -16,7 +16,7 @@ import bpy
 
 from ..base import generations
 from ..base.objects import object_to_remesh
-from . import convert, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
+from . import computed, convert, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
 from .report import REPORT
 from .results import is_enabled, source_of
 
@@ -86,6 +86,12 @@ def remove(owner):
         for curve in curves.every_item(owner):
             if curves.LET_GO in curve:
                 del curve[curves.LET_GO]
+    # The computed overlay stays, a panel of its own: its cross alone removes it.
+    for curve in computed.curves_of(owner):
+        if curves.LET_GO in curve:
+            del curve[curves.LET_GO]
+    if computed.has(owner):
+        computed.of(owner).followed = True
     # An object follows every Mesh Overlay its mesh is given, before openclare
     # is used on it too: so it does again.
     listed = curves.overlays_of(owner)

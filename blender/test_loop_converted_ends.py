@@ -61,7 +61,7 @@ def setup():
     for one in list(bpy.data.objects):
         bpy.data.objects.remove(one)
     bpy.ops.mesh.primitive_cube_add(size=2.0)
-    _, made = convert.write(cube(), "HARD", convert.NEW)
+    _, made = convert.write(cube(), "HARD")
     assert made == 12 and all(not loop.closed for loop in items()), made
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):

@@ -118,6 +118,14 @@ def hidden(operator, owner):
     return bool(said)
 
 
+def nothing_taken(operator, context, owner, mouse):
+    """A press at `mouse` that took no curve: `operator` says why, where one
+    that no tool takes is drawn there (docs/MESH_OVERLAY.md CPT-14)."""
+    said = hooks.click_said(context, owner, mouse)
+    if said:
+        operator.report({"WARNING"}, said)
+
+
 def active_tool(context):
     """The active tool of Object Mode, or None."""
     workspace = getattr(context, "workspace", None)
