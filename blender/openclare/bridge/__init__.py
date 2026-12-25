@@ -57,7 +57,8 @@ from ..remesh.legacy import after_loading
 from ..remesh.results import is_enabled
 from . import inspect as inspect_panel
 
-CLASSES = (*settings.CLASSES, *computed.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *removal.CLASSES, *panels.CLASSES)
+CLASSES = (*settings.CLASSES, *computed.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES,
+           *removal.CLASSES, *panels.CLASSES)
 
 # What the remesh reads of each curve, kept by the overlay as attributes of
 # its curves under these names, which files of before kept them by.
@@ -106,8 +107,8 @@ def overlay_written(owner, into):
 
 def convert_into(owner, key, angle=None, without=(), **options):
     """The edges of `owner` of the source `key` made curves of a new overlay
-    named after them, leaving out those of the sources `without`, with the `options` of the source;
-    returns how many."""
+    named after them, leaving out those of the sources `without`, with the
+    `options` of the source; returns how many."""
     return overlay_convert.write(owner, key, angle=angle, without=without, **options)[1]
 
 
@@ -129,8 +130,8 @@ def loops_of(mesh, axis=None, overlays=None):
 
 
 def sent_lines(items, axis):
-    """The loops `items` that the remesh follows, as the engine takes the curves, and their
-    marks: for each loop its points in the space of the object, whether it
+    """The loops `items` that the remesh follows, as the engine takes the
+    curves, and their marks: for each loop its points in the space of the object, whether it
     closes, whether it is sharp and whether the quads may let go of it (not
     locked); alongside, its marks (sharp, seam). Each mirror of a loop
     follows it, as one more, and across the mirror of the object `axis`.

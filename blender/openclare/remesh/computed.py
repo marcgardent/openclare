@@ -31,7 +31,7 @@ import numpy
 from ..base import engine, generations
 from ..base.objects import object_of, object_to_remesh, scale_of, stretch_of
 from . import convert, curves, experimental, forms, job, shown
-from .edges import along_lines, array_of, branches_of, chains_of, edges_between_materials
+from .edges import along_lines, array_of, branches_of, edges_between_materials
 from .results import is_enabled
 
 MARKED, DEGREES, MATERIALS = "MARKED", "DEGREES", "MATERIALS"

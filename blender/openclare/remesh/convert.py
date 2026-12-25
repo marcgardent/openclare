@@ -209,9 +209,8 @@ def apart_from(positions, pairs, mesh, without):
 
 
 def lines_of(owner, kind, angle=None, depsgraph=None, without=(), found=None):
-    """The curves made of the edges of `owner` of `kind`
-    ("HARD", "SHARP" or "SEAMS"): (points, closed) each, in the space
-    of the object, leaving out the edges also marked as the kinds `without`
+    """The curves made of the edges of `owner` of `kind` ("HARD", "SHARP" or
+    "SEAMS"): (points, closed) each, in the space of the object, leaving out the edges also marked as the kinds `without`
     say. The hard edges are those sharper than `angle`, sought here unless
     `found` gives them (`Search`); the marked edges are read on its own
     mesh, as the remesh read its marks."""
