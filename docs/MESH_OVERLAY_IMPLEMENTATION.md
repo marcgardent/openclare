@@ -18,6 +18,7 @@ openclare has none of CPT-01 to CPT-17 yet: until it does, *Curves from Edges* w
 ([INSPECT.md](INSPECT.md), INS-09 to INS-18). Marc decided on 25 December 2026 what openclare adds to them:
 
 Written: OCP-10, OCP-11 and OCP-14, and OCP-15 to OCP-17 as far as they concern the panels *Forms* and *openclare*.
+What OCP-09, OCP-10, OCP-15 and OCP-16 say of the panel *Density* is not: see [DENSITY.md](DENSITY.md).
 
 - **OCP-01** The computed overlay is a panel of its own, *Computed Mesh Overlay*, with the modifiers of the object, under their stack: *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project.
 - **OCP-02** *Curves from Edges* goes from the panel *Mesh Overlays*, with its choices *Destination*, *Append* and *Replace*.
@@ -36,12 +37,12 @@ Written: OCP-10, OCP-11 and OCP-14, and OCP-15 to OCP-17 as far as they concern 
 | *Curves drawn on the mesh* | the overlays of the mesh ticked in the block *Input*, as today |
 
 - **OCP-08** Nothing converts the files of before: compatibility starts with the versions 1.x.
-- **OCP-09** On an object with a Remesh Project, *Degrees* leaves out the edges too small for the quads asked for, as *Curves from Edges* does (INS-11); another size of quads makes the computed overlay out of date.
-- **OCP-10** The Forms are a panel of their own, *Forms*, above *Computed Mesh Overlay*, which is above *openclare*: each reads what is above it. *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project. The *Detail Size* and the buttons of the Forms leave the block *Input* for it.
+- **OCP-09** On an object with a Remesh Project, *Degrees* leaves out the edges too small for the faces the panel *Density* asks for, as *Curves from Edges* does (INS-11); another size of quads makes the computed overlay out of date.
+- **OCP-10** The Forms are a panel of their own, *Forms*, above *Density*, then *Computed Mesh Overlay*, then *openclare*: each reads only what is above it. *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project. The *Detail Size* and the buttons of the Forms leave the block *Input* for it.
 - **OCP-11** The checkbox of its header turns the Forms on and off. Off, they are kept and nothing reads them: *Degrees* and the remesh read the source.
 - **OCP-12** *Marked Edges* and *Materials* always read the object, whose marks and materials the Forms do not have.
 - **OCP-13** Turning the Forms on or off, or making or sculpting them again, makes a computed overlay whose *Degrees* are measured on them out of date.
 - **OCP-14** Removing the panel lets the Forms go, after asking if they were sculpted.
-- **OCP-15** Each cross removes its own panel only. The menu *Add Modifier* then offers it again, with its first settings: it lists those of *Forms*, *Computed Mesh Overlay* and *openclare* the object does not have, and *Setup Wizard* while it does not have *openclare*.
-- **OCP-16** *Show openclare In* places the three panels together. Out of the tab of the modifiers, on the tab of the mesh or in the sidebar of the 3D viewport, a button *Add openclare Modifier* stands above them and opens a menu with the same entries, and *Add Modifier* has none of them.
+- **OCP-15** Each cross removes its own panel only, but that of *openclare*, which takes *Density* with it (DEN-03). The menu *Add Modifier* then offers it again, with its first settings: it lists those of *Forms*, *Computed Mesh Overlay* and *openclare* the object does not have, and *Setup Wizard* while it does not have *openclare*.
+- **OCP-16** *Show openclare In* places these panels and *Density* together. Out of the tab of the modifiers, on the tab of the mesh or in the sidebar of the 3D viewport, a button *Add openclare Modifier* stands above them and opens a menu with the same entries, and *Add Modifier* has none of them.
 - **OCP-17** That button is always shown there, greyed out once the object has the three panels; it replaces the panel *openclare* shown today on an object that does not use it.
