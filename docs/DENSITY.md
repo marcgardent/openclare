@@ -11,7 +11,7 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 - **DEN-02** Each panel reads only those above it: *Density* reads the Forms while they are turned on, else the object; *Computed Mesh Overlay* reads the size of the faces in *Density*; *openclare* reads the three.
 - **DEN-03** The panel comes with *openclare* and goes with it. It has no cross, and *Add Modifier* does not list it.
 - **DEN-04** A setting that has no effect with the type and the mode chosen is not shown.
-- **DEN-05** *Ask For*, the choice of the *Output* and *For*, the numbers, the sizes, *Density*, *Factor*, *Adaptive Size*, *Quads per Turn* and *Quads Around Thin Parts* leave the panel *openclare* for this one. The curves followed, *Symmetry*, *Carry*, *Shading* with its *Angle* and the other settings of the block *Remesh* stay there.
+- **DEN-05** *Ask For*, the choice of the *Output* and *For*, the numbers, the sizes, *Density*, *Factor*, *Adaptive Size*, *Quads per Turn* and *Quads Around Thin Parts* leave the panel *openclare* for this one. The *Angle* that cuts the N-gons does too, as *Flat Parts Angle* (DEN-28). The curves followed, *Symmetry* and the other settings of the block *Remesh* stay there; *Carry* and *Shading* go by [SHADING.md](SHADING.md).
 
 ## The type
 
@@ -32,6 +32,7 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 - **DEN-07** A type is listed while the preferences show its level. An object whose type is hidden is remeshed as quads, as today.
 - **DEN-08** By number, the panel shows the number and the same as a share of the faces of the object, the two tied.
 - **DEN-09** By size, it shows one *Size* while *Adaptive* is off, and *Largest* and *Smallest* while it is on. *Size* and *Largest* are the same value, with the same eyedropper.
+- **DEN-28** With the types *N-gon*, the panel shows *Flat Parts Angle*: an edge sharper than it bounds a flat part, and is never inside one face. The *Hard Edges* of *Inspect* and *Snap to Hard Edges* read the same value, whatever the type.
 
 ## Adaptive
 
@@ -66,5 +67,5 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 ## Setting it up
 
 - **DEN-25** *Start Default* and the questions of *Enable Remesh Project* set *Quad Size* with *Adaptive* on, off for *Hard Surface*; the answer *3D print or collision* sets *Decimate*.
-- **DEN-26** The *Shape Presets* set *Adaptive*, *Adaptive Size*, *Quads per Turn* and *Quads Around Thin Parts*. They leave the type, the number, the sizes and the paint as they are.
+- **DEN-26** The *Shape Presets* set *Adaptive*, *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts* and *Flat Parts Angle*. They leave the type, the number, the sizes and the paint as they are.
 - **DEN-27** *Density from Shape* goes, *Make Editable* taking its place. *Make Editable*, *Quads Around Thin Parts* and the triangles made by openclare are stable, no longer Beta.

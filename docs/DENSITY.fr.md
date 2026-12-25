@@ -11,7 +11,7 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 - **DEN-02** Chaque panneau ne lit que ceux au-dessus de lui : *Density* lit les Forms tant qu'elles sont activées, sinon l'objet ; *Computed Mesh Overlay* lit la taille des faces dans *Density* ; *openclare* lit les trois.
 - **DEN-03** Le panneau vient avec *openclare* et part avec lui. Il n'a pas de croix, et *Add Modifier* ne le propose pas.
 - **DEN-04** Un réglage sans effet avec le type et le mode choisis n'est pas affiché.
-- **DEN-05** *Ask For*, le choix de l'*Output* et *For*, les nombres, les tailles, *Density*, *Factor*, *Adaptive Size*, *Quads per Turn* et *Quads Around Thin Parts* quittent le panneau *openclare* pour celui-ci. Les courbes suivies, *Symmetry*, *Carry*, *Shading* avec son *Angle* et les autres réglages du bloc *Remesh* y restent.
+- **DEN-05** *Ask For*, le choix de l'*Output* et *For*, les nombres, les tailles, *Density*, *Factor*, *Adaptive Size*, *Quads per Turn* et *Quads Around Thin Parts* quittent le panneau *openclare* pour celui-ci. L'*Angle* qui découpe les N-gons aussi, sous le nom *Flat Parts Angle* (DEN-28). Les courbes suivies, *Symmetry* et les autres réglages du bloc *Remesh* y restent ; *Carry* et *Shading* suivent [SHADING.fr.md](SHADING.fr.md).
 
 ## Le type
 
@@ -32,6 +32,7 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 - **DEN-07** Un type est proposé tant que les préférences montrent son niveau. Un objet dont le type est caché est remaillé en quads, comme aujourd'hui.
 - **DEN-08** Par nombre, le panneau montre le nombre et la même chose en part des faces de l'objet, les deux liés.
 - **DEN-09** Par taille, il montre une seule *Size* tant qu'*Adaptive* est décoché, *Largest* et *Smallest* quand il est coché. *Size* et *Largest* sont la même valeur, avec la même pipette.
+- **DEN-28** Avec les types *N-gon*, le panneau montre *Flat Parts Angle* : une arête plus vive que lui borde une partie plate, et n'est jamais à l'intérieur d'une face. Les *Hard Edges* d'*Inspect* et *Snap to Hard Edges* lisent la même valeur, quel que soit le type.
 
 ## Adaptive
 
@@ -66,5 +67,5 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 ## Mise en place
 
 - **DEN-25** *Start Default* et les questions de *Enable Remesh Project* règlent *Quad Size* avec *Adaptive* coché, décoché pour *Hard Surface* ; la réponse *3D print or collision* règle *Decimate*.
-- **DEN-26** Les *Shape Presets* règlent *Adaptive*, *Adaptive Size*, *Quads per Turn* et *Quads Around Thin Parts*. Ils laissent le type, le nombre, les tailles et la peinture tels quels.
+- **DEN-26** Les *Shape Presets* règlent *Adaptive*, *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts* et *Flat Parts Angle*. Ils laissent le type, le nombre, les tailles et la peinture tels quels.
 - **DEN-27** *Density from Shape* disparaît, *Make Editable* prend sa place. *Make Editable*, *Quads Around Thin Parts* et les triangles faits par openclare sont stables, et non plus en Beta.
