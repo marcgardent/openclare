@@ -125,9 +125,12 @@ def expect_never_used(owner, never):
 
 
 def click():
-    """What the × does once confirmed."""
+    """What the two × do once confirmed: that of openclare, then that of
+    Forms, which the first leaves."""
     assert bpy.ops.object.openclare_remove.poll()
     assert bpy.ops.object.openclare_remove() == {"FINISHED"}
+    if forms.has_forms(context.active_object):
+        assert bpy.ops.object.openclare_remove_forms() == {"FINISHED"}
 
 
 # Used in every way, then removed: nothing left of it, but the mesh and the
@@ -200,7 +203,7 @@ owner.openclare.detail_size = 0.01
 forms.start(owner)
 assert forms.held(owner) is not None and removal.warning(owner) is None
 shown.holder(owner, "Forms")[forms.SCULPTED] = True
-assert removal.lost(owner) == ["Forms"]
+assert removal.lost(owner) == []
 click()
 assert shown.models_held(owner) == ("Source",)
 
@@ -293,12 +296,13 @@ click()
 assert [each.name for each in source.modifiers] == ["Bevel"] and not panels.in_use(source)
 print("EARLIER VERSIONS: a result, a modifier of before")
 
-# With the panel elsewhere, it stays, to start openclare again.
+# With the panel elsewhere, the button that adds it takes its place.
 setup.enable(source, setup.default_answers())
 place.chosen = lambda: place.SIDEBAR
 place.apply()
 click()
-assert bpy.types.OPENCLARE_PT_panel.poll(context) and not bpy.types.OPENCLARE_PT_input.poll(context)
+assert bpy.types.OPENCLARE_PT_add.poll(context) and panels.addable(source)
+assert not bpy.types.OPENCLARE_PT_panel.poll(context) and not bpy.types.OPENCLARE_PT_input.poll(context)
 
 FOLDER.cleanup()
 openclare.unregister()

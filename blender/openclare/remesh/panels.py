@@ -42,7 +42,7 @@ def draw_buttons(layout, row, operator, icon, settings):
         row.enabled = False
         row.label(text="Sculpting the Forms", icon="SCULPTMODE_HLT")
         return
-    if settings is not None:
+    if settings is not None and forms.has_forms(settings.id_data):
         draw_forms_button(row, settings.id_data)
     if settings is not None and draft_first(settings):
         row.operator(operator, text="Draft", icon="SHADING_WIRE").draft = True
@@ -54,7 +54,7 @@ def draw_buttons(layout, row, operator, icon, settings):
 def draw_forms_button(row, owner, text="Forms"):
     """Forms, before Draft and under the Detail Size (`text`): makes them, or
     shows them once made; while they are made, Stop Forms. Greyed out without
-    a Detail Size."""
+    a Detail Size, and with the Forms turned off."""
     if forms.making(owner):
         row.operator(OPENCLARE_OT_stop_forms.bl_idname, icon="CANCEL",
                      text="Stopping…" if forms.stopping(owner) else "Stop Forms")
@@ -99,18 +99,108 @@ def draw_start(layout):
     buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="", icon="PRESET").wizard = True
 
 
-def draw_menu_entry(menu, context):
-    """In the menu Add Modifier, while the panel is with the modifiers: what
-    starts openclare on an object it is not used on, which has nothing else
-    of it there. No type of modifier can be added to Blender from Python: the
-    entry is the button Start Default."""
+def modifiable(context):
+    """The object shown if the panels of openclare can be added to it: a mesh
+    that is neither a result nor the copy its Forms are sculpted on."""
     owner = object_to_remesh(context)
-    if owner is None or in_use(owner) or not place.with_modifiers():
+    if owner is None or source_of(owner) is not None or forms_sculpt.source_of(owner) is not None:
+        return None
+    return owner
+
+
+def addable(owner):
+    """The entries that add to `owner` a panel it does not have, from the top
+    down: (operator, name, icon, what it is given)."""
+    entries = []
+    if not forms.has_forms(owner):
+        entries.append((removal.OPENCLARE_OT_add_forms.bl_idname, "Forms", {"icon": "MOD_SMOOTH"}, {}))
+    if not in_use(owner):
+        logo = ICONS.get("openclare")
+        entries.append((setup.OPENCLARE_OT_setup.bl_idname, "openclare",
+                        {"icon_value": logo.icon_id if logo is not None else 0}, {"wizard": False}))
+        entries.append((setup.OPENCLARE_OT_setup.bl_idname, "Setup Wizard", {"icon": "PRESET"}, {"wizard": True}))
+    return entries
+
+
+def draw_entries(layout, owner):
+    for operator, text, icon, given in addable(owner):
+        button = layout.operator(operator, text=text, **icon)
+        for name, value in given.items():
+            setattr(button, name, value)
+
+
+def draw_menu_entry(menu, context):
+    """In the menu Add Modifier, while the panels are with the modifiers:
+    those of openclare the object does not have. No type of modifier can be
+    added to Blender from Python: the entries are buttons."""
+    owner = modifiable(context)
+    if owner is None or not place.with_modifiers() or not addable(owner):
         return
-    logo = ICONS.get("openclare")
     menu.layout.separator()
-    menu.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="openclare",
-                         icon_value=logo.icon_id if logo is not None else 0).wizard = False
+    draw_entries(menu.layout, owner)
+
+
+class OPENCLARE_MT_add(bpy.types.Menu):
+    """The panels of openclare the object does not have"""
+
+    bl_label = "Add openclare Modifier"
+    bl_idname = "OPENCLARE_MT_add"
+
+    def draw(self, context):
+        owner = modifiable(context)
+        if owner is not None:
+            draw_entries(self.layout, owner)
+
+
+class OPENCLARE_PT_add(PlacedPanel, bpy.types.Panel):
+    """Out of the tab of the modifiers, where Add Modifier has no entry of
+    openclare: the button that adds its panels"""
+
+    bl_label = "Add openclare Modifier"
+    bl_idname = "OPENCLARE_PT_add"
+    bl_options = {"HIDE_HEADER"}
+
+    @classmethod
+    def poll(cls, context):
+        return not place.with_modifiers() and modifiable(context) is not None
+
+    def draw(self, context):
+        row = self.layout.row()
+        row.enabled = bool(addable(modifiable(context)))
+        row.menu(OPENCLARE_MT_add.bl_idname, icon="ADD")
+
+
+class OPENCLARE_PT_forms(PlacedPanel, bpy.types.Panel):
+    """The source with the details smaller than the Detail Size smoothed out,
+    for what is below to read"""
+
+    bl_label = "Forms"
+    bl_idname = "OPENCLARE_PT_forms"
+
+    @classmethod
+    def poll(cls, context):
+        owner = modifiable(context)
+        return owner is not None and forms.has_forms(owner)
+
+    def draw_header(self, context):
+        owner = object_to_remesh(context)
+        row = self.layout.row()
+        # Not turned off under the hand that sculpts them.
+        row.enabled = forms_sculpt.copy_of(owner) is None
+        row.prop(owner.openclare, "forms_on", text="")
+        draw_logo(self.layout)
+
+    def draw_header_preset(self, context):
+        self.layout.operator(removal.OPENCLARE_OT_remove_forms.bl_idname, text="", icon="X", emboss=False)
+
+    def draw(self, context):
+        owner = object_to_remesh(context)
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        # Turned off, greyed out as a modifier turned off.
+        layout.active = owner.openclare.forms_on
+        draw_forms(layout, owner, owner.openclare)
 
 
 class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
@@ -122,11 +212,12 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        # With the modifiers, only on an object openclare is used on: the menu
-        # Add Modifier starts it (`draw_menu_entry`). An extension (the PRO
-        # edition) hangs panels of its own under this one, for any mesh.
+        # Only on an object openclare is used on: the menu Add Modifier starts
+        # it (`draw_menu_entry`), or out of the modifiers the button above
+        # (`OPENCLARE_PT_add`). An extension (the PRO edition) hangs panels of
+        # its own under this one, for any mesh.
         owner = object_to_remesh(context)
-        return owner is not None and (in_use(owner) or not place.with_modifiers() or bool(extend.EXTENSIONS))
+        return owner is not None and (in_use(owner) or bool(extend.EXTENSIONS))
 
     def draw_header(self, context):
         draw_logo(self.layout)
@@ -184,7 +275,9 @@ def draw_models(layout, owner):
         models = [(name, "SCULPTMODE_HLT" if name == "Forms" else icon) for name, icon in models]
     for name, icon in models:
         button = row.row(align=True)
-        button.enabled = name == "Source" or shown.holder(owner, name) is not None
+        # The Forms turned off are kept, and not offered.
+        off = name == "Forms" and not owner.openclare.forms_on
+        button.enabled = name == "Source" or shown.holder(owner, name) is not None and not off
         button.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
                         depress=current == name).model = name
 
@@ -325,7 +418,6 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
-        draw_forms(layout, owner, settings)
         decimate = decimating(settings)
         draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)
@@ -500,6 +592,9 @@ class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
 CLASSES = (
     OPENCLARE_UL_followed_overlays,
     OPENCLARE_PT_shape_presets,
+    OPENCLARE_MT_add,
+    OPENCLARE_PT_add,
+    OPENCLARE_PT_forms,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,

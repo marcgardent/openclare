@@ -15,6 +15,9 @@ from . import experimental
 
 MODIFIERS, DATA, SIDEBAR = "MODIFIERS", "DATA", "SIDEBAR"
 PANEL = "OPENCLARE_PT_panel"
+# The panels of openclare under no other, from the top down: the button that
+# adds them, out of the modifiers, the panel Forms and that of the remesh.
+TOP = ("OPENCLARE_PT_add", "OPENCLARE_PT_forms", PANEL)
 
 
 def properties(tab):
@@ -86,10 +89,10 @@ def put(cls, said):
 def apply():
     """The panels at the place chosen; nothing to do when they are there."""
     wanted = chosen()
-    top = getattr(bpy.types, PANEL, None)
-    if wanted == STATE["place"] or top is None:
+    top = [getattr(bpy.types, name, None) for name in TOP]
+    if wanted == STATE["place"] or None in top:
         return
-    moved = [top, *hung_under(PANEL, list(registered()))]
+    moved = [*top, *hung_under(PANEL, list(registered()))]
     for cls in reversed(moved):
         bpy.utils.unregister_class(cls)
     STATE["place"] = wanted

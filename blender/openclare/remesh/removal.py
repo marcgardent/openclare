@@ -14,6 +14,7 @@ One step of undo gives it all back.
 
 import bpy
 
+from ..base import generations
 from ..base.objects import object_to_remesh
 from . import convert, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
 from .report import REPORT
@@ -21,6 +22,8 @@ from .results import is_enabled, source_of
 
 # What the add-on registers on every object and the remesh writes there.
 PROPERTIES = ("openclare", "openclare_tmesh", "openclare_source", *shown.HELD.values())
+# The settings of the panel Forms, among those of `openclare`.
+FORMS_SETTINGS = ("forms_added", "forms_on", "detail_size")
 
 
 def removable(owner):
@@ -29,9 +32,9 @@ def removable(owner):
 
 
 def lost(owner):
-    """The models of `owner` that took a run or the artist's hand to make, and
-    go with openclare: not the Forms as the engine made them."""
-    return [name for name in shown.models_held(owner)[1:] if name != forms.MODEL or forms.sculpted(owner)]
+    """The models of `owner` that took a run to make, and go with openclare:
+    not the Forms, which have a panel of their own."""
+    return [name for name in shown.models_held(owner)[1:] if name != forms.MODEL]
 
 
 def warning(owner):
@@ -57,12 +60,24 @@ def remove(owner):
     if convert.give_up(owner):
         # Read only if the removal is undone.
         setup.FOUND[owner.session_uid] = "Hard edges not found: the search was stopped"
-    forms.stop(owner)
-    forms.FAILED.pop(owner.session_uid, None)
     tmesh.views.pop(owner.name, None)
-    shown.release(owner)
+    # The panel Forms stays, with what it holds: its cross alone removes it.
+    kept = forms.has_forms(owner)
+    if kept and shown.holder(owner, forms.MODEL) is not None:
+        for name in ("Draft", "Refined"):
+            shown.drop_model(owner, name)
+    else:
+        shown.release(owner)
     for name in PROPERTIES:
-        owner.property_unset(name)
+        if kept and name == shown.HELD[forms.MODEL]:
+            continue
+        if kept and name == "openclare":
+            for prop in owner.openclare.bl_rna.properties:
+                if prop.identifier not in (*FORMS_SETTINGS, "rna_type", "name"):
+                    owner.openclare.property_unset(prop.identifier)
+            owner.openclare.forms_added = True
+        else:
+            owner.property_unset(name)
     for name in (REPORT, curves.FAILED):
         if name in owner:
             del owner[name]
@@ -76,6 +91,17 @@ def remove(owner):
     listed = curves.overlays_of(owner)
     for overlay in getattr(*listed) if listed is not None else ():
         curves.follow(owner, overlay.name, True)
+
+
+def remove_forms(owner):
+    """Takes the panel Forms off `owner`: its Detail Size and its forms go."""
+    forms.stop(owner)
+    forms.drop(owner)
+    for name in FORMS_SETTINGS:
+        owner.openclare.property_unset(name)
+    if shown.models_held(owner) == ("Source",):
+        shown.release(owner)
+    generations.settings_written(owner)
 
 
 def mesh_used_by_another(owner):
@@ -122,4 +148,54 @@ class OPENCLARE_OT_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (OPENCLARE_OT_remove,)
+class OPENCLARE_OT_add_forms(bpy.types.Operator):
+    """Add the panel Forms: the source with its small details smoothed out"""
+
+    bl_idname = "object.openclare_add_forms"
+    bl_label = "Forms"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        return owner is not None and owner.is_editable and not forms.has_forms(owner)
+
+    def execute(self, context):
+        object_to_remesh(context).openclare.forms_added = True
+        return {"FINISHED"}
+
+
+class OPENCLARE_OT_remove_forms(bpy.types.Operator):
+    """Remove the panel Forms: its Detail Size and the Forms go"""
+
+    bl_idname = "object.openclare_remove_forms"
+    bl_label = "Remove Forms"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    @classmethod
+    def poll(cls, context):
+        owner = object_to_remesh(context)
+        if owner is None or not owner.is_editable or not forms.has_forms(owner):
+            return False
+        if job.running_on(owner):
+            cls.poll_message_set("Stop the remesh first")
+            return False
+        if forms_sculpt.copy_of(owner) is not None:
+            cls.poll_message_set("Its Forms are being sculpted: Done or Cancel first")
+            return False
+        return True
+
+    def invoke(self, context, event):
+        if not forms.sculpted(object_to_remesh(context)):
+            return self.execute(context)
+        return context.window_manager.invoke_confirm(
+            self, event, title="Remove Forms", message="The sculpt of the Forms will be lost",
+            confirm_text="Remove", icon="WARNING")
+
+    def execute(self, context):
+        remove_forms(object_to_remesh(context))
+        curves.redraw_views()
+        return {"FINISHED"}
+
+
+CLASSES = (OPENCLARE_OT_remove, OPENCLARE_OT_add_forms, OPENCLARE_OT_remove_forms)

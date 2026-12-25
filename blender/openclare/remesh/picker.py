@@ -322,7 +322,7 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         what = STATE["what"]
         apply(owner.openclare, square.size, what)
         if what == "DETAIL":
-            self.report({"INFO"}, f"openclare: Detail Size {length_text(context, square.size)}: press Forms to make them")
+            self.report({"INFO"}, f"openclare: Detail Size {length_text(context, square.size)}: press Make Forms")
         else:
             for hook in list(PICKED):
                 hook(owner, square.size)
