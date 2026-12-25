@@ -50,7 +50,7 @@ def write_curves(owner, name, curves):
     new overlay of the mesh of `owner` named after `name`, the active one,
     and returns it. All of them, or no overlay is made."""
     mesh = owner.data
-    active = mesh.mesh_overlays.active
+    active = mesh.oc1_overlays.active
     overlay = loops.add_layer(mesh, name)
     try:
         for k, (called, points, closed, values) in enumerate(curves):
@@ -63,8 +63,8 @@ def write_curves(owner, name, curves):
             # stays on the edges.
             edit_session.give_points(bpy.context, owner, k)
     except Exception:
-        mesh.mesh_overlays.items.remove(len(mesh.mesh_overlays.items) - 1)
-        loops.put(mesh.mesh_overlays, "active", active)
+        mesh.oc1_overlays.items.remove(len(mesh.oc1_overlays.items) - 1)
+        loops.put(mesh.oc1_overlays, "active", active)
         raise
     hooks.overlay_written(owner, overlay)
     loops.redraw_views()

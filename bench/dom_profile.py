@@ -177,8 +177,8 @@ def setup():
         one.select_set(False)
     bpy.context.view_layer.objects.active = target
     target.select_set(True)
-    target.openclare.target = "COUNT"
-    target.openclare.quads = QUADS
+    target.oc1_settings.target = "COUNT"
+    target.oc1_settings.quads = QUADS
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
         bpy.ops.view3d.view_axis(type="FRONT")

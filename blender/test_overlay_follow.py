@@ -5,10 +5,7 @@ active after, its curves are already where they should be. The line between
 two control points is laid again on the surface as it is now (SEG-02,
 SUI-02), and twice gives the same (SUI-12). The pieces of a face cut have
 each a number of their own, so that deleting the one under a curve cuts it
-(FAC-09), an undo in Edit Mode taking nothing away. A file whose inactive
-overlays were left behind by an openclare of before: they follow where they
-can, else are laid on the mesh with all their points, and the status bar
-says so.
+(FAC-09), an undo in Edit Mode taking nothing away.
 
 Run with blender -b --factory-startup --python-exit-code 1 --python blender/test_overlay_follow.py"""
 
@@ -66,7 +63,7 @@ def drawn(owner, points, closed, tolerance=0.02):
 
 
 def overlay(owner, n):
-    return owner.data.mesh_overlays.items[n]
+    return owner.data.oc1_overlays.items[n]
 
 
 def line(owner, n, k=0):
@@ -104,14 +101,14 @@ def three_overlays(owner):
         loops.add_layer(owner.data, f"Overlay {n}")
         drawn(owner, ring(z), True)
     overlay(owner, 2).show = False
-    owner.data.mesh_overlays.active = 0
+    owner.data.oc1_overlays.active = 0
     looks()
 
 
 def every_overlay_follows():
     owner = ball()
     three_overlays(owner)
-    assert all(one.items[0].anchored for one in owner.data.mesh_overlays.items), "an overlay not active is not anchored"
+    assert all(one.items[0].anchored for one in owner.data.oc1_overlays.items), "an overlay not active is not anchored"
     before = [controls(owner, n) for n in range(3)]
     bend(owner, twisted)
     looks()
@@ -119,10 +116,10 @@ def every_overlay_follows():
         off = numpy.linalg.norm(controls(owner, n) - twisted(before[n]), axis=1).max()
         assert off < 2e-3, f"overlay {n} did not follow ({off:.3f} off)"
         assert off_surface(owner, line(owner, n)) < 1e-5, f"the line of overlay {n} left the surface"
-    assert owner.data.mesh_overlays.active == 0, "following changed the active overlay"
+    assert owner.data.oc1_overlays.active == 0, "following changed the active overlay"
     # Made active after: already in its place.
     there = line(owner, 1)
-    owner.data.mesh_overlays.active = 1
+    owner.data.oc1_overlays.active = 1
     looks()
     assert numpy.array_equal(there, line(owner, 1)), "a curve moved when its overlay was made active"
 
@@ -151,15 +148,15 @@ def pins_of_two_overlays():
         drawn(owner, [(0.0, -math.cos(a), math.sin(a)) for a in (-0.6 + 1.2 * k / 60 for k in range(61))], False)
         said = pins.pin_inside(bpy.context, owner, {}, [0, 1], lambda place: place[1] < 0.0)
         assert "Pinned" in said, said
-    owner.data.mesh_overlays.active = 0
+    owner.data.oc1_overlays.active = 0
     looks()
     there = [controls(owner, 1, k) for k in range(2)]
     # In overlay 1, worked in after overlay 0, nothing was dragged.
-    owner.data.mesh_overlays.active = 1
+    owner.data.oc1_overlays.active = 1
     moved = edit_session.impose(bpy.context, owner, {0}, settle=True)
     assert not moved and all(numpy.array_equal(a, controls(owner, 1, k)) for k, a in enumerate(there)), \
         "a point of one overlay was taken for one of another"
-    owner.data.mesh_overlays.active = 0
+    owner.data.oc1_overlays.active = 0
     bend(owner, lambda points: twisted(points) * (1.0, 1.3, 1.0))
     looks()
     for n in range(2):
@@ -356,61 +353,9 @@ def undone_in_edit_mode():
     looks()
 
 
-def left_behind():
-    """A file saved with inactive overlays left behind."""
-    said = []
-    anchor_say, anchor.say = anchor.say, lambda context, text: said.append(text)
-    try:
-        # The vertices moved since: the anchors of the file say where.
-        owner = ball()
-        three_overlays(owner)
-        before = [controls(owner, n) for n in range(3)]
-        bend(owner, twisted)
-        folder = pathlib.Path(tempfile.mkdtemp())
-        bpy.ops.wm.save_as_mainfile(filepath=str(folder / "moved.blend"))
-        bpy.ops.wm.open_mainfile(filepath=str(folder / "moved.blend"))
-        looks()
-        owner = bpy.context.active_object
-        for n in range(3):
-            off = numpy.linalg.norm(controls(owner, n) - twisted(before[n]), axis=1).max()
-            assert off < 2e-3, f"overlay {n} of the file did not catch up ({off:.3f} off)"
-        assert len(said) == 1 and "Overlay 1, Overlay 2" in said[0], said
-        # The faces changed since, some deleted: nothing taken away from the
-        # overlays left behind, their curves on what is left, and said.
-        said.clear()
-        owner = ball()
-        three_overlays(owner)
-        counts = [len(controls(owner, n)) for n in range(3)]
-        where = controls(owner, 1)[0]
-        mesh = bmesh.new()
-        mesh.from_mesh(owner.data)
-        bmesh.ops.delete(mesh, geom=[f for f in mesh.faces if numpy.linalg.norm(numpy.array(f.calc_center_median()) - where) < 0.2],
-                         context="FACES")
-        mesh.to_mesh(owner.data)
-        mesh.free()
-        bpy.ops.wm.save_as_mainfile(filepath=str(folder / "cut.blend"))
-        bpy.ops.wm.open_mainfile(filepath=str(folder / "cut.blend"))
-        looks()
-        owner = bpy.context.active_object
-        assert [len(one.items) for one in owner.data.mesh_overlays.items] == [1, 1, 1]
-        assert [len(controls(owner, n)) for n in range(3)] == counts, "a curve left behind lost points at the opening"
-        assert overlay(owner, 1).items[0].closed
-        assert all(one.items[0].anchored == anchor.key_of(bpy.context, owner) for one in owner.data.mesh_overlays.items)
-        assert off_surface(owner, controls(owner, 1)) < 1e-5
-        assert len(said) == 1 and "Overlay 1" in said[0], said
-        # From then on as any other: opened again, nothing is said.
-        said.clear()
-        bpy.ops.wm.save_as_mainfile(filepath=str(folder / "cut.blend"))
-        bpy.ops.wm.open_mainfile(filepath=str(folder / "cut.blend"))
-        looks()
-        assert not said, said
-    finally:
-        anchor.say = anchor_say
-
-
 FAILED = []
 for case in (every_overlay_follows, same_twice, pins_of_two_overlays, faces_deleted_under_inactive, line_laid_again,
-             far_carried, torn_kept, lone_point_kept, pieces_numbered, undone_in_edit_mode, left_behind):
+             far_carried, torn_kept, lone_point_kept, pieces_numbered, undone_in_edit_mode):
     try:
         case()
         print(f"FOLLOW {case.__name__}: holds")

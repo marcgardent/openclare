@@ -31,7 +31,7 @@ import numpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from ..base import engine, generations
+from ..base import engine, generations, keys
 from ..base.objects import object_of, scale_of, stretch_of
 from . import shown
 from .request import engine_input
@@ -40,23 +40,23 @@ from .settings import BASE_PRESET
 MODEL = "Forms"
 # The point of the source nearest to each vertex of the forms, in the space
 # of the object.
-ON_SOURCE = "openclare_on_source"
+ON_SOURCE = keys.ON_SOURCE
 # What the forms held were made for, on their holder: the Detail Size and
 # the scale of the object (`key_of`).
-KEY = "openclare_forms_key"
+KEY = keys.FORMS_KEY
 # The generation of the shape (`generations`) each object's forms were made
 # from in this session, by its `session_uid` and the name of their holder
 # (`made_at`): a copy of an object has forms of its own.
 # Forms of a file opened are taken as made from its shape, as saved.
 MADE_AT = {}
 # How long the forms held took to make, in seconds, on their holder.
-SECONDS = "openclare_forms_seconds"
+SECONDS = keys.FORMS_SECONDS
 # On the holder of forms the artist sculpted: they are theirs, never made
 # again but by Make Forms Again.
-SCULPTED = "openclare_forms_sculpted"
+SCULPTED = keys.FORMS_SCULPTED
 # Another each time forms are made or sculpted, on their holder: what was found
 # on them is of these (`computed`).
-STAMP = "openclare_forms_stamp"
+STAMP = keys.FORMS_STAMP
 # The forms being made, by the `session_uid` of their object.
 JOBS = {}
 # Why the last forms of an object could not be made, by its `session_uid`.
@@ -66,13 +66,13 @@ FAILED = {}
 def size_of(owner):
     """The Detail Size set on `owner`, its Forms turned on or off, in the units
     of the scene; 0 for none."""
-    return owner.openclare.detail_size if owner is not None else 0.0
+    return owner.oc1_settings.detail_size if owner is not None else 0.0
 
 
 def detail_of(owner):
     """The Detail Size `owner` is read with, in the units of the scene; 0 for
     none, and with its Forms turned off."""
-    return size_of(owner) if owner is not None and owner.openclare.forms_on else 0.0
+    return size_of(owner) if owner is not None and owner.oc1_settings.forms_on else 0.0
 
 
 def has_forms(owner):
@@ -80,7 +80,7 @@ def has_forms(owner):
     Forms before there was one."""
     if owner is None or owner.type != "MESH":
         return False
-    return owner.openclare.forms_added or size_of(owner) > 0.0 or shown.holder(owner, MODEL) is not None
+    return owner.oc1_settings.forms_added or size_of(owner) > 0.0 or shown.holder(owner, MODEL) is not None
 
 
 def engine_detail(owner):
@@ -466,7 +466,7 @@ def start(owner):
 def turned(owner):
     """The checkbox of the panel Forms was clicked. Off, the forms being made
     are given up, and the object shows its source rather than them."""
-    if not isinstance(owner, bpy.types.Object) or owner.type != "MESH" or owner.openclare.forms_on:
+    if not isinstance(owner, bpy.types.Object) or owner.type != "MESH" or owner.oc1_settings.forms_on:
         return
     stop(owner)
     if shown.modifier_of(owner) is not None and shown.choice(owner) == MODEL:

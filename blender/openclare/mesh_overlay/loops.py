@@ -11,11 +11,6 @@ away from is laid on the surface again at the next remesh. Each point also
 keeps where it lies on the mesh (`anchor`), so that a loop follows a sculpt
 that keeps the faces.
 
-Before the loops, the lines were curve objects, children of the mesh, drawn
-by Draw Curve and Cut Volume. They are no longer read by a remesh; Convert
-Curves to Loops makes those of a file of before loops, one per stretch, and
-takes the curve objects away.
-
 Each loop is drawn with the quads along it (`loop_quads`): a row either
 side, of the size the project asks for, `h(p)` (`SizeField`): the sizes the
 shape calls for as the engine reads it, one size for the whole surface until
@@ -30,7 +25,7 @@ import math
 import bpy
 import numpy
 
-from ..base import bezier, generations, mesh_surface, old_properties
+from ..base import bezier, generations, keys, mesh_surface
 from ..base.objects import object_to_remesh
 from . import attributes, hooks, pin_cycles
 
@@ -251,8 +246,7 @@ class NoOverlay:
 
 
 NO_OVERLAY = NoOverlay()
-# The name of the overlay a mesh is given when it has none, and of the one
-# the curves of a file of before the overlays go to (`migrate`).
+# The name of the overlay a mesh is given when it has none.
 FIRST = "Overlay"
 
 
@@ -284,13 +278,13 @@ class working_in:
 def layer_index(mesh):
     """The index of the active overlay of `mesh`, or of the one worked in
     (`working_in`)."""
-    return WORKED.get(mesh.as_pointer(), mesh.mesh_overlays.active) if WORKED else mesh.mesh_overlays.active
+    return WORKED.get(mesh.as_pointer(), mesh.oc1_overlays.active) if WORKED else mesh.oc1_overlays.active
 
 
 def layer(mesh):
     """The active overlay of `mesh`, the one the tools draw in, or the one
     worked in (`working_in`); `NO_OVERLAY` if it has none."""
-    overlays = mesh.mesh_overlays
+    overlays = mesh.oc1_overlays
     index = layer_index(mesh)
     return overlays.items[index] if 0 <= index < len(overlays.items) else NO_OVERLAY
 
@@ -300,7 +294,7 @@ def overlay_of(curve):
     # Looked for by hand first: Blender finds the path of a property by going
     # over those of the mesh, its vertices and faces with them, half a second
     # for 100,000 faces in Edit Mode.
-    for one in getattr(curve.id_data, "mesh_overlays", NO_OVERLAY).items:
+    for one in getattr(curve.id_data, keys.OVERLAYS, NO_OVERLAY).items:
         if any(other == curve for other in one.items):
             return one
     path = curve.path_from_id()
@@ -314,7 +308,7 @@ NEW_OVERLAY = []
 
 def add_layer(mesh, name=FIRST):
     """A new overlay of `mesh`, named after `name`, made the active one."""
-    overlays = mesh.mesh_overlays
+    overlays = mesh.oc1_overlays
     taken = {one.name for one in overlays.items}
     unique, number = name, 1
     while unique in taken:
@@ -344,41 +338,7 @@ def hidden_said(mesh):
 
 def shown_layers(mesh):
     """The overlays of `mesh` whose curves are drawn."""
-    return [one for one in mesh.mesh_overlays.items if one.show]
-
-
-def take_back_old():
-    """The curves of the files of before saved by Blender 5 or later put where
-    `migrate` and `old_curves` read them (`base.old_properties`). A mesh that
-    has overlays is left as it is: its curves of before are in them already,
-    or were drawn again."""
-    old_properties.take_back(bpy.types.Mesh, "openclare_loops",
-                             [mesh for mesh in bpy.data.meshes if not mesh.mesh_overlays.items])
-    old_properties.take_back(bpy.types.Object, "openclare_curve",
-                             [drawn for drawn in bpy.data.objects if drawn.type == "CURVE"])
-
-
-def migrate(mesh):
-    """The curves of a file of before the overlays (`Mesh.openclare_loops`,
-    read as the ID property the file kept) moved to an overlay of their own,
-    named `FIRST`. Returns it; None if `mesh` had none."""
-    old = mesh.get("openclare_loops")
-    if old is None or mesh.library is not None or not hasattr(old, "to_dict"):
-        return None
-    kept = old.to_dict()
-    curves, made = kept.pop("items", []), None
-    if not isinstance(curves, list) or not all(isinstance(curve, dict) for curve in curves):
-        # Not curves an openclare wrote: left where they are.
-        return None
-    if curves:
-        made = add_layer(mesh)
-        made["items"] = curves
-        for key, value in kept.items():
-            # Its own name is the one it was just given.
-            if key not in {"name", "known_name"}:
-                made[key] = value
-    del mesh["openclare_loops"]
-    return made
+    return [one for one in mesh.oc1_overlays.items if one.show]
 
 
 def marks_of(loop):
@@ -612,7 +572,7 @@ def owner_shown(context):
         return None
     source = hooks.source_of(active)
     owner = source if source is not None else active
-    if owner.type != "MESH" or not any(one.items for one in owner.data.mesh_overlays.items):
+    if owner.type != "MESH" or not any(one.items for one in owner.data.oc1_overlays.items):
         return None
     return owner
 
@@ -621,83 +581,6 @@ def chosen(mesh):
     """The loop chosen in the list of the loops of `mesh`; None if none is."""
     project = layer(mesh)
     return project.items[project.active] if 0 <= project.active < len(project.items) else None
-
-
-def old_curves(owner):
-    """The curve objects an openclare of before the loops drew on `owner`:
-    its children that are curves and carry their marks (`openclare_curve`,
-    kept by the file as it was, whose properties are no longer registered)."""
-    return [drawn for drawn in owner.children if drawn.type == "CURVE" and "openclare_curve" in drawn]
-
-
-def old_curves_of(owner):
-    """The lines of the curves of `old_curves`, in the space of `owner`, and
-    the marks of each: for each stretch of each curve, its points and
-    whether it closes on itself; alongside, its marks (sharp, seam).
-    Curves are taken as they are seen, modifiers applied: a Shrinkwrap is
-    what kept a curve on a model."""
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    into_owner = owner.matrix_world.inverted()
-    curves, marks = [], []
-    for drawn in old_curves(owner):
-        told = drawn["openclare_curve"]
-        marked = attributes.marks_of(told)
-        evaluated = drawn.evaluated_get(depsgraph)
-        mesh = evaluated.to_mesh()
-        if mesh is None:
-            continue
-        matrix = into_owner @ evaluated.matrix_world
-        points = [matrix @ vertex.co for vertex in mesh.vertices]
-        # A curve comes out as chains of edges, one per stretch.
-        joined = [[] for _ in points]
-        for edge in mesh.edges:
-            a, b = edge.vertices
-            joined[a].append(b)
-            joined[b].append(a)
-        evaluated.to_mesh_clear()
-        taken = [False] * len(points)
-        ends = [v for v in range(len(points)) if len(joined[v]) == 1]
-        for start in ends + list(range(len(points))):
-            if taken[start] or not joined[start]:
-                continue
-            chain, previous, current = [start], None, start
-            taken[start] = True
-            while True:
-                onward = [v for v in joined[current] if v != previous and not taken[v]]
-                if not onward:
-                    break
-                previous, current = current, onward[0]
-                taken[current] = True
-                chain.append(current)
-            closed = len(chain) > 2 and chain[0] in joined[chain[-1]]
-            curves.append((numpy.array([tuple(points[v]) for v in chain], numpy.float32), closed))
-            marks.append(marked)
-    return curves, marks
-
-
-class OPENCLARE_OT_curves_to_loops(bpy.types.Operator):
-    """Make the curve objects an older openclare drew on this object curves of its active Mesh Overlay, one per
-    stretch, their marks kept, and take the curve objects away"""
-
-    bl_idname = "object.openclare_curves_to_loops"
-    bl_label = "Convert Old Curves"
-    bl_options = {"REGISTER", "UNDO"}
-
-    @classmethod
-    def poll(cls, context):
-        owner = object_to_remesh(context)
-        return owner is not None and owner.type == "MESH" and bool(old_curves(owner))
-
-    def execute(self, context):
-        owner = object_to_remesh(context)
-        curves, marks = old_curves_of(owner)
-        for (points, closed), marked in zip(curves, marks):
-            add(owner.data, points, closed, marked)
-        drawn = old_curves(owner)
-        for curve in drawn:
-            bpy.data.objects.remove(curve)
-        self.report({"INFO"}, f"openclare: {len(curves)} curves made of {len(drawn)} curve objects")
-        return {"FINISHED"}
 
 
 class OPENCLARE_OT_loops_clear(bpy.types.Operator):
@@ -748,7 +631,7 @@ class OPENCLARE_OT_mesh_overlay_remove(bpy.types.Operator):
         return owner is not None and owner.type == "MESH" and layer(owner.data) is not NO_OVERLAY
 
     def execute(self, context):
-        overlays = object_to_remesh(context).data.mesh_overlays
+        overlays = object_to_remesh(context).data.oc1_overlays
         overlays.items.remove(overlays.active)
         overlays.active = min(overlays.active, len(overlays.items) - 1)
         redraw_views()
@@ -774,7 +657,6 @@ CLASSES = (
     OpenclareLoop,
     MeshOverlay,
     MeshOverlays,
-    OPENCLARE_OT_curves_to_loops,
     OPENCLARE_OT_loops_clear,
     OPENCLARE_OT_mesh_overlay_add,
     OPENCLARE_OT_mesh_overlay_remove,
@@ -787,10 +669,10 @@ def register():
     attributes.annotate(OpenclareLoop, update=written)
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Mesh.mesh_overlays = bpy.props.PointerProperty(type=MeshOverlays)
+    bpy.types.Mesh.oc1_overlays = bpy.props.PointerProperty(type=MeshOverlays)
 
 
 def unregister():
-    del bpy.types.Mesh.mesh_overlays
+    del bpy.types.Mesh.oc1_overlays
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

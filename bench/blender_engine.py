@@ -19,16 +19,11 @@ EXPORTS = {"export_grid_uv": True, "export_atlas_uv": True, "export_sharp_edges"
 
 
 def setting(settings, name):
-    """A setting of the object, whether the add-on has it or the scene only
-    keeps it as an ID property: a collection, or None, for the curves. A
-    scene saved by openclare 0.1 kept its settings in the scene, not in the
-    object: the add-on gives the object those it has, and the others are
-    read from the scene here."""
+    """A setting of the object, whether the add-on has it or the object only
+    keeps it as an ID property: a collection, or None, for the curves."""
     if name in settings.bl_rna.properties:
         return getattr(settings, name)
     value = settings.get(name)
-    if value is None:
-        value = bpy.context.scene.openclare.get(name)
     if name in EXPORTS:
         return EXPORTS[name] if value is None else bool(value)
     return value
@@ -104,7 +99,7 @@ def remesh(original):
     """Remeshes `original` with every setting its scene keeps. Returns the
     mesh datablock made and what the engine said of the run. Raises
     `engine.EngineError` if no mesh is made."""
-    settings = original.openclare
+    settings = original.oc1_settings
     evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
     source = evaluated.to_mesh()
     try:

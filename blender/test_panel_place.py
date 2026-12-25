@@ -125,7 +125,7 @@ assert not panel("panel").poll(bpy.context) and not entry()
 # Elsewhere: always the panel, no entry in the menu, and everything hung
 # under it goes along; from any place to any other.
 bpy.context.view_layer.objects.active = owner
-before = owner.openclare.quads
+before = owner.oc1_settings.quads
 for where in (place.DATA, place.SIDEBAR, place.MODIFIERS, place.SIDEBAR, place.DATA, place.DATA, place.MODIFIERS):
     choose(where)
     expect_at(where)
@@ -135,7 +135,7 @@ for where in (place.DATA, place.SIDEBAR, place.MODIFIERS, place.SIDEBAR, place.D
     assert not panel("panel").poll(bpy.context)
     assert panel("add").poll(bpy.context) == (where != place.MODIFIERS)
     assert entry() == (ENTRY if where == place.MODIFIERS else [])
-assert owner.openclare.quads == before and owner.openclare.project_enabled
+assert owner.oc1_settings.quads == before and owner.oc1_settings.project_enabled
 
 # Unregistered from anywhere, the classes are as they were written: the
 # add-ons register again, the one that hangs its panel after this one.

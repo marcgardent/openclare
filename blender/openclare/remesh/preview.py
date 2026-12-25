@@ -203,7 +203,7 @@ def key_of(owner):
     """What the edges of `owner` depend on: which object, its shape, and its
     settings; its scale too where sizes are asked for, in the units of the
     scene."""
-    settings = experimental.effective(owner.openclare)
+    settings = experimental.effective(owner.oc1_settings)
     key = shape_key_of(owner) + tuple(getattr(settings, name) for name in WATCHED)
     if settings.target == "SIZE":
         key += tuple(owner.matrix_world.to_scale())
@@ -316,7 +316,7 @@ def start(owner, key, now):
         # read there.
         try:
             engine_settings, _ = engine_settings_of(owner, None, None, weights=False)
-            engine_settings["edge_angle"] = round(math.degrees(owner.openclare.hard_edge_angle), 4)
+            engine_settings["edge_angle"] = round(math.degrees(owner.oc1_settings.hard_edge_angle), 4)
             given = None if shape is not None else forms.given_of(owner, depsgraph)
         except engine.EngineError as error:
             state.error = str(error)
@@ -330,12 +330,12 @@ def start(owner, key, now):
     evaluated = shown.evaluated(owner, depsgraph)
     # The mesh is read for a new shape, or for the weights of the density
     # painted on it.
-    source = evaluated.to_mesh() if shape is None or owner.openclare.density_group else None
+    source = evaluated.to_mesh() if shape is None or owner.oc1_settings.density_group else None
     try:
         engine_settings, density = engine_settings_of(owner, evaluated, source)
         # The angle of the object, whatever the remesh reads: the hard edges
         # it shows are those that would be made curves of.
-        engine_settings["edge_angle"] = round(math.degrees(owner.openclare.hard_edge_angle), 4)
+        engine_settings["edge_angle"] = round(math.degrees(owner.oc1_settings.hard_edge_angle), 4)
         given = None if shape is not None else engine_input(
             source, BASE_PRESET, engine_settings, density, copy=True, stretch=stretch_of(owner)
         )

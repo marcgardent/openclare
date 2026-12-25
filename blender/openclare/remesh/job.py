@@ -173,7 +173,7 @@ class Background:
             self.report({"ERROR"}, f"openclare: {error}")
             return {"CANCELLED"}
         original = self.target(context)
-        if decimating(original.openclare):
+        if decimating(original.oc1_settings):
             # Blender's own, and quick: no thread.
             return self.done(context, self.decimate(context, original))
         self.original, self.workspace = original, context.workspace
@@ -301,7 +301,7 @@ class Background:
         refined mesh: for the refined mesh, in place, with loops to close,
         when the object holds no draft yet. A draft it holds is kept as it
         is: the run makes the refined mesh alone."""
-        return (self.in_place(original) and draft_first(original.openclare) and not getattr(self, "draft", False)
+        return (self.in_place(original) and draft_first(original.oc1_settings) and not getattr(self, "draft", False)
                 and shown.holder(original, "Draft") is None)
 
     def in_place(self, original):
@@ -309,7 +309,7 @@ class Background:
         `shown`), rather than into an object of their own: for a click, not
         a script (the bench, the tests read the result as an object); not for
         Remesh Again on a result of an earlier version, nor while an extension (the PRO edition) is to take the result on."""
-        settings = original.openclare
+        settings = original.oc1_settings
         # Triangles (Decimate) have no draft: they are the Refined model.
         return (getattr(self, "clicked", False) and self.drafts
                 and (draft_first(settings) or settings.output == "TRIANGLES") and not extend.EXTENSIONS)

@@ -71,9 +71,9 @@ bmesh.ops.subdivide_edges(made, edges=made.edges[:], cuts=7, use_grid_fill=True)
 made.to_mesh(fine)
 made.free()
 cube.data = fine
-cube.openclare.project_enabled = True
-cube.openclare.target, cube.openclare.largest_quad = "SIZE", 0.5
-cube.openclare.detail_size = 0.2
+cube.oc1_settings.project_enabled = True
+cube.oc1_settings.target, cube.oc1_settings.largest_quad = "SIZE", 0.5
+cube.oc1_settings.detail_size = 0.2
 bpy.ops.object.openclare_make_forms()
 source = positions_of(cube.data)
 holder = forms.held(cube)
@@ -133,11 +133,11 @@ given = forms.given_of(cube, context.evaluated_depsgraph_get())
 assert numpy.allclose(given.forms[0], sculpt, atol=1e-5)
 assert forms.status_of(cube)[0] == "Forms sculpted"
 # A new Detail Size, or none, leaves it as it is.
-cube.openclare.detail_size = 0.3
+cube.oc1_settings.detail_size = 0.3
 assert forms.held(cube) == holder and not forms.making(cube)
-cube.openclare.detail_size = 0.0
+cube.oc1_settings.detail_size = 0.0
 assert shown.holder(cube, "Forms") == holder
-cube.openclare.detail_size = 0.2
+cube.oc1_settings.detail_size = 0.2
 assert forms.held(cube) == holder
 print("KEPT: the source changed, other Detail Sizes, none: the sculpt stays")
 

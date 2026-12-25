@@ -24,7 +24,7 @@ Une courbe de Mesh Overlay a le même squelette. Ses points de contrôle, du pre
 
 | | Grease Pencil v3 | Courbe de Mesh Overlay |
 |---|---|---|
-| Une courbe | une plage de points d'un dessin | une courbe d'un calque de `mesh.mesh_overlays` |
+| Une courbe | une plage de points d'un dessin | une courbe d'un calque de `mesh.oc1_overlays` |
 | Son début et sa fin | premier et dernier point | premier et dernier point de contrôle |
 | Fermée | `cyclic` | `closed` |
 | Genre de courbe | Bezier, Poly, NURBS, Catmull-Rom | Bezier ; Poly pour une courbe sans point de contrôle (plus bas) |

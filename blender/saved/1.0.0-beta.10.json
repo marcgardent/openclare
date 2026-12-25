@@ -5,7 +5,6 @@
    8
   ]
  ],
- "curve objects": [],
  "density groups": [
   "painted"
  ],
@@ -182,6 +181,8 @@
  "settings.followed": 2,
  "settings.followed[0].name": "Overlay",
  "settings.followed[1].name": "Details",
+ "settings.forms_added": true,
+ "settings.forms_on": false,
  "settings.hard_edge_angle": 1.0236,
  "settings.largest_quad": 0.5,
  "settings.output": "TRIANGLES",
@@ -196,8 +197,5 @@
  "settings.symmetry": "X",
  "settings.target": "SIZE",
  "settings.triangles_for": "SHAPE",
- "settings.use_hard_edges": true,
- "settings.use_marked_seams": true,
- "settings.use_marked_sharp": true,
  "settings.volume_fit": 0.5
 }

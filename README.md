@@ -151,13 +151,16 @@ remesh follows ([docs/MESH_OVERLAY.md](docs/MESH_OVERLAY.md));
   their points and their pins; *Mirror* X, Y or Z mirrors all its curves.
 - The *Curves* panel, under *Mesh Overlays*, lists the curves of the active overlay as the outliner
   lists collections: a checkbox takes one out of the remesh, an eye hides it. The *Curve* panel
-  below sets the curve chosen: its marks, *Follow* (*Strict*: the quads keep to it, or nothing is made and it is named; *Loose*: they follow it where they can), and *Mirror* X, Y, Z. Curve objects drawn by an
-  older openclare are told there, and *Convert Old Curves* makes them curves of the overlay.
+  below sets the curve chosen: its marks, *Follow* (*Strict*: the quads keep to it, or nothing is made and it is named; *Loose*: they follow it where they can), and *Mirror* X, Y, Z.
+
+openclare 1.x does not read what 0.x kept in a `.blend` (settings, overlays, poles, models). Such a
+file is said to hold it as it is opened and in the panels of the objects concerned, and nothing of it
+is changed: to go on with that work, use the version of openclare that made it.
 
 Under the settings, the panel says how the last run went: how many quads, and, as a warning, what
 did not go as asked (far fewer quads than asked for, a part that could not be meshed, hard edges
 let go, halves of a symmetric result that meet across their quads).
-A *SubD Cage*, or a result made by an older openclare, is an object of its own: its panel names
+A *SubD Cage* is an object of its own: its panel names
 the original, the arrow selects it, and *Remesh Again* remeshes the original with the settings it
 has now, in place of the result, which keeps its name and place.
 

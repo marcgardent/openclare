@@ -56,7 +56,7 @@ class Kept:
         changed."""
         if self.curves is None:
             return
-        project = self.owner.data.mesh_overlays.items[self.index]
+        project = self.owner.data.oc1_overlays.items[self.index]
         if curves_of(project) != self.curves:
             project.items.clear()
             for said, columns, controls in self.curves:

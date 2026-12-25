@@ -100,7 +100,7 @@ def placed_key(owner):
 def size_in_force(context, owner):
     """The side a square has before it is sized: the Largest asked for now,
     or, before there is one, the edge of as many equal squares as Quads."""
-    given = owner.openclare.largest_quad
+    given = owner.oc1_settings.largest_quad
     return given if given > 0.0 else size_of_quads(owner, context.evaluated_depsgraph_get())
 
 
@@ -120,7 +120,7 @@ def along_face(owner, mesh, polygon, normal):
 def detail_in_force(context, owner):
     """The width a disc has before it is sized: the Detail Size set, or a
     quarter of the size a square would have."""
-    given = owner.openclare.detail_size
+    given = owner.oc1_settings.detail_size
     return given if given > 0.0 else 0.25 * size_in_force(context, owner)
 
 
@@ -320,7 +320,7 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
 
     def finish(self, context, owner, square):
         what = STATE["what"]
-        apply(owner.openclare, square.size, what)
+        apply(owner.oc1_settings, square.size, what)
         if what == "DETAIL":
             self.report({"INFO"}, f"openclare: Detail Size {length_text(context, square.size)}: press Make Forms")
         else:

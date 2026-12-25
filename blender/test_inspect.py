@@ -25,7 +25,7 @@ from openclare.remesh import experimental, helices, live_patches, poles, shown, 
 
 openclare.register()
 context = bpy.context
-boxes = context.scene.openclare_inspect
+boxes = context.scene.oc1_inspect
 
 # The panel, in the sidebar of the 3D viewport, tab openclare.
 panel = bpy.types.OPENCLARE_PT_inspect
@@ -85,14 +85,14 @@ assert overlay.parts_drawn(context, owner) == (True, True, True)
 # The model shown applied: outside the tool, nothing, checkboxes or not;
 # the tool still draws them, to start again.
 draft = bpy.data.objects.new("draft", owner.data.copy())
-owner.openclare_draft = draft
+owner.oc1_draft = draft
 assert shown.modifier_of(owner) is None and shown.applied(owner) and hooks.ended(owner)
 assert overlay.parts_drawn(context, owner) == (True, True, True)
 bpy.ops.wm.tool_set_by_id(name="builtin.select_box", space_type="VIEW_3D")
 boxes.curves = boxes.symmetry = True
 assert overlay.parts_drawn(context, owner) == (False, False, False)
 assert overlay.mirrored_shown(context) is None, "the mirror of an ended project is drawn"
-owner.openclare_draft = None
+owner.oc1_draft = None
 assert overlay.mirrored_shown(context) is owner
 boxes.curves = boxes.symmetry = False
 
@@ -143,7 +143,7 @@ assert [(how, shape.path) for how, shape in kept.laid] == [("fill", "layout/patc
 assert tmesh.laid_for(context)[1] is kept and tmesh.summary(context) is None
 assert kept.laid[0][1].indices.tolist() == [0, 1, 2, 0, 2, 3] and kept.laid[1][1].counts.tolist() == [4]
 # Not among the custom properties the artist sees.
-assert "openclare_tmesh" in owner.bl_rna.properties and owner.bl_rna.properties["openclare_tmesh"].is_runtime
+assert "oc1_tmesh" in owner.bl_rna.properties and owner.bl_rna.properties["oc1_tmesh"].is_runtime
 boxes.patches = False
 assert tmesh.summary(context) is None
 
@@ -254,7 +254,7 @@ bpy.ops.wm.open_mainfile(filepath=str(folder / "with.blend"))
 context = bpy.context
 monkey = bpy.data.objects[name]
 context.view_layer.objects.active = monkey
-context.scene.openclare_inspect.patches = True
+context.scene.oc1_inspect.patches = True
 assert tmesh.summary(context) is None
 _, read = tmesh.laid_for(context)
 assert [(how, shape.path) for how, shape in read.laid] == [(how, shape.path) for how, shape in laid]
@@ -267,7 +267,7 @@ for (_, before), (_, after) in zip(kept, read.laid):
 bpy.ops.wm.open_mainfile(filepath=str(folder / "without.blend"))
 context = bpy.context
 context.view_layer.objects.active = bpy.data.objects[name]
-context.scene.openclare_inspect.patches = True
+context.scene.oc1_inspect.patches = True
 assert tmesh.summary(context) == "Patches: remesh the object to see its T-mesh"
 shutil.rmtree(folder)
 

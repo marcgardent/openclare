@@ -40,7 +40,6 @@
 - **INS-15** With a mirror, only the curves that reach the drawn side are kept.
 - **INS-16** The remesh follows the overlay written at once.
 - **INS-17** The questions of *Enable Remesh Project* write as curves the edges their answers name; *Start Default* writes none.
-- **INS-18** A file whose old settings had the remesh read the edges directly is told that they are no longer read.
 
 ## Forms
 

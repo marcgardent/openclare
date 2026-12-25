@@ -46,9 +46,9 @@ assert mirror.axis_of(ball) is None and mirror.drawn_side(ball) is None
 modifier = ball.modifiers.new("Mirror", "MIRROR")
 modifier.use_axis = (False, True, False)
 assert mirror.axis_of(ball) == 1, mirror.axis_of(ball)
-ball.openclare.symmetry = "Z"
+ball.oc1_settings.symmetry = "Z"
 assert mirror.axis_of(ball) == 2, mirror.axis_of(ball)
-ball.openclare.symmetry = "NONE"
+ball.oc1_settings.symmetry = "NONE"
 modifier.show_viewport = False
 assert mirror.axis_of(ball) is None
 modifier.show_viewport = True

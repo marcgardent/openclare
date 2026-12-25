@@ -209,8 +209,8 @@ def corner_clean():
 def say(expected, what):
     def step():
         assert [one for one in SAID if one] == expected, (what, SAID)
-        assert not len(cube().data.mesh_overlays.items) or not any(
-            len(one.items) for one in cube().data.mesh_overlays.items), what
+        assert not len(cube().data.oc1_overlays.items) or not any(
+            len(one.items) for one in cube().data.oc1_overlays.items), what
         assert len(computed.curves_of(cube())) == STATE["count"], what
         print(f"CLICK: {what}: {expected}")
     return step
@@ -252,7 +252,7 @@ def redone():
 def remesh():
     owner = cube()
     assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
-    owner.openclare.quads = 200
+    owner.oc1_settings.quads = 200
     STATE["until"], STATE["phases"] = time.monotonic() + LONGEST, []
     assert computed.out_of_date(owner)
     with in_view():
@@ -270,7 +270,7 @@ def remeshed():
 def remesh_stopped():
     owner = cube()
     shown.ensure_source(owner)
-    owner.openclare.quads = 260
+    owner.oc1_settings.quads = 260
     STATE["stamp"], STATE["models"] = computed.of(owner).stamp, shown.models_held(owner)
     with in_view():
         assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}

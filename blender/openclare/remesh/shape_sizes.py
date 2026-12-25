@@ -39,7 +39,7 @@ STATE = {
 def shape_key(owner, mesh):
     """What the measure of `owner` depends on, `mesh` being its mesh as it
     is seen: its shape, the settings of the shape and the density painted."""
-    settings = owner.openclare
+    settings = owner.oc1_settings
     painted = (settings.density_group, round(settings.density_factor, 6)) if settings.density_group else None
     return (
         owner.name, generations.generation_of(owner.name), len(mesh.vertices), len(mesh.polygons),
@@ -50,7 +50,7 @@ def shape_key(owner, mesh):
 def reading_of(owner):
     """What the sizes are read for, in the units of the mesh of `owner`:
     the Largest and the Smallest with Sizes, else the number of quads."""
-    settings = owner.openclare
+    settings = owner.oc1_settings
     if settings.target == "SIZE" and settings.largest_quad > 0.0:
         scale = scale_of(owner)
         return ("sizes", settings.largest_quad / scale, smallest_of(settings) / scale)
@@ -61,7 +61,7 @@ def given_of(owner, evaluated, mesh):
     """What the engine measures `owner` from: copies of the positions and the
     triangles of `mesh`, the mesh of `evaluated`, `owner` as it is seen; the
     settings of the shape; and the density painted, if any."""
-    settings = owner.openclare
+    settings = owner.oc1_settings
     mesh.calc_loop_triangles()
     positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
     mesh.vertices.foreach_get("co", positions)

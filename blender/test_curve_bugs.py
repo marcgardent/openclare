@@ -118,7 +118,7 @@ def overlays_apart():
     with in_view():
         bpy.ops.object.openclare_loops_delete()
     same(before, "Delete Point with nothing chosen")
-    owner().data.mesh_overlays.active = 0
+    owner().data.oc1_overlays.active = 0
     assert selection.chosen(owner()), "the choice of the first overlay is kept"
 
 

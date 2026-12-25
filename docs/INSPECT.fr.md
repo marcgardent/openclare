@@ -40,7 +40,6 @@
 - **INS-15** Avec un miroir, seules les courbes qui atteignent le côté dessiné sont gardées.
 - **INS-16** Le remaillage suit aussitôt le calque écrit.
 - **INS-17** Les questions de *Enable Remesh Project* écrivent en courbes les arêtes que désignent les réponses ; *Start Default* n'en écrit aucune.
-- **INS-18** Si les anciens réglages d'un fichier faisaient lire directement les arêtes, le panneau dit qu'ils ne sont plus lus.
 
 ## Forms
 

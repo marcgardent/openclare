@@ -15,7 +15,7 @@ def decimated(context, original):
     its symmetry, and its painted density kept denser (a weight of 1 is
     kept, 0 goes first: Decimate reads them the other way round); and the
     report of the run, said as the engine's is."""
-    settings = original.openclare
+    settings = original.oc1_settings
     started = time.perf_counter()
     # Its own shape, with all its modifiers.
     shown.ensure_source(original)

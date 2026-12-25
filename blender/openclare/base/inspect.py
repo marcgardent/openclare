@@ -24,6 +24,8 @@ belongs to the window manager.
 
 import bpy
 
+from . import keys
+
 
 def redraw_views(_settings=None, _context=None):
     for window in bpy.context.window_manager.windows:
@@ -126,7 +128,7 @@ def of(context=None):
     """The checkboxes of the scene of `context` (of Blender's context by
     default)."""
     scene = getattr(context or bpy.context, "scene", None)
-    found = getattr(scene, "openclare_inspect", None)
+    found = getattr(scene, keys.INSPECT, None)
     return found if found is not None else Defaults()
 
 
@@ -139,9 +141,9 @@ def active_tool(context):
 
 def register():
     bpy.utils.register_class(OpenclareInspect)
-    bpy.types.Scene.openclare_inspect = bpy.props.PointerProperty(type=OpenclareInspect)
+    bpy.types.Scene.oc1_inspect = bpy.props.PointerProperty(type=OpenclareInspect)
 
 
 def unregister():
-    del bpy.types.Scene.openclare_inspect
+    del bpy.types.Scene.oc1_inspect
     bpy.utils.unregister_class(OpenclareInspect)

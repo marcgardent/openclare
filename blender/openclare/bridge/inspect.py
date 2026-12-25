@@ -63,7 +63,7 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        boxes = context.scene.openclare_inspect
+        boxes = context.scene.oc1_inspect
         layout.label(text="Inputs")
         column = layout.column(align=True)
         column.prop(boxes, "curves")
@@ -87,7 +87,7 @@ class OPENCLARE_PT_inspect(bpy.types.Panel):
         if wm.openclare_show_hard_edges and owner is not None:
             row = column.row(align=True)
             row.separator(factor=2.0)
-            row.prop(owner.openclare, "hard_edge_angle")
+            row.prop(owner.oc1_settings, "hard_edge_angle")
             said = preview.status_text()
             if said:
                 column.label(text=said, icon="INFO")

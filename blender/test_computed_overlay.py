@@ -71,7 +71,7 @@ def length(made):
 def state_of(mesh):
     """The mesh and its overlays, to see that neither changed."""
     return computed.signature(mesh), [
-        (one.name, [[tuple(point.co) for point in loop.points] for loop in one.items]) for one in mesh.mesh_overlays.items]
+        (one.name, [[tuple(point.co) for point in loop.points] for loop in one.items]) for one in mesh.oc1_overlays.items]
 
 
 # OCP-01: a panel of its own, that needs no Remesh Project; its first settings.
@@ -82,7 +82,7 @@ owner = context.active_object
 assert not PANEL.poll(context) and not computed.has(owner)
 assert bpy.ops.object.openclare_add_computed() == {"FINISHED"}
 settings = computed.of(owner)
-assert PANEL.poll(context) and not owner.openclare.project_enabled
+assert PANEL.poll(context) and not owner.oc1_settings.project_enabled
 assert not bpy.ops.object.openclare_add_computed.poll()
 assert settings.marked and settings.sharp and settings.seam and settings.degrees and settings.materials
 assert abs(settings.angle - math.radians(30.0)) < 1e-6 and settings.measured_on == "FORMS"
@@ -112,7 +112,7 @@ assert len(made) == 12 and all(len(curve.points) == 2 and not curve.closed for c
 assert all(curve.source == "DEGREES" and not (curve.sharp or curve.seam or curve.locked) for curve in made)
 assert made[0].name == "Degrees 1" and computed.status_of(owner)[0] == "12 curves"
 # CPT-12: neither the mesh nor its overlays change.
-assert state_of(owner.data) == before and not len(owner.data.mesh_overlays.items)
+assert state_of(owner.data) == before and not len(owner.data.oc1_overlays.items)
 computed.of(owner).angle = math.radians(95.0)
 assert computed.status_of(owner)[0] == "Out of date: a setting changed"
 assert len(computed.curves_of(owner)) == 12, "shown until the next Compute"
@@ -234,13 +234,13 @@ print("OUT OF DATE: the mesh, its modifiers")
 owner = cube()
 only(owner, "DEGREES")
 compute(owner)
-owner.openclare.symmetry = "X"
+owner.oc1_settings.symmetry = "X"
 assert computed.status_of(owner)[0] == "Out of date: the mirror changed"
 made = compute(owner)
 assert len(made) == 8 and all(curve.points[:, 0].max() > 0.0 for curve in made)
 # Their mirror images are drawn with them.
 assert len(computed_drawn.lines_of(owner)) == 12
-owner.openclare.symmetry = "NONE"
+owner.oc1_settings.symmetry = "NONE"
 print("MIRROR: one side computed, both drawn")
 
 # OCP-09: with a Remesh Project, the edges too small for the quads are left
@@ -259,16 +259,16 @@ owner = large
 bpy.ops.object.openclare_add_computed()
 only(owner, "DEGREES")
 assert len(compute(owner)) == 24, "no Remesh Project: every edge"
-owner.openclare.project_enabled = True
+owner.oc1_settings.project_enabled = True
 assert computed.status_of(owner)[0] == "Out of date: the quad size changed"
-owner.openclare.quads = 200
+owner.oc1_settings.quads = 200
 made = compute(owner)
 assert len(made) == 12, len(made)
-owner.openclare.quads = 300
+owner.oc1_settings.quads = 300
 assert computed.status_of(owner)[0] == "Out of date: the quad size changed"
 only(owner, "MARKED")
 compute(owner)
-owner.openclare.quads = 400
+owner.oc1_settings.quads = 400
 assert computed.changed(owner) is None, "the size leaves out no marked edge"
 print("SIZES: too small for the quads, left out")
 
@@ -293,16 +293,16 @@ rough = len(compute(owner))
 assert rough > 100, rough
 bpy.ops.object.openclare_add_forms()
 assert computed.changed(owner) is None, "no Detail Size yet"
-owner.openclare.detail_size = 0.3
+owner.oc1_settings.detail_size = 0.3
 assert settings.measured_now == "FORMS" and computed.status_of(owner)[0] == "Out of date: the Forms changed"
 assert forms.held(owner) is None
 smooth = len(compute(owner))
 assert forms.held(owner) is not None and shown.choice(owner) == "Source", "made first, not shown"
 assert smooth < rough / 10, (smooth, rough)
-owner.openclare.forms_on = False
+owner.oc1_settings.forms_on = False
 assert settings.measured_now == "SOURCE" and settings.measured_on == "FORMS"
 assert computed.status_of(owner)[0] == "Out of date: the Forms changed"
-owner.openclare.forms_on = True
+owner.oc1_settings.forms_on = True
 assert computed.changed(owner) is None
 forms.start(owner)
 assert computed.status_of(owner)[0] == "Out of date: the Forms changed", "made again"
@@ -315,10 +315,10 @@ compute(owner)
 settings.measured_now = "SOURCE"
 assert settings.measured_on == "SOURCE" and computed.changed(owner) == "a setting changed"
 assert len(compute(owner)) == rough
-owner.openclare.forms_on = False
+owner.oc1_settings.forms_on = False
 assert computed.changed(owner) is None, "not measured on them"
 # OCP-12: the marks are read on the object, whatever the Forms.
-owner.openclare.forms_on = True
+owner.oc1_settings.forms_on = True
 settings.measured_now = "FORMS"
 only(owner, "MARKED")
 assert len(compute(owner)) == 1
@@ -331,7 +331,7 @@ for edge in edges_at(owner, 2, 1, 1):
     edge.use_edge_sharp = True
 touched(owner)
 bpy.ops.object.openclare_add_forms()
-owner.openclare.detail_size = 0.1
+owner.oc1_settings.detail_size = 0.1
 made = compute(owner)
 assert computed.counts(owner)["MARKED"] == 1 and length(
     [curve for curve in made if curve.source == "DEGREES" and (abs(curve.points[:, 2] - 1.0) < 1e-4).all()]) == 0
@@ -424,9 +424,9 @@ computed.of(owner).followed = True
 
 # OCP-06: a remesh computes them first when they are out of date, and not when
 # they are not followed.
-owner.data.mesh_overlays.items[0].items.clear()
-owner.openclare.project_enabled = True
-owner.openclare.quads = 300
+owner.data.oc1_overlays.items[0].items.clear()
+owner.oc1_settings.project_enabled = True
+owner.oc1_settings.quads = 300
 assert computed.out_of_date(owner)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = context.active_object
@@ -434,7 +434,7 @@ assert computed.changed(owner) is None and result is not owner and not computed.
 on_top = sum(1 for edge in result.data.edges if edge.use_edge_sharp)
 assert on_top >= 8, on_top
 context.view_layer.objects.active = owner
-owner.openclare.quads = 320
+owner.oc1_settings.quads = 320
 computed.of(owner).followed = False
 stamp = computed.of(owner).stamp
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -458,7 +458,7 @@ computed.of(owner).angle = 1.0
 assert computed.changed(owner) and APPLY.poll(), "out of date, they are applied as shown"
 bpy.ops.ed.undo_push(message="before")
 assert APPLY() == {"FINISHED"}
-overlays = owner.data.mesh_overlays
+overlays = owner.data.oc1_overlays
 assert [one.name for one in overlays.items] == ["Face", "Computed"] and overlays.active == 1
 assert not computed.has(owner) and not PANEL.poll(context)
 applied = overlays.items[1].items
@@ -470,7 +470,7 @@ assert curves.followed(owner) == ["Face", "Computed"]
 bpy.ops.ed.undo_push(message="Apply")
 bpy.ops.ed.undo()
 owner = context.active_object
-assert [one.name for one in owner.data.mesh_overlays.items] == ["Face"]
+assert [one.name for one in owner.data.oc1_overlays.items] == ["Face"]
 assert len(computed.curves_of(owner)) == len(made) and computed.changed(owner) == "a setting changed"
 # Not followed, the overlay it becomes is not either; one that cannot be
 # written leaves everything as it was.
@@ -488,7 +488,7 @@ try:
     computed.apply(owner)
 except ValueError:
     pass
-assert state_of(owner.data) == before and owner.data.mesh_overlays.active == 0 and len(computed.curves_of(owner)) == len(made)
+assert state_of(owner.data) == before and owner.data.oc1_overlays.active == 0 and len(computed.curves_of(owner)) == len(made)
 openclare.mesh_overlay.edit_session.give_points = give_points
 assert computed.apply(owner) == "Computed" and curves.followed(owner) == ["Face"]
 print("APPLY: a new overlay, one step of undo")
@@ -533,5 +533,5 @@ assert time.monotonic() - began < 1.0, "read again at each draw"
 print(f"LARGE: {len(owner.data.polygons):,} faces in {took:.1f} s")
 
 openclare.unregister()
-assert not hasattr(bpy.types.Object, "openclare_computed")
+assert not hasattr(bpy.types.Object, "oc1_computed")
 print("COMPUTED OVERLAY OK")

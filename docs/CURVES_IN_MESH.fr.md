@@ -22,7 +22,7 @@ Un point garde les **trois sommets d'un triangle** et **deux de ses trois poids*
 | `co` | 3 flottants | Position dans l'espace de l'objet |
 | `anchor_vertices` | 3 entiers | Indices a, b, c des sommets d'un triangle |
 | `anchor_weights` | 2 flottants | u (poids de b), v (poids de c) ; a reçoit 1 − u − v |
-| `anchor_face` | entier | Le numéro caché de la face, `.openclare_face`, qui sert seulement à savoir si la face a été supprimée. 0 si inconnu |
+| `anchor_face` | entier | Le numéro caché de la face, `.oc1_face`, qui sert seulement à savoir si la face a été supprimée. 0 si inconnu |
 
 Les points de contrôle ajoutent `left_frame` et `right_frame` pour leurs poignées. La courbe stocke `anchored`, une clé de la topologie. Source : [courbes.py, lignes 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 

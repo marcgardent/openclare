@@ -75,7 +75,7 @@ def make(model, sharp):
         empty_file()
         made = read_obj(obj_path(model), model)
     activate(made)
-    settings = made.openclare
+    settings = made.oc1_settings
     shape = "hard-surface" if sharp else "organic"
     for name, value in openclare.remesh.settings.SHAPES[shape].items():
         setattr(settings, name, value)

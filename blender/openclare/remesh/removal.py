@@ -14,15 +14,15 @@ One step of undo gives it all back.
 
 import bpy
 
-from ..base import generations
+from ..base import generations, keys
 from ..base.objects import object_to_remesh
 from . import computed, convert, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
 from .report import REPORT
 from .results import is_enabled, source_of
 
 # What the add-on registers on every object and the remesh writes there.
-PROPERTIES = ("openclare", "openclare_tmesh", "openclare_source", *shown.HELD.values())
-# The settings of the panel Forms, among those of `openclare`.
+PROPERTIES = (keys.SETTINGS, keys.TMESH, keys.SOURCE, *shown.HELD.values())
+# The settings of the panel Forms, among those of the settings.
 FORMS_SETTINGS = ("forms_added", "forms_on", "detail_size")
 
 
@@ -71,18 +71,18 @@ def remove(owner):
     for name in PROPERTIES:
         if kept and name == shown.HELD[forms.MODEL]:
             continue
-        if kept and name == "openclare":
-            for prop in owner.openclare.bl_rna.properties:
+        if kept and name == keys.SETTINGS:
+            for prop in owner.oc1_settings.bl_rna.properties:
                 if prop.identifier not in (*FORMS_SETTINGS, "rna_type", "name"):
-                    owner.openclare.property_unset(prop.identifier)
-            owner.openclare.forms_added = True
+                    owner.oc1_settings.property_unset(prop.identifier)
+            owner.oc1_settings.forms_added = True
         else:
             owner.property_unset(name)
     for name in (REPORT, curves.FAILED):
         if name in owner:
             del owner[name]
     if not mesh_used_by_another(owner):
-        owner.data.property_unset("openclare_poles")
+        owner.data.property_unset(keys.POLES)
         for curve in curves.every_item(owner):
             if curves.LET_GO in curve:
                 del curve[curves.LET_GO]
@@ -104,7 +104,7 @@ def remove_forms(owner):
     forms.stop(owner)
     forms.drop(owner)
     for name in FORMS_SETTINGS:
-        owner.openclare.property_unset(name)
+        owner.oc1_settings.property_unset(name)
     if shown.models_held(owner) == ("Source",):
         shown.release(owner)
     generations.settings_written(owner)
@@ -167,7 +167,7 @@ class OPENCLARE_OT_add_forms(bpy.types.Operator):
         return owner is not None and owner.is_editable and not forms.has_forms(owner)
 
     def execute(self, context):
-        object_to_remesh(context).openclare.forms_added = True
+        object_to_remesh(context).oc1_settings.forms_added = True
         return {"FINISHED"}
 
 

@@ -10,7 +10,6 @@ from mathutils.kdtree import KDTree
 from ..base import engine
 from ..base.objects import object_to_remesh, scale_of
 from . import shown
-from .legacy import adopt_preset, adopt_scene_settings
 from .results import source_of
 from .settings import BASE_PRESET, OpenclareSettings, shape_of, smallest_of
 
@@ -98,9 +97,7 @@ class OPENCLARE_OT_density_from_shape(bpy.types.Operator):
         and they are off, the shape is read with the Adaptive Size and the
         Quads per Turn that were switched off."""
         owner = object_to_remesh(context)
-        adopt_scene_settings(context.scene)
-        settings = owner.openclare
-        adopt_preset(settings)
+        settings = owner.oc1_settings
         factor = settings.density_factor
         if factor <= 1.0:
             self.report({"ERROR"}, "openclare: a Factor of 1 gives the paint no effect: raise it")

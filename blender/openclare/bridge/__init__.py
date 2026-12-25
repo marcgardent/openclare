@@ -33,9 +33,9 @@ What it tells:
 - the hard edges the snap of the curves and Pull to Hard Edges keep to: on
   an object with forms made, those the remesh finds on its forms
   (`hard_edges_of`), as Openclare Inspect shows them;
-- the curves of a file of before the overlays go to an overlay of their
-  own, mirrored as the remesh's Symmetry was, and followed by the objects
-  of the mesh (`migrate_overlays`).
+- a file is looked over as it is opened: what is damaged in its overlays is
+  left out (`mesh_overlay.stored`), and data of openclare 0.x are said to
+  be there, and left as they are (`base.old_data`).
 """
 
 import math
@@ -43,7 +43,7 @@ import math
 import bpy
 import numpy
 
-from ..base import errors, icons, views
+from ..base import errors, icons, old_data, views
 from ..base.icons import free_icons, load_icons
 from ..mesh_overlay import (
     anchor, attributes, column, convert as overlay_convert, edit, hooks, loops, mirror, overlay,
@@ -53,7 +53,6 @@ from ..remesh import (
     computed, computed_drawn, convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
     picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
-from ..remesh.legacy import after_loading
 from ..remesh.results import is_enabled
 from . import inspect as inspect_panel
 
@@ -61,7 +60,7 @@ CLASSES = (*settings.CLASSES, *computed.CLASSES, *density.CLASSES, *operators.CL
            *removal.CLASSES, *panels.CLASSES)
 
 # What the remesh reads of each curve, kept by the overlay as attributes of
-# its curves under these names, which files of before kept them by.
+# its curves under these names.
 ATTRIBUTES = (
     # As a collection of the outliner has them: the checkbox that takes a
     # curve out of the remesh.
@@ -102,7 +101,7 @@ SOURCES = [
 
 def overlay_written(owner, into):
     """Curves converted into an overlay: the remesh of `owner` follows it."""
-    settings.follow(owner.openclare, into.name, True)
+    settings.follow(owner.oc1_settings, into.name, True)
 
 
 def convert_into(owner, key, angle=None, without=(), **options):
@@ -192,14 +191,14 @@ def followed(owner):
     """The Mesh Overlays whose curves the remesh of `owner` follows, named in
     its settings, in the order of the mesh; a name the mesh has no overlay
     of is passed over."""
-    names = set(settings.followed_names(owner.openclare))
-    return [one for one in owner.data.mesh_overlays.items if one.name in names]
+    names = set(settings.followed_names(owner.oc1_settings))
+    return [one for one in owner.data.oc1_overlays.items if one.name in names]
 
 
 def overlays_of(owner):
     """Where the overlays of the mesh of `owner` are, for its setting that
     names those followed; None if it has none."""
-    overlays = owner.data.mesh_overlays
+    overlays = owner.data.oc1_overlays
     return (overlays, "items") if overlays.items else None
 
 
@@ -216,43 +215,34 @@ def overlay_added(mesh, made):
     """A new overlay of a mesh: followed by the objects of the mesh at once,
     as the curves drawn in it are meant for the remesh."""
     for obj in users_of(mesh):
-        settings.follow(obj.openclare, made.name, True)
+        settings.follow(obj.oc1_settings, made.name, True)
 
 
 def overlay_renamed(mesh, old, new):
     """An overlay renamed: followed under its new name."""
     for obj in users_of(mesh):
-        settings.rename_followed(obj.openclare, old, new)
+        settings.rename_followed(obj.oc1_settings, old, new)
 
 
-def migrate_overlays():
-    """The curves of the meshes of a file of before the overlays moved to an
-    overlay of their own (`loops.migrate`), mirrored as the remesh's Symmetry
-    of an object of the mesh was: then one setting mirrored both. An object
-    that follows no overlay while its mesh has some follows the active one;
-    the one overlay an object of before named is among those it follows. What
-    cannot be used of all these is then taken out (`stored`)."""
-    loops.take_back_old()
-    for mesh in bpy.data.meshes:
-        made = loops.migrate(mesh)
-        users = users_of(mesh)
-        if made is not None and users:
-            axis = settings.symmetry_axis(users[0])
-            if axis is not None:
-                made.mirror = "XYZ"[axis]
-        active = loops.layer(mesh)
-        for obj in users:
-            if not settings.followed_names(obj.openclare) and active is not loops.NO_OVERLAY:
-                settings.follow(obj.openclare, active.name, True)
-            settings.adopt_followed(obj.openclare)
+def looked_over():
+    """The open file looked over, once: what cannot be used of its overlays
+    taken out and said, and the data of openclare 0.x said to be there."""
     stored.look_over(bpy.data.meshes)
+    if old_data.found():
+        print(old_data.MESSAGE)
+        # After the file is read: its windows are not there before.
+        bpy.app.timers.register(say_old_data, first_interval=OLD_SAID_AFTER)
+
+
+def say_old_data():
+    anchor.say(bpy.context, old_data.MESSAGE, OLD_SAID_FOR)
 
 
 @bpy.app.handlers.persistent
 @errors.guarded
-def overlays_after_loading(*_):
-    """Another file: the curves of a file of before the overlays moved."""
-    migrate_overlays()
+def after_loading(*_):
+    """Another file."""
+    looked_over()
 
 
 @bpy.app.handlers.persistent
@@ -270,16 +260,18 @@ def forget_closed_file(*_):
 def adopt_open_file():
     """The file open when the add-on is enabled, taken over as one being
     read is."""
-    after_loading()
-    overlays_after_loading()
-    shown.adopt_holders()
+    looked_over()
 
 
 HANDLERS = (
     (bpy.app.handlers.load_post, forget_closed_file),
     (bpy.app.handlers.load_post, after_loading),
-    (bpy.app.handlers.load_post, overlays_after_loading),
 )
+
+# How long after a file is opened the data of openclare 0.x are said, and
+# for how long they stay in the status bar, in seconds.
+OLD_SAID_AFTER = 0.5
+OLD_SAID_FOR = 20.0
 
 # The rows of quads along the curves, as the panel of the curves last asked
 # for them (`list_header`), for the rows of its list (`curve_said`).
@@ -288,7 +280,7 @@ LISTED = {"rows": []}
 
 def original_of(obj):
     """The object `obj` was remeshed from, whose curves it shows."""
-    return getattr(obj, "openclare_source", None)
+    return getattr(obj, "oc1_source", None)
 
 
 def list_header(layout, owner):
@@ -306,7 +298,7 @@ def list_header(layout, owner):
 def curve_said(owner, loop, index):
     """In the row of a curve: the quads along it, and whether some cannot be
     laid; nothing for a curve of an overlay the remesh does not follow."""
-    if loops.overlay_of(loop).name not in settings.followed_names(owner.openclare):
+    if loops.overlay_of(loop).name not in settings.followed_names(owner.oc1_settings):
         return (False, None)
     # The rows are those of the curves of every overlay followed, in turn,
     # after those computed.
@@ -330,7 +322,7 @@ def hard_edges_of(owner):
     holder = forms.held(owner)
     if holder is None:
         return None
-    angle = owner.openclare.hard_edge_angle
+    angle = owner.oc1_settings.hard_edge_angle
     key = (holder.name, holder.get(forms.KEY), holder.data.as_pointer(), len(holder.data.vertices),
            bool(holder.get(forms.SCULPTED)), forms.made_at(owner), round(math.degrees(angle), 4))
 
@@ -373,14 +365,14 @@ def install_hooks():
         loops_of=lambda owner, axis: sent_lines(followed_items(owner), axis),
         names_of=lambda owner, axis: sent_names(followed_items(owner), axis),
         followed=lambda owner: [one.name for one in followed(owner)],
-        follow=lambda owner, name, on: settings.follow(owner.openclare, name, on),
+        follow=lambda owner, name, on: settings.follow(owner.oc1_settings, name, on),
         convert=convert_into,
         write=lambda owner, name, made: overlay_convert.write_curves(owner, name, made).name,
         drawn_side=drawn_side,
         owner_shown=loops.owner_shown,
         redraw_views=loops.redraw_views,
         items=followed_items,
-        every_item=lambda owner: computed.curves_of(owner) + items_of(owner.data, list(owner.data.mesh_overlays.items)),
+        every_item=lambda owner: computed.curves_of(owner) + items_of(owner.data, list(owner.data.oc1_overlays.items)),
         points_of=loops.points_of,
         sent=sent,
         lines_of=loops.lines_of,
@@ -434,10 +426,11 @@ def register(package, folder):
     experimental.register(poles.tools)
     place.register()
     computed.register()
-    bpy.types.Object.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
-    # Where files of 0.1 kept the settings: read once, then given to objects.
-    bpy.types.Scene.openclare = bpy.props.PointerProperty(type=settings.OpenclareSettings)
-    bpy.types.Object.openclare_source = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_settings = bpy.props.PointerProperty(type=settings.OpenclareSettings)
+    # The name the presets write the settings through, theirs and those the
+    # user saved; nothing is kept in the file under it.
+    bpy.types.Object.openclare = property(lambda self: self.oc1_settings)
+    bpy.types.Object.oc1_source = bpy.props.PointerProperty(
         name="Original",
         description="The object this one was remeshed from: what Remesh Again remeshes",
         type=bpy.types.Object,
@@ -482,10 +475,10 @@ def unregister(folder):
     for handlers, handler in HANDLERS:
         if handler in handlers:
             handlers.remove(handler)
-    del bpy.types.Object.openclare_source
+    del bpy.types.Object.oc1_source
     del bpy.types.Object.openclare
+    del bpy.types.Object.oc1_settings
     computed.unregister()
-    del bpy.types.Scene.openclare
     curve_panels.unregister()
     inspect_panel.unregister()
     panels.unregister()

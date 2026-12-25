@@ -63,8 +63,7 @@ def handle_lines(context, owner, loop, ends):
 
 def points_shown(loop):
     """The places of the control points of `loop`, an array of n by 3; of an
-    open loop that has none yet (one an older version converted, a stroke kept
-    as drawn), its two ends, which `take` makes its first and last ones."""
+    open loop that has none yet (a stroke kept as drawn), its two ends, which `take` makes its first and last ones."""
     if not len(loop.controls) and not loop.closed and len(loop.points) >= 2:
         return loops.points_of(loop)[[0, -1]]
     places = numpy.empty(3 * len(loop.controls), numpy.float32)

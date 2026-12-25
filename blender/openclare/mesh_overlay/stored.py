@@ -71,8 +71,7 @@ def mend_points(overlay):
     ids, kinds, targets, axes = (
         numpy.concatenate([read(curve.controls, name, 1, numpy.int32)[:, 0] for curve in overlay.items])
         for name in ("id", "pin_kind", "pin_target", "mirror_axis"))
-    # The kind 1, of before, is taken away by the first edit (`pin_cycles.tidy`).
-    lost = (kinds != pin_cycles.NONE) & (kinds != 1) & ~on_cycles(ids, kinds, targets)
+    lost = (kinds != pin_cycles.NONE) & ~on_cycles(ids, kinds, targets)
     astray = (axes < 0) | (axes > 3)
     for n in numpy.flatnonzero(lost).tolist():
         pin_cycles.unpin(controls[n])
@@ -118,7 +117,7 @@ def look_over(meshes):
     and said once for them all."""
     curves = points = 0
     for mesh in meshes:
-        for overlay in mesh.mesh_overlays.items:
+        for overlay in mesh.oc1_overlays.items:
             curves += leave_out(overlay)
             points += mend_points(overlay)
     if curves or points:

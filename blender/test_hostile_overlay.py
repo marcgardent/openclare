@@ -70,21 +70,21 @@ def seed():
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
     bpy.context.active_object.name = "ball"
     owner = ball()
-    owner.openclare.quads = 2000
+    owner.oc1_settings.quads = 2000
     for name, strokes in (("First", [(ring(0.0), True), (arc(0.2), False), (arc(-0.2), False), (ring(0.7), True)]),
                           ("Second", [(ring(-0.6), True)])):
         loops.add_layer(owner.data, name)
         for points, closed in strokes:
             draw.kept(bpy.context, owner, points, closed, MARKS, None, 0.02)
-    owner.data.mesh_overlays.active = 0
+    owner.data.oc1_overlays.active = 0
     looks()
-    first = owner.data.mesh_overlays.items[0].items
+    first = owner.data.oc1_overlays.items[0].items
     pins.pin_together(bpy.context, owner, [], [0, 1], pins.crossing_of(bpy.context, owner, 0, 1))
     looks()
     for curve, name in zip(first, ("ring", "arc", "other arc", "sound")):
         curve.name = name
     assert [bool(curve.anchored) for curve in first] == [True] * 4
-    assert len(pin_cycles.groups(pin_cycles.by_id(owner.data.mesh_overlays.items[0]))) == 1
+    assert len(pin_cycles.groups(pin_cycles.by_id(owner.data.oc1_overlays.items[0]))) == 1
     bpy.ops.wm.save_as_mainfile(filepath=str(FOLDER / "seed.blend"))
 
 
@@ -421,46 +421,10 @@ def faces_numbered_by_a_float(overlays):
     mesh.attributes.new(anchor.FACE, "FLOAT_VECTOR", "POINT")
 
 
-def old(value):
-    """A case that puts `value` where an openclare of before kept its curves."""
-    def change(overlays):
-        mesh = overlays.id_data
-        mesh.property_unset("mesh_overlays")
-        mesh["openclare_loops"] = value
-    return change
-
-
-for name, value in (("a_word", "loops"), ("a_number", 7), ("numbers", [1, 2, 3]), ("items_a_word", {"items": "ab"}),
-                    ("items_numbers", {"items": [1.0, 2.0]}), ("items_empty", {"items": [{}, {}]}),
-                    ("items_a_group", {"items": {"points": 3}}),
-                    ("name_a_number", {"items": [{"name": 3, "points": 4}], "name": 4, "known_name": 4, "show": "no"}),
-                    ("points_nan", {"items": [{"name": "x", "points": [{"co": [NAN] * 3}] * 5}], "active": MOST})):
-    CASES[f"old_loops_{name}"] = old(value)
-
-
-def old_curve(value):
-    """A curve object an openclare of before drew, `value` kept in it."""
-    def change(_overlays):
-        data = bpy.data.curves.new("old", "CURVE")
-        spline = data.splines.new("POLY")
-        spline.points.add(3)
-        for k, point in enumerate(spline.points):
-            point.co = (k, 0.0, 0.0, 1.0)
-        drawn = bpy.data.objects.new("old", data)
-        drawn.parent = ball()
-        drawn["openclare_curve"] = value
-        bpy.context.scene.collection.objects.link(drawn)
-    return change
-
-
-for name, value in (("a_word", "x"), ("a_number", 3), ("marks_words", {"sharp": "yes", "seam": [1, 2]})):
-    CASES[f"old_curve_{name}"] = old_curve(value)
-
-
 # The cases of which something is left out or unpinned, which is said. The
 # others are put right with nothing lost, or were sound.
 SAID = {
-    "every_point_nan", "old_loops_points_nan", "ids_the_same_and_pinned", "pins_to_themselves", "pins_not_a_cycle",
+    "every_point_nan", "ids_the_same_and_pinned", "pins_to_themselves", "pins_not_a_cycle",
     "pins_many_into_one", "pins_of_many", "ids_the_same", "no_controls", "one_control", "many_controls",
     "line_back_and_forth",
     *(name for name in CASES if name.startswith(("controls_co_", "controls_left_", "controls_right_", "points_co_"))
@@ -491,13 +455,13 @@ def used(owner):
     """The file open now used: read as the timers, the panels, the tools and
     the remesh do."""
     mesh = owner.data
-    for overlay in mesh.mesh_overlays.items:
+    for overlay in mesh.oc1_overlays.items:
         for curve in overlay.items:
             assert numpy.isfinite(loops.points_of(curve)).all(), f"a point of {curve.name!r} off in the infinite"
             assert numpy.isfinite([[*c.co, *c.left, *c.right] for c in curve.controls]).all(), (
                 f"a control point of {curve.name!r} off in the infinite")
     tried("the look of the timer", looks)
-    for overlay in mesh.mesh_overlays.items[:3]:
+    for overlay in mesh.oc1_overlays.items[:3]:
         loops.summary(overlay)
         mirror.axis_of(owner, overlay)
         tried("the side drawn on", mirror.drawn_side, owner, overlay)
@@ -544,8 +508,8 @@ def used(owner):
 def opened(name):
     """The case `name` written, opened and used."""
     bpy.ops.wm.open_mainfile(filepath=str(FOLDER / "seed.blend"))
-    sound = told(ball().data.mesh_overlays.items[0].items[3])
-    CASES[name](ball().data.mesh_overlays)
+    sound = told(ball().data.oc1_overlays.items[0].items[3])
+    CASES[name](ball().data.oc1_overlays)
     path = FOLDER / "case.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(path))
     errors.FAULTS.clear()
@@ -556,7 +520,7 @@ def opened(name):
     assert ("damaged" in said) == (name in SAID), f"said on opening the file: {said!r}"
     used(ball())
     assert not errors.FAULTS, "using the file: " + "; ".join(fault.summary() for fault in errors.FAULTS.values())
-    kept = [curve for one in ball().data.mesh_overlays.items for curve in one.items if curve.name == "sound"]
+    kept = [curve for one in ball().data.oc1_overlays.items for curve in one.items if curve.name == "sound"]
     if not name.startswith(("old_loops", "items_a_word", "ids_the_same")):
         assert kept and told(kept[0]) == sound, "the sound curve of the file is not as it was"
     return time.perf_counter() - began
@@ -566,7 +530,7 @@ def brought_in(link):
     """A mesh of a hostile file appended to a new file, or linked: looked
     over as those of a file opened."""
     bpy.ops.wm.open_mainfile(filepath=str(FOLDER / "seed.blend"))
-    CASES["every_point_nan"](ball().data.mesh_overlays)
+    CASES["every_point_nan"](ball().data.oc1_overlays)
     path = FOLDER / "brought.blend"
     bpy.ops.wm.save_as_mainfile(filepath=str(path))
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -574,7 +538,7 @@ def brought_in(link):
     (bpy.ops.wm.link if link else bpy.ops.wm.append)(directory=str(path / "Object"), filename="ball")
     brought = ball().data
     assert (brought.library is not None) == link
-    assert [curve.name for curve in brought.mesh_overlays.items[0].items] == ["sound"]
+    assert [curve.name for curve in brought.oc1_overlays.items[0].items] == ["sound"]
     assert "3 curves left out" in (anchor.STATE.get("said") or ""), anchor.STATE.get("said")
     looks()
     assert not errors.FAULTS, "; ".join(fault.summary() for fault in errors.FAULTS.values())

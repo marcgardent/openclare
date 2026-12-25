@@ -23,20 +23,15 @@ another model is shown (`evaluated`).
 
 import bpy
 
-from ..base import errors
+from ..base import errors, keys
 from .report import REPORT
 
 GROUP = "openclare Show"
 MODIFIER = "openclare Show"
-# Where files of 1.0.0-beta and before kept the holders, with a fake user.
-COLLECTION = "openclare models"
 CHOICES = ("Source", "Forms", "Draft", "Refined")
 # The models held, each by an object in no scene, and the property of the
 # object that points to it.
-HELD = {"Forms": "openclare_forms", "Draft": "openclare_draft", "Refined": "openclare_refined"}
-# The menu of the files of before Forms, whose node group has the name of
-# the modifier.
-BEFORE_FORMS = ("Source", "Draft", "Refined")
+HELD = {"Forms": keys.FORMS, "Draft": keys.DRAFT, "Refined": keys.REFINED}
 # The objects (by name) whose model shown the add-on changed since Blender
 # last told its updates (`generations.shape_changed`): the update that
 # follows is no change of their shape.
@@ -47,12 +42,13 @@ def group(choices=CHOICES):
     """The node group of the modifier for the models `choices` (the source
     and those held), made once per file: the menu offers no model that
     does not exist."""
-    name = GROUP if choices == BEFORE_FORMS else f"{GROUP} ({', '.join(choices[1:])})"
-    there = bpy.data.node_groups.get(name)
-    if there is not None and there.bl_idname == "GeometryNodeTree":
-        _shown_in_place(there)
+    offered = ", ".join(choices[1:])
+    there = next((tree for tree in bpy.data.node_groups
+                  if tree.library is None and tree.get(keys.NODE_GROUP) == offered), None)
+    if there is not None:
         return there
-    tree = bpy.data.node_groups.new(name, "GeometryNodeTree")
+    tree = bpy.data.node_groups.new(f"{GROUP} ({offered})", "GeometryNodeTree")
+    tree[keys.NODE_GROUP] = offered
     sockets = tree.interface
     sockets.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     shown = sockets.new_socket("Show", in_out="INPUT", socket_type="NodeSocketMenu")
@@ -74,22 +70,13 @@ def group(choices=CHOICES):
         if item not in choices:
             continue
         info = nodes.new("GeometryNodeObjectInfo")
+        # Read in the space of the object that shows the model, wherever it is.
+        info.transform_space = "ORIGINAL"
         links.new(given.outputs[item], info.inputs["Object"])
         links.new(info.outputs["Geometry"], switch.inputs[item])
         info.location = (-250, 150 - 300 * row)
     given.location, switch.location, made.location = (-500, 0), (50, 0), (300, 0)
-    _shown_in_place(tree)
     return tree
-
-
-def _shown_in_place(tree):
-    """Has the node group `tree` read the models in the space of the object
-    that shows them, wherever it is. Files of 1.0.0-beta and before read
-    them from where their holder was, that of the object remeshed: a copy
-    moved away showed them there."""
-    for node in tree.nodes:
-        if node.bl_idname == "GeometryNodeObjectInfo" and node.transform_space != "ORIGINAL":
-            node.transform_space = "ORIGINAL"
 
 
 def models_held(owner):
@@ -153,7 +140,7 @@ class _StoredInput:
 
 def socket(modifier, name):
     """The input `name` of the modifier: its `value` is what is set there;
-    None if its node group has none (that of a file of before Forms)."""
+    None if its node group has none."""
     tree = modifier.node_group
     key = next((item.identifier for item in tree.interface.items_tree
                 if getattr(item, "in_out", None) == "INPUT" and item.name == name), None)
@@ -165,8 +152,17 @@ def socket(modifier, name):
 
 
 def modifier_of(owner):
-    found = owner.modifiers.get(MODIFIER) if owner is not None and owner.type == "MESH" else None
-    return found if found is not None and found.type == "NODES" and found.node_group is not None else None
+    if owner is None or owner.type != "MESH":
+        return None
+    # By its name, and with a node group of this version: a modifier of the
+    # same name that openclare 0.x left is not this one.
+    return next((found for found in owner.modifiers
+                 if found.type == "NODES" and found.name.split(".")[0] == MODIFIER and ours(found.node_group)), None)
+
+
+def ours(tree):
+    """Whether the node group `tree` is one this version made."""
+    return tree is not None and keys.NODE_GROUP in tree
 
 
 def choice(owner):
@@ -334,14 +330,14 @@ def release(owner):
     copied goes too, and the node groups no modifier uses any more."""
     for modifier in list(owner.modifiers):
         tree = modifier.node_group if modifier.type == "NODES" else None
-        if tree is None or not tree.name.startswith(GROUP):
+        if not ours(tree):
             continue
         WRITTEN.add(owner.name)
         owner.modifiers.remove(modifier)
     for name in HELD:
         _drop(owner, name)
     for tree in list(bpy.data.node_groups):
-        if tree.name.startswith(GROUP) and tree.users == 0:
+        if ours(tree) and tree.users == 0:
             bpy.data.node_groups.remove(tree)
 
 
@@ -375,39 +371,9 @@ def _offer(owner):
             given.value = holder(owner, item)
 
 
-def adopt_holders():
-    """The holders of a file of 1.0.0-beta or before: they named the object
-    remeshed, and were kept by a collection with a fake user. Deleted, the
-    object stayed in the file with its models; copied to another file, a
-    duplicate took it along. They no longer do, and the models are shown
-    where each object is."""
-    show_in_place()
-    kept = bpy.data.collections.get(COLLECTION)
-    kept = kept if kept is not None and kept.library is None else None
-    for held in holders() | set(kept.objects if kept is not None else ()):
-        # One the user put in a scene is an object as any other.
-        if held.library is None and not held.users_scene:
-            held.parent = held.openclare_source = None
-    if kept is not None:
-        bpy.data.collections.remove(kept)
-
-
 def holders():
     """The objects that hold a model of another one."""
     return {holder(owner, name) for owner in bpy.data.objects for name in HELD} - {None}
-
-
-def show_in_place():
-    """Every modifier of the file shows the models where its object is."""
-    for tree in bpy.data.node_groups:
-        if tree.name.startswith(GROUP) and tree.library is None:
-            _shown_in_place(tree)
-
-
-@bpy.app.handlers.persistent
-@errors.guarded
-def file_loaded(*_):
-    adopt_holders()
 
 
 @bpy.app.handlers.persistent
@@ -415,30 +381,29 @@ def file_loaded(*_):
 def imported(context, *_):
     """Objects appended or pasted: Blender puts in the scene all they come
     with that is in no collection, their holders too, which go out of it."""
-    show_in_place()
     pointed = holders()
     for item in context.import_items:
         held = item.id
         if held in pointed and held.library is None:
             for collection in held.users_collection:
                 collection.objects.unlink(held)
-            held.parent = held.openclare_source = None
+            held.parent = held.oc1_source = None
 
 
-HANDLERS = ((bpy.app.handlers.load_post, file_loaded), (bpy.app.handlers.blend_import_post, imported))
+HANDLERS = ((bpy.app.handlers.blend_import_post, imported),)
 
 
 def register():
-    bpy.types.Object.openclare_forms = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_forms = bpy.props.PointerProperty(
         name="Forms", description="The object, in no scene, that holds the forms of this object: its shape with the "
         "details smaller than its Detail Size smoothed out",
         type=bpy.types.Object,
     )
-    bpy.types.Object.openclare_draft = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_draft = bpy.props.PointerProperty(
         name="Draft", description="The object, in no scene, that holds the draft of this object's remesh",
         type=bpy.types.Object,
     )
-    bpy.types.Object.openclare_refined = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_refined = bpy.props.PointerProperty(
         name="Refined", description="The object, in no scene, that holds the refined mesh of this object's remesh",
         type=bpy.types.Object,
     )
@@ -450,6 +415,6 @@ def unregister():
     for handlers, handler in HANDLERS:
         if handler in handlers:
             handlers.remove(handler)
-    del bpy.types.Object.openclare_refined
-    del bpy.types.Object.openclare_draft
-    del bpy.types.Object.openclare_forms
+    del bpy.types.Object.oc1_refined
+    del bpy.types.Object.oc1_draft
+    del bpy.types.Object.oc1_forms

@@ -20,6 +20,8 @@ then), or those free it made no edge along.
 
 import numpy
 
+from ..base import keys
+
 
 def no_curves(_owner, _axis):
     return [], []
@@ -127,8 +129,8 @@ def reset():
 
 # The ID property of a curve the last remesh let go of, and of the object
 # whose last remesh made nothing for its curves.
-LET_GO = "openclare_let_go"
-FAILED = "openclare_let_go_failed"
+LET_GO = keys.LET_GO
+FAILED = keys.LET_GO_FAILED
 
 
 def sent_curves(owner, axis):
