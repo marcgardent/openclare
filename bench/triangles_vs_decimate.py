@@ -101,7 +101,7 @@ for path in models:
     row = {"source_triangles": source_tris}
 
     # openclare, Triangles
-    settings = source.openclare
+    settings = source.oc1_settings
     settings.output, settings.quads = "TRIANGLES", count
     started = time.perf_counter()
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}

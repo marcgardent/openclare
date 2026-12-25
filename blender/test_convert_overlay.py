@@ -1,6 +1,5 @@
 """One kind of edges of the object, hard, marked sharp or marked as seams,
-made curves of a new Mesh Overlay, which the remesh then follows; the answers of Enable Remesh Project made curves the same way; the
-settings of before that read those edges no longer read, and said to be;
+made curves of a new Mesh Overlay, which the remesh then follows; the answers of Enable Remesh Project made curves the same way;
 and Openclare Inspect, which shows those edges among the inputs of the
 remesh, apart from its outputs.
 
@@ -27,7 +26,7 @@ for obj in list(bpy.data.objects):
 bpy.ops.mesh.primitive_cube_add()
 cube = context.active_object
 mesh = cube.data
-cube.openclare.project_enabled = True
+cube.oc1_settings.project_enabled = True
 
 
 def edges_along(axis_values):
@@ -67,7 +66,7 @@ assert not hasattr(bpy.types, "OBJECT_OT_openclare_convert_to_overlay")
 
 # Marked sharp: curves marked Sharp in a new overlay, followed.
 assert overlay_convert.write(cube, "SHARP")[1] == 1
-overlays = mesh.mesh_overlays
+overlays = mesh.oc1_overlays
 assert [one.name for one in overlays.items] == ["Marked Sharp"] and overlays.active == 0
 made = overlays.items[0]
 assert len(made.items) == 1 and made.items[0].sharp and not made.items[0].seam and made.items[0].closed
@@ -116,37 +115,30 @@ print("CONVERT: a new overlay, its marks by its source, followed at once, droppe
 
 # With a mirror, only the curves on the side drawn on: the mirror gives the
 # others. The uprights across X: two at +X kept.
-cube.openclare.symmetry = "X"
+cube.oc1_settings.symmetry = "X"
 mirrored, count = overlay_convert.write(cube, "SEAMS")
 assert count == 2 and all(loop.points[0].co[0] > 0 for loop in mirrored.items)
-cube.openclare.symmetry = "NONE"
+cube.oc1_settings.symmetry = "NONE"
 print("MIRROR: the curves of one side only")
 
 # Enable Remesh Project with the Default answers on a cube: no hard edge
 # sought; with the answer of the questions, its hard edges made curves of an
-# overlay of their own, followed; no setting of before set.
+# overlay of their own, followed.
 from openclare.remesh import setup  # noqa: E402
 
 bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
 box = context.active_object
 setup.enable(box, setup.default_answers())
-assert not len(box.data.mesh_overlays.items) and not curves.followed(box)
+assert not len(box.data.oc1_overlays.items) and not curves.followed(box)
 setup.enable(box, setup.Answers(hard=True))
-assert [one.name for one in box.data.mesh_overlays.items] == ["Hard Edges"]
-assert len(box.data.mesh_overlays.items[0].items) == 12 and curves.followed(box) == ["Hard Edges"]
-assert not settings.legacy_inputs(box.openclare)
-# A file of before that followed its marked sharp edges: said, until
-# understood.
-box.openclare.use_marked_sharp = True
-assert settings.legacy_inputs(box.openclare) == ["Marked Sharp"]
-assert bpy.ops.object.openclare_forget_inputs() == {"FINISHED"}
-assert not settings.legacy_inputs(box.openclare)
+assert [one.name for one in box.data.oc1_overlays.items] == ["Hard Edges"]
+assert len(box.data.oc1_overlays.items[0].items) == 12 and curves.followed(box) == ["Hard Edges"]
 bpy.context.view_layer.objects.active = cube
 print("ENABLE: the hard edges of the answers made curves")
 
 # Openclare Inspect: the inputs, the marked edges among them, apart from the
 # outputs.
-boxes = context.scene.openclare_inspect
+boxes = context.scene.oc1_inspect
 assert not boxes.marked_sharp and not boxes.marked_seams
 assert marked_drawn.marks_shown(context) == []
 boxes.marked_sharp = boxes.marked_seams = True

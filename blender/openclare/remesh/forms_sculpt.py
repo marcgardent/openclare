@@ -10,7 +10,7 @@ the point of the source nearest to it again, and kept as they are whatever
 the source and the Detail Size become (`forms.held`). Cancel, or the copy
 deleted, stores nothing. The mesh of the source is never touched.
 
-The copy names its source (`openclare_forms_of`): a file saved while
+The copy names its source (`oc1_forms_of`): a file saved while
 sculpting opens with Done and Cancel offered again."""
 
 import uuid
@@ -32,14 +32,14 @@ HIDDEN = set()
 def source_of(copy):
     """The object whose forms `copy` is, being sculpted; None for any other
     object, a duplicate the artist made of the one sculpted included."""
-    owner = getattr(copy, "openclare_forms_of", None) if copy is not None else None
+    owner = getattr(copy, "oc1_forms_of", None) if copy is not None else None
     return owner if owner is not None and copy_of(owner) == copy else None
 
 
 def copies_of(owner):
     """The object the forms of `owner` are being sculpted in and its
     duplicates, in the order they were made."""
-    return sorted((each for each in bpy.data.objects if each.openclare_forms_of == owner),
+    return sorted((each for each in bpy.data.objects if each.oc1_forms_of == owner),
                   key=lambda each: each.session_uid)
 
 
@@ -53,7 +53,7 @@ def leave_duplicates(owner, copy):
     objects as any other."""
     for each in copies_of(owner):
         if each != copy:
-            each.openclare_forms_of = None
+            each.oc1_forms_of = None
 
 
 def edit(context, owner):
@@ -71,7 +71,7 @@ def edit(context, owner):
     collection = owner.users_collection[0] if owner.users_collection else context.scene.collection
     collection.objects.link(copy)
     copy.matrix_world = owner.matrix_world.copy()
-    copy.openclare_forms_of = owner
+    copy.oc1_forms_of = owner
     owner.hide_set(True)
     HIDDEN.add(owner.session_uid)
     select_only(context, copy)
@@ -316,7 +316,7 @@ CLASSES = (OPENCLARE_OT_edit_forms, OPENCLARE_OT_forms_done, OPENCLARE_OT_forms_
 
 
 def register():
-    bpy.types.Object.openclare_forms_of = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_forms_of = bpy.props.PointerProperty(
         name="Forms Of", description="The object whose Forms this one is, being sculpted: Done stores them there",
         type=bpy.types.Object,
     )
@@ -335,4 +335,4 @@ def unregister():
     bpy.types.VIEW3D_HT_header.remove(draw_header)
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
-    del bpy.types.Object.openclare_forms_of
+    del bpy.types.Object.oc1_forms_of

@@ -64,7 +64,7 @@ ball = context.active_object
 blocks = ball.modifiers.new("Blocks", "REMESH")
 blocks.mode, blocks.octree_depth, blocks.use_remove_disconnected = "BLOCKS", 6, False
 context.view_layer.update()
-settings = ball.openclare
+settings = ball.oc1_settings
 settings.project_enabled = True
 settings.target, settings.largest_quad = "SIZE", 0.25
 angle = math.radians(30.0)
@@ -160,9 +160,9 @@ bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
 cube = context.active_object
 fine = cube.modifiers.new("Fine", "SUBSURF")
 fine.subdivision_type, fine.levels = "SIMPLE", 4
-cube.openclare.project_enabled = True
-cube.openclare.target, cube.openclare.largest_quad = "SIZE", 0.25
-cube.openclare.detail_size = 0.2
+cube.oc1_settings.project_enabled = True
+cube.oc1_settings.target, cube.oc1_settings.largest_quad = "SIZE", 0.25
+cube.oc1_settings.detail_size = 0.2
 edges = convert.lines_of(cube, "HARD", angle)
 shown.choose(cube, "Source")
 context.view_layer.update()
@@ -179,8 +179,8 @@ print(f"CUBE: {len(edges)} curves along {length:.1f} of its 24 of edges, laid on
 # detail, and its forms are the cube as it is.
 bpy.ops.mesh.primitive_cube_add(location=(10.0, 0.0, 0.0))
 plain = context.active_object
-plain.openclare.project_enabled = True
-plain.openclare.detail_size = 0.2
+plain.oc1_settings.project_enabled = True
+plain.oc1_settings.detail_size = 0.2
 bpy.ops.object.openclare_make_forms()
 made = shown.holder(plain, "Forms").data
 assert len(made.vertices) == 8 and len(made.polygons) == 12, (len(made.vertices), len(made.polygons))

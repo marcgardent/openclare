@@ -54,8 +54,8 @@ def ball(name="Ball"):
     owner.data.vertices[0].co.z += 0.01
     owner.data.update()
     bpy.context.view_layer.update()
-    owner.openclare.target, owner.openclare.largest_quad = "SIZE", 0.25
-    owner.openclare.detail_size = 0.05
+    owner.oc1_settings.target, owner.oc1_settings.largest_quad = "SIZE", 0.25
+    owner.oc1_settings.detail_size = 0.05
     bpy.context.view_layer.update()
     return owner
 
@@ -167,7 +167,7 @@ def searched(owner, raised=None, release=None):
 @check
 def search_tells_any_error():
     owner = ball()
-    owner.openclare.detail_size = 0.0
+    owner.oc1_settings.detail_size = 0.0
     error = MemoryError("no memory left")
     search, answers = searched(owner, raised=error)
     finish(search)
@@ -218,11 +218,11 @@ def questions_follow_a_rename():
 @check
 def rows_are_laid_again_after_another_file():
     owner = ball()
-    owner.openclare.project_enabled = True
+    owner.oc1_settings.project_enabled = True
     loop_rows.quads_shown(owner)
     assert loop_rows.QUADS["pending"] and bpy.app.timers.is_registered(loop_rows.refresh)
     owner = ball()
-    owner.openclare.project_enabled = True
+    owner.oc1_settings.project_enabled = True
     loop_rows.quads_shown(owner)
     assert bpy.app.timers.is_registered(loop_rows.refresh), "the rows are never worked out again"
 
@@ -250,7 +250,7 @@ def shown_on(owner):
     loop_rows.refresh()
     layout = Labels()
     bridge.list_header(layout, owner)
-    loop = owner.data.mesh_overlays.items[0].items[0]
+    loop = owner.data.oc1_overlays.items[0].items[0]
     return loop_rows.quads_shown(owner), layout.said, bridge.curve_said(owner, loop, 0)
 
 
@@ -262,20 +262,20 @@ def rows_of_quads_need_a_remesh_project():
     other = bpy.data.objects.new("same mesh", owner.data)
     bpy.context.collection.objects.link(other)
     for one in (owner, other):
-        for overlay in owner.data.mesh_overlays.items:
-            settings.follow(one.openclare, overlay.name, True)
+        for overlay in owner.data.oc1_overlays.items:
+            settings.follow(one.oc1_settings, overlay.name, True)
 
     rows, header, said = shown_on(owner)
     assert rows is None and not header and said == (False, ""), (rows, header, said)
 
-    owner.openclare.project_enabled = True
+    owner.oc1_settings.project_enabled = True
     rows, header, said = shown_on(owner)
     assert rows and rows[0] is not None and header and said[1], (rows, header, said)
 
     rows, header, said = shown_on(other)
     assert rows is None and not header and said == (False, ""), "rows on the object without a project"
 
-    owner.openclare.project_enabled = False
+    owner.oc1_settings.project_enabled = False
     rows, header, said = shown_on(owner)
     assert rows is None and not header and said == (False, ""), "rows left after the project was removed"
 
@@ -309,23 +309,19 @@ def a_library_that_cannot_be_loaded_is_an_engine_error():
 def enabled_on_an_open_file_takes_over_as_loading_does():
     another_file()
     bpy.ops.mesh.primitive_cube_add()
-    # As a file of 0.40 and before kept it: the Smallest as a length.
-    owner = bpy.context.active_object
-    owner.openclare.largest_quad = 0.4
-    owner.openclare["smallest_quad"] = 0.1
+    # Data of openclare 0.x in the open file: said as the add-on is enabled.
+    bpy.context.active_object["openclare_report"] = {"quads": "30"}
     openclare.unregister()
     # As Blender enables an add-on: the file not to be read meanwhile.
     with RestrictBlend():
         openclare.register()
-    owner = bpy.context.active_object
-    adopt = getattr(openclare.bridge, "adopt_open_file", None)
-    if adopt is not None and bpy.app.timers.is_registered(adopt):
-        # No timers run without a window.
-        bpy.app.timers.unregister(adopt)
-        adopt()
-    kept = owner.openclare.get("smallest_quad")
-    assert kept is None, f"the Smallest is still a length: {kept}"
-    assert abs(owner.openclare.smallest_share - 25.0) < 1e-4, owner.openclare.smallest_share
+    adopt = openclare.bridge.adopt_open_file
+    assert bpy.app.timers.is_registered(adopt)
+    # No timers run without a window.
+    bpy.app.timers.unregister(adopt)
+    adopt()
+    assert bpy.app.timers.is_registered(openclare.bridge.say_old_data), "the data of 0.x are not said"
+    bpy.app.timers.unregister(openclare.bridge.say_old_data)
 
 
 assert not FAILURES, FAILURES

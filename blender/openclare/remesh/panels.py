@@ -11,16 +11,16 @@ remesh puts there, shows the model chosen (`shown`)."""
 import bpy
 from bl_ui.utils import PresetPanel
 
-from ..base import errors
+from ..base import errors, old_data
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
 from . import computed, convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
 from .density import OPENCLARE_OT_density_from_shape
-from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_forget_inputs, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
+from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
-from .settings import SHAPE_PRESETS, decimating, draft_first, legacy_inputs, of_ngons, symmetry_axis
+from .settings import SHAPE_PRESETS, decimating, draft_first, of_ngons, symmetry_axis
 
 
 def draw_remesh(layout, operator, icon, settings=None):
@@ -157,7 +157,9 @@ class OPENCLARE_MT_add(bpy.types.Menu):
 
 class OPENCLARE_PT_add(PlacedPanel, bpy.types.Panel):
     """Out of the tab of the modifiers, where Add Modifier has no entry of
-    openclare: the button that adds its panels"""
+    openclare: the button that adds its panels. Also the line that says an
+    object has data of openclare 0.x, while the panel openclare is not
+    there to say it"""
 
     bl_label = "Add openclare Modifier"
     bl_idname = "OPENCLARE_PT_add"
@@ -165,9 +167,16 @@ class OPENCLARE_PT_add(PlacedPanel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return not place.with_modifiers() and modifiable(context) is not None
+        if not place.with_modifiers() and modifiable(context) is not None:
+            return True
+        owner = object_to_remesh(context)
+        return old_data.of_object(owner) and not OPENCLARE_PT_panel.poll(context)
 
     def draw(self, context):
+        if not OPENCLARE_PT_panel.poll(context):
+            old_data.draw(self.layout, object_to_remesh(context))
+        if place.with_modifiers() or modifiable(context) is None:
+            return
         row = self.layout.row()
         row.enabled = bool(addable(modifiable(context)))
         row.menu(OPENCLARE_MT_add.bl_idname, icon="ADD")
@@ -190,7 +199,7 @@ class OPENCLARE_PT_forms(PlacedPanel, bpy.types.Panel):
         row = self.layout.row()
         # Not turned off under the hand that sculpts them.
         row.enabled = forms_sculpt.copy_of(owner) is None
-        row.prop(owner.openclare, "forms_on", text="")
+        row.prop(owner.oc1_settings, "forms_on", text="")
         draw_logo(self.layout)
 
     def draw_header_preset(self, context):
@@ -202,8 +211,8 @@ class OPENCLARE_PT_forms(PlacedPanel, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         # Turned off, greyed out as a modifier turned off.
-        layout.active = owner.openclare.forms_on
-        draw_forms(layout, owner, owner.openclare)
+        layout.active = owner.oc1_settings.forms_on
+        draw_forms(layout, owner, owner.oc1_settings)
 
 
 def draw_computed_source(layout, owner, source, count):
@@ -323,6 +332,7 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
             errors.draw_faults(self.layout.box(), every=False)
         # For an object to remesh, the blocks below say it all.
         owner = object_to_remesh(context)
+        old_data.draw(self.layout, owner)
         if forms_sculpt.source_of(owner) is not None:
             forms_sculpt.draw_copy(self.layout, owner)
         elif source_of(owner) is not None:
@@ -364,7 +374,7 @@ def draw_models(layout, owner):
     for name, icon in models:
         button = row.row(align=True)
         # The Forms turned off are kept, and not offered.
-        off = name == "Forms" and not owner.openclare.forms_on
+        off = name == "Forms" and not owner.oc1_settings.forms_on
         button.enabled = name == "Source" or shown.holder(owner, name) is not None and not off
         button.operator(OPENCLARE_OT_show_model.bl_idname, text=name, icon=icon,
                         depress=current == name).model = name
@@ -396,7 +406,7 @@ class SourcePanel(PlacedPanel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         owner = object_to_remesh(context)
-        self.draw_settings(context, layout, owner, owner.openclare)
+        self.draw_settings(context, layout, owner, owner.oc1_settings)
 
 
 class OPENCLARE_UL_followed_overlays(bpy.types.UIList):
@@ -528,14 +538,6 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
         decimate = decimating(settings)
         draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)
-        # A file of before: the edges its remesh followed are no longer
-        # read, and are said to be.
-        legacy = legacy_inputs(settings)
-        if legacy:
-            box = layout.box().column(align=True)
-            box.label(text=f"No longer read: {', '.join(legacy)}", icon="ERROR")
-            box.label(text="Add Modifier > Computed Mesh Overlay makes them curves")
-            box.operator(OPENCLARE_OT_forget_inputs.bl_idname)
         column = layout.column(align=True)
         column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
         factor = column.row()
@@ -663,7 +665,7 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
             box = self.layout.box().column(align=True)
             for line, icon in report_lines(told):
                 box.label(text=line, icon=icon)
-        draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.openclare)
+        draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.oc1_settings)
 
 
 class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
@@ -685,7 +687,7 @@ class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        project = poles_owner(object_to_remesh(context)).data.openclare_poles
+        project = poles_owner(object_to_remesh(context)).data.oc1_poles
         if not project.items:
             layout.label(text="A result of triangles has no poles", icon="INFO")
             return

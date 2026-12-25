@@ -1,12 +1,9 @@
-"""The overlays of a mesh (`Mesh.mesh_overlays`): several per mesh, the
-tools drawing in the active one, each with its own mirror; the curves of a
-file of before the overlays (`Mesh.openclare_loops`) moved to an overlay
-named "Overlay" when the file is opened, mirrored as the remesh's Symmetry
-was; and the remesh of an object following the overlays its settings name
+"""The overlays of a mesh (`Mesh.oc1_overlays`): several per mesh, the
+tools drawing in the active one, each with its own mirror, kept by the file;
+and the remesh of an object following the overlays its settings name
 (`OpenclareSettings.followed`), whichever is active, several at once, each
 dropped by unticking it, through a rename, an undo and an Apply of the
-modifier that shows its result; the one overlay a file of before named
-(`OpenclareSettings.overlay`) followed still.
+modifier that shows its result.
 
 Run with:
 blender -b --factory-startup --python-exit-code 1 --python blender/test_mesh_overlays.py"""
@@ -49,7 +46,7 @@ print("ATTRIBUTES: declared by bridge, kept by the overlay under their names")
 
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4)
 ball = bpy.context.active_object
-overlays = ball.data.mesh_overlays
+overlays = ball.data.oc1_overlays
 
 # A mesh starts with no overlay: read, it has no curve; written, it refuses.
 assert len(overlays.items) == 0 and loops.layer(ball.data) is loops.NO_OVERLAY
@@ -64,7 +61,7 @@ except TypeError:
 draw.kept(bpy.context, ball, ring(0.0), True, (False, False), None, 0.02)
 assert [one.name for one in overlays.items] == ["Overlay"] and overlays.active == 0
 # The first overlay of a mesh is followed by its object's remesh.
-assert remesh_settings.followed_names(ball.openclare) == ["Overlay"]
+assert remesh_settings.followed_names(ball.oc1_settings) == ["Overlay"]
 first = loops.layer(ball.data)
 assert len(first.items) == 1 and loops.overlay_of(first.items[0]) == first
 
@@ -109,39 +106,17 @@ assert [one.name for one in overlays.items] == ["Overlay"] and overlays.active =
 assert len(loops.layer(ball.data).items) == 1
 print("OVERLAYS: two overlays, each drawn in while active, each with its mirror")
 
-# A file of before the overlays: its curves under Mesh.openclare_loops, the
-# remesh's Symmetry across Y. Opened, they are an overlay "Overlay" of their
-# own, mirrored across Y; the old property is gone.
+# A second mesh with an overlay of its own, followed; both kept by the file.
 bpy.ops.mesh.primitive_uv_sphere_add(location=(4.0, 0.0, 0.0))
-old = bpy.context.active_object
-old.openclare.symmetry = "Y"
-old.data["openclare_loops"] = {
-    "items": [
-        {"name": "Loop 1", "closed": True, "sharp": True, "points": [{"co": point} for point in ring(0.2)]},
-        {"name": "Loop 2", "closed": False, "seam": True, "points": [{"co": point} for point in ring(-0.2)[:20]]},
-    ],
-    "active": 1,
-    "next_id": 7,
-}
-old.data.name = "Before"
-path = pathlib.Path(tempfile.mkdtemp()) / "before.blend"
+sphere = bpy.context.active_object
+sphere.oc1_settings.symmetry = "Y"
+loops.add(sphere.data, ring(0.2), True, (True, False))
+path = pathlib.Path(tempfile.mkdtemp()) / "saved.blend"
 bpy.ops.wm.save_as_mainfile(filepath=str(path))
 bpy.ops.wm.open_mainfile(filepath=str(path))
-mesh = bpy.data.meshes["Before"]
-assert "openclare_loops" not in mesh, mesh.keys()
-moved = mesh.mesh_overlays
-assert [one.name for one in moved.items] == ["Overlay"] and moved.active == 0
-overlay = moved.items[0]
-assert [loop.name for loop in overlay.items] == ["Loop 1", "Loop 2"]
-assert overlay.items[0].closed and overlay.items[0].sharp and not overlay.items[0].seam
-assert not overlay.items[1].closed and overlay.items[1].seam and len(overlay.items[1].points) == 20
-assert overlay.active == 1 and overlay.next_id == 7 and overlay.mirror == "Y", (overlay.active, overlay.next_id, overlay.mirror)
-assert remesh_settings.followed_names(bpy.data.objects["Sphere"].openclare) == ["Overlay"]
-assert bpy.data.objects["Sphere"].openclare.overlay == ""
-assert abs(overlay.items[0].points[0].co[2] - 0.2) < 1e-6
-# A mesh of the overlays keeps them as they were.
-assert [len(one.items) for one in bpy.data.meshes["Icosphere"].mesh_overlays.items] == [1]
-print("MIGRATION: the curves of a file of before are the overlay \"Overlay\", mirrored as the remesh was")
+assert remesh_settings.followed_names(bpy.data.objects["Sphere"].oc1_settings) == ["Overlay"]
+assert [len(one.items) for one in bpy.data.meshes["Icosphere"].oc1_overlays.items] == [1]
+print("SAVED: the overlays and what follows them are kept")
 
 
 # The remesh follows the overlays its settings name, not the active one: two
@@ -170,17 +145,17 @@ def remeshed(obj):
 
 bpy.ops.mesh.primitive_uv_sphere_add(location=(0.0, 8.0, 0.0), segments=48, ring_count=24)
 head = bpy.context.active_object
-head.openclare.quads, head.openclare.adaptive_size = 600, 0.0
+head.oc1_settings.quads, head.oc1_settings.adaptive_size = 600, 0.0
 draw.kept(bpy.context, head, ring(0.5), True, (True, False), None, 0.02)
 with bpy.context.temp_override(object=head, active_object=head):
     assert bpy.ops.object.mesh_overlay_add() == {"FINISHED"}
 draw.kept(bpy.context, head, ring(-0.5), True, (True, False), None, 0.02)
-named = [one.name for one in head.data.mesh_overlays.items]
+named = [one.name for one in head.data.oc1_overlays.items]
 # Each new overlay is followed: the remesh reads both, the first first.
 assert named == ["Overlay", "Overlay.001"], named
-assert remesh_settings.followed_names(head.openclare) == named
+assert remesh_settings.followed_names(head.oc1_settings) == named
 assert remesh_curves.followed(head) == named
-assert remesh_curves.overlays_of(head) == (head.data.mesh_overlays, "items")
+assert remesh_curves.overlays_of(head) == (head.data.oc1_overlays, "items")
 assert len(remesh_curves.loops_of(head, None)[0]) == 2
 assert [loop.points[0].co[2] > 0 for loop in remesh_curves.items(head)] == [True, False]
 assert sharp_heights(remeshed(head)) == {0.5, -0.5}, sharp_heights(bpy.context.active_object)
@@ -194,7 +169,7 @@ def follow(obj, name, on):
 # Unticked, an overlay is kept and no longer followed: the active one, the
 # second, is not read.
 follow(head, "Overlay.001", False)
-assert remesh_curves.followed(head) == ["Overlay"] and len(head.data.mesh_overlays.items[1].items) == 1
+assert remesh_curves.followed(head) == ["Overlay"] and len(head.data.oc1_overlays.items[1].items) == 1
 assert len(remesh_curves.loops_of(head, None)[0]) == 1
 assert sharp_heights(remeshed(head)) == {0.5}, sharp_heights(bpy.context.active_object)
 follow(head, "Overlay.001", True)
@@ -206,23 +181,18 @@ below = below.name
 
 # Renamed, the overlay is followed under its new name; another object of
 # another mesh is left as it was.
-head.data.mesh_overlays.items[1].name = "Below"
-assert remesh_settings.followed_names(head.openclare) == ["Below"]
-assert remesh_settings.followed_names(bpy.data.objects["Sphere"].openclare) == ["Overlay"]
+head.data.oc1_overlays.items[1].name = "Below"
+assert remesh_settings.followed_names(head.oc1_settings) == ["Below"]
+assert remesh_settings.followed_names(bpy.data.objects["Sphere"].oc1_settings) == ["Overlay"]
 # A name the mesh has not: nothing followed, no curve.
-remesh_settings.set_followed(head.openclare, ["Nowhere"])
+remesh_settings.set_followed(head.oc1_settings, ["Nowhere"])
 assert remesh_curves.loops_of(head, None) == ([], []) and not remesh_curves.items(head)
-# The one overlay a file of before named is followed, until moved.
-head.openclare.followed.clear()
-head.openclare.overlay = "Overlay"
-assert remesh_curves.followed(head) == ["Overlay"]
-remesh_settings.adopt_followed(head.openclare)
-assert head.openclare.overlay == "" and remesh_curves.followed(head) == ["Overlay"]
+remesh_settings.set_followed(head.oc1_settings, ["Overlay"])
 
 # The choice is undone as any other setting.
 if bpy.ops.ed.undo_push.poll():
     bpy.ops.ed.undo_push(message="Follow Overlay")
-    remesh_settings.set_followed(head.openclare, ["Below"])
+    remesh_settings.set_followed(head.oc1_settings, ["Below"])
     bpy.ops.ed.undo_push(message="Follow Below")
     name = head.name
     bpy.ops.ed.undo()
@@ -239,6 +209,6 @@ alone(head)
 with bpy.context.temp_override(object=head, active_object=head):
     assert bpy.ops.object.modifier_apply(modifier=held.name) == {"FINISHED"}
 assert shown.modifier_of(head) is None and sharp_heights(head) == {-0.5}, sharp_heights(head)
-assert [one.name for one in head.data.mesh_overlays.items] == ["Overlay", "Below"]
+assert [one.name for one in head.data.oc1_overlays.items] == ["Overlay", "Below"]
 print("APPLY: the model shown is the mesh of the object")
 print("FOLLOWED: the remesh follows the overlays named in its settings, several at once, renamed or not")

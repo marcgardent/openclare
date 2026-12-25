@@ -6,7 +6,6 @@ from ..base.objects import stretch_of
 from . import computed, curves, experimental, extend, forms, poles, shown
 from .decimate import decimated
 from .job import STAGES
-from .legacy import adopt_preset, adopt_scene_settings
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
 from .request import drafted, engine_input, engine_run, engine_settings_of
 from .result import kind_of, mesh_of, place_result
@@ -34,7 +33,7 @@ class Remeshing:
     def curves_due(self, original):
         """Whether the remesh of `original` follows computed curves that are
         to be computed first (OCP-06)."""
-        return (not of_cage(original.openclare) and computed.followed(original) and computed.out_of_date(original))
+        return (not of_cage(original.oc1_settings) and computed.followed(original) and computed.out_of_date(original))
 
     def curves_first(self, original):
         """The computing of the curves `original` follows, begun on a thread
@@ -46,9 +45,7 @@ class Remeshing:
         Returns it with a function to call once the engine is done with the
         evaluated mesh (at once with `copy`), or None if it could not be
         read, which is reported."""
-        adopt_scene_settings(context.scene)
-        settings = original.openclare
-        adopt_preset(settings)
+        settings = original.oc1_settings
         last_report.clear()
         # With its modifiers applied: what is seen is what is remeshed; its
         # own shape, not a model of its last remesh.
@@ -98,7 +95,7 @@ class Remeshing:
         """Remeshes `original` with its settings into a new object next to
         it, made the active one, and says how it went, waiting for the
         engine. Returns the new object, or None if it could not be made."""
-        if decimating(original.openclare):
+        if decimating(original.oc1_settings):
             return self.decimate(context, original)
         self.stages = []
         context.window_manager.progress_begin(0, STAGES)
@@ -160,7 +157,7 @@ class Remeshing:
         report["poles_placed"], report["poles_answered"] = len(given.poles), answered_poles(original, made, given)
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made
-        remeshed = place_result(context, original, mesh, kind_of(original.openclare), report)
+        remeshed = place_result(context, original, mesh, kind_of(original.oc1_settings), report)
         last_report.update(report)
         said, warning = said_of_run(report, bool(self.curves))
         self.report({"WARNING"} if warning else {"INFO"}, said)
@@ -171,7 +168,6 @@ class Remeshing:
         `decimated`): the result is made and said as a run's is. The
         extensions are not called: there is nothing of the engine to give
         them."""
-        adopt_scene_settings(context.scene)
         mesh, report = decimated(context, original)
         remeshed = place_result(context, original, mesh, ".tris", report)
         last_report.clear()
@@ -200,6 +196,6 @@ def answered_poles(original, made, given):
     """The poles of the project brought up to date with what the engine
     `made`: the touched ones kept, the free ones those of this result; how
     many of those placed by hand it answered. Triangles have none."""
-    if original.openclare.output == "TRIANGLES":
+    if original.oc1_settings.output == "TRIANGLES":
         return 0
     return poles.refresh(original.data, made, given.stretch)

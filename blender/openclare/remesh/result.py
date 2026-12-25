@@ -155,12 +155,12 @@ def place_result(context, original, mesh, kind, report):
     `kind`: shaded as its settings say, where `original` is, in its
     collections, keeping `original` for Remesh Again and `report` for its
     panel; made the only one selected, and the active one."""
-    settings = original.openclare
+    settings = original.oc1_settings
     shade(mesh, settings.shading)
     mesh.name = f"{original.data.name}{kind}"
     remeshed = bpy.data.objects.new(f"{original.name}{kind}", mesh)
     remeshed.matrix_world = original.matrix_world
-    remeshed.openclare_source = original
+    remeshed.oc1_source = original
     remeshed[REPORT] = {key: str(value) for key, value in report.items()}
     for collection in original.users_collection or [context.collection]:
         collection.objects.link(remeshed)

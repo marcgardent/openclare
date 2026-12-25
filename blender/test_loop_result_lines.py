@@ -59,10 +59,10 @@ def redraw():
 def setup():
     for one in list(bpy.data.objects):
         bpy.data.objects.remove(one)
-    bpy.context.scene.openclare_inspect.curves = True
+    bpy.context.scene.oc1_inspect.curves = True
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
-    ball.openclare.project_enabled = True
+    ball.oc1_settings.project_enabled = True
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.0) for k in range(40)], False,
               (False, False), None, 0.02)
     STATE["ball"] = ball
@@ -81,7 +81,7 @@ def check_source():
     layer_to_write(result.data).items.clear()
     bpy.context.collection.objects.link(result)
     result.location = (3.0, 0.0, 0.0)
-    result.openclare_source = ball
+    result.oc1_source = ball
     bpy.context.view_layer.update()
     STATE["result_at"] = result.matrix_world.translation.copy()
     bpy.context.view_layer.objects.active = result

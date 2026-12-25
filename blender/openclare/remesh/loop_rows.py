@@ -29,7 +29,7 @@ class SizeField:
     loops do."""
 
     def __init__(self, context, owner):
-        settings = owner.openclare
+        settings = owner.oc1_settings
         evaluated = shown.evaluated(owner, context.evaluated_depsgraph_get())
         mesh = evaluated.data
         scale = scale_of(owner)
@@ -92,7 +92,7 @@ QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field"
 
 
 def field_key(owner):
-    settings = owner.openclare
+    settings = owner.oc1_settings
     return (
         owner.name, settings.target, settings.quads, round(settings.largest_quad, 9), round(settings.smallest_share, 6),
         tuple(sorted(shape_of(settings).items())), settings.density_group, round(settings.density_factor, 6),

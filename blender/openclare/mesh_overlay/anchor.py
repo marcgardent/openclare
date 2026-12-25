@@ -62,7 +62,7 @@ import bpy
 import mathutils
 import numpy
 
-from ..base import bezier, errors, generations, mesh_surface
+from ..base import bezier, errors, generations, keys, mesh_surface
 from ..base.fit import bezier as bezier_at
 from . import edit_session, loops, pin_cycles, point_edits
 
@@ -84,7 +84,7 @@ ORPHAN = 2.0
 # with a dot): Blender copies it to the faces a face is cut into (Subdivide,
 # Knife, Extrude) and it goes with a face deleted, so that a point knows
 # whether the face it was drawn on is still there (Marc, 11 December 2026).
-FACE = ".openclare_face"
+FACE = keys.FACE
 # How far from a point whose face is no longer the mesh's a face merged in
 # its place may lie (a dissolve lays a curved region flat), in steps.
 REACH = 10.0
@@ -103,7 +103,7 @@ CLIP = 0.25
 # objects looked at since the file was opened (`catch_up`).
 def fresh_state():
     return {"seen": {}, "followed": {}, "keys": {}, "writes": {}, "sculpted": {}, "settle": set(), "faces": {},
-            "synced": {}, "numbered": {}, "parents": {}, "caught": set()}
+            "synced": {}, "numbered": {}, "parents": {}}
 
 
 STATE = fresh_state()
@@ -473,7 +473,7 @@ def reanchor(context, owner, index, before=None, whole=False):
     it is looked for on the surface left facing that way only, so that a
     point of the top of a thin plate does not fall on its bottom. `whole`:
     the loop is laid again with all its points, none taken for gone, where
-    nothing says which faces went (`catch_up`). Returns how
+    nothing says which faces went. Returns how
     many control points or points went, and whether the loop went (no piece
     left). Anchored by the timer a moment later."""
     loop = loops.layer(owner.data).items[index]
@@ -744,7 +744,7 @@ def follow(context, owner):
     segments that moved are laid again between them (`lay_again`). Returns the
     overlays, by their index, of which a loop moved."""
     key = key_of(context, owner)
-    anchored = [(n, loop) for n, overlay in enumerate(owner.data.mesh_overlays.items) for loop in overlay.items
+    anchored = [(n, loop) for n, overlay in enumerate(owner.data.oc1_overlays.items) for loop in overlay.items
                 if loop.anchored and loop.anchored == key and len(loop.points)]
     if not anchored:
         return set()
@@ -931,7 +931,7 @@ def owners():
         data = owner.data
         if owner.type != "MESH" or data is None or data.as_pointer() in done:
             continue
-        if any(len(overlay.items) for overlay in data.mesh_overlays.items):
+        if any(len(overlay.items) for overlay in data.oc1_overlays.items):
             done.add(data.as_pointer())
             yield owner
 
@@ -962,7 +962,6 @@ def look(context):
             moved = follow(context, owner)
             STATE["settle"] |= {(name, n) for n in moved}
             STATE["followed"][name] = generation
-            catch_up(context, owner, moved)
         writes = loops.WRITES.get(owner.data.as_pointer(), 0)
         if STATE["writes"].get(name) != writes:
             STATE["writes"][name] = writes
@@ -975,7 +974,7 @@ def look(context):
             # cut at the end of each action there (Marc, 10 December 2026).
             continue
         key = key_of(context, owner)
-        overlays = owner.data.mesh_overlays.items
+        overlays = owner.data.oc1_overlays.items
         lost = [0, 0]
         for n in range(len(overlays)):
             with loops.working_in(owner.data, n):
@@ -1032,34 +1031,6 @@ def laid_on(context, owner, n, key):
             remove(owner, index)
             lost[1] += 1
     return lost
-
-
-def catch_up(context, owner, moved):
-    """At the first look at `owner` since the file was opened: the overlays
-    that are not active may have been left behind, for an openclare of before
-    moved the active one only. Those anchored on its faces as they are now
-    have just followed (`moved`, their indices). The faces of the others
-    changed since, and nothing tells which went: their loops are laid on the
-    nearest surface with all their points, none taken for gone. Says which
-    overlays moved, for the artist to look at them."""
-    if owner.name in STATE["caught"] or owner.mode == "SCULPT":
-        return
-    STATE["caught"].add(owner.name)
-    overlays, key = owner.data.mesh_overlays, key_of(context, owner)
-    behind = {n for n in moved if n != overlays.active}
-    for n, overlay in enumerate(overlays.items):
-        if n == overlays.active:
-            continue
-        for index, loop in enumerate(overlay.items):
-            if len(loop.points) and loop.anchored and loop.anchored != key:
-                with loops.working_in(owner.data, n):
-                    reanchor(context, owner, index, whole=True)
-                behind.add(n)
-                STATE["settle"].add((owner.name, n))
-    if behind:
-        names = ", ".join(overlays.items[n].name for n in sorted(behind))
-        say(context, f"openclare: {owner.name}: the mesh changed while these overlays did not follow it, their curves "
-                     f"are laid on it again, check them: {names}")
 
 
 # How long what the look says stays in the status bar, in seconds.

@@ -107,7 +107,7 @@ the batch `dom-profile`, one job per scene.
 ## Scenes
 
 A model of the bench is a **scene**: a `.blend` that holds one object to remesh and the
-settings of the add-on, saved with the scene (`scene.openclare`: the object, the preset, the
+settings of the add-on, saved with that object (`object.oc1_settings`: the
 number of quads, the adaptive size, the vertex group painted as density and its factor, the
 collections of guide curves and of sharp curves, what to export). The file alone says how the
 model is to be run, and it is run as the add-on calls the engine: the object as it is seen,

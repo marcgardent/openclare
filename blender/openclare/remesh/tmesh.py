@@ -4,7 +4,7 @@
 filled in a soft colour, with their borders and the cuts of the layout, as
 the run showed them while it went (`watching`).
 
-Kept in the file, on the object remeshed (`Object.openclare_tmesh`), from
+Kept in the file, on the object remeshed (`Object.oc1_tmesh`), from
 the last run that made its mesh: a file opened again draws it as it was.
 Only what is drawn is kept, each array as the bytes of its numbers: the
 positions of the points in 32 bits, the lengths of the lines; the lines
@@ -116,7 +116,7 @@ def keep(owner, laid):
     the object (`watching.stop`), in place of any it had."""
     points = numpy.concatenate([shape.positions for _, shape in laid])
     tolerance = TOLERANCE * float(numpy.linalg.norm(points.max(axis=0) - points.min(axis=0))) if len(points) else 0.0
-    group = owner.openclare_tmesh
+    group = owner.oc1_tmesh
     group["shapes"] = [packed(how, shape, tolerance) for how, shape in laid]
     group[STAMP] = random.randrange(1, 2**31)
     views.pop(owner.name, None)
@@ -139,7 +139,7 @@ def unpacked(item):
 
 def shapes_of(owner):
     """The T-mesh kept in `owner`, as (how, shape) pairs; None if none."""
-    group = owner.openclare_tmesh
+    group = owner.oc1_tmesh
     if "shapes" not in group:
         return None
     return [unpacked(item) for item in group["shapes"]]
@@ -158,7 +158,7 @@ def laid_for(context):
     if active is None:
         return None, None
     owner = results.source_of(active) or active
-    stamp = owner.openclare_tmesh.get(STAMP)
+    stamp = owner.oc1_tmesh.get(STAMP)
     if stamp is None:
         return owner, None
     known = views.get(owner.name)
@@ -206,7 +206,7 @@ handles = []
 
 def register():
     bpy.utils.register_class(OpenclareTmesh)
-    bpy.types.Object.openclare_tmesh = bpy.props.PointerProperty(type=OpenclareTmesh, options=set())
+    bpy.types.Object.oc1_tmesh = bpy.props.PointerProperty(type=OpenclareTmesh, options=set())
     bpy.app.handlers.load_post.append(loaded)
     handles.append(bpy.types.SpaceView3D.draw_handler_add(draw_tmesh, (), "WINDOW", "POST_VIEW"))
 
@@ -216,6 +216,6 @@ def unregister():
         bpy.types.SpaceView3D.draw_handler_remove(handles.pop(), "WINDOW")
     if loaded in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(loaded)
-    del bpy.types.Object.openclare_tmesh
+    del bpy.types.Object.oc1_tmesh
     bpy.utils.unregister_class(OpenclareTmesh)
     views.clear()

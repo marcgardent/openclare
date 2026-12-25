@@ -36,7 +36,7 @@ What OCP-09, OCP-10, OCP-15 and OCP-16 say of the panel *Density* is not written
 | *Materials* | the same panel, with *Materials* |
 | *Curves drawn on the mesh* | the overlays of the mesh ticked in the block *Input*, as today |
 
-- **OCP-08** Nothing converts the files of before: compatibility starts with the versions 1.x.
+- **OCP-08** Nothing reads or converts the data of 0.x, which openclare says are there and leaves as they are: compatibility starts with the versions 1.x.
 - **OCP-09** On an object with a Remesh Project, *Degrees* leaves out the edges too small for the faces the panel *Density* asks for (INS-11); another size of quads makes the computed overlay out of date.
 - **OCP-10** The Forms are a panel of their own, *Forms*, above *Density*, then *Computed Mesh Overlay*, then *openclare*: each reads only what is above it. *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project. The *Detail Size* and the buttons of the Forms leave the block *Input* for it.
 - **OCP-11** The checkbox of its header turns the Forms on and off. Off, they are kept and nothing reads them: *Degrees* and the remesh read the source.

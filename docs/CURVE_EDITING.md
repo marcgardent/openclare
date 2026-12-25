@@ -45,4 +45,3 @@ What openclare adds to the curves of [MESH_OVERLAY.md](MESH_OVERLAY.md), whose w
 - **CUR-20** The panel *Curves*, under the list of the overlays, lists the curves of the active overlay, with *Remesh With*, the name and an eye that hides the curve in the view without taking it out of the remesh.
 - **CUR-21** Each row says how many edges the curve takes, how many of its quads are red and whether it has two ends, and warns when a quad is red.
 - **CUR-22** The cross beside the list deletes the curve chosen, and *Clear* deletes them all.
-- **CUR-23** Curve objects of an older openclare are not read by the remesh; *Convert Old Curves* makes them curves of the active overlay, with their marks.

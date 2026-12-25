@@ -37,19 +37,18 @@ def near(a, b, what):
 # An object that was not set up has no project; the panel of its settings is
 # not drawn until it is.
 owner = fresh()
-assert not owner.openclare.project_enabled and not is_enabled(owner)
+assert not owner.oc1_settings.project_enabled and not is_enabled(owner)
 
 # Skip on the first step: the Default preset, sizes asked for at 3,000 squares.
 setup.enable(owner, setup.default_answers())
-settings = owner.openclare
+settings = owner.oc1_settings
 assert settings.project_enabled and is_enabled(owner)
 assert settings.target == "SIZE" and settings.output == "QUADS"
 near(settings.largest_quad, square_size(owner, 3000), "Largest of Default")
 near(settings.smallest_share, 12.5, "Smallest")
-# Start Default: no edge made curves (Convert or the questions make them);
-# no setting of before set.
+# Start Default: no edge made curves (Convert or the questions make them).
 assert not setup.default_answers().hard and not setup.default_answers().sharp
-assert not settings.use_hard_edges and not settings.use_marked_sharp and settings.shading == "BY_ANGLE"
+assert settings.shading == "BY_ANGLE"
 assert settings.quads_per_turn == 12 and settings.symmetry == "NONE"
 
 # The two first answers pick the preset; the guides start from it.
@@ -81,9 +80,9 @@ state.symmetry, state.materials = "X", False
 setup.STATE["size"] = 0.25
 answers = setup.answers_of(owner, state)
 setup.enable(owner, answers)
-settings = owner.openclare
+settings = owner.oc1_settings
 assert settings.symmetry == "X" and not settings.export_materials and answers.sharp and not answers.hard
-assert not settings.use_hard_edges and not settings.use_marked_sharp and settings.fewer_irregular == 3.0
+assert settings.fewer_irregular == 3.0
 near(settings.largest_quad, 0.25, "Largest picked")
 setup.close(restore=False)
 assert not setup.STATE["open"]
@@ -93,8 +92,8 @@ owner = fresh()
 setup.restart(owner)
 state.source, state.use = "sculpt", "lowpoly"
 setup.enable(owner, setup.answers_of(owner, state))
-near(owner.openclare.largest_quad, square_size(owner, 1000), "Largest of 1,000 squares")
-assert owner.openclare.quads_per_turn == 8 and owner.openclare.quads == 1000
+near(owner.oc1_settings.largest_quad, square_size(owner, 1000), "Largest of 1,000 squares")
+assert owner.oc1_settings.quads_per_turn == 8 and owner.oc1_settings.quads == 1000
 setup.close(restore=False)
 
 # 3D print: Decimate, a number of triangles, no guide followed but materials.
@@ -104,9 +103,9 @@ state.use, state.density = "print", "10000"
 answers = setup.answers_of(owner, state)
 assert answers.triangles and not answers.hard and not answers.sharp
 setup.enable(owner, answers)
-settings = owner.openclare
+settings = owner.oc1_settings
 assert settings.output == "TRIANGLES" and settings.triangles_for == "SHAPE" and settings.target == "COUNT"
-assert settings.quads == 10000 and not owner.data.mesh_overlays.items and settings.project_enabled
+assert settings.quads == 10000 and not owner.data.oc1_overlays.items and settings.project_enabled
 setup.close(restore=False)
 
 # The size picked with the Quad Picker is the answer, and questions given up
@@ -114,19 +113,19 @@ setup.close(restore=False)
 owner = fresh()
 setup.restart(owner)
 setup.STATE["step"] = 2
-before = (owner.openclare.largest_quad, owner.openclare.target)
-picker.apply(owner.openclare, 0.4)
+before = (owner.oc1_settings.largest_quad, owner.oc1_settings.target)
+picker.apply(owner.oc1_settings, 0.4)
 for hook in picker.PICKED:
     hook(owner, 0.4)
 assert setup.STATE["size"] == 0.4
 setup.close()
-assert (owner.openclare.largest_quad, owner.openclare.target) == before, "a given-up dialog left the pick"
-assert not owner.openclare.project_enabled
+assert (owner.oc1_settings.largest_quad, owner.oc1_settings.target) == before, "a given-up dialog left the pick"
+assert not owner.oc1_settings.project_enabled
 
 # Start Default enables at once, Start Wizard asks; the wizard again on an
 # object that is enabled.
 owner = fresh()
-assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"} and owner.openclare.project_enabled
+assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"} and owner.oc1_settings.project_enabled
 assert not setup.asking(owner)
 assert bpy.ops.object.openclare_setup(wizard=True) == {"FINISHED"} and setup.asking(owner)
 assert not bpy.types.OPENCLARE_PT_input.poll(bpy.context), "the blocks hide while the questions are asked"
@@ -165,9 +164,9 @@ adopt(owner, "Refined", keep=True)
 assert items(owner) == ("Source", "Draft", "Refined"), items(owner)
 assert shown.choice(owner) == "Refined"
 adopt(owner, "Draft")
-assert items(owner) == ("Source", "Draft") and owner.openclare_refined is None
+assert items(owner) == ("Source", "Draft") and owner.oc1_refined is None
 adopt(owner, "Refined", keep=False)
-assert items(owner) == ("Source", "Refined") and owner.openclare_draft is None
+assert items(owner) == ("Source", "Refined") and owner.oc1_draft is None
 assert shown.choice(owner) == "Refined"
 adopt(owner, "Draft")
 adopt(owner, "Refined")
@@ -178,7 +177,7 @@ bpy.ops.object.modifier_apply(modifier=shown.MODIFIER)
 assert shown.applied(owner) and not is_enabled(owner) and not bpy.types.OPENCLARE_PT_input.poll(bpy.context)
 assert not panel.poll(bpy.context)
 setup.enable(owner, setup.default_answers())
-assert owner.openclare_draft is None and owner.openclare_refined is None and is_enabled(owner)
+assert owner.oc1_draft is None and owner.oc1_refined is None and is_enabled(owner)
 
 # Triangles go into the object as its Refined model, in the Show modifier.
 owner = fresh()
@@ -189,9 +188,9 @@ from types import SimpleNamespace  # noqa: E402
 from openclare.remesh.job import Background  # noqa: E402
 click = SimpleNamespace(clicked=True, drafts=True)
 assert Background.in_place(click, owner), "triangles go into the object, as its Refined model"
-owner.openclare.output = "QUADS"
+owner.oc1_settings.output = "QUADS"
 assert Background.in_place(click, owner)
-owner.openclare.output = "CAGE"
+owner.oc1_settings.output = "CAGE"
 assert not Background.in_place(click, owner)
 
 print("SETUP OK")

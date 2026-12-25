@@ -65,7 +65,7 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
             else:
                 # The draft stays beside it, made by this run or held already;
                 # a result with no loops to close (triangles, the cage) drops it.
-                self.adopted(context, original, made, "Refined", draft_first(original.openclare))
+                self.adopted(context, original, made, "Refined", draft_first(original.oc1_settings))
             return {"FINISHED"}
         self.extended(context, made)
         return {"FINISHED"}
@@ -127,7 +127,7 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
         result.data = mesh
         result[REPORT] = made[REPORT]
         bpy.data.objects.remove(made)
-        settings = source_of(result).openclare
+        settings = source_of(result).oc1_settings
         smooth_by_angle(result, settings.shading, settings.hard_edge_angle)
         if previous.users == 0:
             name = previous.name
@@ -264,26 +264,7 @@ class OPENCLARE_OT_follow_overlay(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OPENCLARE_OT_forget_inputs(bpy.types.Operator):
-    """Stop saying that the remesh no longer reads the edges a file of before followed: Hard Edges, Marked Sharp,
-    Marked Seams"""
-
-    bl_idname = "object.openclare_forget_inputs"
-    bl_label = "Understood"
-    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
-
-    @classmethod
-    def poll(cls, context):
-        return object_to_remesh(context) is not None
-
-    def execute(self, context):
-        settings = object_to_remesh(context).openclare
-        settings.use_hard_edges = settings.use_marked_sharp = settings.use_marked_seams = False
-        return {"FINISHED"}
-
-
 CLASSES = (
-    OPENCLARE_OT_forget_inputs,
     OPENCLARE_OT_follow_overlay,
     OPENCLARE_OT_remesh,
     OPENCLARE_OT_remesh_again,

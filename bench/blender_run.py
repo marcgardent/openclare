@@ -47,7 +47,7 @@ import bpy
 BENCH = Path(__file__).resolve().parent
 ROOT = BENCH.parent
 # The settings a run depends on, written with its report.
-SETTINGS = ["target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_around", "use_hard_edges",
+SETTINGS = ["target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_around",
             "hard_edge_angle", "follow_curvature", "fewer_irregular", "volume_fit", "density_group", "density_factor"]
 EXPORTS = ["grid_uv", "atlas_uv", "sharp_edges", "materials", "creases"]
 # Lines written at a time: a sculpt has millions.
@@ -164,9 +164,8 @@ def main(options):
             f"{bpy.data.filepath or 'the scene'} has no object to remesh: no mesh is active "
             f"(meshes of the scene: {', '.join(meshes) or 'none'})"
         )
-    # The settings of the object (those its scene kept, for a scene of 0.1,
-    # given to it when the add-on was registered).
-    settings = original.openclare
+    # The settings of the object.
+    settings = original.oc1_settings
     if options.quads is not None:
         settings.quads = options.quads
     directory = Path(options.out).resolve()

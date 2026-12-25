@@ -5,6 +5,7 @@ is said above the list come from `hooks`."""
 
 import bpy
 
+from ..base import old_data
 from ..base.icons import draw_logo
 from ..base.objects import object_to_remesh
 from . import attributes, draw, hooks, loops, mirror
@@ -50,7 +51,8 @@ class OPENCLARE_PT_mesh_overlays(DataPanel, bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        overlays = object_to_remesh(context).data.mesh_overlays
+        old_data.draw(layout, object_to_remesh(context))
+        overlays = object_to_remesh(context).data.oc1_overlays
         row = layout.row()
         row.template_list(
             "OPENCLARE_UL_mesh_overlays", "", overlays, "items", overlays, "active",
@@ -133,13 +135,6 @@ class OPENCLARE_PT_loops(DataPanel, bpy.types.Panel):
             gone.enabled = 0 <= project.active < len(project.items)
             gone.operator(draw.OPENCLARE_OT_loop_delete.bl_idname, text="", icon="X").index = project.active
             layout.operator(loops.OPENCLARE_OT_loops_clear.bl_idname)
-        # The curve objects of before the loops, which a remesh no longer
-        # reads: made loops here.
-        curves = loops.old_curves(owner)
-        if curves:
-            box = layout.box()
-            box.label(text=f"{len(curves)} curve objects of an older openclare, no longer read", icon="OUTLINER_OB_CURVE")
-            box.operator(loops.OPENCLARE_OT_curves_to_loops.bl_idname)
 
 
 class OPENCLARE_PT_loop(DataPanel, bpy.types.Panel):

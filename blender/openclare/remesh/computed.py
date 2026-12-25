@@ -28,7 +28,7 @@ from types import SimpleNamespace
 import bpy
 import numpy
 
-from ..base import engine, generations
+from ..base import engine, generations, keys
 from ..base.objects import object_of, object_to_remesh, scale_of, stretch_of
 from . import convert, curves, experimental, forms, job, shown
 from .edges import along_lines, array_of, branches_of, edges_between_materials
@@ -168,7 +168,7 @@ class Curve:
 
 
 def of(owner):
-    return owner.openclare_computed
+    return owner.oc1_computed
 
 
 def has(owner):
@@ -291,7 +291,7 @@ def sizes_part(owner):
     for them; None without a Remesh Project."""
     if not is_enabled(owner):
         return None
-    settings = experimental.effective(owner.openclare)
+    settings = experimental.effective(owner.oc1_settings)
     part = [getattr(settings, name) for name in SIZES]
     return part + [round(scale_of(owner), 6)] if settings.target == "SIZE" else part
 
@@ -339,7 +339,7 @@ def mesh_changed(owner, before):
     counted = MADE_AT.get(uid, generation) != generation
     if owner.mode in {"EDIT", "SCULPT"}:
         return counted
-    if counted and of(owner).degrees and is_enabled(owner) and owner.openclare.density_group:
+    if counted and of(owner).degrees and is_enabled(owner) and owner.oc1_settings.density_group:
         return True
     now = mesh_part(owner)
     if None in (before.get("seen", ""), now.get("seen", "")):
@@ -645,7 +645,7 @@ def remove(owner):
     """Takes the computed overlay off `owner`: added again, it is as at
     first."""
     stop(owner)
-    owner.property_unset("openclare_computed")
+    owner.property_unset(keys.COMPUTED)
     for kept in (FAILED, MADE_AT, POINTS):
         kept.pop(owner.session_uid, None)
     if curves.FAILED in owner and not curves.let_go(owner)[0]:
@@ -812,10 +812,10 @@ CLASSES = (ComputedCurve, ComputedOverlay, *OPERATORS)
 
 
 def register():
-    bpy.types.Object.openclare_computed = bpy.props.PointerProperty(
+    bpy.types.Object.oc1_computed = bpy.props.PointerProperty(
         name="Computed Mesh Overlay", type=ComputedOverlay, options={"HIDDEN"})
 
 
 def unregister():
     forget()
-    del bpy.types.Object.openclare_computed
+    del bpy.types.Object.oc1_computed

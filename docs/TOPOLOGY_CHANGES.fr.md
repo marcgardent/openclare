@@ -9,7 +9,7 @@
 | La question | La réponse |
 |---|---|
 | Comment openclare voit-il le changement ? | Par une **clé** de la topologie. Si elle change, les sommets stockés ne sont plus fiables et la courbe est arrimée de nouveau. |
-| Comment distinguer une face coupée d'une face supprimée ? | Chaque face porte un numéro caché, `.openclare_face`, que Blender recopie sur les faces qui en sont découpées. |
+| Comment distinguer une face coupée d'une face supprimée ? | Chaque face porte un numéro caché, `.oc1_face`, que Blender recopie sur les faces qui en sont découpées. |
 | Quels points restent ? | Ceux dont la face existe encore, ou qu'une face orientée pareil recouvre. Les autres disparaissent. |
 | Et la courbe ? | Elle est coupée là où des points disparaissent. Les points gardés sont arrimés de nouveau. |
 
@@ -17,7 +17,7 @@
 
 La clé est `sommets:faces:coins:crc(sommets des coins):crc(tailles des faces)`. Une clé différente veut dire que les indices de sommets stockés ne sont plus fiables, et la courbe est arrimée de nouveau à partir de ses positions. Cela arrive à la fin d'une action en mode Édition, ou de retour en mode Objet après le mode Sculpt.
 
-Chaque face porte un entier caché, `.openclare_face`, que Blender copie sur les faces qui en sont découpées. Il distingue une face coupée d'une face supprimée. Ci-dessous, un *pas* vaut 1 % de la diagonale de la boîte englobante de l'objet.
+Chaque face porte un entier caché, `.oc1_face`, que Blender copie sur les faces qui en sont découpées. Il distingue une face coupée d'une face supprimée. Ci-dessous, un *pas* vaut 1 % de la diagonale de la boîte englobante de l'objet.
 
 | Cas | Sort du point |
 |---|---|

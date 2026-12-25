@@ -161,7 +161,7 @@ def enable(owner, answers):
     marks it as a remesh project. Its mesh is not touched: the hard edges and
     the edges marked Sharp the answers follow are made curves of overlays of
     their own (`curves.convert`), at the size of the quads set."""
-    settings = owner.openclare
+    settings = owner.oc1_settings
     FOUND.pop(owner.session_uid, None)
     # An earlier project whose modifier was applied is over.
     shown.forget(owner)
@@ -206,7 +206,7 @@ def hard_found(owner, found, error, without):
     if error is not None:
         FOUND[owner.session_uid] = f"Hard edges not found: {error}"
         return
-    count = curves.convert(owner, "HARD", owner.openclare.hard_edge_angle, without, found=found)
+    count = curves.convert(owner, "HARD", owner.oc1_settings.hard_edge_angle, without, found=found)
     FOUND[owner.session_uid] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
 
 
@@ -284,7 +284,7 @@ def restart(owner):
     if STATE["open"]:
         # Earlier questions that were given up: what its picker changed goes back.
         close()
-    settings = owner.openclare
+    settings = owner.oc1_settings
     STATE.update(open=True, owner=owner.session_uid, step=0, size=None,
                  before=(settings.largest_quad, settings.target))
     state = bpy.context.window_manager.openclare_setup
@@ -300,8 +300,8 @@ def close(restore=True):
     if restore and owner is not None and STATE["before"] is not None:
         # The target first: a Largest of 0 under Sizes is filled in.
         largest, target = STATE["before"]
-        owner.openclare.target = target
-        owner.openclare.largest_quad = largest
+        owner.oc1_settings.target = target
+        owner.oc1_settings.largest_quad = largest
 
     STATE.update(open=False, owner=0, step=0, size=None, before=None)
 
@@ -378,7 +378,7 @@ def draw_use(layout, owner, state, context):
 
 
 def faces_text(owner):
-    return f"{source_faces(owner.openclare):,}"
+    return f"{source_faces(owner.oc1_settings):,}"
 
 
 def draw_size(layout, owner, state, context):
@@ -390,7 +390,7 @@ def draw_size(layout, owner, state, context):
         for identifier, label in TRIANGLE_COUNTS:
             row.prop_enum(state, "density", identifier, text=f"{label}  {int(identifier):,}")
         count = int(state.density)
-        faces = source_faces(owner.openclare)
+        faces = source_faces(owner.oc1_settings)
         ratio = f"{100.0 * count / faces:.2f} %" if faces else "0 %"
         layout.label(text=f"{count:,} triangles, {ratio} of the {faces:,} faces of {owner.name}")
         return

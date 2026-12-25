@@ -5,7 +5,11 @@ blender/saved holds a file per version that changed what is kept, saved by
 that version itself, and beside each a list of what it held (.json): the
 settings of the object, its overlays with their curves, pins and marks, its
 poles, its painted density, the models of its remesh, its T-mesh, the
-checkboxes of the scene. Each file is opened here, and must still hold
+checkboxes of the scene. The first is of 1.0.0-beta.10, the first to keep its
+data under the keys of `openclare.base.keys`; blender/saved/old holds files of
+before, which are not read (blender/test_old_data.py).
+
+Each file is opened here, and must still hold
 all of it; then saved and opened again. The files of 0.x are those whose
 curves were kept elsewhere: 0.21.0, curve objects; 0.43.0, a property of the
 mesh that is no longer registered.
@@ -41,7 +45,7 @@ from openclare.remesh import shown, tmesh  # noqa: E402
 openclare.register()
 
 # Where a value listed beside a file went since, by its path there: its path
-# now. Nothing was moved since 1.0.0-beta.
+# now. Nothing was moved since 1.0.0-beta.10.
 MOVED = {}
 # Values not kept as they are: the mesh a curve is anchored on, read again by
 # a timer, and the settings read and written through another.
@@ -79,10 +83,10 @@ def told(struct, path, into):
 def held():
     """What the file open now keeps of openclare's, on its object `ball`."""
     ball, found = bpy.data.objects["ball"], {}
-    told(ball.openclare, "settings", found)
-    told(ball.data.mesh_overlays, "overlays", found)
-    told(ball.data.openclare_poles, "poles", found)
-    told(bpy.context.scene.openclare_inspect, "inspect", found)
+    told(ball.oc1_settings, "settings", found)
+    told(ball.data.oc1_overlays, "overlays", found)
+    told(ball.data.oc1_poles, "poles", found)
+    told(bpy.context.scene.oc1_inspect, "inspect", found)
     for name in shown.HELD:
         holder = shown.holder(ball, name)
         if holder is not None:
@@ -95,8 +99,6 @@ def held():
     if shapes is not None:
         found["T-mesh"] = [[how, len(shape.positions)] for how, shape in shapes]
     found["density groups"] = [group.name for group in ball.vertex_groups]
-    found["curve objects"] = [[drawn.name, list(loops.attributes.marks_of(drawn["openclare_curve"]))]
-                              for drawn in loops.old_curves(ball)]
     return found
 
 
@@ -144,11 +146,11 @@ def write(version):
     loops.add(ball.data, ring(-0.4)[:20], False, (False, False), name="An open one")
     other = loops.layer(ball.data)
     other.mirror, other.mirror_follow, other.mirror_side, other.show = "Y", False, "NEGATIVE", False
-    pole = ball.data.openclare_poles.items.add()
+    pole = ball.data.oc1_poles.items.add()
     pole.position, pole.valence, pole.touched = (0.0, 0.0, 1.0), 5, True
     ball.vertex_groups.new(name="painted").add(range(20), 0.7, "REPLACE")
     # What makes a mesh to hold, not the settings, which are changed after.
-    ball.openclare.quads = 300
+    ball.oc1_settings.quads = 300
     for name in ("Forms", "Draft"):
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6 if name == "Draft" else 8)
         made = bpy.context.active_object
@@ -157,16 +159,16 @@ def write(version):
         shown.hold_model(ball, mesh, name, True)
     corners = numpy.array(ring(0.0, 8), numpy.float32)
     tmesh.keep(ball, [("lines", engine.Shape("layout", 0, corners, None, numpy.array([8], numpy.uint32), None, (1.0, 1.0, 1.0)))])
-    for group in (ball.openclare, bpy.context.scene.openclare_inspect):
+    for group in (ball.oc1_settings, bpy.context.scene.oc1_inspect):
         for prop in group.bl_rna.properties:
             # Not those read or written through another, nor the size of the
             # details, which makes the forms again.
-            if prop.identifier in {"smallest_quad", "quads_ratio", "detail_size", "preset"}:
+            if prop.identifier in {"smallest_quad", "quads_ratio", "detail_size"}:
                 continue
             value = other_value(prop)
             if value is not None:
                 setattr(group, prop.identifier, value)
-    ball.openclare.density_group = "painted"
+    ball.oc1_settings.density_group = "painted"
     SAVED.mkdir(exist_ok=True)
     # Blender writes in a file the folder it was saved in and that of the user
     # (hence HOME=/tmp): saved elsewhere, then copied.

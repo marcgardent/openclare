@@ -56,7 +56,7 @@ for modifier in taken.modifiers:
         used.hide_render = True
 # The object is the active one, and keeps its settings.
 bpy.context.view_layer.objects.active = taken
-settings = taken.openclare
+settings = taken.oc1_settings
 for kind in ("guides", "sharp"):
     if options.get(kind):
         collection = bpy.data.collections[options[kind]]

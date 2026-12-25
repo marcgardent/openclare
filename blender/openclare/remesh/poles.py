@@ -74,7 +74,7 @@ def placed(mesh, stretch=None):
     """The touched poles of `mesh`, as the engine takes them: the point
     (stretched as the positions are, see `stretch_of`) and the valence."""
     poles = []
-    for pole in mesh.openclare_poles.items:
+    for pole in mesh.oc1_poles.items:
         if pole.touched:
             point = numpy.array(pole.position, numpy.float32)
             poles.append((point * numpy.float32(stretch) if stretch is not None else point, pole.valence))
@@ -85,7 +85,7 @@ def refresh(mesh, made, stretch=None):
     """The poles of `mesh` after a run that `made` its result: the touched
     ones kept as they are, the free ones those of the result. Returns how
     many of the touched ones the result answers."""
-    items = mesh.openclare_poles.items
+    items = mesh.oc1_poles.items
     for index in reversed(range(len(items))):
         if not items[index].touched:
             items.remove(index)
@@ -108,9 +108,9 @@ def owner_shown(context):
     active = context.active_object
     if active is None:
         return None
-    source = getattr(active, "openclare_source", None)
+    source = getattr(active, "oc1_source", None)
     owner = source if source is not None else active
-    if owner.type != "MESH" or not owner.data.openclare_poles.items:
+    if owner.type != "MESH" or not owner.data.oc1_poles.items:
         return None
     return owner
 
@@ -125,18 +125,18 @@ def result_shown(context):
         return None
     held = shown.shown_holder(active)
     if held is not None:
-        return held if active.data.openclare_poles.items else None
-    source = getattr(active, "openclare_source", None)
+        return held if active.data.oc1_poles.items else None
+    source = getattr(active, "oc1_source", None)
     if source is None or source.type != "MESH":
         return None
-    return active if source.data.openclare_poles.items else None
+    return active if source.data.oc1_poles.items else None
 
 
 def project_shown(context):
     """The poles drawn and edited on `result_shown`: those of the object
     that shows it, or of the original of a result of an earlier version."""
     active = context.active_object
-    return (getattr(active, "openclare_source", None) or active).data.openclare_poles
+    return (getattr(active, "oc1_source", None) or active).data.oc1_poles
 
 
 # The poles of a result found among its vertices, kept while neither changes:
@@ -289,10 +289,10 @@ class OPENCLARE_OT_poles_free(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         owner = owner_shown(context)
-        return owner is not None and any(pole.touched for pole in owner.data.openclare_poles.items)
+        return owner is not None and any(pole.touched for pole in owner.data.oc1_poles.items)
 
     def execute(self, context):
-        for pole in owner_shown(context).data.openclare_poles.items:
+        for pole in owner_shown(context).data.oc1_poles.items:
             pole.touched = False
         return {"FINISHED"}
 
@@ -310,7 +310,7 @@ class OPENCLARE_OT_poles_clear(bpy.types.Operator):
         return owner_shown(context) is not None
 
     def execute(self, context):
-        owner_shown(context).data.openclare_poles.items.clear()
+        owner_shown(context).data.oc1_poles.items.clear()
         redraw_views()
         return {"FINISHED"}
 
@@ -526,7 +526,7 @@ def register():
     global handle
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    bpy.types.Mesh.openclare_poles = bpy.props.PointerProperty(type=OpenclarePoles)
+    bpy.types.Mesh.oc1_poles = bpy.props.PointerProperty(type=OpenclarePoles)
     handle = bpy.types.SpaceView3D.draw_handler_add(draw_poles, (), "WINDOW", "POST_VIEW")
 
 
@@ -535,6 +535,6 @@ def unregister():
     if handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(handle, "WINDOW")
         handle = None
-    del bpy.types.Mesh.openclare_poles
+    del bpy.types.Mesh.oc1_poles
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

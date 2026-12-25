@@ -45,4 +45,3 @@ Ce qu'openclare ajoute aux courbes de [MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md), 
 - **CUR-20** Le panneau *Curves*, sous la liste des calques, liste les courbes du calque actif, avec *Remesh With*, le nom et un œil qui cache la courbe dans la vue sans la retirer du remaillage.
 - **CUR-21** Chaque rangée de la liste dit combien d'arêtes prend la courbe, combien de ses quads sont rouges et si elle a deux bouts, et prévient dès qu'un quad est rouge.
 - **CUR-22** La croix à côté de la liste supprime la courbe choisie, et *Clear* les supprime toutes.
-- **CUR-23** Les objets courbes d'un ancien openclare ne sont pas lus par le remaillage ; *Convert Old Curves* en fait des courbes du calque actif, avec leurs marques.

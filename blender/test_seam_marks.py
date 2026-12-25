@@ -59,7 +59,7 @@ def ball(location):
         meridian = (abs(a.y) < 1e-5 and abs(b.y) < 1e-5 and a.x > 0 and b.x > 0
                     and low - 1e-4 <= min(a.z, b.z) and max(a.z, b.z) <= high + 1e-4 and abs(a.z - b.z) > 1e-6)
         edge.use_seam = ring or meridian
-    settings = obj.openclare
+    settings = obj.oc1_settings
     settings.quads, settings.adaptive_size = 600, 0.0
     return obj, low, high
 
@@ -79,7 +79,7 @@ assert not any(edge.use_seam for edge in mesh.edges), "seams nobody asked for"
 # ring, all of it seams, and a line along the meridian; no other edge, and
 # nothing sharp.
 assert openclare.remesh.curves.convert(obj, "SEAMS") >= 2
-converted = obj.data.mesh_overlays.items["Marked Seams"]
+converted = obj.data.oc1_overlays.items["Marked Seams"]
 assert all(loop.seam and not loop.sharp and loop.locked for loop in converted.items)
 assert openclare.remesh.curves.followed(obj) == ["Marked Seams"]
 result = remeshed(obj)

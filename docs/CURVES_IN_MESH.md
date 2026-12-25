@@ -22,7 +22,7 @@ A point keeps the **three vertices of one triangle** and **two of its three weig
 | `co` | 3 floats | Position in object space |
 | `anchor_vertices` | 3 ints | Vertex indices a, b, c of a triangle |
 | `anchor_weights` | 2 floats | u (weight of b), v (weight of c); a gets 1 − u − v |
-| `anchor_face` | int | The face's hidden number `.openclare_face`, used only to know whether the face was deleted. 0 if unknown |
+| `anchor_face` | int | The face's hidden number `.oc1_face`, used only to know whether the face was deleted. 0 if unknown |
 
 Control points add `left_frame` and `right_frame` for their handles. The curve stores `anchored`, a key of the topology. Source: [curves.py, lines 79–107](https://github.com/marcgardent/openclare/blob/c552d2f704f917891df8423b14dd51afbc1b5374/blender/openclare/mesh_overlay/loops.py#L79-L107).
 

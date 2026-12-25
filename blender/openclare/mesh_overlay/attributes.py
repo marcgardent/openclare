@@ -76,7 +76,7 @@ def names():
 
 def annotate(cls, update=None, marks_only=False):
     """The attributes declared (the marks alone with `marks_only`) made
-    properties of `cls`, before it is registered; those of before taken
+    properties of `cls`, before it is registered; those declared before taken
     out."""
     annotations = cls.__dict__.get("__annotations__")
     if annotations is None:

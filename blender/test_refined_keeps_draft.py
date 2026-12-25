@@ -38,7 +38,7 @@ def fresh():
     bpy.ops.mesh.primitive_monkey_add()
     owner = bpy.context.active_object
     setup.enable(owner, setup.default_answers())
-    owner.openclare.quads = 400
+    owner.oc1_settings.quads = 400
     return owner
 
 
@@ -66,12 +66,12 @@ def click(owner, draft):
 # same object holding the same mesh, and the refined mesh comes beside it.
 owner = fresh()
 assert not click(owner, draft=True)
-draft = owner.openclare_draft
-assert draft is not None and owner.openclare_refined is None and shown.choice(owner) == "Draft"
+draft = owner.oc1_draft
+assert draft is not None and owner.oc1_refined is None and shown.choice(owner) == "Draft"
 draft_mesh, draft_faces = draft.data.name, len(draft.data.polygons)
 assert not click(owner, draft=False), "the draft was made again"
-assert owner.openclare_draft is draft and draft.data.name == draft_mesh and len(draft.data.polygons) == draft_faces
-assert owner.openclare_refined is not None and shown.choice(owner) == "Refined"
+assert owner.oc1_draft is draft and draft.data.name == draft_mesh and len(draft.data.polygons) == draft_faces
+assert owner.oc1_refined is not None and shown.choice(owner) == "Refined"
 assert shown.models_held(owner) == ("Source", "Draft", "Refined")
 print("DRAFT THEN REFINED OK")
 
@@ -79,17 +79,17 @@ print("DRAFT THEN REFINED OK")
 # both stay.
 owner = fresh()
 assert click(owner, draft=False), "no draft first"
-assert owner.openclare_draft is not None and owner.openclare_refined is not None
-assert owner.openclare_draft.data != owner.openclare_refined.data and shown.choice(owner) == "Refined"
+assert owner.oc1_draft is not None and owner.oc1_refined is not None
+assert owner.oc1_draft.data != owner.oc1_refined.data and shown.choice(owner) == "Refined"
 assert shown.models_held(owner) == ("Source", "Draft", "Refined")
 # Again: the draft it holds is kept, only the refined mesh is made anew.
-draft = owner.openclare_draft
+draft = owner.oc1_draft
 assert not click(owner, draft=False)
-assert owner.openclare_draft is draft and owner.openclare_refined is not None
+assert owner.oc1_draft is draft and owner.oc1_refined is not None
 print("REFINED ALONE OK")
 
 # Draft again, after both: a draft alone drops the refined mesh, made with
 # other settings (as before).
 assert not click(owner, draft=True)
-assert owner.openclare_draft is not None and owner.openclare_refined is None
+assert owner.oc1_draft is not None and owner.oc1_refined is None
 print("REFINED KEEPS DRAFT OK")

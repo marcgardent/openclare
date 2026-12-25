@@ -8,13 +8,13 @@ from . import shown
 def source_of(owner):
     """What `owner` was remeshed from, if it is a result of the add-on whose
     original is still there; None otherwise."""
-    source = getattr(owner, "openclare_source", None) if owner is not None else None
+    source = getattr(owner, "oc1_source", None) if owner is not None else None
     return source if source is not None and source.type == "MESH" else None
 
 
 def models_of(owner):
     """Whether `owner` holds models of its remesh (see `shown`)."""
-    return (owner.openclare_draft is not None or owner.openclare_refined is not None) and not shown.applied(owner)
+    return (owner.oc1_draft is not None or owner.oc1_refined is not None) and not shown.applied(owner)
 
 
 def poles_owner(owner):
@@ -36,4 +36,4 @@ def is_enabled(owner):
     """The object is set up for a remesh (Enable Remesh Project), or already
     holds models of one: its settings are shown."""
     # Applying the modifier of the models ends the project: its screen is the first again.
-    return owner is not None and not shown.applied(owner) and (owner.openclare.project_enabled or models_of(owner))
+    return owner is not None and not shown.applied(owner) and (owner.oc1_settings.project_enabled or models_of(owner))

@@ -104,7 +104,7 @@ def engine_settings_of(original, evaluated, source, weights=True):
     is seen; none without `weights`, for a mesh that is not the source (its
     forms). Sizes asked for with no largest are the number of quads: no size
     is made up for them."""
-    settings = experimental.effective(original.openclare)
+    settings = experimental.effective(original.oc1_settings)
     engine_settings = {"quads": settings.quads, **shape_of(settings)}
     if settings.target == "SIZE" and settings.largest_quad > 0.0:
         # Lengths of the scene, where the engine is given the mesh as the

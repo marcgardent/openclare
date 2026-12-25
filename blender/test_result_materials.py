@@ -33,7 +33,7 @@ def sheet_of_two():
     for polygon in sheet.data.polygons:
         polygon.material_index = int(polygon.center.x < 0.0)
     sheet.modifiers.new("subdivide", "SUBSURF").subdivision_type = "SIMPLE"
-    sheet.openclare.quads = 200
+    sheet.oc1_settings.quads = 200
     return sheet
 
 
@@ -47,7 +47,7 @@ def check(result, when):
 
 for output in ("QUADS", "TRIANGLES"):
     sheet = sheet_of_two()
-    sheet.openclare.output = output
+    sheet.oc1_settings.output = output
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
     result = bpy.context.active_object
     assert result != sheet

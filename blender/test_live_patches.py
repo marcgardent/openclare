@@ -23,8 +23,8 @@ for one in list(bpy.data.objects):
     bpy.data.objects.remove(one)
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=16, y_subdivisions=16, size=2.0)
 owner = bpy.context.active_object
-owner.openclare.target = "SIZE"
-owner.openclare.largest_quad = 0.1
+owner.oc1_settings.target = "SIZE"
+owner.oc1_settings.largest_quad = 0.1
 wm = bpy.context.window_manager
 
 

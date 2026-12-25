@@ -71,15 +71,15 @@ def used(name):
     owner.modifiers.new("Bevel", "BEVEL")
     setup.enable(owner, setup.default_answers())
     draw_curve(owner)
-    owner.openclare.quads = 1234
-    owner.openclare.detail_size = 0.01
+    owner.oc1_settings.quads = 1234
+    owner.oc1_settings.detail_size = 0.01
     forms.start(owner)
     for model, count in (("Draft", 20), ("Refined", 40)):
         shown.hold_model(owner, points(count), model, True)
     owner[REPORT] = {"quads": "40"}
     owner[curves.FAILED] = True
     curves.every_item(owner)[0][curves.LET_GO] = True
-    owner.data.openclare_poles.items.add().valence = 5
+    owner.data.oc1_poles.items.add().valence = 5
     tmesh.keep(owner, laid())
     assert shown.models_held(owner) == ("Source", "Forms", "Draft", "Refined")
     return owner
@@ -116,7 +116,7 @@ def expect_never_used(owner, never):
     """`owner` keeps nothing `never`, an object openclare was never used on,
     does not."""
     assert kept(owner) == kept(never), (kept(owner), kept(never))
-    assert owner.openclare_source is None and tmesh.shapes_of(owner) is None
+    assert owner.oc1_source is None and tmesh.shapes_of(owner) is None
     assert [modifier.name for modifier in owner.modifiers] == [modifier.name for modifier in never.modifiers]
     assert shown.models_held(owner) == ("Source",) and shown.choice(owner) == "Source"
     assert vertices_seen(owner) == vertices_seen(never)
@@ -168,8 +168,8 @@ for _ in range(2):
     bpy.ops.ed.undo()
     owner, never = bpy.data.objects["owner"], bpy.data.objects["never"]
     assert vertices_seen(owner) == 40 and shown.models_held(owner) == ("Source", "Forms", "Draft", "Refined")
-    assert owner.openclare.quads == 1234 and owner.openclare.project_enabled and owner[REPORT]["quads"] == "40"
-    assert len(owner.data.openclare_poles.items) == 1 and tmesh.shapes_of(owner) is not None
+    assert owner.oc1_settings.quads == 1234 and owner.oc1_settings.project_enabled and owner[REPORT]["quads"] == "40"
+    assert len(owner.data.oc1_poles.items) == 1 and tmesh.shapes_of(owner) is not None
     assert curves.let_go(owner)[1] and curves_of(owner) == drawn and forms.held(owner) is not None
     bpy.ops.ed.redo()
     owner, never = bpy.data.objects["owner"], bpy.data.objects["never"]
@@ -180,7 +180,7 @@ print("UNDO AND REDO: all of it back, then gone")
 select(owner)
 for each in (owner, never):
     setup.enable(each, setup.default_answers())
-assert owner.openclare.quads == never.openclare.quads == setup.DEFAULT_COUNT
+assert owner.oc1_settings.quads == never.oc1_settings.quads == setup.DEFAULT_COUNT
 assert curves.followed(owner) == curves.followed(never) != []
 shown.hold_model(owner, points(25), "Draft", True)
 assert vertices_seen(owner) == 25 and removal.lost(owner) == ["Draft"]
@@ -199,7 +199,7 @@ clean()
 owner = cube("owner")
 setup.enable(owner, setup.default_answers())
 assert removal.warning(owner) is None
-owner.openclare.detail_size = 0.01
+owner.oc1_settings.detail_size = 0.01
 forms.start(owner)
 assert forms.held(owner) is not None and removal.warning(owner) is None
 shown.holder(owner, "Forms")[forms.SCULPTED] = True
@@ -222,13 +222,13 @@ select(first, copy, linked)
 click()
 assert not panels.in_use(first) and vertices_seen(first) == BEVELLED
 for each in (copy, linked):
-    assert vertices_seen(each) == 40 and removal.removable(each) and each.openclare.quads == 1234
+    assert vertices_seen(each) == 40 and removal.removable(each) and each.oc1_settings.quads == 1234
     assert shown.models_held(each) == ("Source", "Forms", "Draft", "Refined") and each[REPORT]["quads"] == "40"
-    assert len(each.data.openclare_poles.items) == 1 and curves.let_go(each)[0]
+    assert len(each.data.oc1_poles.items) == 1 and curves.let_go(each)[0]
 # The last of those that share the mesh takes the poles away.
 select(linked)
 click()
-assert not len(first.data.openclare_poles.items) and len(copy.data.openclare_poles.items) == 1
+assert not len(first.data.oc1_poles.items) and len(copy.data.oc1_poles.items) == 1
 assert vertices_seen(copy) == 40
 print("COPIES: those of the others stay")
 
@@ -273,28 +273,27 @@ assert not setup.asking(owner) and not picker.STATE["on"] and not panels.in_use(
 picker.STATE.update(owner="", on=False)
 print("AT WORK: refused, or stopped")
 
-# A result of an earlier version, an object of its own: its mesh stays, and
+# A result, an object of its own: its mesh stays, and
 # the object it was made from keeps openclare.
 clean()
 source = used("source")
 made = bpy.data.objects.new("source.quads", points(30))
 context.collection.objects.link(made)
-made.openclare_source = source
+made.oc1_source = source
 made[REPORT] = {"quads": "30"}
 select(made)
 assert results.source_of(made) == source and SHOWN["panel"].poll(context) and removal.warning(made) is None
 click()
 assert not panels.in_use(made) and REPORT not in made and len(made.data.vertices) == 30
-assert vertices_seen(source) == 40 and panels.in_use(source) and len(source.data.openclare_poles.items) == 1
+assert vertices_seen(source) == 40 and panels.in_use(source) and len(source.data.oc1_poles.items) == 1
 
-# The menu of a file of before Forms; a modifier renamed.
+# A modifier renamed.
 select(source)
 modifier = shown.modifier_of(source)
-modifier.node_group = shown.group(shown.BEFORE_FORMS)
 modifier.name = "Show"
 click()
 assert [each.name for each in source.modifiers] == ["Bevel"] and not panels.in_use(source)
-print("EARLIER VERSIONS: a result, a modifier of before")
+print("REMOVED: a result, a modifier renamed")
 
 # With the panel elsewhere, the button that adds it takes its place.
 setup.enable(source, setup.default_answers())

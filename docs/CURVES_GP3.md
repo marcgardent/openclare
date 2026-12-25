@@ -24,7 +24,7 @@ A Mesh Overlay curve has the same skeleton. Its control points, from the first t
 
 | | Grease Pencil v3 | Mesh Overlay curve |
 |---|---|---|
-| A curve | a range of points of a drawing | a curve of an overlay of `mesh.mesh_overlays` |
+| A curve | a range of points of a drawing | a curve of an overlay of `mesh.oc1_overlays` |
 | Its start and end | first and last point | first and last control point |
 | Closed | `cyclic` | `closed` |
 | Kind of curve | Bezier, Poly, NURBS, Catmull-Rom | Bezier; Poly for a curve with no control points (below) |

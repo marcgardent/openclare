@@ -3,9 +3,11 @@ it: in the Info log as the run ends, on the panel of the result after."""
 
 import re
 
+from ..base import keys
+
 
 # The custom property of a result where what the engine said of it is kept.
-REPORT = "openclare_report"
+REPORT = keys.REPORT
 
 
 # What the engine said of the last run of the operator, name by name: for a

@@ -71,15 +71,15 @@ for one in list(bpy.data.objects):
     bpy.data.objects.remove(one)
 bpy.ops.mesh.primitive_cube_add()
 cube = context.active_object
-cube.openclare.project_enabled = True
+cube.oc1_settings.project_enabled = True
 
 # No overlay: nothing.
 assert panel(cube) == []
 
 for name in ("Overlay", "Hard Edges"):
     assert bpy.ops.object.mesh_overlay_add() == {"FINISHED"}
-    cube.data.mesh_overlays.items[-1].name = name
-overlays = cube.data.mesh_overlays
+    cube.data.oc1_overlays.items[-1].name = name
+overlays = cube.data.oc1_overlays
 overlays.items[1].items.add()
 
 # One list, of the overlays of the mesh, its row highlighted the active one.

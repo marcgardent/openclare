@@ -35,7 +35,7 @@ modifier = original.modifiers.new("subdivide", "SUBSURF")
 modifier.levels = 2
 triangles_before = len(original.data.polygons)
 
-original.openclare.quads = 800
+original.oc1_settings.quads = 800
 
 
 def shape(settings, name):
@@ -168,7 +168,7 @@ assert drafting.in_place(original)
 drafting.show_draft(bpy.context, job)
 held = drafting.draft_object
 models = openclare.remesh.shown
-assert held is not None and original.openclare_draft is held
+assert held is not None and original.oc1_draft is held
 assert not held.users_scene and len(bpy.context.scene.objects) == objects_before
 assert models.choice(original) == "Draft" and original[openclare.remesh.report.REPORT]["draft"] == "1"
 assert ("Draft: its loops are not closed", "INFO") in openclare.remesh.report.report_lines(original[openclare.remesh.report.REPORT])
@@ -179,9 +179,9 @@ made_name = made.name
 assert openclare.remesh.operators.OPENCLARE_OT_remesh.done(drafting, bpy.context, made) == {"FINISHED"}
 assert bpy.data.objects.get(made_name) is None and len(bpy.context.scene.objects) == objects_before
 assert "draft" not in original[openclare.remesh.report.REPORT] and bpy.context.view_layer.objects.active is original
-refined = original.openclare_refined
+refined = original.oc1_refined
 modifier = models.modifier_of(original)
-assert refined is not None and original.openclare_draft is held and refined.data != held.data
+assert refined is not None and original.oc1_draft is held and refined.data != held.data
 assert modifier is not None and original.modifiers[-1] == modifier and modifier.use_pin_to_last
 assert models.choice(original) == "Refined" and len(refined.data.polygons) == len(final.polygons)
 assert models.shown_holder(original) is refined
@@ -200,7 +200,7 @@ assert faces_shown() == len(held.data.polygons)
 depsgraph = bpy.context.evaluated_depsgraph_get()
 assert models.evaluated(original, depsgraph) is original
 assert len(openclare.base.mesh_surface.surface_tree(bpy.context, original).find_nearest((0.0, 0.0, 0.0))) == 4
-assert openclare.remesh.settings.source_faces(original.openclare) == faces_before
+assert openclare.remesh.settings.source_faces(original.oc1_settings) == faces_before
 models.choose(original, "Source")
 assert faces_shown() == seen_before
 models.choose(original, "Refined")
@@ -218,27 +218,27 @@ assert len(original.data.polygons) == len(held.data.polygons) and models.modifie
 # A draft alone drops the refined mesh, made with other settings.
 copy = original.copy()
 copy.data = kept_mesh
-copy.openclare_draft = copy.openclare_refined = None
+copy.oc1_draft = copy.oc1_refined = None
 bpy.context.scene.collection.objects.link(copy)
 made = drafting.finish(bpy.context, copy, job.drafted, openclare.remesh.request.drafted(given))
 models.adopt(copy, made, "Draft")
-assert copy.openclare_refined is None and models.choice(copy) == "Draft"
+assert copy.oc1_refined is None and models.choice(copy) == "Draft"
 made = drafting.finish(bpy.context, copy, job.made, given)
 models.adopt(copy, made, "Refined", keep_draft=False)
-assert copy.openclare_draft is None and models.choice(copy) == "Refined"
-for model in (copy.openclare_refined, original.openclare_draft, original.openclare_refined):
+assert copy.oc1_draft is None and models.choice(copy) == "Refined"
+for model in (copy.oc1_refined, original.oc1_draft, original.oc1_refined):
     if model is not None:
         bpy.data.objects.remove(model)
 bpy.data.objects.remove(copy)
 applied = original.data
 original.data = kept_mesh
 bpy.data.meshes.remove(applied)
-original.openclare_draft = original.openclare_refined = None
+original.oc1_draft = original.oc1_refined = None
 for other in bpy.context.selected_objects:
     other.select_set(False)
 original.select_set(True)
 bpy.context.view_layer.objects.active = original
-assert openclare.remesh.settings.draft_first(original.openclare)
+assert openclare.remesh.settings.draft_first(original.oc1_settings)
 # Draft alone, as its button runs: the loops left as they come, said so.
 drafting.draft = True
 begun, release = drafting.begin(bpy.context, original, copy=True)
@@ -262,7 +262,7 @@ bpy.context.view_layer.objects.active = original
 original.select_set(True)
 group = original.vertex_groups.new(name="more here")
 group.add([vertex.index for vertex in original.data.vertices if vertex.co.z > 0.0], 1.0, "REPLACE")
-settings = original.openclare
+settings = original.oc1_settings
 settings.adaptive_size = 0.0
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 unpainted = share_on_top(bpy.context.active_object)
@@ -364,8 +364,7 @@ with tempfile.TemporaryDirectory() as folder:
             assert bpy.ops.object.openclare_shape_preset_add(name="Eleven Around") == {"FINISHED"}
         written = open(os.path.join(saved, "Eleven_Around.py")).read()
         assert "settings.quads_around = 11" in written and "settings = bpy.context.object.openclare" in written
-        assert "settings.hard_edge_angle = " in written and "use_marked_sharp" not in written, written
-        assert "use_hard_edges" not in written, written
+        assert "settings.hard_edge_angle = " in written, written
         assert "settings.shading = 'BY_ANGLE'" in written, written
         assert "settings.quads " not in written and "settings.export" not in written, written
     finally:
@@ -386,8 +385,12 @@ def alone(target):
     target.select_set(True)
     if target.type == "MESH":
         if settings.id_data != target:
-            openclare.remesh.legacy.copy_settings(settings, target.openclare)
-        settings = target.openclare
+            # All but what is of the object itself, and what is read and
+            # written through another setting.
+            for prop in settings.bl_rna.properties:
+                if prop.identifier not in {"rna_type", "name", "followed", "smallest_quad", "quads_ratio"}:
+                    setattr(target.oc1_settings, prop.identifier, getattr(settings, prop.identifier))
+        settings = target.oc1_settings
 
 
 import itertools  # noqa: E402
@@ -668,30 +671,30 @@ assert abs(square.reached(point) - 1.2) < 1e-5
 assert picker.on_plane(square, above, Vector((1.0, 0.0, 0.0))) is None
 assert picker.square_at(bpy.context, block, Vector((0.0, 50.0, 5.0)), down, 0.4) is None
 # Before it is sized: the Largest with Sizes, else the edge of Quads squares.
-block.openclare.quads = 100
+block.oc1_settings.quads = 100
 block.scale = (2.0, 2.0, 2.0)
 bpy.context.view_layer.update()
 assert not square.held(block), "the square stayed on an object that changed"
 assert abs(picker.size_in_force(bpy.context, block) - (6.0 * 16.0 / 100.0) ** 0.5) < 1e-5
-picker.apply(block.openclare, 0.3)
-assert block.openclare.target == "SIZE" and abs(block.openclare.largest_quad - 0.3) < 1e-6
+picker.apply(block.oc1_settings, 0.3)
+assert block.oc1_settings.target == "SIZE" and abs(block.oc1_settings.largest_quad - 0.3) < 1e-6
 assert abs(picker.size_in_force(bpy.context, block) - 0.3) < 1e-6
 # The Smallest is a share of the Largest, an eighth at first.
-assert abs(block.openclare.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
-assert abs(openclare.remesh.settings.smallest_of(block.openclare) - 0.3 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
+assert abs(block.oc1_settings.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
+assert abs(openclare.remesh.settings.smallest_of(block.oc1_settings) - 0.3 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
 # Quads shown twice too, as a number and as a share of the faces.
 faces = len(block.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
-block.openclare.quads = 3 * faces
-assert abs(block.openclare.quads_ratio - 300.0) < 1e-4, (block.openclare.quads_ratio, faces)
-block.openclare.quads_ratio = 50.0
-assert block.openclare.quads == max(1, round(faces / 2)), block.openclare.quads
-block.openclare.quads = 100
+block.oc1_settings.quads = 3 * faces
+assert abs(block.oc1_settings.quads_ratio - 300.0) < 1e-4, (block.oc1_settings.quads_ratio, faces)
+block.oc1_settings.quads_ratio = 50.0
+assert block.oc1_settings.quads == max(1, round(faces / 2)), block.oc1_settings.quads
+block.oc1_settings.quads = 100
 # Shown twice, as a length and as a share, the two tied.
-block.openclare.smallest_quad = 0.06
-assert abs(block.openclare.smallest_share - 20.0) < 1e-4
-block.openclare.smallest_share = 50.0
-assert abs(block.openclare.smallest_quad - 0.15) < 1e-6
-block.openclare.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
+block.oc1_settings.smallest_quad = 0.06
+assert abs(block.oc1_settings.smallest_share - 20.0) < 1e-4
+block.oc1_settings.smallest_share = 50.0
+assert abs(block.oc1_settings.smallest_quad - 0.15) < 1e-6
+block.oc1_settings.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
 # Released after a drag, the square is kept as the Largest: no Enter.
 from types import SimpleNamespace
 picker.STATE.update(owner=block.name, on=True, square=picker.Square(block, Vector((10.5, 0.25, 0.5)),
@@ -702,25 +705,21 @@ fake = SimpleNamespace(region=object(), moved=True, report=lambda kind, text: re
 fake.finish = lambda context, owner, square: picker.OPENCLARE_OT_quad_size.finish(fake, context, owner, square)
 release = SimpleNamespace(type="LEFTMOUSE", value="RELEASE")
 assert picker.OPENCLARE_OT_quad_size.drag(fake, bpy.context, release) == {"FINISHED"}
-assert abs(block.openclare.largest_quad - 0.7) < 1e-6 and not picker.STATE["on"], reported
+assert abs(block.oc1_settings.largest_quad - 0.7) < 1e-6 and not picker.STATE["on"], reported
 # A click that did not drag leaves the square drawn, the size as it was.
 picker.STATE.update(owner=block.name, on=True, square=picker.Square(block, Vector((10.5, 0.25, 0.5)),
                                                                    Vector((0.0, 0.0, 1.0)), Vector((1.0, 0.0, 0.0)), 0.2))
 fake.region, fake.moved = object(), False
 assert picker.OPENCLARE_OT_quad_size.drag(fake, bpy.context, release) == {"RUNNING_MODAL"}
-assert abs(block.openclare.largest_quad - 0.7) < 1e-6 and picker.STATE["on"] and fake.region is None
+assert abs(block.oc1_settings.largest_quad - 0.7) < 1e-6 and picker.STATE["on"] and fake.region is None
 picker.STATE.update(owner="", on=False, square=None)
-picker.apply(block.openclare, 0.3)
-# Files of 0.40 kept the Smallest as a length: it becomes its share.
-block.openclare["smallest_quad"] = 0.06
-openclare.remesh.legacy.adopt_smallest(block.openclare)
-assert abs(block.openclare.smallest_share - 20.0) < 1e-4 and block.openclare.get("smallest_quad") is None
-block.openclare.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
+picker.apply(block.oc1_settings, 0.3)
+block.oc1_settings.smallest_share = 100.0 / openclare.remesh.settings.SIZE_RANGE
 assert bpy.types.OBJECT_OT_openclare_quad_size.poll(bpy.context)
 given = openclare.remesh.request.engine_settings_of(block, block.evaluated_get(bpy.context.evaluated_depsgraph_get()), block.data)
 given = given[0] if isinstance(given, tuple) else given
 assert abs(given["largest_quad"] - 0.15) < 1e-6 and "quads" not in given
-print("PICKED a quad of", round(block.openclare.largest_quad, 4))
+print("PICKED a quad of", round(block.oc1_settings.largest_quad, 4))
 bpy.data.objects.remove(block, do_unlink=True)
 bpy.ops.object.select_all(action="DESELECT")
 ball.select_set(True)
@@ -890,12 +889,6 @@ print("CUT a loop of", len(loop[0]), "points round the ball, made", len(belt.con
 project.items.clear()
 
 
-# Curve objects of an openclare of before the loops (docs/CURVE_EDITING.md,
-# CUR-23): two circles held on the ball by a Shrinkwrap, children of it,
-# their marks kept as the file kept them. A remesh no longer reads them;
-# Convert Curves to Loops makes them loops of its mesh, their points and marks
-# kept, and takes the curve objects away. A curve child of the ball that
-# openclare did not make is left alone.
 def remeshed_ball():
     alone(ball)
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -907,38 +900,21 @@ def remeshed_ball():
     return made, sharp
 
 
-def old_circle(height, marks):
-    bpy.ops.curve.primitive_bezier_circle_add(radius=1.1, location=(4.0, 0.0, height))
-    circle = bpy.context.active_object
-    circle.data.resolution_u = 16
-    circle.modifiers.new("on the ball", "SHRINKWRAP").target = ball
-    circle.parent = ball
-    circle.matrix_parent_inverse = ball.matrix_world.inverted()
-    if marks is not None:
-        circle["openclare_curve"] = {"sharp": marks[0], "seam": marks[1]}
-    return circle
+def circle(height):
+    """The points of the circle of the unit ball at `height`."""
+    radius = math.sqrt(1.0 - height * height)
+    return [(radius * math.cos(t), radius * math.sin(t), height) for t in (2.0 * math.pi * k / 64 for k in range(64))]
 
 
+# Two loops round the ball, the one below sharp and a seam.
 settings.quads, settings.adaptive_size = 600, 0.0
-without, _ = remeshed_ball()
-old = [old_circle(0.3, (False, False)), old_circle(-0.3, (True, True))]
-other = old_circle(0.6, None)
-assert openclare.mesh_overlay.loops.old_curves(ball) == old
-assert remeshed_ball()[0] == without, "a remesh still reads the curve objects"
-curves, marks = openclare.mesh_overlay.loops.old_curves_of(ball)
 alone(ball)
-assert bpy.ops.object.openclare_curves_to_loops() == {"FINISHED"}
-assert openclare.mesh_overlay.loops.old_curves(ball) == [] and other.parent == ball, "the curves are still there, or another went"
-bpy.data.objects.remove(other)
-assert len(project.items) == len(curves) == 2
-for loop, (points, closed), marked in zip(project.items, curves, marks):
-    assert loop.closed == closed and openclare.mesh_overlay.loops.marks_of(loop) == marked
-    assert (openclare.mesh_overlay.loops.points_of(loop) == points).all(), "the points of the loop are not those of the curve"
-assert all(abs(float((point ** 2).sum()) ** 0.5 - 1.0) < 0.02 for point in curves[0][0]), "the circle is not on the ball"
+openclare.mesh_overlay.loops.add(ball.data, circle(0.3), True, (False, False))
+openclare.mesh_overlay.loops.add(ball.data, circle(-0.3), True, (True, True))
 assert openclare.mesh_overlay.loops.summary(project) == "2 curves: 2 closed, 0 open", openclare.mesh_overlay.loops.summary(project)
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"
 with_loops, sharp_with_loops = remeshed_ball()
-print("LOOPS 2 curves made loops:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
+print("LOOPS 2 loops followed:", len(with_loops), "vertices,", len(sharp_with_loops), "sharp edges along the belt")
 assert len(sharp_with_loops) >= 12, "the sharp loop has no sharp edges"
 # As in the outliner: a loop hidden is still remeshed, but no tool takes it;
 # one taken out of the remesh is not sent, and its quads are not laid.
@@ -1325,9 +1301,9 @@ bpy.ops.mesh.primitive_cube_add(location=(30.0, 0.0, 0.0))
 first = bpy.context.active_object
 bpy.ops.mesh.primitive_cube_add(location=(33.0, 0.0, 0.0))
 second = bpy.context.active_object
-first.openclare.quads, second.openclare.quads = 200, 500
-shape(first.openclare, "hard-surface")
-assert second.openclare.quads_around == 6 and first.openclare.quads == 200
+first.oc1_settings.quads, second.oc1_settings.quads = 200, 500
+shape(first.oc1_settings, "hard-surface")
+assert second.oc1_settings.quads_around == 6 and first.oc1_settings.quads == 200
 
 # The panel is in the Properties editor, on the tab of the modifiers, with
 # the stack: for an object to remesh, its settings; for a result, what it
@@ -1338,15 +1314,15 @@ assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "modifier") for p i
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_mesh_overlays.bl_context == "data"
 assert not hasattr(bpy.types, "VIEW3D_PT_openclare") and all(p.bl_region_type == "WINDOW" for p in panels)
 alone(second)
-second.openclare.quads = 500
+second.oc1_settings.quads = 500
 # Not set up yet (Enable Remesh Project): the panel has its button, not its blocks.
 assert openclare.remesh.results.is_source(bpy.context) and not any(block.poll(bpy.context) for block in blocks)
 openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
 # Start Default seeks no hard edge: the cube has no curve.
-assert not len(second.data.mesh_overlays.items)
+assert not len(second.data.oc1_overlays.items)
 # The tests ask for numbers of quads.
-second.openclare.target = "COUNT"
-second.openclare.quads = 500
+second.oc1_settings.target = "COUNT"
+second.oc1_settings.quads = 500
 assert all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
 assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
@@ -1369,7 +1345,7 @@ faces_of = {}
 for face in mesh.polygons:
     for key in face.edge_keys:
         faces_of.setdefault(key, []).append(face.normal)
-angle = second.openclare.hard_edge_angle
+angle = second.oc1_settings.hard_edge_angle
 for edge in mesh.edges:
     normals = faces_of[edge.key]
     bent = len(normals) == 2 and normals[0].angle(normals[1]) > angle + 1e-3
@@ -1393,7 +1369,7 @@ assert lines[0][0].startswith(f"{len(result.data.polygons)} quads in "), lines
 # same object, name and place, a new mesh.
 made_before = len(result.data.polygons)
 result.location.x += 1.0
-second.openclare.quads = 1500
+second.oc1_settings.quads = 1500
 objects_before = len(bpy.data.objects)
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 assert bpy.context.active_object == result and len(bpy.data.objects) == objects_before
@@ -1404,24 +1380,6 @@ assert result.data.name == f"{second.data.name}.quads", result.data.name
 assert bpy.ops.object.openclare_select_original() == {"FINISHED"}
 assert bpy.context.active_object == second and not result.select_get()
 
-# A scene of openclare 0.1 kept the settings in the scene, naming the
-# object: on opening, that object takes them, and the scene keeps nothing.
-legacy = bpy.context.scene.openclare
-legacy.source, legacy.quads, legacy.preset, legacy.adaptive_size = first, 1234, "animation", 20.0
-openclare.remesh.legacy.adopt_scene_settings(bpy.context.scene)
-# The preset it named is turned into its values; its adaptive size is its own.
-assert (first.openclare.quads, first.openclare.fewer_irregular, first.openclare.adaptive_size) == (1234, 3.0, 20.0)
-assert not first.openclare.is_property_set("preset")
-assert second.openclare.quads == 1500, "an object not named took the settings"
-assert not legacy.is_property_set("quads") and legacy.source is None
-assert bpy.context.view_layer.objects.active == first
-# Naming none: each mesh that has no settings of its own takes them.
-bpy.ops.mesh.primitive_cube_add(location=(36.0, 0.0, 0.0))
-plain = bpy.context.active_object
-legacy.quads = 4321
-openclare.remesh.legacy.adopt_scene_settings(bpy.context.scene)
-assert plain.openclare.quads == 4321 and first.openclare.quads == 1234 and second.openclare.quads == 1500
-assert result.openclare.quads != 4321, "a result took settings to remesh"
 print("PANEL OK")
 
 # The hard edges shown in the viewport. Drawing needs a window, which there
@@ -1689,12 +1647,6 @@ settings.density_group = ""
 preview_settles(9.9)
 assert preview.state.status == preview.CURRENT and edges_of(preview.state.shown.kept) == cube_edges
 
-# The edges shown are those of the angle, whatever the remesh reads: a
-# setting of before is not watched.
-settings.use_hard_edges = True
-preview.step(10.0)
-assert preview.state.status == preview.CURRENT and preview.state.job is None
-settings.use_hard_edges = False
 # An object with modifiers: the mesh they make is the one read, as for the
 # remesh, and the edges are of its vertices.
 alone(original)
@@ -1717,7 +1669,7 @@ bpy.data.objects.remove(box)
 preview.step(60.0)
 assert preview.state.shown is None and preview.state.handle is None
 # Turned off: nothing drawn; on again for what follows.
-settings = original.openclare
+settings = original.oc1_settings
 alone(original)
 preview_settles(70.0)
 wm.openclare_show_hard_edges = False
@@ -1764,10 +1716,8 @@ def on_equator(result):
     return sum(1 for vertex in result.data.vertices if abs(vertex.co.z) < 1e-4)
 
 
-settings.use_marked_sharp = True
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 plain = on_equator(bpy.context.active_object)
-settings.use_marked_sharp = False
 alone(ball)
 assert openclare.remesh.curves.convert(ball, "SHARP") == 1
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
@@ -2070,9 +2020,9 @@ settings.output = "QUADS"
 # pole of its valence there, and the free ones are those of the new result.
 bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
 ball = bpy.context.active_object
-ball.openclare.quads = 1500
+ball.oc1_settings.quads = 1500
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-project = ball.data.openclare_poles
+project = ball.data.oc1_poles
 first = len(project.items)
 assert first >= 8 and not any(pole.touched for pole in project.items), first
 assert openclare.remesh.poles.summary(project).startswith(f"{first} poles")
@@ -2133,7 +2083,7 @@ def our_tools():
 
 LOOP_TOOLS = {"openclare.loops"}
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
-settings = ball.openclare
+settings = ball.oc1_settings
 settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2
 settings.largest_quad = 0.2
 settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
@@ -2196,7 +2146,7 @@ assert "OPENCLARE_PT_loops_shortcuts" in dir(bpy.types)
 print("SHORTCUTS listed:", len(rows), "rows")
 
 openclare.unregister()
-assert not hasattr(bpy.types.Mesh, "openclare_poles")
+assert not hasattr(bpy.types.Mesh, "oc1_poles")
 from bl_ui import space_toolsystem_common  # noqa: E402
 
 assert not hasattr(space_toolsystem_common.activate_by_id, "openclare_wrapped"), "Blender's function not given back"

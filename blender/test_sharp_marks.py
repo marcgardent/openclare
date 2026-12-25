@@ -61,13 +61,13 @@ assert "crease" not in openclare.mesh_overlay.loops.OpenclareLoop.bl_rna.propert
 # Overlay), with the defaults: Carry Sharp on, shaded By Angle. Nothing is
 # marked sharp on the result, and no crease is given.
 cube = dense_cube((0.0, 0.0, 0.0))
-settings = cube.openclare
+settings = cube.oc1_settings
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
 assert settings.export_sharp_edges and settings.shading == "BY_ANGLE"
 assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle) == 12
-converted = cube.data.mesh_overlays.items["Hard Edges"].items
+converted = cube.data.oc1_overlays.items["Hard Edges"].items
 assert all(loop.locked for loop in converted)
 # Strict, the twelve edges meeting at the corners are all held, by so few
 # quads too (#539).
@@ -107,7 +107,7 @@ openclare.remesh.panels.draw_let_go(Box(), cube, settings)
 assert log[0] == "Too many constraints for this quad size" and log[1] == "Ask for more quads", log
 assert "Hard Edges 1" in log[2] and "and 10 more" in log[2] and "Let Go" in log[3], log
 inspect_panel = openclare.bridge.inspect
-boxes = bpy.context.scene.openclare_inspect
+boxes = bpy.context.scene.oc1_inspect
 boxes.strict = False
 assert all(inspect_panel.curve_inspected(loop) for loop in converted)
 assert inspect_panel.curve_band(converted[0]) == openclare.mesh_overlay.overlay.RED
@@ -154,7 +154,7 @@ cube = dense_cube((6.0, 0.0, 0.0))
 for edge in cube.data.edges:
     ends = [cube.data.vertices[v].co for v in edge.vertices]
     edge.use_edge_sharp = all(on_top_rim(co) for co in ends) and abs(ends[0].z - ends[1].z) < 1e-6
-settings = cube.openclare
+settings = cube.oc1_settings
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600

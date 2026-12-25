@@ -2,8 +2,7 @@
 the draft and the refined mesh, shown where it is; nothing done to it or to
 the object it is a copy of changes those of the other. Shift+D, Alt+D,
 several at once, append, copy and paste, undo and redo, forms sculpted, the
-poles, what is deleted, and the files of 1.0.0-beta and before, whose
-copies shared the models.
+poles, what is deleted.
 
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_duplicates.py"""
@@ -132,7 +131,7 @@ clean()
 bpy.ops.mesh.primitive_monkey_add()
 original = context.active_object
 setup.enable(original, setup.default_answers())
-original.openclare.largest_quad = 0.4
+original.oc1_settings.largest_quad = 0.4
 click(original, draft=False)
 _, vertices, middle = seen(original)
 draft, refined = shown.holder(original, "Draft"), shown.holder(original, "Refined")
@@ -142,7 +141,7 @@ copy, = duplicate(original)
 copy.location = (5, 0, 0)
 expect(copy, "Refined", vertices, middle + Vector((5, 0, 0)))
 expect(original, "Refined", vertices, middle)
-copy.openclare.largest_quad = 0.8
+copy.oc1_settings.largest_quad = 0.8
 click(copy, draft=True)
 coarse = seen(copy)
 assert coarse[:2] != ("Refined", vertices) and coarse[1] < drafted and (coarse[2] - middle).x > 4, coarse
@@ -203,12 +202,12 @@ print("SEVERAL COPIES: made with Shift+D and Alt+D, written, dropped, applied, e
 clean()
 first = fresh()
 for count in range(2):
-    first.data.openclare_poles.items.add().valence = 5
+    first.data.oc1_poles.items.add().valence = 5
 copy, = duplicate(first)
 select(copy)
 assert poles.result_shown(context) == shown.holder(copy, "Refined")
 poles.project_shown(context).items.remove(0)
-assert (len(first.data.openclare_poles.items), len(copy.data.openclare_poles.items)) == (2, 1)
+assert (len(first.data.oc1_poles.items), len(copy.data.oc1_poles.items)) == (2, 1)
 # The T-mesh and the report are kept on each.
 assert copy[REPORT].to_dict() == first[REPORT].to_dict()
 copy[REPORT]["quads"] = "1"
@@ -302,53 +301,13 @@ for appended in (False, True):
     assert shown.models_held(bpy.data.objects[names[1]]) == ("Source", "Draft", "Refined")
 print("SAVED, APPENDED, PASTED: the copy with its models, and nothing more in the scene")
 
-# A file of 1.0.0-beta or before: the copies shared the models, shown where
-# the original was, and the holders named it.
-clean()
-first = fresh()
-copy, = duplicate(first)
-copy.location.x = 5
-gone = fresh("gone")
-kept = bpy.data.collections.new(shown.COLLECTION)
-kept.use_fake_user = True
-for owner in (first, gone):
-    for name in ("Draft", "Refined"):
-        held = shown.holder(owner, name)
-        held.parent = held.openclare_source = owner
-        kept.objects.link(held)
-for tree in bpy.data.node_groups:
-    for node in tree.nodes:
-        if node.bl_idname == "GeometryNodeObjectInfo":
-            node.transform_space = "RELATIVE"
-expect(copy, "Refined", 40, Vector((0, 0, 1)))
-select(gone)
-bpy.ops.object.delete()
-assert "gone" in bpy.data.objects, "not as the files of before were"
-names = [first.name, copy.name]
-path = str(pathlib.Path(FOLDER.name) / "before.blend")
-bpy.ops.wm.save_as_mainfile(filepath=path)
-bpy.ops.wm.read_homefile(use_empty=True)
-bpy.ops.wm.append(directory=f"{path}/Object/", filename=names[0])
-assert context.scene.objects.keys() == [names[0]], context.scene.objects.keys()
-bpy.ops.wm.open_mainfile(filepath=path)
-first, copy = (bpy.data.objects[name] for name in names)
-expect(first, "Refined", 40)
-expect(copy, "Refined", 40)
-shown.hold_model(first, points(44), "Refined", True)
-expect(copy, "Refined", 40)
-assert shown.COLLECTION not in bpy.data.collections
-bpy.ops.wm.save_as_mainfile(filepath=path)
-bpy.ops.wm.open_mainfile(filepath=path)
-assert sorted(each.name for each in bpy.data.objects if each.users_scene) == names and "gone" not in bpy.data.objects, bpy.data.objects.keys()
-expect(bpy.data.objects[names[0]], "Refined", 44)
-expect(bpy.data.objects[names[1]], "Refined", 40)
-print("A FILE OF BEFORE: its copies show their models where they are, each its own")
+
 
 # The forms: made again, sculpted, each object's are its own.
 clean()
 bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24)
 ball = context.active_object
-ball.openclare.detail_size = 0.2
+ball.oc1_settings.detail_size = 0.2
 forms.start(ball)
 holder = forms.held(ball)
 assert holder is not None and shown.choice(ball) == "Forms"
@@ -358,10 +317,10 @@ copy.location.x = 3
 context.view_layer.update()
 assert forms.held(copy) == holder, "the copy asks for forms it has"
 assert forms.held(ball) == holder, "duplicated, an object asks for the forms it has"
-copy.openclare.detail_size = 0.4
+copy.oc1_settings.detail_size = 0.4
 forms.start(copy)
 assert forms.held(copy) not in (None, holder) and forms.held(ball) == holder and len(holder.data.vertices) == count
-copy.openclare.detail_size = 0.0
+copy.oc1_settings.detail_size = 0.0
 assert shown.models_held(copy) == ("Source",) and forms.held(ball) == holder
 # Copied, then the forms of the original sculpted.
 copy, = duplicate(ball)
@@ -373,7 +332,7 @@ top = max(vertex.co.z for vertex in holder.data.vertices)
 spare, = duplicate(sculpted)
 assert forms_sculpt.source_of(spare) is None and forms_sculpt.copy_of(ball) == sculpted
 forms_sculpt.store(context, sculpted)
-assert spare.name in context.scene.objects and spare.openclare_forms_of is None and forms_sculpt.copy_of(ball) is None
+assert spare.name in context.scene.objects and spare.oc1_forms_of is None and forms_sculpt.copy_of(ball) is None
 assert forms.sculpted(ball) and not forms.sculpted(copy) and forms.held(copy) == holder
 assert max(vertex.co.z for vertex in forms.held(copy).data.vertices) == top
 # Sculpted forms copied, then the source of the original changed: they are
