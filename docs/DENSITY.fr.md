@@ -33,6 +33,8 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 - **DEN-08** Par nombre, le panneau montre le nombre et la même chose en part des faces de l'objet, les deux liés.
 - **DEN-09** Par taille, il montre une seule *Size* tant qu'*Adaptive* est décoché, *Largest* et *Smallest* quand il est coché. *Size* et *Largest* sont la même valeur, avec la même pipette.
 - **DEN-28** Avec les types *N-gon*, le panneau montre *Flat Parts Angle* : une arête plus vive que lui borde une partie plate, et n'est jamais à l'intérieur d'une face. Les *Hard Edges* d'*Inspect* et *Snap to Hard Edges* lisent la même valeur, quel que soit le type.
+- **DEN-29** Le résultat de *SubD Cage* est affiché dans l'objet comme tous les autres, subdivisé deux fois par openclare. Il ne fait pas d'objet à part, et n'ajoute aucun *Subdivision Surface* parmi les modificateurs.
+- **DEN-30** *Apply*, celui de Blender sur le modificateur *openclare Show*, donne à l'objet la cage elle-même, non subdivisée, avec un modificateur *Subdivision Surface* de Blender aux deux mêmes niveaux. La forme vue ne change pas, et une seule annulation défait le tout.
 
 ## Adaptive
 

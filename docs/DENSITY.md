@@ -33,6 +33,8 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 - **DEN-08** By number, the panel shows the number and the same as a share of the faces of the object, the two tied.
 - **DEN-09** By size, it shows one *Size* while *Adaptive* is off, and *Largest* and *Smallest* while it is on. *Size* and *Largest* are the same value, with the same eyedropper.
 - **DEN-28** With the types *N-gon*, the panel shows *Flat Parts Angle*: an edge sharper than it bounds a flat part, and is never inside one face. The *Hard Edges* of *Inspect* and *Snap to Hard Edges* read the same value, whatever the type.
+- **DEN-29** The result of *SubD Cage* is shown in the object as every other result, subdivided twice by openclare. It makes no object of its own, and puts no *Subdivision Surface* among the modifiers.
+- **DEN-30** *Apply*, that of Blender on the modifier *openclare Show*, gives the object the cage itself, not subdivided, with a *Subdivision Surface* modifier of Blender at the same two levels. The shape seen does not change, and one undo takes it all back.
 
 ## Adaptive
 

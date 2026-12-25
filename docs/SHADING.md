@@ -36,8 +36,8 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 - **SHD-08** While the source is shown, the settings can be changed, and the panel says that only a result is shaded.
 - **SHD-09** The result shown in the object has the shading of the panel, *By Angle* included, after each remesh and when the file is opened again.
 - **SHD-10** The shading acts on the result of *Decimate* as on the others.
-- **SHD-11** A result that is an object of its own, as that of *SubD Cage*, takes the shading of the panel when it is made. Blender's own tools change it afterwards.
-- **SHD-12** *Apply* writes the shading shown into the mesh. With *By Angle*, the edges sharper than *Angle* are then marked sharp.
+- **SHD-11** The shading acts on the result of *SubD Cage* too, on its subdivided shape, the one shown (DEN-29).
+- **SHD-12** *Apply* writes the shading shown into the mesh. With *By Angle*, the edges sharper than *Angle* are then marked sharp. Of a cage, those are the edges whose subdivided line is sharper than *Angle*.
 - **SHD-13** The engine is not given the shading.
 
 ## Sharp marks

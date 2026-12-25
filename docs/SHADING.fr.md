@@ -36,8 +36,8 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 - **SHD-08** Tant que la source est affichée, les réglages peuvent être changés, et le panneau dit que seul un résultat est ombré.
 - **SHD-09** Le résultat affiché dans l'objet a l'ombrage du panneau, *By Angle* compris, après chaque remaillage et quand le fichier est rouvert.
 - **SHD-10** L'ombrage agit sur le résultat de *Decimate* comme sur les autres.
-- **SHD-11** Un résultat qui est un objet à part, comme celui de *SubD Cage*, prend l'ombrage du panneau quand il est fait. Les outils de Blender le changent ensuite.
-- **SHD-12** *Apply* écrit l'ombrage affiché dans le maillage. Avec *By Angle*, les arêtes plus vives que l'*Angle* sont alors marquées sharp.
+- **SHD-11** L'ombrage agit aussi sur le résultat de *SubD Cage*, sur sa forme subdivisée, celle qui est affichée (DEN-29).
+- **SHD-12** *Apply* écrit l'ombrage affiché dans le maillage. Avec *By Angle*, les arêtes plus vives que l'*Angle* sont alors marquées sharp. Pour une cage, ce sont les arêtes dont la ligne subdivisée est plus vive que l'*Angle*.
 - **SHD-13** Le moteur ne reçoit pas l'ombrage.
 
 ## Marques sharp
