@@ -11,7 +11,7 @@ from ..base import engine
 from ..base.objects import stretch_of
 from . import experimental
 from .edges import marked_lines, marked_sharp
-from .settings import of_cage, shape_of, smallest_of
+from .settings import asks_sizes, contrast_of, of_cage, output_of, painted_by, shape_of, sizes_of
 
 
 # The attribute the weights of a vertex group are copied into, to be read
@@ -102,14 +102,14 @@ def engine_settings_of(original, evaluated, source, weights=True):
     the settings on top of `BASE_PRESET`, and the weights of the density
     painted, if any, on `source`, the mesh of `evaluated`, `original` as it
     is seen; none without `weights`, for a mesh that is not the source (its
-    forms). Sizes asked for with no largest are the number of quads: no size
-    is made up for them."""
+    forms). A size asked for with no largest is the number of faces: no size
+    is made up for it."""
     settings = experimental.effective(original.oc1_settings)
     engine_settings = {"quads": settings.quads, **shape_of(settings)}
-    if settings.target == "SIZE" and settings.largest_quad > 0.0:
+    if asks_sizes(settings):
         # Lengths of the scene, where the engine is given the mesh as the
         # object holds it: before its scale, when the same along all axes.
-        largest, smallest = settings.largest_quad, smallest_of(settings)
+        largest, smallest = sizes_of(settings)
         # A scale that differs along the axes is applied to the mesh itself.
         uniform = stretch_of(original) is None
         scale = sum(abs(factor) for factor in original.matrix_world.to_scale()) / 3.0 if uniform else 1.0
@@ -119,17 +119,17 @@ def engine_settings_of(original, evaluated, source, weights=True):
         engine_settings["smallest_quad"] = smallest / scale
     if settings.symmetry != "NONE":
         engine_settings["symmetry"] = settings.symmetry.lower()
-    if settings.output == "TRIANGLES":
+    if output_of(settings) == "TRIANGLES":
         engine_settings["method"] = "triangles"
-    if settings.output == "NGONS":
+    if output_of(settings) == "NGONS":
         engine_settings["faces"] = "ngons"
     if of_cage(settings):
         # Read by the C interface, which hands the chain to the engine.
         engine_settings["chain"] = "slices"
     density = None
-    if settings.density_group and weights:
-        density = weights_of(evaluated, source, settings.density_group)
-        engine_settings["density_contrast"] = settings.density_factor
+    if painted_by(settings) and weights:
+        density = weights_of(evaluated, source, painted_by(settings))
+        engine_settings["density_contrast"] = contrast_of(settings)
     return engine_settings, density
 
 

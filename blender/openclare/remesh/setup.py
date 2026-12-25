@@ -2,7 +2,7 @@
 five questions it asks in the panel, which set the object up.
 
 Shape, Use, Size, Guides, Pipeline. Each answer only picks settings the panel
-has already (a preset of the shape, Ask For Sizes and its Largest, Symmetry,
+has already (a preset of the shape, Quad Size and its Largest, Symmetry,
 what the quads follow): nothing reaches the engine that the panel could not
 set. Skip enables with the answers given so far, the
 rest from their preset; on the first step it enables the Default preset and
@@ -174,12 +174,14 @@ def enable(owner, answers):
     settings.quads = answers.count
     if answers.triangles:
         # Decimate keeps a number of triangles, not a size.
-        settings.output, settings.triangles_for, settings.target = "TRIANGLES", "SHAPE", "COUNT"
+        settings.density_type, settings.adaptive = "DECIMATE", True
     else:
-        settings.output, settings.target = "QUADS", "SIZE"
+        settings.density_type = "QUAD_SIZE"
         settings.smallest_share = 100.0 / remesh_settings.SIZE_RANGE
         settings.largest_quad = answers.size if answers.size else size_of_quads(
             owner, bpy.context.evaluated_depsgraph_get(), answers.count)
+    # The shape says where the quads are smaller: a paint is picked by hand.
+    settings.density_mode = "AUTO"
     settings.project_enabled = True
     # The edges marked sharp first; the hard edges then leave them out: two
     # curves along one edge would pull the quads two ways.
@@ -286,7 +288,7 @@ def restart(owner):
         close()
     settings = owner.oc1_settings
     STATE.update(open=True, owner=owner.session_uid, step=0, size=None,
-                 before=(settings.largest_quad, settings.target))
+                 before=(settings.largest_quad, settings.density_type))
     state = bpy.context.window_manager.openclare_setup
     state.source, state.use, state.density, state.symmetry = "sculpt", "subdiv", "3000", "NONE"
     # Curves are followed where the mesh has some.
@@ -298,9 +300,9 @@ def close(restore=True):
     """The questions are over. Given up, what the Quad Picker changed is put back."""
     owner = current()
     if restore and owner is not None and STATE["before"] is not None:
-        # The target first: a Largest of 0 under Sizes is filled in.
-        largest, target = STATE["before"]
-        owner.oc1_settings.target = target
+        # The type first: a Largest of 0 by size is filled in.
+        largest, kind = STATE["before"]
+        owner.oc1_settings.density_type = kind
         owner.oc1_settings.largest_quad = largest
 
     STATE.update(open=False, owner=0, step=0, size=None, before=None)
@@ -407,14 +409,14 @@ def draw_size(layout, owner, state, context):
     layout.operator(OPENCLARE_OT_setup_go.bl_idname, text="Pick on the object", icon="EYEDROPPER").action = "PICK"
     box = layout.box().column(align=True)
     box.label(text=f"≈ {round(area / (size * size) / 10.0) * 10:,} quads of this size would cover {owner.name}.")
-    turn = values_of(name)["quads_per_turn"]
-    if turn:
-        box.label(text=f"Where it bends: {turn} quads per turn of a cylinder, down to "
+    values = values_of(name)
+    if values["adaptive"]:
+        box.label(text=f"Where it bends: {values['quads_per_turn']} quads per turn of a cylinder, down to "
                   f"{picker.length_text(context, size / 8.0)}, 12.5 % of the largest.")
     else:
         box.label(text="The bends do not shrink the quads: one size all over, as hard surfaces want.")
     wrapped(layout, "The picker draws the square on the object; drag to size it, Enter keeps it. A number of quads "
-            "instead stays in the panel, under Output.", dim=True)
+            "instead stays in the panel Density.", dim=True)
 
 
 def draw_guides(layout, owner, state, context):

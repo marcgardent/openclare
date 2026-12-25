@@ -252,7 +252,6 @@ def redone():
 def remesh():
     owner = cube()
     assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
-    owner.oc1_settings.quads = 200
     STATE["until"], STATE["phases"] = time.monotonic() + LONGEST, []
     assert computed.out_of_date(owner)
     with in_view():
@@ -270,7 +269,8 @@ def remeshed():
 def remesh_stopped():
     owner = cube()
     shown.ensure_source(owner)
-    owner.oc1_settings.quads = 260
+    # Start Default asks for a size.
+    owner.oc1_settings.largest_quad *= 0.9
     STATE["stamp"], STATE["models"] = computed.of(owner).stamp, shown.models_held(owner)
     with in_view():
         assert bpy.ops.object.openclare_remesh("INVOKE_DEFAULT") == {"RUNNING_MODAL"}

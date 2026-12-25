@@ -108,7 +108,7 @@ the batch `dom-profile`, one job per scene.
 
 A model of the bench is a **scene**: a `.blend` that holds one object to remesh and the
 settings of the add-on, saved with that object (`object.oc1_settings`: the
-number of quads, the adaptive size, the vertex group painted as density and its factor, the
+type of the faces and their number, the adaptive size, the vertex group painted as density and its factor, the
 collections of guide curves and of sharp curves, what to export). The file alone says how the
 model is to be run, and it is run as the add-on calls the engine: the object as it is seen,
 modifiers applied. What the scene asks for that the Community add-on does not offer (the
@@ -146,10 +146,11 @@ To make a scene from a `.blend` of your own:
 ```bash
 blender -b --factory-startup --python bench/make_scene.py -- my-file.blend bench/scenes/mine.blend \
     --object Body --guides "openclare guide curves" --sharp "openclare sharp curves" \
-    --density Group --factor 4 --preset organic --quads 12000 --adaptive 100
+    --density Group --factor 4 --preset organic --quads 12000
 ```
 
-Only `--object` is needed; the curves of the two collections are kept with the settings of the
+Only `--object` is needed; a group given as `--density` is read instead of the bends of the shape
+(*Manual*, in the panel *Density*), and `--adaptive` then does nothing; the curves of the two collections are kept with the settings of the
 object, for `blender_engine.py` to read. Or open the file in Blender, set the panel of the
 add-on as you want it, and save: any `.blend` whose scene
 has an object chosen in the panel (or a mesh active) is a scene. To run one, in Blender without

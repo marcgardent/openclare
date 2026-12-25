@@ -1,6 +1,7 @@
 import bpy
 settings = bpy.context.object.openclare
 
+settings.adaptive = True
 settings.adaptive_size = 30.0
 settings.quads_per_turn = 12
 settings.quads_around = 6

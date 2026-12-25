@@ -32,10 +32,10 @@ from gpu_extras.batch import batch_for_shader
 
 from ..base import engine, errors, generations
 from ..base.objects import stretch_of
-from . import experimental, forms, place, shape_sizes, shown
+from . import forms, place, shape_sizes, shown
 from .request import engine_input, engine_settings_of
 from .results import source_of
-from .settings import BASE_PRESET
+from .settings import BASE_PRESET, asked_of, asks_sizes, painted_by
 
 # Blender's own colour for the edges marked sharp, a cyan that stands out on
 # the default grey of the solid view, for the edges kept; and an orange red
@@ -70,13 +70,6 @@ RING_TURN = 1.0
 # How far the lines are brought towards the eye, not to sink into the
 # surface they lie on: what Blender brings its own wires forward by.
 OFFSET = 1.0
-
-# The settings of an object the edges found depend on: those that set the
-# size of the quads, and the angle.
-WATCHED = (
-    "target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_per_turn", "quads_around",
-    "hard_edge_angle", "density_group", "density_factor", "detail_size",
-)
 
 # Where the preview is.
 OFF = "off"  # the toggle is off, or no object to show
@@ -200,12 +193,12 @@ def shape_key_of(owner):
 
 
 def key_of(owner):
-    """What the edges of `owner` depend on: which object, its shape, and its
-    settings; its scale too where sizes are asked for, in the units of the
-    scene."""
-    settings = experimental.effective(owner.oc1_settings)
-    key = shape_key_of(owner) + tuple(getattr(settings, name) for name in WATCHED)
-    if settings.target == "SIZE":
+    """What the edges of `owner` depend on: which object, its shape, the size
+    of the faces asked for and the angle; its scale too where sizes are
+    asked for, in the units of the scene."""
+    settings = owner.oc1_settings
+    key = (*shape_key_of(owner), *asked_of(settings), settings.hard_edge_angle, settings.detail_size)
+    if asks_sizes(settings):
         key += tuple(owner.matrix_world.to_scale())
     return key
 
@@ -330,7 +323,7 @@ def start(owner, key, now):
     evaluated = shown.evaluated(owner, depsgraph)
     # The mesh is read for a new shape, or for the weights of the density
     # painted on it.
-    source = evaluated.to_mesh() if shape is None or owner.oc1_settings.density_group else None
+    source = evaluated.to_mesh() if shape is None or painted_by(owner.oc1_settings) else None
     try:
         engine_settings, density = engine_settings_of(owner, evaluated, source)
         # The angle of the object, whatever the remesh reads: the hard edges

@@ -544,11 +544,42 @@ fn painted_with_sizes_asked_for_the_paint_is_read_where_each_point_is() {
     }
     assert!(worst < 0.05, "an edge {worst} off what the paint asks");
 
-    // Painted all alike, the paint asks for nothing: the largest quad.
-    let even = vec![0.7; weights.len()];
-    let request = Request { painted: Some(Painted { weights: &even, ..painted }), ..request };
-    let demand = Demand::measure(&Curvature::default(), &work, &request).unwrap();
-    assert!(demand.sizes(&Reading::between(0.4, 0.01)).iter().all(|&size| (size - 0.4).abs() < 1e-9));
+    // Painted all alike, a weight still says a size: 0 the largest quad,
+    // and 0.5 an edge twice shorter.
+    for (weight, expected) in [(0.0, 0.4), (0.5, 0.2), (1.0, 0.1)] {
+        let even = vec![weight; weights.len()];
+        let request = Request { painted: Some(Painted { weights: &even, ..painted }), ..request };
+        let demand = Demand::measure(&Curvature::default(), &work, &request).unwrap();
+        let sizes = demand.sizes(&Reading::between(0.4, 0.01));
+        assert!(sizes.iter().all(|&size| (size - expected).abs() < 1e-9), "weight {weight}");
+    }
+}
+
+#[test]
+fn a_number_is_shared_between_painted_pieces_as_the_run_shares_it() {
+    // Two balls alike, one painted at 1 and the other left at 0: four times
+    // the quads per area on the first, edges twice shorter, and as many
+    // quads in all as asked.
+    let ball = primitives::icosphere(4);
+    let mut two = ball.clone();
+    let first = ball.positions.len();
+    two.positions.extend(ball.positions.iter().map(|&p| p + openclare::math::Vec3::new(10.0, 0.0, 0.0)));
+    two.triangles.extend(ball.triangles.iter().map(|t| t.map(|v| v + first as u32)));
+    let weights: Vec<f64> = (0..two.positions.len()).map(|v| if v < first { 0.0 } else { 1.0 }).collect();
+    let config = openclare::RemeshConfig {
+        adaptivity: 0.0,
+        quads_around: 0.0,
+        density_contrast: 4.0,
+        ..openclare::RemeshConfig::for_organic(openclare::pipeline::Target::QuadCount(1000))
+    };
+    let guides = openclare::Guides { density: Some(&weights), ..Default::default() };
+    let sizes = openclare::Analysis::of(&two, &guides, &config).unwrap().at_vertices_for(1000.0);
+    let mean = |part: &[f64]| part.iter().sum::<f64>() / part.len() as f64;
+    let (plain, painted) = (mean(&sizes[..first]), mean(&sizes[first..]));
+    assert!((plain / painted - 2.0).abs() < 0.05, "plain {plain}, painted {painted}");
+    let area = ball.surface_area();
+    let quads = area / (plain * plain) + area / (painted * painted);
+    assert!((quads / 1000.0 - 1.0).abs() < 0.05, "{quads} quads");
 }
 
 #[test]

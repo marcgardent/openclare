@@ -127,7 +127,7 @@ def store(context, copy, focus=True):
     holder = shown.hold_model(owner, mesh, forms.MODEL, show=True)
     holder[forms.KEY] = key
     holder[forms.SCULPTED], holder[forms.STAMP] = True, uuid.uuid4().hex
-    forms.MADE_AT[forms.forms_name(owner)] = generations.generation_of(owner.name)
+    forms.MADE_AT[forms.forms_name(owner)] = generations.shape_generation_of(owner.name)
     shown.modifier_of(owner).show_viewport = True
     if focus:
         select_only(context, owner)

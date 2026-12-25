@@ -72,7 +72,7 @@ made.to_mesh(fine)
 made.free()
 cube.data = fine
 cube.oc1_settings.project_enabled = True
-cube.oc1_settings.target, cube.oc1_settings.largest_quad = "SIZE", 0.5
+cube.oc1_settings.density_type, cube.oc1_settings.largest_quad = "QUAD_SIZE", 0.5
 cube.oc1_settings.detail_size = 0.2
 bpy.ops.object.openclare_make_forms()
 source = positions_of(cube.data)

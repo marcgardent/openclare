@@ -26,7 +26,8 @@ feature (small pieces, deep pockets, sculpts of millions of triangles) are liste
 
 ## The add-on: remeshing
 
-The panel *openclare* of the Properties editor, on the tab of the modifiers, above the stack: the
+The panels *Density* and *openclare* of the Properties editor, on the tab of the modifiers:
+*Density* says which faces are made and how large ([DENSITY.md](DENSITY.md)); *openclare* has the
 blocks *Input*, *Remesh* and *Output*, then the button. An object openclare is not used on shows
 nothing of it there: the entry *openclare* of the menu *Add Modifier* starts it. *Show openclare In*,
 in the preferences of the add-on, puts the panel on the tab of the mesh (*Object Data*) or in the
@@ -46,14 +47,19 @@ curves drawn on it stay.
 | **Curves let go** | A remesh that cannot hold its Strict curves says so in the block *Input* until the next one: *Too many constraints for this quad size*, with what to do and the curves' names; *Openclare Inspect › Let Go* draws them on a red band, and the Loose curves a remesh made no edge along | new on 20 December 2026 |
 | **Hard edges shown** | *Openclare Inspect › Inputs › Hard Edges*, with its *Angle*: the edges the conversion would make curves of, and those left out | moved from the *Input* block on 20 December 2026 |
 | **Forms** | A panel of its own, with no Remesh Project needed: *Add Modifier* adds it, the cross of its header removes it, its checkbox turns the Forms off and keeps them. With its *Detail Size*: the hard edges sought on the forms of the object, its shape with the details smaller than that smoothed out, and laid back on it; the forms made by the button *Forms* on a thread of their own, which *Stop Forms* interrupts, and shown by the menu *Show*; *Edit Forms* sculpts them by hand ([INSPECT.md](INSPECT.md)) | new on 20 December 2026; sculpted by hand since 21 December 2026 |
-| **Painted density** | *Density* and *Factor*: a vertex group painted in Weight Paint, the quads smallest where its weight is 1; *Factor* says how many times more quads a weight of 1 gets |  |
+| **Density** | *Density*, a panel of its own that comes with *openclare*: the type of the faces, picked in its header, their number or their size, and *Adaptive*, which makes them smaller where the shape calls for it (*Auto*) or where a vertex group is painted (*Manual*) | the panel, new on 25 December 2026 |
+| **Density shown** | *Show Density*: the size aimed at, on the object, in the colours of Weight Paint, measured without blocking Blender | new on 25 December 2026 |
+| **Density made editable** | *Make Editable*: the density of *Auto* written into a new vertex group, to paint on top; its arrow picks a group of the object; *Back to Auto* goes back to the shape | stable by decision of Marc, 25 December 2026 |
+| **Painted density** | *Manual*: a vertex group painted in Weight Paint, the faces smallest where its weight is 1; by number, *Factor* says how many times more faces a weight of 1 gets |  |
 | **Symmetry** | *Symmetry*: the quads the same on both sides of a plane of the object, X, Y or Z |  |
-| **Adaptive size** | *Adaptive Size*: with a number of quads, how far their size follows the curvature, smaller where the shape bends, larger where it is flat |  |
-| **Quads** | *Output: Quads*: quads only, with edge loops that follow the shape, to model, sculpt on and animate |  |
-| **Decimated triangles** | *Output: Triangles*, for *Shape*: fewer triangles keeping closest to the shape, made by Blender's *Decimate* (Collapse) | follows no hard edge, curve or material, as the panel says |
-| **Quad count** | *Ask For: Number*: the number of quads asked for, or its share of the faces of the object |  |
-| **Quad sizes** | *Ask For: Sizes* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253; batch `analyse-sizes`, 7 December 2026: 6.3 to 6.8 quads round the thin parts at the median, on the two bodies and the ogre); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *Output: N-gons*) |
-| **Quad picker** | *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable with *Ask For: Sizes*, by decision of Marc, 2 December 2026 |
+| **Adaptive size** | *Adaptive Size*: by number, how far the size of the faces follows the curvature, smaller where the shape bends, larger where it is flat |  |
+| **Thin parts** | *Quads Around Thin Parts*: the fewest quads round a finger or the tip of an ear, for it to keep its volume | stable by decision of Marc, 25 December 2026; the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
+| **Quads** | *Quad Polycount*, *Quad Size*: quads only, with edge loops that follow the shape, to model, sculpt on and animate |  |
+| **Even triangles** | *Triangle Polycount*, *Triangle Size*: triangles made by openclare, close to equilateral, for simulation | stable by decision of Marc, 25 December 2026; a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](TRIANGLES.md), #449) |
+| **Decimated triangles** | *Decimate*: fewer triangles keeping closest to the shape, made by Blender's *Decimate* (Collapse) | follows no hard edge, curve or material, as the panel says |
+| **Quad count** | The types *Polycount*: the number of quads asked for, or its share of the faces of the object |  |
+| **Quad sizes** | The types *Size* (*Largest*, *Smallest* as a percentage of it), with *Quads per Turn* | stable by decision of Marc, 2 December 2026: the largest is the user's and the fingers are kept (#253; batch `analyse-sizes`, 7 December 2026: 6.3 to 6.8 quads round the thin parts at the median, on the two bodies and the ogre); a cylinder with flat caps gets about two thirds of the quads asked round it with *Quads per Turn* (all of them with *N-gons*) |
+| **Quad picker** | *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable with the sizes, by decision of Marc, 2 December 2026 |
 | **Materials** | *Carry*: *Materials*, each quad the material under it |  |
 | **Sharp edges carried** | *Carry*: *Sharp*, the edges the user marked sharp and the curves marked *Sharp*, nothing else; no crease weights |  |
 | **Shading** | *Shading*: the faces of the result smooth, flat, or smooth up to the angle of the hard edges |  |
@@ -76,7 +82,7 @@ on the tab of the mesh.
 | **Anchored curves** | The curves follow the mesh: anchored on its faces, they follow a sculpt and an edit; faces deleted in Edit Mode take what is drawn on them, cut on the rim, while *Dissolve*, *Subdivide* and *Knife* keep it | stable by decision of Marc, 6 December 2026 ([MESH_OVERLAY.md](MESH_OVERLAY.md)) |
 | **Curves list** | The list of the curves of the active overlay, as the outliner's: per curve *Remesh With*, which takes it out of the remesh when off, its name (rename by double click), an eye that hides it; under it, the curve chosen: *Follow* (*Strict* or *Loose*), *Mark*, *Mirror* X, Y, Z across the planes of the object; *Clear*; curve objects of an older openclare told under the list, with *Convert Old Curves* |  |
 | **Curve marks** | The marks *Sharp* and *Seam*: set in the header of the tools that draw, before a curve is drawn, or on the curves chosen with *Curve* > *Mark* or Ctrl E; a curve takes the colour of its mark, and the edges of the result along it are marked |  |
-| **Quad rows** | The quads along the curves, on an object with a Remesh Project: a row either side, of the quad size of the project as the engine reads it from the shape, smaller in bends and round thin parts (one size until it is read: the *Largest* with *Sizes*, the edge of as many squares as *Quads*); the number of edges round a closed curve; red where a bend is tighter than a quad or a curve, a border or the curve itself runs alongside closer than one; a dot at each open end; on a result, the curves are drawn as lines alone | hard edges do not make a row red, the engine is not asked for the smaller quads a red row needs (#196). Stable by decision of Marc, 1 December 2026, the issues named still open |
+| **Quad rows** | The quads along the curves, on an object with a Remesh Project: a row either side, of the quad size of the project as the engine reads it from the shape, smaller in bends and round thin parts (one size until it is read: the *Largest* by size, the edge of as many squares as *Quads* by number); the number of edges round a closed curve; red where a bend is tighter than a quad or a curve, a border or the curve itself runs alongside closer than one; a dot at each open end; on a result, the curves are drawn as lines alone | hard edges do not make a row red, the engine is not asked for the smaller quads a red row needs (#196). Stable by decision of Marc, 1 December 2026, the issues named still open |
 
 ## Platforms
 

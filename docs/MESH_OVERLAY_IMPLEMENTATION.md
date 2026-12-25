@@ -18,7 +18,6 @@ openclare follows CPT-01 to CPT-17. Marc decided on 25 December 2026 what it add
 
 Not written yet: OCP-07. Until it is, the questions of *Enable Remesh Project* write overlays
 ([INSPECT.md](INSPECT.md), INS-11 to INS-17).
-What OCP-09, OCP-10, OCP-15 and OCP-16 say of the panel *Density* is not written either: see [DENSITY.md](DENSITY.md).
 
 - **OCP-01** The computed overlay is a panel of its own, *Computed Mesh Overlay*, with the modifiers of the object, under their stack: *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project.
 - **OCP-02** *Curves from Edges* goes from the panel *Mesh Overlays*, with its choices *Destination*, *Append* and *Replace*.

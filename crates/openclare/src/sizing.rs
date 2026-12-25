@@ -188,7 +188,7 @@ pub enum Spread {
     /// Diffused as heat that far (see [`crate::diffusion`]): the same on any
     /// triangles of the surface, so that a symmetric shape is measured
     /// symmetrically on a work mesh that is not. What the analysis reads
-    /// (see [`crate::Analysis`]), Density from Shape writing it as weights.
+    /// (see [`crate::Analysis`]), Make Editable writing it as weights.
     Heat,
 }
 
@@ -348,17 +348,17 @@ impl Demand {
             // Each vertex of the work mesh reads the paint at the nearest
             // point of the input. A weight of 1 means `contrast` times the
             // quads per area of a weight of 0, and the edge length goes as
-            // the inverse square root of that. Only the difference between
-            // weights counts: the least painted is the weight 0.
+            // the inverse square root of that. With sizes, a weight of 0 is
+            // the largest quad; for a number the level is looked for, and
+            // only the difference between weights counts.
             let surface = Bvh::build(painted.source);
             let full = painted.contrast.ln();
-            let least = painted.weights.iter().copied().fold(f64::INFINITY, f64::min);
             for v in 0..vertices {
                 let Some(hit) = surface.closest_point(mesh.positions[v]) else { continue };
                 let triangle = painted.source.triangles[hit.triangle as usize];
                 let share = barycentric(painted.source.corners(hit.triangle as usize), hit.point);
                 let weight: f64 = (0..3).map(|k| share[k] * painted.weights[triangle[k] as usize]).sum();
-                paint[v] = (-0.5 * (weight - least).max(0.0) * full).exp();
+                paint[v] = (-0.5 * weight.max(0.0) * full).exp();
             }
         }
 
@@ -486,6 +486,13 @@ impl Demand {
     /// quad and any smoothing.
     pub fn asks_at_vertices(&self, reading: &Reading) -> Vec<f64> {
         (0..self.areas.len()).map(|v| self.asks(v, reading)).collect()
+    }
+
+    /// The area as the paint counts it: a region of the weight 1 holds
+    /// `contrast` times the quads of one of the weight 0. What shares a
+    /// number of quads between the pieces of a shape.
+    pub fn painted_area(&self) -> f64 {
+        self.areas.iter().zip(&self.paint).map(|(area, paint)| area / (paint * paint)).sum()
     }
 
     /// The edge the thin parts call for, at each of their vertices, and the

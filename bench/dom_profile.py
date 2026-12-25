@@ -177,7 +177,7 @@ def setup():
         one.select_set(False)
     bpy.context.view_layer.objects.active = target
     target.select_set(True)
-    target.oc1_settings.target = "COUNT"
+    target.oc1_settings.density_type = "QUAD_POLYCOUNT"
     target.oc1_settings.quads = QUADS
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):

@@ -21,6 +21,10 @@ def no_models(_owner):
     return False
 
 
+def every_modifier(owner):
+    return [modifier.name for modifier in owner.modifiers]
+
+
 HOOKS = {
     # `owner`'s own shape as it is seen, an object to read a mesh from.
     "evaluated": own_shape,
@@ -32,6 +36,9 @@ HOOKS = {
     # Whether `owner`, which shows another model than before, still has its
     # own shape: not once a model was applied as its mesh.
     "shows_models": no_models,
+    # The names of the modifiers that make what `owner` is seen as, but for
+    # the one that shows its models.
+    "modifiers": every_modifier,
 }
 
 
@@ -44,7 +51,8 @@ def install(**hooks):
 
 
 def reset():
-    install(evaluated=own_shape, written_models=nothing_written, choice=no_choice, shows_models=no_models)
+    install(evaluated=own_shape, written_models=nothing_written, choice=no_choice, shows_models=no_models,
+            modifiers=every_modifier)
 
 
 def evaluated(owner, depsgraph):
@@ -61,3 +69,7 @@ def choice(owner):
 
 def shows_models(owner):
     return HOOKS["shows_models"](owner)
+
+
+def modifiers(owner):
+    return HOOKS["modifiers"](owner)

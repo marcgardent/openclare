@@ -18,7 +18,7 @@ import openclare  # noqa: E402
 from openclare.remesh import extend, panels, place, setup  # noqa: E402
 
 BLOCKS = ("input", "engine", "output", "go", "poles")
-TOP = ("add", "forms", "computed", "panel")
+TOP = ("add", "forms", "density", "computed", "panel")
 
 
 class PRO_PT_hung(bpy.types.Panel):

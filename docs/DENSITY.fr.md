@@ -2,8 +2,7 @@
 
 *[English version](DENSITY.md)*
 
-Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les réglages du panneau *openclare* décrits dans le
-[README](../README.md) s'appliquent.
+Décidé par Marc le 25 décembre 2026. Pas encore écrits : DEN-29 et DEN-30.
 
 ## Le panneau
 

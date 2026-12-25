@@ -25,7 +25,7 @@ openclare.register()
 bpy.ops.mesh.primitive_monkey_add()
 owner = bpy.context.active_object
 owner.modifiers.new("subdivide", "SUBSURF").levels = 1
-owner.oc1_settings.target, owner.oc1_settings.quads = "COUNT", 2000
+owner.oc1_settings.density_type, owner.oc1_settings.quads = "QUAD_POLYCOUNT", 2000
 bpy.context.view_layer.update()
 bpy.context.window_manager.openclare_show_hard_edges = True
 

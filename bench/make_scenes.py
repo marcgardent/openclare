@@ -35,8 +35,9 @@ from blender_io import activate, evaluated_triangles, read_obj  # noqa: E402
 from run import AUTHORED, DEFAULT_TARGET, LOCAL, LOCAL_MODELS, MODELS, obj_path, scene_path  # noqa: E402
 
 # How much the size of the quads follows the curvature, in per cent, whatever
-# the preset: what the bench has always run `openclare` with. (Left to
-# itself the preset `hard-surface` sets it to 0, which is `openclare-uniform`.)
+# the preset: what the bench has always run `openclare` with, the thin parts
+# of the sharp models not looked at. (Left to itself the preset `hard-surface`
+# switches Adaptive off, which is `openclare-uniform`.)
 ADAPTIVE_SIZE = 50.0
 
 
@@ -80,7 +81,9 @@ def make(model, sharp):
     for name, value in openclare.remesh.settings.SHAPES[shape].items():
         setattr(settings, name, value)
     settings.quads = DEFAULT_TARGET
-    settings.adaptive_size = ADAPTIVE_SIZE
+    settings.adaptive, settings.adaptive_size = True, ADAPTIVE_SIZE
+    if sharp:
+        settings.quads_around = 0
     target.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True)
     mesh = made.data

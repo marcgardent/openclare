@@ -50,7 +50,7 @@ from ..mesh_overlay import (
     panels as curve_panels, stored, tool_state,
 )
 from ..remesh import (
-    computed, computed_drawn, convert, curves, density, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
+    computed, computed_drawn, convert, curves, density, density_drawn, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
     picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
 from ..remesh.results import is_enabled
@@ -254,6 +254,7 @@ def forget_closed_file(*_):
     setup.forget()
     convert.forget()
     computed.forget()
+    density.forget()
     loop_rows.forget()
     watching.stop()
 
@@ -344,6 +345,7 @@ def install_hooks():
         written_models=shown.written_models,
         choice=shown.choice,
         shows_models=lambda owner: not shown.applied(owner),
+        modifiers=lambda owner: [one.name for one in owner.modifiers if one != shown.modifier_of(owner)],
     )
     hooks.install(
         source_of=original_of,
@@ -417,6 +419,7 @@ def register(package, folder):
     loops.register()
     overlay.register()
     computed_drawn.register()
+    density_drawn.register()
     anchor.register()
     stored.register()
     shown.register()
@@ -464,6 +467,7 @@ def unregister(folder):
     poles.unregister()
     stored.unregister()
     anchor.unregister()
+    density_drawn.unregister()
     computed_drawn.unregister()
     overlay.unregister()
     loop_rows.unregister()

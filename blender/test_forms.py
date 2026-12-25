@@ -66,7 +66,7 @@ blocks.mode, blocks.octree_depth, blocks.use_remove_disconnected = "BLOCKS", 6, 
 context.view_layer.update()
 settings = ball.oc1_settings
 settings.project_enabled = True
-settings.target, settings.largest_quad = "SIZE", 0.25
+settings.density_type, settings.largest_quad = "QUAD_SIZE", 0.25
 angle = math.radians(30.0)
 
 
@@ -161,7 +161,7 @@ cube = context.active_object
 fine = cube.modifiers.new("Fine", "SUBSURF")
 fine.subdivision_type, fine.levels = "SIMPLE", 4
 cube.oc1_settings.project_enabled = True
-cube.oc1_settings.target, cube.oc1_settings.largest_quad = "SIZE", 0.25
+cube.oc1_settings.density_type, cube.oc1_settings.largest_quad = "QUAD_SIZE", 0.25
 cube.oc1_settings.detail_size = 0.2
 edges = convert.lines_of(cube, "HARD", angle)
 shown.choose(cube, "Source")

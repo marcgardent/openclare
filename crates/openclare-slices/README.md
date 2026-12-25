@@ -2,7 +2,7 @@
 
 A prototype of a remeshing chain by slices, apart from the engine: the engine
 does not depend on it. The command line tool hands it to the engine with
-`--chain slices`, the C interface (and so the add-on, *Output: SubD Cage*)
+`--chain slices`, the C interface (and so the add-on, the types *Cage Polycount* and *Cage Size*)
 with the setting `chain = slices`, through `RemeshConfig::chain`.
 
 The shape is cut by stacks of parallel planes in many pseudo-random

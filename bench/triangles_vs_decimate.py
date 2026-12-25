@@ -102,7 +102,7 @@ for path in models:
 
     # openclare, Triangles
     settings = source.oc1_settings
-    settings.output, settings.quads = "TRIANGLES", count
+    settings.density_type, settings.quads = "TRIANGLE_POLYCOUNT", count
     started = time.perf_counter()
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
     seconds = time.perf_counter() - started

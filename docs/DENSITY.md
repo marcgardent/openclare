@@ -2,8 +2,7 @@
 
 *[Version française](DENSITY.fr.md)*
 
-Decided by Marc on 25 December 2026, not written yet: until it is, the settings of the panel *openclare* described in the
-[README](../README.md) apply.
+Decided by Marc on 25 December 2026. Not written yet: DEN-29 and DEN-30.
 
 ## The panel
 

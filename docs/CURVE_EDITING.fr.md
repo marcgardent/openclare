@@ -32,7 +32,7 @@ Ce qu'openclare ajoute aux courbes de [MESH_OVERLAY.fr.md](MESH_OVERLAY.fr.md), 
 
 - **CUR-11** Chaque courbe que suit le remaillage montre une rangée de quads de chaque côté, tant que le modèle lui-même est l'objet actif, et non un résultat d'une ancienne version, et qu'il a un projet de remaillage (Enable Remesh Project, ou des modèles faits et non appliqués). Sans projet, les courbes ne sont que des lignes, sans taille au-dessus de la liste ni compte à côté d'elles, même si un autre objet du même maillage a un projet.
 - **CUR-12** La taille d'un quad est celle que le moteur prévoit à cet endroit, d'après la forme, la densité peinte et le nombre ou les tailles demandés.
-- **CUR-13** Tant que le moteur n'a pas lu la forme, hors du thread principal, la taille est la même partout : *Largest* avec *Sizes*, sinon le côté d'autant de carrés égaux que de quads demandés.
+- **CUR-13** Tant que le moteur n'a pas lu la forme, hors du thread principal, la taille est la même partout : *Largest* quand une taille est demandée, sinon le côté d'autant de carrés égaux que de quads demandés.
 - **CUR-14** Au-dessus de la liste, le panneau donne la plus petite et la plus grande taille, ou dit que la taille est la même partout et pourquoi.
 - **CUR-15** Sur une arête vive, la rangée se plie, un côté sur chaque face.
 - **CUR-16** Un quad est rouge si la courbe tourne plus serré que sa taille de ce côté.

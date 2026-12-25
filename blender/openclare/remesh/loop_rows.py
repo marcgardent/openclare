@@ -15,7 +15,7 @@ from ..base import errors, generations, mesh_surface
 from ..base.objects import scale_of
 from . import curves, loop_quads, shape_sizes, shown
 from .results import is_enabled
-from .settings import shape_of, symmetry_axis
+from .settings import asked_of, asks_sizes, sizes_of, squares_of, symmetry_axis
 
 
 class SizeField:
@@ -23,8 +23,8 @@ class SizeField:
     is seen, in the units of its mesh: the size the shape calls for at the
     vertex nearest a point (`shape_sizes`), with the number of quads asked
     for as with sizes. Until those are worked out, or if the shape could not
-    be measured, one size everywhere, `uniform`: the Largest asked for with
-    Sizes, or the edge of as many equal squares as the quads asked for.
+    be measured, one size everywhere, `uniform`: the Largest asked for, or
+    the edge of as many equal faces as the number asked for.
     Also the borders of the surface, which crowd the rows of quads as other
     loops do."""
 
@@ -35,8 +35,8 @@ class SizeField:
         scale = scale_of(owner)
         area = numpy.empty(len(mesh.polygons), numpy.float64)
         mesh.polygons.foreach_get("area", area)
-        by_size = settings.target == "SIZE" and settings.largest_quad > 0.0
-        self.uniform = settings.largest_quad / scale if by_size else math.sqrt(float(area.sum()) / max(settings.quads, 1))
+        self.uniform = sizes_of(settings)[0] / scale if asks_sizes(settings) else math.sqrt(
+            float(area.sum()) / squares_of(settings))
         self.scale = scale
         positions = numpy.empty(3 * len(mesh.vertices), numpy.float64)
         mesh.vertices.foreach_get("co", positions)
@@ -94,9 +94,7 @@ QUADS = {"key": None, "made": None, "pending": False, "field_key": None, "field"
 def field_key(owner):
     settings = owner.oc1_settings
     return (
-        owner.name, settings.target, settings.quads, round(settings.largest_quad, 9), round(settings.smallest_share, 6),
-        tuple(sorted(shape_of(settings).items())), settings.density_group, round(settings.density_factor, 6),
-        shape_sizes.STATE["done"],
+        owner.name, tuple(asked_of(settings)), shape_sizes.STATE["done"],
         generations.generation_of(owner.name), len(owner.data.vertices), tuple(round(x, 6) for x in owner.matrix_world.to_scale()),
     )
 

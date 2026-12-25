@@ -21,19 +21,16 @@ default value. The command line has no levels: all its options are there.
 
 ### The add-on: remeshing
 
-The panel *openclare* of the Properties editor, on the tab of the modifiers, above the stack: the
-blocks *Input*, *Remesh* and *Output*, then the button.
+The panels *Density* and *openclare* of the Properties editor, on the tab of the modifiers
+([FEATURES.md](docs/FEATURES.md)).
 
 | Name | Level | What it is | What it lacks |
 |---|---|---|---|
-| **Density from shape** | Beta | *Density from Shape*: a density painted from the shape, smaller quads where it calls for them | reads the shape with the sizes (#253) |
-| **Thin parts** | Beta | *Quads Around Thin Parts*: the fewest quads round a finger or the tip of an ear, for it to keep its volume | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
 | **Curvature** | Beta | *Follow Curvature*: how strongly the edges follow the directions in which the shape bends, against how smoothly they flow | seems to work, needs thorough tests; on a symmetric shape the result is not quite a mirror without *Symmetry*; noisy scans and terrains (#21, #33) |
 | **Fewer poles** | Beta | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
 | **Volume fit** | Beta | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
-| **Simulation triangles** | Beta | *Output: Triangles*, for *Simulation*: triangles of even size and shape, for simulation, 3D printing and collision | a few triangles cut through another one on 3 models of 12 ([TRIANGLES.md](docs/TRIANGLES.md)) |
-| **N-gons** | Beta | *Output: N-gons*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
-| **SubD cage** | Alpha | *Output: SubD Cage*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
+| **N-gons** | Beta | *N-gon Polycount*, *N-gon Size*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
+| **SubD cage** | Alpha | *Cage Polycount*, *Cage Size*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
 | **Material borders** | Beta | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
 | **Live patches** | Alpha | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
 | **Poles** | Beta | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
@@ -65,16 +62,16 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | **Fewer poles** | `--singularity-reach`, `--singularity-tolerance`: opposite irregular vertices closer than a reach cancelled, and what that may cost | as *Fewer Irregular Vertices* (#72) |
 | **Volume fit** | `--volume-fit`: how far the vertices leave the surface to keep the volume | as *Volume Fit* (#448) |
 | **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default, on the command line only; creases not taken into account (#448) |
-| **Thin parts** | `--quads-around`: the fewest quads round a thin part | as *Quads Around Thin Parts* (#38, #18) |
-| **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as *Ask For: Sizes* (#253) |
+| **Thin parts** | `--quads-around`: the fewest quads round a thin part | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
+| **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as the sizes of the panel *Density* (#253) |
 | **Edge length** | `--edge-length`: a length of edge instead of a number of quads | older than sizes, not on the bench |
 | **Group borders** | `--groups`: a line of edges between two | as *Materials* (#47) |
 | **Curves** | `--curves`: lines for the quad mesh to have edges along, read from a file | as the curves (#196, #44) |
 | **Poles** | `--poles`, `--poles-out`: poles placed by hand, read from a file, and the poles of the result written | as the poles of the add-on (#450) |
-| **N-gons** | `--faces ngons`, `--creases-out`: the flat parts as faces of many sides, and the creases to set on them | as *Output: N-gons* |
-| **SubD cage** | `--chain slices`: the prototype chain of *Output: SubD Cage* | as *Output: SubD Cage* |
+| **N-gons** | `--faces ngons`, `--creases-out`: the flat parts as faces of many sides, and the creases to set on them | as the N-gons of the add-on |
+| **SubD cage** | `--chain slices`: the prototype chain of the SubD cage | as the SubD cage of the add-on |
 | **Sharp work edges** | `--edge-angle`: the sharp edges of the work mesh | sharp edges of the work mesh, off by default, not yet the add-on's |
-| **Triangles** | `--method triangles`: even triangles instead of quads | as *Output: Triangles*, for *Simulation* (#449) |
+| **Triangles** | `--method triangles`: even triangles instead of quads | a few triangles cut through another one (#449) |
 | **Other chains** | `--method integer-grid`, `--method instant-meshes`: other remeshing chains | other chains, kept for comparison (#9) |
 | **Slow quality** | `--quality slow`, `--slow-work-limit`, `--slow-time-limit` | a research track, on the command line only (#138, #144) |
 | **Closing bound** | `--closing-work`: the most work the closing of the loops of a piece may do | a bound on the work of closing the loops, in millions of states |
@@ -99,12 +96,12 @@ order:
 
 | Order | Features | Done when | Issues |
 |---|---|---|---|
-| 1 | *Density from Shape*; `--largest`, `--smallest`, `analyse` | the sizes proposed come from the user or from a measured rule, not a constant; the fingers of a body keep the quads round them that *Quads Around Thin Parts* asks | #253 |
+| 1 | `--largest`, `--smallest`, `analyse` | the sizes proposed come from the user or from a measured rule, not a constant; the fingers of a body keep the quads round them that *Quads Around Thin Parts* asks | #253 |
 | 2 | The curves in the sizes and the budget; `--curves` | the sizes and the budget count the curves; a curve drawn where quads can follow it is kept, every time | #196, #44 |
-| 3 | *Quads Around Thin Parts*; `--quads-around` | the thin parts of the bench keep their volume at the three budgets without the bound on size going wrong | #38, #18 |
+| 3 | `--quads-around` | the thin parts of the bench keep their volume at the three budgets without the bound on size going wrong | #38, #18 |
 | 4 | The poles of the project and the *Poles* tool; `--poles`, `--poles-out` | measured on the bench, tried by artists, their remarks settled; the poles the engine adds or removes shown | #450 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*; the presets shipped | defaults tuned on the corpus; no reach folds a quad; the volume kept after subdivision | #21, #33, #72, #448 |
-| 6 | *Output: Triangles*, for *Simulation*; `--method triangles` | no triangle cuts through another on the models of [TRIANGLES.md](docs/TRIANGLES.md) | #449 |
+| 6 | `--method triangles` | no triangle cuts through another on the models of [TRIANGLES.md](docs/TRIANGLES.md) | #449 |
 | 7 | *Materials*, the lines between them; `--groups` | the borders between materials kept on a real model, the author's car first | #47 |
 | 8 | The add-on on macOS | run in Blender, notarized | #110 |
 

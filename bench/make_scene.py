@@ -67,13 +67,13 @@ for kind in ("guides", "sharp"):
 if options.get("density"):
     if options["density"] not in taken.vertex_groups:
         sys.exit(f"{options['object']} has no vertex group {options['density']}")
-    settings.density_group = options["density"]
+    settings.density_group, settings.density_mode = options["density"], "MANUAL"
     settings.density_factor = float(options.get("factor", 4.0))
 for name, value in openclare.remesh.settings.SHAPES[options.get("preset", "organic")].items():
     setattr(settings, name, value)
 settings.quads = int(options.get("quads", 3000))
 if "adaptive" in options:
-    settings.adaptive_size = float(options["adaptive"])
+    settings.adaptive, settings.adaptive_size = True, float(options["adaptive"])
 
 # Nothing kept that the scene does not use.
 bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)

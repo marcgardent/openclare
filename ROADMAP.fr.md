@@ -28,14 +28,11 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 
 | Nom | Niveau | Ce que c'est | Ce qui lui manque |
 |---|---|---|---|
-| **Densité par la forme** | Beta | *Density from Shape* : une densité peinte d'après la forme, des quads plus petits là où elle les demande | lit la forme avec les tailles (#253) |
-| **Parties fines** | Beta | *Quads Around Thin Parts* : le moins de quads autour d'un doigt ou d'un bout d'oreille, pour qu'il garde son volume | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
 | **Courbure** | Beta | *Follow Curvature* : combien les arêtes suivent les directions où la forme se plie, contre la douceur de leur cours | marche en apparence, demande des tests approfondis ; sur une forme symétrique, le résultat n'est pas tout à fait en miroir sans *Symmetry* ; scans bruités et terrains (#21, #33) |
 | **Moins de pôles** | Beta | *Fewer Irregular Vertices* : les sommets irréguliers proches d'un sommet de l'autre sorte annulés avec lui, pour les maillages qui se déforment | une portée entre 3,2 et 3,7 replie un quad sur le corps d'homme (#72) |
 | **Ajustement du volume** | Beta | *Volume Fit* : les sommets écartés de la surface à la fin, pour que le maillage garde le volume de la forme | le volume après subdivision n'est pas gardé ; `--fitter limit-surface` le garde, pas encore dans le greffon (#448) |
-| **Triangles de simulation** | Beta | *Output: Triangles*, pour *Simulation* : des triangles de taille et de forme régulières, pour la simulation, l'impression 3D et les collisions | quelques triangles en traversent un autre sur 3 modèles sur 12 ([TRIANGLES.fr.md](docs/TRIANGLES.fr.md)) |
-| **N-gones** | Beta | *Output: N-gons* : les parties plates en faces à nombreux côtés, pour moins de faces qui se subdivisent pareil | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
-| **Cage SubD** | Alpha | *Output: SubD Cage* : une cage basse pour un Subdivision Surface, livrée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
+| **N-gones** | Beta | *N-gon Polycount*, *N-gon Size* : les parties plates en faces à nombreux côtés, pour moins de faces qui se subdivisent pareil | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
+| **Cage SubD** | Alpha | *Cage Polycount*, *Cage Size* : une cage basse pour un Subdivision Surface, livrée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
 | **Bords de matériaux** | Beta | *Carry* : *Materials*, une ligne d'arêtes entre deux | le plus souvent lâchée sur un vrai modèle (#47) |
 | **Patchs en direct** | Alpha | *Live Patches*, sous le bouton : les patchs que ferment les courbes, remplis de quads à mesure qu'on les dessine, et *Make Mesh* | les grands patchs ne marchent pas ; cassé sur beaucoup de formes en pratique ([PATCHES.fr.md](docs/PATCHES.fr.md)) |
 | **Pôles** | Beta | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
@@ -67,16 +64,16 @@ L'outil *Draw on Mesh*, dans la vue 3D.
 | **Moins de pôles** | `--singularity-reach`, `--singularity-tolerance` : les sommets irréguliers opposés plus proches qu'une portée annulés, et ce que cela peut coûter | comme *Fewer Irregular Vertices* (#72) |
 | **Ajustement du volume** | `--volume-fit` : combien les sommets quittent la surface pour garder le volume | comme *Volume Fit* (#448) |
 | **Ajustement à la surface limite** | `--fitter limit-surface` : le volume gardé par rapport à la surface vers laquelle converge une subdivision Catmull-Clark du maillage | désactivé par défaut, en ligne de commande seulement ; les plis (creases) ne sont pas pris en compte (#448) |
-| **Parties fines** | `--quads-around` : le moins de quads autour d'une partie fine | comme *Quads Around Thin Parts* (#38, #18) |
-| **Tailles de quads** | `--largest`, `--smallest`, `--most-quads` : la taille des quads plutôt que leur nombre ; `analyse` la propose | comme *Ask For: Sizes* (#253) |
+| **Parties fines** | `--quads-around` : le moins de quads autour d'une partie fine | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
+| **Tailles de quads** | `--largest`, `--smallest`, `--most-quads` : la taille des quads plutôt que leur nombre ; `analyse` la propose | comme les tailles du panneau *Density* (#253) |
 | **Longueur d'arête** | `--edge-length` : une longueur d'arête plutôt qu'un nombre de quads | plus ancien que les tailles, hors du banc |
 | **Bords de groupes** | `--groups` : une ligne d'arêtes entre deux | comme *Materials* (#47) |
 | **Courbes** | `--curves` : des lignes le long desquelles le maillage de quads a des arêtes, lues dans un fichier | comme les courbes (#196, #44) |
 | **Pôles** | `--poles`, `--poles-out` : des pôles posés à la main, lus dans un fichier, et les pôles du résultat écrits | comme les pôles du greffon (#450) |
-| **N-gones** | `--faces ngons`, `--creases-out` : les parties plates en faces à nombreux côtés, et les plis à leur poser | comme *Output: N-gons* |
-| **Cage SubD** | `--chain slices` : la chaîne prototype d'*Output: SubD Cage* | comme *Output: SubD Cage* |
+| **N-gones** | `--faces ngons`, `--creases-out` : les parties plates en faces à nombreux côtés, et les plis à leur poser | comme les N-gones du greffon |
+| **Cage SubD** | `--chain slices` : la chaîne prototype de la cage SubD | comme la cage SubD du greffon |
 | **Arêtes vives de travail** | `--edge-angle` : les arêtes vives du maillage de travail | arêtes vives du maillage de travail, désactivé par défaut, pas encore dans le greffon |
-| **Triangles** | `--method triangles` : des triangles réguliers plutôt que des quads | comme *Output: Triangles*, pour *Simulation* (#449) |
+| **Triangles** | `--method triangles` : des triangles réguliers plutôt que des quads | quelques triangles en traversent un autre (#449) |
 | **Autres chaînes** | `--method integer-grid`, `--method instant-meshes` : d'autres chaînes de remaillage | autres chaînes, gardées pour comparer (#9) |
 | **Qualité lente** | `--quality slow`, `--slow-work-limit`, `--slow-time-limit` | une piste de recherche, en ligne de commande seulement (#138, #144) |
 | **Borne de fermeture** | `--closing-work` : le plus de travail que la fermeture des boucles d'un morceau peut faire | une borne au travail de fermeture des boucles, en millions d'états |
@@ -101,12 +98,12 @@ contre elle. Dans cet ordre :
 
 | Ordre | Fonctions | Fait quand | Issues |
 |---|---|---|---|
-| 1 | *Density from Shape* ; `--largest`, `--smallest`, `analyse` | les tailles proposées viennent de l'utilisateur ou d'une règle mesurée, pas d'une constante ; les doigts d'un corps gardent autour d'eux les quads que demande *Quads Around Thin Parts* | #253 |
+| 1 | `--largest`, `--smallest`, `analyse` | les tailles proposées viennent de l'utilisateur ou d'une règle mesurée, pas d'une constante ; les doigts d'un corps gardent autour d'eux les quads que demande *Quads Around Thin Parts* | #253 |
 | 2 | Les courbes dans les tailles et le budget ; `--curves` | les tailles et le budget comptent les courbes ; une courbe tracée là où des quads peuvent la suivre est gardée, à chaque fois | #196, #44 |
-| 3 | *Quads Around Thin Parts* ; `--quads-around` | les parties fines du banc gardent leur volume aux trois budgets sans que la borne sur la taille dérape | #38, #18 |
+| 3 | `--quads-around` | les parties fines du banc gardent leur volume aux trois budgets sans que la borne sur la taille dérape | #38, #18 |
 | 4 | Les pôles du projet et l'outil *Poles* ; `--poles`, `--poles-out` | mesurés sur le banc, essayés par des artistes, leurs remarques réglées ; les pôles que le moteur ajoute ou retire montrés | #450 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit* ; les préréglages livrés | valeurs par défaut réglées sur le corpus ; aucune portée ne plie de quad ; le volume gardé après subdivision | #21, #33, #72, #448 |
-| 6 | *Output: Triangles*, pour *Simulation* ; `--method triangles` | aucun triangle n'en traverse un autre sur les modèles de [TRIANGLES.fr.md](docs/TRIANGLES.fr.md) | #449 |
+| 6 | `--method triangles` | aucun triangle n'en traverse un autre sur les modèles de [TRIANGLES.fr.md](docs/TRIANGLES.fr.md) | #449 |
 | 7 | *Materials*, les lignes entre eux ; `--groups` | les frontières entre matériaux gardées sur un vrai modèle, la voiture de l'auteur d'abord | #47 |
 | 8 | Le greffon sous macOS | lancé dans Blender, notarisé | #110 |
 

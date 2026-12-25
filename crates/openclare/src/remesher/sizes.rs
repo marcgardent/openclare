@@ -92,7 +92,7 @@ impl Analysis {
                 quads_a_turn: config.quads_a_turn,
             };
             // Diffused: a symmetric shape is measured symmetrically, which
-            // Density from Shape writes as weights.
+            // Make Editable writes as weights.
             let tuning = sizing::Curvature { spread: sizing::Spread::Heat, ..Default::default() };
             let demand = sizing::Demand::measure(&tuning, &work, &request)?;
             // Each vertex of the piece reads the work mesh where it is nearest.
@@ -132,13 +132,20 @@ impl Analysis {
     /// For each vertex of the shape, the edge its quads would have with
     /// `quads` quads asked for, as a number and not as sizes: what the chain
     /// sizes them with then, each piece read for the edge of as many quads
-    /// of one size (see [`sizing::Demand::for_as_many`]). A vertex of a
-    /// piece that was not looked at has no size (not a number).
+    /// of one size (see [`sizing::Demand::for_as_many`]) as its share of the
+    /// number, by its area and its paint. A vertex of a piece that was not
+    /// looked at has no size (not a number).
     pub fn at_vertices_for(&self, quads: f64) -> Vec<f64> {
-        let edge_length = (self.area() / quads).sqrt();
+        let all: f64 = self.pieces.iter().map(sizing::Demand::painted_area).sum();
         let tuning = sizing::Curvature::default();
-        let sizes: Vec<Vec<f64>> =
-            self.pieces.iter().map(|piece| piece.sizes(&piece.for_as_many(&tuning, edge_length))).collect();
+        let sizes: Vec<Vec<f64>> = self
+            .pieces
+            .iter()
+            .map(|piece| {
+                let share = quads * piece.painted_area() / all;
+                piece.sizes(&piece.for_as_many(&tuning, (piece.area() / share).sqrt()))
+            })
+            .collect();
         self.at_input.iter().map(|at| at.as_ref().map_or(f64::NAN, |at| read_at(&sizes, at))).collect()
     }
 

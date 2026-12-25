@@ -1,6 +1,6 @@
 # Les triangles face au Decimate de Blender
 
-*Output : Triangles* (DT-179) remaille un objet en triangles proches de l'équilatéral, pour la
+Les types *Triangle Polycount* et *Triangle Size* (DT-179) remaillent un objet en triangles proches de l'équilatéral, pour la
 simulation, l'impression 3D et les maillages de collision ([cas d'usage](USE_CASES.fr.md)).
 Blender réduit déjà un maillage en triangles avec son modificateur *Decimate*. Cette page mesure
 ce qui les sépare, pour choisir le bon outil selon le travail.
@@ -9,8 +9,8 @@ ce qui les sépare, pour choisir le bon outil selon le travail.
 
 ## En bref
 
-Dans le greffon, *Output : Triangles* demande à quoi ils servent : *Simulation* fait ceux d'openclare, *Shape*
-lance le *Decimate* de Blender (*Collapse*), le meilleur pour la fidélité, comme le montrent les mesures ci-dessous.
+Dans le greffon, le menu du panneau *Density* propose les deux : *Triangle Polycount* et *Triangle Size* font ceux d'openclare, *Decimate*
+lance celui de Blender (*Collapse*), le meilleur pour la fidélité, comme le montrent les mesures ci-dessous.
 
 
 - **La forme des triangles : openclare.** Ses triangles sont proches de l'équilatéral partout : le plus petit angle

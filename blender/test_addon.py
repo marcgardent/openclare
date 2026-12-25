@@ -270,7 +270,7 @@ unpainted = share_on_top(bpy.context.active_object)
 bpy.context.active_object.select_set(False)
 bpy.context.view_layer.objects.active = original
 original.select_set(True)
-settings.density_group, settings.density_factor = "more here", 9.0
+settings.density_group, settings.density_mode, settings.density_factor = "more here", "MANUAL", 9.0
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 painted = bpy.context.active_object
 print("DENSITY share of the quads on top: %.2f unpainted, %.2f painted" % (unpainted, share_on_top(painted)))
@@ -298,7 +298,7 @@ try:
 except RuntimeError as error:
     assert "no such group" in str(error)
 assert not openclare.remesh.report.last_report, "a run that failed left a report"
-settings.density_group = ""
+settings.density_group, settings.density_mode = "", "AUTO"
 
 # The presets of the shape: the add-on ships Default, which gives every
 # setting of the shape its default value, and one for each kind of object;
@@ -648,7 +648,7 @@ assert "STOP" in {e.identifier for e in bpy.types.Window.bl_rna.functions["curso
 assert openclare.mesh_overlay.column.follow_cursor() == openclare.mesh_overlay.column.LOOK_FOR_CURSOR
 
 # Quad Picker: a square on the face a ray meets, in the units of the scene,
-# and Enter makes its side the Largest of Ask For Sizes. The mouse is not
+# and Enter makes its side the Largest of Quad Size. The mouse is not
 # driven here; the ray of it is given.
 picker = openclare.remesh.picker
 from mathutils import Vector  # noqa: E402
@@ -677,7 +677,7 @@ bpy.context.view_layer.update()
 assert not square.held(block), "the square stayed on an object that changed"
 assert abs(picker.size_in_force(bpy.context, block) - (6.0 * 16.0 / 100.0) ** 0.5) < 1e-5
 picker.apply(block.oc1_settings, 0.3)
-assert block.oc1_settings.target == "SIZE" and abs(block.oc1_settings.largest_quad - 0.3) < 1e-6
+assert block.oc1_settings.density_type == "QUAD_SIZE" and abs(block.oc1_settings.largest_quad - 0.3) < 1e-6
 assert abs(picker.size_in_force(bpy.context, block) - 0.3) < 1e-6
 # The Smallest is a share of the Largest, an eighth at first.
 assert abs(block.oc1_settings.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
@@ -993,7 +993,7 @@ def quads_now():
 
 
 equator = openclare.mesh_overlay.loops.add(ball.data, latitude(0.0), True, (False, False))
-settings.target, settings.quads = "COUNT", 600
+settings.density_type, settings.quads = "QUAD_POLYCOUNT", 600
 # Before the shape is read: one size, the edge of as many equal squares.
 openclare.remesh.shape_sizes.forget()
 before = openclare.remesh.loop_rows.size_field(bpy.context, ball)
@@ -1008,7 +1008,7 @@ assert openclare.remesh.loop_rows.row_text(rows[0]) == f"{rows[0]['edges']} roun
 # With Sizes: the Largest, 0.1, everywhere, the ball bending less than 12
 # quads round, Quads per Turn, ask for.
 shape(settings, "organic")
-settings.target, settings.largest_quad, settings.smallest_share, settings.adaptive_size = "SIZE", 0.1, 50.0, 0.0
+settings.density_type, settings.largest_quad, settings.smallest_share, settings.adaptive_size = "QUAD_SIZE", 0.1, 50.0, 0.0
 rows, field = quads_now()
 assert abs(field.uniform - 0.1) < 1e-6 and "0.1 to 0.1, as the shape calls for" in field.said(), field.said()
 print("LOOP QUADS sized:", field.said(), ";", rows[0]["edges"], "edges round, 2πr/h = %.1f" % (2 * math.pi / 0.1))
@@ -1017,21 +1017,21 @@ assert abs(rows[0]["edges"] - 2 * math.pi / 0.1) <= 3, rows[0]["edges"]
 # density painted, 1 on the top half of the ball and 0 below, a Factor of 4
 # makes the quads of the top half about half as large, and a loop round it
 # has about twice the edges of the same loop below.
-settings.target = "COUNT"
+settings.density_type = "QUAD_POLYCOUNT"
 top = ball.vertex_groups.new(name="top")
 top.add([vertex.index for vertex in ball.data.vertices if vertex.co.z > 0.0], 1.0, "REPLACE")
-settings.density_group, settings.density_factor = "top", 4.0
+settings.density_group, settings.density_mode, settings.density_factor = "top", "MANUAL", 4.0
 project.items.remove(0)
 for height in (0.5, -0.5):
     openclare.mesh_overlay.loops.add(ball.data, latitude(height), True, (False, False))
 rows, field = quads_now()
 print("LOOP QUADS painted:", field.said(), ";", rows[0]["edges"], "edges round above,", rows[1]["edges"], "below")
 assert 1.6 <= rows[0]["edges"] / rows[1]["edges"] <= 2.4, (rows[0]["edges"], rows[1]["edges"], field.said())
-settings.density_group = ""
+settings.density_group, settings.density_mode = "", "AUTO"
 ball.vertex_groups.remove(top)
 project.items.clear()
 equator = openclare.mesh_overlay.loops.add(ball.data, latitude(0.0), True, (False, False))
-settings.target = "SIZE"
+settings.density_type = "QUAD_SIZE"
 # A second loop 0.05 above: red between the two; 0.4 above, not.
 for height, red in ((0.05, True), (0.4, False)):
     beside = openclare.mesh_overlay.loops.add(ball.data, latitude(height), True, (False, False))
@@ -1046,7 +1046,7 @@ openclare.mesh_overlay.loops.add(ball.data, latitude(0.0)[:90], False, (False, F
 rows, _ = quads_now()
 assert len(rows[0]["ends"]) == 2 and openclare.remesh.loop_rows.row_text(rows[0]).endswith("2 ends")
 project.items.clear()
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
+settings.density_type, settings.largest_quad, settings.smallest_share = "QUAD_POLYCOUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 
 # A stroke of Draw Loop let go: a loop of the mesh
 # with the marks of the header, no curve object; a stroke from its end takes
@@ -1135,8 +1135,8 @@ assert on_the_wire > 250, on_the_wire
 # edge of as many squares as Quads, and shown; a 0 typed is too. The
 # Smallest is an eighth of it.
 alone(body)
-assert settings.target == "COUNT" and settings.largest_quad == 0.0
-settings.target = "SIZE"
+assert settings.density_type == "QUAD_POLYCOUNT" and settings.largest_quad == 0.0
+settings.density_type = "QUAD_SIZE"
 filled = openclare.remesh.settings.size_of_quads(body, bpy.context.evaluated_depsgraph_get())
 assert filled > 0.0 and abs(settings.largest_quad - filled) < 1e-6, (settings.largest_quad, filled)
 assert abs(settings.smallest_share - 100.0 / openclare.remesh.settings.SIZE_RANGE) < 1e-6
@@ -1169,12 +1169,12 @@ settings.largest_quad = 2.0 * largest
 alone(body)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 assert len(bpy.context.active_object.data.polygons) < 0.5 * made
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
+settings.density_type, settings.largest_quad, settings.smallest_share = "QUAD_POLYCOUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 settings.quads, settings.adaptive_size = 800, 50.0
 
-# Density from Shape: the density the shape calls for, written as a vertex
-# group and made the Density, Adaptive Size switched off. Remeshed with it,
-# the quads are where Adaptive Size put them. An ellipsoid, flat round its
+# Make Editable: the density the shape calls for, written as a vertex group
+# and read in Manual, in place of the shape. Remeshed with it, the quads are
+# where Adaptive Size put them. An ellipsoid, flat round its
 # middle and bent tightly at its tips, with Adaptive Size at 100 %.
 import numpy  # noqa: E402
 from mathutils.kdtree import KDTree
@@ -1185,7 +1185,7 @@ ellipsoid.scale = (4.0, 1.0, 0.6)
 bpy.ops.object.transform_apply(scale=True)
 alone(ellipsoid)
 shape(settings, "organic")
-settings.target, settings.quads, settings.adaptive_size = "COUNT", 1500, 100.0
+settings.density_type, settings.quads, settings.adaptive_size = "QUAD_POLYCOUNT", 1500, 100.0
 settings.density_group, settings.density_factor = "", 16.0
 evaluated = ellipsoid.evaluated_get(bpy.context.evaluated_depsgraph_get())
 seen = [vertex.co.copy() for vertex in evaluated.to_mesh().vertices]
@@ -1215,12 +1215,14 @@ settings.adaptive_size = 0.0
 uniform_count, uniform = remeshed_sizes()
 settings.adaptive_size = 100.0
 alone(ellipsoid)
-assert "UNDO" in openclare.remesh.density.OPENCLARE_OT_density_from_shape.bl_options
-assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
-assert "openclare density" in ellipsoid.vertex_groups
-assert settings.density_group == "openclare density" and settings.adaptive_size == 0.0
-assert settings.shape_adaptive_size == 100.0 and settings.quads_around == 6
-assert settings.quads_per_turn == 0 and settings.shape_quads_per_turn == 12
+# The panel, and what it does, only once openclare is used on the object.
+assert not bpy.ops.object.openclare_make_density_editable.poll()
+settings.project_enabled = True
+assert "UNDO" in openclare.remesh.density.OPENCLARE_OT_make_density_editable.bl_options
+assert bpy.ops.object.openclare_make_density_editable() == {"FINISHED"}
+assert (settings.density_group, settings.density_mode) == ("Density", "MANUAL")
+# What is read of the shape is kept as it was set.
+assert (settings.adaptive_size, settings.quads_per_turn, settings.quads_around) == (100.0, 12, 6)
 weights = numpy.zeros(len(ellipsoid.data.vertices))
 for vertex in ellipsoid.data.vertices:
     assert len(vertex.groups) == 1, "a vertex left out of the group"
@@ -1239,7 +1241,7 @@ def tips_over_middle(sizes):
 
 follows = numpy.corrcoef(logs, numpy.log(grouped))[0, 1]
 print(
-    "DENSITY FROM SHAPE quads %d adaptive, %d from the group, %d uniform; correlation of the log of the local "
+    "MAKE EDITABLE quads %d adaptive, %d from the group, %d uniform; correlation of the log of the local "
     "size with Adaptive Size: %.3f from the group, %.3f uniform; tips over middle: %.3f adaptive, %.3f from the "
     "group, %.3f uniform"
     % (adaptive_count, grouped_count, uniform_count, follows, numpy.corrcoef(logs, numpy.log(uniform))[0, 1],
@@ -1254,42 +1256,44 @@ assert abs(grouped_count / adaptive_count - 1.0) < 0.08, (grouped_count, adaptiv
 assert follows > 0.97, follows
 assert abs(tips_over_middle(grouped) / tips_over_middle(adaptive) - 1.0) < 0.06
 assert tips_over_middle(uniform) > 1.15 * tips_over_middle(adaptive), "the ellipsoid does not tell them apart"
-# Pressed again, Adaptive Size now off: the shape is read as it was, with the
-# Adaptive Size it had; the group is replaced, not added to.
-alone(ellipsoid)
-assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
-again = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for v in range(len(weights))])
-assert numpy.abs(again - weights).max() < 0.01 and len(ellipsoid.vertex_groups) == 1
-# With Sizes, the largest asked for is the weight 0. With a Factor of 2, the
-# tips ask for smaller quads than it gives: their weight stays at 1.
-settings.target, settings.density_factor = "SIZE", 2.0
+# Pressed again, back in Auto: the shape is read as it was; another group is
+# written, and the first is left as it is.
+def edited_again():
+    alone(ellipsoid)
+    assert bpy.ops.object.openclare_density_auto() == {"FINISHED"}
+    assert bpy.ops.object.openclare_make_density_editable() == {"FINISHED"}
+    return numpy.array([ellipsoid.vertex_groups[settings.density_group].weight(v) for v in range(len(weights))])
+
+
+again = edited_again()
+assert numpy.abs(again - weights).max() < 0.01 and len(ellipsoid.vertex_groups) == 2
+# By size, the Largest asked for is the weight 0 and the Smallest the weight 1.
+settings.density_type = "QUAD_SIZE"
 corners = [ellipsoid.matrix_world @ mathutils.Vector(corner) for corner in ellipsoid.bound_box]
 diagonal = max((a - b).length for a in corners for b in corners)
-settings.largest_quad, settings.smallest_share = diagonal / 40.0, 100.0 / 8.0
-alone(ellipsoid)
-assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
-sized = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for v in range(len(weights))])
+settings.largest_quad, settings.smallest_share = diagonal / 40.0, 75.0
+sized = edited_again()
 assert sized.max() == 1.0 and sized.min() < 0.01, (sized.min(), sized.max())
 # A factor of 1 has the paint do nothing: refused.
-settings.density_factor = 1.0
+settings.density_type, settings.density_factor, settings.density_mode = "QUAD_POLYCOUNT", 1.0, "AUTO"
 try:
-    bpy.ops.object.openclare_density_from_shape()
+    bpy.ops.object.openclare_make_density_editable()
     raise AssertionError("a factor of 1 went unnoticed")
 except RuntimeError as error:
     assert "Factor" in str(error), error
+settings.density_mode = "MANUAL"
 # Under modifiers that make other vertices, each vertex of the object takes
 # the weight of the nearest one seen.
-settings.target, settings.density_factor = "COUNT", 16.0
+settings.density_factor = 16.0
 subdivided = ellipsoid.modifiers.new("subdivided", "SUBSURF")
 subdivided.levels = 1
 bpy.context.view_layer.update()
-alone(ellipsoid)
-assert bpy.ops.object.openclare_density_from_shape() == {"FINISHED"}
-under = numpy.array([ellipsoid.vertex_groups["openclare density"].weight(v) for v in range(len(weights))])
+under = edited_again()
 assert numpy.abs(under - weights).mean() < 0.05, numpy.abs(under - weights).mean()
 ellipsoid.modifiers.remove(subdivided)
-settings.density_group, settings.adaptive_size = "", 50.0
-settings.target, settings.largest_quad, settings.smallest_share = "COUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
+settings.project_enabled = False
+settings.density_group, settings.density_mode, settings.adaptive_size = "", "AUTO", 50.0
+settings.density_type, settings.largest_quad, settings.smallest_share = "QUAD_POLYCOUNT", 0.0, 100.0 / openclare.remesh.settings.SIZE_RANGE
 settings.quads, settings.density_factor = 800, 4.0
 
 # Nothing to remesh: said, not crashed.
@@ -1308,8 +1312,9 @@ assert second.oc1_settings.quads_around == 6 and first.oc1_settings.quads == 200
 # The panel is in the Properties editor, on the tab of the modifiers, with
 # the stack: for an object to remesh, its settings; for a result, what it
 # comes from. The Mesh Overlays stay on the tab of the mesh.
+density_panel = openclare.remesh.density_panel.OPENCLARE_PT_density
 blocks = (openclare.remesh.panels.OPENCLARE_PT_input, openclare.remesh.panels.OPENCLARE_PT_engine, openclare.remesh.panels.OPENCLARE_PT_output, openclare.remesh.panels.OPENCLARE_PT_go)
-panels = (openclare.remesh.panels.OPENCLARE_PT_panel, *blocks)
+panels = (openclare.remesh.panels.OPENCLARE_PT_panel, density_panel, *blocks)
 assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "modifier") for p in panels)
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_mesh_overlays.bl_context == "data"
 assert not hasattr(bpy.types, "VIEW3D_PT_openclare") and all(p.bl_region_type == "WINDOW" for p in panels)
@@ -1321,7 +1326,7 @@ openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
 # Start Default seeks no hard edge: the cube has no curve.
 assert not len(second.data.oc1_overlays.items)
 # The tests ask for numbers of quads.
-second.oc1_settings.target = "COUNT"
+second.oc1_settings.density_type = "QUAD_POLYCOUNT"
 second.oc1_settings.quads = 500
 assert all(block.poll(bpy.context) for block in blocks)
 # Read on the object, done by the engine, what comes out, then the button.
@@ -1391,7 +1396,7 @@ assert not wm.openclare_show_hard_edges and preview.state.handle is None
 bpy.ops.mesh.primitive_cube_add(location=(40.0, 0.0, 0.0))
 box = bpy.context.active_object
 alone(box)
-settings.target, settings.quads = "COUNT", 3000
+settings.density_type, settings.quads = "QUAD_POLYCOUNT", 3000
 wm.openclare_show_hard_edges = True
 
 
@@ -1574,6 +1579,12 @@ class Drawn:
 
     column = box = row
 
+    def panel(self, name, **_):
+        return Drawn(self.log), Drawn(self.log)
+
+    def menu(self, name, **options):
+        self.log.append(("menu", name, options.get("text")))
+
     def separator(self, **_):
         pass
 
@@ -1620,30 +1631,55 @@ settings.hard_edge_angle = math.radians(30.0)
 # level of experimental features shown: none of them under Stable, the SubD
 # Cage, Alpha, only under Alpha.
 owner = openclare.base.objects.object_to_remesh(bpy.context)
-kept = settings.output, settings.target
+kept = settings.density_type
 levels = openclare.remesh.experimental.LEVELS
-for output, target, level in itertools.product(("QUADS", "TRIANGLES", "NGONS", "CAGE"), ("COUNT", "SIZE"), levels):
-    settings.output, settings.target = output, target
+drawn_density = openclare.remesh.density_panel
+for kind, adaptive, mode, level in itertools.product(openclare.remesh.settings.TYPES, (True, False), ("AUTO", "MANUAL"), levels):
+    settings.density_type, settings.adaptive, settings.density_mode = kind, adaptive, mode
     openclare.remesh.experimental.assumed = level
-    drawn = []
-    for block in blocks[:3]:
-        log = []
+    logs = [[], [], [], [], []]
+    # On an object with no curve, the block of what is read may be empty.
+    for block, log in zip(blocks[:3], logs):
         block.draw_settings(None, bpy.context, Drawn(log), owner, settings)
-        assert log, block
-        assert level != "STABLE" or all(entry[2] != openclare.remesh.experimental.ICON for entry in log), (block, log)
-        drawn += log
-    assert any(entry[1] == "output:NGONS" for entry in drawn) == (level != "STABLE"), (level, drawn)
-    assert any(entry[1] == "output:CAGE" for entry in drawn) == (level == "ALPHA"), (level, drawn)
+    assert logs[1] and logs[2]
+    drawn_density.draw_density(Drawn(logs[3]), owner)
+    drawn_density.OPENCLARE_MT_density_type.draw(types.SimpleNamespace(layout=Drawn(logs[4])), bpy.context)
+    if level == "STABLE":
+        assert all(entry[2] != openclare.remesh.experimental.ICON for log in logs for entry in log), logs
+    listed = {entry[1] for entry in logs[4] if entry[0] == "prop_enum"}
+    for name, needed in (("QUAD_SIZE", "STABLE"), ("DECIMATE", "STABLE"), ("NGON_SIZE", "BETA"), ("CAGE_SIZE", "ALPHA")):
+        assert (f"density_type:{name}" in listed) == (levels.index(level) >= levels.index(needed)), (level, name, listed)
+    # Only what has an effect (DEN-04, the table of DEN-11).
+    seen = {entry[1] for entry in logs[3]}
+    hidden = level == "STABLE" and kind[:4] in ("NGON", "CAGE") or level == "BETA" and kind[:4] == "CAGE"
+    family, sized = "QUAD" if hidden else kind.split("_")[0], kind.endswith("SIZE")
+    asks = {"largest_quad"} | ({"smallest_quad", "smallest_share"} if adaptive and family != "CAGE" else set())
+    wanted = asks if sized else {"quads", "quads_ratio"}
+    if family == "NGON":
+        wanted |= {"hard_edge_angle"}
+    if family != "CAGE":
+        wanted |= {"adaptive"}
+        if adaptive:
+            if mode == "AUTO" and family != "DECIMATE":
+                wanted |= {"quads_per_turn" if sized else "adaptive_size", "quads_around"}
+            if mode == "MANUAL":
+                wanted |= {"density_group"}
+                if family != "DECIMATE":
+                    wanted |= {"quads_around"} | (set() if sized else {"density_factor"})
+            if family != "DECIMATE":
+                wanted |= {"openclare_show_density"}
+    properties_drawn = {entry[1] for entry in logs[3] if entry[0] in ("prop", "prop_search")}
+    assert properties_drawn == wanted, (kind, adaptive, mode, level, properties_drawn ^ wanted)
 openclare.remesh.experimental.assumed = "ALPHA"
-settings.output, settings.target = kept
+settings.density_type, settings.adaptive, settings.density_mode = kept, True, "AUTO"
 
 # What goes wrong is said, and nothing drawn; set right, all is drawn again.
-settings.density_group = "no such group"
+settings.density_group, settings.density_mode = "no such group", "MANUAL"
 preview_settles(9.7)
 assert preview.state.status == preview.FAILED and preview.state.shown is None and preview.state.handle is None
 assert "no such group" in preview.status_text(), preview.status_text()
 assert "no such group" in panel_says()[2][1], panel_says()
-settings.density_group = ""
+settings.density_group, settings.density_mode = "", "AUTO"
 preview_settles(9.9)
 assert preview.state.status == preview.CURRENT and edges_of(preview.state.shown.kept) == cube_edges
 
@@ -1709,7 +1745,7 @@ assert len(equator) == 48, len(equator)
 for index in equator:
     ball.data.edges[index].use_edge_sharp = True
 alone(ball)
-settings.target, settings.quads = "COUNT", 800
+settings.density_type, settings.quads = "QUAD_POLYCOUNT", 800
 
 
 def on_equator(result):
@@ -1908,7 +1944,7 @@ print("EXTENSIONS the grid UV asked and laid, kept on Remesh Again; a failing on
 # equilateral, about as many as asked, none through another, said as such;
 # Remesh Again keeps them triangles.
 alone(ball)
-settings.output, settings.quads = "TRIANGLES", 2000
+settings.density_type, settings.quads = "TRIANGLE_POLYCOUNT", 2000
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
 assert result.name.endswith(".tris") and all(len(polygon.vertices) == 3 for polygon in result.data.polygons)
@@ -1924,11 +1960,11 @@ print("TRIANGLES", made, "triangles for 2000, none crossing; again in place")
 # the edges sharper than the angle without a curve, every edge creased, and
 # said as such; hidden with the experimental features, the same settings
 # give quads, and the angle is no longer read.
-before = settings.output, settings.quads
+before = settings.density_type, settings.quads
 bpy.ops.mesh.primitive_cube_add()
 box = bpy.context.active_object
 alone(box)
-settings.output, settings.quads = "NGONS", 300
+settings.density_type, settings.quads = "NGON_POLYCOUNT", 300
 assert openclare.remesh.settings.shape_of(settings)["edge_angle"] == 30.0
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
@@ -1950,7 +1986,7 @@ assert result.name.endswith(".quads") and all(len(polygon.vertices) == 4 for pol
 assert len(result.data.polygons) > 100
 openclare.remesh.experimental.assumed = "ALPHA"
 alone(ball)
-settings.output, settings.quads = before
+settings.density_type, settings.quads = before
 bpy.data.objects.remove(box)
 print("NGONS a cube as its six faces, creased; quads while hidden")
 
@@ -1958,7 +1994,7 @@ print("NGONS a cube as its six faces, creased; quads while hidden")
 # cage of quads, its Subdivision Surface modifier on it and its long edges
 # creased, where the rings turn their corners; no draft first. Hidden with
 # the Alpha features, the same settings give quads.
-before = settings.output, settings.quads
+before = settings.density_type, settings.quads
 bpy.ops.mesh.primitive_cube_add()
 bar = bpy.context.active_object
 for vertex in bar.data.vertices:
@@ -1966,7 +2002,7 @@ for vertex in bar.data.vertices:
 fine = bar.modifiers.new("fine", "SUBSURF")
 fine.subdivision_type, fine.levels = "SIMPLE", 4
 alone(bar)
-settings.output, settings.quads = "CAGE", 200
+settings.density_type, settings.quads = "CAGE_POLYCOUNT", 200
 assert not openclare.remesh.settings.draft_first(settings)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 result = bpy.context.active_object
@@ -1988,15 +2024,15 @@ result = bpy.context.active_object
 assert ".quads" in result.name and not any(modifier.type == "SUBSURF" for modifier in result.modifiers), result.name
 openclare.remesh.experimental.assumed = "ALPHA"
 alone(ball)
-settings.output, settings.quads = before
+settings.density_type, settings.quads = before
 bpy.data.objects.remove(bar)
 print("CAGE a long box as a creased cage with its Subdivision Surface; quads while hidden")
-# For the shape: Blender's Decimate (Collapse) makes them, as many as asked,
+# Decimate: Blender's own (Collapse) makes them, as many as asked,
 # its painted density kept denser, said as such; Remesh Again does it again.
 group = ball.vertex_groups.new(name="top")
 group.add([vertex.index for vertex in ball.data.vertices if vertex.co.z > 0.0], 1.0, "REPLACE")
 alone(ball)
-settings.triangles_for, settings.quads = "SHAPE", 1000
+settings.density_type, settings.quads = "DECIMATE", 1000
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 shaped = bpy.context.active_object
 faces = len(shaped.data.polygons)
@@ -2004,7 +2040,7 @@ assert ".tris" in shaped.name and all(len(polygon.vertices) == 3 for polygon in 
 assert abs(faces / 1000 - 1.0) < 0.05, faces
 told = shaped[openclare.remesh.report.REPORT]
 assert told["method"] == "decimate" and openclare.remesh.report.report_lines(told)[1][0] == "By Blender's Decimate (Collapse)"
-settings.density_group = "top"
+settings.density_group, settings.density_mode = "top", "MANUAL"
 alone(ball)
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 dense = bpy.context.active_object.data
@@ -2012,8 +2048,7 @@ on_top = sum(1 for polygon in dense.polygons if polygon.center.z > 0.0) / len(de
 assert on_top > 0.75, on_top
 assert bpy.ops.object.openclare_remesh_again() == {"FINISHED"}
 print("DECIMATE", faces, "triangles for 1000; painted on top, %.0f %% of them there" % (100 * on_top))
-settings.density_group, settings.triangles_for = "", "SIMULATION"
-settings.output = "QUADS"
+settings.density_group, settings.density_mode, settings.density_type = "", "AUTO", "QUAD_POLYCOUNT"
 
 # The poles of the project (DT-181): the first remesh keeps those of its
 # result on the mesh; one touched is given to the next remesh, which has a
@@ -2084,37 +2119,35 @@ def our_tools():
 LOOP_TOOLS = {"openclare.loops"}
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 settings = ball.oc1_settings
-settings.target, settings.quads_around, settings.follow_curvature = "SIZE", 3, 0.2
+settings.density_type, settings.quads_around, settings.follow_curvature = "NGON_SIZE", 3, 0.2
 settings.largest_quad = 0.2
 settings.fewer_irregular, settings.volume_fit = 4.0, 0.3
-settings.output, settings.triangles_for = "TRIANGLES", "SIMULATION"
 evaluated = ball.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
 given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
-assert "largest_quad" in given and given["alignment"] == 0.2 and not openclare.remesh.settings.decimating(settings), given
+assert "largest_quad" in given and given["alignment"] == 0.2 and given["faces"] == "ngons", given
 experimental.assumed = "STABLE"
 experimental.apply()
 # The loops are not experimental: their tools and their panel stay.
 assert our_tools() == LOOP_TOOLS, our_tools()
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.poll(bpy.context)
 assert not openclare.remesh.panels.OPENCLARE_PT_poles.poll(bpy.context)
-# Hidden: the engine is given their defaults, triangles are Blender's, and
-# what the object keeps is left as it is. The sizes are not experimental:
-# the Largest is still given.
+# Hidden: the engine is given their defaults, N-gons are quads, and what the
+# object keeps is left as it is. The sizes and the thin parts are not
+# experimental: they are still given.
 given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
-assert "largest_quad" in given, given
-assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (6, 0.05, 2.0, 1.0)
-assert openclare.remesh.settings.decimating(settings)
-assert (settings.target, settings.quads_around, round(settings.follow_curvature, 6)) == ("SIZE", 3, 0.2)
+assert "largest_quad" in given and "faces" not in given, given
+assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (3, 0.05, 2.0, 1.0)
+assert (settings.density_type, settings.quads_around, round(settings.follow_curvature, 6)) == ("NGON_SIZE", 3, 0.2)
 # Materials are Beta: hidden, none are carried, whatever the object keeps.
 assert settings.export_materials and not experimental.value(settings, "export_materials")
 experimental.assumed = "ALPHA"
 experimental.apply()
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()
 given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
-assert given["alignment"] == 0.2 and not openclare.remesh.settings.decimating(settings)
+assert given["alignment"] == 0.2 and given["faces"] == "ngons"
 evaluated.to_mesh_clear()
-for name in ("target", "largest_quad", "quads_around", "follow_curvature", "fewer_irregular", "volume_fit", "output", "triangles_for"):
+for name in ("density_type", "largest_quad", "quads_around", "follow_curvature", "fewer_irregular", "volume_fit"):
     settings.property_unset(name)
 print("EXPERIMENTAL hidden and shown again")
 
