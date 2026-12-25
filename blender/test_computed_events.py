@@ -24,6 +24,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
+from openclare.base import pixels  # noqa: E402
 from openclare.mesh_overlay import hooks, selection, tool_state  # noqa: E402
 from openclare.remesh import computed, computed_drawn, curves, job, shown  # noqa: E402
 
@@ -32,6 +33,8 @@ bpy.context.preferences.view.show_splash = False
 SHOT = pathlib.Path(tempfile.mkdtemp()) / "view.png"
 SAID, STATE = [], {}
 MODES = tool_state.MODES
+# The three edges of the cube its faces hide, from the corner in view of each.
+HIDDEN = [(corner, (-1.0, 1.0, -1.0)) for corner in ((1.0, 1.0, -1.0), (-1.0, -1.0, -1.0), (-1.0, 1.0, 1.0))]
 # On the front edge of the top of the cube, at a quarter of it: where the
 # tools take the line of a curve between two points (`picking.pick`).
 ON_EDGE, ON_FACE = (0.5, -1.0, 1.0), (0.3, 0.2, 1.0)
@@ -152,6 +155,45 @@ def drawn_dashed():
     print(f"DRAWN: {starts} dashes along an edge marked sharp, {sum(found) / len(found):.0%} of it")
 
 
+def seen_from(orthographic):
+    def step():
+        with in_view():
+            region = bpy.context.region_data
+            region.view_perspective = "ORTHO" if orthographic else "PERSP"
+    return step
+
+
+def pixel_known():
+    """A pixel is as long as the view draws it, in an orthographic view too."""
+    with in_view():
+        long = pixels.pixel_at(bpy.context, cube(), (0.0, -1.0, 1.0))
+    wide = math.dist(pixel((-1.0, -1.0, 1.0)), pixel((1.0, -1.0, 1.0)))
+    # An edge seen aslant is drawn shorter than it is.
+    assert 0.6 < long * wide / 2.0 <= 1.05, (long, 2.0 / wide)
+
+
+def corner_clean():
+    """The edges the faces of the cube hide do not show past the corners they
+    start from."""
+    owner = cube()
+    colour = curves.colour_of(computed.curves_of(owner)[1])
+    with in_view():
+        bpy.ops.screen.screenshot_area(filepath=str(SHOT))
+    image = bpy.data.images.load(str(SHOT))
+    width, height = image.size
+    shot = numpy.array(image.pixels[:], numpy.float32).reshape(height, width, 4)[:, :, :3]
+    bpy.data.images.remove(image)
+    _, area, _ = view()
+    for corner, end in HIDDEN:
+        start, stop = (numpy.array(pixel(one)) - (area.x, area.y) for one in (corner, end))
+        way = (stop - start) / numpy.linalg.norm(stop - start)
+        for ahead in range(9, 40):
+            x, y = numpy.round(start + ahead * way).astype(int)
+            near = shot[y - 1:y + 2, x - 1:x + 2].reshape(-1, 3)
+            assert (numpy.abs(near - numpy.array(colour[:3])).max(axis=1) > 0.15).all(), (corner, end, ahead)
+    print("DRAWN: no hidden edge shows past its corner")
+
+
 def say(expected, what):
     def step():
         assert [one for one in SAID if one] == expected, (what, SAID)
@@ -252,7 +294,8 @@ def wait():
 
 
 PAUSE = [wait] * 5
-STEPS = [key("ESC")] + PAUSE + [compute, waited(lambda: not computed.computing(cube()))] + PAUSE + [computed_now, drawn_dashed]
+STEPS = [key("ESC")] + PAUSE + [compute, waited(lambda: not computed.computing(cube()))] + PAUSE + [computed_now, drawn_dashed, corner_clean, pixel_known]
+STEPS += [seen_from(True)] + PAUSE + [drawn_dashed, corner_clean, pixel_known, seen_from(False)] + PAUSE
 STEPS += [key("Z", ctrl=True)] + PAUSE + [undone, key("Z", ctrl=True, shift=True)] + PAUSE + [redone]
 STEPS += [mode(tool_state.LOOPS), click(ON_FACE)] + PAUSE + [say([], "beside the curve")]
 for name in ("KEYBOARD", "EDIT", "DELETE", "SLIDE", "SPLIT", "PIN"):

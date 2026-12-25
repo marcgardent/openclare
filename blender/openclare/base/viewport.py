@@ -46,6 +46,19 @@ def nudged_projection(context, offset):
     return projection
 
 
+def lifted_projection(context, share):
+    """The projection of the view, everything drawn with it brought towards
+    the eye by `share` of its distance, whatever the clipping of the view:
+    a line on an edge is drawn whole over its faces, and one behind them
+    stays hidden up to its ends."""
+    projection = gpu.matrix.get_projection_matrix().copy()
+    if projection[3][3] > 0.5:
+        projection[2][3] += projection[2][2] * share * context.region_data.view_distance
+    else:
+        projection[2][3] *= 1.0 + share
+    return projection
+
+
 def draw_stroke(context, matrix_world, points, closed, colour, width=RIBBON_WIDTH):
     """The ribbon of a stroke over the surface, hidden behind it, and a dot
     at each end of a stroke that is not closed."""

@@ -13,12 +13,16 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
 from ..base import errors, inspect, mesh_surface, pixels
-from ..base.viewport import OFFSET, nudged_projection
+from ..base.viewport import lifted_projection
 from . import computed, curves, shown
 from .marked_drawn import watched_object
 from .rows_drawn import RED
 
 WIDTH = 3.0
+# How far the curves are drawn before the surface, as a share of their distance:
+# enough for the width of a line on a steep face, too little for an edge that
+# goes behind a face to show past its corner.
+LIFT = 0.01
 # Under a curve the last remesh let go of.
 BAND_WIDTH = 4.0 * WIDTH
 # A dash and the gap after it, in pixels, to within a factor of the square
@@ -119,7 +123,7 @@ def draw():
     gpu.state.depth_mask_set(False)
     gpu.state.blend_set("ALPHA")
     with gpu.matrix.push_pop_projection():
-        gpu.matrix.load_projection_matrix(nudged_projection(context, OFFSET))
+        gpu.matrix.load_projection_matrix(lifted_projection(context, LIFT))
         with gpu.matrix.push_pop():
             gpu.matrix.multiply_matrix(owner.matrix_world)
             shader.bind()

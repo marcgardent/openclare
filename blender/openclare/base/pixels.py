@@ -16,6 +16,8 @@ from . import edge_snap, mesh_surface, trace
 STEP_PIXELS = 5.0
 # How near a press must be to take something, in pixels.
 PICK = 12.0
+# How far apart the two places a pixel is measured between are, in pixels.
+PIXELS_APART = 64.0
 
 
 def pixel_at(context, owner, point):
@@ -27,8 +29,13 @@ def pixel_at(context, owner, point):
     if at is None:
         # Behind the eye: the size of the object says it.
         return mesh_surface.step_of(owner) / STEP_PIXELS
-    beside = view3d_utils.region_2d_to_location_3d(region, view, (at.x + 1.0, at.y), world)
-    return max((owner.matrix_world.inverted() @ beside - mathutils.Vector(point)).length, 1e-9)
+    # Between two places found the same way, some pixels apart: in an
+    # orthographic view, whose eye is far away, each is off by about a pixel,
+    # both alike.
+    into = owner.matrix_world.inverted()
+    here, beside = (into @ view3d_utils.region_2d_to_location_3d(region, view, (at.x + ahead, at.y), world)
+                    for ahead in (0.0, PIXELS_APART))
+    return max((beside - here).length / PIXELS_APART, 1e-9)
 
 
 def surface_at(context, owner, tree, mouse):
