@@ -62,6 +62,7 @@ def setup():
     bpy.context.scene.openclare_inspect.curves = True
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5)
     ball = bpy.context.active_object
+    ball.openclare.project_enabled = True
     draw.kept(bpy.context, ball, [on_sphere(-0.6 + 0.03 * k, -0.8, 0.0) for k in range(40)], False,
               (False, False), None, 0.02)
     STATE["ball"] = ball
