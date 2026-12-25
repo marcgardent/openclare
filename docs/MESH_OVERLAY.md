@@ -46,6 +46,11 @@
 - **CAL-09** An overlay just added becomes active.
 - **CAL-10** When the active overlay is removed, the next in the list becomes active, else the last.
 - **CAL-11** Every gesture that draws in an active overlay that is hidden is refused by GES-16.
+- **CAL-12** The user can make curves of the edges selected on the mesh, in a new overlay, which becomes active by CAL-09, or added to the active one.
+- **CAL-13** The selected edges are joined into runs, one curve each, cut where they branch and where their marks change; a run that closes on itself gives a closed curve, and each curve carries the marks of its edges.
+- **CAL-14** Adding curves to the active overlay leaves those it has as they are, and is refused while it is hidden, or when there is none.
+- **CAL-15** With a mirror, that of the overlay written into, only the curves that reach the drawn side of MIR-05 are made.
+- **CAL-16** Making curves of selected edges is a single undo step, and changes neither the mesh, its marks nor the selection.
 
 ## Computed overlay
 

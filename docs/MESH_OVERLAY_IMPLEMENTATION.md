@@ -46,3 +46,14 @@ What OCP-09, OCP-10, OCP-15 and OCP-16 say of the panel *Density* is not written
 - **OCP-15** Each cross removes its own panel only, but that of *openclare*, which takes *Density* with it (DEN-03). The menu *Add Modifier* then offers it again, with its first settings: it lists those of *Forms*, *Computed Mesh Overlay* and *openclare* the object does not have, and *Setup Wizard* while it does not have *openclare*.
 - **OCP-16** *Show openclare In* places these panels and *Density* together. Out of the tab of the modifiers, on the tab of the mesh or in the sidebar of the 3D viewport, a button *Add openclare Modifier* stands above them and opens a menu with the same entries, and *Add Modifier* has none of them.
 - **OCP-17** That button is always shown there, greyed out once the object has the three panels; it replaces the panel *openclare* shown today on an object that does not use it.
+
+## Curves from selected edges
+
+openclare follows CAL-12 to CAL-16. Marc asked for them on 25 December 2026.
+
+- **OEG-01** In Edit Mode, *New Overlay from Edges* and *Add Edges to Overlay* are in the menu *Edge* (Ctrl+E), and in the right click menu while edges are selected by edges.
+- **OEG-02** Both are greyed out while no edge is selected, and on a result of the remesh; *Add Edges to Overlay* also by CAL-14, saying why.
+- **OEG-03** Their curves are *Strict*, the edges being chosen by hand. A new overlay is named *Edges* and followed by the remesh; adding to one leaves whether it is followed.
+- **OEG-04** The marks of CAL-13 are *Sharp* and *Seam*.
+- **OEG-05** With several objects in Edit Mode, only the active one is read and written.
+- **OEG-06** Both are greyed out before Blender 5.3, saying why: its undo in Edit Mode does not take the curves back, against CAL-16.

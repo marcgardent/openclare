@@ -46,6 +46,11 @@
 - **CAL-09** Un calque qui vient d'être ajouté devient actif.
 - **CAL-10** Quand le calque actif est supprimé, le suivant de la liste devient actif, sinon le dernier.
 - **CAL-11** Tout geste qui dessine dans un calque actif caché est refusé selon GES-16.
+- **CAL-12** L'utilisateur peut faire des courbes des arêtes sélectionnées du maillage, dans un nouveau calque, qui devient actif selon CAL-09, ou ajoutées au calque actif.
+- **CAL-13** Les arêtes sélectionnées sont jointes en chaînes, une courbe chacune, coupées là où elles bifurquent et là où leurs marques changent ; une chaîne qui se referme donne une courbe fermée, et chaque courbe porte les marques de ses arêtes.
+- **CAL-14** Ajouter des courbes au calque actif laisse celles qu'il a telles qu'elles sont, et est refusé tant qu'il est caché, ou quand il n'y en a pas.
+- **CAL-15** Avec un miroir, celui du calque où l'on écrit, seules les courbes qui atteignent le côté dessiné de MIR-05 sont faites.
+- **CAL-16** Faire des courbes d'arêtes sélectionnées est un seul pas d'annulation, et ne change ni le maillage, ni ses marques, ni la sélection.
 
 ## Calque calculé
 
