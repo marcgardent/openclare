@@ -30,7 +30,7 @@ What openclare adds to the curves of [MESH_OVERLAY.md](MESH_OVERLAY.md), whose w
 
 ## Rows of quads
 
-- **CUR-11** Each curve the remesh follows shows a row of quads on either side of it, while the model itself is the active object, not a result of an earlier version.
+- **CUR-11** Each curve the remesh follows shows a row of quads on either side of it, while the model itself is the active object, not a result of an earlier version, and has a Remesh Project (Enable Remesh Project, or models made and not applied). Without one, the curves are only lines, with no size above the list and no count beside them, even when another object of the same mesh has a project.
 - **CUR-12** The size of a quad is the one the engine plans at that place, from the shape, the density painted and the number or the sizes asked for.
 - **CUR-13** Until the engine has read the shape, off the main thread, the size is the same everywhere: *Largest* with *Sizes*, else the side of as many equal squares as quads asked for.
 - **CUR-14** Above the list, the panel gives the smallest and the largest size, or says that the size is the same everywhere and why.

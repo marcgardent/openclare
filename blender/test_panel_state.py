@@ -7,6 +7,7 @@ is enabled.
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_panel_state.py"""
 
+import math
 import pathlib
 import sys
 import tempfile
@@ -18,8 +19,10 @@ from _bpy_restrict_state import RestrictBlend
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
+from openclare import bridge  # noqa: E402
 from openclare.base import engine  # noqa: E402
-from openclare.remesh import convert, forms, loop_rows, setup, shape_sizes, shown, watching  # noqa: E402
+from openclare.mesh_overlay import draw  # noqa: E402
+from openclare.remesh import convert, forms, loop_rows, settings, setup, shape_sizes, shown, watching  # noqa: E402
 
 openclare.register()
 
@@ -215,11 +218,66 @@ def questions_follow_a_rename():
 @check
 def rows_are_laid_again_after_another_file():
     owner = ball()
+    owner.openclare.project_enabled = True
     loop_rows.quads_shown(owner)
     assert loop_rows.QUADS["pending"] and bpy.app.timers.is_registered(loop_rows.refresh)
     owner = ball()
+    owner.openclare.project_enabled = True
     loop_rows.quads_shown(owner)
     assert bpy.app.timers.is_registered(loop_rows.refresh), "the rows are never worked out again"
+
+
+class Labels:
+    """A panel layout that keeps what is written on it."""
+
+    def __init__(self):
+        self.said = []
+
+    def label(self, text="", **_):
+        self.said.append(text)
+
+
+def active(owner):
+    bpy.context.view_layer.objects.active = owner
+    bpy.context.view_layer.update()
+
+
+def shown_on(owner):
+    """The rows of quads of `owner` as the view shows them, its header above
+    the list of the curves, and what the row of its first curve says."""
+    active(owner)
+    loop_rows.quads_shown(owner)
+    loop_rows.refresh()
+    layout = Labels()
+    bridge.list_header(layout, owner)
+    loop = owner.data.mesh_overlays.items[0].items[0]
+    return loop_rows.quads_shown(owner), layout.said, bridge.curve_said(owner, loop, 0)
+
+
+@check
+def rows_of_quads_need_a_remesh_project():
+    owner = ball()
+    points = [(math.cos(a), math.sin(a), 0.0) for a in (math.tau * k / 40 for k in range(40))]
+    draw.kept(bpy.context, owner, points, True, (False, False), None, 0.02)
+    other = bpy.data.objects.new("same mesh", owner.data)
+    bpy.context.collection.objects.link(other)
+    for one in (owner, other):
+        for overlay in owner.data.mesh_overlays.items:
+            settings.follow(one.openclare, overlay.name, True)
+
+    rows, header, said = shown_on(owner)
+    assert rows is None and not header and said == (False, ""), (rows, header, said)
+
+    owner.openclare.project_enabled = True
+    rows, header, said = shown_on(owner)
+    assert rows and rows[0] is not None and header and said[1], (rows, header, said)
+
+    rows, header, said = shown_on(other)
+    assert rows is None and not header and said == (False, ""), "rows on the object without a project"
+
+    owner.openclare.project_enabled = False
+    rows, header, said = shown_on(owner)
+    assert rows is None and not header and said == (False, ""), "rows left after the project was removed"
 
 
 @check

@@ -14,6 +14,7 @@ from mathutils import Vector
 from ..base import errors, generations, mesh_surface
 from ..base.objects import scale_of
 from . import curves, loop_quads, shape_sizes, shown
+from .results import is_enabled
 from .settings import shape_of, symmetry_axis
 
 
@@ -251,7 +252,7 @@ def refresh():
     again if what they were made from changed, and the views redrawn."""
     QUADS["pending"] = False
     owner = curves.owner_shown(bpy.context)
-    if owner is None:
+    if not is_enabled(owner):
         return None
     key = quads_key(owner)
     if key != QUADS["key"]:
@@ -269,7 +270,10 @@ def quads_shown(owner):
     """The quads along the loops of `owner` as they were last worked out,
     and the timer asked to work them out again if they no longer hold.
     Until it has, those of before are shown, so that the quads do not blink
-    while a brush moves the loops; None if they were of another object."""
+    while a brush moves the loops; None if they were of another object, or if
+    `owner` has no Remesh Project: its curves are only lines."""
+    if not is_enabled(owner):
+        return None
     if QUADS["key"] == quads_key(owner):
         return QUADS["made"]
     if not QUADS["pending"]:

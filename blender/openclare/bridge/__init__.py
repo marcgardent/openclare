@@ -50,6 +50,7 @@ from ..remesh import (
     picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
 from ..remesh.legacy import after_loading
+from ..remesh.results import is_enabled
 from . import inspect as inspect_panel
 
 CLASSES = (*settings.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES, *removal.CLASSES, *panels.CLASSES)
@@ -262,8 +263,11 @@ def original_of(obj):
 
 def list_header(layout, owner):
     """Above the list of the curves: how the size of the quads along them
-    was found; the rows kept for the list."""
+    was found; the rows kept for the list. Nothing without a Remesh Project
+    on `owner`."""
     LISTED["rows"] = loop_rows.quads_shown(owner) or []
+    if not is_enabled(owner):
+        return
     field = loop_rows.QUADS["field"]
     if field is not None and loop_rows.QUADS["field_key"] == loop_rows.field_key(owner):
         layout.label(text=field.said())
