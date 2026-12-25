@@ -97,8 +97,8 @@ HOOKS = {
     # curves of a new overlay, followed: (owner, kind, angle); how many.
     "convert": lambda *_args, **_options: 0,
     # Where the overlays of the mesh of an object are listed, for the
-    # setting that names the one followed: (data, name of its collection);
-    # None if the mesh has none.
+    # setting that names the one followed: (data, name of its collection),
+    # `data.active` the index of the active one; None if the mesh has none.
     "overlays_of": none,
 }
 DEFAULTS = dict(HOOKS)
