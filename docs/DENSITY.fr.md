@@ -21,15 +21,15 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 |---|---|---|---|
 | Quads | *Quad Polycount* | un nombre de quads | stable |
 | Quads | *Quad Size* | l'arête des quads | stable |
-| Triangles | *Triangle Polycount* | un nombre de triangles, faits par openclare | Beta |
-| Triangles | *Triangle Size* | l'arête des triangles, faits par openclare | Beta |
+| Triangles | *Triangle Polycount* | un nombre de triangles, faits par openclare | stable |
+| Triangles | *Triangle Size* | l'arête des triangles, faits par openclare | stable |
 | Triangles | *Decimate* | un nombre de triangles, faits par le *Decimate* de Blender (Collapse) | stable |
 | N-gons | *N-gon Polycount* | un nombre de quads, avant de fondre les parties plates | Beta |
 | N-gons | *N-gon Size* | l'arête de ces quads | Beta |
 | SubD Cage | *Cage Polycount* | un nombre de quads | Alpha |
 | SubD Cage | *Cage Size* | l'arête des quads | Alpha |
 
-- **DEN-07** Un type est proposé tant que les préférences montrent son niveau. Un objet dont le type est caché est remaillé comme aujourd'hui : les triangles par *Decimate*, les n-gons et les cages en quads.
+- **DEN-07** Un type est proposé tant que les préférences montrent son niveau. Un objet dont le type est caché est remaillé en quads, comme aujourd'hui.
 - **DEN-08** Par nombre, le panneau montre le nombre et la même chose en part des faces de l'objet, les deux liés.
 - **DEN-09** Par taille, il montre une seule *Size* tant qu'*Adaptive* est décoché, *Largest* et *Smallest* quand il est coché. *Size* et *Largest* sont la même valeur, avec la même pipette.
 
@@ -48,7 +48,7 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 
 - **DEN-12** En *Auto*, chaque remaillage lit la forme : il n'y a rien à calculer avant, et rien de périmé sauf les Forms, ce que le panneau dit alors.
 - **DEN-13** *Show Density* montre sur l'objet la taille visée, dans les couleurs de Weight Paint, bleu où les faces sont les plus grandes et rouge où elles sont les plus petites. Elle est mesurée sans bloquer Blender, et à nouveau quand l'objet ou un réglage change.
-- **DEN-14** Avec *Decimate*, *Adaptive* coché est le *Decimate* de Blender, qui suit toujours la forme : *Auto* n'a aucun réglage, et *Manual* ajoute le *Vertex Group*. *Show Density* n'est pas proposé. *Adaptive* décoché donne des triangles d'une seule taille faits par openclare, comme *Triangle Polycount* ; tant que les fonctions Beta sont cachées, la case reste cochée, grisée.
+- **DEN-14** Avec *Decimate*, *Adaptive* coché est le *Decimate* de Blender, qui suit toujours la forme : *Auto* n'a aucun réglage, et *Manual* ajoute le *Vertex Group*. *Show Density* n'est pas proposé. *Adaptive* décoché donne des triangles d'une seule taille faits par openclare, comme *Triangle Polycount*.
 - **DEN-15** Avec *SubD Cage*, *Adaptive* n'est pas affiché : une cage a une seule taille.
 
 ## Auto et Manual
@@ -68,4 +68,4 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 - **DEN-25** *Start Default* et les questions de *Enable Remesh Project* règlent *Quad Size* avec *Adaptive* coché, décoché pour *Hard Surface* ; la réponse *3D print or collision* règle *Decimate*.
 - **DEN-26** Les *Shape Presets* règlent *Adaptive*, *Adaptive Size*, *Quads per Turn* et *Quads Around Thin Parts*. Ils laissent le type, le nombre, les tailles et la peinture tels quels.
 - **DEN-27** Un objet réglé avant ce panneau s'ouvre en *Manual* sur le vertex group de sa *Density* s'il en a une, sinon en *Auto* avec ses réglages, ou avec *Adaptive* décoché quand ils sont tous à 0. C'est la seule exception à OCP-08 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md).
-- **DEN-28** *Density from Shape* disparaît, *Make Editable* prend sa place. *Make Editable* et *Quads Around Thin Parts* sont montrés à tous, et non comme des fonctions Beta.
+- **DEN-28** *Density from Shape* disparaît, *Make Editable* prend sa place. *Make Editable*, *Quads Around Thin Parts* et les triangles faits par openclare sont stables, et non plus en Beta.

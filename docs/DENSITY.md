@@ -21,15 +21,15 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 |---|---|---|---|
 | Quads | *Quad Polycount* | a number of quads | stable |
 | Quads | *Quad Size* | the edge of the quads | stable |
-| Triangles | *Triangle Polycount* | a number of triangles, made by openclare | Beta |
-| Triangles | *Triangle Size* | the edge of the triangles, made by openclare | Beta |
+| Triangles | *Triangle Polycount* | a number of triangles, made by openclare | stable |
+| Triangles | *Triangle Size* | the edge of the triangles, made by openclare | stable |
 | Triangles | *Decimate* | a number of triangles, made by Blender's *Decimate* (Collapse) | stable |
 | N-gons | *N-gon Polycount* | a number of quads, before the flat parts are merged | Beta |
 | N-gons | *N-gon Size* | the edge of these quads | Beta |
 | SubD Cage | *Cage Polycount* | a number of quads | Alpha |
 | SubD Cage | *Cage Size* | the edge of the quads | Alpha |
 
-- **DEN-07** A type is listed while the preferences show its level. An object whose type is hidden is remeshed as today: triangles by *Decimate*, n-gons and cages as quads.
+- **DEN-07** A type is listed while the preferences show its level. An object whose type is hidden is remeshed as quads, as today.
 - **DEN-08** By number, the panel shows the number and the same as a share of the faces of the object, the two tied.
 - **DEN-09** By size, it shows one *Size* while *Adaptive* is off, and *Largest* and *Smallest* while it is on. *Size* and *Largest* are the same value, with the same eyedropper.
 
@@ -48,7 +48,7 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 
 - **DEN-12** In *Auto*, each remesh reads the shape: there is nothing to compute beforehand, and nothing out of date but the Forms, which the panel then says.
 - **DEN-13** *Show Density* shows on the object the size aimed at, in the colours of Weight Paint, blue where the faces are largest and red where they are smallest. It is measured without blocking Blender, and again when the object or a setting changes.
-- **DEN-14** With *Decimate*, *Adaptive* on is Blender's *Decimate*, which always follows the shape: *Auto* has no setting, and *Manual* adds the *Vertex Group*. *Show Density* is not offered. *Adaptive* off gives triangles of one size made by openclare, as *Triangle Polycount* does; while the Beta features are hidden, the checkbox stays ticked, greyed out.
+- **DEN-14** With *Decimate*, *Adaptive* on is Blender's *Decimate*, which always follows the shape: *Auto* has no setting, and *Manual* adds the *Vertex Group*. *Show Density* is not offered. *Adaptive* off gives triangles of one size made by openclare, as *Triangle Polycount* does.
 - **DEN-15** With *SubD Cage*, *Adaptive* is not shown: a cage has one size.
 
 ## Auto and Manual
@@ -68,4 +68,4 @@ Decided by Marc on 25 December 2026, not written yet: until it is, the settings 
 - **DEN-25** *Start Default* and the questions of *Enable Remesh Project* set *Quad Size* with *Adaptive* on, off for *Hard Surface*; the answer *3D print or collision* sets *Decimate*.
 - **DEN-26** The *Shape Presets* set *Adaptive*, *Adaptive Size*, *Quads per Turn* and *Quads Around Thin Parts*. They leave the type, the number, the sizes and the paint as they are.
 - **DEN-27** An object set up before this panel opens in *Manual* on the vertex group of its *Density* if it has one, else in *Auto* with its settings, or with *Adaptive* off when they are all 0. This is the one exception to OCP-08 of [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md).
-- **DEN-28** *Density from Shape* goes, *Make Editable* taking its place. *Make Editable* and *Quads Around Thin Parts* are shown to all, not as Beta features.
+- **DEN-28** *Density from Shape* goes, *Make Editable* taking its place. *Make Editable*, *Quads Around Thin Parts* and the triangles made by openclare are stable, no longer Beta.
