@@ -67,5 +67,4 @@ Décidé par Marc le 25 décembre 2026, pas encore écrit : d'ici là, les régl
 
 - **DEN-25** *Start Default* et les questions de *Enable Remesh Project* règlent *Quad Size* avec *Adaptive* coché, décoché pour *Hard Surface* ; la réponse *3D print or collision* règle *Decimate*.
 - **DEN-26** Les *Shape Presets* règlent *Adaptive*, *Adaptive Size*, *Quads per Turn* et *Quads Around Thin Parts*. Ils laissent le type, le nombre, les tailles et la peinture tels quels.
-- **DEN-27** Un objet réglé avant ce panneau s'ouvre en *Manual* sur le vertex group de sa *Density* s'il en a une, sinon en *Auto* avec ses réglages, ou avec *Adaptive* décoché quand ils sont tous à 0. C'est la seule exception à OCP-08 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md).
-- **DEN-28** *Density from Shape* disparaît, *Make Editable* prend sa place. *Make Editable*, *Quads Around Thin Parts* et les triangles faits par openclare sont stables, et non plus en Beta.
+- **DEN-27** *Density from Shape* disparaît, *Make Editable* prend sa place. *Make Editable*, *Quads Around Thin Parts* et les triangles faits par openclare sont stables, et non plus en Beta.
