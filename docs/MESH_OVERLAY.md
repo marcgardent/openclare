@@ -19,6 +19,7 @@
 - **Limb**: a part of the model one can go around, an arm for example.
 - **Hard edge**: an edge of the mesh named by DES-12 and DES-13.
 - **Overlay**: a set of curves of a mesh, in full a *Mesh Overlay*.
+- **Computed overlay**: a set of curves made from the edges of the model, by CPT-02, which no tool edits. It is not one of the overlays of the mesh.
 - **Crossing**: a place where the lines of two different curves of the same overlay cut each other.
 - **Pin**: two or more points of different curves of the same overlay, held at the same place.
 - **Soft pin**: a crossing that no pin holds.
@@ -45,6 +46,33 @@
 - **CAL-09** An overlay just added becomes active.
 - **CAL-10** When the active overlay is removed, the next in the list becomes active, else the last.
 - **CAL-11** Every gesture that draws in an active overlay that is hidden is refused by GES-16.
+
+## Computed overlay
+
+- **CPT-01** An object can carry one computed overlay, added, set and removed as a modifier is, and kept apart from the mesh and from its overlays.
+- **CPT-02** Its curves are made of the edges of the model that the sources ticked in this table find.
+
+| Source | The edges it finds | Its settings |
+|---|---|---|
+| *Marked Edges* | those marked sharp, those marked as seams | which of the two marks, both at first |
+| *Degrees* | those whose two faces turn by more than an angle | the angle, 30 degrees at first, and the shape it is measured on, by CPT-03 |
+| *Materials* | those between two faces of different materials | none |
+
+- **CPT-03** *Degrees* measures the angle on the model or, if the program has one, on a smoothed shape of it, as the user chooses; the curves lie on the model either way.
+- **CPT-04** An edge that several sources find gives one curve, that of the first of them in the order of CPT-02.
+- **CPT-05** The edges a source finds are joined into runs, one curve each, cut where they branch and where their marks change, with a point at each end and corner and as many more as hold the line.
+- **CPT-06** A curve of *Marked Edges* carries the marks of its edges; those of the other sources carry none.
+- **CPT-07** With a mirror, that of MIR-03, only the curves that reach the drawn side of MIR-05 are kept.
+- **CPT-08** The curves are computed when the user asks, with *Compute*, or when an action of the program needs them; changing the mesh or a setting computes nothing.
+- **CPT-09** *Compute* leaves the program free meanwhile and can be stopped; stopped, it leaves the curves there were before.
+- **CPT-10** Once the mesh or a setting has changed, the computed overlay is said to be out of date, and its curves stay shown until the next *Compute*.
+- **CPT-11** The panel says how many curves there are, in all and for each source, or that no edge was found.
+- **CPT-12** Computing changes neither the mesh nor its overlays.
+- **CPT-13** Computed curves are drawn dashed, without points, in the colour of their marks.
+- **CPT-14** No tool takes a computed curve, and a click on one says, by GES-16, that it must be applied to be edited.
+- **CPT-15** *Apply* puts the curves, as they are shown, in a new overlay of the mesh, by CAL-09, and removes the computed overlay, in a single undo step.
+- **CPT-16** Curves applied are curves like any other: they are edited by every tool, and no longer computed.
+- **CPT-17** *Apply* is greyed out while there is no curve, and while they are being computed.
 
 ## Data
 

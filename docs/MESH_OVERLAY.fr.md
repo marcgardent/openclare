@@ -19,6 +19,7 @@
 - **Membre** : partie du modèle dont on peut faire le tour, un bras par exemple.
 - **Arête vive** : arête du maillage que désignent DES-12 et DES-13.
 - **Calque** : ensemble de courbes d'un maillage, en anglais *Mesh Overlay*.
+- **Calque calculé** : ensemble de courbes faites depuis les arêtes du modèle, selon CPT-02, qu'aucun outil n'édite. Il n'est pas un des calques du maillage.
 - **Croisement** : endroit où les lignes de deux courbes différentes du même calque se coupent.
 - **Pin** : deux points ou plus de courbes différentes du même calque, tenus au même endroit.
 - **Pin mou** : croisement qu'aucun pin ne tient.
@@ -45,6 +46,33 @@
 - **CAL-09** Un calque qui vient d'être ajouté devient actif.
 - **CAL-10** Quand le calque actif est supprimé, le suivant de la liste devient actif, sinon le dernier.
 - **CAL-11** Tout geste qui dessine dans un calque actif caché est refusé selon GES-16.
+
+## Calque calculé
+
+- **CPT-01** Un objet peut porter un calque calculé, qui s'ajoute, se règle et s'enlève comme un modificateur, et qui est gardé à part du maillage et de ses calques.
+- **CPT-02** Ses courbes sont faites des arêtes du modèle que trouvent les sources cochées dans ce tableau.
+
+| Source | Les arêtes qu'elle trouve | Ses réglages |
+|---|---|---|
+| *Marked Edges* | celles marquées sharp, celles marquées comme coutures | laquelle des deux marques, les deux au départ |
+| *Degrees* | celles dont les deux faces tournent de plus d'un angle | l'angle, 30 degrés au départ, et la forme où il est mesuré, selon CPT-03 |
+| *Materials* | celles entre deux faces de matériaux différents | aucun |
+
+- **CPT-03** *Degrees* mesure l'angle sur le modèle ou, si le programme en a une, sur une forme lissée de celui-ci, au choix de l'utilisateur ; dans les deux cas, les courbes sont posées sur le modèle.
+- **CPT-04** Une arête que plusieurs sources trouvent donne une seule courbe, celle de la première d'entre elles dans l'ordre de CPT-02.
+- **CPT-05** Les arêtes que trouve une source sont jointes en suites, une courbe chacune, coupées à chaque embranchement et là où leurs marques changent, avec un point à chaque bout et à chaque coin, et autant d'autres qu'il en faut pour tenir la ligne.
+- **CPT-06** Une courbe de *Marked Edges* porte les marques de ses arêtes ; celles des autres sources n'en portent aucune.
+- **CPT-07** Avec un miroir, celui de MIR-03, seules les courbes qui atteignent le côté dessiné de MIR-05 sont gardées.
+- **CPT-08** Les courbes sont calculées quand l'utilisateur le demande, avec *Compute*, ou quand une action du programme en a besoin ; changer le maillage ou un réglage ne calcule rien.
+- **CPT-09** *Compute* laisse le programme libre pendant ce temps et peut être arrêté ; arrêté, il laisse les courbes d'avant.
+- **CPT-10** Dès que le maillage ou un réglage a changé, le calque calculé est dit périmé, et ses courbes restent affichées jusqu'au prochain *Compute*.
+- **CPT-11** Le panneau dit combien il y a de courbes, en tout et pour chaque source, ou qu'aucune arête n'a été trouvée.
+- **CPT-12** Le calcul ne change ni le maillage ni ses calques.
+- **CPT-13** Les courbes calculées sont dessinées en pointillé, sans points, dans la couleur de leurs marques.
+- **CPT-14** Aucun outil ne prend une courbe calculée, et un clic sur l'une d'elles dit, selon GES-16, qu'il faut l'appliquer pour l'éditer.
+- **CPT-15** *Apply* met les courbes, telles qu'elles sont affichées, dans un nouveau calque du maillage, selon CAL-09, et enlève le calque calculé, en une seule étape d'annulation.
+- **CPT-16** Les courbes appliquées sont des courbes comme les autres : tous les outils les éditent, et elles ne sont plus calculées.
+- **CPT-17** *Apply* est grisé tant qu'il n'y a pas de courbe, et pendant leur calcul.
 
 ## Données
 
