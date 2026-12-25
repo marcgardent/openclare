@@ -58,14 +58,14 @@
 | *Degrees* | celles dont les deux faces tournent de plus d'un angle | l'angle, 30 degrés au départ, et la forme où il est mesuré, selon CPT-03 |
 | *Materials* | celles entre deux faces de matériaux différents | aucun |
 
-- **CPT-03** *Degrees* mesure l'angle sur le modèle ou, si le programme en a une, sur une forme lissée de celui-ci, au choix de l'utilisateur ; dans les deux cas, les courbes sont posées sur le modèle.
+- **CPT-03** *Degrees* mesure l'angle sur le modèle ou, si le programme en a une et qu'elle est activée, sur une forme lissée de celui-ci, faite avant le calque calculé, au choix de l'utilisateur ; dans les deux cas, les courbes sont posées sur le modèle.
 - **CPT-04** Une arête que plusieurs sources trouvent donne une seule courbe, celle de la première d'entre elles dans l'ordre de CPT-02.
 - **CPT-05** Les arêtes que trouve une source sont jointes en suites, une courbe chacune, coupées à chaque embranchement et là où leurs marques changent, avec un point à chaque bout et à chaque coin, et autant d'autres qu'il en faut pour tenir la ligne.
 - **CPT-06** Une courbe de *Marked Edges* porte les marques de ses arêtes ; celles des autres sources n'en portent aucune.
 - **CPT-07** Avec un miroir, celui de MIR-03, seules les courbes qui atteignent le côté dessiné de MIR-05 sont gardées.
 - **CPT-08** Les courbes sont calculées quand l'utilisateur le demande, avec *Compute*, ou quand une action du programme en a besoin ; changer le maillage ou un réglage ne calcule rien.
 - **CPT-09** *Compute* laisse le programme libre pendant ce temps et peut être arrêté ; arrêté, il laisse les courbes d'avant.
-- **CPT-10** Dès que le maillage ou un réglage a changé, le calque calculé est dit périmé, et ses courbes restent affichées jusqu'au prochain *Compute*.
+- **CPT-10** Dès que le maillage, un réglage ou la forme lissée de CPT-03 a changé, le calque calculé est dit périmé, et ses courbes restent affichées jusqu'au prochain *Compute*.
 - **CPT-11** Le panneau dit combien il y a de courbes, en tout et pour chaque source, ou qu'aucune arête n'a été trouvée.
 - **CPT-12** Le calcul ne change ni le maillage ni ses calques.
 - **CPT-13** Les courbes calculées sont dessinées en pointillé, sans points, dans la couleur de leurs marques.

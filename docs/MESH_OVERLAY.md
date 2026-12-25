@@ -58,14 +58,14 @@
 | *Degrees* | those whose two faces turn by more than an angle | the angle, 30 degrees at first, and the shape it is measured on, by CPT-03 |
 | *Materials* | those between two faces of different materials | none |
 
-- **CPT-03** *Degrees* measures the angle on the model or, if the program has one, on a smoothed shape of it, as the user chooses; the curves lie on the model either way.
+- **CPT-03** *Degrees* measures the angle on the model or, if the program has one and it is turned on, on a smoothed shape of it, made before the computed overlay, as the user chooses; the curves lie on the model either way.
 - **CPT-04** An edge that several sources find gives one curve, that of the first of them in the order of CPT-02.
 - **CPT-05** The edges a source finds are joined into runs, one curve each, cut where they branch and where their marks change, with a point at each end and corner and as many more as hold the line.
 - **CPT-06** A curve of *Marked Edges* carries the marks of its edges; those of the other sources carry none.
 - **CPT-07** With a mirror, that of MIR-03, only the curves that reach the drawn side of MIR-05 are kept.
 - **CPT-08** The curves are computed when the user asks, with *Compute*, or when an action of the program needs them; changing the mesh or a setting computes nothing.
 - **CPT-09** *Compute* leaves the program free meanwhile and can be stopped; stopped, it leaves the curves there were before.
-- **CPT-10** Once the mesh or a setting has changed, the computed overlay is said to be out of date, and its curves stay shown until the next *Compute*.
+- **CPT-10** Once the mesh, a setting or the smoothed shape of CPT-03 has changed, the computed overlay is said to be out of date, and its curves stay shown until the next *Compute*.
 - **CPT-11** The panel says how many curves there are, in all and for each source, or that no edge was found.
 - **CPT-12** Computing changes neither the mesh nor its overlays.
 - **CPT-13** Computed curves are drawn dashed, without points, in the colour of their marks.
