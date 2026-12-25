@@ -47,6 +47,14 @@ def detail_changed(settings, context):
     generations.settings_written(settings.id_data)
 
 
+def forms_toggled(settings, context):
+    # Here: the forms read the settings.
+    from .forms import turned
+
+    turned(settings.id_data)
+    generations.settings_written(settings.id_data)
+
+
 def size_changed(settings):
     fill_largest(settings)
     generations.settings_written(settings.id_data)
@@ -541,12 +549,26 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         min=0.0,
         max=1.0,
     )
+    forms_added: bpy.props.BoolProperty(
+        options=set(),
+        name="Forms Panel",
+        description="The object has the panel Forms: Add Modifier adds it, the cross of its header removes it. An "
+        "object with a Detail Size or Forms has it too",
+        default=False,
+    )
+    forms_on: bpy.props.BoolProperty(
+        options=set(),
+        name="Forms",
+        description="Read the Forms. Off, they are kept and the remesh reads the source",
+        default=True,
+        update=lambda settings, context: forms_toggled(settings, context),
+    )
     detail_size: bpy.props.FloatProperty(
         options=set(),
         name="Detail Size",
         description=(
             "Details smaller than this, the steps of a voxel remesh, the pores, the scratches, are smoothed out "
-            "of the Forms, on which the remesh is decided. Press Forms to make them; the smaller, the longer "
+            "of the Forms, on which the remesh is decided. Make Forms makes them; the smaller, the longer "
             "it takes. 0 for none"
         ),
         subtype="DISTANCE",

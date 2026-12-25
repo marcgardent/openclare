@@ -17,6 +17,8 @@ By decision of Marc, openclare does as Blender does on these requirements of
 openclare has none of CPT-01 to CPT-17 yet: until it does, *Curves from Edges* writes curves straight into an overlay
 ([INSPECT.md](INSPECT.md), INS-09 to INS-18). Marc decided on 25 December 2026 what openclare adds to them:
 
+Written: OCP-10, OCP-11 and OCP-14, and OCP-15 to OCP-17 as far as they concern the panels *Forms* and *openclare*.
+
 - **OCP-01** The computed overlay is a panel of its own, *Computed Mesh Overlay*, with the modifiers of the object, under their stack: *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project.
 - **OCP-02** *Curves from Edges* goes from the panel *Mesh Overlays*, with its choices *Destination*, *Append* and *Replace*.
 - **OCP-03** The smoothed shape of CPT-03 is the Forms: *Measured On* offers *Source* and *Forms*, *Forms* at first. While the Forms are off (OCP-11), *Forms* is greyed out and the angle is measured on the source. *Compute* makes the Forms first if there are none up to date.

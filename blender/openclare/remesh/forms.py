@@ -59,9 +59,24 @@ JOBS = {}
 FAILED = {}
 
 
-def detail_of(owner):
-    """The Detail Size of `owner`, in the units of the scene; 0 for none."""
+def size_of(owner):
+    """The Detail Size set on `owner`, its Forms turned on or off, in the units
+    of the scene; 0 for none."""
     return owner.openclare.detail_size if owner is not None else 0.0
+
+
+def detail_of(owner):
+    """The Detail Size `owner` is read with, in the units of the scene; 0 for
+    none, and with its Forms turned off."""
+    return size_of(owner) if owner is not None and owner.openclare.forms_on else 0.0
+
+
+def has_forms(owner):
+    """Whether `owner` has the panel Forms: added, or given a Detail Size or
+    Forms before there was one."""
+    if owner is None or owner.type != "MESH":
+        return False
+    return owner.openclare.forms_added or size_of(owner) > 0.0 or shown.holder(owner, MODEL) is not None
 
 
 def engine_detail(owner):
@@ -75,7 +90,7 @@ def engine_detail(owner):
 def key_of(owner):
     """What the forms of `owner` depend on beside its shape: its Detail
     Size, and its scale, by which the engine reads it."""
-    return f"{detail_of(owner):.6g} " + " ".join(f"{factor:.6g}" for factor in owner.matrix_world.to_scale())
+    return f"{size_of(owner):.6g} " + " ".join(f"{factor:.6g}" for factor in owner.matrix_world.to_scale())
 
 
 def sculpted(owner):
@@ -104,10 +119,16 @@ def source_changed(owner):
 
 
 def held(owner):
+    """The holder of the forms `owner` is read from: those up to date
+    (`up_to_date`), unless its Forms are turned off; None otherwise."""
+    return up_to_date(owner) if detail_of(owner) > 0.0 else None
+
+
+def up_to_date(owner):
     """The holder of the forms of `owner` if they are those of its shape and
     Detail Size now, or the forms the artist sculpted, whatever these are
     now; None otherwise."""
-    if owner is None or detail_of(owner) <= 0.0:
+    if owner is None or size_of(owner) <= 0.0:
         return None
     holder = shown.holder(owner, MODEL)
     if holder is None or ON_SOURCE not in holder.data.attributes:
@@ -395,7 +416,7 @@ def stop_all():
 def status_of(owner):
     """Where the forms of `owner` are, for the panel: a line and its icon,
     and whether they can be shown. None without a Detail Size."""
-    if detail_of(owner) <= 0.0:
+    if size_of(owner) <= 0.0:
         return None
     job = JOBS.get(owner.session_uid)
     if job is not None:
@@ -404,7 +425,7 @@ def status_of(owner):
         return f"Making… {clock(job.elapsed())}", "TIME", False
     if owner.session_uid in FAILED:
         return f"No Forms: {FAILED[owner.session_uid]}", "ERROR", False
-    holder = held(owner)
+    holder = up_to_date(owner)
     if holder is None:
         before = shown.holder(owner, MODEL) is not None
         return "Forms out of date" if before else "No Forms yet", "INFO", False
@@ -437,6 +458,16 @@ def start(owner):
     Job(owner)
 
 
+def turned(owner):
+    """The checkbox of the panel Forms was clicked. Off, the forms being made
+    are given up, and the object shows its source rather than them."""
+    if not isinstance(owner, bpy.types.Object) or owner.type != "MESH" or owner.openclare.forms_on:
+        return
+    stop(owner)
+    if shown.modifier_of(owner) is not None and shown.choice(owner) == MODEL:
+        shown.choose(owner, "Source")
+
+
 def detail_changed(settings, context):
     """The Detail Size was changed: nothing is made, that is for the button
     Forms. The forms being made at another size are given up; those held
@@ -445,9 +476,12 @@ def detail_changed(settings, context):
     if not isinstance(owner, bpy.types.Object) or owner.type != "MESH":
         return
     FAILED.pop(owner.session_uid, None)
+    # The panel stays, the size set back to 0 too.
+    if not settings.forms_added:
+        settings.forms_added = True
     if making(owner) and JOBS[owner.session_uid].given.key != key_of(owner):
         stop(owner)
     # Sculpted forms are the artist's: kept, unread, until a Detail Size is
     # set again.
-    if detail_of(owner) <= 0.0 and not sculpted(owner):
+    if size_of(owner) <= 0.0 and not sculpted(owner):
         drop(owner)

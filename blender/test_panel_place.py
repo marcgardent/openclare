@@ -18,6 +18,7 @@ import openclare  # noqa: E402
 from openclare.remesh import extend, panels, place, setup  # noqa: E402
 
 BLOCKS = ("input", "engine", "output", "go", "poles")
+TOP = ("add", "forms", "panel")
 
 
 class PRO_PT_hung(bpy.types.Panel):
@@ -44,7 +45,7 @@ class Menu:
     def separator(self):
         pass
 
-    def operator(self, name, text, icon_value):
+    def operator(self, name, text, **_):
         self.drawn.append((name, text))
         return SimpleNamespace()
 
@@ -60,11 +61,14 @@ def entry():
     return menu.drawn
 
 
-ENTRY = [("object.openclare_setup", "openclare")]
+ENTRY = [("object.openclare_add_forms", "Forms"), ("object.openclare_setup", "openclare"),
+         ("object.openclare_setup", "Setup Wizard")]
+# openclare used, what is left to add.
+FORMS = ENTRY[:1]
 
 
 def expect_all_at(space, region, context, category):
-    for cls in (*(panel(name) for name in ("panel", *BLOCKS)), PRO_PT_hung):
+    for cls in (*(panel(name) for name in (*TOP, *BLOCKS)), PRO_PT_hung):
         assert cls.is_registered, cls
         said = tuple(getattr(cls, name, "") for name in ("bl_space_type", "bl_region_type"))
         assert said == (space, region), (cls, said)
@@ -100,11 +104,11 @@ assert panel("panel").bl_context == "modifier"
 # With the modifiers: the entry of the menu, until the object uses openclare.
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY
 setup.restart(owner)
-assert panel("panel").poll(bpy.context) and not entry(), "the questions are asked in the panel"
+assert panel("panel").poll(bpy.context) and entry() == FORMS, "the questions are asked in the panel"
 setup.close()
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY
 assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
-assert panel("panel").poll(bpy.context) and not entry()
+assert panel("panel").poll(bpy.context) and entry() == FORMS
 bpy.ops.mesh.primitive_cube_add()
 assert not panel("panel").poll(bpy.context) and entry() == ENTRY, "each object has its own"
 
@@ -128,7 +132,8 @@ for where in (place.DATA, place.SIDEBAR, place.MODIFIERS, place.SIDEBAR, place.D
     bpy.context.view_layer.objects.active = owner
     assert panel("panel").poll(bpy.context) and panel("input").poll(bpy.context)
     bpy.ops.mesh.primitive_cube_add()
-    assert panel("panel").poll(bpy.context) == (where != place.MODIFIERS)
+    assert not panel("panel").poll(bpy.context)
+    assert panel("add").poll(bpy.context) == (where != place.MODIFIERS)
     assert entry() == (ENTRY if where == place.MODIFIERS else [])
 assert owner.openclare.quads == before and owner.openclare.project_enabled
 

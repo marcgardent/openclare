@@ -169,7 +169,8 @@ class OPENCLARE_OT_make_forms(bpy.types.Operator):
     def poll(cls, context):
         owner = object_to_remesh(context)
         if owner is not None and forms.detail_of(owner) <= 0.0:
-            cls.poll_message_set("Set a Detail Size first, in the block Input")
+            cls.poll_message_set("Set a Detail Size first, in the panel Forms" if forms.size_of(owner) <= 0.0
+                                 else "Turn the Forms on first")
             return False
         return owner is not None and not forms.making(owner)
 

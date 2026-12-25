@@ -52,7 +52,7 @@
 - **INS-24** Setting the Detail Size makes nothing; *Make Forms* makes them without blocking Blender, then shows them.
 - **INS-25** *Stop Forms*, or another Detail Size, stops the engine, and the Forms made before stay.
 - **INS-26** Forms made of another shape, scale or Detail Size are said to be out of date; they can be shown, and nothing reads them.
-- **INS-27** With a Detail Size, the remesh, *Curves from Edges*, the questions of *Enable Remesh Project* and the *Hard Edges* of the panel read the Forms.
+- **INS-27** With a Detail Size, and the Forms turned on (OCP-11 of [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), the remesh, *Curves from Edges*, the questions of *Enable Remesh Project* and the *Hard Edges* of the panel read the Forms.
 - **INS-28** They make the Forms when there are none, except the *Hard Edges* of the panel, which ask for them.
 - **INS-29** The remesh reads no hard edge on the Forms by its angle; painted density, materials, curves and poles are carried over from the object.
 - **INS-30** The quads made on the Forms are laid on the object, each vertex at the nearest point whose face looks the same way.

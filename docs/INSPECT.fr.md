@@ -52,7 +52,7 @@
 - **INS-24** Régler le Detail Size ne fabrique rien ; *Make Forms* les fabrique sans bloquer Blender, puis les montre.
 - **INS-25** *Stop Forms*, ou un autre Detail Size, arrête le moteur, et les Forms d'avant restent.
 - **INS-26** Des Forms faites pour une autre forme, une autre échelle ou un autre Detail Size sont dites périmées ; on peut les montrer, et rien ne les lit.
-- **INS-27** Avec un Detail Size, le remaillage, *Curves from Edges*, les questions de *Enable Remesh Project* et la case *Hard Edges* du panneau lisent les Forms.
+- **INS-27** Avec un Detail Size, et les Forms activées (OCP-11 de [MESH_OVERLAY_IMPLEMENTATION.md](MESH_OVERLAY_IMPLEMENTATION.md)), le remaillage, *Curves from Edges*, les questions de *Enable Remesh Project* et la case *Hard Edges* du panneau lisent les Forms.
 - **INS-28** Ils fabriquent les Forms s'il n'y en a pas, sauf la case *Hard Edges*, qui demande de les faire.
 - **INS-29** Le remaillage ne lit sur les Forms aucune arête vive d'après son angle ; la densité peinte, les matériaux, les courbes et les pôles sont repris de l'objet.
 - **INS-30** Les quads faits sur les Forms sont posés sur l'objet, chaque sommet au point le plus proche dont la face regarde du même côté.

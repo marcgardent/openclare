@@ -5967,7 +5967,7 @@ dependencies = [
 
 [[package]]
 name = "openclare"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "faer",
  "glam 0.34.3",
@@ -5976,7 +5976,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-capi"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "openclare",
  "openclare-slices",
@@ -5984,7 +5984,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-cli"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "openclare",
  "openclare-highs",
@@ -5994,7 +5994,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-highs"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "highs",
  "highs-sys",
@@ -6003,7 +6003,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-rerun"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "openclare",
  "rerun",
@@ -6011,7 +6011,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-slices"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "openclare",
  "rayon",
@@ -6019,7 +6019,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-viewer"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "rerun",
  "tokio",
@@ -6027,7 +6027,7 @@ dependencies = [
 
 [[package]]
 name = "openclare-wasm"
-version = "1.0.0-beta.7"
+version = "1.0.0-beta.8"
 dependencies = [
  "blendfile",
  "openclare",
