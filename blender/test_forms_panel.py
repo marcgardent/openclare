@@ -20,6 +20,7 @@ context = bpy.context
 FORMS = bpy.types.OPENCLARE_PT_forms
 PANEL = bpy.types.OPENCLARE_PT_panel
 ADD = bpy.types.OPENCLARE_PT_add
+COMPUTED = "Computed Mesh Overlay"
 
 
 class Menu:
@@ -51,13 +52,13 @@ def ball(name):
 
 
 owner = ball("Ball")
-assert entries() == ["Forms", "openclare", "Setup Wizard"]
+assert entries() == ["Forms", COMPUTED, "openclare", "Setup Wizard"]
 assert not FORMS.poll(context) and not PANEL.poll(context) and not ADD.poll(context)
 
 # Added on its own, with no Remesh Project.
 assert bpy.ops.object.openclare_add_forms() == {"FINISHED"}
 assert FORMS.poll(context) and not PANEL.poll(context) and not owner.openclare.project_enabled
-assert entries() == ["openclare", "Setup Wizard"]
+assert entries() == [COMPUTED, "openclare", "Setup Wizard"]
 assert owner.openclare.forms_on and owner.openclare.detail_size == 0.0
 
 # The size set back to 0, the panel stays.
@@ -79,12 +80,12 @@ assert forms.held(owner) is not None
 
 # openclare added, then its × alone: the Forms and their settings stay.
 assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
-assert PANEL.poll(context) and FORMS.poll(context) and entries() == []
+assert PANEL.poll(context) and FORMS.poll(context) and entries() == [COMPUTED]
 owner.openclare.quads = 1234
 shown.hold_model(owner, bpy.data.meshes.new("draft"), "Draft", True)
 assert removal.warning(owner) == f"The Draft will be deleted. Apply {shown.MODIFIER} instead to keep the Draft."
 assert bpy.ops.object.openclare_remove() == {"FINISHED"}
-assert not PANEL.poll(context) and FORMS.poll(context) and entries() == ["openclare", "Setup Wizard"]
+assert not PANEL.poll(context) and FORMS.poll(context) and entries() == [COMPUTED, "openclare", "Setup Wizard"]
 assert shown.models_held(owner) == ("Source", "Forms") and forms.held(owner) is not None
 assert abs(owner.openclare.detail_size - 0.1) < 1e-6 and owner.openclare.quads != 1234
 
@@ -93,7 +94,7 @@ assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
 owner.openclare.forms_on = False
 assert bpy.ops.object.openclare_remove_forms() == {"FINISHED"}
 assert PANEL.poll(context) and not FORMS.poll(context) and owner.openclare.project_enabled
-assert entries() == ["Forms"]
+assert entries() == ["Forms", COMPUTED]
 assert shown.models_held(owner) == ("Source",) and shown.modifier_of(owner) is None
 bpy.ops.object.openclare_add_forms()
 assert owner.openclare.forms_on and owner.openclare.detail_size == 0.0
@@ -128,9 +129,11 @@ FORMS = bpy.types.OPENCLARE_PT_forms
 PANEL = bpy.types.OPENCLARE_PT_panel
 owner = ball("Aside")
 assert ADD.poll(context) and not PANEL.poll(context) and entries() == []
-assert [text for _, text, _, _ in panels.addable(owner)] == ["Forms", "openclare", "Setup Wizard"]
+assert [text for _, text, _, _ in panels.addable(owner)] == ["Forms", COMPUTED, "openclare", "Setup Wizard"]
 bpy.ops.object.openclare_add_forms()
 bpy.ops.object.openclare_setup(wizard=False)
+assert [text for _, text, _, _ in panels.addable(owner)] == [COMPUTED]
+bpy.ops.object.openclare_add_computed()
 assert ADD.poll(context) and not panels.addable(owner), "shown, greyed out"
 openclare.unregister()
 print("FORMS PANEL OK")

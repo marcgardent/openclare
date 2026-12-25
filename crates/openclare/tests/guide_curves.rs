@@ -943,7 +943,7 @@ fn square_round_a_face(inside: f64, sharp: bool) -> GuideCurve {
 
 #[test]
 fn curves_on_the_edges_of_a_cube_hold_them_to_the_corners() {
-    // What Curves from Edges makes of the hard edges of a cube: a
+    // What the computed overlay makes of the hard edges of a cube: a
     // curve of two points on each. The face found nearest was one side of
     // the edge or the other, no edge was seen to cross the curve, and none
     // of the twelve could be followed; then each stopped a triangle short

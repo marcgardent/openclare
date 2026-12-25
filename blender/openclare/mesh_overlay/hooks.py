@@ -26,11 +26,14 @@ drawn but the curves, nothing said in their list but their names.
   outside the Loops tool, by its marks; the tool shows every curve.
 - `curve_band(loop)`: a colour (four floats) the curve `loop` is drawn on
   a wide band of, under its line, to stand out; None for none.
-- `convert_sources`: what Curves from Edges makes curves of
-  (`convert.Source`), in the order its popup lists them; with none, the
-  edges of the mesh marked sharp or as seams are not known as anything.
-- `overlay_written(owner, overlay)`: Curves from Edges wrote curves
-  of `owner` into `overlay`.
+- `convert_sources`: the edges of a mesh that can be made curves of a new
+  overlay (`convert.Source`); with none, the edges of the mesh marked sharp
+  or as seams are not known as anything.
+- `overlay_written(owner, overlay)`: curves of `owner` were written into the
+  new `overlay` from elsewhere than the tools (`convert`).
+- `click_said(context, owner, mouse)`: what a press of a tool at `mouse`
+  (pixels of the region) that took no curve of `owner` says, another
+  module's curve being drawn there; None for nothing.
 - `hard_edges_of(owner)`: the hard edges the snap and Pull to Hard Edges
   keep to in place of the folds of the mesh, as `mesh_surface.hard_edges`
   takes them: None for the folds, or (key, find).
@@ -75,6 +78,7 @@ HOOKS = {
     "curve_band": nothing,
     "convert_sources": [],
     "overlay_written": nothing,
+    "click_said": nothing,
     "hard_edges_of": nothing,
     "experimental_shown": always,
 }
@@ -140,6 +144,10 @@ def convert_sources():
 
 def overlay_written(owner, overlay):
     HOOKS["overlay_written"](owner, overlay)
+
+
+def click_said(context, owner, mouse):
+    return HOOKS["click_said"](context, owner, mouse)
 
 
 def hard_edges_of(owner):

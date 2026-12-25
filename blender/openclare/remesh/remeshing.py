@@ -3,7 +3,7 @@ object read, the engine run, the result made and said."""
 
 from ..base import engine
 from ..base.objects import stretch_of
-from . import curves, experimental, extend, forms, poles, shown
+from . import computed, curves, experimental, extend, forms, poles, shown
 from .decimate import decimated
 from .job import STAGES
 from .legacy import adopt_preset, adopt_scene_settings
@@ -30,6 +30,16 @@ class Remeshing:
         context.window_manager.progress_update(done)
         if worth_a_line(message):
             self.report({"INFO"}, f"openclare: {message}")
+
+    def curves_due(self, original):
+        """Whether the remesh of `original` follows computed curves that are
+        to be computed first (OCP-06)."""
+        return (not of_cage(original.openclare) and computed.followed(original) and computed.out_of_date(original))
+
+    def curves_first(self, original):
+        """The computing of the curves `original` follows, begun on a thread
+        of its own, that its remesh waits for; None if none is due."""
+        return computed.BeforeRemesh(original) if self.curves_due(original) else None
 
     def begin(self, context, original, copy):
         """Reads `original` and its settings into what the engine is given.
@@ -100,6 +110,13 @@ class Remeshing:
             return False
 
         try:
+            if self.curves_due(original):
+                self.say(context, "computing the curves")
+                try:
+                    computed.compute(original)
+                except engine.EngineError as error:
+                    self.report({"ERROR"}, f"openclare: the computed curves failed: {error}")
+                    return None
             begun = self.begin(context, original, copy=False)
             if begun is None:
                 return None

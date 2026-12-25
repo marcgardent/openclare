@@ -6,6 +6,40 @@ from collections import defaultdict
 import numpy
 
 
+# Where a mesh keeps what is read of it whole, by name: (its attribute and
+# the value read of it, their type, how many for each element, the elements and
+# their documented property). The
+# attribute is copied at once, the property read element by element, fifty
+# times slower.
+ARRAYS = {
+    "positions": ("position", "vector", numpy.float32, 3, "vertices", "co"),
+    "ends": (".edge_verts", "value", numpy.int32, 2, "edges", "vertices"),
+    "sharp": ("sharp_edge", "value", numpy.bool_, 1, "edges", "use_edge_sharp"),
+    "seam": ("uv_seam", "value", numpy.bool_, 1, "edges", "use_seam"),
+    "corner_vertices": (".corner_vert", "value", numpy.int32, 1, "loops", "vertex_index"),
+    "corner_edges": (".corner_edge", "value", numpy.int32, 1, "loops", "edge_index"),
+    "materials": ("material_index", "value", numpy.int32, 1, "polygons", "material_index"),
+}
+
+# Those a mesh has no attribute for while no element has any.
+MARKS = ("sharp", "seam", "materials")
+
+
+def array_of(mesh, name):
+    """One of `ARRAYS` of `mesh`, flat."""
+    called, value, kind, width, collection, prop = ARRAYS[name]
+    elements = getattr(mesh, collection)
+    found = numpy.zeros(width * len(elements), kind)
+    if not len(elements):
+        return found
+    attribute = mesh.attributes.get(called)
+    if attribute is not None and len(attribute.data) == len(elements) and hasattr(attribute.data[0], value):
+        attribute.data.foreach_get(value, found)
+    elif name not in MARKS or attribute is not None:
+        elements.foreach_get(prop, found)
+    return found
+
+
 def marked_sharp(mesh):
     """The edges of `mesh` marked sharp, two vertices each, as unsigned 32-bit
     numbers; None if there are none."""
@@ -35,10 +69,45 @@ def marked_seams(mesh):
     return ends.reshape(-1, 2)[seam].astype(numpy.uint32).ravel()
 
 
-def chains_of(pairs):
+def edges_between_materials(mesh, slots):
+    """The numbers of the edges of `mesh` two faces of different materials
+    meet at; `slots` says of each slot a number that two slots share when
+    they hold the same material."""
+    if len(slots) < 2 or not len(mesh.polygons):
+        return numpy.zeros(0, numpy.int64)
+    of_face, sizes = array_of(mesh, "materials"), numpy.empty(len(mesh.polygons), numpy.int32)
+    if (of_face == of_face[0]).all():
+        return numpy.zeros(0, numpy.int64)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    # A face whose slot is not there has the last one, as Blender draws it.
+    of_corner = numpy.repeat(numpy.asarray(slots)[numpy.clip(of_face, 0, len(slots) - 1)], sizes)
+    edge = array_of(mesh, "corner_edges")
+    order = numpy.argsort(edge, kind="stable")
+    edge, material = edge[order], of_corner[order]
+    return numpy.unique(edge[1:][(edge[1:] == edge[:-1]) & (material[1:] != material[:-1])])
+
+
+def branches_of(pairs, marks=None):
+    """The vertices where the edges given as `pairs` of vertices do not go on
+    two by two, or, with the `marks` of each edge, go on with others."""
+    if not len(pairs):
+        return set()
+    ends = numpy.asarray(pairs, numpy.int64).ravel()
+    order = numpy.argsort(ends, kind="stable")
+    vertices, first, count = numpy.unique(ends[order], return_index=True, return_counts=True)
+    cut = count != 2
+    if marks is not None:
+        kind = numpy.repeat(numpy.asarray(marks) @ numpy.array((1, 2)), 2)[order]
+        after = numpy.minimum(first + 1, len(kind) - 1)
+        cut |= kind[first] != kind[after]
+    return set(vertices[cut].tolist())
+
+
+def chains_of(pairs, cuts=()):
     """The edges given as `pairs` of vertices, joined into runs: each a list
     of vertices and whether it closes on itself. A run ends where the edges
-    branch or stop; a ring of edges that never branches closes."""
+    branch or stop, and at the vertices `cuts`; a ring of edges that never
+    branches closes."""
     pairs = numpy.asarray(pairs, numpy.int64).reshape(-1, 2)
     around = defaultdict(list)
     for index, (a, b) in enumerate(pairs):
@@ -53,7 +122,7 @@ def chains_of(pairs):
             a, b = pairs[edge]
             at = int(b if a == at else a)
             run.append(at)
-            if at == start or len(around[at]) != 2:
+            if at == start or len(around[at]) != 2 or at in cuts:
                 return run
             edge = next((e for e in around[at] if not used[e]), None)
             if edge is None:
@@ -61,7 +130,7 @@ def chains_of(pairs):
 
     runs = []
     # From the ends and the branches first, then round what is left: rings.
-    for vertex in [v for v, edges in around.items() if len(edges) != 2] + list(around):
+    for vertex in [v for v, edges in around.items() if len(edges) != 2 or v in cuts] + list(around):
         for edge in around[vertex]:
             if not used[edge]:
                 run = walk(vertex, edge)

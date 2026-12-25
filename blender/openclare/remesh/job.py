@@ -176,22 +176,56 @@ class Background:
         if decimating(original.openclare):
             # Blender's own, and quick: no thread.
             return self.done(context, self.decimate(context, original))
-        begun = self.begin(context, original, copy=True)
-        if begun is None:
-            return {"CANCELLED"}
-        self.original, (given, _) = original, begun
-        view = watching.start(original, getattr(given, "stretch", None))
-        self.job = RUNNING = Run(given, draft=self.draft_comes_first(original), view=view)
+        self.original, self.workspace = original, context.workspace
         # The holder of the draft, once it is shown.
         self.draft_object = None
-        self.workspace = context.workspace
-        self.workspace.status_text_set(f"openclare: remeshing '{original.name}'... (Esc to stop)")
+        # The curves computed first, on a thread of their own too: the engine
+        # runs once they are (`modal`).
+        self.before = self.curves_first(original)
+        if self.before is not None:
+            self.job = RUNNING = self.before
+            self.workspace.status_text_set("openclare: computing the curves... (Esc to stop)")
+        elif not self.launch(context):
+            return {"CANCELLED"}
         manager = context.window_manager
         self.timer = manager.event_timer_add(0.1, window=context.window)
         manager.modal_handler_add(self)
-        self.job.thread.start()
         place.redraw()
         return {"RUNNING_MODAL"}
+
+    def launch(self, context):
+        """Runs the engine on a thread of its own; whether the object could
+        be read."""
+        global RUNNING
+        original = self.original
+        begun = self.begin(context, original, copy=True)
+        if begun is None:
+            return False
+        given, _ = begun
+        view = watching.start(original, getattr(given, "stretch", None))
+        self.job = RUNNING = Run(given, draft=self.draft_comes_first(original), view=view)
+        self.workspace.status_text_set(f"openclare: remeshing '{original.name}'... (Esc to stop)")
+        self.job.thread.start()
+        return True
+
+    def after_curves(self, context):
+        """The curves computed first: once they are, the engine is run."""
+        place.redraw()
+        if self.before.going():
+            return {"PASS_THROUGH"}
+        before, self.before, launched = self.before, None, False
+        said = before.said()
+        if said is not None:
+            self.report({"WARNING" if before.failed is None else "ERROR"}, f"openclare: {said}")
+        else:
+            try:
+                launched = self.launch(context)
+            except ReferenceError:
+                self.report({"ERROR"}, "openclare: the object was removed while its curves were being computed")
+        if launched:
+            return {"PASS_THROUGH"}
+        self.end(context)
+        return {"CANCELLED"}
 
     def modal(self, context, event):
         job = self.job
@@ -206,6 +240,8 @@ class Background:
         # goes on to Blender, which stays free.
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
+        if self.before is not None:
+            return self.after_curves(context)
         self.read_news(context, job)
         watching.tick()
         place.redraw()

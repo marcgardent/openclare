@@ -8,11 +8,11 @@ Draft. Each of its vertices keeps the point of the source nearest to it
 there, on the source.
 
 The hard edges are sought on the forms when the Detail Size is set
-(`given_of`, `finder_of`): Curves from Edges, the questions of
+(`given_of`, `finder_of`): Computed Mesh Overlay, the questions of
 Enable Remesh Project and the preview of Openclare Inspect.
 
 They are made when the artist asks for them, by the button Forms, or for
-what needs them, a remesh or Curves from Edges: setting the Detail Size
+what needs them, a remesh or a computed overlay: setting the Detail Size
 makes nothing. Forms of millions of faces take a minute: they are made on a
 thread of their own (`Job`), which the artist may stop (`stop`), and held for
 what reads them next while the shape and the Detail Size are those they were
@@ -24,6 +24,7 @@ smooths the source anew (docs/INSPECT.md, Sculpting the Forms)."""
 
 import threading
 import time
+import uuid
 
 import bpy
 import numpy
@@ -53,6 +54,9 @@ SECONDS = "openclare_forms_seconds"
 # On the holder of forms the artist sculpted: they are theirs, never made
 # again but by Make Forms Again.
 SCULPTED = "openclare_forms_sculpted"
+# Another each time forms are made or sculpted, on their holder: what was found
+# on them is of these (`computed`).
+STAMP = "openclare_forms_stamp"
 # The forms being made, by the `session_uid` of their object.
 JOBS = {}
 # Why the last forms of an object could not be made, by its `session_uid`.
@@ -323,6 +327,7 @@ def hold(owner, given, show):
     # Made anew: the sculpt, if any, is gone.
     if SCULPTED in holder:
         del holder[SCULPTED]
+    holder[STAMP] = uuid.uuid4().hex
     if given.made:
         holder[SECONDS] = given.seconds
     MADE_AT[forms_name(owner)] = given.generation

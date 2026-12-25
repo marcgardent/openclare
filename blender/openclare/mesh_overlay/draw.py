@@ -1130,8 +1130,10 @@ class OPENCLARE_OT_loop_delete(bpy.types.Operator):
             return tool_state.nothing_to_draw_on((event.mouse_region_x, event.mouse_region_y))
         if tool_state.hidden(self, owner):
             return {"CANCELLED"}
-        index, _ = loop_pressed(context, owner, (event.mouse_region_x, event.mouse_region_y), pixels.PICK)
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        index, _ = loop_pressed(context, owner, mouse, pixels.PICK)
         if index is None:
+            tool_state.nothing_taken(self, context, owner, mouse)
             return {"CANCELLED"}
         self.index = index
         return self.delete(owner)

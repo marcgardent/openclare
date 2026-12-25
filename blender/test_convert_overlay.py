@@ -1,7 +1,5 @@
-"""Curves from Edges, in the panel of the overlays: one kind of edges
-of the object, hard, marked sharp or marked as seams, made curves of a
-Mesh Overlay, new or existing (appended or replaced), which the remesh then
-follows; the answers of Enable Remesh Project made curves the same way; the
+"""One kind of edges of the object, hard, marked sharp or marked as seams,
+made curves of a new Mesh Overlay, which the remesh then follows; the answers of Enable Remesh Project made curves the same way; the
 settings of before that read those edges no longer read, and said to be;
 and Openclare Inspect, which shows those edges among the inputs of the
 remesh, apart from its outputs.
@@ -60,24 +58,20 @@ hard = convert.lines_of(cube, "HARD", math.radians(30.0))
 assert sum(len(points) - (0 if closed else 1) for points, closed in hard) == 12, hard
 print("SOURCES: marked sharp, marked seams and hard edges joined into runs")
 
-# The popup: the source chosen alone, the destination new or one of the mesh.
-known = bpy.ops.object.openclare_convert_to_overlay.get_rna_type().properties
 assert [one.key for one in overlay_convert.hooks.convert_sources()] == ["HARD", "SHARP", "SEAMS"]
-assert not known["source"].is_enum_flag
-# The name the artist reads, in the menu and the popup title.
-assert bpy.ops.object.openclare_convert_to_overlay.get_rna_type().name == "Curves from Edges"
 # All locked: the quads keep to them, or the remesh says which it could not
 # follow.
 assert all(one.attributes["locked"] for one in overlay_convert.hooks.convert_sources())
-assert [item[0] for item in overlay_convert.destinations(None, context)] == ["NEW"]
+# No button writes them any more: the computed overlay does.
+assert not hasattr(bpy.types, "OBJECT_OT_openclare_convert_to_overlay")
 
-# Marked Sharp into a new overlay: curves marked Sharp, the overlay followed.
-assert bpy.ops.object.openclare_convert_to_overlay(source="SHARP", destination="NEW", name="Sharp") == {"FINISHED"}
+# Marked sharp: curves marked Sharp in a new overlay, followed.
+assert overlay_convert.write(cube, "SHARP")[1] == 1
 overlays = mesh.mesh_overlays
-assert [one.name for one in overlays.items] == ["Sharp"] and overlays.active == 0
+assert [one.name for one in overlays.items] == ["Marked Sharp"] and overlays.active == 0
 made = overlays.items[0]
 assert len(made.items) == 1 and made.items[0].sharp and not made.items[0].seam and made.items[0].closed
-assert curves.followed(cube) == ["Sharp"]
+assert curves.followed(cube) == ["Marked Sharp"]
 assert len(curves.loops_of(cube, None)[0]) == 1
 
 
@@ -103,40 +97,28 @@ def check_controls(owner, overlay, counts):
 # The ring is a curve of four control points, the corners of the top.
 check_controls(cube, made, 4)
 
-# Marked Seams into the same overlay: added to its curves.
-assert [item[0] for item in overlay_convert.destinations(None, context)] == ["NEW", "#0"]
-assert bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="#0") == {"FINISHED"}
-assert len(made.items) == 5 and all(loop.seam and not loop.sharp for loop in made.items[1:])
-assert [one.name for one in overlays.items] == ["Sharp"]
-# Replace: the curves of the overlay deleted, these in their place.
-assert bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="#0", mode="REPLACE") == {"FINISHED"}
-assert len(made.items) == 4 and all(loop.seam for loop in made.items)
-assert bpy.ops.object.openclare_convert_to_overlay(source="SHARP", destination="#0", mode="REPLACE") == {"FINISHED"}
-assert bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="#0") == {"FINISHED"}
-assert len(made.items) == 5 and made.items[0].sharp
+# Marked as seams: four curves marked Seam, in an overlay of their own.
+seams, count = overlay_convert.write(cube, "SEAMS")
+assert count == 4 and all(loop.seam and not loop.sharp for loop in seams.items)
 
-# Hard edges into a second new overlay, named after them: plain curves, the
-# result carries no Sharp it was not given. Both overlays followed.
-assert bpy.ops.object.openclare_convert_to_overlay(source="HARD", destination="NEW", name="Hard Edges") == {"FINISHED"}
-assert [one.name for one in overlays.items] == ["Sharp", "Hard Edges"] and overlays.active == 1
-plain = overlays.items[1]
-assert plain.items and not any(loop.sharp or loop.seam for loop in plain.items)
-assert curves.followed(cube) == ["Sharp", "Hard Edges"]
+# Hard edges: plain curves, the result carries no Sharp it was not given.
+assert overlay_convert.write(cube, "HARD")[1] == 12
+assert [one.name for one in overlays.items] == ["Marked Sharp", "Marked Seams", "Hard Edges"] and overlays.active == 2
+plain = overlays.items[2]
+assert not any(loop.sharp or loop.seam for loop in plain.items)
+assert curves.followed(cube) == ["Marked Sharp", "Marked Seams", "Hard Edges"]
 # Each a curve of two control points, that stays on its edge when it is laid.
-assert len(plain.items) == 12
 check_controls(cube, plain, 2)
 # Dropped by unticking it: kept, no longer followed.
 assert bpy.ops.object.openclare_follow_overlay(overlay="Hard Edges", follow=False) == {"FINISHED"}
-assert curves.followed(cube) == ["Sharp"] and len(overlays.items) == 2
-print("CONVERT: new or existing overlay, appended or replaced, its marks by its source, followed at once, dropped by unticking")
+assert curves.followed(cube) == ["Marked Sharp", "Marked Seams"] and len(overlays.items) == 3
+print("CONVERT: a new overlay, its marks by its source, followed at once, dropped by unticking")
 
 # With a mirror, only the curves on the side drawn on: the mirror gives the
 # others. The uprights across X: two at +X kept.
 cube.openclare.symmetry = "X"
-assert bpy.ops.object.openclare_convert_to_overlay(source="SEAMS", destination="NEW", name="Mirrored") == {"FINISHED"}
-mirrored = overlays.items[2]
-assert len(mirrored.items) == 2, len(mirrored.items)
-assert all(loop.points[0].co[0] > 0 for loop in mirrored.items)
+mirrored, count = overlay_convert.write(cube, "SEAMS")
+assert count == 2 and all(loop.points[0].co[0] > 0 for loop in mirrored.items)
 cube.openclare.symmetry = "NONE"
 print("MIRROR: the curves of one side only")
 
@@ -171,7 +153,7 @@ boxes.marked_sharp = boxes.marked_seams = True
 assert marked_drawn.marks_shown(context) == ["sharp", "seam"]
 assert marked_drawn.summary(context) == "4 sharp, 4 seam edges", marked_drawn.summary(context)
 assert marked_drawn.colour_of("sharp") == curves.colour_of(made.items[0])
-assert marked_drawn.colour_of("seam") == curves.colour_of(made.items[1])
+assert marked_drawn.colour_of("seam") == curves.colour_of(overlays.items[1].items[0])
 assert len(marked_drawn.points_of(mesh, "sharp")) == 8
 
 

@@ -251,7 +251,10 @@ class OPENCLARE_OT_loop_edit(bpy.types.Operator):
         if found is None:
             # In the keyboard mode, a press on nothing goes on: a click
             # chooses none, a drag draws a lasso (`keyboard`).
-            return {"PASS_THROUGH"} if mode == tool_state.LOOPS else {"CANCELLED"}
+            if mode == tool_state.LOOPS:
+                return {"PASS_THROUGH"}
+            tool_state.nothing_taken(self, context, owner, mouse)
+            return {"CANCELLED"}
         kind, index, control = found
         self.tree = mesh_surface.surface_tree(context, owner)
         session = edit_session.Session(context, owner, index)
