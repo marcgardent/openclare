@@ -32,8 +32,9 @@ bpy.context.preferences.view.show_splash = False
 SHOT = pathlib.Path(tempfile.mkdtemp()) / "view.png"
 SAID, STATE = [], {}
 MODES = tool_state.MODES
-# On the front edge of the top of the cube, away from its corners.
-ON_EDGE, ON_FACE = (0.3, -1.0, 1.0), (0.3, 0.2, 1.0)
+# On the front edge of the top of the cube, at a quarter of it: where the
+# tools take the line of a curve between two points (`picking.pick`).
+ON_EDGE, ON_FACE = (0.5, -1.0, 1.0), (0.3, 0.2, 1.0)
 
 
 def view():

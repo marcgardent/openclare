@@ -29,7 +29,7 @@ What it tells:
 - the curves of the computed overlay of an object (`remesh.computed`) are
   read as those of its Mesh Overlays, before them (`followed_items`), kept
   to the side their mirror is drawn on (`drawn_side`), and written into a new
-  overlay by Apply (`write_computed`); a tool that presses one says so;
+  overlay by Apply (`curves.write`); a tool that presses one says so;
 - the hard edges the snap of the curves and Pull to Hard Edges keep to: on
   an object with forms made, those the remesh finds on its forms
   (`hard_edges_of`), as Openclare Inspect shows them;
