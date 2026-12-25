@@ -54,6 +54,7 @@ from ..remesh import (
     picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
 from ..remesh.results import is_enabled
+from . import from_edges
 from . import inspect as inspect_panel
 
 CLASSES = (*settings.CLASSES, *computed.CLASSES, *density.CLASSES, *operators.CLASSES, *setup.CLASSES,
@@ -426,6 +427,7 @@ def register(package, folder):
     experimental.register(poles.tools)
     place.register()
     computed.register()
+    from_edges.register()
     bpy.types.Object.oc1_settings = bpy.props.PointerProperty(type=settings.OpenclareSettings)
     # The name the presets write the settings through, theirs and those the
     # user saved; nothing is kept in the file under it.
@@ -478,6 +480,7 @@ def unregister(folder):
     del bpy.types.Object.oc1_source
     del bpy.types.Object.openclare
     del bpy.types.Object.oc1_settings
+    from_edges.unregister()
     computed.unregister()
     curve_panels.unregister()
     inspect_panel.unregister()
