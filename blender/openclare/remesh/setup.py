@@ -536,7 +536,8 @@ DRAWERS = (draw_shape, draw_use, draw_size, draw_guides, draw_pipeline_step)
 
 
 def draw_wizard(layout, context):
-    """The questions of the object shown, with Back and Next side by side."""
+    """The questions of the object shown: Skip and the cross on the title row, Back and Next side by side at the
+    bottom."""
     owner = current()
     if owner is None:
         return
@@ -544,15 +545,18 @@ def draw_wizard(layout, context):
     box = layout.box()
     head = box.row()
     head.label(text="Set Up Remesh Project", icon="OBJECT_DATA")
-    head.operator(OPENCLARE_OT_setup_go.bl_idname, text="", icon="X", emboss=False).action = "CLOSE"
+    # On the title, in sight however far down the questions of a step go. Sized to their words, to leave the title
+    # the rest of the row.
+    tools = head.row()
+    tools.alignment = "RIGHT"
+    tools.operator(OPENCLARE_OT_setup_go.bl_idname,
+                   text="Skip", icon="FF").action = "SKIP"
+    tools.operator(OPENCLARE_OT_setup_go.bl_idname, text="", icon="X", emboss=False).action = "CLOSE"
     draw_steps(box)
     box.separator()
     DRAWERS[STATE["step"]](box.column(), owner, state, context)
     box.separator()
-    foot = box.row()
-    foot.operator(OPENCLARE_OT_setup_go.bl_idname,
-                  text="Skip", icon="FF").action = "SKIP"
-    buttons = foot.row(align=True)
+    buttons = box.row(align=True)
     if STATE["step"] > 0:
         buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
     buttons.operator(OPENCLARE_OT_setup_go.bl_idname,
