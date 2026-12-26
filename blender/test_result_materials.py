@@ -70,7 +70,7 @@ for output in ("QUAD_POLYCOUNT", "TRIANGLE_POLYCOUNT"):
 sheet = sheet_of_two()
 evaluated = sheet.evaluated_get(bpy.context.evaluated_depsgraph_get())
 source = evaluated.to_mesh()
-given = openclare.remesh.request.engine_input(source, "organic", {"quads": 200}, materials=True, copy=True)
+given = openclare.remesh.request.engine_input(source, "organic", {"quads": 200}, copy=True)
 evaluated.to_mesh_clear()
 assert given.materials == list(sheet.data.materials), given.materials
 print("RESULT MATERIALS a run in the background is given those of the file")

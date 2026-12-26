@@ -10,7 +10,7 @@ use openclare::mesh::{PolyMesh, TriMesh};
 use openclare::pipeline::{Pole, Report, Target};
 use openclare::preprocess::HardEdges;
 use openclare::recorder::Recorder;
-use openclare::remesher::{Guides, HardEdgeFinder, Remesher};
+use openclare::remesher::{Guides, HardEdgeFinder, Remesher, groups_under};
 use openclare::spatial::Bvh;
 
 use crate::cage::{self, Cage, CageSettings};
@@ -102,7 +102,10 @@ impl Remesher for Slices {
             ..Report::default()
         };
         report.working_vertices = input.positions.len();
-        if has_lines(guides) {
+        if let Some(groups) = guides.groups {
+            report.face_groups = groups_under(&built.cage.mesh, &Bvh::build(input), groups);
+        }
+        if has_lines(guides, config) {
             report.guides_let_go = 1;
             report.line_causes = vec![(NO_LINES, 1)];
             report.curves_let_go = (0..guides.curves.len() as u32).collect();
@@ -122,10 +125,10 @@ const NO_LINES: &str = "the chain by slices follows no line drawn";
 
 /// Whether `guides` ask for lines of edges: curves, edges of the input, or
 /// the borders of groups. The plane of symmetry, held, was not drawn.
-fn has_lines(guides: &Guides) -> bool {
+fn has_lines(guides: &Guides, config: &RemeshConfig) -> bool {
     !guides.curves.is_empty()
         || guides.lines.iter().any(|line| !guides.held.contains(line))
-        || guides.groups.is_some_and(|groups| groups.windows(2).any(|pair| pair[0] != pair[1]))
+        || config.group_lines && guides.groups.is_some_and(|groups| groups.windows(2).any(|pair| pair[0] != pair[1]))
 }
 
 /// The irregular vertices of a closed quad mesh, where they lie on the

@@ -101,6 +101,7 @@ const SWITCHES: &[(&str, &str, &str)] = &[
     ("--no-close-loops", "close_loops", "false"),
     ("--draft", "draft", "true"),
     ("--merge-singularities", "merge_singularities", "true"),
+    ("--no-group-lines", "group_lines", "false"),
 ];
 
 impl Options {
@@ -746,14 +747,14 @@ mod tests {
     fn the_options_set_what_a_configuration_file_sets() {
         let given = options(
             "in.obj out.obj --preset hard-surface --quads 4000 --alignment 0.3 --crease-angle none \
-             --symmetry x --seed 7 --no-close-loops --merge-singularities --closing-work 2.5",
+             --symmetry x --seed 7 --no-close-loops --merge-singularities --no-group-lines --closing-work 2.5",
         )
         .unwrap();
         let mut expected = RemeshConfig::preset("hard-surface", RemeshConfig::default().target).unwrap();
         expected
             .apply_text(
                 "quads = 4000\nalignment = 0.3\ncrease_angle = none\nsymmetry = x\nseed = 7\n\
-                 close_loops = false\nmerge_singularities = true\nclosing_work = 2500000\n",
+                 close_loops = false\nmerge_singularities = true\ngroup_lines = false\nclosing_work = 2500000\n",
             )
             .unwrap();
         assert_eq!(given.config, expected);

@@ -101,6 +101,10 @@ pub struct RemeshConfig {
     /// zero, instead of holding open a strip of quads between them (#171).
     /// Off by default: an experiment.
     pub merge_singularities: bool,
+    /// Whether the quad mesh has a line of edges where two groups of
+    /// triangles meet ([`crate::Guides::groups`]). Without them, a face
+    /// across a border is of the group under its middle.
+    pub group_lines: bool,
     /// How hard the loops are closed: by the engine alone, or, slowly, by
     /// an exact solver as well (see [`Quality`]).
     pub quality: Quality,
@@ -300,6 +304,7 @@ impl RemeshConfig {
             draft: false,
             closing_work: 0,
             merge_singularities: false,
+            group_lines: true,
             quality: Quality::Standard,
             faces: Faces::Quads,
             slow_time_limit: SLOW_TIME_LIMIT,
@@ -431,7 +436,7 @@ impl RemeshConfig {
     /// guides say of the input is said of it with the plane drawn in: the
     /// weights painted on the vertices made there are shared out from the
     /// two ends of the edge each cuts, and each triangle cut keeps its
-    /// group.
+    /// group. The groups of the faces mirrored are those of their own side.
     fn remesh_symmetric(
         &self,
         input: &crate::TriMesh,
@@ -469,8 +474,8 @@ impl RemeshConfig {
         report.sharp_curve_edges = carried.edges(&report.sharp_curve_edges);
         report.curve_edges = carried.carry(report.curve_edges.iter().copied());
         report.creases = carried.carry(report.creases.iter().copied());
-        if !report.face_groups.is_empty() {
-            report.face_groups = carried.faces.iter().map(|&f| report.face_groups[f as usize]).collect();
+        if let Some(groups) = guides.groups {
+            report.face_groups = crate::remesher::groups_under(&mesh, &crate::spatial::Bvh::build(input), groups);
         }
         // The poles of the chains that tell them: which vertices are irregular
         // changed along the plane, and so did where they are on the input.
@@ -589,6 +594,7 @@ impl RemeshConfig {
         writeln!(text, "draft = {}", self.draft).unwrap();
         writeln!(text, "closing_work = {}", self.closing_work).unwrap();
         writeln!(text, "merge_singularities = {}", self.merge_singularities).unwrap();
+        writeln!(text, "group_lines = {}", self.group_lines).unwrap();
         writeln!(text, "quality = {}", self.quality).unwrap();
         writeln!(text, "faces = {}", self.faces).unwrap();
         writeln!(text, "slow_time_limit = {}", self.slow_time_limit).unwrap();
@@ -733,6 +739,10 @@ const SETTINGS: &[(&str, Setter)] = &[
     }),
     ("merge_singularities", |config, value| {
         config.merge_singularities = parsed(value, "true or false")?;
+        Ok(())
+    }),
+    ("group_lines", |config, value| {
+        config.group_lines = parsed(value, "true or false")?;
         Ok(())
     }),
     ("quality", |config, value| {

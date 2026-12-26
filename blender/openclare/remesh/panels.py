@@ -14,7 +14,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors, old_data
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import computed, convert, curves, density_panel, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
+from . import computed, convert, curves, density_panel, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shading_panel, shown
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
@@ -390,8 +390,8 @@ class OPENCLARE_PT_shape_presets(PresetPanel, bpy.types.Panel):
 
 class SourcePanel(PlacedPanel):
     """A block of the panel of an object to remesh, in the order of
-    `bl_order`: what is read on the object, what the engine does, what comes
-    out, and the button."""
+    `bl_order`: what is read on the object, what the engine does, and the
+    button."""
 
     bl_parent_id = PANEL
 
@@ -563,34 +563,13 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
         quads_only.prop(settings, "volume_fit", slider=True, icon=experimental.ICON)
 
 
-class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
-    """What the result carries, and how it is shaded"""
-
-    bl_label = "Output"
-    bl_idname = "OPENCLARE_PT_output"
-    bl_order = 2
-
-    def draw_settings(self, context, layout, owner, settings):
-        # What Decimate does not follow.
-        followed = layout.column()
-        followed.active = not decimating(settings)
-        carried = followed.column(heading="Carry", align=True)
-        if experimental.shown():
-            carried.prop(settings, "export_materials", icon=experimental.ICON)
-        carried.prop(settings, "export_sharp_edges", text="Sharp")
-        followed.prop(settings, "shading", expand=True)
-        # The Flat Parts Angle of the panel Density.
-        if settings.shading == "BY_ANGLE":
-            followed.prop(settings, "hard_edge_angle", text="Angle")
-
-
 class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
     """The button, under all the settings"""
 
     bl_label = "Remesh to Quads"
     bl_idname = "OPENCLARE_PT_go"
     bl_options = {"HIDE_HEADER"}
-    bl_order = 3
+    bl_order = 2
 
     def draw(self, context):
         owner = object_to_remesh(context)
@@ -647,9 +626,9 @@ CLASSES = (
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,
     OPENCLARE_PT_engine,
-    OPENCLARE_PT_output,
     OPENCLARE_PT_go,
     OPENCLARE_PT_poles,
+    *shading_panel.CLASSES,
 )
 
 

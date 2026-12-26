@@ -29,9 +29,10 @@ SHAPES = {
                          hard_edge_angle=math.radians(30.0),
                          follow_curvature=0.02, fewer_irregular=2.0, volume_fit=1.0),
 }
-# The settings a preset of the shape holds, from the panels Density and
-# openclare. The type, the number, the sizes and the paint are the object's.
-SHAPE_NAMES = [*SHAPES["organic"], "shading"]
+# The settings a preset of the shape holds, from the panels Density,
+# openclare and Shading. The type, the number, the sizes and the paint are the
+# object's.
+SHAPE_NAMES = [*SHAPES["organic"], "shading", "shading_angle"]
 # Where the presets of the shape are: those the add-on ships, Default and
 # one for each kind of object (presets/ here), and those a user saves, under
 # presets/ in Blender's own folder.
@@ -81,6 +82,12 @@ def paint_changed(settings):
     from .density import painted_on
 
     painted_on(settings.id_data)
+    generations.settings_written(settings.id_data)
+
+
+def shading_changed(settings):
+    """The result shown is shaded anew, with no other remesh."""
+    shown.shade(settings.id_data)
     generations.settings_written(settings.id_data)
 
 
@@ -480,7 +487,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         name="Flat Parts Angle",
         description="An edge of the object sharper than this bounds a flat part, and is never inside one face. It is "
         "a hard edge too: drawn by Openclare Inspect, kept by Snap to Hard Edges, made a curve by Enable Remesh "
-        "Project, and shaded sharp by Shading By Angle",
+        "Project",
         subtype="ANGLE",
         default=math.radians(30.0),
         min=0.0,
@@ -491,15 +498,22 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         name="Shading",
         description="How the faces of the result are shaded",
         items=[
-            (
-                "BY_ANGLE", "By Angle",
-                "Smooth, but sharp across the edges sharper than the angle of the hard edges: a sculpt stays "
-                "smooth, a mechanical part keeps its edges crisp",
-            ),
+            ("BY_ANGLE", "By Angle", "Smooth, but sharp across the edges sharper than Angle"),
             ("SMOOTH", "Smooth", "Every face smooth"),
             ("FLAT", "Flat", "Every face flat"),
         ],
         default="BY_ANGLE",
+        update=lambda settings, context: shading_changed(settings),
+    )
+    shading_angle: bpy.props.FloatProperty(
+        options=set(),
+        name="Angle",
+        description="An edge of the result sharper than this is shaded sharp",
+        subtype="ANGLE",
+        default=math.radians(30.0),
+        min=0.0,
+        max=math.pi,
+        update=lambda settings, context: shading_changed(settings),
     )
     follow_curvature: bpy.props.FloatProperty(
         options=set(),
@@ -609,26 +623,6 @@ class OpenclareSettings(bpy.types.PropertyGroup):
             ("Z", "Z", "The plane across the object's Z axis"),
         ],
         default="NONE",
-    )
-    export_materials: bpy.props.BoolProperty(
-        options=set(),
-        name="Materials",
-        description=(
-            "Give each quad of the result the material of the surface it lies on, and keep the borders "
-            "between materials as lines of edges where that can be done. Has no effect on an object of "
-            "one material"
-        ),
-        default=True,
-    )
-    export_sharp_edges: bpy.props.BoolProperty(
-        options=set(),
-        name="Sharp Edges",
-        description=(
-            "Mark as sharp the edges of the result along an edge marked sharp on the original, and along a "
-            "curve marked Sharp: the marks you made, and no other. A hard edge found by its angle is followed, "
-            "not marked"
-        ),
-        default=True,
     )
 
 

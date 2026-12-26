@@ -25,7 +25,7 @@ import textwrap
 import bpy
 
 from ..base.objects import object_of, object_to_remesh
-from . import convert, curves, experimental, picker, settings as remesh_settings, shown
+from . import convert, curves, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -144,12 +144,12 @@ class Answers:
     followed, None for those the object follows (or none)."""
 
     def __init__(self, preset="Default", count=DEFAULT_COUNT, size=None, symmetry="NONE", hard=None, sharp=None,
-                 materials=True, overlay=None):
+                 overlay=None):
         self.preset, self.count, self.size, self.symmetry = preset, count, size, symmetry
         guides = guides_of(preset)
         self.hard = guides[0] if hard is None else hard
         self.sharp = guides[1] if sharp is None else sharp
-        self.materials, self.overlay = materials, overlay
+        self.overlay = overlay
 
     @property
     def triangles(self):
@@ -167,7 +167,6 @@ def enable(owner, answers):
     shown.forget(owner)
     for name, value in values_of(answers.preset).items():
         setattr(settings, name, value)
-    settings.export_materials = answers.materials
     settings.symmetry = answers.symmetry
     if answers.overlay is not None:
         remesh_settings.set_followed(settings, answers.overlay)
@@ -228,7 +227,6 @@ def preset_changed(self, _context):
     """The guides start from the preset the shape and the use pick."""
     name = preset_of(self.source, self.use)
     self.hard, self.sharp = guides_of(name)
-    self.materials = True
 
 
 class OpenclareSetup(bpy.types.PropertyGroup):
@@ -244,7 +242,6 @@ class OpenclareSetup(bpy.types.PropertyGroup):
     hard: bpy.props.BoolProperty(name="Hard edges")
     sharp: bpy.props.BoolProperty(name="Edges marked Sharp")
     curves: bpy.props.BoolProperty(name="Curves drawn on the mesh", default=True)
-    materials: bpy.props.BoolProperty(name="Materials", default=True)
 
 
 def overlay_names(owner):
@@ -265,7 +262,6 @@ def answers_of(owner, state):
         symmetry=state.symmetry,
         hard=state.hard and not tris,
         sharp=state.sharp and not tris,
-        materials=state.materials,
         overlay=None if not names or tris else (curves.followed(owner) or names) if state.curves else [],
     )
 
@@ -434,9 +430,6 @@ def draw_guides(layout, owner, state, context):
          "Followed by the quads: the curves of the Mesh Overlay of the mesh." if names else
          "The mesh has no Mesh Overlay yet: the first curve drawn with Draw on Mesh is followed.",
          bool(names) and not tris),
-        ("materials", "Materials",
-         "Each quad gets the material under it; borders between materials stay lines of edges.",
-         experimental.shown()),
     )
     for prop, label, sub, offered in rows:
         box = layout.box().column(align=True)

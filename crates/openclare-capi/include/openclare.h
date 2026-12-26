@@ -105,8 +105,9 @@ typedef int32_t (*OpenclareOnStage)(const char *stage, void *user);
  * - density: NULL, or one weight per vertex from 0 (least dense) to 1 (most
  *   dense).
  * - triangle_groups: NULL, or a group for each triangle (its material, say).
- *   The quad mesh has a line of edges where two groups meet, and
- *   openclare_result_copy_face_groups gives the group of each of its faces.
+ *   openclare_result_copy_face_groups gives the group of each face of the
+ *   quad mesh, which has a line of edges where two groups meet, unless the
+ *   settings say group_lines = false.
  * - edges, edge_count: NULL and 0, or edge_count edges of the mesh, two
  *   vertices each, for the quad mesh to have lines of edges along and keep
  *   as hard edges, whatever their angle: the edges a modeller marked sharp,

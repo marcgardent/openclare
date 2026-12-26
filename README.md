@@ -77,10 +77,10 @@ Each setting and tool is stable or experimental: [docs/FEATURES.md](docs/FEATURE
 and what an experimental one lacks.
 
 The panel *Density* says which faces are made, how many or how large, and where they are smaller
-([docs/DENSITY.md](docs/DENSITY.md)). Under it, the panel *openclare* has three blocks, and the
+([docs/DENSITY.md](docs/DENSITY.md)). Under it, the panel *openclare* has two blocks, and the
 button under them: *Input*, the curves the remesh follows; *Remesh*, what the engine does
-(symmetry, curvature, poles, volume); *Output*, the materials and marks the result carries, and
-its shading.
+(symmetry, curvature, poles, volume). Last, the panel *Shading* says how the faces of the result
+are shaded ([docs/SHADING.md](docs/SHADING.md)).
 
 | Setting | What it does |
 |---|---|
@@ -93,10 +93,8 @@ its shading.
 | Make Editable | Writes the density of *Auto* into a new vertex group, *Density*, and goes to *Manual*, to paint on top with *Weight Paint*. The arrow beside it picks a vertex group the object has already. *Back to Auto* goes back to the shape, and leaves the group on the object |
 | Vertex Group | In *Manual*: the group painted in Weight Paint. Faces are smallest where the weight is 1, largest where it is 0 |
 | Factor | In *Manual*, by number: how many times more faces a weight of 1 gets than a weight of 0, for the same area |
-| Carry: Materials | Each quad gets the material of the surface it lies on, and the borders between materials are kept as lines of edges where that can be done |
-| Carry: Sharp | On by default. The edges of the result along an edge marked sharp on the object, and along a curve marked *Sharp*, are marked sharp: the marks you made, and no other. A hard edge found by its angle is followed, not marked. No crease weight is given: the result is the low poly, not a cage to subdivide |
 | Symmetry | *None*, *X*, *Y* or *Z*: the quads come out the same on both sides of the plane through the origin of the object across that axis, in the object's own axes, with a loop of edges on the plane. The object must be the same on both sides; one that is not is refused, and said why |
-| Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Adaptive, Adaptive Size, Quads per Turn, Quads Around Thin Parts, Flat Parts Angle, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships *Default*, which sets them all back to their defaults, and one for each kind of object: *Organic* (sculpts, characters), *Hard Surface* (mechanical parts), *Animation* (meshes meant to deform), *Scan* (noisy scans) and *Low Poly* (game assets); each differs from *Default* in a setting that is not experimental |
+| Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Adaptive, Adaptive Size, Quads per Turn, Quads Around Thin Parts, Flat Parts Angle, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading and its Angle), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships *Default*, which sets them all back to their defaults, and one for each kind of object: *Organic* (sculpts, characters), *Hard Surface* (mechanical parts), *Animation* (meshes meant to deform), *Scan* (noisy scans) and *Low Poly* (game assets); each differs from *Default* in a setting that is not experimental |
 | Adaptive Size | In *Auto*, by number: how much the size of the faces follows the curvature: at 0 % the bends of the shape do not count; towards 100 % the faces get smaller where the shape bends and larger where it is flat |
 | Quads per Turn | In *Auto*, by size: the quads that go round a cylinder, whatever its radius: where the shape bends, the quads are as small as it takes for that many to go round, between the largest and the smallest. 0 does not look at how the shape bends |
 | Quads Around Thin Parts | The fewest quads that go round a thin part, a finger, for it to keep its volume. 0 does not look at thickness |
@@ -104,7 +102,12 @@ its shading.
 | Follow Curvature | How strongly the edges are drawn along the directions in which the shape bends, against how smoothly they flow |
 | Fewer Irregular Vertices | Irregular vertices closer than this many quads to one of the opposite kind are cancelled with it: fewer of them, for meshes meant to deform |
 | Volume Fit | How far the vertices leave the surface at the very end, for the mesh to keep the volume of the shape |
-| Shading | How the faces of the result are shaded. *By Angle* (the default): smooth, but sharp across the edges sharper than its *Angle*, so a sculpt stays smooth and a mechanical part keeps its edges crisp. *Smooth*: every face smooth. *Flat*: every face flat |
+| Shading | The menu in the header of *Shading*: how the faces of the draft and of the refined mesh are shaded, seen at once, with no other remesh. *By Angle* (the default): smooth, but sharp across the edges sharper than its *Angle*, so a sculpt stays smooth and a mechanical part keeps its edges crisp. *Smooth*: every face smooth. *Flat*: every face flat. Applying the modifier writes the shading into the mesh: with *By Angle*, the edges sharper than *Angle* are then marked sharp |
+
+Each face of the result takes the material of the surface it lies on. The edges along a curve
+marked *Sharp* are marked sharp, those along one marked *Seam* are seams, and no other: a mark, or a
+border between two materials, is followed once *Computed Mesh Overlay* has made a curve of it. No
+crease weight is given.
 
 An object scaled differently along its axes is remeshed as it is seen: its quads come out
 square in the scene.
@@ -162,9 +165,8 @@ is changed: to go on with that work, use the version of openclare that made it.
 Under the settings, the panel says how the last run went: how many quads, and, as a warning, what
 did not go as asked (far fewer quads than asked for, a part that could not be meshed, hard edges
 let go, halves of a symmetric result that meet across their quads).
-A *SubD Cage* is an object of its own: its panel names
-the original, the arrow selects it, and *Remesh Again* remeshes the original with the settings it
-has now, in place of the result, which keeps its name and place.
+A *SubD Cage* is shown subdivided twice. Applying the modifier gives the cage itself, with a
+*Subdivision Surface* modifier of Blender at the same two levels.
 
 ## Further
 

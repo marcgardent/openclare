@@ -32,7 +32,6 @@ SETTINGS = {
     "follow_curvature": (BETA, None),
     "fewer_irregular": (BETA, None),
     "volume_fit": (BETA, None),
-    "export_materials": (BETA, False),
 }
 # The values of a setting that are experimental where its others are not:
 # the level of each, and the value the engine is given in its place while it

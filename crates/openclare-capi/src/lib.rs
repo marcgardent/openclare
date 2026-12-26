@@ -455,9 +455,10 @@ impl GuideArrays {
 /// - `density`: null, or one weight per vertex from 0 (least dense) to 1
 ///   (most dense).
 /// - `triangle_groups`: null, or a group for each of the `triangle_count`
-///   triangles: its material, say. The quad mesh has a line of edges where
-///   two groups meet, and [`openclare_result_copy_face_groups`] gives the
-///   group of each of its faces.
+///   triangles: its material, say. [`openclare_result_copy_face_groups`]
+///   gives the group of each face of the quad mesh, which has a line of
+///   edges where two groups meet, unless the settings say
+///   `group_lines = false`.
 /// - `edges`, `edge_count`: null and 0, or `edge_count` edges of the mesh,
 ///   two vertices each, for the quad mesh to have lines of edges along and
 ///   keep as hard edges, whatever their angle: the edges a modeller marked

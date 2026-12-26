@@ -76,13 +76,13 @@ for name in ("Default", "Organic", "Animation", "Hard Surface", "Low Poly", "Sca
     assert setup.preset_values(name)["adaptive"] == (name != "Hard Surface"), name
 assert setup.angle_of("Low Poly") == 40 and setup.angle_of("Organic") == 30
 
-# Animation, symmetry X, Sharp followed, no materials, a size picked.
-state.symmetry, state.materials = "X", False
+# Animation, symmetry X, Sharp followed, a size picked.
+state.symmetry = "X"
 setup.STATE["size"] = 0.25
 answers = setup.answers_of(owner, state)
 setup.enable(owner, answers)
 settings = owner.oc1_settings
-assert settings.symmetry == "X" and not settings.export_materials and answers.sharp and not answers.hard
+assert settings.symmetry == "X" and answers.sharp and not answers.hard
 assert settings.fewer_irregular == 3.0
 near(settings.largest_quad, 0.25, "Largest picked")
 setup.close(restore=False)
@@ -97,7 +97,7 @@ near(owner.oc1_settings.largest_quad, square_size(owner, 1000), "Largest of 1,00
 assert owner.oc1_settings.quads_per_turn == 8 and owner.oc1_settings.quads == 1000
 setup.close(restore=False)
 
-# 3D print: Decimate, a number of triangles, no guide followed but materials.
+# 3D print: Decimate, a number of triangles, no guide followed.
 owner = fresh()
 setup.restart(owner)
 state.use, state.density = "print", "10000"
@@ -192,6 +192,6 @@ assert Background.in_place(click, owner), "triangles go into the object, as its 
 owner.oc1_settings.density_type = "QUAD_POLYCOUNT"
 assert Background.in_place(click, owner)
 owner.oc1_settings.density_type = "CAGE_POLYCOUNT"
-assert not Background.in_place(click, owner)
+assert Background.in_place(click, owner), "a cage goes into the object, shown subdivided"
 
 print("SETUP OK")

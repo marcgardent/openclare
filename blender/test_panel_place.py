@@ -17,8 +17,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.remesh import extend, panels, place, setup  # noqa: E402
 
-BLOCKS = ("input", "engine", "output", "go", "poles")
-TOP = ("add", "forms", "density", "computed", "panel")
+BLOCKS = ("input", "engine", "go", "poles")
+TOP = ("add", "forms", "density", "computed", "panel", "shading")
 
 
 class PRO_PT_hung(bpy.types.Panel):
@@ -73,7 +73,7 @@ def expect_all_at(space, region, context, category):
         said = tuple(getattr(cls, name, "") for name in ("bl_space_type", "bl_region_type"))
         assert said == (space, region), (cls, said)
     assert panel("panel").bl_context == context and getattr(panel("panel"), "bl_category", "") == category
-    assert [panel(name).bl_order for name in BLOCKS[:4]] == [0, 1, 2, 3] and PRO_PT_hung.bl_order == 5
+    assert [panel(name).bl_order for name in BLOCKS[:3]] == [0, 1, 2] and PRO_PT_hung.bl_order == 5
     assert panel("mesh_overlays").bl_context == "data" and panel("inspect").bl_space_type == "VIEW_3D"
     # Under openclare's own panel in the sidebar.
     assert panel("inspect").bl_order > getattr(panel("panel"), "bl_order", 0)

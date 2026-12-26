@@ -8,6 +8,11 @@ nothing else is seen or listed. It is Blender's own: the choice is undone as
 any other, and Apply makes the model shown the mesh of the object. Nothing
 watches the menu; the mesh of the object is never touched.
 
+The same modifier shades the draft and the refined mesh as the settings of
+the object say (`shade`; docs/SHADING.md), and subdivides a cage: a change of
+the shading is one of its inputs, no other remesh. What Apply makes of a cage
+is put right by `cage`.
+
 An object duplicated in Blender, or pasted, keeps the models it has: the
 copy points to the same holders, and each object shows them where it is.
 What then changes the models of one of them, a remesh, new forms, their
@@ -20,6 +25,8 @@ What reads the object reads its own shape: a remesh shows the source
 first (`ensure_source`), the tools that draw on it read its mesh while
 another model is shown (`evaluated`).
 """
+
+import math
 
 import bpy
 
@@ -38,16 +45,67 @@ HELD = {"Forms": keys.FORMS, "Draft": keys.DRAFT, "Refined": keys.REFINED}
 WRITTEN = set()
 
 
+# The models the shading acts on: the results.
+SHADED = ("Draft", "Refined")
+# The inputs of the modifier that shade a result, each with the type of its
+# socket and what it says. The panel Shading sets them: the modifier does not
+# show them.
+SHADING = {
+    "Smooth": ("NodeSocketBool", "The faces of the result are smooth"),
+    "Angle": ("NodeSocketFloat", "The edges of the result sharper than this are sharp"),
+    "Subdivisions": ("NodeSocketInt", "How many times the refined mesh, a cage, is subdivided"),
+}
+
+
+def _subdivided(tree, geometry, given, at):
+    """The node of `tree`, at the place `at`, that subdivides the `geometry`
+    of the refined mesh, its creases used, by the inputs `given`: its
+    output."""
+    nodes, links = tree.nodes, tree.links
+    creases = nodes.new("GeometryNodeInputNamedAttribute")
+    creases.data_type = "FLOAT"
+    creases.inputs["Name"].default_value = "crease_edge"
+    subdivision = nodes.new("GeometryNodeSubdivisionSurface")
+    links.new(geometry, subdivision.inputs["Mesh"])
+    links.new(given.outputs["Subdivisions"], subdivision.inputs["Level"])
+    links.new(creases.outputs["Attribute"], subdivision.inputs["Edge Crease"])
+    subdivision.location, creases.location = at, (at[0] - 100, at[1] - 180)
+    return subdivision.outputs["Mesh"]
+
+
+def _shaded(tree, geometry, given, at):
+    """The nodes of `tree` that shade the `geometry` of a result by the inputs
+    `given`, the first at the place `at`: the output of the last."""
+    nodes, links = tree.nodes, tree.links
+    faces = nodes.new("GeometryNodeSetShadeSmooth")
+    links.new(geometry, faces.inputs["Geometry"])
+    links.new(given.outputs["Smooth"], faces.inputs["Shade Smooth"])
+    # The marks of the result stay: the sharper edges add to them.
+    angle, sharper = nodes.new("GeometryNodeInputMeshEdgeAngle"), nodes.new("FunctionNodeCompare")
+    sharper.data_type, sharper.operation = "FLOAT", "GREATER_THAN"
+    links.new(angle.outputs["Unsigned Angle"], sharper.inputs["A"])
+    links.new(given.outputs["Angle"], sharper.inputs["B"])
+    edges = nodes.new("GeometryNodeSetShadeSmooth")
+    edges.domain = "EDGE"
+    edges.inputs["Shade Smooth"].default_value = False
+    links.new(faces.outputs["Geometry"], edges.inputs["Geometry"])
+    links.new(sharper.outputs["Result"], edges.inputs["Selection"])
+    for column, (node, below) in enumerate(((faces, angle), (edges, sharper))):
+        node.location = at[0] + 200 * column, at[1]
+        below.location = at[0] + 200 * column - 100, at[1] - 180
+    return edges.outputs["Geometry"]
+
+
 def group(choices=CHOICES):
     """The node group of the modifier for the models `choices` (the source
     and those held), made once per file: the menu offers no model that
     does not exist."""
-    offered = ", ".join(choices[1:])
+    offered = "shaded " + ", ".join(choices[1:])
     there = next((tree for tree in bpy.data.node_groups
                   if tree.library is None and tree.get(keys.NODE_GROUP) == offered), None)
     if there is not None:
         return there
-    tree = bpy.data.node_groups.new(f"{GROUP} ({offered})", "GeometryNodeTree")
+    tree = bpy.data.node_groups.new(f"{GROUP} ({', '.join(choices[1:])})", "GeometryNodeTree")
     tree[keys.NODE_GROUP] = offered
     sockets = tree.interface
     sockets.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
@@ -55,6 +113,9 @@ def group(choices=CHOICES):
     shown.description = "Which model of the remesh is shown: Apply makes it the mesh of the object"
     for item in HELD:
         sockets.new_socket(item, in_out="INPUT", socket_type="NodeSocketObject")
+    for name, (kind, says) in SHADING.items():
+        asked = sockets.new_socket(name, in_out="INPUT", socket_type=kind)
+        asked.description, asked.hide_in_modifier = says, True
     sockets.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     nodes, links = tree.nodes, tree.links
     given, made = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
@@ -73,9 +134,15 @@ def group(choices=CHOICES):
         # Read in the space of the object that shows the model, wherever it is.
         info.transform_space = "ORIGINAL"
         links.new(given.outputs[item], info.inputs["Object"])
-        links.new(info.outputs["Geometry"], switch.inputs[item])
-        info.location = (-250, 150 - 300 * row)
-    given.location, switch.location, made.location = (-500, 0), (50, 0), (300, 0)
+        info.location = (-250, 150 - 400 * row)
+        read = info.outputs["Geometry"]
+        # Only the refined mesh may be a cage.
+        if item == "Refined":
+            read = _subdivided(tree, read, given, (0, 150 - 400 * row))
+        if item in SHADED:
+            read = _shaded(tree, read, given, (200, 150 - 400 * row))
+        links.new(read, switch.inputs[item])
+    given.location, switch.location, made.location = (-500, 0), (650, 0), (900, 0)
     return tree
 
 
@@ -91,12 +158,24 @@ def applied(owner):
     models stay, the modifier comes back to show one."""
     if owner is None or owner.type != "MESH" or modifier_of(owner) is not None:
         return False
-    counts = _counts(owner.data)
-    return any(held is not None and _counts(held.data) == counts for held in map(lambda n: holder(owner, n), HELD))
+    counts = counts_of(owner.data)
+    return any(held is not None and counts in (counts_of(held.data), counts_of(held.data, levels_of(held.data)))
+               for held in (holder(owner, name) for name in HELD))
 
 
-def _counts(mesh):
-    return len(mesh.vertices), len(mesh.edges), len(mesh.polygons)
+def levels_of(mesh):
+    """How many times the modifier subdivides `mesh`, a model held: 0 but for
+    a cage."""
+    return mesh.get(keys.CAGE, 0)
+
+
+def counts_of(mesh, levels=0):
+    """The vertices, edges and faces of `mesh`, or of it subdivided `levels`
+    times."""
+    vertices, edges, faces, corners = len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops)
+    for _ in range(levels):
+        vertices, edges, faces, corners = vertices + edges + faces, 2 * edges + corners, corners, 4 * corners
+    return vertices, edges, faces
 
 
 def forget(owner):
@@ -178,6 +257,30 @@ def choose(owner, name):
     """Shows the model `name` (one of `CHOICES`), as the menu would."""
     WRITTEN.add(owner.name)
     socket(modifier_of(owner), "Show").value = name
+    owner.update_tag()
+
+
+def shading_of(owner):
+    """The inputs `SHADING` of the modifier of `owner`, by its settings."""
+    settings, refined = owner.oc1_settings, holder(owner, "Refined")
+    return {
+        "Smooth": settings.shading != "FLAT",
+        # No edge is sharper than half a turn.
+        "Angle": settings.shading_angle if settings.shading == "BY_ANGLE" else math.pi,
+        "Subdivisions": levels_of(refined.data) if refined is not None else 0,
+    }
+
+
+def shade(owner):
+    """Shades the results `owner` shows as its settings say."""
+    modifier = modifier_of(owner)
+    if modifier is None:
+        return
+    WRITTEN.add(owner.name)
+    for name, value in shading_of(owner).items():
+        given = socket(modifier, name)
+        if given is not None:
+            given.value = value
     owner.update_tag()
 
 
@@ -369,6 +472,7 @@ def _offer(owner):
         given = socket(modifier, item)
         if given is not None:
             given.value = holder(owner, item)
+    shade(owner)
 
 
 def holders():

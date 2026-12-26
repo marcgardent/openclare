@@ -68,9 +68,8 @@ class Remeshing:
             self.curves, marks = curves.loops_of(original, symmetry_axis(original))
             self.curve_names = curves.names_of(original, symmetry_axis(original))
             given = engine_input(
-                source, BASE_PRESET, engine_settings, density, experimental.value(settings, "export_materials"), copy,
+                source, BASE_PRESET, engine_settings, density, copy,
                 stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
-                sharp_edges=settings.export_sharp_edges,
                 # Retopology makes the low poly, which is not subdivided: no
                 # crease weights, but where faces of many sides would be
                 # rounded off without them, for the cage, made to be
@@ -78,6 +77,7 @@ class Remeshing:
                 creases=of_ngons(settings) or of_cage(settings) or "creases" in extend.needed(original),
                 asked=extend.asked(original),
                 poles=poles.placed(original.data, stretch_of(original)) if experimental.shown() else [],
+                materials=materials_of(evaluated, source),
             )
         except (engine.EngineError, ValueError) as error:
             evaluated.to_mesh_clear()
@@ -157,7 +157,8 @@ class Remeshing:
         report["poles_placed"], report["poles_answered"] = len(given.poles), answered_poles(original, made, given)
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made
-        remeshed = place_result(context, original, mesh, kind_of(original.oc1_settings), report)
+        remeshed = place_result(context, original, mesh, kind_of(original.oc1_settings), report,
+                                self.in_place(original))
         last_report.update(report)
         said, warning = said_of_run(report, bool(self.curves))
         self.report({"WARNING"} if warning else {"INFO"}, said)
@@ -169,7 +170,7 @@ class Remeshing:
         extensions are not called: there is nothing of the engine to give
         them."""
         mesh, report = decimated(context, original)
-        remeshed = place_result(context, original, mesh, ".tris", report)
+        remeshed = place_result(context, original, mesh, ".tris", report, self.in_place(original))
         last_report.clear()
         last_report.update(report)
         self.made_from, self.engine_made = original, None
@@ -190,6 +191,13 @@ class Remeshing:
                 self.report({"WARNING"}, f"openclare: {type(extension).__name__} failed: {error}")
         result[REPORT] = {key: str(value) for key, value in report.items()}
         last_report.update(report)
+
+
+def materials_of(evaluated, mesh):
+    """The materials of the slots of `evaluated`, an evaluated object whose
+    mesh is `mesh`: those linked to the object rather than to its mesh too."""
+    slots = [slot.material for slot in evaluated.material_slots]
+    return slots if len(slots) == len(mesh.materials) else list(mesh.materials)
 
 
 def answered_poles(original, made, given):

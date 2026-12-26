@@ -128,7 +128,7 @@ class OPENCLARE_OT_remesh_again(Background, Remeshing, bpy.types.Operator):
         result[REPORT] = made[REPORT]
         bpy.data.objects.remove(made)
         settings = source_of(result).oc1_settings
-        smooth_by_angle(result, settings.shading, settings.hard_edge_angle)
+        smooth_by_angle(result, settings.shading, settings.shading_angle)
         if previous.users == 0:
             name = previous.name
             bpy.data.meshes.remove(previous)

@@ -150,15 +150,6 @@ def edge_keys(mesh, pairs):
     return ends[:, 0] * count + ends[:, 1], wanted[:, 0] * count + wanted[:, 1]
 
 
-def flag_edges(mesh, attribute, pairs):
-    """Sets the boolean `attribute` of the edges of `mesh` on those given as
-    `pairs` of vertices, off on the others."""
-    of_mesh, wanted = edge_keys(mesh, pairs)
-    flags = numpy.isin(of_mesh, wanted)
-    mesh.edges.foreach_set(attribute, flags)
-    return int(flags.sum())
-
-
 def crease_edges(mesh, pairs, weights):
     """Gives the edges of `mesh` given as `pairs` of vertices their crease
     `weights`, what a Subdivision Surface modifier reads; the others get 0."""
@@ -175,12 +166,11 @@ def crease_edges(mesh, pairs, weights):
     return int((values > 0).sum())
 
 
-def mark_curve_edges(mesh, curve_edges, marks, report, sharp_edges=True):
+def mark_curve_edges(mesh, curve_edges, marks, report):
     """Gives the edges of `mesh` along each curve the marks of that curve:
     `curve_edges` as the engine gives them (the edges, and the index of the
-    curve of each), `marks` the (sharp, seam) of each curve; the Sharp marks
-    only if `sharp_edges`, as Carry Sharp says. They add to the marks
-    there."""
+    curve of each), `marks` the (sharp, seam) of each curve. They add to the
+    marks there."""
     pairs, which = curve_edges
     if not len(which):
         return
@@ -188,7 +178,7 @@ def mark_curve_edges(mesh, curve_edges, marks, report, sharp_edges=True):
     of_mesh, wanted = edge_keys(mesh, pairs)
     order = numpy.argsort(of_mesh)
     found = order[numpy.searchsorted(of_mesh[order], wanted)]
-    for attribute, key, on in (("use_edge_sharp", "curve_sharp_edges", (sharp > 0) & sharp_edges),
+    for attribute, key, on in (("use_edge_sharp", "curve_sharp_edges", sharp > 0),
                                ("use_seam", "curve_seams", seam > 0)):
         if on.any():
             flags = numpy.zeros(len(mesh.edges), bool)
@@ -198,20 +188,12 @@ def mark_curve_edges(mesh, curve_edges, marks, report, sharp_edges=True):
             report[key] = int(on.sum())
 
 
-def segments_of(mesh, pairs):
-    """The edges of `mesh` given as `pairs` of vertices, as their two ends:
-    an array of 64-bit floats, two points of three each per edge."""
-    positions = numpy.empty(3 * len(mesh.vertices), numpy.float32)
-    mesh.vertices.foreach_get("co", positions)
-    return positions.reshape(-1, 3).astype(numpy.float64)[pairs.astype(numpy.int64).reshape(-1, 2)]
-
-
 def along_lines(edges, lines):
-    """Which of `edges` lie along `lines`, both as `segments_of` gives them:
-    an edge does when its ends and its middle are within a tenth of its
-    length of the lines. The edges of a quad mesh along a line of the
-    original have their ends on it; one that only meets it at a corner has
-    its middle half its length off."""
+    """Which of `edges` lie along `lines`, both given by their two ends, two
+    points of three each: an edge does when its ends and its middle are
+    within a tenth of its length of the lines. The edges of a quad mesh along
+    a line of the original have their ends on it; one that only meets it at a
+    corner has its middle half its length off."""
     found = numpy.zeros(len(edges), bool)
     if not len(edges) or lines is None or not len(lines):
         return found
@@ -245,10 +227,3 @@ def along_lines(edges, lines):
             gaps = distance(numpy.array([a, middle, b]), numpy.fromiter(near, numpy.int64))
             found[e] = bool((gaps <= 0.1 * lengths[e]).all())
     return found
-
-
-def marked_lines(source):
-    """The edges of `source` marked sharp, as `segments_of` gives them, in
-    the space of the object (before `stretch`); None if there are none."""
-    pairs = marked_sharp(source)
-    return None if pairs is None else segments_of(source, pairs)

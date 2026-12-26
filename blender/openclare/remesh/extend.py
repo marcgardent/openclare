@@ -29,7 +29,7 @@ the result stays as this add-on made it.
 """
 
 # The keyword arguments of `engine.remesh` this add-on gives itself.
-OWN = {"density", "on_stage", "hard_edges", "creases", "curves", "groups", "edges"}
+OWN = {"density", "on_stage", "creases", "curves", "groups"}
 
 # Those an extension may need switched on: crease weights on the result.
 NEEDABLE = {"creases"}

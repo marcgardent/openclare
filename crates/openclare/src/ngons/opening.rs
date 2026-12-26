@@ -37,6 +37,8 @@ pub struct Opened {
     pub vertices: Vec<u32>,
     pub triangles: Vec<u32>,
     pub(super) lids: Vec<Lid>,
+    /// Whether the input came with groups: each face made is of one.
+    grouped: bool,
     tolerance: f64,
     bend: f64,
 }
@@ -54,7 +56,9 @@ impl FlatNgons {
         let finder = PartFinder::new(self, input, angle, groups, self.flatness * (high - low).length());
         let (part, mut lids) = finder.parts();
         finder.leave_in_sheets(&mut lids, &part);
-        Opened::without(input, lids, &part, finder.tolerance, self.bend.to_radians())
+        let mut opened = Opened::without(input, lids, &part, finder.tolerance, self.bend.to_radians())?;
+        opened.grouped = groups.is_some();
+        Some(opened)
     }
 }
 
@@ -198,6 +202,7 @@ impl Opened {
             vertices: Vec::new(),
             triangles: Vec::new(),
             lids: lids.into_iter().flatten().collect(),
+            grouped: false,
             tolerance,
             bend,
         };
@@ -244,7 +249,7 @@ impl Opened {
                     report.hard_edges.push([a, b]);
                 }
             }
-            if !report.face_groups.is_empty() {
+            if self.grouped {
                 report.face_groups.push(lid.group);
             }
             closing.mesh.faces.push(face);

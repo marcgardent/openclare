@@ -2,11 +2,14 @@
 //! where two of them meet, and says which group each of its faces lies in.
 //! And the mending of the input that comes first.
 
+use openclare::config::Faces;
 use openclare::math::Vec3;
 use openclare::mesh::{Topology, primitives};
 use openclare::metrics::measure;
 use openclare::preprocess::{self, Kind};
-use openclare::{Guides, RemeshConfig, Target, TriMesh};
+use openclare::remesher::Method;
+use openclare::symmetry::Axis;
+use openclare::{Guides, PolyMesh, RemeshConfig, Target, TriMesh};
 
 /// The group of each triangle of `mesh`: 1 where `inside` says so of its
 /// middle, 0 elsewhere.
@@ -54,6 +57,55 @@ fn a_line_of_edges_runs_where_two_groups_meet() {
     assert!(free.guide_edges.is_empty() && free.face_groups.is_empty());
     // As many groups as triangles, or none.
     assert!(config.remesh_guided(&source, &Guides { groups: Some(&groups[1..]), ..Default::default() }).is_err());
+}
+
+/// The group of each face of `mesh` is that of the side of `border`, across
+/// x, its middle lies on; but for those whose middle is next to it.
+fn assert_each_face_is_of_its_side(mesh: &PolyMesh, groups: &[u32], border: f64) {
+    assert_eq!(groups.len(), mesh.faces.len());
+    for (face, &group) in mesh.faces.iter().zip(groups) {
+        let x = face.iter().map(|&v| mesh.positions[v as usize].x).sum::<f64>() / face.len() as f64;
+        if (x - border).abs() > 0.05 {
+            assert_eq!(group, (x < border) as u32, "a face at x = {x:.2}");
+        }
+    }
+}
+
+#[test]
+fn without_group_lines_each_face_still_has_its_group() {
+    let ball = primitives::icosphere(4);
+    let border = 0.3;
+    let groups = groups_of(&ball, |p| p.x < border);
+    let guides = Guides { groups: Some(&groups), ..Default::default() };
+    let quads = RemeshConfig { group_lines: false, ..RemeshConfig::for_organic(Target::QuadCount(600)) };
+    // On both sides of a plane of symmetry too, though the groups are not
+    // the same on both.
+    let symmetric = RemeshConfig { symmetry: Some(Axis::X), ..quads.clone() };
+    let triangles = RemeshConfig { method: Method::Triangles, ..quads.clone() };
+    for config in [quads.clone(), symmetric, triangles] {
+        let (mesh, report) = config.remesh_guided(&ball, &guides).unwrap();
+        // The line down the plane of symmetry is one of its own.
+        let along = if config.symmetry.is_some() { 0 } else { report.guide_edges.len() };
+        assert_eq!(along, 0, "edges along a border");
+        assert_each_face_is_of_its_side(&mesh, &report.face_groups, border);
+    }
+    // The faces are those of a ball of one group: the groups change nothing.
+    let (free, _) = quads.remesh_guided(&ball, &Guides::default()).unwrap();
+    let (mesh, _) = quads.remesh_guided(&ball, &guides).unwrap();
+    assert_eq!((free.positions, free.faces), (mesh.positions, mesh.faces));
+}
+
+#[test]
+fn a_shape_of_flat_parts_alone_has_its_groups() {
+    // A cube as six faces of many sides, which no chain meshes: each still
+    // says its group.
+    let cube = primitives::cube(4);
+    let groups = groups_of(&cube, |p| p.x < -0.99 * cube.positions.iter().fold(0.0, |most: f64, p| most.max(p.x)));
+    assert!(groups.contains(&1));
+    let config = RemeshConfig { faces: Faces::Ngons, ..RemeshConfig::for_hard_surface(Target::QuadCount(300)) };
+    let (mesh, report) = config.remesh_guided(&cube, &Guides { groups: Some(&groups), ..Default::default() }).unwrap();
+    assert_eq!((mesh.faces.len(), report.face_groups.len()), (6, 6));
+    assert_eq!(report.face_groups.iter().sum::<u32>(), 1);
 }
 
 #[test]

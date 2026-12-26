@@ -12,7 +12,7 @@ use super::hard_edges::{HardEdgeFinder, Prepared, Stitched};
 use super::pieces::curves_by_piece;
 use super::poles::{group_borders, poles_of};
 use super::sizes::{WorkSize, sharp_request};
-use super::{Guides, Method, Remesher};
+use super::{Guides, Method, Remesher, groups_under, middle_of};
 
 /// Tuning of the quad-layout chain: what the configuration does not cover.
 #[derive(Clone, Debug)]
@@ -76,7 +76,7 @@ impl Remesher for QuadLayout {
             None => guides.groups.map(<[u32]>::to_vec),
         };
         let mut lines = guides.lines.to_vec();
-        if let Some(groups) = &groups {
+        if let Some(groups) = groups.as_ref().filter(|_| config.group_lines) {
             lines.extend(group_borders(stitched, groups));
         }
         let guides = &Guides { density: density.as_deref(), lines: &lines, groups: None, ..*guides };
@@ -91,12 +91,11 @@ impl Remesher for QuadLayout {
             // of that group lies across a border between two.
             let surface = Bvh::build(stitched);
             let group_at = |p: Vec3| surface.closest_point(p).map_or(0, |hit| groups[hit.triangle as usize]);
-            for face in &mesh.faces {
-                let middle = face.iter().map(|&v| mesh.positions[v as usize]).sum::<Vec3>() / face.len() as f64;
-                let group = group_at(middle);
+            report.face_groups = groups_under(&mesh, &surface, groups);
+            for (face, &group) in mesh.faces.iter().zip(&report.face_groups) {
+                let middle = middle_of(&mesh, face);
                 let inside = |&v: &u32| group_at(middle.lerp(mesh.positions[v as usize], 0.8));
                 report.faces_across_groups += face.iter().any(|v| inside(v) != group) as usize;
-                report.face_groups.push(group);
             }
         }
         Ok((mesh, report))

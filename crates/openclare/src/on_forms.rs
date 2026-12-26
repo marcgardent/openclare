@@ -24,7 +24,7 @@ use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::Report;
 use crate::recorder::Recorder;
-use crate::remesher::Guides;
+use crate::remesher::{Guides, groups_under};
 use crate::spatial::Bvh;
 use crate::symmetry::Axis;
 
@@ -58,6 +58,9 @@ impl RemeshConfig {
         let vertex_of: Vec<Option<u32>> =
             report.poles.iter().map(|pole| vertices.closest_point(pole.position).map(|hit| hit.triangle)).collect();
         laid_on(&mut mesh, source, &surface, self.symmetry);
+        if let Some(groups) = guides.groups {
+            report.face_groups = groups_under(&mesh, &surface, groups);
+        }
         for (pole, vertex) in report.poles.iter_mut().zip(vertex_of) {
             if let Some(hit) = vertex.and_then(|v| surface.closest_point(mesh.positions[v as usize])) {
                 let [a, b, c] = source.triangles[hit.triangle as usize];

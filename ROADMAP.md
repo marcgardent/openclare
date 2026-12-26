@@ -21,7 +21,7 @@ default value. The command line has no levels: all its options are there.
 
 ### The add-on: remeshing
 
-The panels *Density* and *openclare* of the Properties editor, on the tab of the modifiers
+The panels *Density*, *openclare* and *Shading* of the Properties editor, on the tab of the modifiers
 ([FEATURES.md](docs/FEATURES.md)).
 
 | Name | Level | What it is | What it lacks |
@@ -30,8 +30,7 @@ The panels *Density* and *openclare* of the Properties editor, on the tab of the
 | **Fewer poles** | Beta | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
 | **Volume fit** | Beta | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
 | **N-gons** | Beta | *N-gon Polycount*, *N-gon Size*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
-| **SubD cage** | Alpha | *Cage Polycount*, *Cage Size*: a low cage for a Subdivision Surface, delivered with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner, delivered with its modifier; follows no hard edge, curve, pole, symmetry or material; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
-| **Material borders** | Beta | *Carry*: *Materials*, a line of edges between two | mostly let go on a real model (#47) |
+| **SubD cage** | Alpha | *Cage Polycount*, *Cage Size*: a low cage for a Subdivision Surface, shown subdivided and applied with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner; follows no hard edge, curve, pole, symmetry or border between materials; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
 | **Live patches** | Alpha | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
 | **Poles** | Beta | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
 | **Poles tool** | Beta | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
@@ -65,7 +64,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | **Thin parts** | `--quads-around`: the fewest quads round a thin part | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
 | **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as the sizes of the panel *Density* (#253) |
 | **Edge length** | `--edge-length`: a length of edge instead of a number of quads | older than sizes, not on the bench |
-| **Group borders** | `--groups`: a line of edges between two | as *Materials* (#47) |
+| **Group borders** | `--groups`: a line of edges between two, off with `--no-group-lines` | as *Materials* of *Computed Mesh Overlay* (#47) |
 | **Curves** | `--curves`: lines for the quad mesh to have edges along, read from a file | as the curves (#196, #44) |
 | **Poles** | `--poles`, `--poles-out`: poles placed by hand, read from a file, and the poles of the result written | as the poles of the add-on (#450) |
 | **N-gons** | `--faces ngons`, `--creases-out`: the flat parts as faces of many sides, and the creases to set on them | as the N-gons of the add-on |
@@ -102,7 +101,7 @@ order:
 | 4 | The poles of the project and the *Poles* tool; `--poles`, `--poles-out` | measured on the bench, tried by artists, their remarks settled; the poles the engine adds or removes shown | #450 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit*; the presets shipped | defaults tuned on the corpus; no reach folds a quad; the volume kept after subdivision | #21, #33, #72, #448 |
 | 6 | `--method triangles` | no triangle cuts through another on the models of [TRIANGLES.md](docs/TRIANGLES.md) | #449 |
-| 7 | *Materials*, the lines between them; `--groups` | the borders between materials kept on a real model, the author's car first | #47 |
+| 7 | *Materials* of *Computed Mesh Overlay*; `--groups` | the borders between materials kept on a real model, the author's car first | #47 |
 | 8 | The add-on on macOS | run in Blender, notarized | #110 |
 
 The other experimental features are tools to look into the chain (`field`, `tmesh`,

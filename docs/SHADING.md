@@ -2,8 +2,7 @@
 
 *[Version française](SHADING.fr.md)*
 
-Decided by Marc on 25 December 2026, not written yet: until it is, the settings of the block *Output* described in the
-[README](../README.md) apply.
+Decided by Marc on 25 December 2026.
 
 ## The panel
 

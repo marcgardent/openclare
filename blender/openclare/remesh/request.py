@@ -10,7 +10,6 @@ import numpy
 from ..base import engine
 from ..base.objects import stretch_of
 from . import experimental
-from .edges import marked_lines, marked_sharp
 from .settings import asks_sizes, contrast_of, of_cage, output_of, painted_by, shape_of, sizes_of
 
 
@@ -140,18 +139,18 @@ class EngineInput:
 
 
 def engine_input(
-    source, preset, settings, density=None, materials=False, copy=False, sharp=False, stretch=None, curves=(),
-    sharp_edges=False, creases=False, asked=None, curve_marks=(), poles=(),
+    source, preset, settings, density=None, copy=False, stretch=None, curves=(), creases=False, asked=None,
+    curve_marks=(), poles=(), materials=None,
 ):
     """The `EngineInput` of `quads_of`. With `copy`, the arrays of `source`
     are copied out, so that the run does not depend on `source` living as
     long as it does; otherwise they are read in place where they can be.
-    `sharp` gives the engine the edges marked sharp, kept as hard edges;
     `stretch`, if given, the three factors the positions are multiplied by
     (see `stretch_of`), which copies them, and the curves with them.
     `asked` is what more the engine is to give, for an add-on that includes
     this one (see `extend`). `poles` are the poles placed by hand, as
-    `poles.placed` gives them."""
+    `poles.placed` gives them. `materials` are those of the slots of the
+    object, where they are not those of `source`."""
     source.calc_loop_triangles()
     vertices, corners, triangles = len(source.vertices), len(source.loops), len(source.loop_triangles)
     if triangles == 0:
@@ -176,23 +175,26 @@ def engine_input(
         if stretch is not None:
             kept[0].reshape(-1, 3)[:] *= stretch
         addresses = tuple(array.ctypes.data for array in kept)
-    groups = None
-    if materials and len(source.materials) > 1:
-        # The material of each triangle; an object all of one is left alone.
-        groups = numpy.empty(triangles, numpy.int32)
-        source.loop_triangles.foreach_get("material_index", groups)
-        groups = groups.astype(numpy.uint32) if groups.min() != groups.max() else None
+    if materials is None:
+        materials = source.materials
+    # The slot of each triangle, one that is not there read as the last, as
+    # Blender draws it. All of one, the engine is told of none.
+    groups = numpy.empty(triangles, numpy.int32)
+    source.loop_triangles.foreach_get("material_index", groups)
+    groups = numpy.clip(groups, 0, max(len(materials) - 1, 0)).astype(numpy.uint32)
     given = EngineInput()
+    given.one_material = int(groups[0])
+    if (groups == groups[0]).all():
+        groups = None
+    else:
+        # The lines of edges along the borders of the materials are those of
+        # Computed Mesh Overlay, curves as the others.
+        settings = {**settings, "group_lines": "false"}
     given.counts = (vertices, triangles, corners)
     given.addresses, given.kept, given.groups = addresses, kept, groups
     given.preset, given.settings, given.density, given.curves = preset, settings, density, list(curves)
     given.curve_marks, given.poles = list(curve_marks), list(poles)
-    given.sharp_edges, given.creases, given.asked = sharp_edges, creases, dict(asked or {})
-    given.edges = marked_sharp(source) if sharp else None
-    # The edges the user marked sharp, the only ones whose sharp mark the
-    # result carries (with the sharp curves): those found by their angle are
-    # followed, not marked.
-    given.marked_lines = marked_lines(source) if sharp_edges else None
+    given.creases, given.asked = creases, dict(asked or {})
     given.stretch = stretch
     # The forms the remesh is decided on, as `forms.given_of` gives them, or
     # None: then on the source itself.
@@ -202,7 +204,7 @@ def engine_input(
     # The materials the faces of the result take, kept as references: those of
     # the file. The ones an evaluated mesh has are Blender's own copies, freed
     # at a later update of the scene, which a mesh of the file must not hold.
-    given.materials = [None if material is None else material.original for material in source.materials]
+    given.materials = [None if material is None else material.original for material in materials]
     return given
 
 
@@ -222,8 +224,8 @@ def engine_run(given, on_stage=None, on_shape=None, stages=(), hurry=None, on_co
         on_forms = (positions, made)
     return engine.remesh(
         given.addresses[0], vertices, given.addresses[1], triangles, given.addresses[2], corners, given.preset,
-        given.settings, given.density, on_stage, hard_edges=given.sharp_edges, creases=given.creases,
-        curves=given.curves, groups=given.groups, edges=given.edges, curve_edges=bool(given.curve_marks),
+        given.settings, given.density, on_stage, creases=given.creases,
+        curves=given.curves, groups=given.groups, curve_edges=bool(given.curve_marks),
         poles=given.poles, on_shape=on_shape, stages=stages, hurry=hurry, on_count=on_count, forms=on_forms,
         **given.asked,
     )

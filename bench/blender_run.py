@@ -121,7 +121,7 @@ def positions_of(mesh):
 
 def write_source(original, settings, directory):
     """Writes the object as the add-on takes it, and the material of each of
-    its triangles if the add-on passes them on. Returns what was written."""
+    its triangles. Returns what was written."""
     import numpy
 
     evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
@@ -135,7 +135,7 @@ def write_source(original, settings, directory):
                    "source_triangles": len(mesh.loop_triangles), "source_materials": 0}
         # As the add-on does: an object all of one material has no groups.
         groups = numpy.zeros(len(mesh.loop_triangles), numpy.int32)
-        if settings.export_materials and len(mesh.materials) > 1 and len(groups):
+        if len(mesh.materials) > 1 and len(groups):
             mesh.loop_triangles.foreach_get("material_index", groups)
         sidecar = directory / "source.groups"
         if len(groups) and groups.min() != groups.max():

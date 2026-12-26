@@ -18,6 +18,7 @@ use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::Report;
 use crate::preprocess::{GuideCurve, HardEdges};
 use crate::recorder::{Recorder, Silent};
+use crate::spatial::Bvh;
 
 mod hard_edges;
 mod instant;
@@ -57,10 +58,11 @@ pub struct Guides<'a> {
     /// cannot be meshed with all its lines, these are tried alone before
     /// any is let go. The plane of symmetry, drawn into the model.
     pub held: &'a [[Vec3; 2]],
-    /// A group for each triangle of the input: its material, say. Where two
-    /// groups meet the quad mesh has a line of edges, so that no face
-    /// straddles two of them, and the report says which group each face of
-    /// the quad mesh lies in ([`Report::face_groups`]).
+    /// A group for each triangle of the input: its material, say. The report
+    /// says which group each face of the quad mesh lies in
+    /// ([`Report::face_groups`]). With [`RemeshConfig::group_lines`], the
+    /// quad mesh has a line of edges where two groups meet, so that no face
+    /// straddles two of them.
     pub groups: Option<&'a [u32]>,
     /// Poles placed by the user: the quad mesh has an irregular vertex of
     /// that valence there, and places the others it needs freely.
@@ -208,6 +210,18 @@ pub fn chosen(config: &RemeshConfig) -> Arc<dyn Remesher> {
         Some(chain) => Arc::clone(&chain.0),
         None => Arc::from(create(config.method)),
     }
+}
+
+/// The middle of `face`, one of those of `mesh`.
+pub(crate) fn middle_of(mesh: &PolyMesh, face: &[u32]) -> Vec3 {
+    face.iter().map(|&v| mesh.positions[v as usize]).sum::<Vec3>() / face.len() as f64
+}
+
+/// For each face of `mesh`, the group of the triangle of the input under
+/// its middle: `surface` is the input, `groups` that of each triangle.
+pub fn groups_under(mesh: &PolyMesh, surface: &Bvh, groups: &[u32]) -> Vec<u32> {
+    let group_at = |p: Vec3| surface.closest_point(p).map_or(0, |hit| groups[hit.triangle as usize]);
+    mesh.faces.iter().map(|face| group_at(middle_of(mesh, face))).collect()
 }
 
 /// How many pieces are meshed at a time: as many as the machine has cores,

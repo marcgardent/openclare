@@ -15,7 +15,8 @@ from openclare.base import engine
 # The settings the add-on does not have, and what each is when the scene
 # does not say: the collections of curves, and what the result carries.
 CURVES = ("guide_curves", "sharp_curves")
-EXPORTS = {"export_grid_uv": True, "export_atlas_uv": True, "export_sharp_edges": True, "export_creases": True}
+EXPORTS = {name: True for name in ("export_grid_uv", "export_atlas_uv", "export_sharp_edges", "export_materials",
+                                   "export_creases")}
 
 
 def setting(settings, name):
@@ -105,7 +106,7 @@ def remesh(original):
     try:
         engine_settings, density = openclare.remesh.request.engine_settings_of(original, evaluated, source)
         given = openclare.remesh.request.engine_input(
-            source, openclare.remesh.settings.BASE_PRESET, engine_settings, density, settings.export_materials
+            source, openclare.remesh.settings.BASE_PRESET, engine_settings, density
         )
         layers = [name for name in ("grid", "atlas") if setting(settings, f"export_{name}_uv")]
         # A curve put in both collections by hand is a sharp one.

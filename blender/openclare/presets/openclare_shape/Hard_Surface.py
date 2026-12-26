@@ -10,3 +10,4 @@ settings.follow_curvature = 0.02
 settings.fewer_irregular = 2.0
 settings.volume_fit = 0.0
 settings.shading = 'BY_ANGLE'
+settings.shading_angle = 0.5235987755982988

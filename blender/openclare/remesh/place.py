@@ -17,8 +17,9 @@ MODIFIERS, DATA, SIDEBAR = "MODIFIERS", "DATA", "SIDEBAR"
 PANEL = "OPENCLARE_PT_panel"
 # The panels of openclare under no other, from the top down: the button that
 # adds them, out of the modifiers, the panels Forms, Density and Computed Mesh
-# Overlay, and that of the remesh: each reads what is above it.
-TOP = ("OPENCLARE_PT_add", "OPENCLARE_PT_forms", "OPENCLARE_PT_density", "OPENCLARE_PT_computed", PANEL)
+# Overlay, that of the remesh, and Shading: each reads what is above it.
+TOP = ("OPENCLARE_PT_add", "OPENCLARE_PT_forms", "OPENCLARE_PT_density", "OPENCLARE_PT_computed", PANEL,
+       "OPENCLARE_PT_shading")
 
 
 def properties(tab):

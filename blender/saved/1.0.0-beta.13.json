@@ -178,8 +178,6 @@
  "settings.density_mode": "MANUAL",
  "settings.density_painted_on": "162 320 2661663330 1067058165",
  "settings.density_type": "QUAD_SIZE",
- "settings.export_materials": false,
- "settings.export_sharp_edges": false,
  "settings.fewer_irregular": 2.5,
  "settings.follow_curvature": 0.125,
  "settings.followed": 2,
@@ -194,6 +192,7 @@
  "settings.quads_around": 7,
  "settings.quads_per_turn": 13,
  "settings.shading": "SMOOTH",
+ "settings.shading_angle": 1.0236,
  "settings.smallest_share": 13.0,
  "settings.symmetry": "X",
  "settings.volume_fit": 0.5
