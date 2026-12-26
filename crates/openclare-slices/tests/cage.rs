@@ -222,3 +222,27 @@ fn curves_given_to_the_chain_are_told_let_go() {
     let (_, report) = config.remesh(&input).expect("remeshed");
     assert_eq!((report.guides_let_go, report.line_causes.len()), (0, 0));
 }
+
+#[test]
+fn each_face_of_the_cage_has_the_group_under_it() {
+    let source = capsule(0.5, 2.0, 32);
+    let groups: Vec<u32> =
+        (0..source.triangles.len()).map(|f| (source.corners(f).iter().sum::<Vec3>().z > 0.0) as u32).collect();
+    let guides = Guides { groups: Some(&groups), ..Default::default() };
+    let config = RemeshConfig {
+        chain: Some(Chain::new(Slices::default())),
+        group_lines: false,
+        ..RemeshConfig::for_organic(Target::QuadCount(300))
+    };
+    let (mesh, report) = config.remesh_guided(&source, &guides).unwrap();
+    assert_eq!((report.face_groups.len(), report.guides_let_go), (mesh.faces.len(), 0));
+    for (face, &group) in mesh.faces.iter().zip(&report.face_groups) {
+        let z = face.iter().map(|&v| mesh.positions[v as usize].z).sum::<f64>() / face.len() as f64;
+        if z.abs() > 0.1 {
+            assert_eq!(group, (z > 0.0) as u32, "a face at z = {z:.2}");
+        }
+    }
+    // Lines asked for along the borders are said to be let go.
+    let (_, lines) = RemeshConfig { group_lines: true, ..config }.remesh_guided(&source, &guides).unwrap();
+    assert_eq!(lines.guides_let_go, 1);
+}

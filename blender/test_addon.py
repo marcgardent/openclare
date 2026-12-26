@@ -365,7 +365,7 @@ with tempfile.TemporaryDirectory() as folder:
         written = open(os.path.join(saved, "Eleven_Around.py")).read()
         assert "settings.quads_around = 11" in written and "settings = bpy.context.object.openclare" in written
         assert "settings.hard_edge_angle = " in written, written
-        assert "settings.shading = 'BY_ANGLE'" in written, written
+        assert "settings.shading = 'BY_ANGLE'" in written and "settings.shading_angle = " in written, written
         assert "settings.quads " not in written and "settings.export" not in written, written
     finally:
         bpy.utils.user_resource = real_resource
@@ -1075,8 +1075,8 @@ project.items.clear()
 settings.quads, settings.adaptive_size = 800, 50.0
 
 # Materials: a flat grid whose left third is of another material. The result
-# has both, each quad that of the surface under it, and no quad across the
-# border between the two.
+# has both, each quad that of the surface under it. The border between the two
+# is no line of edges: no curve is made of it (blender/test_shading.py).
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=24, y_subdivisions=24, size=2.0, location=(8.0, 0.0, 0.0))
 sheet = bpy.context.active_object
 for name in ("body", "trim"):
@@ -1095,15 +1095,9 @@ assert used == {0, 1}, f"materials used: {used}"
 for polygon in mesh.polygons:
     xs = [mesh.vertices[v].co.x for v in polygon.vertices]
     left, right = all(x <= border + 1e-5 for x in xs), all(x >= border - 1e-5 for x in xs)
-    assert left or right, f"a quad from {min(xs):.3f} to {max(xs):.3f} is across the border at {border:.3f}"
-    assert polygon.material_index == int(left), "a quad has the material of the other side"
+    if left or right:
+        assert polygon.material_index == int(left), "a quad has the material of the other side"
 print("MATERIALS", len(mesh.polygons), "quads,", sum(p.material_index for p in mesh.polygons), "of the second material")
-# Not asked for: the result has no material.
-settings.export_materials = False
-alone(sheet)
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-assert len(bpy.context.active_object.data.materials) == 0
-settings.export_materials = True
 settings.quads, settings.adaptive_size = 800, 50.0
 
 # A ring of wire beside a ball, in one object. The ring is thin all along:
@@ -1313,7 +1307,7 @@ assert second.oc1_settings.quads_around == 6 and first.oc1_settings.quads == 200
 # the stack: for an object to remesh, its settings; for a result, what it
 # comes from. The Mesh Overlays stay on the tab of the mesh.
 density_panel = openclare.remesh.density_panel.OPENCLARE_PT_density
-blocks = (openclare.remesh.panels.OPENCLARE_PT_input, openclare.remesh.panels.OPENCLARE_PT_engine, openclare.remesh.panels.OPENCLARE_PT_output, openclare.remesh.panels.OPENCLARE_PT_go)
+blocks = (openclare.remesh.panels.OPENCLARE_PT_input, openclare.remesh.panels.OPENCLARE_PT_engine, openclare.remesh.panels.OPENCLARE_PT_go)
 panels = (openclare.remesh.panels.OPENCLARE_PT_panel, density_panel, *blocks)
 assert all((p.bl_space_type, p.bl_context) == ("PROPERTIES", "modifier") for p in panels)
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_mesh_overlays.bl_context == "data"
@@ -1329,8 +1323,8 @@ assert not len(second.data.oc1_overlays.items)
 second.oc1_settings.density_type = "QUAD_POLYCOUNT"
 second.oc1_settings.quads = 500
 assert all(block.poll(bpy.context) for block in blocks)
-# Read on the object, done by the engine, what comes out, then the button.
-assert [block.bl_order for block in blocks] == [0, 1, 2, 3]
+# Read on the object, done by the engine, then the button.
+assert [block.bl_order for block in blocks] == [0, 1, 2]
 assert openclare.mesh_overlay.panels.OPENCLARE_PT_loops.bl_parent_id == "OPENCLARE_PT_mesh_overlays"
 # The poles are on the result: their panel is under the result's.
 assert openclare.remesh.panels.OPENCLARE_PT_poles.bl_parent_id == "OPENCLARE_PT_panel"
@@ -1350,7 +1344,7 @@ faces_of = {}
 for face in mesh.polygons:
     for key in face.edge_keys:
         faces_of.setdefault(key, []).append(face.normal)
-angle = second.oc1_settings.hard_edge_angle
+angle = second.oc1_settings.shading_angle
 for edge in mesh.edges:
     normals = faces_of[edge.key]
     bent = len(normals) == 2 and normals[0].angle(normals[1]) > angle + 1e-3
@@ -1639,9 +1633,9 @@ for kind, adaptive, mode, level in itertools.product(openclare.remesh.settings.T
     openclare.remesh.experimental.assumed = level
     logs = [[], [], [], [], []]
     # On an object with no curve, the block of what is read may be empty.
-    for block, log in zip(blocks[:3], logs):
+    for block, log in zip(blocks[:2], logs):
         block.draw_settings(None, bpy.context, Drawn(log), owner, settings)
-    assert logs[1] and logs[2]
+    assert logs[1]
     drawn_density.draw_density(Drawn(logs[3]), owner)
     drawn_density.OPENCLARE_MT_density_type.draw(types.SimpleNamespace(layout=Drawn(logs[4])), bpy.context)
     if level == "STABLE":
@@ -2139,8 +2133,6 @@ given, _ = openclare.remesh.request.engine_settings_of(ball, evaluated, source)
 assert "largest_quad" in given and "faces" not in given, given
 assert (given["quads_around"], given["alignment"], given["singularity_reach"], given["volume_fit"]) == (3, 0.05, 2.0, 1.0)
 assert (settings.density_type, settings.quads_around, round(settings.follow_curvature, 6)) == ("NGON_SIZE", 3, 0.2)
-# Materials are Beta: hidden, none are carried, whatever the object keeps.
-assert settings.export_materials and not experimental.value(settings, "export_materials")
 experimental.assumed = "ALPHA"
 experimental.apply()
 assert our_tools() == LOOP_TOOLS | {"openclare.poles"}, our_tools()

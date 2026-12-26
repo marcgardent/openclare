@@ -2,7 +2,7 @@
 
 *[English version](DENSITY.md)*
 
-Décidé par Marc le 25 décembre 2026. Pas encore écrits : DEN-29 et DEN-30.
+Décidé par Marc le 25 décembre 2026.
 
 ## Le panneau
 

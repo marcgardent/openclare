@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use crate::config::RemeshConfig;
 use crate::creases::Creases;
 use crate::error::{Error, Result};
-use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::{Report, Target};
 use crate::preprocess::{self, HardEdges, WorkMesh};
@@ -14,7 +13,7 @@ use crate::spatial::Bvh;
 use super::hard_edges::HardEdgeFinder;
 use super::poles::group_borders;
 use super::sizes::{QuadSize, WorkSize, painted_of, quad_size, sharp_request};
-use super::{Guides, Method, Remesher, Stopwatch};
+use super::{Guides, Method, Remesher, Stopwatch, groups_under};
 
 /// Tuning of the triangles chain (DT-179): the isotropic triangle mesh the
 /// quad chains start from, given as the result, for simulation, 3D printing
@@ -106,7 +105,7 @@ impl Remesher for Triangles {
 
         recorder.begin("preprocessing")?;
         let mut lines = guides.lines.to_vec();
-        if let Some(groups) = guides.groups {
+        if let Some(groups) = guides.groups.filter(|_| config.group_lines) {
             lines.extend(group_borders(input, groups));
         }
         let request = preprocess::Request {
@@ -146,7 +145,7 @@ impl Remesher for Triangles {
         let surface = Bvh::build(input);
         tell_edges(&work, &mesh, input, &surface, &mut report);
         if let Some(groups) = guides.groups {
-            report.face_groups = groups_of(&work, &surface, groups);
+            report.face_groups = groups_under(&mesh, &surface, groups);
         }
         report.crossing_faces = crate::mesh::intersections::crossing_triangles(&work.mesh);
         clock.lap(&mut report, "intersections");
@@ -240,17 +239,4 @@ fn tell_edges(work: &WorkMesh, mesh: &PolyMesh, input: &TriMesh, surface: &Bvh, 
     report.curve_edges = work.guide_edge_curves.iter().map(|&(edge, curve)| (key(edge), curve)).collect();
     report.creases = Creases::default().mark(mesh, input, surface, &hard_edges);
     report.hard_edges = hard_edges;
-}
-
-/// Each triangle of the work mesh, of the group of the input under its
-/// middle.
-fn groups_of(work: &WorkMesh, surface: &Bvh, groups: &[u32]) -> Vec<u32> {
-    work.mesh
-        .triangles
-        .iter()
-        .map(|t| {
-            let middle = t.iter().map(|&v| work.mesh.positions[v as usize]).sum::<Vec3>() / 3.0;
-            surface.closest_point(middle).map_or(0, |hit| groups[hit.triangle as usize])
-        })
-        .collect()
 }

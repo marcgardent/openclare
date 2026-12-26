@@ -6,8 +6,10 @@ import pathlib
 import bpy
 import numpy
 
+from ..base import keys
 from ..base.objects import select_only
-from .edges import along_lines, crease_edges, flag_edges, mark_curve_edges, segments_of
+from .cage import subdivided
+from .edges import crease_edges, mark_curve_edges
 from .report import REPORT
 from .request import engine_input, engine_run
 from .settings import of_cage, of_ngons, output_of
@@ -15,31 +17,26 @@ from .shown import socket
 
 
 def quads_of(
-    source, preset, settings, density=None, on_stage=None, materials=False, curves=(), sharp_edges=False,
-    creases=False,
+    source, preset, settings, density=None, on_stage=None, curves=(), creases=False,
 ):
     """A new mesh datablock: `source`, an evaluated mesh, remeshed into quads
     with the engine's `settings` on top of `preset`, and `density` if given
     (one weight per vertex of `source`), and the report of the run.
     `on_stage`, if given, is told the name of each stage as it begins.
-    `materials` gives the mesh the materials of `source`, each face that of
-    the surface it lies on, with the borders between them kept as lines of
-    edges. `curves` are guide curves, as `loops.loops_of` gives them, in the
-    space of `source`. `sharp_edges` marks as sharp the edges that follow a hard
-    edge marked sharp on `source` or a sharp curve; `creases` gives a crease
-    weight to the edges that should stay sharp when the mesh is subdivided,
-    what the faces of many sides and the extensions need. The three
-    steps, for a run that does not wait: `engine_input`, `engine_run`,
-    `mesh_of`."""
-    given = engine_input(
-        source, preset, settings, density, materials, curves=curves, sharp_edges=sharp_edges, creases=creases
-    )
+    The mesh has the materials of `source`, each face that of the surface it
+    lies on. `curves` are guide curves, as `loops.loops_of` gives them, in the
+    space of `source`. `creases` gives a crease weight to the edges that should
+    stay sharp when the mesh is subdivided, what the faces of many sides and
+    the extensions need. The three steps, for a run that does not wait:
+    `engine_input`, `engine_run`, `mesh_of`."""
+    given = engine_input(source, preset, settings, density, curves=curves, creases=creases)
     return mesh_of(engine_run(given, on_stage), given)
 
 
 def mesh_of(made, given):
-    """The mesh datablock of what a run made, with what `given` asked for
-    (materials, sharp edges, creases), and the report of the run."""
+    """The mesh datablock of what a run made, with the materials of what was
+    remeshed, the marks of its curves and the creases `given` asked for, and
+    the report of the run."""
     mesh = bpy.data.meshes.new("openclare")
     positions = made.positions
     if given.stretch is not None:
@@ -56,19 +53,17 @@ def mesh_of(made, given):
     mesh.update(calc_edges=True)
     mesh.validate()
     report = made.report
+    for material in given.materials:
+        mesh.materials.append(material)
     if made.face_groups is not None:
-        for material in given.materials:
-            mesh.materials.append(material)
         mesh.polygons.foreach_set("material_index", made.face_groups.astype(numpy.int32))
         report["materials"] = len(numpy.unique(made.face_groups))
-    if given.sharp_edges:
-        hard = made.hard_edges.reshape(-1, 2)
-        marked = hard[along_lines(segments_of(mesh, hard), given.marked_lines)]
-        report["sharp_edges"] = flag_edges(mesh, "use_edge_sharp", marked)
+    elif given.one_material:
+        mesh.polygons.foreach_set("material_index", numpy.full(len(mesh.polygons), given.one_material, numpy.int32))
     if given.creases:
         report["creases"] = crease_edges(mesh, *made.creases)
     if made.curve_edges is not None:
-        mark_curve_edges(mesh, made.curve_edges, given.curve_marks, report, given.sharp_edges)
+        mark_curve_edges(mesh, made.curve_edges, given.curve_marks, report)
     return mesh, report
 
 
@@ -142,21 +137,18 @@ def kind_of(settings):
     return ".ngons" if of_ngons(settings) else CAGE if of_cage(settings) else ".quads"
 
 
-def subdivided(obj):
-    """`obj`, a cage, with the Subdivision Surface modifier it is made for:
-    two levels in the viewport and for the render, its creases used."""
-    modifier = obj.modifiers.new("Subdivision", "SUBSURF")
-    modifier.levels = modifier.render_levels = 2
-    modifier.use_creases = True
+# How many times a cage is subdivided to be seen.
+LEVELS = 2
 
 
-def place_result(context, original, mesh, kind, report):
+def place_result(context, original, mesh, kind, report, in_place=False):
     """The object of `mesh`, remeshed from `original` and named after it with
-    `kind`: shaded as its settings say, where `original` is, in its
-    collections, keeping `original` for Remesh Again and `report` for its
-    panel; made the only one selected, and the active one."""
+    `kind`: where `original` is, in its collections, keeping `original` for
+    Remesh Again and `report` for its panel; made the only one selected, and
+    the active one. Shaded as its settings say, and subdivided if it is a
+    cage, by modifiers of its own; but `in_place`, to be taken into
+    `original`, whose modifier does both (`shown`)."""
     settings = original.oc1_settings
-    shade(mesh, settings.shading)
     mesh.name = f"{original.data.name}{kind}"
     remeshed = bpy.data.objects.new(f"{original.name}{kind}", mesh)
     remeshed.matrix_world = original.matrix_world
@@ -164,8 +156,13 @@ def place_result(context, original, mesh, kind, report):
     remeshed[REPORT] = {key: str(value) for key, value in report.items()}
     for collection in original.users_collection or [context.collection]:
         collection.objects.link(remeshed)
-    if kind == CAGE:
-        subdivided(remeshed)
-    smooth_by_angle(remeshed, settings.shading, settings.hard_edge_angle)
+    if in_place:
+        if kind == CAGE:
+            mesh[keys.CAGE] = LEVELS
+    else:
+        shade(mesh, settings.shading)
+        if kind == CAGE:
+            subdivided(remeshed, LEVELS)
+        smooth_by_angle(remeshed, settings.shading, settings.shading_angle)
     select_only(context, remeshed)
     return remeshed

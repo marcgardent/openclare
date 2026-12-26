@@ -2,7 +2,7 @@
 
 *[Version française](DENSITY.fr.md)*
 
-Decided by Marc on 25 December 2026. Not written yet: DEN-29 and DEN-30.
+Decided by Marc on 25 December 2026.
 
 ## The panel
 

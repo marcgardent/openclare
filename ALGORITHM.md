@@ -122,6 +122,7 @@ The code of others:
 | `skip_pieces_under` | 0 | same | same |
 | `close_loops`, `closing_work` | true, 0 | same | same |
 | `merge_singularities` | false | same | same |
+| `group_lines` | true | same | same |
 | `quality`, `slow_work_limit`, `slow_time_limit` | standard, 15, 300 | same | same |
 | `faces` | quads | same | same |
 | `draft` | false | same | same |
@@ -383,8 +384,8 @@ With `faces = ngons`, once the quads are made:
 
 ### Groups
 
-- **ALG-145** The border between two groups of triangles, such as two materials, is a line to follow, let go like a free curve.
-- **ALG-146** Each face of the result has the group of the triangle of the input under its middle.
+- **ALG-145** With `group_lines`, the border between two groups of triangles, such as two materials, is a line to follow, let go like a free curve. Without it, nothing is followed there.
+- **ALG-146** Each face of the result has the group of the triangle of the input under its middle, whatever the method, and on both sides of a plane of symmetry.
 
 ### Symmetry
 

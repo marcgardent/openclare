@@ -80,6 +80,7 @@ OPTIONS (remesh):
     --groups <FILE>              a group for each input triangle (its material, say), one whole number per line:
                                  the quad mesh has a line of edges where two groups meet, and the group of each
                                  of its faces is written next to it, as <output>.groups
+    --no-group-lines             the group of each face alone, with no line of edges where two groups meet
     --skip-pieces-under <Q>      leave out the separate pieces whose share of the quads is below Q (default 0: keep all)
     --no-close-loops             leave the lines of quads round a part as the lengths make them, helices or not
     --draft                      a run that ends soon: the first layout is kept, or the integer-grid chain takes

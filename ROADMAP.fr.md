@@ -23,8 +23,8 @@ ses options y sont.
 
 ### Le greffon : le remaillage
 
-Le panneau *openclare* de l'éditeur Properties, dans l'onglet des modificateurs, au-dessus de la
-pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
+Les panneaux *Density*, *openclare* et *Shading* de l'éditeur Properties, dans l'onglet des
+modificateurs ([FEATURES.fr.md](docs/FEATURES.fr.md)).
 
 | Nom | Niveau | Ce que c'est | Ce qui lui manque |
 |---|---|---|---|
@@ -32,8 +32,7 @@ pile : les blocs *Input*, *Remesh* et *Output*, puis le bouton.
 | **Moins de pôles** | Beta | *Fewer Irregular Vertices* : les sommets irréguliers proches d'un sommet de l'autre sorte annulés avec lui, pour les maillages qui se déforment | une portée entre 3,2 et 3,7 replie un quad sur le corps d'homme (#72) |
 | **Ajustement du volume** | Beta | *Volume Fit* : les sommets écartés de la surface à la fin, pour que le maillage garde le volume de la forme | le volume après subdivision n'est pas gardé ; `--fitter limit-surface` le garde, pas encore dans le greffon (#448) |
 | **N-gones** | Beta | *N-gon Polycount*, *N-gon Size* : les parties plates en faces à nombreux côtés, pour moins de faces qui se subdivisent pareil | les parties plates en faces à nombreux côtés, pliées sur tout leur bord ; mesuré sur six formes mécaniques et un demi-cylindre, à trois niveaux de subdivision ; sans courbes, pôles ni symétrie pour les parties qui ne prennent aucun quad |
-| **Cage SubD** | Alpha | *Cage Polycount*, *Cage Size* : une cage basse pour un Subdivision Surface, livrée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin, livrée avec son modificateur ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni matériau ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
-| **Bords de matériaux** | Beta | *Carry* : *Materials*, une ligne d'arêtes entre deux | le plus souvent lâchée sur un vrai modèle (#47) |
+| **Cage SubD** | Alpha | *Cage Polycount*, *Cage Size* : une cage basse pour un Subdivision Surface, montrée subdivisée et appliquée avec son modificateur | une chaîne prototype (`openclare-slices`) : une cage pour un Subdivision Surface, ses boucles le long des anneaux que des plans coupent en travers de la forme, pliée là où un anneau tourne un coin ; ne suit ni arête vive, ni courbe, ni pôle, ni symétrie, ni frontière entre matériaux ; une boucle fermée (un tore, une anse) a des pôles là où sa hauteur culmine ; les doigts sortent en pointe et les visages perdent leur détail |
 | **Patchs en direct** | Alpha | *Live Patches*, sous le bouton : les patchs que ferment les courbes, remplis de quads à mesure qu'on les dessine, et *Make Mesh* | les grands patchs ne marchent pas ; cassé sur beaucoup de formes en pratique ([PATCHES.fr.md](docs/PATCHES.fr.md)) |
 | **Pôles** | Beta | Les pôles du dernier résultat, gardés et dessinés sur lui (un pôle du maillage par ses propres arêtes, un pôle déplacé ou ajouté à la main par un cercle avec un rayon par arête) ; ceux qu'on touche imposés au remaillage suivant ; le bloc *Poles* sur un résultat | ni mesurés sur le banc ni essayés par des artistes ; les pôles que le moteur ajoute ou retire pour équilibrer ceux posés à la main ne sont pas montrés (#450) |
 | **Outil des pôles** | Beta | L'outil *Poles*, sur le résultat : glisser, ajouter (3, 5), épingler (P), retirer (X), *Free All*, *Clear* | le glissement des pôles essayé par Marc ; demande des stress tests ; les pôles que le moteur ajoute ou retire ne sont pas montrés (#450) |
@@ -67,7 +66,7 @@ L'outil *Draw on Mesh*, dans la vue 3D.
 | **Parties fines** | `--quads-around` : le moins de quads autour d'une partie fine | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
 | **Tailles de quads** | `--largest`, `--smallest`, `--most-quads` : la taille des quads plutôt que leur nombre ; `analyse` la propose | comme les tailles du panneau *Density* (#253) |
 | **Longueur d'arête** | `--edge-length` : une longueur d'arête plutôt qu'un nombre de quads | plus ancien que les tailles, hors du banc |
-| **Bords de groupes** | `--groups` : une ligne d'arêtes entre deux | comme *Materials* (#47) |
+| **Bords de groupes** | `--groups` : une ligne d'arêtes entre deux, sans elle avec `--no-group-lines` | comme *Materials* de *Computed Mesh Overlay* (#47) |
 | **Courbes** | `--curves` : des lignes le long desquelles le maillage de quads a des arêtes, lues dans un fichier | comme les courbes (#196, #44) |
 | **Pôles** | `--poles`, `--poles-out` : des pôles posés à la main, lus dans un fichier, et les pôles du résultat écrits | comme les pôles du greffon (#450) |
 | **N-gones** | `--faces ngons`, `--creases-out` : les parties plates en faces à nombreux côtés, et les plis à leur poser | comme les N-gones du greffon |
@@ -104,7 +103,7 @@ contre elle. Dans cet ordre :
 | 4 | Les pôles du projet et l'outil *Poles* ; `--poles`, `--poles-out` | mesurés sur le banc, essayés par des artistes, leurs remarques réglées ; les pôles que le moteur ajoute ou retire montrés | #450 |
 | 5 | *Follow Curvature*, *Fewer Irregular Vertices*, *Volume Fit* ; les préréglages livrés | valeurs par défaut réglées sur le corpus ; aucune portée ne plie de quad ; le volume gardé après subdivision | #21, #33, #72, #448 |
 | 6 | `--method triangles` | aucun triangle n'en traverse un autre sur les modèles de [TRIANGLES.fr.md](docs/TRIANGLES.fr.md) | #449 |
-| 7 | *Materials*, les lignes entre eux ; `--groups` | les frontières entre matériaux gardées sur un vrai modèle, la voiture de l'auteur d'abord | #47 |
+| 7 | *Materials* de *Computed Mesh Overlay* ; `--groups` | les frontières entre matériaux gardées sur un vrai modèle, la voiture de l'auteur d'abord | #47 |
 | 8 | Le greffon sous macOS | lancé dans Blender, notarisé | #110 |
 
 Les autres fonctions expérimentales sont des outils pour regarder dans la chaîne (`field`,
