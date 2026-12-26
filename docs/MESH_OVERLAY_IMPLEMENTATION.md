@@ -21,7 +21,7 @@ openclare follows CPT-01 to CPT-17. Marc decided on 25 December 2026 what it add
 - **OCP-03** The smoothed shape of CPT-03 is the Forms: *Measured On* offers *Source* and *Forms*, *Forms* at first. While the Forms are off (OCP-11), *Forms* is greyed out and the angle is measured on the source. *Compute* makes the Forms first if there are none up to date.
 - **OCP-04** Each source has the *Follow* of its curves: *Strict* at first for *Marked Edges*, *Loose* for *Degrees* and *Materials*. A computed curve cannot be corrected by hand, and one *Strict* curve that cannot be held stops the remesh (CUR-05).
 - **OCP-05** The list of the curves followed, in the block *Input*, has the computed overlay as its first row, with its checkbox and its number of curves.
-- **OCP-06** A remesh that follows a computed overlay out of date computes it first.
+- **OCP-06** A remesh that follows a computed overlay out of date computes it first. Stopped while it does, nothing is made, and the stop is said as a warning, not as an error: an error opens a popup over the viewport, which takes the clicks of the tools.
 - **OCP-07** The questions of *Enable Remesh Project* add the panels their answers need, by this table, and write no overlay. They compute nothing: the first remesh does (OCP-06). An answer left unticked adds no panel; asked again, it turns the Forms off or unticks its source, and removes no panel. *Start Default* adds neither.
 
 | Answer | What it sets |

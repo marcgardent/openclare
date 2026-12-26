@@ -397,6 +397,19 @@ before_remesh.job.thread.join()
 before_remesh.job.poll()
 assert not before_remesh.going() and "no luck" in before_remesh.said()
 computed.Reading.find = find
+# Stopped, a remesh says so, and no failure: an error opens a popup over the
+# viewport, which takes the clicks of the tools. So also once its thread has
+# seen the stop.
+go.clear()
+computed.Reading.find = held
+owner = cube()
+before_remesh = computed.BeforeRemesh(owner)
+before_remesh.set()
+go.set()
+before_remesh.job.thread.join()
+assert isinstance(before_remesh.job.error, engine.Stopped)
+assert before_remesh.said() == "stopped, nothing made" and before_remesh.failed is None
+computed.Reading.find = find
 compute(owner)
 print("COMPUTE: on a thread, stopped, failed")
 
