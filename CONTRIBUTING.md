@@ -166,6 +166,8 @@ raises the last number of the version in the sources (`MINOR` or `MAJOR` raise t
 `Cargo.toml`, `Cargo.lock` and the manifest of the add-on. It is done on the branch of a change,
 and committed with it: every change of the add-on raises it, so that Blender sees a new version.
 
+The major number says how mature openclare is: 0.x is alpha, 1.x is beta, 2.x is final, with no suffix needed.
+
 `make version INCREMENT=BETA` makes a beta, `1.0.0-beta`, then the next ones, `1.0.0-beta.2`; the version it is a
 beta of comes next (`MAJOR`, `MINOR` or `FIX`, all three `1.0.0`). Blender takes that spelling, Semantic
 Versioning's, and offers any version of the repository that is not the one installed.
