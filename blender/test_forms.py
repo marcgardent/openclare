@@ -23,6 +23,7 @@ from openclare.remesh import convert, forms, job, picker, preview, results, show
 from openclare.remesh.report import last_report  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 context = bpy.context
 
@@ -70,7 +71,7 @@ settings.density_type, settings.largest_quad = "QUAD_SIZE", 0.25
 angle = math.radians(30.0)
 
 
-steps = convert.lines_of(ball, "HARD", angle)
+steps = curves_of_edges.lines_of(ball, "HARD", angle)
 assert len(steps) > 20, f"{len(steps)} curves along the steps"
 assert shown.models_held(ball) == ("Source",)
 source_faces = len(ball.evaluated_get(context.evaluated_depsgraph_get()).data.polygons)
@@ -91,7 +92,7 @@ print(f"FORMS: {len(holder.data.vertices)} vertices, held and shown")
 
 # The steps are gone from the forms: the hard edges sought there are few,
 # and lie on the source.
-smooth = convert.lines_of(ball, "HARD", angle)
+smooth = curves_of_edges.lines_of(ball, "HARD", angle)
 assert len(smooth) < len(steps) // 4, f"{len(smooth)} curves on the forms, {len(steps)} on the source"
 # What is found on the forms is laid on the source: every vertex of the
 # forms, at which the edges found there are given, is a point of it.
@@ -163,7 +164,7 @@ fine.subdivision_type, fine.levels = "SIMPLE", 4
 cube.oc1_settings.project_enabled = True
 cube.oc1_settings.density_type, cube.oc1_settings.largest_quad = "QUAD_SIZE", 0.25
 cube.oc1_settings.detail_size = 0.2
-edges = convert.lines_of(cube, "HARD", angle)
+edges = curves_of_edges.lines_of(cube, "HARD", angle)
 shown.choose(cube, "Source")
 context.view_layer.update()
 tree = BVHTree.FromObject(cube, context.evaluated_depsgraph_get())
@@ -325,7 +326,7 @@ shown.choose(ball, "Forms")
 settings.detail_size = 0.0
 assert shown.holder(ball, "Forms") is None and "Forms" not in shown.models_held(ball)
 assert shown.choice(ball) != "Forms"
-assert len(convert.lines_of(ball, "HARD", angle)) == len(steps)
+assert len(curves_of_edges.lines_of(ball, "HARD", angle)) == len(steps)
 # A remesh of the source itself, its steps read: the forms gave fewer
 # poles.
 click(ball)

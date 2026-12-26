@@ -194,4 +194,101 @@ assert Background.in_place(click, owner)
 owner.oc1_settings.density_type = "CAGE_POLYCOUNT"
 assert Background.in_place(click, owner), "a cage goes into the object, shown subdivided"
 
+# OCP-07: the answers add the panels they need, write no overlay and compute
+# nothing.
+from openclare.remesh import computed, forms  # noqa: E402
+
+
+def two_coloured():
+    """A cube whose top is of another material."""
+    bpy.ops.mesh.primitive_cube_add()
+    owner = bpy.context.active_object
+    for name in ("one", "other"):
+        owner.data.materials.append(bpy.data.materials.new(name))
+    owner.data.polygons[0].material_index = 1
+    return owner
+
+
+def panels(owner):
+    return forms.has_forms(owner), computed.has(owner)
+
+
+def answered(owner, **answers):
+    """The questions asked of `owner`, answered as `answers` say, enabled."""
+    setup.restart(owner)
+    for name, value in answers.items():
+        setattr(state, name, value)
+    setup.enable(owner, setup.answers_of(owner, state))
+    setup.close(restore=False)
+
+
+def sources(owner):
+    kept = computed.of(owner)
+    return kept.degrees, kept.marked, kept.materials
+
+
+def untouched(owner):
+    """No curve written, nothing computed."""
+    assert not owner.data.oc1_overlays.items and not computed.computed(owner) and not computed.computing(owner)
+    assert shown.holder(owner, forms.MODEL) is None and not forms.making(owner)
+
+
+# Start Default adds neither.
+owner = two_coloured()
+setup.enable(owner, setup.default_answers())
+assert panels(owner) == (False, False)
+untouched(owner)
+
+# Every answer: both panels, each source, the angle of the preset.
+owner = two_coloured()
+setup.restart(owner)
+assert state.materials and not state.smooth and state.detail_size == 0.0, "materials ticked, smoothing not"
+state.smooth = True
+near(state.detail_size, square_size(owner, 3000) / 8.0, "Detail Size of the smallest quad")
+setup.close()
+answered(owner, source="hard", use="lowpoly", smooth=True, detail_size=0.2)
+assert panels(owner) == (True, True)
+kept = computed.of(owner)
+assert kept.followed and sources(owner) == (True, True, True) and (kept.sharp, kept.seam) == (True, False)
+near(kept.angle, math.radians(40.0), "angle of Low Poly")
+assert kept.marked_follow == "STRICT" and kept.degrees_follow == kept.materials_follow == "LOOSE"
+assert owner.oc1_settings.forms_on
+near(owner.oc1_settings.detail_size, 0.2, "Detail Size")
+untouched(owner)
+
+# Asked again, left unticked: the Forms off and the sources unticked, no
+# panel removed.
+answered(owner, hard=False, sharp=False, materials=False)
+assert panels(owner) == (True, True) and sources(owner) == (False, False, False)
+assert not owner.oc1_settings.forms_on
+near(owner.oc1_settings.detail_size, 0.2, "Detail Size kept")
+
+# Start Default leaves the panels there are, and so do the questions for triangles.
+answered(owner, source="hard", smooth=True)
+before = sources(owner), owner.oc1_settings.forms_on
+setup.enable(owner, setup.default_answers())
+answered(owner, use="print")
+assert (sources(owner), owner.oc1_settings.forms_on) == before
+
+# Nothing ticked: no panel. One material: none to follow.
+bpy.ops.mesh.primitive_cube_add()
+owner = bpy.context.active_object
+setup.restart(owner)
+assert not state.materials
+state.materials = True
+assert not setup.answers_of(owner, state).materials
+setup.close()
+answered(owner, source="sculpt", use="subdiv")
+assert panels(owner) == (False, False)
+untouched(owner)
+
+# Materials alone: the panel with that source only. The first remesh computes.
+owner = two_coloured()
+answered(owner)
+assert panels(owner) == (False, True) and sources(owner) == (False, False, True)
+assert computed.out_of_date(owner)
+bpy.context.view_layer.objects.active = owner
+computed.compute(owner)
+assert len(computed.of(owner).curves) > 0 and not owner.data.oc1_overlays.items
+
 print("SETUP OK")

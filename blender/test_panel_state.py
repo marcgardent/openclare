@@ -22,7 +22,7 @@ import openclare  # noqa: E402
 from openclare import bridge  # noqa: E402
 from openclare.base import engine  # noqa: E402
 from openclare.mesh_overlay import draw  # noqa: E402
-from openclare.remesh import convert, forms, loop_rows, settings, setup, shape_sizes, shown, watching  # noqa: E402
+from openclare.remesh import forms, loop_rows, settings, setup, shape_sizes, shown, watching  # noqa: E402
 
 openclare.register()
 
@@ -142,68 +142,11 @@ def changes_after_a_rename_still_count():
     assert forms.held(owner) is None, "Forms of another shape taken as those of this one"
 
 
-def searched(owner, raised=None, release=None):
-    """A search of hard edges of `owner` held until `release`, raising
-    `raised` if given; the answers `done` got."""
-    search_of, answers = convert.search_of, []
-
-    def made(*arguments):
-        find, given = search_of(*arguments)
-
-        def held():
-            if release is not None:
-                release.wait(30)
-            if raised is not None:
-                raise raised
-            return find()
-
-        return held, given
-
-    with Held(convert, "search_of", made):
-        search = convert.Search(owner, convert.ANGLE, lambda *answer: answers.append(answer))
-    return search, answers
-
-
-@check
-def search_tells_any_error():
+def questions_stay_with_their_file():
     owner = ball()
-    owner.oc1_settings.detail_size = 0.0
-    error = MemoryError("no memory left")
-    search, answers = searched(owner, raised=error)
-    finish(search)
-    assert [answer[1:] for answer in answers] == [(None, error)], answers
-
-
-@check
-def search_of_a_renamed_object_is_answered():
-    owner, release = ball(), threading.Event()
-    search, answers = searched(owner, release=release)
-    owner.name = "Renamed"
-    assert convert.searching(owner), "a renamed object no longer says its edges are sought"
-    release.set()
-    finish(search)
-    assert [answer[0] for answer in answers] == [owner], answers
-
-
-@check
-def search_of_another_file_is_forgotten():
-    owner, release = ball(), threading.Event()
-    search, answers = searched(owner, release=release)
-    owner = ball()
-    assert not convert.searching(owner), "still seeking the hard edges of the file closed"
-    release.set()
-    finish(search)
-    assert not answers, "edges of the file closed given to another"
-
-
-@check
-def questions_and_what_was_said_stay_with_their_file():
-    owner = ball()
-    setup.hard_found(owner, None, "said of this file", ())
     setup.restart(owner)
     owner = ball()
     assert not setup.asking(owner), "questions of the file closed asked of an object of this one"
-    assert not setup.FOUND, setup.FOUND
 
 
 @check

@@ -3,10 +3,11 @@ five questions it asks in the panel, which set the object up.
 
 Shape, Use, Size, Guides, Pipeline. Each answer only picks settings the panel
 has already (a preset of the shape, Quad Size and its Largest, Symmetry,
-what the quads follow): nothing reaches the engine that the panel could not
-set. Skip enables with the answers given so far, the
-rest from their preset; on the first step it enables the Default preset and
-asks nothing.
+what the quads follow) or adds a panel the object may be given by hand, Forms
+and Computed Mesh Overlay (docs/MESH_OVERLAY_IMPLEMENTATION.md OCP-07):
+nothing reaches the engine that the panels could not set, and no curve is
+written. Skip enables with the answers given so far, the rest from their
+preset; on the first step it enables the Default preset and asks nothing.
 
 Once enabled (`OpenclareSettings.project_enabled`) the panel of the object is
 the usual one, filled.
@@ -19,13 +20,14 @@ the window manager (`OpenclareSetup`) while they are asked.
 """
 
 import ast
+import math
 import os
 import textwrap
 
 import bpy
 
 from ..base.objects import object_of, object_to_remesh
-from . import convert, curves, picker, settings as remesh_settings, shown
+from . import computed, curves, forms, picker, settings as remesh_settings, shown
 from .settings import SHAPE_PRESETS, size_of_quads, source_faces
 
 STEPS = ("Shape", "Use", "Size", "Guides", "Pipeline")
@@ -119,7 +121,7 @@ def count_of(use):
 
 
 # The edges the answers start from for each preset of the shape: (its hard
-# edges, its edges marked Sharp), made curves when the project is enabled.
+# edges, its edges marked Sharp).
 GUIDES = {
     "Default": (True, False), "Hard Surface": (True, True), "Low Poly": (True, True), "Organic": (False, False),
     "Scan": (False, False), "Animation": (False, True),
@@ -127,29 +129,31 @@ GUIDES = {
 
 
 def guides_of(name):
-    """The edges the quads follow under the preset `name`, made curves: hard
-    edges, edges marked Sharp. Triangles follow neither."""
+    """The edges the quads follow under the preset `name`: hard edges, edges
+    marked Sharp. Triangles follow neither."""
     return (False, False) if name == TRIANGLES else GUIDES.get(name, (False, False))
 
 
 def angle_of(name):
     """The angle of the hard edges of the preset `name`, in degrees."""
-    return round(values_of(name)["hard_edge_angle"] * 180.0 / 3.141592653589793)
+    return round(values_of(name)["hard_edge_angle"] * 180.0 / math.pi)
 
 
 class Answers:
     """What the five questions come to: the preset, and what is set beyond
     it. `size` is the Largest picked on the object, None for the size of
-    `count` equal squares; `overlay` the names of the Mesh Overlays
-    followed, None for those the object follows (or none)."""
+    `count` equal squares; `detail` the Detail Size of the Forms, 0 to
+    smooth nothing out; `overlay` the names of the Mesh Overlays followed,
+    None for those the object follows (or none). Without `asked`, the
+    panels Forms and Computed Mesh Overlay are left as they are."""
 
     def __init__(self, preset="Default", count=DEFAULT_COUNT, size=None, symmetry="NONE", hard=None, sharp=None,
-                 overlay=None):
+                 materials=False, detail=0.0, overlay=None, asked=True):
         self.preset, self.count, self.size, self.symmetry = preset, count, size, symmetry
         guides = guides_of(preset)
         self.hard = guides[0] if hard is None else hard
         self.sharp = guides[1] if sharp is None else sharp
-        self.overlay = overlay
+        self.materials, self.detail, self.overlay, self.asked = materials, detail, overlay, asked
 
     @property
     def triangles(self):
@@ -157,12 +161,10 @@ class Answers:
 
 
 def enable(owner, answers):
-    """Sets `owner` up as the answers say, with the settings of the panel, and
-    marks it as a remesh project. Its mesh is not touched: the hard edges and
-    the edges marked Sharp the answers follow are made curves of overlays of
-    their own (`curves.convert`), at the size of the quads set."""
+    """Sets `owner` up as the answers say, with the settings of its panels,
+    and marks it as a remesh project. Its mesh is not touched, no curve is
+    written, and nothing is computed: the first remesh does."""
     settings = owner.oc1_settings
-    FOUND.pop(owner.session_uid, None)
     # An earlier project whose modifier was applied is over.
     shown.forget(owner)
     for name, value in values_of(answers.preset).items():
@@ -182,45 +184,59 @@ def enable(owner, answers):
     # The shape says where the quads are smaller: a paint is picked by hand.
     settings.density_mode = "AUTO"
     settings.project_enabled = True
-    # The edges marked sharp first; the hard edges then leave them out: two
-    # curves along one edge would pull the quads two ways.
-    if answers.sharp:
-        curves.convert(owner, "SHARP")
-    if answers.hard:
-        angle, without = settings.hard_edge_angle, ("SHARP",) if answers.sharp else ()
-        if bpy.app.background:
-            curves.convert(owner, "HARD", angle, without)
-        else:
-            # Sought on a thread of their own: on a sculpt of millions of
-            # faces it takes minutes, Blender free meanwhile.
-            convert.Search(owner, angle, lambda found_on, found, error: hard_found(found_on, found, error, without))
+    # Decimate reads neither: nothing was asked about them.
+    if answers.asked and not answers.triangles:
+        set_forms(owner, answers.detail)
+        set_computed(owner, answers)
 
 
-# What the last search of hard edges of an object came to, by its
-# `session_uid`, said in the panel until the next.
-FOUND = {}
+def set_forms(owner, detail):
+    """The panel Forms added and turned on at the Detail Size `detail`; for
+    0, turned off where the object has it, and not added."""
+    settings = owner.oc1_settings
+    if detail > 0.0:
+        settings.forms_added, settings.forms_on = True, True
+        settings.detail_size = detail
+    elif forms.has_forms(owner):
+        settings.forms_on = False
 
 
-def hard_found(owner, found, error, without):
-    """The hard edges `found` on `owner` once Enable sought them: made curves
-    of an overlay of their own, or the `error` said."""
-    if error is not None:
-        FOUND[owner.session_uid] = f"Hard edges not found: {error}"
+def set_computed(owner, answers):
+    """The panel Computed Mesh Overlay added for the sources the answers
+    tick, the others unticked; with none ticked it is not added, and one the
+    object has stays with its sources unticked."""
+    overlay = computed.of(owner)
+    if answers.hard or answers.sharp or answers.materials:
+        overlay.added, overlay.followed = True, True
+    if not overlay.added:
         return
-    count = curves.convert(owner, "HARD", owner.oc1_settings.hard_edge_angle, without, found=found)
-    FOUND[owner.session_uid] = f"{count} hard edge curve{'s' if count != 1 else ''} made" if count else "No hard edge a quad long"
+    overlay.degrees = answers.hard
+    if answers.hard:
+        overlay.angle = owner.oc1_settings.hard_edge_angle
+    overlay.marked = answers.sharp
+    if answers.sharp:
+        overlay.sharp, overlay.seam = True, False
+    overlay.materials = answers.materials
 
 
 def default_answers():
     """What Start Default enables: the Default preset, the Largest at the
-    size of 3,000 equal squares, no question asked, and no edge made curves:
-    that is the artist's to do, by Computed Mesh Overlay or the questions
-    (on a sculpt, the hard edges are thousands of details sought for
-    minutes)."""
-    return Answers(hard=False, sharp=False)
+    size of 3,000 equal squares, no question asked, and no panel added: that
+    is the artist's to do, by *Add Modifier* or the questions."""
+    return Answers(hard=False, sharp=False, asked=False)
 
 
 # The answers kept while the questions are asked ------------------------------------
+
+
+def smooth_changed(self, context):
+    """Ticked, the Detail Size starts from that of the object, or from the
+    size of its smallest quads."""
+    owner = current()
+    if not self.smooth or self.detail_size > 0.0 or owner is None:
+        return
+    largest = STATE["size"] or size_of_quads(owner, context.evaluated_depsgraph_get(), count_of(self.use))
+    self.detail_size = owner.oc1_settings.detail_size or largest / remesh_settings.SIZE_RANGE
 
 
 def preset_changed(self, _context):
@@ -241,6 +257,13 @@ class OpenclareSetup(bpy.types.PropertyGroup):
         default="NONE")
     hard: bpy.props.BoolProperty(name="Hard edges")
     sharp: bpy.props.BoolProperty(name="Edges marked Sharp")
+    materials: bpy.props.BoolProperty(name="Materials")
+    smooth: bpy.props.BoolProperty(
+        name="Smooth out small details", description="Read the object without its small details, by the panel Forms",
+        update=smooth_changed)
+    detail_size: bpy.props.FloatProperty(
+        name="Detail Size", description="Details smaller than this are smoothed out", subtype="DISTANCE",
+        unit="LENGTH", default=0.0, min=0.0, soft_max=1.0)
     curves: bpy.props.BoolProperty(name="Curves drawn on the mesh", default=True)
 
 
@@ -248,6 +271,12 @@ def overlay_names(owner):
     """The Mesh Overlays of the mesh of `owner`, by name."""
     listed = curves.overlays_of(owner)
     return [item.name for item in getattr(*listed)] if listed is not None else []
+
+
+def two_materials(owner):
+    """Whether the slots of `owner` hold two materials or more: it may have
+    borders between them."""
+    return len(set(computed.materials_part(owner))) > 1
 
 
 def answers_of(owner, state):
@@ -262,6 +291,8 @@ def answers_of(owner, state):
         symmetry=state.symmetry,
         hard=state.hard and not tris,
         sharp=state.sharp and not tris,
+        materials=state.materials and two_materials(owner) and not tris,
+        detail=state.detail_size if state.smooth and not tris else 0.0,
         overlay=None if not names or tris else (curves.followed(owner) or names) if state.curves else [],
     )
 
@@ -287,8 +318,10 @@ def restart(owner):
                  before=(settings.largest_quad, settings.density_type))
     state = bpy.context.window_manager.openclare_setup
     state.source, state.use, state.density, state.symmetry = "sculpt", "subdiv", "3000", "NONE"
-    # Curves are followed where the mesh has some.
+    # Curves are followed where the mesh has some, materials where it has two.
     state.curves = bool(overlay_names(owner))
+    state.materials = two_materials(owner)
+    state.smooth, state.detail_size = False, 0.0
     preset_changed(state, None)
 
 
@@ -305,10 +338,9 @@ def close(restore=True):
 
 
 def forget():
-    """Another file: the questions and what was found were of the objects of
-    the one before. Nothing of this one is put back."""
+    """Another file: the questions were about an object of the one before.
+    Nothing of this one is put back."""
     close(restore=False)
-    FOUND.clear()
 
 
 def picked(_owner, size):
@@ -413,6 +445,12 @@ def draw_size(layout, owner, state, context):
         box.label(text="The bends do not shrink the quads: one size all over, as hard surfaces want.")
     wrapped(layout, "The picker draws the square on the object; drag to size it, Enter keeps it. A number of quads "
             "instead stays in the panel Density.", dim=True)
+    box = layout.box().column(align=True)
+    box.prop(state, "smooth")
+    wrapped(box, "Pores, scratches, the steps of a voxel remesh: the quads are decided on the object without them. "
+            "Adds the panel Forms.", dim=True)
+    if state.smooth:
+        box.prop(state, "detail_size")
 
 
 def draw_guides(layout, owner, state, context):
@@ -426,6 +464,9 @@ def draw_guides(layout, owner, state, context):
          "Found by their angle, followed by the quads and kept crisp.", not tris),
         ("sharp", "Edges marked Sharp",
          "Mark Sharp or a Smooth by Angle modifier: followed whatever their angle.", not tris),
+        ("materials", "Materials",
+         "Borders between materials stay lines of edges." if two_materials(owner) else
+         "The object has one material: no border to follow.", two_materials(owner) and not tris),
         ("curves", "Curves drawn on the mesh",
          "Followed by the quads: the curves of the Mesh Overlay of the mesh." if names else
          "The mesh has no Mesh Overlay yet: the first curve drawn with Draw on Mesh is followed.",
@@ -447,13 +488,18 @@ def project_summary(owner, state, context):
     if answers.triangles:
         text += f"{answers.count:,} triangles"
     else:
-        text += f"quads of {picker.length_text(context, size)} and smaller where it bends"
+        text += f"quads of {picker.length_text(context, size)}"
+        text += " and smaller where it bends" if values_of(answers.preset)["adaptive"] else ""
     text += " · symmetry " + ("none" if answers.symmetry == "NONE" else answers.symmetry)
+    if answers.detail > 0.0:
+        text += f" · details under {picker.length_text(context, answers.detail)} smoothed out"
     followed = []
     if answers.hard:
         followed.append(f"hard edges {angle_of(answers.preset)}°")
     if answers.sharp:
         followed.append("edges marked Sharp")
+    if answers.materials:
+        followed.append("materials")
     if answers.overlay:
         followed.append("curves")
     return text + (" · follows " + ", ".join(followed) if followed else "")

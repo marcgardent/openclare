@@ -76,6 +76,10 @@ of the ogre at 3000 quads.
 Each setting and tool is stable or experimental: [docs/FEATURES.md](docs/FEATURES.md) says which,
 and what an experimental one lacks.
 
+*Setup Wizard* asks five questions and sets the object up: it picks a preset, the size of the quads
+and the symmetry, and adds the panels *Forms* and *Computed Mesh Overlay* when the answers need
+them. It computes nothing: the first remesh does. *Start Default* asks nothing and adds neither.
+
 The panel *Density* says which faces are made, how many or how large, and where they are smaller
 ([docs/DENSITY.md](docs/DENSITY.md)). Under it, the panel *openclare* has two blocks, and the
 button under them: *Input*, the curves the remesh follows; *Remesh*, what the engine does

@@ -18,10 +18,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import engine  # noqa: E402
 from openclare.remesh import (  # noqa: E402
-    convert, curves, forms, forms_sculpt, job, panels, picker, place, removal, results, setup, shown, tmesh,
+    curves, forms, forms_sculpt, job, panels, picker, place, removal, results, setup, shown, tmesh,
 )
 from openclare.remesh.report import REPORT  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 context = bpy.context
 FOLDER = tempfile.TemporaryDirectory()
@@ -57,7 +58,7 @@ def cube(name):
 def draw_curve(owner):
     """A curve along an edge of the cube, in its Mesh Overlay."""
     owner.data.edges[0].use_edge_sharp = True
-    assert curves.convert(owner, "SHARP") == 1
+    assert curves_of_edges.write(owner, "SHARP")[1] == 1
 
 
 def laid():
@@ -256,14 +257,6 @@ assert not bpy.ops.object.openclare_remove.poll()
 bpy.ops.object.mode_set(mode="OBJECT")
 assert bpy.ops.object.openclare_remove.poll()
 
-# While its hard edges are sought: they are given up, no curve comes after.
-found = []
-search = convert.Search(owner, 0.5, lambda *told: found.append(told))
-assert convert.searching(owner)
-before = curves_of(owner)
-click()
-search.thread.join()
-assert search.poll() is None and not found and not convert.searching(owner) and curves_of(owner) == before
 # While the questions are asked again, and a size picked.
 setup.enable(owner, setup.default_answers())
 setup.restart(owner)

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.remesh.edges import chains_of  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 
 # The runs of edges: a path, a ring, and a cross whose arms meet at its
@@ -78,7 +79,7 @@ assert not any(edge.use_seam for edge in mesh.edges), "seams nobody asked for"
 # Converted, locked curves marked Seam: a ring of edges at the height of the
 # ring, all of it seams, and a line along the meridian; no other edge, and
 # nothing sharp.
-assert openclare.remesh.curves.convert(obj, "SEAMS") >= 2
+assert curves_of_edges.write(obj, "SEAMS")[1] >= 2
 converted = obj.data.oc1_overlays.items["Marked Seams"]
 assert all(loop.seam and not loop.sharp and loop.locked for loop in converted.items)
 assert openclare.remesh.curves.followed(obj) == ["Marked Seams"]

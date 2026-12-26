@@ -8,8 +8,8 @@ Draft. Each of its vertices keeps the point of the source nearest to it
 there, on the source.
 
 The hard edges are sought on the forms when the Detail Size is set
-(`given_of`, `finder_of`): Computed Mesh Overlay, the questions of
-Enable Remesh Project and the preview of Openclare Inspect.
+(`given_of`, `finder_of`): Computed Mesh Overlay and the preview of
+Openclare Inspect.
 
 They are made when the artist asks for them, by the button Forms, or for
 what needs them, a remesh or a computed overlay: setting the Detail Size
