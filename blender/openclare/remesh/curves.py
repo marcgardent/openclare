@@ -96,9 +96,6 @@ HOOKS = {
     # Has the remesh of an object follow an overlay by its name, or no
     # longer: (owner, name, on).
     "follow": none,
-    # Makes the edges of an object of a kind ("HARD", "SHARP", "SEAMS") the
-    # curves of a new overlay, followed: (owner, kind, angle); how many.
-    "convert": lambda *_args, **_options: 0,
     # Writes curves in a new overlay of the mesh of an object, named after a
     # name: (owner, name, curves), each curve (name, points, closed, {its
     # attributes}); the name of the overlay.
@@ -225,10 +222,6 @@ def followed(owner):
 
 def follow(owner, name, on):
     return HOOKS["follow"](owner, name, on)
-
-
-def convert(owner, kind, angle=None, without=(), **options):
-    return HOOKS["convert"](owner, kind, angle, without, **options)
 
 
 def write(owner, name, made):

@@ -15,6 +15,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 print("ENGINE", openclare.base.engine.version())
 
@@ -1749,7 +1750,7 @@ def on_equator(result):
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 plain = on_equator(bpy.context.active_object)
 alone(ball)
-assert openclare.remesh.curves.convert(ball, "SHARP") == 1
+assert curves_of_edges.write(ball, "SHARP")[1] == 1
 assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
 followed = on_equator(bpy.context.active_object)
 assert plain < 10 <= 30 <= followed, (plain, followed)

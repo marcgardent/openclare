@@ -16,9 +16,6 @@ By decision of Marc, openclare does as Blender does on these requirements of
 
 openclare follows CPT-01 to CPT-17. Marc decided on 25 December 2026 what it adds to them:
 
-Not written yet: OCP-07. Until it is, the questions of *Enable Remesh Project* write overlays
-([INSPECT.md](INSPECT.md), INS-11 to INS-17).
-
 - **OCP-01** The computed overlay is a panel of its own, *Computed Mesh Overlay*, with the modifiers of the object, under their stack: *Add Modifier* adds it, the cross of its header removes it, and it needs no Remesh Project.
 - **OCP-02** *Curves from Edges* goes from the panel *Mesh Overlays*, with its choices *Destination*, *Append* and *Replace*.
 - **OCP-03** The smoothed shape of CPT-03 is the Forms: *Measured On* offers *Source* and *Forms*, *Forms* at first. While the Forms are off (OCP-11), *Forms* is greyed out and the angle is measured on the source. *Compute* makes the Forms first if there are none up to date.
@@ -34,6 +31,10 @@ Not written yet: OCP-07. Until it is, the questions of *Enable Remesh Project* w
 | *Edges marked Sharp* | the same panel, with *Marked Edges* on *Sharp* |
 | *Materials* | the same panel, with *Materials* |
 | *Curves drawn on the mesh* | the overlays of the mesh ticked in the block *Input*, as today |
+
+- **OCP-18** The question *Materials* is offered, and ticked at first, for an object whose slots hold two materials or more.
+- **OCP-19** Ticked, *Smooth out small details* shows its *Detail Size*, at first that of the object, or without one the size of its smallest quads.
+- **OCP-20** For triangles (*3D print or collision*), neither the Forms nor the computed overlay is asked about, and their panels stay as they are.
 
 - **OCP-08** Nothing reads or converts the data of 0.x, which openclare says are there and leaves as they are: compatibility starts with the versions 1.x.
 - **OCP-09** On an object with a Remesh Project, *Degrees* leaves out the edges too small for the faces the panel *Density* asks for (INS-11); another size of quads makes the computed overlay out of date.

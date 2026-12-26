@@ -25,6 +25,7 @@ from openclare.remesh import (  # noqa: E402
 from openclare.remesh.edges import array_of  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 context = bpy.context
 ANGLE = math.radians(30.0)
@@ -185,7 +186,7 @@ own.shading = "BY_ANGLE"
 
 # The hard edges followed, as Enable Remesh Project has them: the shoulders
 # of the result are as sharp as those of the shaft.
-assert curves.convert(owner, "HARD", own.hard_edge_angle) >= 7
+assert curves_of_edges.write(owner, "HARD", own.hard_edge_angle)[1] >= 7
 source = Seen(owner)
 click(owner)
 assert shown.models_held(owner) == ("Source", "Draft", "Refined") and shown.choice(owner) == "Refined"
@@ -293,7 +294,7 @@ for edge in owner.data.edges:
 own = set_up(owner, shading="SMOOTH")
 click(owner)
 assert not Seen(owner).sharp.any(), "an edge marked sharp, carried without a curve"
-assert curves.convert(owner, "SHARP") == 1
+assert curves_of_edges.write(owner, "SHARP")[1] == 1
 for own.shading in ("SMOOTH", "FLAT"):
     click(owner)
     seen = Seen(owner)

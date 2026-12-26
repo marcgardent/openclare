@@ -1,44 +1,11 @@
 """Curves written into a new overlay of a mesh from elsewhere than its tools:
-those another module computed (`write_curves`, or `add_curves` in the
-active overlay), or the edges of the mesh of
-one source among those it declares (`hooks.convert_sources`, `write`). What
-the edges are is the source's business: it gives the curves, as runs of
-points, and the attributes they take."""
+those another module computed or made of edges (`write_curves`, or
+`add_curves` in the active overlay), given as runs of points with the
+attributes they take."""
 
 import bpy
 
 from . import attributes, edit_session, hooks, loops, mirror, rollback
-
-
-class Source:
-    """What a source of curves is: its `key`, its `name` (that of the new
-    overlay), what it is (`said`), the attributes of the curves it makes
-    (name: value), `lines(owner, angle, **options)`, its curves, the options
-    being those `write` is given: (points in the space of the object, closed)
-    each."""
-
-    def __init__(self, key, name, said, attributes, lines):
-        self.key, self.name, self.said, self.attributes = key, name, said, dict(attributes)
-        self.lines = lines
-
-
-def source(key):
-    return next((one for one in hooks.convert_sources() if one.key == key), None)
-
-
-def write(owner, key, angle=None, **options):
-    """Writes the curves of the source `key` of `owner` into a new overlay
-    named after it; `options` go to the source, as its own. With a mirror,
-    only the curves that reach the side drawn on: the mirror gives the
-    others. Returns (the overlay, how many curves); no overlay is made for no
-    curve."""
-    chosen = source(key)
-    lines = reaching(owner, chosen.lines(owner, angle, **options), loops.NO_OVERLAY)
-    if not lines:
-        return None, 0
-    return write_curves(owner, chosen.name, [
-        (f"{chosen.name} {k + 1}", points, closed, chosen.attributes) for k, (points, closed) in enumerate(lines)
-    ]), len(lines)
 
 
 def reaching(owner, lines, overlay, points_of=lambda line: line[0]):

@@ -25,6 +25,7 @@ import openclare  # noqa: E402
 from openclare.mesh_overlay import (  # noqa: E402
     convert as overlay_convert, draw, edit_session, keyboard, loops, mirror, pins, radius, selection, tool_state)
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 MARKS = (False, False)
 FAILED = []
@@ -147,7 +148,7 @@ def made_of_nothing():
     curve(arc(0.2))
     before = state()
     with in_view():
-        assert overlay_convert.write(owner(), "SEAMS") == (None, 0)
+        assert curves_of_edges.write(owner(), "SEAMS") == (None, 0)
     same(before, "curves made of the seams of a mesh that has none")
 
 

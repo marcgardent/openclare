@@ -18,6 +18,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 
 TOP = 1.0
@@ -66,7 +67,7 @@ for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
 assert settings.shading == "BY_ANGLE"
-assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle) == 12
+assert curves_of_edges.write(cube, "HARD", settings.hard_edge_angle)[1] == 12
 converted = cube.data.oc1_overlays.items["Hard Edges"].items
 assert all(loop.locked for loop in converted)
 # Strict, the twelve edges meeting at the corners are all held, by so few
@@ -158,9 +159,9 @@ settings = cube.oc1_settings
 for key, value in openclare.remesh.settings.SHAPES["hard-surface"].items():
     setattr(settings, key, value)
 settings.quads = 600
-assert openclare.remesh.curves.convert(cube, "SHARP") == 1
+assert curves_of_edges.write(cube, "SHARP")[1] == 1
 # The hard edges but those marked sharp: the eight others, one curve.
-assert openclare.remesh.curves.convert(cube, "HARD", settings.hard_edge_angle, ("SHARP",)) >= 1
+assert curves_of_edges.write(cube, "HARD", settings.hard_edge_angle, ("SHARP",))[1] >= 1
 result = remeshed(cube)
 mesh = result.data
 sharp = [edge for edge in mesh.edges if edge.use_edge_sharp]

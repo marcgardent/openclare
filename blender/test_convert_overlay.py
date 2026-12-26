@@ -1,12 +1,10 @@
-"""One kind of edges of the object, hard, marked sharp or marked as seams,
-made curves of a new Mesh Overlay, which the remesh then follows; the answers of Enable Remesh Project made curves the same way;
-and Openclare Inspect, which shows those edges among the inputs of the
+"""Curves along edges written into new Mesh Overlays, which the remesh then
+follows; and Openclare Inspect, which shows those edges among the inputs of the
 remesh, apart from its outputs.
 
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_convert_overlay.py"""
 
-import math
 import pathlib
 import sys
 
@@ -15,8 +13,9 @@ import numpy
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.mesh_overlay import convert as overlay_convert, edit_session  # noqa: E402
-from openclare.remesh import convert, curves, marked_drawn, settings  # noqa: E402
+import curves_of_edges  # noqa: E402
+from openclare.mesh_overlay import edit_session  # noqa: E402
+from openclare.remesh import curves, marked_drawn, settings  # noqa: E402
 
 openclare.register()
 context = bpy.context
@@ -46,26 +45,8 @@ attribute.data.foreach_set("value", sharp)
 for k in upright:
     mesh.edges[k].use_seam = True
 
-# The runs: the top a closed ring of four; the uprights four open runs.
-lines = convert.lines_of(cube, "SHARP")
-assert len(lines) == 1 and lines[0][1] and len(lines[0][0]) == 4, lines
-assert all(abs(point[2] - 1.0) < 1e-6 for point in lines[0][0])
-lines = convert.lines_of(cube, "SEAMS")
-assert len(lines) == 4 and not any(closed for _, closed in lines) and all(len(points) == 2 for points, _ in lines)
-# A cube has twelve hard edges, at the angle given.
-hard = convert.lines_of(cube, "HARD", math.radians(30.0))
-assert sum(len(points) - (0 if closed else 1) for points, closed in hard) == 12, hard
-print("SOURCES: marked sharp, marked seams and hard edges joined into runs")
-
-assert [one.key for one in overlay_convert.hooks.convert_sources()] == ["HARD", "SHARP", "SEAMS"]
-# All locked: the quads keep to them, or the remesh says which it could not
-# follow.
-assert all(one.attributes["locked"] for one in overlay_convert.hooks.convert_sources())
-# No button writes them any more: the computed overlay does.
-assert not hasattr(bpy.types, "OBJECT_OT_openclare_convert_to_overlay")
-
 # Marked sharp: curves marked Sharp in a new overlay, followed.
-assert overlay_convert.write(cube, "SHARP")[1] == 1
+assert curves_of_edges.write(cube, "SHARP")[1] == 1
 overlays = mesh.oc1_overlays
 assert [one.name for one in overlays.items] == ["Marked Sharp"] and overlays.active == 0
 made = overlays.items[0]
@@ -97,11 +78,11 @@ def check_controls(owner, overlay, counts):
 check_controls(cube, made, 4)
 
 # Marked as seams: four curves marked Seam, in an overlay of their own.
-seams, count = overlay_convert.write(cube, "SEAMS")
+seams, count = curves_of_edges.write(cube, "SEAMS")
 assert count == 4 and all(loop.seam and not loop.sharp for loop in seams.items)
 
 # Hard edges: plain curves, the result carries no Sharp it was not given.
-assert overlay_convert.write(cube, "HARD")[1] == 12
+assert curves_of_edges.write(cube, "HARD")[1] == 12
 assert [one.name for one in overlays.items] == ["Marked Sharp", "Marked Seams", "Hard Edges"] and overlays.active == 2
 plain = overlays.items[2]
 assert not any(loop.sharp or loop.seam for loop in plain.items)
@@ -111,30 +92,15 @@ check_controls(cube, plain, 2)
 # Dropped by unticking it: kept, no longer followed.
 assert bpy.ops.object.openclare_follow_overlay(overlay="Hard Edges", follow=False) == {"FINISHED"}
 assert curves.followed(cube) == ["Marked Sharp", "Marked Seams"] and len(overlays.items) == 3
-print("CONVERT: a new overlay, its marks by its source, followed at once, dropped by unticking")
+print("OVERLAYS: written from edges, followed at once, dropped by unticking")
 
 # With a mirror, only the curves on the side drawn on: the mirror gives the
 # others. The uprights across X: two at +X kept.
 cube.oc1_settings.symmetry = "X"
-mirrored, count = overlay_convert.write(cube, "SEAMS")
+mirrored, count = curves_of_edges.write(cube, "SEAMS")
 assert count == 2 and all(loop.points[0].co[0] > 0 for loop in mirrored.items)
 cube.oc1_settings.symmetry = "NONE"
 print("MIRROR: the curves of one side only")
-
-# Enable Remesh Project with the Default answers on a cube: no hard edge
-# sought; with the answer of the questions, its hard edges made curves of an
-# overlay of their own, followed.
-from openclare.remesh import setup  # noqa: E402
-
-bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
-box = context.active_object
-setup.enable(box, setup.default_answers())
-assert not len(box.data.oc1_overlays.items) and not curves.followed(box)
-setup.enable(box, setup.Answers(hard=True))
-assert [one.name for one in box.data.oc1_overlays.items] == ["Hard Edges"]
-assert len(box.data.oc1_overlays.items[0].items) == 12 and curves.followed(box) == ["Hard Edges"]
-bpy.context.view_layer.objects.active = cube
-print("ENABLE: the hard edges of the answers made curves")
 
 # Openclare Inspect: the inputs, the marked edges among them, apart from the
 # outputs.

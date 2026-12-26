@@ -23,9 +23,8 @@ What it tells:
 - the curves are drawn outside their tool as the panel Openclare Inspect
   says, by their marks, and no longer once the model shown is applied
   (`inspect`);
-- the edges the questions of Enable Remesh Project make curves of: the hard
-  edges, the edges marked sharp (`SOURCES`, from `remesh.convert`), and the
-  overlay written followed by the remesh;
+- an overlay written from edges is followed by the remesh
+  (`overlay_written`);
 - the curves of the computed overlay of an object (`remesh.computed`) are
   read as those of its Mesh Overlays, before them (`followed_items`), kept
   to the side their mirror is drawn on (`drawn_side`), and written into a new
@@ -89,27 +88,9 @@ ATTRIBUTES = (
 
 
 
-# The edges of an object that can be made curves of a new overlay, with the
-# marks of each kind.
-SOURCES = [
-    overlay_convert.Source(
-        key, name, said, {"sharp": marks[0], "seam": marks[1], "locked": marks[2]},
-        lambda owner, angle, key=key, **options: convert.lines_of(owner, key, angle, **options),
-    )
-    for key, name, said, marks in convert.SOURCES
-]
-
-
 def overlay_written(owner, into):
-    """Curves converted into an overlay: the remesh of `owner` follows it."""
+    """Curves written into an overlay: the remesh of `owner` follows it."""
     settings.follow(owner.oc1_settings, into.name, True)
-
-
-def convert_into(owner, key, angle=None, without=(), **options):
-    """The edges of `owner` of the source `key` made curves of a new overlay
-    named after them, leaving out those of the sources `without`, with the
-    `options` of the source; returns how many."""
-    return overlay_convert.write(owner, key, angle=angle, without=without, **options)[1]
 
 
 def sent(loop):
@@ -252,7 +233,6 @@ def forget_closed_file(*_):
     """Another file: what the panel held of the one before goes. Its timers
     are gone with it, but not what they would have cleared."""
     setup.forget()
-    convert.forget()
     computed.forget()
     density.forget()
     loop_rows.forget()
@@ -358,7 +338,6 @@ def install_hooks():
         ended=inspect_panel.ended,
         curve_inspected=inspect_panel.curve_inspected,
         curve_band=inspect_panel.curve_band,
-        convert_sources=SOURCES,
         overlay_written=overlay_written,
         click_said=computed_drawn.click_said,
         hard_edges_of=hard_edges_of,
@@ -369,7 +348,6 @@ def install_hooks():
         names_of=lambda owner, axis: sent_names(followed_items(owner), axis),
         followed=lambda owner: [one.name for one in followed(owner)],
         follow=lambda owner, name, on: settings.follow(owner.oc1_settings, name, on),
-        convert=convert_into,
         write=lambda owner, name, made: overlay_convert.write_curves(owner, name, made).name,
         drawn_side=drawn_side,
         owner_shown=loops.owner_shown,

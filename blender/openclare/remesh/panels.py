@@ -14,7 +14,7 @@ from bl_ui.utils import PresetPanel
 from ..base import errors, old_data
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import computed, convert, curves, density_panel, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shading_panel, shown
+from . import computed, curves, density_panel, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shading_panel, shown
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
@@ -461,15 +461,6 @@ def draw_overlays(layout, owner):
         column.label(text="No curve followed: tick a Mesh Overlay", icon="INFO")
 
 
-def draw_hard_search(layout, owner):
-    """The hard edges Enable seeks on a thread of their own: while it does,
-    and what it came to."""
-    if convert.searching(owner):
-        layout.box().label(text=f"Finding the hard edges of {owner.name}…", icon="TIME")
-    elif setup.FOUND.get(owner.session_uid):
-        layout.label(text=setup.FOUND[owner.session_uid], icon="INFO")
-
-
 def draw_let_go(layout, owner, settings):
     """What the last remesh of `owner` let go of, said until the next one:
     the Strict curves it could not hold, when it made nothing, with what to
@@ -534,7 +525,6 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
-        draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)
 
 

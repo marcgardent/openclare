@@ -16,7 +16,7 @@ import bpy
 
 from ..base import generations, keys
 from ..base.objects import object_to_remesh
-from . import computed, convert, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
+from . import computed, curves, forms, forms_sculpt, job, picker, setup, shown, tmesh
 from .report import REPORT
 from .results import is_enabled, source_of
 
@@ -56,10 +56,6 @@ def remove(owner):
         setup.close(restore=False)
     if picker.STATE["owner"] == owner.name:
         picker.STATE["on"] = False
-    setup.FOUND.pop(owner.session_uid, None)
-    if convert.give_up(owner):
-        # Read only if the removal is undone.
-        setup.FOUND[owner.session_uid] = "Hard edges not found: the search was stopped"
     tmesh.views.pop(owner.name, None)
     # The panel Forms stays, with what it holds: its cross alone removes it.
     kept = forms.has_forms(owner)

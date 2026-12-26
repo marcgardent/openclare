@@ -21,8 +21,9 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.mesh_overlay import convert, loops, selection, tool_state  # noqa: E402
+from openclare.mesh_overlay import loops, selection, tool_state  # noqa: E402
 
+import curves_of_edges  # noqa: E402
 openclare.register()
 bpy.context.preferences.view.show_splash = False
 STATE = {}
@@ -61,7 +62,7 @@ def setup():
     for one in list(bpy.data.objects):
         bpy.data.objects.remove(one)
     bpy.ops.mesh.primitive_cube_add(size=2.0)
-    _, made = convert.write(cube(), "HARD")
+    _, made = curves_of_edges.write(cube(), "HARD")
     assert made == 12 and all(not loop.closed for loop in items()), made
     window, area, region = view()
     with bpy.context.temp_override(window=window, area=area, region=region):
