@@ -692,7 +692,7 @@ class OPENCLARE_OT_add_computed(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         owner = object_to_remesh(context)
-        return owner is not None and owner.is_editable and not has(owner)
+        return is_enabled(owner) and owner.is_editable and not has(owner)
 
     def execute(self, context):
         of(object_to_remesh(context)).added = True

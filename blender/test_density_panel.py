@@ -41,7 +41,7 @@ def egg(name, pieces=1):
     for vertex in owner.data.vertices:
         vertex.co.z *= 2.5
     context.view_layer.update()
-    assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
+    setup.enable(context.active_object, setup.default_answers())
     return owner
 
 

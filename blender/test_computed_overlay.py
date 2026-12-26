@@ -31,7 +31,7 @@ def cube(name="Cube", size=2.0):
     bpy.ops.mesh.primitive_cube_add(size=size)
     owner = context.active_object
     owner.name = name
-    assert bpy.ops.object.openclare_add_computed() == {"FINISHED"}
+    computed.of(owner).added = True
     context.view_layer.update()
     return owner
 
@@ -80,7 +80,8 @@ for obj in list(bpy.data.objects):
 bpy.ops.mesh.primitive_cube_add()
 owner = context.active_object
 assert not PANEL.poll(context) and not computed.has(owner)
-assert bpy.ops.object.openclare_add_computed() == {"FINISHED"}
+assert not bpy.ops.object.openclare_add_computed.poll(), "not set up"
+computed.of(context.active_object).added = True
 settings = computed.of(owner)
 assert PANEL.poll(context) and not owner.oc1_settings.project_enabled
 assert not bpy.ops.object.openclare_add_computed.poll()
@@ -97,7 +98,7 @@ settings.angle, settings.marked, settings.degrees_follow = 1.0, False, "STRICT"
 compute(owner)
 assert bpy.ops.object.openclare_remove_computed() == {"FINISHED"}
 assert not PANEL.poll(context) and not computed.curves_of(owner)
-bpy.ops.object.openclare_add_computed()
+computed.of(context.active_object).added = True
 settings = computed.of(owner)
 assert abs(settings.angle - math.radians(30.0)) < 1e-6 and settings.marked and settings.degrees_follow == "LOOSE"
 assert not computed.computed(owner) and not len(settings.curves)
@@ -256,7 +257,7 @@ for obj in bpy.data.objects:
 context.view_layer.objects.active = large
 bpy.ops.object.join()
 owner = large
-bpy.ops.object.openclare_add_computed()
+computed.of(context.active_object).added = True
 only(owner, "DEGREES")
 assert len(compute(owner)) == 24, "no Remesh Project: every edge"
 owner.oc1_settings.project_enabled = True
@@ -286,12 +287,12 @@ equator = [edge for edge in owner.data.edges
            if (positions[list(edge.vertices), 2] > 0.0).sum() == 1][:1]
 equator[0].use_edge_sharp = True
 touched(owner)
-bpy.ops.object.openclare_add_computed()
+computed.of(context.active_object).added = True
 settings = computed.of(owner)
 only(owner, "DEGREES")
 rough = len(compute(owner))
 assert rough > 100, rough
-bpy.ops.object.openclare_add_forms()
+context.active_object.oc1_settings.forms_added = True
 assert computed.changed(owner) is None, "no Detail Size yet"
 owner.oc1_settings.detail_size = 0.3
 assert settings.measured_now == "FORMS" and computed.status_of(owner)[0] == "Out of date: the Forms changed"
@@ -330,7 +331,7 @@ owner = cube()
 for edge in edges_at(owner, 2, 1, 1):
     edge.use_edge_sharp = True
 touched(owner)
-bpy.ops.object.openclare_add_forms()
+context.active_object.oc1_settings.forms_added = True
 owner.oc1_settings.detail_size = 0.1
 made = compute(owner)
 assert computed.counts(owner)["MARKED"] == 1 and length(
@@ -535,7 +536,7 @@ print("DASHES OK")
 # A large mesh is read, computed and compared in no time.
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=700, y_subdivisions=700)
 owner = context.active_object
-bpy.ops.object.openclare_add_computed()
+computed.of(context.active_object).added = True
 began = time.monotonic()
 compute(owner)
 took = time.monotonic() - began

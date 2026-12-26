@@ -91,11 +91,9 @@ def in_use(owner):
 
 
 def draw_start(layout):
-    """The buttons that set an object up for a remesh. Their tooltips say the
-    rest."""
-    buttons = layout.row(align=True)
-    buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Start Default").wizard = False
-    buttons.operator(setup.OPENCLARE_OT_setup.bl_idname, text="", icon="PRESET").wizard = True
+    """The button that asks the questions which set an object up for a remesh,
+    or set it up anew. Its tooltip says the rest."""
+    layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Setup Wizard", icon="PRESET")
 
 
 def modifiable(context):
@@ -109,26 +107,24 @@ def modifiable(context):
 
 def addable(owner):
     """The entries that add to `owner` a panel it does not have, from the top
-    down: (operator, name, icon, what it is given)."""
+    down: (operator, name, icon). Until it is set up, openclare alone."""
     entries = []
-    if not forms.has_forms(owner):
-        entries.append((removal.OPENCLARE_OT_add_forms.bl_idname, "Forms", {"icon": "MOD_SMOOTH"}, {}))
-    if not computed.has(owner):
-        entries.append((computed.OPENCLARE_OT_add_computed.bl_idname, "Computed Mesh Overlay",
-                        {"icon": "MOD_EDGESPLIT"}, {}))
-    if not in_use(owner):
+    if is_enabled(owner):
+        if not forms.has_forms(owner):
+            entries.append((removal.OPENCLARE_OT_add_forms.bl_idname, "Forms", {"icon": "MOD_SMOOTH"}))
+        if not computed.has(owner):
+            entries.append((computed.OPENCLARE_OT_add_computed.bl_idname, "Computed Mesh Overlay",
+                            {"icon": "MOD_EDGESPLIT"}))
+    elif not in_use(owner):
         logo = ICONS.get("openclare")
         entries.append((setup.OPENCLARE_OT_setup.bl_idname, "openclare",
-                        {"icon_value": logo.icon_id if logo is not None else 0}, {"wizard": False}))
-        entries.append((setup.OPENCLARE_OT_setup.bl_idname, "Setup Wizard", {"icon": "PRESET"}, {"wizard": True}))
+                        {"icon_value": logo.icon_id if logo is not None else 0}))
     return entries
 
 
 def draw_entries(layout, owner):
-    for operator, text, icon, given in addable(owner):
-        button = layout.operator(operator, text=text, **icon)
-        for name, value in given.items():
-            setattr(button, name, value)
+    for operator, text, icon in addable(owner):
+        layout.operator(operator, text=text, **icon)
 
 
 def draw_menu_entry(menu, context):
@@ -338,11 +334,8 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
             self.draw_result(context, owner)
         elif setup.asking(owner):
             setup.draw_wizard(self.layout, context)
-        elif not is_enabled(owner):
+        elif not is_enabled(owner) or is_source(context):
             draw_start(self.layout)
-        elif is_source(context):
-            # The questions again, to set the object up anew.
-            self.layout.operator(setup.OPENCLARE_OT_setup.bl_idname, text="Setup Wizard", icon="PRESET").wizard = True
 
     def draw_result(self, context, owner):
         layout = self.layout
