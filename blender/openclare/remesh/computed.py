@@ -607,7 +607,11 @@ class BeforeRemesh:
         return self.job is not None and JOBS.get(self.uid) is self.job
 
     def said(self):
-        """Why no curve was computed; None if they were."""
+        """Why no curve was computed; None if they were. Stopped is no
+        failure, though its thread, which may have seen it by now, ends on
+        `engine.Stopped`."""
+        if self.stopped:
+            return "stopped, nothing made"
         if self.failed is None and self.job.error is not None:
             self.failed = said_of(self.job.error)
         if self.failed is not None:
