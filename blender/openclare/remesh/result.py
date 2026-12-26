@@ -10,7 +10,7 @@ from ..base.objects import select_only
 from .edges import along_lines, crease_edges, flag_edges, mark_curve_edges, segments_of
 from .report import REPORT
 from .request import engine_input, engine_run
-from .settings import of_cage, of_ngons
+from .settings import of_cage, of_ngons, output_of
 from .shown import socket
 
 
@@ -137,7 +137,7 @@ CAGE = ".cage"
 
 def kind_of(settings):
     """What the names of a result end with, by what these settings make of it."""
-    if settings.output == "TRIANGLES":
+    if output_of(settings) == "TRIANGLES":
         return ".tris"
     return ".ngons" if of_ngons(settings) else CAGE if of_cage(settings) else ".quads"
 

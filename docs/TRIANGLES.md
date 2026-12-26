@@ -1,6 +1,6 @@
 # Triangles against Blender's Decimate
 
-*Output: Triangles* (DT-179) remeshes an object into triangles close to equilateral, for
+The types *Triangle Polycount* and *Triangle Size* (DT-179) remesh an object into triangles close to equilateral, for
 simulation, 3D printing and collision meshes ([use cases](USE_CASES.md)). Blender already
 reduces a mesh to triangles with its *Decimate* modifier. This page measures how the two differ,
 so that the right one is chosen for the job.
@@ -9,8 +9,8 @@ so that the right one is chosen for the job.
 
 ## In short
 
-In the add-on, *Output: Triangles* asks what they are for: *Simulation* makes openclare's, *Shape* runs Blender's
-*Decimate* (*Collapse*), the better one for fidelity, as the measures below show.
+In the add-on, the menu of the panel *Density* offers both: *Triangle Polycount* and *Triangle Size* make openclare's, *Decimate* runs Blender's
+(*Collapse*), the better one for fidelity, as the measures below show.
 
 
 - **The shape of the triangles: openclare.** Its triangles are close to equilateral everywhere: the smallest angle of a

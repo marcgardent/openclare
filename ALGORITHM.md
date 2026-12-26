@@ -185,7 +185,7 @@ M8, the extraction of a grid, only exists in `integer-grid`.
 - **ALG-60** Where fewer than `quads_around` quads would go round a thin part, they are made smaller there and larger elsewhere, for the same number.
 - **ALG-61** A part more than 4 times wider than it is thick is a sheet, and asks for nothing.
 - **ALG-62** The bound of a thin part is not smoothed away; the size grows again from it by half an edge per edge travelled.
-- **ALG-63** Painted density is a weight per vertex of the input, from 0 to 1: a weight of 1 gets `density_contrast` times more quads per area than a weight of 0, and the same weight everywhere changes nothing.
+- **ALG-63** Painted density is a weight per vertex of the input, from 0 to 1: a weight of 1 gets `density_contrast` times more quads per area than a weight of 0. For a number, the same weight everywhere changes nothing; between a largest and a smallest quad, a weight of 0 is the largest.
 - **ALG-64** The size acts on both the unit of the map and the transport of the field, since only irregular vertices can change the density of a quad mesh.
 - **ALG-65** `Analysis` tells, without remeshing, how many quads any pair of sizes makes, and proposes the sizes for a shape or for a number.
 

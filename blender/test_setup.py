@@ -43,7 +43,7 @@ assert not owner.oc1_settings.project_enabled and not is_enabled(owner)
 setup.enable(owner, setup.default_answers())
 settings = owner.oc1_settings
 assert settings.project_enabled and is_enabled(owner)
-assert settings.target == "SIZE" and settings.output == "QUADS"
+assert (settings.density_type, settings.adaptive, settings.density_mode) == ("QUAD_SIZE", True, "AUTO")
 near(settings.largest_quad, square_size(owner, 3000), "Largest of Default")
 near(settings.smallest_share, 12.5, "Smallest")
 # Start Default: no edge made curves (Convert or the questions make them).
@@ -73,6 +73,7 @@ assert (state.hard, state.sharp) == (False, True), "Animation follows Sharp"
 # panel's preset menu would set them.
 for name in ("Default", "Organic", "Animation", "Hard Surface", "Low Poly", "Scan"):
     assert setup.preset_values(name)["quads_per_turn"] >= 0
+    assert setup.preset_values(name)["adaptive"] == (name != "Hard Surface"), name
 assert setup.angle_of("Low Poly") == 40 and setup.angle_of("Organic") == 30
 
 # Animation, symmetry X, Sharp followed, no materials, a size picked.
@@ -104,7 +105,7 @@ answers = setup.answers_of(owner, state)
 assert answers.triangles and not answers.hard and not answers.sharp
 setup.enable(owner, answers)
 settings = owner.oc1_settings
-assert settings.output == "TRIANGLES" and settings.triangles_for == "SHAPE" and settings.target == "COUNT"
+assert settings.density_type == "DECIMATE" and settings.adaptive
 assert settings.quads == 10000 and not owner.data.oc1_overlays.items and settings.project_enabled
 setup.close(restore=False)
 
@@ -113,13 +114,13 @@ setup.close(restore=False)
 owner = fresh()
 setup.restart(owner)
 setup.STATE["step"] = 2
-before = (owner.oc1_settings.largest_quad, owner.oc1_settings.target)
+before = (owner.oc1_settings.largest_quad, owner.oc1_settings.density_type)
 picker.apply(owner.oc1_settings, 0.4)
 for hook in picker.PICKED:
     hook(owner, 0.4)
 assert setup.STATE["size"] == 0.4
 setup.close()
-assert (owner.oc1_settings.largest_quad, owner.oc1_settings.target) == before, "a given-up dialog left the pick"
+assert (owner.oc1_settings.largest_quad, owner.oc1_settings.density_type) == before, "a given-up dialog left the pick"
 assert not owner.oc1_settings.project_enabled
 
 # Start Default enables at once, Start Wizard asks; the wizard again on an
@@ -188,9 +189,9 @@ from types import SimpleNamespace  # noqa: E402
 from openclare.remesh.job import Background  # noqa: E402
 click = SimpleNamespace(clicked=True, drafts=True)
 assert Background.in_place(click, owner), "triangles go into the object, as its Refined model"
-owner.oc1_settings.output = "QUADS"
+owner.oc1_settings.density_type = "QUAD_POLYCOUNT"
 assert Background.in_place(click, owner)
-owner.oc1_settings.output = "CAGE"
+owner.oc1_settings.density_type = "CAGE_POLYCOUNT"
 assert not Background.in_place(click, owner)
 
 print("SETUP OK")

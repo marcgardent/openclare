@@ -45,9 +45,9 @@ def check(result, when):
     assert {polygon.material_index for polygon in result.data.polygons} == {0, 1}, when
 
 
-for output in ("QUADS", "TRIANGLES"):
+for output in ("QUAD_POLYCOUNT", "TRIANGLE_POLYCOUNT"):
     sheet = sheet_of_two()
-    sheet.oc1_settings.output = output
+    sheet.oc1_settings.density_type = output
     assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
     result = bpy.context.active_object
     assert result != sheet

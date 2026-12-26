@@ -33,8 +33,8 @@ class OpenclarePreferences(bpy.types.AddonPreferences):
             (STABLE, "Stable", "The stable features only. The experimental ones are left out of the panels and the "
              "toolbar, and a remesh gives them their default values", "NONE", 0),
             (BETA, "Beta", "The stable features, and those that work on the common cases but lack tests, marked "
-             "with a flask: Density from Shape, Quads Around Thin Parts, Follow Curvature, Fewer Irregular "
-             "Vertices, Volume Fit, Materials, triangles for simulation, N-gons, the poles and their tool",
+             "with a flask: Follow Curvature, Fewer Irregular Vertices, Volume Fit, Materials, N-gons, the poles and "
+             "their tool",
              ICON, 1),
             (ALPHA, "Alpha", "Besides, the prototypes, broken on many shapes in practice, marked with a flask in "
              "red: Live Patches, SubD Cage, Pull to Hard Edges", ICON, 2),

@@ -9,7 +9,7 @@ from .job import STAGES
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
 from .request import drafted, engine_input, engine_run, engine_settings_of
 from .result import kind_of, mesh_of, place_result
-from .settings import BASE_PRESET, decimating, of_cage, of_ngons, symmetry_axis
+from .settings import BASE_PRESET, decimating, of_cage, of_ngons, output_of, symmetry_axis
 
 
 class Remeshing:
@@ -196,6 +196,6 @@ def answered_poles(original, made, given):
     """The poles of the project brought up to date with what the engine
     `made`: the touched ones kept, the free ones those of this result; how
     many of those placed by hand it answered. Triangles have none."""
-    if original.oc1_settings.output == "TRIANGLES":
+    if output_of(original.oc1_settings) == "TRIANGLES":
         return 0
     return poles.refresh(original.data, made, given.stretch)

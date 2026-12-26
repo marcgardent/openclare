@@ -15,7 +15,7 @@ from . import extend, place, shown, tmesh, watching
 from .report import last_report, said_of, worth_a_line
 from .request import drafted, engine_run
 from .results import source_of
-from .settings import decimating, draft_first
+from .settings import decimating, draft_first, of_cage
 
 
 # Stages of a run on a model in one piece, for the progress shown.
@@ -309,10 +309,9 @@ class Background:
         `shown`), rather than into an object of their own: for a click, not
         a script (the bench, the tests read the result as an object); not for
         Remesh Again on a result of an earlier version, nor while an extension (the PRO edition) is to take the result on."""
-        settings = original.oc1_settings
-        # Triangles (Decimate) have no draft: they are the Refined model.
+        # Triangles have no draft: they are the Refined model.
         return (getattr(self, "clicked", False) and self.drafts
-                and (draft_first(settings) or settings.output == "TRIANGLES") and not extend.EXTENSIONS)
+                and not of_cage(original.oc1_settings) and not extend.EXTENSIONS)
 
     def adopted(self, context, original, made, name, keep_draft=True):
         """Takes the object `made` into `original` as its model `name`, shown;

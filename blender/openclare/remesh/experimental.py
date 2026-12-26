@@ -27,12 +27,8 @@ LEVELS = (STABLE, BETA, ALPHA)
 ICON = "EXPERIMENTAL"
 # The settings of an object (OpenclareSettings) that are experimental: the
 # level of each, and the value the engine is given while it is hidden; None
-# is the default of the setting. Triangles for the simulation are
-# experimental and those for the shape (Blender's Decimate) are not: hidden,
-# triangles are for the shape.
+# is the default of the setting.
 SETTINGS = {
-    "triangles_for": (BETA, "SHAPE"),
-    "quads_around": (BETA, None),
     "follow_curvature": (BETA, None),
     "fewer_irregular": (BETA, None),
     "volume_fit": (BETA, None),
@@ -41,7 +37,12 @@ SETTINGS = {
 # The values of a setting that are experimental where its others are not:
 # the level of each, and the value the engine is given in its place while it
 # is hidden.
-VALUES = {"output": {"NGONS": (BETA, "QUADS"), "CAGE": (ALPHA, "QUADS")}}
+VALUES = {
+    "density_type": {
+        "NGON_POLYCOUNT": (BETA, "QUAD_POLYCOUNT"), "NGON_SIZE": (BETA, "QUAD_SIZE"),
+        "CAGE_POLYCOUNT": (ALPHA, "QUAD_POLYCOUNT"), "CAGE_SIZE": (ALPHA, "QUAD_SIZE"),
+    },
+}
 # The level shown where the preferences cannot be read: the add-on
 # registered by a script rather than enabled (the tests).
 assumed = ALPHA

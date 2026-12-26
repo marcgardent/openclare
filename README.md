@@ -76,27 +76,29 @@ of the ogre at 3000 quads.
 Each setting and tool is stable or experimental: [docs/FEATURES.md](docs/FEATURES.md) says which,
 and what an experimental one lacks.
 
-The panel has three blocks, and the button under them: *Input*, what is read on the object (its
-hard edges, the density painted on it, the curves drawn on it, the poles kept); *Remesh*, what
-the engine does (symmetry, adaptive size, thin parts, curvature); *Output*, what comes out
-(quads or triangles, how many, the materials and marks they carry, the shading).
+The panel *Density* says which faces are made, how many or how large, and where they are smaller
+([docs/DENSITY.md](docs/DENSITY.md)). Under it, the panel *openclare* has three blocks, and the
+button under them: *Input*, the curves the remesh follows; *Remesh*, what the engine does
+(symmetry, curvature, poles, volume); *Output*, the materials and marks the result carries, and
+its shading.
 
 | Setting | What it does |
 |---|---|
-| Output | *Quads* (the default), or *Triangles*: triangles close to equilateral, of one size or as the shape asks, for simulation, 3D printing and collision meshes. The same settings apply but those of quads alone (Follow Curvature, Fewer Irregular Vertices, Volume Fit); the result says how many triangles cut through another one, which a printer cannot make sense of. How they compare with Blender's *Decimate*: [docs/TRIANGLES.md](docs/TRIANGLES.md). *N-gons* (experimental): quads, and each flat part as a few faces of many sides, creased all round, which a Subdivision Surface subdivides as it does the quads; a flat part one face can stand for takes no quads at all, so a cube comes out as its 6 faces and the quads asked for a cylinder all go round it. The creases are always set on the result |
-| For | With *Triangles*: *Simulation* (the default), the triangles of openclare, close to equilateral; or *Shape*, Blender's own *Decimate* in *Collapse* mode, which keeps closest to the shape at the same number of triangles and is the better one for printing and collision meshes: openclare uses it rather than make a worse one. Decimate reads the number, the symmetry and the painted density (kept denser); hard edges, curves and materials are not followed, and their settings are greyed |
-| Ask For | *Number*: a number of quads, kept; the shape says where they are smaller. *Sizes*: the largest and the smallest quad; the shape says which where, and the number of quads is what that makes |
-| Quads | With *Number*: the number of quads asked for, and beside it the same as a percentage of the faces of the object, the two tied. A part that is thin all along (a ring, a strap, a wire) is given the quads its thickness calls for out of that number |
-| Largest, Smallest | With *Sizes*: the edge of the largest quads, in the units of the scene, and the smallest as a length and as a percentage of it, the two tied (12.5 % at first). Flat and thick parts get the largest; thin parts and tight bends get smaller ones, down to the smallest. Picking *Sizes* with *Largest* at 0 writes in it the edge of as many equal squares as *Quads*. The eyedropper beside *Largest* picks it on the object: press on a face, drag to size a square, release to keep it. The run says how many quads the shape called for |
-| Density | A vertex group of the object, painted in Weight Paint: quads are smallest where the weight is 1, largest where it is 0 |
-| Factor | How many times more quads a weight of 1 gets than a weight of 0, for the same area |
-| Density from Shape | Writes the density the shape calls for (Adaptive Size or Quads per Turn, thin parts) as a vertex group, to paint on top in Weight Paint. The group becomes the *Density*, and *Adaptive Size* and *Quads per Turn* are switched off so that the shape does not count twice |
+| Type | The menu in the header of *Density*: which faces are made, asked for by their number (*Polycount*) or by the size of their edges (*Size*). *Quads*; *Triangles* close to equilateral, for simulation; *Decimate*, Blender's own in *Collapse* mode, which keeps closest to the shape at the same number of triangles, for printing and collision meshes; *N-gons* (experimental): quads, and each flat part as a few faces of many sides, creased all round, which a Subdivision Surface subdivides as it does the quads, so a cube comes out as its 6 faces; *SubD Cage* (experimental): a low cage for a Subdivision Surface. *Follow Curvature*, *Fewer Irregular Vertices* and *Volume Fit* are for quads alone. *Decimate* reads the number, the symmetry and the density painted, and follows no hard edge, curve or material. How the two kinds of triangles compare: [docs/TRIANGLES.md](docs/TRIANGLES.md) |
+| Quads, Triangles | By number: the number of faces asked for, and beside it the same as a percentage of the faces of the object, the two tied. A part that is thin all along (a ring, a strap, a wire) is given the quads its thickness calls for out of that number |
+| Largest, Smallest | By size, with *Adaptive* on: the edge of the largest faces, in the units of the scene, and the smallest as a length and as a percentage of it, the two tied (12.5 % at first). Flat and thick parts get the largest; thin parts and tight bends get smaller ones, down to the smallest. With *Adaptive* off there is one *Size*. The eyedropper beside *Largest* picks it on the object: press on a face, drag to size a square, release to keep it. The run says how many quads the shape called for |
+| Flat Parts Angle | With *N-gons*: an edge sharper than it bounds a flat part, and is never inside one face |
+| Adaptive | On: faces smaller where the shape calls for them (*Auto*), or where a vertex group is painted (*Manual*). Off: one size everywhere |
+| Show Density | Shows on the object the size aimed at, in the colours of Weight Paint: blue where the faces are largest, red where they are smallest |
+| Make Editable | Writes the density of *Auto* into a new vertex group, *Density*, and goes to *Manual*, to paint on top with *Weight Paint*. The arrow beside it picks a vertex group the object has already. *Back to Auto* goes back to the shape, and leaves the group on the object |
+| Vertex Group | In *Manual*: the group painted in Weight Paint. Faces are smallest where the weight is 1, largest where it is 0 |
+| Factor | In *Manual*, by number: how many times more faces a weight of 1 gets than a weight of 0, for the same area |
 | Carry: Materials | Each quad gets the material of the surface it lies on, and the borders between materials are kept as lines of edges where that can be done |
 | Carry: Sharp | On by default. The edges of the result along an edge marked sharp on the object, and along a curve marked *Sharp*, are marked sharp: the marks you made, and no other. A hard edge found by its angle is followed, not marked. No crease weight is given: the result is the low poly, not a cage to subdivide |
 | Symmetry | *None*, *X*, *Y* or *Z*: the quads come out the same on both sides of the plane through the origin of the object across that axis, in the object's own axes, with a loop of edges on the plane. The object must be the same on both sides; one that is not is refused, and said why |
-| Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Adaptive Size, Quads per Turn, Quads Around Thin Parts, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships *Default*, which sets them all back to their defaults, and one for each kind of object: *Organic* (sculpts, characters), *Hard Surface* (mechanical parts), *Animation* (meshes meant to deform), *Scan* (noisy scans) and *Low Poly* (game assets); each differs from *Default* in a setting that is not experimental |
-| Adaptive Size | With a number asked for, how much the size of the quads follows the curvature: at 0 % they are all the same size; towards 100 % they get smaller where the shape bends and larger where it is flat |
-| Quads per Turn | With sizes asked for, the quads that go round a cylinder, whatever its radius: where the shape bends, the quads are as small as it takes for that many to go round, between the largest and the smallest. 0 does not look at how the shape bends |
+| Presets | The menu in the header of the *openclare* panel saves with *+* the settings of the shape (Adaptive, Adaptive Size, Quads per Turn, Quads Around Thin Parts, Flat Parts Angle, Follow Curvature, Fewer Irregular Vertices, Volume Fit, Shading), and sets them back from a preset saved there; a saved preset can be removed. The add-on ships *Default*, which sets them all back to their defaults, and one for each kind of object: *Organic* (sculpts, characters), *Hard Surface* (mechanical parts), *Animation* (meshes meant to deform), *Scan* (noisy scans) and *Low Poly* (game assets); each differs from *Default* in a setting that is not experimental |
+| Adaptive Size | In *Auto*, by number: how much the size of the faces follows the curvature: at 0 % the bends of the shape do not count; towards 100 % the faces get smaller where the shape bends and larger where it is flat |
+| Quads per Turn | In *Auto*, by size: the quads that go round a cylinder, whatever its radius: where the shape bends, the quads are as small as it takes for that many to go round, between the largest and the smallest. 0 does not look at how the shape bends |
 | Quads Around Thin Parts | The fewest quads that go round a thin part, a finger, for it to keep its volume. 0 does not look at thickness |
 | Curves | The *Mesh Overlays* of the mesh, in a list, the active one highlighted: a checkbox, the name and the number of curves. The remesh follows the curves of every overlay ticked, several at once; an overlay unticked is kept and can be ticked again. The edges of the object, hard, marked sharp or marked as seams, or between two materials, are read only once made curves by *Computed Mesh Overlay* (*Add Modifier*), the first row of the list |
 | Follow Curvature | How strongly the edges are drawn along the directions in which the shape bends, against how smoothly they flow |
@@ -111,8 +113,8 @@ Some features are experimental: they run, but are not tested enough yet, or have
 They carry the icon of a flask, *Experimental* starts their tooltip, and an option of the
 add-on's preferences, *Experimental Features* (on by default), hides them all: their settings,
 the *Poles* block and the tool *Poles*. Hidden,
-a remesh gives their settings the default values, asks for a number of quads, makes triangles
-with Blender's *Decimate*, and follows no pole placed by hand.
+a remesh gives their settings the default values, makes quads in place of *N-gons* and of a
+*SubD Cage*, and follows no pole placed by hand.
 
 ### Mesh Overlays: curves drawn on the model
 

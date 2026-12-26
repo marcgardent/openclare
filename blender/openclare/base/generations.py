@@ -19,6 +19,9 @@ class State:
         # How many times the shape of each object, by `session_uid`, has
         # changed.
         self.generations = {}
+        # How many of these were its weights painted, which leave its shape as
+        # it is (`shape_generation_of`), and the modifiers it had last.
+        self.painted, self.modified = {}, {}
         # The meshes (by address) whose loops or poles the add-on wrote since
         # Blender last told its updates (`loops_written`).
         self.loops_written = set()
@@ -111,11 +114,22 @@ def shape_changed(scene, depsgraph):
                     continue
             uid = owner.session_uid
             state.generations[uid] = state.generations.get(uid, 0) + 1
+            if weights_only(owner):
+                state.painted[uid] = state.painted.get(uid, 0) + 1
             if owner.mode != "EDIT" and entered is not None:
                 del state.edited[name]
                 if mesh_signature(owner.data) == entered[0]:
                     # Out of Edit Mode with nothing edited: the same shape.
                     state.generations[uid] = entered[1]
+
+
+def weights_only(owner):
+    """Whether an update of `owner` is that of weights painted, which change
+    nothing of its shape: in Weight Paint, with no modifier that may read
+    them, nor one just taken away."""
+    before, now = state.modified.get(owner.session_uid), views.modifiers(owner)
+    state.modified[owner.session_uid] = now
+    return owner.mode == "WEIGHT_PAINT" and not before and not now
 
 
 def new_objects(depsgraph):
@@ -181,3 +195,10 @@ def generation_of(name):
     The count stays with the object when it is renamed."""
     owner = bpy.data.objects.get(name)
     return 0 if owner is None else state.generations.get(owner.session_uid, 0)
+
+
+def shape_generation_of(name):
+    """The same, the weights painted left out: for what is read of the shape
+    alone."""
+    owner = bpy.data.objects.get(name)
+    return 0 if owner is None else generation_of(name) - state.painted.get(owner.session_uid, 0)

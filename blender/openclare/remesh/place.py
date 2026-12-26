@@ -16,9 +16,9 @@ from . import experimental
 MODIFIERS, DATA, SIDEBAR = "MODIFIERS", "DATA", "SIDEBAR"
 PANEL = "OPENCLARE_PT_panel"
 # The panels of openclare under no other, from the top down: the button that
-# adds them, out of the modifiers, the panels Forms and Computed Mesh Overlay,
-# and that of the remesh: each reads what is above it.
-TOP = ("OPENCLARE_PT_add", "OPENCLARE_PT_forms", "OPENCLARE_PT_computed", PANEL)
+# adds them, out of the modifiers, the panels Forms, Density and Computed Mesh
+# Overlay, and that of the remesh: each reads what is above it.
+TOP = ("OPENCLARE_PT_add", "OPENCLARE_PT_forms", "OPENCLARE_PT_density", "OPENCLARE_PT_computed", PANEL)
 
 
 def properties(tab):

@@ -21,19 +21,36 @@ PRESETS = [
 # the settings they set. The add-on's own presets are files (presets/ here), each
 # set apart from Default by a setting that is not experimental.
 SHAPES = {
-    "organic": dict(adaptive_size=50.0, quads_per_turn=12, quads_around=6, hard_edge_angle=math.radians(30.0),
+    "organic": dict(adaptive=True, adaptive_size=50.0, quads_per_turn=12, quads_around=6, hard_edge_angle=math.radians(30.0),
                     follow_curvature=0.05, fewer_irregular=2.0, volume_fit=1.0),
-    "animation": dict(adaptive_size=50.0, quads_per_turn=12, quads_around=6, hard_edge_angle=math.radians(30.0),
+    "animation": dict(adaptive=True, adaptive_size=50.0, quads_per_turn=12, quads_around=6, hard_edge_angle=math.radians(30.0),
                       follow_curvature=0.05, fewer_irregular=3.0, volume_fit=1.0),
-    "hard-surface": dict(adaptive_size=0.0, quads_per_turn=0, quads_around=0, hard_edge_angle=math.radians(30.0),
+    "hard-surface": dict(adaptive=False, adaptive_size=50.0, quads_per_turn=12, quads_around=6,
+                         hard_edge_angle=math.radians(30.0),
                          follow_curvature=0.02, fewer_irregular=2.0, volume_fit=1.0),
 }
-# The settings a preset of the shape holds, from the three blocks of the panel.
+# The settings a preset of the shape holds, from the panels Density and
+# openclare. The type, the number, the sizes and the paint are the object's.
 SHAPE_NAMES = [*SHAPES["organic"], "shading"]
 # Where the presets of the shape are: those the add-on ships, Default and
 # one for each kind of object (presets/ here), and those a user saves, under
 # presets/ in Blender's own folder.
 SHAPE_PRESETS = "openclare_shape"
+# The types of the panel Density: what each makes, and whether it is asked
+# for by the size of the faces rather than by their number.
+TYPES = {
+    "QUAD_POLYCOUNT": ("QUADS", False),
+    "QUAD_SIZE": ("QUADS", True),
+    "TRIANGLE_POLYCOUNT": ("TRIANGLES", False),
+    "TRIANGLE_SIZE": ("TRIANGLES", True),
+    "DECIMATE": ("TRIANGLES", False),
+    "NGON_POLYCOUNT": ("NGONS", False),
+    "NGON_SIZE": ("NGONS", True),
+    "CAGE_POLYCOUNT": ("CAGE", False),
+    "CAGE_SIZE": ("CAGE", True),
+}
+# The area of an equilateral triangle of edge 1.
+EQUILATERAL = math.sqrt(3.0) / 4.0
 # What the engine is given under these values: the shapes are said in full.
 BASE_PRESET = "organic"
 
@@ -59,6 +76,14 @@ def size_changed(settings):
     generations.settings_written(settings.id_data)
 
 
+def paint_changed(settings):
+    # Here: the density reads the settings.
+    from .density import painted_on
+
+    painted_on(settings.id_data)
+    generations.settings_written(settings.id_data)
+
+
 def symmetry_axis(owner):
     """The axis of the remesh's Symmetry of `owner`: 0, 1 or 2, or None when
     it is off. The remesh mirrors the curves it reads across it."""
@@ -76,26 +101,99 @@ SIZE_RANGE = 8.0
 
 
 def smallest_of(settings):
-    """The edge of the smallest quad asked for, in the scene: its share of the
+    """The edge of the smallest quad set, in the scene: its share of the
     largest."""
     return settings.largest_quad * settings.smallest_share / 100.0
 
 
+def type_of(settings):
+    """The type the object is remeshed as: its own, or quads while that is of
+    a level hidden."""
+    return experimental.value(settings, "density_type")
+
+
+def output_of(settings):
+    """What comes out: QUADS, TRIANGLES, NGONS or CAGE."""
+    return TYPES[type_of(settings)][0]
+
+
+def by_size(settings):
+    """Whether the size of the faces is asked for, not their number."""
+    return TYPES[type_of(settings)][1]
+
+
+def asks_sizes(settings):
+    """Whether sizes are asked for, with a largest: without one the number
+    is."""
+    return by_size(settings) and settings.largest_quad > 0.0
+
+
+def adapts(settings):
+    """Whether the faces are smaller in places: Adaptive, but for a cage,
+    which has one size."""
+    return settings.adaptive and output_of(settings) != "CAGE"
+
+
+def automatic(settings):
+    """Whether the shape says where the faces are smaller."""
+    return adapts(settings) and settings.density_mode == "AUTO"
+
+
+def painted_by(settings):
+    """The vertex group that says where the faces are smaller; empty for
+    none."""
+    return settings.density_group if adapts(settings) and settings.density_mode == "MANUAL" else ""
+
+
+def sizes_of(settings):
+    """The largest and the smallest face asked for, in the scene: the same
+    where one size is."""
+    return settings.largest_quad, smallest_of(settings) if adapts(settings) else settings.largest_quad
+
+
+def contrast_of(settings):
+    """How many times more faces a weight of 1 gets than a weight of 0, for
+    the same area: by size, what takes the Largest to the Smallest."""
+    if not asks_sizes(settings):
+        return settings.density_factor
+    largest, smallest = sizes_of(settings)
+    return (largest / smallest) ** 2
+
+
+def squares_of(settings):
+    """The number asked for, as squares of the same edge over the same
+    surface: a triangle covers less than a square."""
+    return max(settings.quads, 1) * (EQUILATERAL if output_of(settings) == "TRIANGLES" else 1.0)
+
+
+def asked_of(settings):
+    """All that the sizes of the faces asked for depend on, but for the shape
+    and the weights painted, as JSON can hold it: what a setting without
+    effect holds is left out."""
+    shape = shape_of(settings)
+    painted = painted_by(settings)
+    asked = [round(size, 9) for size in sizes_of(settings)] if asks_sizes(settings) else [
+        round(squares_of(settings), 3)]
+    return [asks_sizes(settings), *asked, shape["adaptivity"] if not asks_sizes(settings) else 0.0,
+            shape["quads_a_turn"] if asks_sizes(settings) else 0, shape["quads_around"],
+            painted, round(contrast_of(settings), 6) if painted else 0.0]
+
+
 def size_of_quads(owner, depsgraph=None, count=None):
-    """The edge, in the scene, of as many equal squares as the Quads of
-    `owner` (or as `count`) covering its surface: the Largest when Sizes is
+    """The edge, in the scene, of as many equal faces as `owner` asks for (or
+    of `count` squares) covering its surface: the Largest when a size is
     first asked for."""
     mesh = shown.evaluated(owner, depsgraph).data if depsgraph is not None else owner.data
     area = numpy.empty(len(mesh.polygons), numpy.float64)
     mesh.polygons.foreach_get("area", area)
-    return (float(area.sum()) / max(count or owner.oc1_settings.quads, 1)) ** 0.5 * scale_of(owner)
+    return (float(area.sum()) / max(count or squares_of(owner.oc1_settings), 1e-9)) ** 0.5 * scale_of(owner)
 
 
 def fill_largest(settings, depsgraph=None):
-    """With Sizes asked for, a Largest of 0 is given the size of the Quads,
-    and shown: no size stands hidden behind a 0."""
+    """With a size asked for, a Largest of 0 is given the size of as many
+    faces as the number, and shown: no size stands hidden behind a 0."""
     owner = settings.id_data
-    if settings.target != "SIZE" or settings.largest_quad > 0.0 or getattr(owner, "type", None) != "MESH":
+    if not by_size(settings) or settings.largest_quad > 0.0 or getattr(owner, "type", None) != "MESH":
         return
     if depsgraph is None:
         try:
@@ -141,10 +239,11 @@ def set_quads_ratio(settings, ratio):
 def shape_of(settings):
     """The settings of the shape as the engine takes them."""
     settings = experimental.effective(settings)
+    read = automatic(settings)
     return {
-        "adaptivity": round(settings.adaptive_size / 100.0, 6),
-        "quads_a_turn": settings.quads_per_turn,
-        "quads_around": settings.quads_around,
+        "adaptivity": round(settings.adaptive_size / 100.0, 6) if read else 0.0,
+        "quads_a_turn": settings.quads_per_turn if read else 0,
+        "quads_around": settings.quads_around if adapts(settings) else 0,
         # The hard edges reach the remesh as curves alone (Convert to Mesh
         # Overlay): none found by their angle, but for N-gons, whose faces
         # are the flat parts between the edges sharper than the angle.
@@ -156,29 +255,27 @@ def shape_of(settings):
 
 
 def decimating(settings):
-    """Whether `settings` ask for Blender's Decimate rather than the engine."""
-    settings = experimental.effective(settings)
-    return settings.output == "TRIANGLES" and settings.triangles_for == "SHAPE"
+    """Whether `settings` ask for Blender's Decimate rather than the engine:
+    not without Adaptive, Decimate following the shape always."""
+    return type_of(settings) == "DECIMATE" and settings.adaptive
 
 
 def of_ngons(settings):
-    """Whether these settings ask for flat parts as faces of many sides: an
-    experimental output, quads while those are hidden."""
-    return experimental.value(settings, "output") == "NGONS"
+    """Whether these settings ask for flat parts as faces of many sides."""
+    return output_of(settings) == "NGONS"
 
 
 def of_cage(settings):
     """Whether these settings ask for a cage for a Subdivision Surface, by
-    the engine's chain by slices: an experimental output, quads while those
-    are hidden."""
-    return experimental.value(settings, "output") == "CAGE"
+    the engine's chain by slices."""
+    return output_of(settings) == "CAGE"
 
 
 def draft_first(settings):
     """Whether a run of the engine with these settings of the object shows a
     draft first: one of a result with loops to close (Blender's Decimate,
     the triangles and the cage have none)."""
-    return experimental.effective(settings).output not in {"TRIANGLES", "CAGE"}
+    return output_of(settings) not in {"TRIANGLES", "CAGE"}
 
 
 class FollowedOverlay(bpy.types.PropertyGroup):
@@ -229,94 +326,59 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         description="The Mesh Overlays of the mesh whose curves the remesh follows, by their names: the quads have "
         "edges along them",
     )
-    output: bpy.props.EnumProperty(
+    density_type: bpy.props.EnumProperty(
         options=set(),
-        name="Output",
-        description="What the object is remeshed into",
+        name="Type",
+        description="Which faces the object is remeshed into, and whether by their number or by their size",
         items=[
-            ("QUADS", "Quads", "Quads, with edge loops that follow the shape: to model, sculpt on, animate", "NONE", 0),
-            (
-                "TRIANGLES",
-                "Triangles",
-                "Triangles of one size or as the shape asks, close to equilateral: for simulation, 3D printing, "
-                "collision",
-                "NONE",
-                1,
-            ),
-            (
-                "NGONS",
-                "N-gons",
-                "Beta. Quads, and each flat part as a few faces of many sides, creased all round: fewer "
-                "faces, which a Subdivision Surface subdivides as it does the quads. A flat part one face can "
-                "stand for takes no quads at all",
-                experimental.ICON,
-                2,
-            ),
-            (
-                "CAGE",
-                "SubD Cage",
-                "Alpha. A cage for a Subdivision Surface, made by cutting the shape across with planes: its "
-                "edge loops follow the rings they cut, creased where a ring turns a corner. Comes with its "
-                "Subdivision Surface modifier. Hard edges, curves and poles are not followed",
-                experimental.ICON,
-                3,
-            ),
+            ("QUAD_POLYCOUNT", "Quad Polycount", "A number of quads, with edge loops that follow the shape", "NONE", 0),
+            ("QUAD_SIZE", "Quad Size", "Quads of a size, with edge loops that follow the shape: their number is what "
+             "that makes", "NONE", 1),
+            ("TRIANGLE_POLYCOUNT", "Triangle Polycount", "A number of triangles close to equilateral: for cloth, soft "
+             "bodies, simulation", "NONE", 2),
+            ("TRIANGLE_SIZE", "Triangle Size", "Triangles close to equilateral, of a size: their number is what that "
+             "makes", "NONE", 3),
+            ("DECIMATE", "Decimate", "A number of triangles that keep closest to the shape, stretched where it needs "
+             "them, made by Blender's Decimate (Collapse): for printing and collision meshes. Hard edges, curves and "
+             "materials are not followed", "NONE", 4),
+            ("NGON_POLYCOUNT", "N-gon Polycount", "Beta. A number of quads, then each flat part as a few faces of many "
+             "sides, creased all round: fewer faces, which a Subdivision Surface subdivides as it does the quads",
+             experimental.ICON, 5),
+            ("NGON_SIZE", "N-gon Size", "Beta. Quads of a size, then each flat part as a few faces of many sides, "
+             "creased all round", experimental.ICON, 6),
+            ("CAGE_POLYCOUNT", "Cage Polycount", "Alpha. A number of quads for a Subdivision Surface, made by cutting "
+             "the shape across with planes: the edge loops follow the rings they cut. Hard edges, curves and poles "
+             "are not followed", experimental.ICON, 7),
+            ("CAGE_SIZE", "Cage Size", "Alpha. Quads of a size for a Subdivision Surface, made by cutting the shape "
+             "across with planes: the edge loops follow the rings they cut. Hard edges, curves and poles are not "
+             "followed", experimental.ICON, 8),
         ],
-        default="QUADS",
-    )
-    triangles_for: bpy.props.EnumProperty(
-        options=set(),
-        name="For",
-        description="What the triangles are for, which says what makes them",
-        items=[
-            (
-                "SIMULATION",
-                "Simulation",
-                "Beta. Triangles close to equilateral, made by openclare: for cloth and soft bodies, an even "
-                "surface",
-                experimental.ICON,
-                0,
-            ),
-            (
-                "SHAPE",
-                "Shape",
-                "Triangles that keep closest to the shape, stretched where it needs them, made by Blender's "
-                "Decimate (Collapse): for printing and collision meshes. Hard edges, curves and materials are not "
-                "followed",
-                "NONE",
-                1,
-            ),
-        ],
-        default="SIMULATION",
-    )
-    target: bpy.props.EnumProperty(
-        options=set(),
-        name="Ask For",
-        description="What says how dense the mesh is",
-        items=[
-            (
-                "COUNT",
-                "Number",
-                "A number of quads: the shape says where they are smaller, and the number is kept",
-                "NONE",
-                0,
-            ),
-            (
-                "SIZE",
-                "Sizes",
-                "The largest and the smallest quad: the shape says which where, and the number of quads is what "
-                "that makes",
-                "NONE",
-                1,
-            ),
-        ],
-        default="COUNT",
+        default="QUAD_POLYCOUNT",
         update=lambda settings, context: size_changed(settings),
+    )
+    adaptive: bpy.props.BoolProperty(
+        options=set(),
+        name="Adaptive",
+        description="Smaller faces in places, where the shape or a paint asks for them. Off, one size is aimed at "
+        "everywhere",
+        default=True,
+        update=lambda settings, context: generations.settings_written(settings.id_data),
+    )
+    density_mode: bpy.props.EnumProperty(
+        options=set(),
+        name="Density",
+        description="What says where the faces are smaller",
+        items=[
+            ("AUTO", "Auto", "The shape, read by each remesh"),
+            ("MANUAL", "Manual", "A vertex group, painted by hand"),
+        ],
+        default="AUTO",
+        update=lambda settings, context: generations.settings_written(settings.id_data),
     )
     quads: bpy.props.IntProperty(
         options=set(),
         name="Quads",
-        description="Number of quads asked for; Sizes starts the Largest at the edge of that many equal squares",
+        description="Number of faces asked for",
         default=3000,
         min=1,
         soft_min=100,
@@ -326,8 +388,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Largest",
         description=(
-            "Edge of the largest quads, in the units of the scene: what the shape is meshed with wherever "
-            "it asks for nothing smaller. Set to 0, it takes the edge of as many equal squares as Quads"
+            "Edge of the largest faces, in the units of the scene: what the shape is meshed with wherever "
+            "nothing smaller is asked for. Set to 0, it takes the edge of as many equal faces as the number "
+            "last asked for"
         ),
         default=0.0,
         min=0.0,
@@ -339,8 +402,8 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Smallest",
         description=(
-            "Edge of the smallest quads, as a share of the Largest: thin parts and tight bends get quads "
-            "down to that size, and what would call for smaller comes out coarser than its shape asks"
+            "Edge of the smallest faces, as a share of the Largest: no face is made smaller, whatever the "
+            "shape or the paint asks for"
         ),
         subtype="PERCENTAGE",
         default=100.0 / SIZE_RANGE,
@@ -348,12 +411,12 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         max=100.0,
         precision=1,
     )
-    # The same Quads, as a share of the faces of the object: not kept, read
+    # The same number, as a share of the faces of the object: not kept, read
     # and written through the number. Changing one changes the other.
     quads_ratio: bpy.props.FloatProperty(
         options=set(),
         name="Ratio",
-        description="The number of quads asked for, as a share of the faces of the object as it is seen",
+        description="The number asked for, as a share of the faces of the object as it is seen",
         min=0.0,
         soft_max=100.0,
         subtype="PERCENTAGE",
@@ -367,7 +430,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Smallest",
         description=(
-            "Edge of the smallest quads, in the units of the scene: the share beside it of the Largest, "
+            "Edge of the smallest faces, in the units of the scene: the share beside it of the Largest, "
             "which is what is kept"
         ),
         min=0.0,
@@ -380,9 +443,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Adaptive Size",
         description=(
-            "With a number asked for, how much the size of the quads follows the curvature: at 0 % they are all "
-            "the same size; towards 100 % they get smaller where the shape bends and larger where it is flat, "
-            "for the same number in total. With sizes asked for, Quads per Turn says it"
+            "How much the size of the faces follows the curvature: at 0 % the bends count for nothing; towards "
+            "100 % the faces get smaller where the shape bends and larger where it is flat, for the same number "
+            "in total"
         ),
         subtype="PERCENTAGE",
         default=50.0,
@@ -393,9 +456,9 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Quads per Turn",
         description=(
-            "With sizes asked for, the quads that go round a cylinder, whatever its radius: where the shape bends, "
-            "the quads are as small as it takes for that many to go round, no larger than the largest and no "
-            "smaller than the smallest. 0 does not look at how the shape bends"
+            "The faces that go round a cylinder, whatever its radius: where the shape bends, they are as small as "
+            "it takes for that many to go round, no larger than the largest and no smaller than the smallest. "
+            "0 does not look at how the shape bends"
         ),
         default=12,
         min=0,
@@ -405,7 +468,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         options=set(),
         name="Quads Around Thin Parts",
         description=(
-            "Beta. Fewest quads that go round a thin part, a finger: smaller quads there and larger elsewhere, "
+            "Fewest quads that go round a thin part, a finger: smaller quads there and larger elsewhere, "
             "for the part to keep its volume instead of coming out flat. 0 does not look at thickness"
         ),
         default=6,
@@ -414,9 +477,10 @@ class OpenclareSettings(bpy.types.PropertyGroup):
     )
     hard_edge_angle: bpy.props.FloatProperty(
         options=set(),
-        name="Angle",
-        description="How sharp an edge of the object must be to be a hard edge: drawn by Openclare Inspect, made "
-        "curves by Enable Remesh Project, and shaded sharp by Shading By Angle",
+        name="Flat Parts Angle",
+        description="An edge of the object sharper than this bounds a flat part, and is never inside one face. It is "
+        "a hard edge too: drawn by Openclare Inspect, kept by Snap to Hard Edges, made a curve by Enable Remesh "
+        "Project, and shaded sharp by Shading By Angle",
         subtype="ANGLE",
         default=math.radians(30.0),
         min=0.0,
@@ -509,44 +573,26 @@ class OpenclareSettings(bpy.types.PropertyGroup):
     )
     density_group: bpy.props.StringProperty(
         options=set(),
-        name="Density",
-        description=(
-            "Vertex group painted with the density wanted (Weight Paint): quads are smallest where the weight "
-            "is 1, largest where it is 0. Leave empty for none"
-        ),
+        name="Vertex Group",
+        description="Vertex group painted with the density wanted: the faces are smallest where the weight is 1, "
+        "largest where it is 0",
+        update=lambda settings, context: paint_changed(settings),
+    )
+    density_painted_on: bpy.props.StringProperty(
+        options={"HIDDEN"},
+        name="Painted On",
+        description="What tells the mesh the vertex group was written or picked on",
     )
     density_factor: bpy.props.FloatProperty(
         options=set(),
         name="Factor",
         description=(
-            "How many times more quads a weight of 1 gets than a weight of 0, for the same area. "
+            "How many times more faces a weight of 1 gets than a weight of 0, for the same area. "
             "At 4, their edges are half as long; at 1 the paint has no effect"
         ),
         default=4.0,
         min=1.0,
         soft_max=16.0,
-        max=100.0,
-    )
-    shape_quads_per_turn: bpy.props.IntProperty(
-        options={"HIDDEN"},
-        name="Quads per Turn Written",
-        description=(
-            "The Quads per Turn Density from Shape read the shape with before it switched it off: what it reads "
-            "the shape with again while Quads per Turn stays off and its group is the Density"
-        ),
-        default=0,
-        min=0,
-    )
-    shape_adaptive_size: bpy.props.FloatProperty(
-        options={"HIDDEN"},
-        name="Adaptive Size Written",
-        description=(
-            "The Adaptive Size Density from Shape read the shape with before it switched it off: what it reads "
-            "the shape with again while Adaptive Size stays off and its group is the Density"
-        ),
-        subtype="PERCENTAGE",
-        default=0.0,
-        min=0.0,
         max=100.0,
     )
     symmetry: bpy.props.EnumProperty(

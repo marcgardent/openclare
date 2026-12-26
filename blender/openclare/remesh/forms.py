@@ -119,7 +119,7 @@ def source_changed(owner):
     """Whether the source of `owner` changed since its forms were sculpted,
     in this session."""
     made = made_at(owner)
-    return made is not None and made != generations.generation_of(owner.name)
+    return made is not None and made != generations.shape_generation_of(owner.name)
 
 
 def held(owner):
@@ -142,7 +142,7 @@ def up_to_date(owner):
     if holder.get(KEY) != key_of(owner):
         return None
     made = made_at(owner)
-    if made is not None and made != generations.generation_of(owner.name):
+    if made is not None and made != generations.shape_generation_of(owner.name):
         return None
     return holder
 
@@ -195,7 +195,7 @@ def given_of(owner, depsgraph, fresh=False):
     if detail_of(owner) <= 0.0:
         return None
     stretch = stretch_of(owner)
-    given = Given(owner.name, key_of(owner), generations.generation_of(owner.name), engine_detail(owner), stretch)
+    given = Given(owner.name, key_of(owner), generations.shape_generation_of(owner.name), engine_detail(owner), stretch)
     holder = None if fresh else held(owner)
     if holder is not None:
         if holder.get(SCULPTED) and source_changed(owner):
@@ -203,7 +203,7 @@ def given_of(owner, depsgraph, fresh=False):
             # is sought again.
             holder = shown.own(owner, MODEL)
             lay_on_source(owner, holder.data, depsgraph)
-            MADE_AT[forms_name(owner)] = generations.generation_of(owner.name)
+            MADE_AT[forms_name(owner)] = generations.shape_generation_of(owner.name)
         given.forms = arrays_of(holder, stretch)
         return given
     evaluated = shown.evaluated(owner, depsgraph)
@@ -308,7 +308,7 @@ def hold(owner, given, show):
     """Holds the forms of `given` in `owner` as its model Forms if they are
     still of its shape and Detail Size; `show` shows them. Returns whether
     they were held."""
-    if given.forms is None or given.key != key_of(owner) or given.generation != generations.generation_of(owner.name):
+    if given.forms is None or given.key != key_of(owner) or given.generation != generations.shape_generation_of(owner.name):
         return False
     positions, on_source, triangles = given.forms
     if given.stretch is not None:

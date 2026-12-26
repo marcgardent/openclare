@@ -30,9 +30,10 @@ import numpy
 
 from ..base import engine, generations, keys
 from ..base.objects import object_of, object_to_remesh, scale_of, stretch_of
-from . import convert, curves, experimental, forms, job, shown
+from . import convert, curves, forms, job, shown
 from .edges import along_lines, array_of, branches_of, edges_between_materials
 from .results import is_enabled
+from .settings import asked_of, asks_sizes, painted_by
 
 MARKED, DEGREES, MATERIALS = "MARKED", "DEGREES", "MATERIALS"
 SOURCES = (MARKED, DEGREES, MATERIALS)
@@ -56,14 +57,11 @@ SIGNATURES = {}
 # the object, each with the stamp of its computation.
 POINTS = {}
 
-# The settings of the remesh the size of the quads depends on (OCP-09).
-SIZES = ("target", "quads", "largest_quad", "smallest_share", "adaptive_size", "quads_per_turn", "quads_around",
-         "density_group", "density_factor")
 # What the panel says changed, for each part of `parts_of`, in the order they
 # are looked at.
 CHANGES = (("settings", "a setting changed"), ("mesh", "the mesh changed"), ("materials", "the materials changed"),
            ("scale", "the scale changed"), ("mirror", "the mirror changed"), ("forms", "the Forms changed"),
-           ("sizes", "the quad size changed"))
+           ("sizes", "the size of the faces changed"))
 
 
 def follow_property(default):
@@ -287,13 +285,12 @@ def forms_part(owner):
 
 
 def sizes_part(owner):
-    """The size of the quads asked for, which leaves out the edges too small
-    for them; None without a Remesh Project."""
+    """The size of the faces the panel Density asks for, which leaves out the
+    edges too small for them (OCP-09); None without a Remesh Project."""
     if not is_enabled(owner):
         return None
-    settings = experimental.effective(owner.oc1_settings)
-    part = [getattr(settings, name) for name in SIZES]
-    return part + [round(scale_of(owner), 6)] if settings.target == "SIZE" else part
+    asked = asked_of(owner.oc1_settings)
+    return asked + [round(scale_of(owner), 6)] if asks_sizes(owner.oc1_settings) else asked
 
 
 def parts_of(owner):
@@ -339,7 +336,7 @@ def mesh_changed(owner, before):
     counted = MADE_AT.get(uid, generation) != generation
     if owner.mode in {"EDIT", "SCULPT"}:
         return counted
-    if counted and of(owner).degrees and is_enabled(owner) and owner.oc1_settings.density_group:
+    if counted and of(owner).degrees and is_enabled(owner) and painted_by(owner.oc1_settings):
         return True
     now = mesh_part(owner)
     if None in (before.get("seen", ""), now.get("seen", "")):

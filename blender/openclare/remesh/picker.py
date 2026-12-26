@@ -31,7 +31,7 @@ from gpu_extras.batch import batch_for_shader
 from ..base import errors, mesh_surface, viewport
 from ..base.objects import object_to_remesh
 from . import shown
-from .settings import size_of_quads
+from .settings import TYPES, by_size, size_of_quads
 
 COLOUR = (1.0, 0.75, 0.2, 1.0)
 # The disc of the Detail Size.
@@ -99,7 +99,7 @@ def placed_key(owner):
 
 def size_in_force(context, owner):
     """The side a square has before it is sized: the Largest asked for now,
-    or, before there is one, the edge of as many equal squares as Quads."""
+    or, before there is one, the edge of as many equal faces as the number."""
     given = owner.oc1_settings.largest_quad
     return given if given > 0.0 else size_of_quads(owner, context.evaluated_depsgraph_get())
 
@@ -196,7 +196,14 @@ def apply(settings, size, what="LARGEST"):
         settings.detail_size = size
         return
     settings.largest_quad = size
-    settings.target = "SIZE"
+    if not by_size(settings):
+        settings.density_type = by_its_size(settings.density_type)
+
+
+def by_its_size(kind):
+    """The type that makes the faces of the type `kind` by their size."""
+    makes = TYPES[kind][0]
+    return next(name for name, (made, sized) in TYPES.items() if sized and made == makes)
 
 
 def redraw():
@@ -343,10 +350,11 @@ class OPENCLARE_OT_quad_size(bpy.types.Operator):
         redraw()
 
 
-def draw_button(layout, settings, what="LARGEST"):
-    """The Largest, or the Detail Size, and the eyedropper beside it."""
+def draw_button(layout, settings, what="LARGEST", text=None):
+    """The Largest, called `text` if given, or the Detail Size, and the
+    eyedropper beside it."""
     row = layout.row(align=True)
-    row.prop(settings, "detail_size" if what == "DETAIL" else "largest_quad")
+    row.prop(settings, "detail_size" if what == "DETAIL" else "largest_quad", text=text)
     row.operator(OPENCLARE_OT_quad_size.bl_idname, text="", icon="EYEDROPPER",
                  depress=STATE["on"] and STATE["what"] == what).what = what
 

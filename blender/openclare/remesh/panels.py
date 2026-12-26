@@ -14,13 +14,12 @@ from bl_ui.utils import PresetPanel
 from ..base import errors, old_data
 from ..base.icons import ICONS, draw_logo
 from ..base.objects import object_to_remesh
-from . import computed, convert, curves, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
-from .density import OPENCLARE_OT_density_from_shape
+from . import computed, convert, curves, density_panel, experimental, extend, forms, forms_sculpt, job, live_patches, picker, place, poles, removal, setup, shown
 from .operators import OPENCLARE_OT_follow_overlay, OPENCLARE_OT_make_forms, OPENCLARE_OT_remesh, OPENCLARE_OT_remesh_again, OPENCLARE_OT_select_original, OPENCLARE_OT_shape_preset_add, OPENCLARE_OT_show_model, OPENCLARE_OT_stop, OPENCLARE_OT_stop_forms
 from .place import PANEL, PlacedPanel
 from .report import REPORT, report_lines
 from .results import is_enabled, is_source, models_of, poles_owner, source_of
-from .settings import SHAPE_PRESETS, decimating, draft_first, of_ngons, symmetry_axis
+from .settings import SHAPE_PRESETS, by_size, decimating, draft_first, output_of, symmetry_axis
 
 
 def draw_remesh(layout, operator, icon, settings=None):
@@ -482,7 +481,7 @@ def draw_let_go(layout, owner, settings):
     named = ", ".join(curve.name for curve in let_go[:3]) + (f" and {len(let_go) - 3} more" if len(let_go) > 3 else "")
     if failed:
         box.label(text="Too many constraints for this quad size", icon="ERROR")
-        box.label(text="Ask for more quads" if settings.target == "COUNT" else "Make the quads smaller")
+        box.label(text="Make the quads smaller" if by_size(settings) else "Ask for more quads")
         box.label(text=f"or simplify the curves let go: {named}")
         if any(isinstance(curve, computed.Curve) for curve in let_go):
             box.label(text="or set the computed ones to Loose")
@@ -525,9 +524,9 @@ def draw_forms(layout, owner, settings):
 
 
 class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
-    """What is read on the object: the curves of the Mesh Overlays followed
-    and the density painted on it. Its edges, hard, marked sharp or as
-    seams, are read only once made curves (`computed`)"""
+    """What is read on the object: the curves of the Mesh Overlays followed.
+    Its edges, hard, marked sharp or as seams, are read only once made curves
+    (`computed`)"""
 
     bl_label = "Input"
     bl_idname = "OPENCLARE_PT_input"
@@ -535,22 +534,13 @@ class OPENCLARE_PT_input(SourcePanel, bpy.types.Panel):
 
     def draw_settings(self, context, layout, owner, settings):
         draw_overlays(layout, owner)
-        decimate = decimating(settings)
         draw_hard_search(layout, owner)
         draw_let_go(layout, owner, settings)
-        column = layout.column(align=True)
-        column.prop_search(settings, "density_group", owner, "vertex_groups", icon="GROUP_VERTEX")
-        factor = column.row()
-        factor.enabled = bool(settings.density_group)
-        factor.active = not decimate
-        factor.prop(settings, "density_factor")
-        if experimental.shown():
-            column.operator(OPENCLARE_OT_density_from_shape.bl_idname, icon=experimental.ICON)
 
 
 class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
-    """What the engine does: where the quads are smaller, how they go round
-    thin parts and follow the shape"""
+    """What the engine does: the symmetry, and how the quads follow the
+    shape"""
 
     bl_label = "Remesh"
     bl_idname = "OPENCLARE_PT_engine"
@@ -563,87 +553,35 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
             if drawn != axis:
                 said = "none" if drawn is None else "XYZ"[drawn]
                 layout.label(text=f"The curves of {name} are mirrored across {said}", icon="ERROR")
-        # Decimate reads none of the shape.
-        shaped = layout.column()
-        shaped.active = not decimating(settings)
-        # Sizes asked for, the quads per turn say how the size follows the
-        # shape; they are with the sizes.
-        adaptive = shaped.column()
-        adaptive.active = experimental.effective(settings).target != "SIZE"
-        adaptive.prop(settings, "adaptive_size", slider=True)
         if not experimental.shown():
             return
-        shaped.prop(settings, "quads_around", icon=experimental.ICON)
         # What only the quads have: the triangles follow no direction.
-        quads_only = shaped.column()
-        quads_only.active = settings.output != "TRIANGLES"
+        quads_only = layout.column()
+        quads_only.active = output_of(settings) != "TRIANGLES"
         quads_only.prop(settings, "follow_curvature", icon=experimental.ICON)
         quads_only.prop(settings, "fewer_irregular", icon=experimental.ICON)
         quads_only.prop(settings, "volume_fit", slider=True, icon=experimental.ICON)
 
 
-def draw_sizes(layout, settings):
-    """The largest quad asked for, with its eyedropper; the smallest as a
-    length and as a share of it, the two tied; and how many quads a turn of
-    the shape gets."""
-    sizes = layout.column(align=True)
-    picker.draw_button(sizes, settings)
-    smallest = sizes.row(align=True)
-    smallest.prop(settings, "smallest_quad")
-    smallest.prop(settings, "smallest_share", text="")
-    layout.prop(settings, "quads_per_turn")
-
-
 class OPENCLARE_PT_output(SourcePanel, bpy.types.Panel):
-    """What comes out: quads or triangles, how many, what they carry, how
-    they are shaded"""
+    """What the result carries, and how it is shaded"""
 
     bl_label = "Output"
     bl_idname = "OPENCLARE_PT_output"
     bl_order = 2
 
     def draw_settings(self, context, layout, owner, settings):
-        shown = experimental.shown()
-        # One button a value, those of a level hidden left out. Not split: a
-        # prop_enum under the property split draws its name in the label
-        # column and leaves the button empty.
-        outputs = layout.row(align=True)
-        outputs.use_property_split = False
-        outputs.prop_enum(settings, "output", "QUADS")
-        outputs.prop_enum(settings, "output", "TRIANGLES")
-        for name, (level, _) in experimental.VALUES["output"].items():
-            if experimental.shown(level):
-                marked = outputs.row(align=True)
-                marked.prop_enum(settings, "output", name, icon=experimental.mark(marked, level))
-        decimate = decimating(settings)
-        if settings.output == "TRIANGLES":
-            if shown:
-                layout.prop(settings, "triangles_for", expand=True)
-            if decimate:
-                # The best there is for it is Blender's own: it is used.
-                layout.label(text="By Blender's Decimate (Collapse): closest to the shape", icon="MOD_DECIM")
-        target = layout.row()
-        target.active = not decimate
-        target.prop(settings, "target", expand=True)
-        if settings.target == "SIZE" and not decimate:
-            draw_sizes(layout, settings)
-        else:
-            # The number and its share of the faces of the object, tied.
-            count = layout.row(align=True)
-            count.prop(settings, "quads", text="Triangles" if settings.output == "TRIANGLES" else "Quads")
-            count.prop(settings, "quads_ratio", text="")
         # What Decimate does not follow.
         followed = layout.column()
-        followed.active = not decimate
+        followed.active = not decimating(settings)
         carried = followed.column(heading="Carry", align=True)
-        if shown:
+        if experimental.shown():
             carried.prop(settings, "export_materials", icon=experimental.ICON)
         carried.prop(settings, "export_sharp_edges", text="Sharp")
         followed.prop(settings, "shading", expand=True)
-        # The angle shades By Angle, and cuts the N-gons along the edges
-        # sharper than it.
-        if settings.shading == "BY_ANGLE" or of_ngons(settings):
-            followed.prop(settings, "hard_edge_angle")
+        # The Flat Parts Angle of the panel Density.
+        if settings.shading == "BY_ANGLE":
+            followed.prop(settings, "hard_edge_angle", text="Angle")
 
 
 class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
@@ -704,6 +642,7 @@ CLASSES = (
     OPENCLARE_MT_add,
     OPENCLARE_PT_add,
     OPENCLARE_PT_forms,
+    *density_panel.CLASSES,
     OPENCLARE_PT_computed,
     OPENCLARE_PT_panel,
     OPENCLARE_PT_input,

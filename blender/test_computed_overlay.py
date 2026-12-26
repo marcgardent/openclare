@@ -260,12 +260,12 @@ bpy.ops.object.openclare_add_computed()
 only(owner, "DEGREES")
 assert len(compute(owner)) == 24, "no Remesh Project: every edge"
 owner.oc1_settings.project_enabled = True
-assert computed.status_of(owner)[0] == "Out of date: the quad size changed"
+assert computed.status_of(owner)[0] == "Out of date: the size of the faces changed"
 owner.oc1_settings.quads = 200
 made = compute(owner)
 assert len(made) == 12, len(made)
 owner.oc1_settings.quads = 300
-assert computed.status_of(owner)[0] == "Out of date: the quad size changed"
+assert computed.status_of(owner)[0] == "Out of date: the size of the faces changed"
 only(owner, "MARKED")
 compute(owner)
 owner.oc1_settings.quads = 400

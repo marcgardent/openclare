@@ -54,7 +54,7 @@ def ball(name="Ball"):
     owner.data.vertices[0].co.z += 0.01
     owner.data.update()
     bpy.context.view_layer.update()
-    owner.oc1_settings.target, owner.oc1_settings.largest_quad = "SIZE", 0.25
+    owner.oc1_settings.density_type, owner.oc1_settings.largest_quad = "QUAD_SIZE", 0.25
     owner.oc1_settings.detail_size = 0.05
     bpy.context.view_layer.update()
     return owner

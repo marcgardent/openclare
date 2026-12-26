@@ -1,5 +1,6 @@
 """Triangles by Blender's Decimate (Collapse), which keeps closest to the
-shape: what Output Triangles For Shape asks for, in place of the engine."""
+shape: what the type Decimate asks for while Adaptive is on, in place of the
+engine."""
 
 import time
 
@@ -7,6 +8,7 @@ import bmesh
 import bpy
 
 from . import shown
+from .settings import painted_by
 
 
 def decimated(context, original):
@@ -31,8 +33,8 @@ def decimated(context, original):
         modifier.use_collapse_triangulate = True
         if settings.symmetry != "NONE":
             modifier.use_symmetry, modifier.symmetry_axis = True, settings.symmetry
-        if settings.density_group and settings.density_group in work.vertex_groups:
-            modifier.vertex_group, modifier.invert_vertex_group = settings.density_group, True
+        if painted_by(settings) in work.vertex_groups:
+            modifier.vertex_group, modifier.invert_vertex_group = painted_by(settings), True
         made = bpy.data.meshes.new_from_object(work.evaluated_get(context.evaluated_depsgraph_get()))
     finally:
         bpy.data.objects.remove(work)

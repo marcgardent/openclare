@@ -5,8 +5,8 @@ blender/saved holds a file per version that changed what is kept, saved by
 that version itself, and beside each a list of what it held (.json): the
 settings of the object, its overlays with their curves, pins and marks, its
 poles, its painted density, the models of its remesh, its T-mesh, the
-checkboxes of the scene. The first is of 1.0.0-beta.10, the first to keep its
-data under the keys of `openclare.base.keys`; blender/saved/old holds files of
+checkboxes of the scene. The first is of 1.0.0-beta.12, the first with the
+settings of the panel Density; blender/saved/old holds files of
 before, which are not read (blender/test_old_data.py).
 
 Each file is opened here, and must still hold
@@ -45,7 +45,7 @@ from openclare.remesh import shown, tmesh  # noqa: E402
 openclare.register()
 
 # Where a value listed beside a file went since, by its path there: its path
-# now. Nothing was moved since 1.0.0-beta.10.
+# now. Nothing was moved since 1.0.0-beta.12.
 MOVED = {}
 # Values not kept as they are: the mesh a curve is anchored on, read again by
 # a timer, and the settings read and written through another.
@@ -168,7 +168,7 @@ def write(version):
             value = other_value(prop)
             if value is not None:
                 setattr(group, prop.identifier, value)
-    ball.oc1_settings.density_group = "painted"
+    ball.oc1_settings.density_group, ball.oc1_settings.density_mode = "painted", "MANUAL"
     SAVED.mkdir(exist_ok=True)
     # Blender writes in a file the folder it was saved in and that of the user
     # (hence HOME=/tmp): saved elsewhere, then copied.
