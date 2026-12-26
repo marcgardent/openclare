@@ -160,7 +160,7 @@ class OPENCLARE_OT_add_forms(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         owner = object_to_remesh(context)
-        return owner is not None and owner.is_editable and not forms.has_forms(owner)
+        return is_enabled(owner) and owner.is_editable and not forms.has_forms(owner)
 
     def execute(self, context):
         object_to_remesh(context).oc1_settings.forms_added = True

@@ -54,7 +54,7 @@ install, no Python package, no program beside it, and nothing is downloaded when
 This README describes the add-on of the main branch, whose version is in
 `blender/openclare/blender_manifest.toml`: the latest release can be older.
 
-On the tab of the modifiers, in the Properties editor, *openclare*, at the bottom of *Add Modifier*, opens its panel above the stack.
+On the tab of the modifiers, in the Properties editor, *openclare*, at the bottom of *Add Modifier*, opens its panel above the stack and asks five questions (*Skip* answers none).
 The Linux build runs wherever Blender does (glibc 2.28 or later). The Windows build has been
 installed and run in a Blender for Windows. The macOS builds pass the tests of the C interface
 there but have not yet been run in a Blender; they are signed ad hoc, not notarized.
@@ -78,7 +78,7 @@ and what an experimental one lacks.
 
 *Setup Wizard* asks five questions and sets the object up: it picks a preset, the size of the quads
 and the symmetry, and adds the panels *Forms* and *Computed Mesh Overlay* when the answers need
-them. It computes nothing: the first remesh does. *Start Default* asks nothing and adds neither.
+them. It computes nothing: the first remesh does. *Skip* on the first step asks nothing and adds neither.
 
 The panel *Density* says which faces are made, how many or how large, and where they are smaller
 ([docs/DENSITY.md](docs/DENSITY.md)). Under it, the panel *openclare* has two blocks, and the

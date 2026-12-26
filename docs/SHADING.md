@@ -62,4 +62,4 @@ Decided by Marc on 25 December 2026.
 | *Organic*, *Animation*, *Scan* | *Smooth* | 30 degrees |
 
 - **SHD-21** Once set, *Angle* and *Flat Parts Angle* are two values: changing one leaves the other.
-- **SHD-22** *Enable Remesh Project* asks nothing about the shading: it takes that of the preset the answers choose, and *Start Default* that of *Default*.
+- **SHD-22** *Enable Remesh Project* asks nothing about the shading: it takes that of the preset the answers choose, and *Skip* on the first step that of *Default*.

@@ -62,4 +62,4 @@ Décidé par Marc le 25 décembre 2026.
 | *Organic*, *Animation*, *Scan* | *Smooth* | 30 degrés |
 
 - **SHD-21** Une fois réglés, *Angle* et *Flat Parts Angle* sont deux valeurs : changer l'une laisse l'autre.
-- **SHD-22** *Enable Remesh Project* ne demande rien sur l'ombrage : il prend celui du preset que les réponses choisissent, et *Start Default* celui de *Default*.
+- **SHD-22** *Enable Remesh Project* ne demande rien sur l'ombrage : il prend celui du preset que les réponses choisissent, et *Skip* à la première étape celui de *Default*.

@@ -67,6 +67,6 @@ Decided by Marc on 25 December 2026.
 
 ## Setting it up
 
-- **DEN-25** *Start Default* and the questions of *Enable Remesh Project* set *Quad Size* with *Adaptive* on, off for *Hard Surface*; the answer *3D print or collision* sets *Decimate*.
+- **DEN-25** *Skip* on the first step and the questions of *Enable Remesh Project* set *Quad Size* with *Adaptive* on, off for *Hard Surface*; the answer *3D print or collision* sets *Decimate*.
 - **DEN-26** The *Shape Presets* set *Adaptive*, *Adaptive Size*, *Quads per Turn*, *Quads Around Thin Parts* and *Flat Parts Angle*. They leave the type, the number, the sizes and the paint as they are.
 - **DEN-27** *Density from Shape* goes, *Make Editable* taking its place. *Make Editable*, *Quads Around Thin Parts* and the triangles made by openclare are stable, no longer Beta.

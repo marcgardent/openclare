@@ -1318,7 +1318,7 @@ second.oc1_settings.quads = 500
 # Not set up yet (Enable Remesh Project): the panel has its button, not its blocks.
 assert openclare.remesh.results.is_source(bpy.context) and not any(block.poll(bpy.context) for block in blocks)
 openclare.remesh.setup.enable(second, openclare.remesh.setup.default_answers())
-# Start Default seeks no hard edge: the cube has no curve.
+# The Default answers seek no hard edge: the cube has no curve.
 assert not len(second.data.oc1_overlays.items)
 # The tests ask for numbers of quads.
 second.oc1_settings.density_type = "QUAD_POLYCOUNT"

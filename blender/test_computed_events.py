@@ -98,7 +98,7 @@ def setup():
     front = next(edge for edge in owner.data.edges
                  if all(vertices[v].co.y < 0 < vertices[v].co.z for v in edge.vertices))
     front.use_edge_sharp = True
-    bpy.ops.object.openclare_add_computed()
+    computed.of(bpy.context.active_object).added = True
     known = hooks.HOOKS["click_said"]
 
     def listened(context, one, mouse):
@@ -251,7 +251,7 @@ def redone():
 
 def remesh():
     owner = cube()
-    assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
+    openclare.remesh.setup.enable(owner, openclare.remesh.setup.default_answers())
     STATE["until"], STATE["phases"] = time.monotonic() + LONGEST, []
     assert computed.out_of_date(owner)
     with in_view():
@@ -269,7 +269,7 @@ def remeshed():
 def remesh_stopped():
     owner = cube()
     shown.ensure_source(owner)
-    # Start Default asks for a size.
+    # The Default settings ask for a size.
     owner.oc1_settings.largest_quad *= 0.9
     STATE["stamp"], STATE["models"] = computed.of(owner).stamp, shown.models_held(owner)
     with in_view():

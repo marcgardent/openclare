@@ -8,12 +8,13 @@ Quad Picker runs.
 import math
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import openclare  # noqa: E402
-from openclare.remesh import picker, setup  # noqa: E402
+from openclare.remesh import computed, panels as panels_drawn, picker, setup  # noqa: E402
 from openclare.remesh.results import is_enabled  # noqa: E402
 from openclare.remesh.settings import size_of_quads  # noqa: E402
 
@@ -46,7 +47,7 @@ assert settings.project_enabled and is_enabled(owner)
 assert (settings.density_type, settings.adaptive, settings.density_mode) == ("QUAD_SIZE", True, "AUTO")
 near(settings.largest_quad, square_size(owner, 3000), "Largest of Default")
 near(settings.smallest_share, 12.5, "Smallest")
-# Start Default: no edge made curves (Convert or the questions make them).
+# Skip on the first step: no edge made curves (Convert or the questions make them).
 assert not setup.default_answers().hard and not setup.default_answers().sharp
 assert settings.shading == "BY_ANGLE"
 assert settings.quads_per_turn == 12 and settings.symmetry == "NONE"
@@ -123,15 +124,39 @@ setup.close()
 assert (owner.oc1_settings.largest_quad, owner.oc1_settings.density_type) == before, "a given-up dialog left the pick"
 assert not owner.oc1_settings.project_enabled
 
-# Start Default enables at once, Start Wizard asks; the wizard again on an
-# object that is enabled.
+# The entry of Add Modifier and the button of the panel ask the questions,
+# and Skip on the first step gives the Default settings; the questions again
+# on an object that is enabled.
+class Drawn:
+    """A layout that notes the buttons drawn on it."""
+
+    def __init__(self):
+        self.drawn = []
+
+    def operator(self, name, text="", **_):
+        self.drawn.append((name, text))
+        return SimpleNamespace()
+
+
 owner = fresh()
-assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"} and owner.oc1_settings.project_enabled
-assert not setup.asking(owner)
-assert bpy.ops.object.openclare_setup(wizard=True) == {"FINISHED"} and setup.asking(owner)
+menu, button = Drawn(), Drawn()
+panels_drawn.draw_entries(menu, owner)
+panels_drawn.draw_start(button)
+assert menu.drawn == [("object.openclare_setup", "openclare")], menu.drawn
+assert button.drawn == [("object.openclare_setup", "Setup Wizard")], button.drawn
+assert not bpy.ops.object.openclare_add_forms.poll() and not bpy.ops.object.openclare_add_computed.poll()
+assert bpy.ops.object.openclare_setup() == {"FINISHED"} and setup.asking(owner)
+assert not owner.oc1_settings.project_enabled and setup.STATE["step"] == 0
 assert not bpy.types.OPENCLARE_PT_input.poll(bpy.context), "the blocks hide while the questions are asked"
-setup.close()
+assert bpy.ops.object.openclare_setup_go(action="SKIP") == {"FINISHED"} and not setup.asking(owner)
+settings = owner.oc1_settings
+assert settings.project_enabled and (settings.density_type, settings.adaptive) == ("QUAD_SIZE", True)
+near(settings.largest_quad, square_size(owner, 3000), "Largest after Skip")
+assert not settings.forms_added and not computed.of(owner).added
 assert bpy.types.OPENCLARE_PT_input.poll(bpy.context)
+assert bpy.ops.object.openclare_add_forms.poll() and bpy.ops.object.openclare_add_computed.poll()
+assert bpy.ops.object.openclare_setup() == {"FINISHED"} and setup.asking(owner)
+setup.close()
 
 # The panel: an object not set up has none, the menu Add Modifier starts it; once it is, the blocks.
 owner = fresh()
@@ -185,7 +210,6 @@ owner = fresh()
 answers = setup.default_answers()
 answers.preset = setup.TRIANGLES
 setup.enable(owner, answers)
-from types import SimpleNamespace  # noqa: E402
 from openclare.remesh.job import Background  # noqa: E402
 click = SimpleNamespace(clicked=True, drafts=True)
 assert Background.in_place(click, owner), "triangles go into the object, as its Refined model"
@@ -233,7 +257,7 @@ def untouched(owner):
     assert shown.holder(owner, forms.MODEL) is None and not forms.making(owner)
 
 
-# Start Default adds neither.
+# Skip on the first step adds neither.
 owner = two_coloured()
 setup.enable(owner, setup.default_answers())
 assert panels(owner) == (False, False)
@@ -263,7 +287,7 @@ assert panels(owner) == (True, True) and sources(owner) == (False, False, False)
 assert not owner.oc1_settings.forms_on
 near(owner.oc1_settings.detail_size, 0.2, "Detail Size kept")
 
-# Start Default leaves the panels there are, and so do the questions for triangles.
+# Skip on the first step leaves the panels there are, and so do the questions for triangles.
 answered(owner, source="hard", smooth=True)
 before = sources(owner), owner.oc1_settings.forms_on
 setup.enable(owner, setup.default_answers())

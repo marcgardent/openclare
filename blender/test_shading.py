@@ -497,6 +497,7 @@ for name, (shading, degrees) in wanted.items():
     assert own.shading == shading and math.isclose(math.degrees(own.shading_angle), degrees, rel_tol=1e-5), name
 assert {"shading", "shading_angle", "hard_edge_angle"} <= set(settings.SHAPE_NAMES)
 owner = shaft("Started")
-assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"} and owner.oc1_settings.shading == "BY_ANGLE"
+setup.enable(owner, setup.default_answers())
+assert owner.oc1_settings.shading == "BY_ANGLE"
 assert "shading" not in bpy.context.window_manager.openclare_setup.bl_rna.properties
 print("SHADING OK")

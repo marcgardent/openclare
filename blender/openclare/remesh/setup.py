@@ -1,5 +1,5 @@
-"""Enable Remesh Project: the one button an object to remesh has, and the
-five questions it asks in the panel, which set the object up.
+"""Enable Remesh Project: the one button an object to remesh has, Setup
+Wizard, and the five questions it asks in the panel, which set the object up.
 
 Shape, Use, Size, Guides, Pipeline. Each answer only picks settings the panel
 has already (a preset of the shape, Quad Size and its Largest, Symmetry,
@@ -220,7 +220,7 @@ def set_computed(owner, answers):
 
 
 def default_answers():
-    """What Start Default enables: the Default preset, the Largest at the
+    """What Skip on the first step enables: the Default preset, the Largest at the
     size of 3,000 equal squares, no question asked, and no panel added: that
     is the artist's to do, by *Add Modifier* or the questions."""
     return Answers(hard=False, sharp=False, asked=False)
@@ -536,23 +536,27 @@ DRAWERS = (draw_shape, draw_use, draw_size, draw_guides, draw_pipeline_step)
 
 
 def draw_wizard(layout, context):
-    """The questions of the object shown, with Back and Next side by side."""
+    """The questions of the object shown: Skip and the cross on the title row, Back and Next side by side at the
+    bottom."""
     owner = current()
     if owner is None:
         return
     state = context.window_manager.openclare_setup
     box = layout.box()
     head = box.row()
-    head.label(text="Set Up Remesh Project", icon="OBJECT_DATA")
-    head.operator(OPENCLARE_OT_setup_go.bl_idname, text="", icon="X", emboss=False).action = "CLOSE"
+    head.label(text="Setup Wizard", icon="OBJECT_DATA")
+    # On the title, in sight however far down the questions of a step go. Sized to their words, to leave the title
+    # the rest of the row.
+    tools = head.row()
+    tools.alignment = "RIGHT"
+    tools.operator(OPENCLARE_OT_setup_go.bl_idname,
+                   text="Skip", icon="FF").action = "SKIP"
+    tools.operator(OPENCLARE_OT_setup_go.bl_idname, text="", icon="X", emboss=False).action = "CLOSE"
     draw_steps(box)
     box.separator()
     DRAWERS[STATE["step"]](box.column(), owner, state, context)
     box.separator()
-    foot = box.row()
-    foot.operator(OPENCLARE_OT_setup_go.bl_idname,
-                  text="Skip", icon="FF").action = "SKIP"
-    buttons = foot.row(align=True)
+    buttons = box.row(align=True)
     if STATE["step"] > 0:
         buttons.operator(OPENCLARE_OT_setup_go.bl_idname, text="Back").action = "BACK"
     buttons.operator(OPENCLARE_OT_setup_go.bl_idname,
@@ -560,31 +564,18 @@ def draw_wizard(layout, context):
 
 
 class OPENCLARE_OT_setup(bpy.types.Operator):
-    """Set this object up for a remesh: a few questions pick the settings, and explain the pipeline"""
+    """Ask a few questions that set the remesh up for this object, and explain the pipeline"""
 
     bl_idname = "object.openclare_setup"
     bl_label = "Enable Remesh Project"
     bl_options = {"INTERNAL"}
 
-    # The Default settings at once, or the questions.
-    wizard: bpy.props.BoolProperty(default=True, options={"SKIP_SAVE"})
-
     @classmethod
     def poll(cls, context):
         return object_to_remesh(context) is not None
 
-    @classmethod
-    def description(cls, context, properties):
-        if properties.wizard:
-            return "Ask a few questions that set the remesh up for this object, and explain the pipeline"
-        return "Set the remesh up with the Default settings, no question asked"
-
     def execute(self, context):
-        owner = object_to_remesh(context)
-        if self.wizard:
-            restart(owner)
-        else:
-            enable(owner, default_answers())
+        restart(object_to_remesh(context))
         return {"FINISHED"}
 
 

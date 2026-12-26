@@ -52,20 +52,23 @@ def ball(name):
 
 
 owner = ball("Ball")
-assert entries() == ["Forms", COMPUTED, "openclare", "Setup Wizard"]
+assert entries() == ["openclare"]
 assert not FORMS.poll(context) and not PANEL.poll(context) and not ADD.poll(context)
+# Not set up: neither panel can be added (OCP-15).
+assert not bpy.ops.object.openclare_add_forms.poll() and not bpy.ops.object.openclare_add_computed.poll()
 
-# Added on its own, with no Remesh Project.
+# Set up, both are offered.
+setup.enable(owner, setup.default_answers())
+assert entries() == ["Forms", COMPUTED]
 assert bpy.ops.object.openclare_add_forms() == {"FINISHED"}
-assert FORMS.poll(context) and not PANEL.poll(context) and not owner.oc1_settings.project_enabled
-assert entries() == [COMPUTED, "openclare", "Setup Wizard"]
+assert FORMS.poll(context) and PANEL.poll(context)
+assert entries() == [COMPUTED]
 assert owner.oc1_settings.forms_on and owner.oc1_settings.detail_size == 0.0
 
 # The size set back to 0, the panel stays.
 owner.oc1_settings.detail_size = 0.1
 forms.start(owner)
 assert forms.held(owner) is not None and shown.choice(owner) == "Forms"
-assert not owner.oc1_settings.project_enabled
 
 # Off: kept, and nothing reads them; the source is shown.
 owner.oc1_settings.forms_on = False
@@ -79,18 +82,18 @@ owner.oc1_settings.forms_on = True
 assert forms.held(owner) is not None
 
 # openclare added, then its × alone: the Forms and their settings stay.
-assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
+setup.enable(owner, setup.default_answers())
 assert PANEL.poll(context) and FORMS.poll(context) and entries() == [COMPUTED]
 owner.oc1_settings.quads = 1234
 shown.hold_model(owner, bpy.data.meshes.new("draft"), "Draft", True)
 assert removal.warning(owner) == f"The Draft will be deleted. Apply {shown.MODIFIER} instead to keep the Draft."
 assert bpy.ops.object.openclare_remove() == {"FINISHED"}
-assert not PANEL.poll(context) and FORMS.poll(context) and entries() == [COMPUTED, "openclare", "Setup Wizard"]
+assert not PANEL.poll(context) and FORMS.poll(context) and entries() == ["openclare"]
 assert shown.models_held(owner) == ("Source", "Forms") and forms.held(owner) is not None
 assert abs(owner.oc1_settings.detail_size - 0.1) < 1e-6 and owner.oc1_settings.quads != 1234
 
 # The × of Forms: its own panel only; added again, its first settings.
-assert bpy.ops.object.openclare_setup(wizard=False) == {"FINISHED"}
+setup.enable(owner, setup.default_answers())
 owner.oc1_settings.forms_on = False
 assert bpy.ops.object.openclare_remove_forms() == {"FINISHED"}
 assert PANEL.poll(context) and not FORMS.poll(context) and owner.oc1_settings.project_enabled
@@ -129,10 +132,11 @@ FORMS = bpy.types.OPENCLARE_PT_forms
 PANEL = bpy.types.OPENCLARE_PT_panel
 owner = ball("Aside")
 assert ADD.poll(context) and not PANEL.poll(context) and entries() == []
-assert [text for _, text, _, _ in panels.addable(owner)] == ["Forms", COMPUTED, "openclare", "Setup Wizard"]
+assert [text for _, text, _ in panels.addable(owner)] == ["openclare"]
+setup.enable(owner, setup.default_answers())
+assert [text for _, text, _ in panels.addable(owner)] == ["Forms", COMPUTED]
 bpy.ops.object.openclare_add_forms()
-bpy.ops.object.openclare_setup(wizard=False)
-assert [text for _, text, _, _ in panels.addable(owner)] == [COMPUTED]
+assert [text for _, text, _ in panels.addable(owner)] == [COMPUTED]
 bpy.ops.object.openclare_add_computed()
 assert ADD.poll(context) and not panels.addable(owner), "shown, greyed out"
 openclare.unregister()
