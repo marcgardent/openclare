@@ -544,7 +544,7 @@ def draw_wizard(layout, context):
     state = context.window_manager.openclare_setup
     box = layout.box()
     head = box.row()
-    head.label(text="Set Up Remesh Project", icon="OBJECT_DATA")
+    head.label(text="Setup Wizard", icon="OBJECT_DATA")
     # On the title, in sight however far down the questions of a step go. Sized to their words, to leave the title
     # the rest of the row.
     tools = head.row()
