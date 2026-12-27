@@ -15,14 +15,13 @@
 <p>Un bug, une <span lang="en">feature request</span> ? Le ticketing est ouvert.</p>
 <p class="actions"><a class="button" href="https://github.com/marcgardent/openclare/issues/new">Ouvrir un ticket</a></p>
 </section>
-<section class="way way-fund night">
+<section class="way way-fund">
 <div class="way-text">
 <svg class="way-icon" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0-100zM50 9a41 41 0 1 1 0 82a41 41 0 1 1 0-82zM50 14a36 36 0 1 0 0 72a36 36 0 1 0 0-72z"/><path class="way-mark" d="M67 34A22 22 0 1 0 67 66M27 44H55M27 56H55" fill="none" stroke-width="7.5"/></svg>
 <h2 id="financer">Financer</h2>
 <p>La marque de soutien ultime pour Marc Gardent, développeur indépendant, et un encouragement à l'open source.</p>
 <p class="actions"><a class="button primary" href="https://buy.stripe.com/3cI6oH4B55M1dxccS6dUY00">Financer openclare</a></p>
 </div>
-<img class="way-ogre" src="../../docs/images/support/ogre.webp" alt="L'ogre, la mascotte d'openclare, remaillé en quads" width="1140" height="900">
-<figure class="way-qr"><img src="../../docs/images/support/qr-stripe.svg" alt="QR code de la page de paiement Stripe" width="205" height="205"><figcaption>Ou avec votre téléphone</figcaption></figure>
+<figure class="way-qr"><img src="../../docs/images/support/qr-stripe.svg" alt="QR code de la page de paiement Stripe" width="205" height="205"><figcaption>Scannez pour financer</figcaption></figure>
 </section>
 </div>

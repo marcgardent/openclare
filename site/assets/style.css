@@ -933,30 +933,26 @@ div.card:hover { border-color: var(--rule); }
 
 /* ------------------------------------------------------------ support */
 
-/* The three ways to support openclare: two side by side, then the funding on a
-   night panel, with the ogre and the QR code of the payment page. */
+/* The three ways to support openclare: two side by side, then the funding across
+   the page, with the QR code of the payment page. */
 .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .way { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 3.5vw, 40px); background: var(--surface); border: 1px solid var(--rule); }
 .way-icon { display: block; flex: none; width: 56px; height: 56px; margin-bottom: 20px; fill: currentColor; color: var(--teal); }
-.way-icon .way-mark { stroke: var(--night); }
 .prose .way h2 { margin: 0 0 0.6rem; font-size: clamp(26px, 2.4vw + 14px, 38px); }
 .prose .way p { margin: 0 0 1.4rem; max-width: 30rem; }
 .prose .way .actions { margin: auto 0 0; }
-.way-fund { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; align-items: center; gap: 24px; padding-top: 0; padding-bottom: 0; background: var(--night); border-color: var(--night-rule); overflow: hidden; }
-.way-text { padding: clamp(28px, 4vw, 48px) 0; }
-.way-ogre { display: block; align-self: end; width: 100%; }
-.way-qr { margin: 0; text-align: center; }
-.way-qr img { display: block; width: 205px; height: 205px; }
-.way-qr figcaption { margin-top: 10px; color: var(--fog); font-size: 1rem; }
-@media (max-width: 960px) {
-  .way-fund { grid-template-columns: minmax(0, 1fr) auto; }
-  .way-ogre { grid-column: 1 / -1; grid-row: 2; max-width: 460px; justify-self: center; }
-}
+/* The funding: the same card, filled with the brand's teal in both themes. */
+.way-fund { --teal: #FFFFFF; --button-bg: #FFFFFF; --button-ink: #0B6E6A; grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 32px; background: #0B6E6A; border-color: #0B6E6A; color: #FFFFFF; }
+.way-fund .way-mark { stroke: #0B6E6A; }
+.way-fund .button:hover { background: var(--night); border-color: var(--night); color: #FFFFFF; }
+.way-fund .button:focus-visible { outline-color: #FFFFFF; }
+.prose .way-fund .way-text p:not(.actions) { max-width: 34rem; font-size: clamp(1.125rem, 1rem + 0.6vw, 1.375rem); line-height: 1.5; }
+.prose .way-qr { flex: none; margin: 0; padding: 0; border: 0; background: #FFFFFF; text-align: center; }
+.prose .way-qr img { display: block; width: 246px; height: 246px; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.prose .way-qr figcaption { margin: 0; padding: 0 12px 18px; color: #101828; font-family: var(--mono); font-size: 14px; font-weight: 500; }
 @media (max-width: 640px) {
-  .ways, .way-fund { grid-template-columns: minmax(0, 1fr); }
-  .way-text { padding-bottom: 0; }
-  .way-qr { justify-self: start; }
-  .way-ogre { grid-row: auto; order: 1; }
+  .ways { grid-template-columns: minmax(0, 1fr); }
+  .way-fund { flex-direction: column; align-items: flex-start; }
 }
 
 /* ------------------------------------------------------------ theory */
