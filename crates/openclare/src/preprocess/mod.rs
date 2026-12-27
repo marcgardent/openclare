@@ -16,12 +16,13 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::curvature::{Curvature, TensorField};
 use crate::error::{Error, Result};
 use crate::geometry::{feature_edges, vertex_areas, vertex_normals};
 use crate::math::{INVALID, Vec3};
+use crate::memo::Memo;
 use crate::mesh::{Topology, TriMesh};
 use crate::spatial::Bvh;
 use crate::stop::Stop;
@@ -30,7 +31,7 @@ pub use forms::{Forms, forms, forms_until};
 pub use imprint::GuideCurve;
 
 /// What the solvers work on.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkMesh {
     pub mesh: TriMesh,
     pub normals: Vec<Vec3>,
@@ -49,6 +50,9 @@ pub struct WorkMesh {
     /// round the tips where two lines meet at an acute angle (see
     /// [`blunt_acute_tips`]): no longer followed, and to be told.
     pub tip_edges_let_go: usize,
+    /// Whether two lines to follow met at an acute angle anywhere. If none
+    /// did, [`Request::release_tips`] changes nothing.
+    pub acute_tips: bool,
     /// Those of the feature edges that are along a guide curve: lines to
     /// follow if they can be, where a crease or a border must be.
     pub guide_edges: Vec<[u32; 2]>,
@@ -114,6 +118,9 @@ pub struct Request<'a> {
     /// angle ([`Self::edge_angle`]) give way to it: within that distance of
     /// it they are not kept as lines. 0 keeps them all.
     pub locked_clearance: f64,
+    /// Set, the work mesh is no longer wanted: its long stages end soon with
+    /// [`Error::Cancelled`].
+    pub stop: Stop,
 }
 
 impl Default for Request<'_> {
@@ -128,6 +135,7 @@ impl Default for Request<'_> {
             refinement: None,
             release_tips: false,
             locked_clearance: 0.0,
+            stop: Stop::default(),
         }
     }
 }
@@ -302,7 +310,6 @@ const CONFIDENCE_FLOOR: f64 = 0.1;
 /// change the curves, the poles or what comes after (a live draft) find it
 /// made. The last one made is kept ([`PREPARED`]).
 struct Prepared {
-    key: u64,
     source: Arc<TriMesh>,
     features: Arc<Vec<[u32; 2]>>,
     surface: Arc<Bvh>,
@@ -312,11 +319,13 @@ struct Prepared {
 
 /// The source last prepared, kept for the next run on it. One only: a source
 /// of millions of triangles holds a few hundred megabytes.
-static PREPARED: Mutex<Option<Arc<Prepared>>> = Mutex::new(None);
+/// Tries of a run made side by side keep one for each of their work meshes,
+/// which share all but the mesh brought down.
+static PREPARED: Memo<(u64, usize), Prepared> = Memo::new();
 
-/// What tells the preparation of `source` for `request` down to `ceiling`
-/// is that of another.
-fn prepared_key(source: &TriMesh, request: &Request, ceiling: usize) -> u64 {
+/// What tells the preparation of `source` for `request` from another, the
+/// ceiling it is brought down to aside.
+fn prepared_key(source: &TriMesh, request: &Request) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     source_key(source).hash(&mut hasher);
     for angle in [request.crease_angle, request.edge_angle, request.curvature_scale] {
@@ -325,7 +334,6 @@ fn prepared_key(source: &TriMesh, request: &Request, ceiling: usize) -> u64 {
     for line in request.lines {
         line.map(|p| p.to_array().map(f64::to_bits)).hash(&mut hasher);
     }
-    ceiling.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -343,37 +351,55 @@ pub(crate) fn source_key(source: &TriMesh) -> u64 {
 /// The preparation of `source` for `request`, down to `ceiling` triangles:
 /// the one kept if it is of the same, made and kept otherwise.
 fn prepare(source: &TriMesh, request: &Request, ceiling: usize) -> Result<Arc<Prepared>> {
-    let key = prepared_key(source, request, ceiling);
-    {
-        let mut kept = PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(prepared) = kept.as_ref()
-            && prepared.key == key
-        {
-            return Ok(Arc::clone(prepared));
+    let key = prepared_key(source, request);
+    if let Some(prepared) = PREPARED.get(&(key, ceiling)) {
+        return Ok(prepared);
+    }
+    let brought_down = |source: &TriMesh, features: &[[u32; 2]]| {
+        let mut mesh = DynamicMesh::new(source, features);
+        if mesh.triangle_count() > ceiling {
+            decimate::decimate(&mut mesh, ceiling, &request.stop);
         }
-        // The one before goes first: two of millions of triangles are not
-        // held at once longer than need be.
-        *kept = None;
-    }
-    let (source, _) = cleaned(source)?;
-    let features = source_features(&source, request);
-    let surface = Bvh::build(&source);
-    let face_normals: Vec<Vec3> =
-        (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
-    let mut mesh = DynamicMesh::new(&source, &features);
-    if mesh.triangle_count() > ceiling {
-        decimate::decimate(&mut mesh, ceiling, &Stop::default());
-    }
-    let made = Arc::new(Prepared {
-        key,
-        source: Arc::new(source),
-        features: Arc::new(features),
-        surface: Arc::new(surface),
-        face_normals: Arc::new(face_normals),
-        mesh,
-    });
-    *PREPARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::clone(&made));
+        request.stop.check().map(|()| mesh)
+    };
+    // The same source brought down to another ceiling has the rest.
+    let other = PREPARED.find(|(known, _)| *known == key);
+    PREPARED.make_way();
+    let made = if let Some(other) = other {
+        Prepared {
+            source: Arc::clone(&other.source),
+            features: Arc::clone(&other.features),
+            surface: Arc::clone(&other.surface),
+            face_normals: Arc::clone(&other.face_normals),
+            mesh: {
+                let (source, features) = (Arc::clone(&other.source), Arc::clone(&other.features));
+                drop(other);
+                brought_down(&source, &features)?
+            },
+        }
+    } else {
+        let (source, _) = cleaned(source)?;
+        let features = source_features(&source, request);
+        let surface = Bvh::build(&source);
+        let face_normals = (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
+        let mesh = brought_down(&source, &features)?;
+        Prepared {
+            source: Arc::new(source),
+            features: Arc::new(features),
+            surface: Arc::new(surface),
+            face_normals: Arc::new(face_normals),
+            mesh,
+        }
+    };
+    let made = Arc::new(made);
+    PREPARED.keep((key, ceiling), Arc::clone(&made));
     Ok(made)
+}
+
+/// Of the sources prepared, as many are kept as there is room for (see
+/// [`crate::memo::Room`]).
+pub(crate) fn shrink_prepared() {
+    PREPARED.shrink();
 }
 
 impl Preprocessor for Isotropic {
@@ -405,7 +431,8 @@ impl Preprocessor for Isotropic {
         if request.curves.iter().any(|curve| curve.points.len() >= 2) {
             isotropic::split_to(&mut mesh, edge_length, most);
         }
-        let laid = imprint::imprint(&mut mesh, surface, face_normals, request.curves, &Stop::default());
+        let laid = imprint::imprint(&mut mesh, surface, face_normals, request.curves, &request.stop);
+        request.stop.check()?;
 
         // What the vertices of a line are held on: the creases of the source
         // and the curves as laid.
@@ -429,7 +456,8 @@ impl Preprocessor for Isotropic {
         };
 
         let target = isotropic::Target { surface, face_normals, features: lines.as_ref() };
-        isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement, &Stop::default());
+        isotropic::remesh(&mut mesh, &target, edge_length, self.iterations, most, request.refinement, &request.stop);
+        request.stop.check()?;
         if !laid.segments.is_empty() || !request.lines.is_empty() || request.edge_angle.is_some() {
             imprint::unpinch(&mut mesh);
         }
@@ -516,15 +544,18 @@ impl Preprocessor for Isotropic {
         work.guide_line_curves = laid.curve;
         work.guide_gaps = laid.gaps;
         if let Some(reach) = request.curvature_scale {
-            blunt_acute_tips(&mut work, ACUTE_REACH * reach, request.release_tips);
+            work.acute_tips = blunt_acute_tips(&mut work, ACUTE_REACH * reach, request.release_tips);
         }
-        if let Some(mesh) = split_acute_wedges(&work).filter(|_| !request.release_tips) {
+        let split = split_acute_wedges(&work);
+        work.acute_tips |= split.is_some();
+        if let Some(mesh) = split.filter(|_| !request.release_tips) {
             let kept = work;
             work = work_mesh(mesh, kept.feature_edges, request);
             work.guide_lines = kept.guide_lines;
             work.guide_line_curves = kept.guide_line_curves;
             work.guide_gaps = kept.guide_gaps;
             work.tip_edges_let_go = kept.tip_edges_let_go;
+            work.acute_tips = kept.acute_tips;
             work.guide_edges = kept.guide_edges;
             work.sharp_guide_edges = kept.sharp_guide_edges;
             work.guide_edge_curves = kept.guide_edge_curves;
@@ -572,9 +603,11 @@ const ACUTE_REACH: f64 = 1.5;
 /// only with `release`, when that could not be done. Then the curve alone
 /// goes: a loop that runs onto the edge of a box, or leaves its face, takes
 /// no stretch of that edge with it (#361).
-fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
+///
+/// Whether there is any such place: with none, `release` changes nothing.
+fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) -> bool {
     if work.guide_edges.is_empty() {
-        return;
+        return false;
     }
     let positions = &work.mesh.positions;
     // Drawn: not a hard edge of the shape, when curves were drawn. Where a
@@ -610,7 +643,7 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
         })
         .collect();
     if tips.is_empty() {
-        return;
+        return false;
     }
     let near = |p: Vec3, drawn: bool| {
         tips.iter().any(|&(tip, of_the_shape, both_drawn)| {
@@ -638,6 +671,7 @@ fn blunt_acute_tips(work: &mut WorkMesh, reach: f64, release: bool) {
         edges.retain(|edge| !gone.contains(edge));
     }
     work.guide_edge_curves.retain(|(edge, _)| !gone.contains(edge));
+    true
 }
 
 /// Where a curve drawn meets a hard edge at an acute angle with a single
@@ -909,6 +943,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         guide_line_curves: Vec::new(),
         guide_gaps: 0,
         tip_edges_let_go: 0,
+        acute_tips: false,
         guide_edges: Vec::new(),
         sharp_guide_edges: Vec::new(),
         guide_edge_curves: Vec::new(),

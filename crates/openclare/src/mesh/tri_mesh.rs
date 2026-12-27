@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use crate::math::{INVALID, Vec3};
 
 /// Indexed triangle mesh: the input representation of the remesher.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TriMesh {
     pub positions: Vec<Vec3>,
     pub triangles: Vec<[u32; 3]>,

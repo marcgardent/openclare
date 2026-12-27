@@ -9,6 +9,7 @@ use crate::preprocess::{self, HardEdges, WorkMesh};
 use crate::recorder::{self, Recorder, Shape, Silent};
 use crate::sizing;
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 use super::hard_edges::HardEdgeFinder;
 use super::poles::group_borders;
@@ -68,7 +69,12 @@ impl Triangles {
             Target::QuadCount(0) => return Err(Error::InvalidParams("target count is zero".into())),
             Target::QuadCount(count) => (count as f64, (area / (EQUILATERAL * count as f64)).sqrt(), None),
             _ => {
-                let size = WorkSize { per_quad: 2.0, least: self.min_triangles, most: self.max_triangles };
+                let size = WorkSize {
+                    per_quad: 2.0,
+                    least: self.min_triangles,
+                    most: self.max_triangles,
+                    stop: Stop::default(),
+                };
                 let QuadSize { quads, edge_length, bounds, analysis } =
                     quad_size(input, config, &size, guides, recorder)?;
                 if let Some((largest, smallest, wanted, below)) = analysis {
@@ -186,7 +192,7 @@ impl Triangles {
         // The coarser mesh of `coarse` triangles, made finer where the sizes
         // read on it ask for it.
         let refined = |coarse: usize| -> Result<WorkMesh> {
-            let coarse = preprocess::Request { triangles: coarse, ..request };
+            let coarse = preprocess::Request { triangles: coarse, ..request.clone() };
             let base = preprocessor.preprocess(input, &coarse)?;
             let lengths: Vec<f64> = sizer.size(&base, asked)?.iter().map(|f| f * asked.edge_length).collect();
             match preprocess::Refinement::new(&base, &lengths, coarse.triangles, most) {

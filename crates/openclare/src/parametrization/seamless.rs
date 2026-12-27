@@ -215,7 +215,7 @@ impl Seamless {
         let mut weights = vec![1.0; work.mesh.triangles.len()];
         let mut report =
             Report { seam_edges: problem.cut.seam_edges(), wedges: problem.cut.wedge_count, ..Default::default() };
-        let uv = untangle(&problem, &constraints, &mut weights, &self.solver, request.stiffening_rounds, &mut report)?;
+        let uv = untangle(&problem, &constraints, &mut weights, &self.solver, request, &mut report)?;
         report.flipped_first = report.flipped_before_stiffening;
         if on_lines && report.flipped > 0 {
             return Ok(None);
@@ -237,7 +237,7 @@ impl Seamless {
         let mut weights = vec![1.0; work.mesh.triangles.len()];
         let mut report =
             Report { seam_edges: problem.cut.seam_edges(), wedges: problem.cut.wedge_count, ..Default::default() };
-        let uv = untangle(&problem, &constraints, &mut weights, &self.solver, request.stiffening_rounds, &mut report)?;
+        let uv = untangle(&problem, &constraints, &mut weights, &self.solver, request, &mut report)?;
         report.flipped_first = report.flipped_before_stiffening;
         if report.flipped > 0 {
             return Ok(Err(problem.quality(&uv).flipped));
@@ -290,14 +290,15 @@ pub(super) fn untangle(
     constraints: &[Constraint],
     weights: &mut [f64],
     solver: &Solver,
-    rounds: usize,
+    request: &Request,
     report: &mut Report,
 ) -> Result<Vec<[f64; 2]>> {
     // Stiffening can make things worse where a fold has no cure (two
     // singularities rounded onto the same point, say): keep the best map
     // seen, and give up once the weights have grown past any use.
     let mut best: Option<(usize, Vec<[f64; 2]>, Report)> = None;
-    for round in 0..=rounds {
+    for round in 0..=request.stiffening_rounds {
+        request.stop.check()?;
         let (x, mismatch) = problem.solve(weights, constraints, solver)?;
         let uv = problem.uv(&x);
         let quality = problem.quality(&uv);

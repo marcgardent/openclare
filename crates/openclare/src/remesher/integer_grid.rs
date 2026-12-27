@@ -7,6 +7,7 @@ use crate::pipeline::Report;
 use crate::preprocess::HardEdges;
 use crate::recorder::{Recorder, Shape};
 use crate::relax::Laplacian;
+use crate::stop::Stop;
 
 use super::hard_edges::HardEdgeFinder;
 use super::piece::Corners;
@@ -55,7 +56,12 @@ impl Remesher for IntegerGrid {
     ) -> Result<(PolyMesh, Report)> {
         let mut clock = Stopwatch::start();
         let mut report = Report::default();
-        let size = WorkSize { per_quad: self.triangles_per_quad, least: self.min_triangles, most: self.max_triangles };
+        let size = WorkSize {
+            per_quad: self.triangles_per_quad,
+            least: self.min_triangles,
+            most: self.max_triangles,
+            stop: Stop::default(),
+        };
         // Its extraction counts on quads of one size: no sizing.
         let Fields { work, field, edge_length, .. } =
             fields(input, config, &size, None, true, Corners::Free, 0.0, &mut report, &mut clock, recorder)?;
@@ -65,6 +71,7 @@ impl Remesher for IntegerGrid {
             edge_length,
             stiffening_rounds: self.stiffening_rounds,
             draft: config.drafting(),
+            stop: Stop::default(),
         };
         let map =
             parametrization::create(parametrization::Kind::IntegerGrid).parametrize(&work, &field, &map_request)?;
@@ -99,7 +106,12 @@ impl Remesher for IntegerGrid {
         config.validate()?;
         let HardEdgeFinder { input, whole, .. } = finder;
         input.validate()?;
-        let size = WorkSize { per_quad: self.triangles_per_quad, least: self.min_triangles, most: self.max_triangles };
+        let size = WorkSize {
+            per_quad: self.triangles_per_quad,
+            least: self.min_triangles,
+            most: self.max_triangles,
+            stop: Stop::default(),
+        };
         let edge_length = whole.edge_length(input, config, &size, None)?;
         whole.hard_edges(input, &sharp_request(config, edge_length))
     }

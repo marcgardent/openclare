@@ -90,7 +90,7 @@ impl IntegerGrid {
             Report { seam_edges: problem.cut.seam_edges(), wedges: problem.cut.wedge_count, ..Default::default() };
 
         // Start from the continuous solution, already rid of its folds.
-        untangle(&problem, &constraints, &mut weights, &self.solver, request.stiffening_rounds, &mut report)?;
+        untangle(&problem, &constraints, &mut weights, &self.solver, request, &mut report)?;
         report.flipped_first = report.flipped_before_stiffening;
         let (mut x, _) = problem.solve(&weights, &constraints, &self.solver)?;
 
@@ -154,8 +154,7 @@ impl IntegerGrid {
         }
 
         // Whole numbers bend the map: folds may be back.
-        let mut uv =
-            untangle(&problem, &constraints, &mut weights, &self.solver, request.stiffening_rounds, &mut report)?;
+        let mut uv = untangle(&problem, &constraints, &mut weights, &self.solver, request, &mut report)?;
         for point in &mut uv {
             *point = [2.0 * point[0], 2.0 * point[1]];
         }

@@ -19,7 +19,8 @@ fn field(work: &WorkMesh, alignment: f64) -> CrossField {
 }
 
 fn seamless(work: &WorkMesh, field: &CrossField, edge_length: f64) -> Parametrization {
-    let request = parametrization::Request { edge_length, stiffening_rounds: 40, draft: false };
+    let request =
+        parametrization::Request { edge_length, stiffening_rounds: 40, draft: false, stop: Default::default() };
     parametrization::create(parametrization::Kind::Seamless).parametrize(work, field, &request).unwrap()
 }
 
@@ -202,7 +203,7 @@ fn the_builder_from_the_factory_gives_the_same_layout_every_time() {
     let work = work_mesh(&primitives::icosphere(4), 8000, None);
     let cross = field(&work, 0.05);
     let builder = tmesh::create(Kind::Motorcycle);
-    let request = tmesh::Request { edge_length: 0.15 };
+    let request = tmesh::Request { edge_length: 0.15, stop: Default::default() };
     let (first, second) =
         (builder.build(&work, &cross, &request).unwrap().tmesh, builder.build(&work, &cross, &request).unwrap().tmesh);
     check_structure(&first);

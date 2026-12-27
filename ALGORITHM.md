@@ -378,6 +378,8 @@ With `faces = ngons`, once the quads are made:
 - **ALG-139** A curve is locked, unless it is marked `free`.
 - **ALG-140** If a run lets go of a locked curve, the hard edges found by their angle give way to it: first within 2 quad edges of it, then all of them.
 - **ALG-141** While a run lets go of a locked curve, or of a line asked for, the piece is also tried on work meshes with 1.15, 0.87 and 1.32 times the triangles, and the best run is kept.
+- **ALG-161** The layouts of the tries a run may come to are made beside it, on half of the threads at most; it takes them in its own order, so that neither the mesh nor what a host is told depends on the number of threads.
+- **ALG-162** A try that would come out as one before that let go of a line is not made again to the end: with the same field on the same work mesh it is not finished, and with its curves let go round acute corners where there is none it is neither laid out nor told.
 - **ALG-142** If nothing holds a locked curve, the run fails and names the curve, except in a draft.
 - **ALG-143** Free curves are let go before hard edges, near the folds of the map first, then whole; the field still follows them, and the report says which and why.
 - **ALG-144** Where two hard edges, or two drawn curves, meet at less than 50°, they are let go within 1.5 quad edges of their tip.

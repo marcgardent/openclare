@@ -1,9 +1,10 @@
-use std::sync::Mutex;
+use std::sync::Arc;
 
 use crate::config::RemeshConfig;
 use crate::crossfield;
 use crate::error::{Error, Result};
 use crate::math::Vec3;
+use crate::memo::Memo;
 use crate::mesh::TriMesh;
 use crate::pipeline::{Report, Target};
 use crate::preprocess::{self, WorkMesh};
@@ -11,6 +12,7 @@ use crate::recorder::{self, Recorder, Shape};
 use crate::singularity;
 use crate::sizing;
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 use super::piece::Corners;
 use super::pieces::MIN_PIECE_TRIANGLES;
@@ -18,11 +20,13 @@ use super::poles::imposed_on;
 use super::quad_layout::QuadLayout;
 use super::{Guides, Stopwatch};
 
-/// How large a work mesh a chain computes on.
+/// How large a work mesh a chain computes on, and what is set once it is no
+/// longer wanted.
 pub(super) struct WorkSize {
     pub(super) per_quad: f64,
     pub(super) least: usize,
     pub(super) most: usize,
+    pub(super) stop: Stop,
 }
 
 /// Where a vertex lies on the work mesh of its piece: the piece, a triangle
@@ -319,6 +323,9 @@ pub(super) struct Fields {
     /// Edge length of the quads to come, and how many that makes.
     pub(super) edge_length: f64,
     pub(super) quads: f64,
+    /// Whether they are the same with the curves let go round acute corners
+    /// ([`Corners::Released`]).
+    pub(super) released_alike: bool,
 }
 
 /// Longest edge of the work mesh for the edge of a quad, where the quads are
@@ -363,6 +370,7 @@ pub(super) fn fields(
         refinement: None,
         release_tips: corners == Corners::Released,
         locked_clearance: locked_clearance * edge_length,
+        stop: size.stop.clone(),
         ..sharp_request(config, edge_length)
     };
     let mut work = preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &work_request)?;
@@ -371,6 +379,7 @@ pub(super) fn fields(
     report.feature_edges = work.feature_edges.len();
     report.guide_gaps = work.guide_gaps;
     report.tip_edges_let_go = work.tip_edges_let_go;
+    let mut acute_tips = work.acute_tips;
     clock.lap(report, "preprocess");
     recorder.count(recorder::TRIS, work.mesh.triangles.len());
     recorder::show_work(recorder, &work);
@@ -396,8 +405,9 @@ pub(super) fn fields(
         let lengths: Vec<f64> = work.sizing.iter().map(|factor| WORK_EDGE_PER_QUAD * factor * edge_length).collect();
         if let Some(refinement) = preprocess::Refinement::new(&work, &lengths, triangles, REFINED_MOST * triangles) {
             recorder.begin("refinement")?;
-            let finer = preprocess::Request { refinement: Some(&refinement), ..work_request };
+            let finer = preprocess::Request { refinement: Some(&refinement), ..work_request.clone() };
             work = preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &finer)?;
+            acute_tips |= work.acute_tips;
             report.working_vertices = work.mesh.positions.len();
             report.work_slivers = preprocess::slivers(&work.mesh);
             report.feature_edges = work.feature_edges.len();
@@ -432,6 +442,7 @@ pub(super) fn fields(
         };
         field = singularity::create(singularity::Kind::PairCancellation).optimize(&work, &field, &request)?.0;
     }
+    let mut acute_corners = 0;
     if corners == Corners::Held {
         let (locked, locks) = singularity::lock_acute_corners(&work, &field, config.alignment)?;
         if locks.found > 0 {
@@ -445,6 +456,7 @@ pub(super) fn fields(
         }
         report.corners_held += locks.locked;
         report.acute_corners += locks.found;
+        acute_corners = locks.found;
         field = locked;
     }
     let (positive, negative, _) = field.singularities();
@@ -452,7 +464,7 @@ pub(super) fn fields(
     clock.lap(report, "singularities");
     recorder.count(recorder::POLES, positive + negative);
     recorder::show_field(recorder, "singularities", &work, &field);
-    Ok(Fields { work, field, edge_length, quads })
+    Ok(Fields { work, field, edge_length, quads, released_alike: !acute_tips && acute_corners == 0 })
 }
 
 /// The size of the quads a chain makes of `input` under `config`.
@@ -480,35 +492,45 @@ pub(super) fn quad_size(
     guides: Option<&Guides>,
     recorder: &mut dyn Recorder,
 ) -> Result<QuadSize> {
-    if !matches!(config.target, Target::SizeRange { .. }) {
-        return quad_size_with(input, config, size, guides, recorder, &mut None);
-    }
-    let source = preprocess::source_key(input);
-    let kept = LOOKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-    let mut looked_at = kept.filter(|(known, _)| *known == source).and_then(|(_, looked_at)| looked_at);
-    let sized = quad_size_with(input, config, size, guides, recorder, &mut looked_at);
-    *LOOKED_AT.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((source, looked_at));
-    sized
+    quad_size_with(input, config, size, guides, recorder, &mut |key, make| {
+        let key = (preprocess::source_key(input), key);
+        if let Some(kept) = LOOKED_AT.get(&key) {
+            return Ok(kept);
+        }
+        LOOKED_AT.make_way();
+        let made = Arc::new(make()?);
+        LOOKED_AT.keep(key, Arc::clone(&made));
+        Ok(made)
+    })
 }
 
 /// The work mesh the shape was last looked at on, sizes asked for, with what
 /// tells its source ([`preprocess::source_key`]): the tries of a run that
 /// are done again and the next run on the same source (a live draft after
 /// a change of its loops or poles) find it made, 5 s of a 26 s draft on a
-/// head of 230 000 triangles. One only, as the source prepared is.
-#[allow(clippy::type_complexity)]
-static LOOKED_AT: Mutex<Option<(u64, Option<(Vec<u64>, WorkMesh)>)>> = Mutex::new(None);
+/// head of 230 000 triangles. One only, as the source prepared is, or one for
+/// each of the tries made side by side.
+static LOOKED_AT: Memo<(u64, Vec<u64>), WorkMesh> = Memo::new();
+
+/// Of the work meshes looked at, as many are kept as there is room for (see
+/// [`crate::memo::Room`]).
+pub(super) fn shrink_looked_at() {
+    LOOKED_AT.shrink();
+}
+
+/// Gives the work mesh a shape is looked at on: the one kept under a key,
+/// all that it depends on besides the shape, or the one made, then kept.
+pub(super) type LookedAt<'a> = dyn FnMut(Vec<u64>, &dyn Fn() -> Result<WorkMesh>) -> Result<Arc<WorkMesh>> + 'a;
 
 /// [`quad_size`], where the work mesh the shape is looked at on, sizes asked
-/// for, is taken from `looked_at` if it was made there for the same
-/// request, and left there otherwise.
+/// for, comes from `looked_at`.
 pub(super) fn quad_size_with(
     input: &TriMesh,
     config: &RemeshConfig,
     size: &WorkSize,
     guides: Option<&Guides>,
     recorder: &mut dyn Recorder,
-    looked_at: &mut Option<(Vec<u64>, WorkMesh)>,
+    looked_at: &mut LookedAt,
 ) -> Result<QuadSize> {
     let area = input.surface_area();
     let (quads, edge_length, bounds) = match config.target {
@@ -526,17 +548,13 @@ pub(super) fn quad_size_with(
             recorder.begin("analysis")?;
             let between = (largest * smallest).sqrt();
             let triangles = ((size.per_quad * area / (between * between)) as usize).clamp(size.least, size.most);
-            let request = preprocess::Request { triangles, ..sharp_request(config, between) };
-            // All that the work mesh depends on besides `input`.
+            let request = preprocess::Request { triangles, stop: size.stop.clone(), ..sharp_request(config, between) };
             let angle = |angle: Option<f64>| [angle.is_some() as u64, angle.map_or(0, f64::to_bits)];
             let mut key = vec![triangles as u64, between.to_bits()];
             key.extend(angle(request.crease_angle));
             key.extend(angle(request.edge_angle));
-            if looked_at.as_ref().is_none_or(|(known, _)| *known != key) {
-                *looked_at = None;
-                *looked_at = Some((key, preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &request)?));
-            }
-            let looked_at = &looked_at.as_ref().expect("made above").1;
+            let make = || preprocess::create(preprocess::Kind::Isotropic).preprocess(input, &request);
+            let looked_at = looked_at(key, &make)?;
             let asked = sizing::Request {
                 edge_length: between,
                 bounds: Some((largest, smallest)),
@@ -545,7 +563,7 @@ pub(super) fn quad_size_with(
                 quads_around: config.quads_around,
                 quads_a_turn: config.quads_a_turn,
             };
-            let demand = sizing::Demand::measure(&sizing::Curvature::default(), looked_at, &asked)?;
+            let demand = sizing::Demand::measure(&sizing::Curvature::default(), &looked_at, &asked)?;
             let reading = sizing::Reading::between(largest, smallest);
             let wanted = demand.quads(&reading).max(1.0);
             // More than may be made: every quad larger, by as much as it takes.

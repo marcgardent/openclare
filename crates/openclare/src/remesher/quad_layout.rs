@@ -7,6 +7,7 @@ use crate::preprocess::HardEdges;
 use crate::recorder::Recorder;
 use crate::relax::Squaring;
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 
 use super::hard_edges::{HardEdgeFinder, Prepared, Stitched};
 use super::pieces::curves_by_piece;
@@ -29,6 +30,9 @@ pub struct QuadLayout {
     /// How far round a curve drawn locked, in quad edges, the hard edges
     /// found by their angle give way to it: 0 until a run lets go of one.
     pub locked_clearance: f64,
+    /// Set, its long stages end soon with [`Error::Cancelled`]: for what is
+    /// begun before it is known to be needed (see `ahead`).
+    pub stop: Stop,
 }
 
 impl Default for QuadLayout {
@@ -40,6 +44,7 @@ impl Default for QuadLayout {
             budget_tolerance: 0.02,
             relaxer: Squaring::default(),
             locked_clearance: 0.0,
+            stop: Stop::default(),
         }
     }
 }
@@ -127,12 +132,16 @@ impl Remesher for QuadLayout {
         let guides = &Guides { density: density.as_deref(), groups: None, ..*guides };
         // As `fields` sizes the quads of a piece, then as preprocessing
         // finds its hard edges.
-        let piece_edges =
-            |prepared: &mut Prepared, piece: &TriMesh, config: &RemeshConfig, guides: &Guides, least: usize| {
-                let size = WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles };
-                let edge_length = prepared.edge_length(piece, config, &size, Some(guides))?;
-                prepared.hard_edges(piece, &sharp_request(config, edge_length))
-            };
+        let piece_edges = |prepared: &mut Prepared,
+                           piece: &TriMesh,
+                           config: &RemeshConfig,
+                           guides: &Guides,
+                           least: usize| {
+            let size =
+                WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles, stop: Stop::default() };
+            let edge_length = prepared.edge_length(piece, config, &size, Some(guides))?;
+            prepared.hard_edges(piece, &sharp_request(config, edge_length))
+        };
         let pieces = &stitched.pieces;
         if pieces.len() <= 1 {
             let found = piece_edges(&mut stitched.whole, surface, config, guides, self.min_triangles)?;
