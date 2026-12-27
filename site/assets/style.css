@@ -72,6 +72,7 @@
 
 /* A night band: the same components, on the night palette. */
 .night,
+.page-support main,
 .site-footer {
   --bg: var(--night);
   --surface: var(--night-surface);
@@ -218,7 +219,8 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .language .current { background: var(--ink); color: var(--bg); }
 .language a:hover { background: var(--tint); color: var(--ink); }
 
-@media (max-width: 760px) {
+/* The menu on a line of its own, as soon as the whole header no longer fits on one (in French, the longest). */
+@media (max-width: 1160px) {
   .site-header .bar { gap: 4px 16px; }
   .language { margin-left: auto; }
   .site-nav { order: 3; flex-basis: 100%; margin-left: 0; }
@@ -929,6 +931,40 @@ div.card:hover { border-color: var(--rule); }
 /* The picture of a use card (scripts/use_art.py), across the top of the card. */
 .cards.uses .card { padding-top: 0; overflow: hidden; }
 .cards.uses svg.use-art { display: block; width: calc(100% + 48px); max-width: none; height: auto; aspect-ratio: 2 / 1; margin: 0 -24px 12px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+
+/* ------------------------------------------------------------ support */
+
+/* The page is one night scene in both themes: the title and the three ways to
+   support openclare on the left, the ogre behind them on the right, down to
+   the footer, and the QR code of the payment page over its shoulder. */
+.page-support main { position: relative; overflow: hidden; border-bottom: 1px solid var(--night-rule); }
+.page-support .intro { background: none; border: 0; }
+.page-support .intro .wrap { padding-bottom: 0; }
+.page-support .intro h1 { max-width: 11ch; font-size: clamp(44px, 7vw, 88px); font-weight: 800; }
+.page-support .intro .subtitle { max-width: 30rem; color: var(--ink); }
+.page-support .intro, .page-support .layout { position: relative; z-index: 1; }
+.page-support .layout, .page-support .prose { position: static; }
+.ways { position: relative; z-index: 1; display: grid; gap: 34px; max-width: 27rem; }
+.way { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 22px; }
+.way-icon { display: block; width: 56px; height: 56px; fill: currentColor; color: var(--teal); }
+.way-icon .way-mark { stroke: var(--night); }
+.prose .way h2 { margin: 4px 0 0.35rem; font-size: clamp(28px, 2.4vw + 12px, 38px); }
+.prose .way p { margin: 0 0 0.9rem; }
+.prose .way .actions { margin: 0; }
+/* The arm on the side of the text fades into the night, so that the text stays readable. */
+.prose .support-ogre { position: absolute; z-index: 0; left: calc(50% - 432px); bottom: 0; width: 1364px; max-width: none; height: auto; border: 0;
+  -webkit-mask-image: linear-gradient(to right, transparent 21%, #000 37%); mask-image: linear-gradient(to right, transparent 21%, #000 37%); }
+.prose .support-qr { position: absolute; z-index: 1; right: max(var(--gutter), calc(50vw - var(--wide) / 2 + var(--gutter))); bottom: 48px; margin: 0; padding: 0; border: 0; background: #FFFFFF; text-align: center; }
+.prose .support-qr img { display: block; width: 246px; height: 246px; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+.prose .support-qr figcaption { margin: 0; padding: 0 12px 18px; color: #101828; font-family: var(--mono); font-size: 14px; font-weight: 500; }
+/* Too narrow for both side by side: the ogre under the text. On a phone, which cannot scan itself, no QR code. */
+@media (max-width: 1120px) {
+  .page-support main { padding-bottom: min(94vw, 710px); }
+  .page-support .layout { padding-bottom: 0; }
+  .prose .support-ogre { left: 50%; width: min(112vw, 860px); transform: translateX(-50%); -webkit-mask-image: none; mask-image: none; }
+  .prose .support-qr { bottom: 32px; }
+}
+@media (max-width: 640px) { .prose .support-qr { display: none; } }
 
 /* ------------------------------------------------------------ theory */
 
