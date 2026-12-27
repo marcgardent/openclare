@@ -22,7 +22,7 @@ pub struct TensorField {
 
 /// Principal curvatures and directions per vertex, ordered so that
 /// `|k1| >= |k2|`. `dir1`, `dir2` and the normal form a right-handed frame.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Curvature {
     pub k1: Vec<f64>,
     pub k2: Vec<f64>,

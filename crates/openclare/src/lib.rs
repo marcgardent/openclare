@@ -34,6 +34,7 @@ pub mod hurry;
 pub mod level;
 pub mod linalg;
 pub mod math;
+mod memo;
 pub mod mesh;
 pub mod meshing;
 pub mod metrics;

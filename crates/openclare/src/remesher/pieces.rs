@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 
 use crate::config::RemeshConfig;
@@ -7,12 +7,14 @@ use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::{Report, Target};
 use crate::preprocess::GuideCurve;
-use crate::recorder::{self, OwnedShape, PIECE_DONE, Recorder, STAGES, Shape};
+use crate::recorder::{self, PIECE_DONE, Recorder, Shape};
 use crate::spatial::Bvh;
+use crate::stop::Stop;
 use crate::thickness;
 
 use super::poles::NEGLIGIBLE_AREA;
 use super::quad_layout::QuadLayout;
+use super::relay::{Listening, Relay};
 use super::sizes::check_sizes;
 use super::{Guides, threads};
 
@@ -404,54 +406,6 @@ fn box_of(piece: &TriMesh, edge: f64) -> Option<PolyMesh> {
     Some(made)
 }
 
-/// What a piece meshed on another thread tells: the stage it begins, or
-/// what it shows, copied.
-enum Told {
-    Stage(String),
-    Shape(String, OwnedShape),
-    Count(String, usize),
-}
-
-/// What a piece meshed on another thread tells of its stages and shows of
-/// them: passed on to the thread that was asked for the mesh, which alone
-/// speaks to whoever follows the run, and which says back when the run is
-/// to stop. It wants what that one's recorder wants, asked before.
-struct Relay<'a> {
-    told: mpsc::Sender<Told>,
-    stopped: &'a AtomicBool,
-    listening: bool,
-    wanted: &'a [&'static str],
-}
-
-impl Recorder for Relay<'_> {
-    fn is_listening(&self) -> bool {
-        self.listening
-    }
-
-    fn wants(&self, stage: &str) -> bool {
-        self.wanted.contains(&stage)
-    }
-
-    fn record(&mut self, path: &str, shape: Shape<'_>) {
-        if self.listening {
-            // Nobody to show it to any more: the run is ending.
-            let _ = self.told.send(Told::Shape(path.to_string(), OwnedShape::of(shape)));
-        }
-    }
-
-    fn begin(&mut self, stage: &str) -> Result<()> {
-        if self.stopped.load(Ordering::Relaxed) {
-            return Err(Error::Cancelled);
-        }
-        let _ = self.told.send(Told::Stage(stage.to_string()));
-        Ok(())
-    }
-
-    fn count(&mut self, what: &str, value: usize) {
-        let _ = self.told.send(Told::Count(what.to_string(), value));
-    }
-}
-
 /// What the chain makes of one piece.
 type Meshed = Result<(PolyMesh, Report)>;
 
@@ -484,14 +438,13 @@ where
     }
 
     let slots: Vec<Mutex<Option<Meshed>>> = asked.iter().map(|_| Mutex::new(None)).collect();
-    let (next, stopped) = (AtomicUsize::new(0), AtomicBool::new(false));
+    let (next, stop) = (AtomicUsize::new(0), Stop::new());
     let (sender, told) = mpsc::channel();
-    let listening = recorder.is_listening();
-    let wanted: Vec<&'static str> = STAGES.iter().copied().filter(|&stage| recorder.wants(stage)).collect();
+    let listening = Listening::of(recorder);
     let mut refused = None;
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            let mut relay = Relay { told: sender.clone(), stopped: &stopped, listening, wanted: &wanted };
+            let mut relay = Relay { told: sender.clone(), stop: stop.clone(), to: listening.clone() };
             let (slots, next, one) = (&slots, &next, &one);
             scope.spawn(move || {
                 loop {
@@ -506,17 +459,9 @@ where
         // Only the threads at work hold the channel now: it ends with them.
         drop(sender);
         for message in told {
-            match message {
-                Told::Shape(path, shape) => recorder.record(&path, shape.shape()),
-                Told::Count(what, value) => recorder.count(&what, value),
-                Told::Stage(stage) => {
-                    if refused.is_none()
-                        && let Err(error) = recorder.begin(&stage)
-                    {
-                        stopped.store(true, Ordering::Relaxed);
-                        refused = Some(error);
-                    }
-                }
+            if let Err(error) = message.pass_on(recorder, refused.is_some()) {
+                stop.set();
+                refused = Some(error);
             }
         }
     });

@@ -23,6 +23,7 @@ use crate::math::{INVALID, Vec3};
 use crate::mesh::Topology;
 use crate::parametrization::{self, Parametrization};
 use crate::preprocess::WorkMesh;
+use crate::stop::Stop;
 
 /// One direction of an arc: `2 * arc` runs from its first node to its
 /// second, `2 * arc + 1` back.
@@ -600,6 +601,8 @@ fn faces_reached_from(topology: &Topology, mesh: &crate::mesh::TriMesh, flagged:
 pub struct Request {
     /// Edge length of the quads to come: one unit of the map on the surface.
     pub edge_length: f64,
+    /// Set, the map stops at its next solve, with [`Error::Cancelled`].
+    pub stop: Stop,
 }
 
 /// The global structure of the quad mesh, with real lengths, and the map it
@@ -683,6 +686,7 @@ impl LayoutBuilder for Motorcycle {
             edge_length: request.edge_length,
             stiffening_rounds: self.stiffening_rounds,
             draft: false,
+            stop: request.stop.clone(),
         };
         let map = parametrizer.parametrize(work, field, &map_request)?;
         let side = (work.mesh.surface_area().sqrt() / request.edge_length).max(1.0);

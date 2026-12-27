@@ -20,7 +20,7 @@ pub use frames::FaceFrames;
 pub(crate) use power::constraints;
 
 /// A cross per face of a work mesh.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CrossField {
     /// Angle of one arm of the cross on each face, in the face's frame (see
     /// [`FaceFrames`]), within `(-π/4, π/4]`.

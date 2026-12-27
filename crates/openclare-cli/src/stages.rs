@@ -332,7 +332,7 @@ impl ChainOptions {
 
     /// The request of the map, for quads of `edge_length`.
     fn map_request(&self, edge_length: f64) -> parametrization::Request {
-        parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false }
+        parametrization::Request { edge_length, stiffening_rounds: self.rounds, draft: false, stop: Default::default() }
     }
 }
 

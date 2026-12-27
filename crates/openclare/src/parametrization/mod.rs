@@ -14,6 +14,7 @@ use std::str::FromStr;
 use crate::crossfield::CrossField;
 use crate::error::{Error, Result};
 use crate::preprocess::WorkMesh;
+use crate::stop::Stop;
 pub use cut::CutMesh;
 
 #[derive(Clone, Debug)]
@@ -27,6 +28,8 @@ pub struct Request {
     /// quarter of them at a time within a fifth of one. On a map that folds,
     /// a head of 230 000 triangles, 13 solves instead of 283.
     pub draft: bool,
+    /// Set, the map stops at its next solve, with [`Error::Cancelled`].
+    pub stop: Stop,
 }
 
 /// What a parametrizer achieved.

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::config::RemeshConfig;
 use crate::error::Result;
 use crate::mesh::TriMesh;
@@ -82,7 +84,7 @@ const SIZES_KEPT: usize = 16;
 pub(super) struct Prepared {
     surface: Option<preprocess::Surface>,
     sizes: Vec<(Vec<u64>, f64)>,
-    looked_at: Option<(Vec<u64>, WorkMesh)>,
+    looked_at: Option<(Vec<u64>, Arc<WorkMesh>)>,
 }
 
 impl Prepared {
@@ -98,7 +100,19 @@ impl Prepared {
         if let Some(&(_, edge_length)) = self.sizes.iter().find(|(known, _)| *known == key) {
             return Ok(edge_length);
         }
-        let edge_length = quad_size_with(mesh, config, size, guides, &mut Silent, &mut self.looked_at)?.edge_length;
+        let kept = &mut self.looked_at;
+        let mut looked_at = |key: Vec<u64>, make: &dyn Fn() -> Result<WorkMesh>| {
+            if let Some((known, made)) = kept.as_ref()
+                && *known == key
+            {
+                return Ok(Arc::clone(made));
+            }
+            *kept = None;
+            let made = Arc::new(make()?);
+            *kept = Some((key, Arc::clone(&made)));
+            Ok(made)
+        };
+        let edge_length = quad_size_with(mesh, config, size, guides, &mut Silent, &mut looked_at)?.edge_length;
         if self.sizes.len() == SIZES_KEPT {
             self.sizes.remove(0);
         }

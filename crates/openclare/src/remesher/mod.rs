@@ -20,6 +20,7 @@ use crate::preprocess::{GuideCurve, HardEdges};
 use crate::recorder::{Recorder, Silent};
 use crate::spatial::Bvh;
 
+mod ahead;
 mod hard_edges;
 mod instant;
 mod integer_grid;
@@ -27,6 +28,7 @@ mod piece;
 mod pieces;
 mod poles;
 mod quad_layout;
+mod relay;
 mod settle;
 mod sizes;
 mod triangles;

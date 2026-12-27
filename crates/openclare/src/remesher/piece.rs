@@ -1,25 +1,31 @@
 use crate::clock::Instant;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
+use std::sync::OnceLock;
+use std::thread::Scope;
 
 use crate::config::RemeshConfig;
+use crate::crossfield::CrossField;
 use crate::error::{Error, Result};
 use crate::math::Vec3;
+use crate::memo::Room;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::meshing;
 use crate::pipeline::Report;
-use crate::preprocess::WorkMesh;
+use crate::preprocess::{self, WorkMesh};
 use crate::quantization;
 use crate::recorder::{self, Recorder, Shape};
 use crate::relax::{Features, Squaring};
 use crate::spatial::Bvh;
 use crate::tmesh;
 
+use super::ahead::{Ahead, Busy};
 use super::integer_grid::fall_back;
 use super::quad_layout::QuadLayout;
+use super::relay::Listening;
 use super::settle::{Lines, breaks_a_hard_edge, lines_of, lost_curves, settle, turned_over, unfold};
-use super::sizes::{Fields, WorkSize, fields};
-use super::{Guides, OTHER_TIME, Stopwatch};
+use super::sizes::{Fields, WorkSize, fields, shrink_looked_at};
+use super::{Guides, OTHER_TIME, Stopwatch, threads};
 
 /// Rectangles from which a layout of more rectangles than quads asked for is
 /// given up, for the other chain. Every rectangle left open holds a quad at
@@ -93,6 +99,11 @@ const LINES_DROPPED: &str = "the map folds over with them, and with the hard edg
 const CURVE_LOST: &str = "a curve came out with no edge along it";
 
 const UNDERFED: &str = "the layout has more rectangles than quads asked for";
+
+/// Why a try is not finished: it would come out as the one before did.
+const SAME_LAYOUT: &str = "the same field on the same work mesh as a try before: not finished again";
+
+const NOTHING_TO_RELEASE: &str = "no acute corner to let them go round: the same as a try before";
 
 /// Why a piece is laid out again with its curves let go round acute
 /// corners, with singularities cancelled across its lines, then without.
@@ -195,25 +206,204 @@ impl Piece<'_> {
 }
 
 /// How one run lays a piece out: with singularities cancelled across its
-/// lines or not, what is done at its acute corners, and which of its runs
-/// are finished.
-#[derive(Clone, Copy)]
+/// lines or not, and what is done at its acute corners.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Attempt {
     across_lines: bool,
     corners: Corners,
-    hold: Hold,
 }
 
 impl Attempt {
     /// The run as asked: singularities cancelled across the lines, acute
-    /// corners held, finished whatever it lets go of.
-    const PLAIN: Self = Self { across_lines: true, corners: Corners::Held, hold: Hold::Any };
+    /// corners held.
+    const PLAIN: Self = Self { across_lines: true, corners: Corners::Held };
 
-    /// A run tried in case it does better, finished only if its map holds
-    /// every line.
-    fn strict(across_lines: bool, corners: Corners) -> Self {
-        Self { across_lines, corners, hold: Hold::All }
+    const fn new(across_lines: bool, corners: Corners) -> Self {
+        Self { across_lines, corners }
     }
+}
+
+/// A piece laid out: all that is made of it before the long part of a run,
+/// the whole lengths and the mesh. It does not depend on which runs are
+/// finished ([`Hold`]).
+struct LaidOut {
+    work: WorkMesh,
+    field: CrossField,
+    layout: tmesh::Layout,
+    edge_length: f64,
+    quads: f64,
+    /// The report so far, and the edges of the shape the map let go of.
+    report: Report,
+    shape_let_go: usize,
+    released_alike: bool,
+}
+
+impl LaidOut {
+    fn is_underfed(&self) -> bool {
+        underfed(self.layout.tmesh.patches.len(), self.quads)
+    }
+
+    /// Whether the run it is of will come out as one that lets go of a line
+    /// (see [`LayoutOutcome::misses`]), as the map tells already.
+    fn misses(&self) -> bool {
+        (self.report.guides_let_go > 0 || self.shape_let_go > 0) && !self.is_underfed()
+    }
+
+    fn missing(&self) -> Missing {
+        Missing {
+            held_corners: self.report.corners_held > 0,
+            near_acute_corners: self.report.acute_corners > 0 || self.shape_let_go > 0,
+            released_alike: self.released_alike,
+        }
+    }
+}
+
+/// What the tries after a run that lets go of a line hang on.
+#[derive(Clone, Copy)]
+struct Missing {
+    /// See [`LayoutOutcome::held_corners`].
+    held_corners: bool,
+    /// See [`LayoutOutcome::near_acute_corners`].
+    near_acute_corners: bool,
+    /// See [`Fields::released_alike`].
+    released_alike: bool,
+}
+
+/// The other ways of laying a piece out a run comes to, in turn, as long as
+/// none holds every line, but for those likely to come out as one before:
+/// those with its curves held, then those with them let go round corners.
+fn other_attempts(tries: Tries, missing: Missing, reach: f64) -> [Vec<Attempt>; 2] {
+    let Missing { held_corners, near_acute_corners, released_alike } = missing;
+    let (all, cancels) = (tries == Tries::All, reach > 0.0);
+    let made = |ways: [(bool, Attempt); 2]| ways.into_iter().filter(|(made, _)| *made).map(|(_, way)| way).collect();
+    [
+        made([
+            (all && held_corners, Attempt::new(true, Corners::Free)),
+            (all && cancels, Attempt::new(false, Corners::Held)),
+        ]),
+        made([
+            (near_acute_corners && !released_alike, Attempt::new(true, Corners::Released)),
+            (near_acute_corners && cancels && !(all && released_alike), Attempt::new(false, Corners::Released)),
+        ]),
+    ]
+}
+
+/// The layouts a run on a piece may come to, begun on the cores it leaves
+/// free: each by its work mesh, 0 for the first, then those of
+/// [`OTHER_WORK_MESHES`], and by how it is laid out. Only the layouts: they
+/// take seconds, mostly on one core, where the long part of a run has all of
+/// them at work and is not worth doing for a run that may not be wanted.
+type LayoutsAhead = Ahead<(usize, Attempt), Result<LaidOut>>;
+
+/// What a layout begun ahead begins in turn, if its map lets go of a line.
+#[derive(Clone, Copy)]
+enum Then {
+    Nothing,
+    /// The first of its work mesh: the tries after it.
+    Tries,
+    /// The last with its curves held: what comes after those, for a first
+    /// layout that let go of this.
+    Rest(Missing),
+}
+
+/// Where a run on one work mesh begins its layouts ahead.
+#[derive(Clone, Copy)]
+struct Side<'scope, 'env> {
+    ahead: &'scope LayoutsAhead,
+    /// Taken with the first of them, to be held until they are over.
+    room: &'scope OnceLock<Room>,
+    scope: &'scope Scope<'scope, 'env>,
+    /// The work mesh of the run.
+    mesh: usize,
+    /// The chain and the piece that are done again on other work meshes when
+    /// the run lets go of a line, if they are.
+    others: Option<(&'scope QuadLayout, Piece<'scope>)>,
+}
+
+impl<'scope> Side<'scope, '_> {
+    /// Begins `piece` laid out by `chain` as `attempt` says.
+    fn begin(self, chain: &QuadLayout, piece: Piece<'scope>, attempt: Attempt, then: Then, recorder: &dyn Recorder) {
+        if !self.ahead.is_open() {
+            return;
+        }
+        self.room.get_or_init(|| Room::for_more(OTHER_WORK_MESHES.len()));
+        let chain = chain.clone();
+        self.ahead.begin(self.scope, (self.mesh, attempt), Listening::of(recorder), move |stop, recorder| {
+            let chain = QuadLayout { stop: stop.clone(), ..chain };
+            let laid = chain.lay_out(piece, attempt, recorder);
+            if let Ok(laid) = &laid
+                && laid.misses()
+            {
+                match then {
+                    Then::Nothing => {}
+                    Then::Tries => self.begin_tries(&chain, piece, Tries::LastOnly, laid.missing(), recorder),
+                    Then::Rest(missing) => self.begin_rest(&chain, piece, Tries::All, missing, recorder),
+                }
+            }
+            laid
+        });
+    }
+
+    /// Begins the first of the [`other_attempts`] of `piece` on this work
+    /// mesh: those a run that lets go of a line comes to for sure. The rest
+    /// follows once they let go of one too: each takes memory and slows the
+    /// others down, for nothing if one of them holds.
+    fn begin_tries(
+        self,
+        chain: &QuadLayout,
+        piece: Piece<'scope>,
+        tries: Tries,
+        missing: Missing,
+        recorder: &dyn Recorder,
+    ) {
+        let [held, _] = other_attempts(tries, missing, piece.config.singularity_reach);
+        for (k, &attempt) in held.iter().enumerate() {
+            let then = if k + 1 == held.len() { Then::Rest(missing) } else { Then::Nothing };
+            self.begin(chain, piece, attempt, then, recorder);
+        }
+        if held.is_empty() {
+            self.begin_rest(chain, piece, tries, missing, recorder);
+        }
+    }
+
+    /// Begins the last of the [`other_attempts`] of `piece` on this work
+    /// mesh, then the first on the others.
+    fn begin_rest(
+        self,
+        chain: &QuadLayout,
+        piece: Piece<'scope>,
+        tries: Tries,
+        missing: Missing,
+        recorder: &dyn Recorder,
+    ) {
+        let [_, released] = other_attempts(tries, missing, piece.config.singularity_reach);
+        for attempt in released {
+            self.begin(chain, piece, attempt, Then::Nothing, recorder);
+        }
+        self.begin_other_work_meshes(recorder);
+    }
+
+    /// Begins the piece laid out on the other work meshes it is tried on.
+    fn begin_other_work_meshes(self, recorder: &dyn Recorder) {
+        let Some((chain, piece)) = self.others else { return };
+        for (k, times) in OTHER_WORK_MESHES.into_iter().enumerate() {
+            let (chain, piece) = chain.on_work_mesh(piece, times);
+            let side = Self { mesh: k + 1, others: None, ..self };
+            side.begin(&chain, piece, Attempt::PLAIN, Then::Tries, recorder);
+        }
+    }
+}
+
+/// A run on one work mesh: the piece, where its layouts are begun ahead, and
+/// the tries finished that let go of a line, by what tells how they come out.
+struct OnWorkMesh<'scope, 'env> {
+    piece: Piece<'scope>,
+    side: Side<'scope, 'env>,
+    tries: Tries,
+    /// The tries laid out, each with whether it is the same with its curves
+    /// let go round acute corners.
+    laid: Vec<(Attempt, bool)>,
+    missed: Vec<(WorkMesh, CrossField)>,
 }
 
 impl Hold {
@@ -566,11 +756,13 @@ impl QuadLayout {
         recorder: &mut dyn Recorder,
     ) -> Result<(PolyMesh, Report)> {
         let began = Instant::now();
+        let _busy = Busy::new();
         let (mesh, mut report) = self.remesh_piece_on_some(Piece { input, guides, config, least }, recorder)?;
         // The stages are those of the run kept: the time of the runs thrown
         // away (done again without the lines, or on another work mesh) and
         // of the work between the stages is told apart, so that the stages
-        // add up to the time the piece took.
+        // add up to the time the piece took. (Those of a layout made ahead
+        // were gone through beside others: they may add up to more.)
         let staged: std::time::Duration = report.timings.iter().map(|(_, time)| *time).sum();
         report.timings.push((OTHER_TIME, began.elapsed().saturating_sub(staged)));
         if report.tip_edges_let_go > 0 {
@@ -602,68 +794,109 @@ impl QuadLayout {
     /// time (#389).
     fn remesh_piece_on_some(&self, piece: Piece, recorder: &mut dyn Recorder) -> Run {
         let locked = Locked::of(piece.guides);
-        // With a locked curve, a run that lets it go is not worth finishing.
-        // A draft, which does not try again, is finished whatever it lets
-        // go of: a locked curve let go is told by its report, not by an
-        // error that the tries of a run might have spared.
-        let first = if locked.is_empty() || piece.config.drafting() { Hold::Any } else { Hold::Locked };
-        let mut kept = self.remesh_piece_once(piece, first, Tries::All, recorder);
-        count_lost(&mut kept);
-        if (locked.is_empty() && piece.guides.lines.is_empty()) || piece.config.drafting() {
-            return kept;
-        }
-        let retried = if locked.is_empty() { Hold::All } else { Hold::Locked };
-        for (phase, (clearance, config)) in phases(&locked, piece.config).iter().enumerate() {
+        let retried = !locked.is_empty() || !piece.guides.lines.is_empty();
+        let mut kept = None;
+        for (clearance, config) in &phases(&locked, piece.config) {
+            if kept.as_ref().is_some_and(|kept| locked.let_go(kept).is_empty()) {
+                break;
+            }
             let base = Self { locked_clearance: *clearance, ..self.clone() };
             let piece = Piece { config, ..piece };
-            if phase > 0 {
-                if locked.let_go(&kept).is_empty() {
-                    break;
-                }
-                again(recorder, &phase_note(config, *clearance))?;
-                let other = base.remesh_piece_once(piece, retried, Tries::LastOnly, recorder);
-                if let ControlFlow::Break(end) = locked.weigh(&mut kept, other) {
-                    return end;
-                }
+            let ahead = LayoutsAhead::new(piece.drawn() && !config.drafting(), threads());
+            let mut room = OnceLock::new();
+            let ended = std::thread::scope(|scope| {
+                let _until = ahead.until_dropped();
+                let side =
+                    Side { ahead: &ahead, room: &room, scope, mesh: 0, others: retried.then_some((&base, piece)) };
+                base.on_all_work_meshes(piece, &locked, &mut kept, side, recorder)
+            });
+            if room.take().is_some() {
+                preprocess::shrink_prepared();
+                shrink_looked_at();
             }
-            if let ControlFlow::Break(end) = base.on_other_work_meshes(piece, &locked, retried, &mut kept, recorder) {
+            if let ControlFlow::Break(end) = ended {
                 return end;
             }
         }
-        locked.held(kept)
+        locked.held(kept.expect("there is a phase at least"))
+    }
+
+    /// The runs of one of the [`phases`]: on the first work mesh, then on the
+    /// others while what is `kept` is worth it. The first of all, with
+    /// nothing kept yet, is the only one where no line must be held, and for
+    /// a draft.
+    fn on_all_work_meshes<'scope>(
+        &self,
+        piece: Piece<'scope>,
+        locked: &Locked,
+        kept: &mut Option<Run>,
+        side: Side<'scope, '_>,
+        recorder: &mut dyn Recorder,
+    ) -> ControlFlow<Run> {
+        let retried = if locked.is_empty() { Hold::All } else { Hold::Locked };
+        let kept = match kept {
+            None => {
+                // With a locked curve, a run that lets it go is not worth finishing.
+                // A draft, which does not try again, is finished whatever it lets
+                // go of: a locked curve let go is told by its report, not by an
+                // error that the tries of a run might have spared.
+                let first = if locked.is_empty() || piece.config.drafting() { Hold::Any } else { Hold::Locked };
+                let mut run = self.remesh_piece_once(piece, first, Tries::All, side, recorder);
+                count_lost(&mut run);
+                if side.others.is_none() || piece.config.drafting() {
+                    return ControlFlow::Break(run);
+                }
+                kept.insert(run)
+            }
+            Some(kept) => {
+                if let Err(stop) = again(recorder, &phase_note(piece.config, self.locked_clearance)) {
+                    return ControlFlow::Break(Err(stop));
+                }
+                locked.weigh(kept, self.remesh_piece_once(piece, retried, Tries::LastOnly, side, recorder))?;
+                kept
+            }
+        };
+        self.on_other_work_meshes(piece, locked, retried, kept, side, recorder)
+    }
+
+    /// This chain and `piece` on a work mesh of `times` the triangles.
+    fn on_work_mesh<'a>(&self, piece: Piece<'a>, times: f64) -> (Self, Piece<'a>) {
+        let scaled = |triangles: usize| (triangles as f64 * times) as usize;
+        let chain = Self {
+            triangles_per_quad: self.triangles_per_quad * times,
+            max_triangles: scaled(self.max_triangles),
+            ..self.clone()
+        };
+        (chain, Piece { least: scaled(piece.least), ..piece })
     }
 
     /// `kept` done again on other work meshes while it is worth it, each run
     /// only finished if its map holds the lines that must be kept: the
     /// locked curves, or once they are held, every line.
-    fn on_other_work_meshes(
+    fn on_other_work_meshes<'scope>(
         &self,
-        piece: Piece,
+        piece: Piece<'scope>,
         locked: &Locked,
         retried: Hold,
         kept: &mut Run,
+        side: Side<'scope, '_>,
         recorder: &mut dyn Recorder,
     ) -> ControlFlow<Run> {
-        for times in OTHER_WORK_MESHES {
+        for (k, times) in OTHER_WORK_MESHES.into_iter().enumerate() {
             if !worth_another_work_mesh(kept) {
                 break;
             }
+            side.begin_other_work_meshes(recorder);
             let note = format!(
                 "done again on another work mesh, of {times} times the triangles: lines were let go, or quads turned over"
             );
             if let Err(stop) = again(recorder, &note) {
                 return ControlFlow::Break(Err(stop));
             }
-            let scaled = |triangles: usize| (triangles as f64 * times) as usize;
-            let chain = Self {
-                triangles_per_quad: self.triangles_per_quad * times,
-                max_triangles: scaled(self.max_triangles),
-                ..self.clone()
-            };
+            let (chain, piece) = self.on_work_mesh(piece, times);
             let hold = if locked.let_go(kept).is_empty() { Hold::All } else { retried };
-            let other =
-                chain.remesh_piece_once(Piece { least: scaled(piece.least), ..piece }, hold, Tries::LastOnly, recorder);
-            locked.weigh(kept, other)?;
+            let side = Side { mesh: k + 1, others: None, ..side };
+            locked.weigh(kept, chain.remesh_piece_once(piece, hold, Tries::LastOnly, side, recorder))?;
         }
         ControlFlow::Continue(())
     }
@@ -677,15 +910,22 @@ impl QuadLayout {
     /// A run that lets go of a line is tried again in ways that may hold it,
     /// all of them or the last alone as `tries` says (see [`Tries`]); only a
     /// map that lets go of nothing more is taken from those tries.
-    fn remesh_piece_once(&self, piece: Piece, hold: Hold, tries: Tries, recorder: &mut dyn Recorder) -> Run {
-        let mut outcome = self.first_layout(piece, hold, recorder)?;
-        if piece.drawn() && !piece.config.drafting() {
-            if tries == Tries::All {
-                outcome = self.without_held_corners(piece, outcome, recorder)?;
-                outcome = self.without_cancelling_across_lines(piece, outcome, recorder)?;
-            }
-            outcome = self.with_corners_released(piece, outcome, recorder)?;
-        }
+    ///
+    /// The layouts of those tries, and of the other work meshes the piece may
+    /// come to, are begun ahead (see [`LayoutsAhead`]) as soon as the run is
+    /// known to need them, or likely to.
+    fn remesh_piece_once<'scope>(
+        &self,
+        piece: Piece<'scope>,
+        hold: Hold,
+        tries: Tries,
+        side: Side<'scope, '_>,
+        recorder: &mut dyn Recorder,
+    ) -> Run {
+        let outcome =
+            self.tried(OnWorkMesh { piece, side, tries, laid: Vec::new(), missed: Vec::new() }, hold, recorder);
+        side.ahead.forget(|&(mesh, _)| mesh == side.mesh);
+        let outcome = outcome?;
         // A piece that must hold its lines is not done again without them;
         // without retries, no piece is.
         let finishing = hold == Hold::Any;
@@ -700,6 +940,32 @@ impl QuadLayout {
         }
     }
 
+    /// The first layout of a run that can be made, finished, and the tries
+    /// after it as long as a line is let go of.
+    fn tried(&self, mut run: OnWorkMesh, hold: Hold, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
+        let OnWorkMesh { piece, side, tries, .. } = run;
+        let mut outcome = self.first_layout(&mut run, hold, recorder)?;
+        if piece.drawn() && !piece.config.drafting() {
+            if outcome.misses() {
+                let missing = Missing {
+                    held_corners: outcome.held_corners(),
+                    near_acute_corners: outcome.near_acute_corners(),
+                    released_alike: run.laid.last().is_some_and(|&(_, alike)| alike),
+                };
+                side.begin_tries(self, piece, tries, missing, recorder);
+                if !matches!(outcome, LayoutOutcome::LetGo(..)) {
+                    side.begin_rest(self, piece, tries, missing, recorder);
+                }
+            }
+            if tries == Tries::All {
+                outcome = self.without_held_corners(&mut run, outcome, recorder)?;
+                outcome = self.without_cancelling_across_lines(&mut run, outcome, recorder)?;
+            }
+            outcome = self.with_corners_released(&mut run, outcome, recorder)?;
+        }
+        Ok(outcome)
+    }
+
     /// The acute corners between a curve drawn and a hard edge are given a
     /// quarter turn, to hold both (see [`singularity::lock_acute_corners`]).
     /// Where the map cannot be made so, the chain is run again without: the
@@ -708,15 +974,26 @@ impl QuadLayout {
     /// whatever the field does between them: they are let go there.
     ///
     /// [`singularity::lock_acute_corners`]: crate::singularity::lock_acute_corners
-    fn first_layout(&self, piece: Piece, hold: Hold, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
-        let attempt = |corners| Attempt { across_lines: true, corners, hold };
-        match self.layout_piece(piece, attempt(Corners::Held), recorder) {
+    fn first_layout(&self, run: &mut OnWorkMesh, hold: Hold, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
+        let OnWorkMesh { piece, side, tries, .. } = *run;
+        let mut layout = |corners, recorder: &mut dyn Recorder| {
+            let laid = self.laid_out(run, Attempt::new(true, corners), recorder)?;
+            if laid.misses() {
+                side.begin_tries(self, piece, tries, laid.missing(), recorder);
+                // In the long part of the run there is time for the rest.
+                if !hold.lets_go(&laid.report, piece.guides, laid.shape_let_go) {
+                    side.begin_rest(self, piece, tries, laid.missing(), recorder);
+                }
+            }
+            self.finished(run, laid, hold, recorder)
+        };
+        match layout(Corners::Held, recorder) {
             Err(Error::Numerical(cause)) if piece.drawn() && !piece.config.drafting() => {
                 again(recorder, &format!("done again without its acute corners held: {cause}"))?;
-                match self.layout_piece(piece, attempt(Corners::Free), recorder) {
+                match layout(Corners::Free, recorder) {
                     Err(Error::Numerical(cause)) => {
                         again(recorder, &format!("done again with its curves let go round acute corners: {cause}"))?;
-                        self.layout_piece(piece, attempt(Corners::Released), recorder)
+                        layout(Corners::Released, recorder)
                     }
                     again => again,
                 }
@@ -731,7 +1008,7 @@ impl QuadLayout {
     /// kept then.
     fn without_held_corners(
         &self,
-        piece: Piece,
+        run: &mut OnWorkMesh,
         outcome: LayoutOutcome,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
@@ -739,23 +1016,70 @@ impl QuadLayout {
             return Ok(outcome);
         }
         again(recorder, "done again without its acute corners held: the map let go")?;
-        self.if_it_holds_more(piece, outcome, Attempt::strict(true, Corners::Free), recorder)
+        self.if_it_holds_more(run, outcome, Attempt::new(true, Corners::Free), recorder)
     }
 
-    /// `piece` laid out as `attempt` says, if that can be done and lets go
+    /// The piece laid out as `attempt` says, if that can be done and lets go
     /// of no line; else `outcome`, what there was before.
     fn if_it_holds_more(
         &self,
-        piece: Piece,
+        run: &mut OnWorkMesh,
         outcome: LayoutOutcome,
         attempt: Attempt,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
-        match self.layout_piece(piece, attempt, recorder) {
+        Ok(self.holding_every_line(run, attempt, recorder)?.unwrap_or(outcome))
+    }
+
+    /// The piece laid out as `attempt` says and finished, if that can be done
+    /// and lets go of no line. A layout made from the same field on the same
+    /// work mesh as that of a try before, which let go of one, is not
+    /// finished: it would come out the same.
+    fn holding_every_line(
+        &self,
+        run: &mut OnWorkMesh,
+        attempt: Attempt,
+        recorder: &mut dyn Recorder,
+    ) -> Result<Option<LayoutOutcome>> {
+        let tried = self.laid_out(run, attempt, recorder).and_then(|laid| {
+            if run.missed.iter().any(|(work, field)| *work == laid.work && *field == laid.field) {
+                recorder.record("notes/lines", Shape::Note(SAME_LAYOUT));
+                return Ok(None);
+            }
+            self.finished(run, laid, Hold::All, recorder).map(Some)
+        });
+        match tried {
             Err(Error::Cancelled) => Err(Error::Cancelled),
-            Ok(again) if !again.misses() => Ok(again),
-            _ => Ok(outcome),
+            Ok(tried) => Ok(tried.filter(|outcome| !outcome.misses())),
+            Err(_) => Ok(None),
         }
+    }
+
+    /// The piece laid out as `attempt` says: made ahead, or now.
+    fn laid_out(&self, run: &mut OnWorkMesh, attempt: Attempt, recorder: &mut dyn Recorder) -> Result<LaidOut> {
+        let laid = match run.side.ahead.take((run.side.mesh, attempt), recorder) {
+            Some(laid) => laid?,
+            None => self.lay_out(run.piece, attempt, recorder),
+        }?;
+        run.laid.push((attempt, laid.released_alike));
+        Ok(laid)
+    }
+
+    /// [`Self::finish`], and what tells a layout like this one kept if it
+    /// lets go of a line: unless the map told so, which costs nothing to
+    /// find again.
+    fn finished(
+        &self,
+        run: &mut OnWorkMesh,
+        laid: LaidOut,
+        hold: Hold,
+        recorder: &mut dyn Recorder,
+    ) -> Result<LayoutOutcome> {
+        let outcome = self.finish(run.piece, &laid, hold, recorder);
+        if outcome.as_ref().map_or(true, |outcome| outcome.misses() && !matches!(outcome, LayoutOutcome::LetGo(..))) {
+            run.missed.push((laid.work, laid.field));
+        }
+        outcome
     }
 
     /// Cancelling singularities across a line drawn changes how the field
@@ -765,15 +1089,15 @@ impl QuadLayout {
     /// again with no cancellation across the lines.
     fn without_cancelling_across_lines(
         &self,
-        piece: Piece,
+        run: &mut OnWorkMesh,
         outcome: LayoutOutcome,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
-        if !(outcome.misses() && piece.config.singularity_reach > 0.0) {
+        if !(outcome.misses() && run.piece.config.singularity_reach > 0.0) {
             return Ok(outcome);
         }
         again(recorder, "done again with no singularities cancelled across its lines")?;
-        self.if_it_holds_more(piece, outcome, Attempt::strict(false, Corners::Held), recorder)
+        self.if_it_holds_more(run, outcome, Attempt::new(false, Corners::Held), recorder)
     }
 
     /// Last, the curves are let go round the acute corners, and that is
@@ -782,7 +1106,7 @@ impl QuadLayout {
     /// tips is told with the rest (see [`Self::remesh_piece`]).
     fn with_corners_released(
         &self,
-        piece: Piece,
+        run: &mut OnWorkMesh,
         outcome: LayoutOutcome,
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
@@ -790,14 +1114,19 @@ impl QuadLayout {
             return Ok(outcome);
         }
         for across_lines in [true, false] {
-            if !across_lines && piece.config.singularity_reach <= 0.0 {
+            if !across_lines && run.piece.config.singularity_reach <= 0.0 {
                 break;
             }
+            // Where there is none, it would be laid out as it was: it is not a
+            // try to tell of.
+            if run.laid.iter().any(|&(laid, alike)| alike && laid.across_lines == across_lines) {
+                recorder.record("notes/lines", Shape::Note(NOTHING_TO_RELEASE));
+                continue;
+            }
             again(recorder, if across_lines { RELEASED } else { RELEASED_NOT_CANCELLED })?;
-            match self.layout_piece(piece, Attempt::strict(across_lines, Corners::Released), recorder) {
-                Err(Error::Cancelled) => return Err(Error::Cancelled),
-                Ok(again) if matches!(again, LayoutOutcome::Done(..)) && !again.misses() => return Ok(again),
-                _ => {}
+            let again = self.holding_every_line(run, Attempt::new(across_lines, Corners::Released), recorder)?;
+            if let Some(again @ LayoutOutcome::Done(..)) = again {
+                return Ok(again);
             }
         }
         Ok(outcome)
@@ -895,20 +1224,22 @@ impl QuadLayout {
         recorder: &mut dyn Recorder,
     ) -> Result<Option<(PolyMesh, Report, usize)>> {
         again(recorder, note)?;
-        match self.layout_piece(piece, Attempt::PLAIN, recorder)? {
+        let laid = self.lay_out(piece, Attempt::PLAIN, recorder)?;
+        match self.finish(piece, &laid, Hold::Any, recorder)? {
             LayoutOutcome::Done(mesh, report, shape) => Ok(Some((mesh, report, shape))),
             _ => Ok(None),
         }
     }
 
-    /// Runs the layout and quantization chain on one connected piece, or
-    /// tells why the provisional chain must take over.
-    fn layout_piece(&self, piece: Piece, attempt: Attempt, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
+    /// The first part of the chain on one connected piece, down to its cut
+    /// into rectangles.
+    fn lay_out(&self, piece: Piece, attempt: Attempt, recorder: &mut dyn Recorder) -> Result<LaidOut> {
         let Piece { input, guides, config, least } = piece;
         let mut clock = Stopwatch::start();
         let mut report = Report::default();
-        let size = WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles };
-        let Fields { work, field, edge_length, quads } = fields(
+        let size =
+            WorkSize { per_quad: self.triangles_per_quad, least, most: self.max_triangles, stop: self.stop.clone() };
+        let Fields { work, field, edge_length, quads, released_alike } = fields(
             input,
             config,
             &size,
@@ -922,26 +1253,38 @@ impl QuadLayout {
         )?;
 
         recorder.begin("layout")?;
-        let layout = tmesh::create(tmesh::Kind::Motorcycle).build(&work, &field, &tmesh::Request { edge_length })?;
-        let mut shape_let_go = read_map(&work, &layout, &mut report);
+        let request = tmesh::Request { edge_length, stop: self.stop.clone() };
+        let layout = tmesh::create(tmesh::Kind::Motorcycle).build(&work, &field, &request)?;
+        let shape_let_go = read_map(&work, &layout, &mut report);
         clock.lap(&mut report, "layout");
         recorder.count(recorder::RECTANGLES, layout.tmesh.patches.len());
         recorder::show_map(recorder, &work, &layout.map);
         recorder::show_tracing(recorder, &work, &layout);
         recorder::show_layout(recorder, &work, &layout);
+        Ok(LaidOut { work, field, layout, edge_length, quads, report, shape_let_go, released_alike })
+    }
+
+    /// The rest of the chain on a piece laid out, the whole lengths and the
+    /// mesh, or why the provisional chain must take over. `hold` says whether
+    /// a map that lets go of lines is worth it.
+    fn finish(&self, piece: Piece, laid: &LaidOut, hold: Hold, recorder: &mut dyn Recorder) -> Result<LayoutOutcome> {
+        let Piece { input, guides, config, .. } = piece;
+        let &LaidOut { ref work, ref layout, edge_length, quads, mut shape_let_go, .. } = laid;
+        let mut report = laid.report.clone();
         // A run that lets go of what must be held is not quantized: that is
         // where the time goes, and its mesh would not be kept.
-        if attempt.hold.lets_go(&report, guides, shape_let_go) {
+        if hold.lets_go(&report, guides, shape_let_go) {
             return Ok(LayoutOutcome::LetGo(report, shape_let_go));
         }
-        let is_underfed = underfed(layout.tmesh.patches.len(), quads);
+        let is_underfed = laid.is_underfed();
         if let Some(cause) = cannot_mesh(&layout.tmesh, is_underfed) {
             return Ok(LayoutOutcome::FallBack { cause, underfed: is_underfed });
         }
 
+        let mut clock = Stopwatch::start();
         recorder.begin("quantization")?;
         let request = self.quantization_request(config, quads)?;
-        let meshing = Meshing { input, work: &work, layout: &layout, edge_length, relaxer: &self.relaxer, config };
+        let meshing = Meshing { input, work, layout, edge_length, relaxer: &self.relaxer, config };
         let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize_told(
             &layout.tmesh,
             &request,
@@ -949,7 +1292,7 @@ impl QuadLayout {
         )?;
         clock.lap(&mut report, "quantization");
         recorder.count(recorder::LENGTHS, layout.tmesh.arcs.len());
-        recorder::show_lengths(recorder, &work, &layout.tmesh, &quantized);
+        recorder::show_lengths(recorder, work, &layout.tmesh, &quantized);
         if !quantized.report.is_valid() || quantized.report.quads == 0 {
             return Ok(LayoutOutcome::FallBack { cause: "no sound whole lengths for the layout", underfed: false });
         }
@@ -965,15 +1308,15 @@ impl QuadLayout {
             settled = meshing.fewest_folds(settled, &quantized, recorder)?;
             clock.lap(&mut report, "folds");
         }
-        settled.unfold_beside_curves(input, &work);
+        settled.unfold_beside_curves(input, work);
 
         // A hard edge may be broken without the map knowing of it. Where an
         // acute corner was held, that is what broke it; elsewhere it is let
         // go of like those the map knows of.
-        if breaks_a_hard_edge(&settled.mesh, &work, edge_length) {
+        if breaks_a_hard_edge(&settled.mesh, work, edge_length) {
             // With a locked curve, the hard edge gives way to it: the mesh
             // that holds the curve is kept, and tells of the edge.
-            let locked = matches!(attempt.hold, Hold::Locked);
+            let locked = matches!(hold, Hold::Locked);
             if report.corners_held > 0 && !locked {
                 let cause = "a hard edge is broken round an acute corner held";
                 recorder.record("notes/lines", Shape::Note(cause));
@@ -986,14 +1329,14 @@ impl QuadLayout {
         }
         let Settled { mesh, lines, .. } = settled;
         lines.into_report(&mut report);
-        let lost = lost_curves(&mesh, &work, edge_length);
+        let lost = lost_curves(&mesh, work, edge_length);
         if !lost.is_empty() {
             report.line_causes.push((CURVE_LOST, 1));
             report.curves_let_go.extend(lost);
             report.curves_let_go.sort_unstable();
             report.curves_let_go.dedup();
         }
-        report.turned_over = turned_over(&mesh, input, &work, edge_length);
+        report.turned_over = turned_over(&mesh, input, work, edge_length);
         report.stats = mesh.stats();
         recorder.count(recorder::QUADS, mesh.faces.len());
         Ok(LayoutOutcome::Done(mesh, report, shape_let_go))
