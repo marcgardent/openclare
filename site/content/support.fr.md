@@ -23,7 +23,7 @@
 <svg class="way-icon" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0-100zM50 9a41 41 0 1 1 0 82a41 41 0 1 1 0-82zM50 14a36 36 0 1 0 0 72a36 36 0 1 0 0-72z"/><path class="way-mark" d="M67 34A22 22 0 1 0 67 66M27 44H55M27 56H55" fill="none" stroke-width="7.5"/></svg>
 <div class="way-text">
 <h2 id="financer">Financer</h2>
-<p>La marque de soutien ultime pour Marc Gardent, développeur indépendant, et un encouragement au logiciel libre.</p>
+<p>Au-delà des besoins matériels, un financement est une marque d'encouragement importante pour assurer la mission de support à long terme.</p>
 <p class="actions"><a class="button primary" href="https://buy.stripe.com/3cI6oH4B55M1dxccS6dUY00">Financer openclare</a></p>
 </div>
 </section>
