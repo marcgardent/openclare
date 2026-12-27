@@ -22,11 +22,11 @@
 <section class="way">
 <svg class="way-icon" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M50 0a50 50 0 1 0 0 100a50 50 0 1 0 0-100zM50 9a41 41 0 1 1 0 82a41 41 0 1 1 0-82zM50 14a36 36 0 1 0 0 72a36 36 0 1 0 0-72z"/><path class="way-mark" d="M67 34A22 22 0 1 0 67 66M27 44H55M27 56H55" fill="none" stroke-width="7.5"/></svg>
 <div class="way-text">
-<h2 id="fund">Fund</h2>
+<h2 id="sponsor">Sponsor</h2>
 <p>The ultimate mark of support for Marc Gardent, independent developer, and an encouragement to open source.</p>
-<p class="actions"><a class="button primary" href="https://buy.stripe.com/3cI6oH4B55M1dxccS6dUY00">Fund openclare</a></p>
+<p class="actions"><a class="button primary" href="https://buy.stripe.com/3cI6oH4B55M1dxccS6dUY00">Sponsor openclare</a></p>
 </div>
 </section>
 </div>
 <img class="support-ogre" src="../../docs/images/support/ogre.webp" alt="The ogre, the mascot of openclare, remeshed in quads" width="1600" height="1232">
-<figure class="support-qr"><img src="../../docs/images/support/qr-stripe.svg" alt="QR code of the Stripe payment page" width="205" height="205"><figcaption>Scan to fund</figcaption></figure>
+<figure class="support-qr"><img src="../../docs/images/support/qr-stripe.svg" alt="QR code of the Stripe payment page" width="205" height="205"><figcaption>Scan to sponsor</figcaption></figure>
