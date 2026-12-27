@@ -218,7 +218,8 @@ a:hover { color: var(--ink); text-decoration-thickness: 2px; }
 .language .current { background: var(--ink); color: var(--bg); }
 .language a:hover { background: var(--tint); color: var(--ink); }
 
-@media (max-width: 760px) {
+/* The menu on a line of its own, as soon as the whole header no longer fits on one (in French, the longest). */
+@media (max-width: 1160px) {
   .site-header .bar { gap: 4px 16px; }
   .language { margin-left: auto; }
   .site-nav { order: 3; flex-basis: 100%; margin-left: 0; }
@@ -929,6 +930,34 @@ div.card:hover { border-color: var(--rule); }
 /* The picture of a use card (scripts/use_art.py), across the top of the card. */
 .cards.uses .card { padding-top: 0; overflow: hidden; }
 .cards.uses svg.use-art { display: block; width: calc(100% + 48px); max-width: none; height: auto; aspect-ratio: 2 / 1; margin: 0 -24px 12px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+
+/* ------------------------------------------------------------ support */
+
+/* The three ways to support openclare: two side by side, then the funding on a
+   night panel, with the ogre and the QR code of the payment page. */
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.way { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 3.5vw, 40px); background: var(--surface); border: 1px solid var(--rule); }
+.way-icon { display: block; flex: none; width: 56px; height: 56px; margin-bottom: 20px; fill: currentColor; color: var(--teal); }
+.way-icon .way-mark { stroke: var(--night); }
+.prose .way h2 { margin: 0 0 0.6rem; font-size: clamp(26px, 2.4vw + 14px, 38px); }
+.prose .way p { margin: 0 0 1.4rem; max-width: 30rem; }
+.prose .way .actions { margin: auto 0 0; }
+.way-fund { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; align-items: center; gap: 24px; padding-top: 0; padding-bottom: 0; background: var(--night); border-color: var(--night-rule); overflow: hidden; }
+.way-text { padding: clamp(28px, 4vw, 48px) 0; }
+.way-ogre { display: block; align-self: end; width: 100%; }
+.way-qr { margin: 0; text-align: center; }
+.way-qr img { display: block; width: 205px; height: 205px; }
+.way-qr figcaption { margin-top: 10px; color: var(--fog); font-size: 1rem; }
+@media (max-width: 960px) {
+  .way-fund { grid-template-columns: minmax(0, 1fr) auto; }
+  .way-ogre { grid-column: 1 / -1; grid-row: 2; max-width: 460px; justify-self: center; }
+}
+@media (max-width: 640px) {
+  .ways, .way-fund { grid-template-columns: minmax(0, 1fr); }
+  .way-text { padding-bottom: 0; }
+  .way-qr { justify-self: start; }
+  .way-ogre { grid-row: auto; order: 1; }
+}
 
 /* ------------------------------------------------------------ theory */
 

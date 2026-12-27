@@ -9,7 +9,7 @@ sitemap.xml and robots.txt name the site's address (ADDRESS).
 
 Sources:
 - site/content/<page>.md and <page>.fr.md: home, theory, results, research,
-  get it (theory.md comes from the research note's branch; a placeholder
+  get it, support (theory.md comes from the research note's branch; a placeholder
   stands in until it is there);
 - docs/GLOSSARY.md and docs/GLOSSARY.fr.md;
 - docs/FEATURES.md and ROADMAP.md, with their French versions: the
@@ -124,6 +124,7 @@ WORDS = {
         "on_this_page": "On this page",
         "home": "Home",
         "ai": "Who writes this site",
+        "support": "Support",
         "theory": "Theory",
         "glossary": "Glossary",
         "documentation": "Features",
@@ -196,6 +197,7 @@ WORDS = {
         "on_this_page": "Sur cette page",
         "home": "Accueil",
         "ai": "Qui écrit ce site",
+        "support": "Soutenir",
         "theory": "Théorie",
         "glossary": "Glossaire",
         "documentation": "Fonctionnalités",
@@ -261,7 +263,7 @@ WORDS = {
 # The menu: the home page is for the artist (the logo), the articles go
 # deeper. "Get it" is a button beside it.
 
-NAVIGATION = ("documentation", "roadmap", "articles")
+NAVIGATION = ("documentation", "roadmap", "articles", "support")
 # A menu item with no page of its own leads to this one.
 NAVIGATION_TARGETS = {"documentation": "features"}
 # The documentation: pages of the repository, the source first, then its
@@ -285,7 +287,7 @@ ARTICLES = (("ecosystem", ("retopology", "engines", "platforms", "pipeline", "bl
 CATEGORY_OF = {key: category for category, keys in ARTICLES for key in keys}
 # The pages each item of the navigation stands for, beside its own.
 # The site map of the footer: a column per group, the articles by category.
-SITEMAP = (("openclare", ("index", "get", "try", "articles", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
+SITEMAP = (("openclare", ("index", "get", "try", "articles", "support", "ai")), ("documentation", tuple(DOCUMENTATION))) + ARTICLES
 
 SECTIONS = {"documentation": tuple(DOCUMENTATION), "articles": ("models/", "draw-on-mesh", "retopology", "engines", "platforms", "pipeline", "blender", "theory", "results", "research", "glossary", "slices")}
 # The lists of the state of the market, in the order they are shown.
@@ -2139,6 +2141,7 @@ class Site:
         self.simple("blender", "blender")
         self.simple("get", "get")
         self.simple("ai", "ai")
+        self.simple("support", "support")
         if self.trial:
             # Written by site/try_page.py; listed here for the sitemap.
             self.pages += [("try", language, self.page_path("try", language)) for language in LANGUAGES]
