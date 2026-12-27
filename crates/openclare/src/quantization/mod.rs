@@ -307,6 +307,10 @@ pub struct WalkCancelling {
     /// Spread of the preference given to each arc, as a fraction of its
     /// length, so that equal arcs do not all change together.
     pub jitter: f64,
+    /// Whether its searches look for each walk afresh, or go on from the one
+    /// before (see [`flow::Effort::afresh`]). The engine's own lengths are
+    /// searched afresh, the other draws going on.
+    pub(crate) afresh: bool,
     /// Its searches stop at their next step once this is set, and find
     /// nothing (see [`Request::hurry`]). Never set for the plain lengths.
     pub(crate) hurry: crate::hurry::Hurry,
@@ -323,6 +327,7 @@ impl Default for WalkCancelling {
             search_work: SEARCH_WORK,
             total_work: TOTAL_WORK,
             jitter: 0.01,
+            afresh: true,
             hurry: Default::default(),
             glimpse: Default::default(),
         }

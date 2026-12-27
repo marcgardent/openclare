@@ -242,6 +242,7 @@ M8, the extraction of a grid, only exists in `integer-grid`.
 
 - **ALG-96** With `close_loops`, the lines of quads round a part are closed into rings where the plain lengths would wind them into helices.
 - **ALG-97** Eight ways of finding the rings are tried, then rounds that hold those still open, and, where spirals remain, twelve other draws of the preference per arc.
+- **ALG-163** For the plain lengths and the eight ways, the search for each closed walk starts over from every arc; for the other draws, it goes on from where the search before stopped, which takes a fraction of the work and may find other lengths.
 - **ALG-98** Closed lengths are kept only if they make fewer spirals, stay within the budget, depart from the real lengths by at most 1.5 times the plain ones and 0.2 edge more, and take no vertex farther off the folds.
 - **ALG-99** Where the mesh of the lengths kept folds, up to two other closed lengths, then the plain ones, are meshed too, and the one with the fewest folds is kept.
 - **ALG-100** `closing_work` bounds the states a piece may scan, in millions; past it, the best lengths found are kept.
