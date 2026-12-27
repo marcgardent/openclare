@@ -107,8 +107,9 @@ pub(super) struct Effort {
     /// stay balanced, only less good than they could be.
     pub most: u64,
     /// Whether each walk is searched afresh, from every state again, or from
-    /// where the search for the one before stopped: a quarter of the work,
-    /// and other walks, so other lengths, as good on the whole.
+    /// where the search for the one before stopped: a quarter of the states
+    /// to look at on the ogre at 3,000 quads. The walks found are not the
+    /// same, nor are the lengths; their cost is, on the whole.
     pub afresh: bool,
     /// Once set, the effort is spent too (see [`crate::hurry`]).
     pub hurry: crate::hurry::Hurry,

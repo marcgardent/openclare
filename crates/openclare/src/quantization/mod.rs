@@ -309,7 +309,9 @@ pub struct WalkCancelling {
     pub jitter: f64,
     /// Whether its searches look for each walk afresh, or go on from the one
     /// before (see [`flow::Effort::afresh`]). The engine's own lengths are
-    /// searched afresh, the other draws going on.
+    /// searched afresh, the other draws going on: with both going on,
+    /// Suzanne at 5,000 quads had 5.5 % of its edges in spirals on average
+    /// over eight draws, not 2.7 %, and Blub 6.0 %, not 2.1 %.
     pub(crate) afresh: bool,
     /// Its searches stop at their next step once this is set, and find
     /// nothing (see [`Request::hurry`]). Never set for the plain lengths.
