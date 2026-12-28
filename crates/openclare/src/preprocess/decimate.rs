@@ -3,6 +3,7 @@
 //! 1997). Used to bring a very dense input down to a size the rest of the
 //! preprocessing can afford, while staying close to the surface.
 
+use crate::threads::pooled;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -123,8 +124,10 @@ impl Descent {
         let quadrics = vertex_quadrics(mesh);
         let stamps = vec![0u32; mesh.vertex_count()];
         let edges = if stop.is_set() { Vec::new() } else { mesh.edges() };
-        let edges = edges.into_par_iter().filter(|_| !stop.is_set());
-        let priced: Vec<Candidate> = edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+        let priced: Vec<Candidate> = pooled(|| {
+            let edges = edges.into_par_iter().filter(|_| !stop.is_set());
+            edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect()
+        });
         Self { quadrics, stamps, heap: BinaryHeap::from(priced) }
     }
 

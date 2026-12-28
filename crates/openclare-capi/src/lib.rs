@@ -373,6 +373,18 @@ pub extern "C" fn openclare_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
 }
 
+/// Bounds the threads of every computation begun from now on, by any thread,
+/// to `threads` (and no more than the machine has); 0, the default, takes the
+/// bound away, and the engine then takes what the environment variable
+/// `OPENCLARE_THREADS` says for the work it shares out itself, or all the
+/// threads of the machine. While set, it wins over that variable. With a
+/// bound, the parallel work runs on a pool of that many threads while the
+/// thread that asked for it waits; no result changes.
+#[unsafe(no_mangle)]
+pub extern "C" fn openclare_set_threads(threads: usize) {
+    openclare::threads::set_limit(threads);
+}
+
 /// A triangle mesh as a host keeps it in memory, read where it is: the
 /// arguments of [`openclare_remesh`] that make it.
 struct MeshArrays {

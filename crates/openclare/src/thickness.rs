@@ -18,6 +18,7 @@
 //! Both are infinite where no opposite side is found: on an open sheet, or
 //! farther than the reach given.
 
+use crate::threads::pooled;
 use rayon::prelude::*;
 
 use crate::math::Vec3;
@@ -55,56 +56,62 @@ pub fn measure(mesh: &TriMesh, normals: &[Vec3], reach: f64) -> Thickness {
     let step_in = 1e-7 * reach;
 
     // Every vertex on its own: they are done side by side.
-    let raw: Vec<f64> = (0..vertices)
-        .into_par_iter()
-        .map(|v| {
-            let inward = -normals[v];
-            if inward.length_squared() < 0.5 {
-                return f64::INFINITY;
-            }
-            let (side, other) = tangents(inward);
-            let origin = mesh.positions[v] + inward * step_in;
-            let mut found = vec![out(origin, inward, reach)];
-            for k in 0..CONE_RAYS {
-                let turn = std::f64::consts::TAU * k as f64 / CONE_RAYS as f64;
-                let aside = side * turn.cos() + other * turn.sin();
-                let direction = inward * CONE.cos() + aside * CONE.sin();
-                found.push(out(origin, direction, reach));
-            }
-            median(&mut found)
-        })
-        .collect();
+    let raw: Vec<f64> = pooled(|| {
+        (0..vertices)
+            .into_par_iter()
+            .map(|v| {
+                let inward = -normals[v];
+                if inward.length_squared() < 0.5 {
+                    return f64::INFINITY;
+                }
+                let (side, other) = tangents(inward);
+                let origin = mesh.positions[v] + inward * step_in;
+                let mut found = vec![out(origin, inward, reach)];
+                for k in 0..CONE_RAYS {
+                    let turn = std::f64::consts::TAU * k as f64 / CONE_RAYS as f64;
+                    let aside = side * turn.cos() + other * turn.sin();
+                    let direction = inward * CONE.cos() + aside * CONE.sin();
+                    found.push(out(origin, direction, reach));
+                }
+                median(&mut found)
+            })
+            .collect()
+    });
     // One vertex alone can be fooled by a fold of the surface next to it.
     let topology = Topology::build(mesh);
-    let across: Vec<f64> = (0..vertices)
-        .into_par_iter()
-        .map(|v| {
-            let mut around: Vec<f64> = topology.neighbors[v].iter().map(|&nb| raw[nb as usize]).collect();
-            around.push(raw[v]);
-            median(&mut around)
-        })
-        .collect();
+    let across: Vec<f64> = pooled(|| {
+        (0..vertices)
+            .into_par_iter()
+            .map(|v| {
+                let mut around: Vec<f64> = topology.neighbors[v].iter().map(|&nb| raw[nb as usize]).collect();
+                around.push(raw[v]);
+                median(&mut around)
+            })
+            .collect()
+    });
 
-    let (widths, girth): (Vec<f64>, Vec<f64>) = (0..vertices)
-        .into_par_iter()
-        .map(|v| {
-            if !across[v].is_finite() {
-                return (f64::INFINITY, f64::INFINITY);
-            }
-            let inward = -normals[v];
-            let (side, other) = tangents(inward);
-            let middle = mesh.positions[v] + inward * (0.5 * across[v]);
-            let width = (0..CHORDS)
-                .map(|k| {
-                    let turn = std::f64::consts::PI * k as f64 / CHORDS as f64;
-                    let along = side * turn.cos() + other * turn.sin();
-                    out(middle, along, reach) + out(middle, -along, reach)
-                })
-                .fold(f64::INFINITY, f64::min);
-            // Round an ellipse of those two widths, near enough.
-            (width, std::f64::consts::FRAC_PI_2 * (across[v] + width))
-        })
-        .unzip();
+    let (widths, girth): (Vec<f64>, Vec<f64>) = pooled(|| {
+        (0..vertices)
+            .into_par_iter()
+            .map(|v| {
+                if !across[v].is_finite() {
+                    return (f64::INFINITY, f64::INFINITY);
+                }
+                let inward = -normals[v];
+                let (side, other) = tangents(inward);
+                let middle = mesh.positions[v] + inward * (0.5 * across[v]);
+                let width = (0..CHORDS)
+                    .map(|k| {
+                        let turn = std::f64::consts::PI * k as f64 / CHORDS as f64;
+                        let along = side * turn.cos() + other * turn.sin();
+                        out(middle, along, reach) + out(middle, -along, reach)
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                // Round an ellipse of those two widths, near enough.
+                (width, std::f64::consts::FRAC_PI_2 * (across[v] + width))
+            })
+            .unzip()
+    });
     Thickness { across, width: widths, girth }
 }
 

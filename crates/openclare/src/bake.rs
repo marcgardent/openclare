@@ -17,10 +17,13 @@
 
 use std::collections::HashMap;
 
+use rayon::prelude::*;
+
 use crate::error::{Error, Result};
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
 use crate::spatial::Bvh;
+use crate::threads::pooled;
 
 /// The surface a texture is baked for: triangles with a normal at each
 /// vertex and texture coordinates at each corner.
@@ -241,7 +244,10 @@ impl Probe<'_> {
     /// The height at each place, and whether it went astray. The texels are
     /// measured several at a time: they do not depend on one another.
     fn measure_all(&self, places: &[Place]) -> Vec<(f32, bool)> {
-        let threads = crate::remesher::threads().min(places.len().max(1));
+        if crate::threads::limit().is_some() {
+            return pooled(|| places.par_iter().map(|place| self.measure(place)).collect());
+        }
+        let threads = crate::threads::count().min(places.len().max(1));
         let share = places.len().div_ceil(threads).max(1);
         let mut measured: Vec<(f32, bool)> = Vec::with_capacity(places.len());
         std::thread::scope(|scope| {

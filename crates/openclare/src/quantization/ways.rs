@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
+use crate::threads::pooled;
+
 use super::closing::in_corridor;
 use super::glimpse::Glimpse;
 use super::kept::{Admission, deviation, fewest_first};
@@ -119,7 +121,7 @@ impl WalkCancelling {
         best: &mut Best,
         progress: &mut dyn Progress,
     ) -> Result<()> {
-        let at_once = rayon::current_num_threads().max(1);
+        let at_once = crate::threads::width();
         progress.count(super::SEARCHES_AT_ONCE, at_once);
         for (batch, some) in found.ways.chunks(at_once).enumerate() {
             if batch > 0 {
@@ -195,7 +197,7 @@ impl WalkCancelling {
     ) -> Result<()> {
         let Drawing { plain, admission, fewest, draws, steps } = *drawing;
         let clock = crate::clock::Instant::now();
-        let at_once = rayon::current_num_threads().max(1);
+        let at_once = crate::threads::width();
         let seeds: Vec<u64> = (1..=draws as u64).collect();
         // No further from the real lengths than the engine's choice: on the
         // ogre at 600 quads a draw spiralling less was 16 % further from the
@@ -288,23 +290,24 @@ impl WalkCancelling {
         search: impl Fn(&Self, &T) -> R + Sync,
     ) -> Vec<R> {
         if !progress.watches() || rayon::current_thread_index().is_some() {
-            return some.par_iter().map(|item| search(self, item)).collect();
+            return pooled(|| some.par_iter().map(|item| search(self, item)).collect());
         }
         let glimpses: Vec<Glimpse> = some.iter().map(|_| Glimpse::new()).collect();
         let results: Vec<Mutex<Option<R>>> = some.iter().map(|_| Mutex::new(None)).collect();
         let (ended, endings) = mpsc::channel::<usize>();
-        rayon::in_place_scope(|scope| {
-            for (index, item) in some.iter().enumerate() {
-                let (result, ended, search) = (&results[index], ended.clone(), &search);
-                let watched = Self { glimpse: glimpses[index].clone(), ..self.clone() };
-                scope.spawn(move |_| {
-                    // Said when the search ends, panicking or not: the
-                    // panic is then the scope's.
-                    let _end = Ending(ended, index);
-                    let found = search(&watched, item);
-                    *result.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(found);
-                });
+        let one = |index: usize, ended: mpsc::Sender<usize>| {
+            let (result, item, search) = (&results[index], &some[index], &search);
+            let watched = Self { glimpse: glimpses[index].clone(), ..self.clone() };
+            move |_: &rayon::Scope<'_>| {
+                // Said when the search ends, panicking or not: the panic is
+                // then the scope's.
+                let _end = Ending(ended, index);
+                let found = search(&watched, item);
+                *result.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(found);
             }
+        };
+        let jobs: Vec<_> = (0..some.len()).map(|index| one(index, ended.clone())).collect();
+        let mut watch = || {
             let mut under_way = vec![true; some.len()];
             let mut left = some.len();
             let mut asked: Option<usize> = None;
@@ -331,7 +334,19 @@ impl WalkCancelling {
                     }
                 }
             }
-        });
+        };
+        // Watched from this thread: the searches run on the threads of the
+        // pool.
+        match crate::threads::pool() {
+            Some(pool) => pool.in_place_scope(|scope| {
+                jobs.into_iter().for_each(|job| scope.spawn(job));
+                watch();
+            }),
+            None => rayon::in_place_scope(|scope| {
+                jobs.into_iter().for_each(|job| scope.spawn(job));
+                watch();
+            }),
+        }
         results
             .into_iter()
             .map(|result| {

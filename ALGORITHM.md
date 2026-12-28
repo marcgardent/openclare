@@ -405,7 +405,8 @@ With `faces = ngons`, once the quads are made:
 - **ALG-152** Only `linalg.rs` names `faer`, the sparse solver.
 - **ALG-153** Meshes are flat arrays, the inputs are borrowed, and what is kept from one run for the next changes no mesh.
 - **ALG-154** An error is a value, never a stop of the program.
-- **ALG-155** `OPENCLARE_THREADS` bounds the threads, by default as many as the machine has.
+- **ALG-155** `OPENCLARE_THREADS` bounds the threads of the work the engine shares out itself (pieces, tries made ahead, baked texels), by default as many as the machine has; `RAYON_NUM_THREADS` bounds those of the shared pool of its parallel maps. Both are set aside by a limit of the host (ALG-166).
+- **ALG-166** A host can bound the threads (`openclare_set_threads`, in the add-on the preference *Threads*), for every computation begun from then on: with a limit of n, no more than the machine has, a computation has at most n threads at work, the thread that asked for it waiting while the others work; a thread of the pool looking for work may still show as running for an instant. 0 takes the limit away. The limit wins over `OPENCLARE_THREADS`. Nothing is made ahead under a limit (ALG-161, ALG-162). No result changes. Two computations run at the same time add the work of their own threads.
 
 ### C interface
 

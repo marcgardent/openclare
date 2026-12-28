@@ -49,6 +49,7 @@
 //! detail at the fourth level as it was, and was dropped.
 
 use crate::clock::Instant;
+use crate::threads::pooled;
 use std::fmt::Write as _;
 use std::str::FromStr;
 
@@ -391,7 +392,7 @@ pub fn place_on_cage(
     let lines = if ties.creased.contains(&2) { hard_lines(source, settings.crease_angle)? } else { None };
     let finder = Finder { surface: &surface, lines: lines.as_ref(), normals: vertex_normals(level), settings };
     let (mut positions, mut status): (Vec<Vec3>, Vec<Status>) =
-        (0..start.len()).into_par_iter().map(|v| finder.place(v, start[v], &ties)).unzip();
+        pooled(|| (0..start.len()).into_par_iter().map(|v| finder.place(v, start[v], &ties)).unzip());
     put_back_folds(level, start, &mut positions, &mut status, settings, &surface);
     let seconds = clock.elapsed().as_secs_f64();
 
@@ -661,19 +662,21 @@ fn put_back_folds(
         })
     };
     for pass in 0..BACK_PASSES {
-        let back: Vec<u32> = level
-            .faces
-            .par_iter()
-            .filter(|face| {
-                let (was, now) = (facing(start, face), facing(positions, face));
-                let tilted = was.dot(now) < tilt.cos() * was.length() * now.length();
-                tilted
-                    || stretched(positions, face)
-                    || turns(start, face).iter().zip(turns(positions, face)).any(|(&was, now)| was && !now)
-            })
-            .flat_map_iter(|face| face.iter().copied())
-            .filter(|&v| positions[v as usize] != start[v as usize])
-            .collect();
+        let back: Vec<u32> = pooled(|| {
+            level
+                .faces
+                .par_iter()
+                .filter(|face| {
+                    let (was, now) = (facing(start, face), facing(positions, face));
+                    let tilted = was.dot(now) < tilt.cos() * was.length() * now.length();
+                    tilted
+                        || stretched(positions, face)
+                        || turns(start, face).iter().zip(turns(positions, face)).any(|(&was, now)| was && !now)
+                })
+                .flat_map_iter(|face| face.iter().copied())
+                .filter(|&v| positions[v as usize] != start[v as usize])
+                .collect()
+        });
         let mut back = back;
         back.sort_unstable();
         back.dedup();

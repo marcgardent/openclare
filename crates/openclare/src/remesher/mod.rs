@@ -227,13 +227,6 @@ pub fn groups_under(mesh: &PolyMesh, surface: &Bvh, groups: &[u32]) -> Vec<u32> 
     mesh.faces.iter().map(|face| group_at(middle_of(mesh, face))).collect()
 }
 
-/// How many pieces are meshed at a time: as many as the machine has cores,
-/// or what `OPENCLARE_THREADS` says.
-pub(crate) fn threads() -> usize {
-    let asked = std::env::var("OPENCLARE_THREADS").ok().and_then(|text| text.parse::<usize>().ok());
-    asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |count| count.get())).max(1)
-}
-
 /// Times the stages of a chain.
 /// The time of a piece outside the stages of the run kept (see
 /// [`QuadLayout::remesh_piece`]): runs thrown away, and the work between the

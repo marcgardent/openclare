@@ -37,6 +37,7 @@
 //! ranks faults against one another, it is not the actual wobble of the
 //! reflection.
 
+use crate::threads::pooled;
 use std::borrow::Cow;
 
 use rayon::prelude::*;
@@ -459,14 +460,15 @@ impl<'a> Cage<'a> {
             }
         }
 
-        let normals = mesh
-            .faces
-            .par_iter()
-            .map(|face| {
-                let raw = newell(&face.iter().map(|&v| mesh.positions[v as usize]).collect::<Vec<_>>());
-                (raw.length() > 1e-12).then(|| raw.normalize())
-            })
-            .collect();
+        let normals = pooled(|| {
+            mesh.faces
+                .par_iter()
+                .map(|face| {
+                    let raw = newell(&face.iter().map(|&v| mesh.positions[v as usize]).collect::<Vec<_>>());
+                    (raw.length() > 1e-12).then(|| raw.normalize())
+                })
+                .collect()
+        });
         let regular = if mesh.faces.iter().all(|face| face.len() == 3) { 6 } else { 4 };
         Self {
             regular,
@@ -490,23 +492,27 @@ impl<'a> Cage<'a> {
     /// Every face and every vertex checked, as [`check`] says.
     fn check(&self, settings: &Settings) -> Check {
         let tolerance = settings.angle_tolerance.to_radians();
-        let mut faults: Vec<Fault> = (0..self.faces.len())
-            .into_par_iter()
-            .flat_map_iter(|f| {
-                let mut found = Vec::new();
-                self.check_face(f, settings, tolerance, &mut found);
-                found
-            })
-            .collect();
+        let mut faults: Vec<Fault> = pooled(|| {
+            (0..self.faces.len())
+                .into_par_iter()
+                .flat_map_iter(|f| {
+                    let mut found = Vec::new();
+                    self.check_face(f, settings, tolerance, &mut found);
+                    found
+                })
+                .collect()
+        });
         // One entry per pole looked at, with its fault if it has one.
-        let poles: Vec<Option<Fault>> = (0..self.positions.len())
-            .into_par_iter()
-            .filter_map(|v| {
-                let mut looked = 0;
-                let fault = self.check_vertex(v, tolerance, &mut looked);
-                (looked > 0).then_some(fault)
-            })
-            .collect();
+        let poles: Vec<Option<Fault>> = pooled(|| {
+            (0..self.positions.len())
+                .into_par_iter()
+                .filter_map(|v| {
+                    let mut looked = 0;
+                    let fault = self.check_vertex(v, tolerance, &mut looked);
+                    (looked > 0).then_some(fault)
+                })
+                .collect()
+        });
         let looked = poles.len();
         faults.extend(poles.into_iter().flatten());
         rank(&mut faults);

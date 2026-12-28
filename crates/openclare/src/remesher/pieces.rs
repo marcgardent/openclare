@@ -12,11 +12,11 @@ use crate::spatial::Bvh;
 use crate::stop::Stop;
 use crate::thickness;
 
+use super::Guides;
 use super::poles::NEGLIGIBLE_AREA;
 use super::quad_layout::QuadLayout;
 use super::relay::{Listening, Relay};
 use super::sizes::check_sizes;
-use super::{Guides, threads};
 
 /// What each piece of a surface in several is asked for, by
 /// [`QuadLayout::ask_pieces`].
@@ -412,7 +412,7 @@ type Meshed = Result<(PolyMesh, Report)>;
 /// Runs `one` on each of the pieces `asked` for (its index and its share of
 /// the quads) and gives what each made, in their order. The pieces do not
 /// depend on one another: they are meshed several at a time, on as many
-/// threads as [`threads`] says, and the result is the same as one after the
+/// threads as [`crate::threads`] says, and the result is the same as one after the
 /// other. They are taken one after the other when there is one thread or
 /// one piece.
 ///
@@ -424,7 +424,7 @@ fn each_piece<F>(asked: &[(usize, usize)], recorder: &mut dyn Recorder, one: F) 
 where
     F: Fn(usize, usize, &mut dyn Recorder) -> Meshed + Sync,
 {
-    let threads = threads().min(asked.len());
+    let threads = crate::threads::count().min(asked.len());
     if threads <= 1 {
         let mut meshed = Vec::with_capacity(asked.len());
         for &(index, share) in asked {
@@ -442,29 +442,44 @@ where
     let (sender, told) = mpsc::channel();
     let listening = Listening::of(recorder);
     let mut refused = None;
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            let mut relay = Relay { told: sender.clone(), stop: stop.clone(), to: listening.clone() };
-            let (slots, next, one) = (&slots, &next, &one);
-            scope.spawn(move || {
-                loop {
-                    // The largest pieces first: `asked` is in that order.
-                    let turn = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(index, share)) = asked.get(turn) else { break };
-                    let done = one(index, share, &mut relay);
-                    *slots[turn].lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
-                }
-            });
+    let job = || {
+        let mut relay = Relay { told: sender.clone(), stop: stop.clone(), to: listening.clone() };
+        let (slots, next, one) = (&slots, &next, &one);
+        move || {
+            loop {
+                // The largest pieces first: `asked` is in that order.
+                let turn = next.fetch_add(1, Ordering::Relaxed);
+                let Some(&(index, share)) = asked.get(turn) else { break };
+                let done = one(index, share, &mut relay);
+                *slots[turn].lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
+            }
         }
-        // Only the threads at work hold the channel now: it ends with them.
-        drop(sender);
+    };
+    let jobs: Vec<_> = (0..threads).map(|_| job()).collect();
+    // Only the threads at work hold the channel now: it ends with them.
+    drop(sender);
+    let pass_on = || {
         for message in told {
             if let Err(error) = message.pass_on(recorder, refused.is_some()) {
                 stop.set();
                 refused = Some(error);
             }
         }
-    });
+    };
+    // With a limit, the pieces are jobs of its pool, so that the parallel
+    // maps within one stay on the same threads.
+    match crate::threads::pool() {
+        Some(pool) => pool.in_place_scope(|scope| {
+            jobs.into_iter().for_each(|mut job| scope.spawn(move |_| job()));
+            pass_on();
+        }),
+        None => std::thread::scope(|scope| {
+            jobs.into_iter().for_each(|job| {
+                scope.spawn(job);
+            });
+            pass_on();
+        }),
+    }
     if let Some(error) = refused {
         return Err(error);
     }
