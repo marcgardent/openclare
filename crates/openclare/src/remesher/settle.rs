@@ -42,28 +42,62 @@ pub(super) fn settle(
     recorder.begin("relaxation")?;
     let surface = Bvh::build(input);
     relaxer.relax(mesh, &surface, guide.as_ref());
+    // The mesh and its creases are a pair: a mesh fitted to be subdivided
+    // keeps the creases it was fitted with.
+    let subdivided = fitted_subdivided(volume_fit, fitter);
+    let lines_of = |mesh: &mut PolyMesh| lines_of(mesh, input, work, &surface, guide.as_ref(), subdivided);
+    let before = subdivided.then(|| lines_of(mesh));
     if volume_fit > 0.0 {
         recorder.record("relaxation/quads", Shape::Polygons(mesh));
         recorder.begin("fitting")?;
-        fitting::create(fitter).fit(mesh, input, &surface, guide.as_ref(), volume_fit);
+        let creases = before.as_ref().map_or(&[][..], |lines| &lines.creases);
+        fitting::create(fitter).fit(mesh, input, &surface, guide.as_ref(), creases, volume_fit);
     }
-    let lines = lines_of(mesh, input, work, &surface, guide.as_ref());
+    let lines = before.unwrap_or_else(|| lines_of(mesh));
     Ok((lines, guide))
 }
 
-/// The edges of a finished mesh along the lines of `work`, and its creases.
+/// Whether the mesh is fitted for the surface it is subdivided into, which
+/// depends on its creases.
+pub(super) fn fitted_subdivided(volume_fit: f64, fitter: fitting::Kind) -> bool {
+    volume_fit > 0.0 && fitter == fitting::Kind::LimitSurface
+}
+
+/// How far the middle of an edge of the work mesh may be from a hard edge it
+/// lies along, as a share of its length: the lines are laid in stretches
+/// about as long, which cut across the bends.
+const ALONG: f64 = 0.1;
+
+/// The feature edges of `work` that lie along one of the edges `hard`.
+pub(super) fn found_among(work: &WorkMesh, hard: &[[Vec3; 2]]) -> Vec<[u32; 2]> {
+    if hard.is_empty() {
+        return Vec::new();
+    }
+    let hard = Bvh::from_triangles(hard.iter().map(|&[a, b]| [a, b, b]).collect());
+    let along = |&[a, b]: &[u32; 2]| {
+        let [a, b] = [a, b].map(|v| work.mesh.positions[v as usize]);
+        hard.closest_point_where(0.5 * (a + b), ALONG * a.distance(b), |_| true).is_some()
+    };
+    work.feature_edges.iter().copied().filter(along).collect()
+}
+
+/// The edges of a finished mesh along the lines of `work`, and its creases:
+/// `subdivided`, those of a mesh fitted for them, where every hard edge is
+/// a full crease, those the host found ([`crate::Guides::hard`]) too.
 pub(super) fn lines_of(
     mesh: &mut PolyMesh,
     input: &TriMesh,
     work: &WorkMesh,
     surface: &Bvh,
     guide: Option<&Features>,
+    subdivided: bool,
 ) -> Lines {
     // A line drawn by the user is a line of edges, not a hard edge, unless
     // it was drawn as one: it is listed apart, and neither marked sharp nor
     // creased for being there.
     let mut hard_edges = guide.map_or_else(Vec::new, |features| features.edges_along(mesh));
     let (mut guide_edges, mut sharp_curve_edges, mut curve_edges) = (Vec::new(), Vec::new(), Vec::new());
+    let mut found_edges = Vec::new();
     if !work.guide_edges.is_empty() {
         // Each edge along a line is of the kind of the edge of the work
         // mesh nearest to its middle: those lines are what the vertices
@@ -78,6 +112,7 @@ pub(super) fn lines_of(
         let lines = Bvh::from_triangles(lines);
         let drawn: HashSet<[u32; 2]> = work.guide_edges.iter().copied().collect();
         let sharp: HashSet<[u32; 2]> = work.sharp_guide_edges.iter().copied().collect();
+        let found: HashSet<[u32; 2]> = work.found_edges.iter().copied().collect();
         let of_the_shape: HashSet<[u32; 2]> = work.shape_guide_edges.iter().copied().collect();
         let curve_of: HashMap<[u32; 2], u32> = work.guide_edge_curves.iter().copied().collect();
         let mut kept = Vec::with_capacity(hard_edges.len());
@@ -86,6 +121,9 @@ pub(super) fn lines_of(
             let nearest = lines.closest_point(middle).map(|hit| work.feature_edges[hit.triangle as usize]);
             if let Some(&curve) = nearest.and_then(|line| curve_of.get(&line)) {
                 curve_edges.push((edge, curve));
+            }
+            if nearest.is_some_and(|line| found.contains(&line)) {
+                found_edges.push(edge);
             }
             match nearest {
                 Some(line) if sharp.contains(&line) => {
@@ -101,7 +139,11 @@ pub(super) fn lines_of(
         }
         hard_edges = kept;
     }
-    let creases = Creases::default().mark(mesh, input, surface, &hard_edges);
+    let mut full = hard_edges.clone();
+    if subdivided {
+        full.extend(found_edges);
+    }
+    let creases = Creases::default().mark(mesh, input, surface, &full);
     Lines { hard_edges, creases, guide_edges, sharp_curve_edges, curve_edges }
 }
 
@@ -221,6 +263,19 @@ pub(super) struct Lines {
 }
 
 impl Lines {
+    /// These lines with the creases of `before`, those the mesh was fitted
+    /// with, but for the edges that run along a line only now.
+    pub(super) fn with_creases_of(self, before: &Lines) -> Self {
+        let along: HashSet<[u32; 2]> =
+            self.hard_edges.iter().chain(self.curve_edges.iter().map(|(edge, _)| edge)).copied().collect();
+        let full = |crease: &Crease| crease.1 == 1.0 && along.contains(&crease.0);
+        let mut creases: Vec<Crease> = self.creases.iter().copied().filter(full).collect();
+        let marked: HashSet<[u32; 2]> = creases.iter().map(|&(edge, _)| edge).collect();
+        creases.extend(before.creases.iter().filter(|(edge, _)| !marked.contains(edge)));
+        creases.sort_unstable_by_key(|&(edge, _)| edge);
+        Self { creases, ..self }
+    }
+
     pub(super) fn into_report(self, report: &mut Report) {
         (report.hard_edges, report.creases, report.guide_edges) = (self.hard_edges, self.creases, self.guide_edges);
         (report.sharp_curve_edges, report.curve_edges) = (self.sharp_curve_edges, self.curve_edges);

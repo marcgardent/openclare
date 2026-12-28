@@ -11,28 +11,40 @@
 //!
 //! Artists subdivide the mesh, and what they see then is its Catmull-Clark
 //! limit surface, which runs inside the faces wherever the shape bulges.
-//! [`Kind::LimitSurface`] fits that surface instead of the faces.
+//! [`Kind::LimitSurface`] fits that surface instead of the faces, with the
+//! creases the mesh is to be subdivided with: beside a hard edge kept sharp a
+//! flat side stays flat, and there is nothing to make up for.
 //!
 //! The stage is a [`Fitter`]; chains get one from [`create`].
 
 use std::fmt;
 use std::str::FromStr;
 
+use crate::creases::Crease;
 use crate::error::{Error, Result};
 use crate::math::Vec3;
 use crate::mesh::{PolyMesh, TriMesh};
 use crate::relax::{Features, Hold, classify};
 use crate::spatial::Bvh;
-use crate::subdivision::{self, Stencil};
+use crate::subdivision::{self, Sharpness, Stencil};
 
 pub trait Fitter {
     fn kind(&self) -> Kind;
     /// Moves the vertices of `mesh`, which lie on `source`, so that it fits
     /// `source` on the whole. `surface` is the hierarchy over the triangles
     /// of `source`. Vertices that `features` holds, and those of a border,
-    /// stay where they are. `amount` is how far to go: 0 leaves the mesh as
-    /// it is, 1 goes all the way.
-    fn fit(&self, mesh: &mut PolyMesh, source: &TriMesh, surface: &Bvh, features: Option<&Features>, amount: f64);
+    /// stay where they are. `creases` are those the mesh is to be subdivided
+    /// with. `amount` is how far to go: 0 leaves the mesh as it is, 1 goes
+    /// all the way.
+    fn fit(
+        &self,
+        mesh: &mut PolyMesh,
+        source: &TriMesh,
+        surface: &Bvh,
+        features: Option<&Features>,
+        creases: &[Crease],
+        amount: f64,
+    );
 }
 
 /// The fitters [`create`] knows how to build.
@@ -79,7 +91,7 @@ impl FromStr for Kind {
 pub fn create(kind: Kind) -> Box<dyn Fitter> {
     match kind {
         Kind::LeastSquares => Box::new(LeastSquares::default()),
-        Kind::LimitSurface => Box::new(LeastSquares { limit_surface: true, ..LeastSquares::default() }),
+        Kind::LimitSurface => Box::new(LeastSquares { reach: 0.5, limit_surface: true, ..LeastSquares::default() }),
     }
 }
 
@@ -94,7 +106,11 @@ pub struct LeastSquares {
     pub samples: usize,
     /// Farthest a vertex may end up from where it started, as a share of the
     /// shortest edge it is on. Six faces round a finger call for an eighth
-    /// of an edge; much more than that is not a matter of volume.
+    /// of an edge; much more than that is not a matter of volume. The limit
+    /// surface runs farther inside than the faces do, so its fitter has
+    /// farther to go: half an edge, as a quarter stops half of the
+    /// vertices of a body with thin limbs short, and a whole one brings the
+    /// surface no nearer.
     pub reach: f64,
     /// Most a face may turn, in radians.
     pub tilt: f64,
@@ -111,7 +127,7 @@ impl Default for LeastSquares {
 impl LeastSquares {
     /// The points looked at, each with the quad it is on and as weights on
     /// the vertices of the mesh. Only quads are looked at.
-    fn points(&self, mesh: &PolyMesh) -> Vec<(u32, Stencil)> {
+    fn points(&self, mesh: &PolyMesh, creases: &[Crease]) -> Vec<(u32, Stencil)> {
         let quads = (0..mesh.faces.len() as u32).filter(|&f| mesh.faces[f as usize].len() == 4);
         if !self.limit_surface {
             // The middles of a grid of cells, between the corners.
@@ -134,15 +150,11 @@ impl LeastSquares {
         // subdivisions are what the bench looks at, and what Blender shows
         // by default.
         let vertices = mesh.positions.len();
-        let once = subdivision::refine(&mesh.faces, vertices);
-        let twice = subdivision::refine(&once.faces, once.rows.len());
-        let limit = subdivision::limit(&twice.faces, twice.rows.len());
-        let on_mesh =
-            subdivision::compose(&subdivision::compose(&limit, &twice.rows, once.rows.len()), &once.rows, vertices);
+        let twice = subdivision::shown(&mesh.faces, vertices, &Sharpness::of(creases), 2);
         let middles: Vec<Stencil> = twice.faces.iter().map(|face| face.iter().map(|&v| (v, 0.25)).collect()).collect();
-        let middles = subdivision::compose(&middles, &on_mesh, vertices);
+        let middles = subdivision::compose(&middles, &twice.rows, vertices);
         let quad = |f: u32| mesh.faces[f as usize].len() == 4;
-        twice.parent.iter().map(|&p| once.parent[p as usize]).zip(middles).filter(|&(f, _)| quad(f)).collect()
+        twice.parent.into_iter().zip(middles).filter(|&(f, _)| quad(f)).collect()
     }
 }
 
@@ -151,7 +163,15 @@ impl Fitter for LeastSquares {
         if self.limit_surface { Kind::LimitSurface } else { Kind::LeastSquares }
     }
 
-    fn fit(&self, mesh: &mut PolyMesh, source: &TriMesh, surface: &Bvh, features: Option<&Features>, amount: f64) {
+    fn fit(
+        &self,
+        mesh: &mut PolyMesh,
+        source: &TriMesh,
+        surface: &Bvh,
+        features: Option<&Features>,
+        creases: &[Crease],
+        amount: f64,
+    ) {
         if amount.is_nan() || amount <= 0.0 || mesh.faces.is_empty() {
             return;
         }
@@ -167,7 +187,7 @@ impl Fitter for LeastSquares {
             })
             .collect();
 
-        let points = self.points(mesh);
+        let points = self.points(mesh, creases);
         for _ in 0..self.rounds {
             let normals = vertex_normals(mesh);
             let mut pull = vec![0.0; vertices];

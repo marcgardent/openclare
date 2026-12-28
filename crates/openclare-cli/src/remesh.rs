@@ -306,6 +306,7 @@ impl GuideFiles {
             lines: &[],
             held: &[],
             poles: &self.poles,
+            hard: &[],
         }
     }
 }

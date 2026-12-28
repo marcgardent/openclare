@@ -78,6 +78,7 @@
 - **CPT-15** *Apply* met les courbes, telles qu'elles sont affichées, dans un nouveau calque du maillage, selon CAL-09, et enlève le calque calculé, en une seule étape d'annulation.
 - **CPT-16** Les courbes appliquées sont des courbes comme les autres : tous les outils les éditent, et elles ne sont plus calculées.
 - **CPT-17** *Apply* est grisé tant qu'il n'y a pas de courbe, et pendant leur calcul.
+- **CPT-18** Les arêtes vives que *Degrees* trouve sont gardées à part des courbes, et appliquées avec elles. Un maillage fait pour être subdivisé a un pli complet là où une courbe suivie longe l'une d'elles, quel que soit son angle : une courbe de *Degrees*, d'une couture ou dessinée. Les courbes sont les mêmes avec et sans elles.
 
 ## Données
 

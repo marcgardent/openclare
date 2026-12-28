@@ -18,7 +18,8 @@ import numpy
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import engine  # noqa: E402
-from openclare.remesh import computed, computed_drawn, curves, edges, forms, forms_sculpt, shown  # noqa: E402
+from openclare.remesh import computed, computed_drawn, curves, edges, forms, forms_sculpt, request, shown  # noqa: E402
+from openclare.remesh.settings import BASE_PRESET  # noqa: E402
 
 openclare.register()
 context = bpy.context
@@ -34,6 +35,28 @@ def cube(name="Cube", size=2.0):
     computed.of(owner).added = True
     context.view_layer.update()
     return owner
+
+
+def seamed():
+    """A cube, four quads to a side, with a seam along a hard edge, then
+    along one that is flat."""
+    owner = cube()
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    way = [(1, -1, 1), (1, 0, 1), (0, 0, 1)]
+    at = {tuple(round(x) for x in vertex.co): vertex.index for vertex in owner.data.vertices}
+    pairs = [{at[one], at[other]} for one, other in zip(way, way[1:])]
+    for edge in owner.data.edges:
+        edge.use_seam = set(edge.vertices) in pairs
+    touched(owner)
+    return owner
+
+
+def hard_at(owner):
+    """The hard edges the remesh is told of, each as a set of two points."""
+    return {frozenset(tuple(round(float(x), 3) for x in end) for end in edge) for edge in curves.hard_of(owner)}
 
 
 def edges_at(owner, axis, *values):
@@ -144,6 +167,63 @@ edges_at(owner, 2, -1, 1)[0].use_seam = True
 touched(owner)
 made = [curve for curve in compute(owner) if curve.source == "MARKED"]
 assert length(made) == 5 and sum(curve.seam and not curve.sharp for curve in made) == 1
+# The hard edges are kept apart: a seam that goes on past one is one curve,
+# and the hard edge under it is known.
+kept = owner
+owner = seamed()
+for measured in ("SOURCE", "FORMS"):
+    computed.of(owner).measured_on = measured
+    made = [curve for curve in compute(owner) if curve.source == "MARKED"]
+    assert [(len(curve.points), curve.seam, curve.sharp) for curve in made] == [(3, True, False)], measured
+    hard = hard_at(owner)
+    assert frozenset({(1, -1, 1), (1, 0, 1)}) in hard and frozenset({(1, 0, 1), (0, 0, 1)}) not in hard, (measured, hard)
+    assert len(hard) == 24, (measured, len(hard))
+assert APPLY() == {"FINISHED"} and not computed.has(owner) and hard_at(owner) == hard
+curves.follow(owner, "Computed", False)
+assert not hard_at(owner), "those of the curves followed only"
+owner = seamed()
+only(owner, "MARKED")
+assert len(compute(owner)) == 1 and not hard_at(owner), "nothing found by its angle"
+# In a mesh made to be subdivided, the seam is a full crease up a side of 45
+# degrees, which its angle alone would not make it, and none across the end.
+bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=1, depth=2, end_fill_type="TRIFAN")
+owner = context.active_object
+computed.of(owner).added = True
+at = {tuple(round(x) for x in vertex.co): vertex.index for vertex in owner.data.vertices}
+pairs = [{at[0, 1, -1], at[0, 1, 1]}, {at[0, 1, 1], at[0, 0, 1]}]
+for edge in owner.data.edges:
+    edge.use_seam = set(edge.vertices) in pairs
+touched(owner)
+made = compute(owner)
+assert [len(curve.points) for curve in made if curve.seam] == [3]
+owner.oc1_settings.project_enabled = True
+owner.oc1_settings.quads = 400
+axis_curves, _ = curves.loops_of(owner, None)
+source = owner.data
+source.calc_loop_triangles()
+
+
+def creased(**more):
+    settings_given, density = request.engine_settings_of(owner, owner, source)
+    given = request.engine_input(source, BASE_PRESET, {**settings_given, **more}, density, curves=axis_curves,
+                                 curve_marks=curves.loops_of(owner, None)[1], creases=True, hard=curves.hard_of(owner))
+    out = request.engine_run(given)
+    points = out.positions.reshape(-1, 3)
+    pairs, weights = out.creases
+    weight = {frozenset(pair): float(one) for pair, one in zip(pairs.reshape(-1, 2).tolist(), weights)}
+    along, of_curve = out.curve_edges
+    seams = [k for k, one in enumerate(made) if one.seam]
+    told = [(points[pair].mean(axis=0), weight.get(frozenset(pair.tolist()), 0.0))
+            for pair, k in zip(along.reshape(-1, 2), of_curve) if k in seams]
+    return [w for middle, w in told if middle[2] < 0.999], [w for middle, w in told if middle[2] >= 0.999]
+
+
+up, across = creased(fitter="limit-surface")
+assert len(up) > 3 and set(up) == {1.0}, up
+assert len(across) > 2 and set(across) == {0.0}, across
+up, _ = creased()
+assert up and max(up) < 1.0, "nothing is told without that fitter"
+owner = context.view_layer.objects.active = kept
 # One of the two marks alone.
 only(owner, "MARKED")
 computed.of(owner).sharp = False

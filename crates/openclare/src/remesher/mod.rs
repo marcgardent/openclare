@@ -70,6 +70,12 @@ pub struct Guides<'a> {
     /// Poles placed by the user: the quad mesh has an irregular vertex of
     /// that valence there, and places the others it needs freely.
     pub poles: &'a [ImposedPole],
+    /// Edges of the input the host found to be hard, each given by where its
+    /// two ends are. They are no lines to follow: where the quad mesh has a
+    /// line of edges along one, for whatever reason, a mesh fitted to be
+    /// subdivided ([`crate::fitting::Kind::LimitSurface`]) has a full crease,
+    /// whatever its angle. Without that fitter they are not read.
+    pub hard: &'a [[Vec3; 2]],
 }
 
 /// A pole the user placed: a point on the input and the valence the vertex

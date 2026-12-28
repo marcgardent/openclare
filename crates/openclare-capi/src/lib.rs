@@ -444,6 +444,25 @@ impl GuideArrays {
         }
     }
 
+    /// The hard edges found on the shape, each by its two ends: the stretches
+    /// of the lines given as [`OPENCLARE_CURVE_HARD`].
+    ///
+    /// # Safety
+    ///
+    /// As for [`openclare_remesh`].
+    unsafe fn hard_edges(&self) -> Vec<[Vec3; 2]> {
+        // SAFETY: as the caller vouches.
+        let lines = unsafe { lines_of(self.curve_points, self.curve_sizes, self.curve_flags, self.curve_count) };
+        lines
+            .into_iter()
+            .filter(|(flags, _)| flags & OPENCLARE_CURVE_HARD != 0)
+            .flat_map(|(flags, line)| {
+                let ends = if flags & OPENCLARE_CURVE_CLOSED != 0 { line.len() } else { line.len().saturating_sub(1) };
+                (0..ends).map(|k| [line[k], line[(k + 1) % line.len()]]).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// The group of each of `triangle_count` triangles, if groups were
     /// given.
     ///
@@ -484,7 +503,8 @@ impl GuideArrays {
 ///   point joins the first, plus [`OPENCLARE_CURVE_SHARP`] if the edges
 ///   along it are to be hard edges of the result, plus
 ///   [`OPENCLARE_CURVE_FREE`] if the quads may let go of it. All null and 0
-///   for none.
+///   for none. Last may come the hard edges found on the shape, lines that
+///   are not curves to follow: see [`OPENCLARE_CURVE_HARD`].
 /// - `pole_points`, `pole_valences`, `pole_count`: poles placed by the user,
 ///   x y z each, and the valence the vertex of the quad mesh there is to
 ///   have, 3 or 5. The others are placed freely, and
@@ -691,6 +711,8 @@ unsafe fn remesh(
     // SAFETY: as the caller vouches.
     let (mut curves, edges) = unsafe { drawn.curves_and_edges() };
     // SAFETY: as the caller vouches.
+    let hard = unsafe { drawn.hard_edges() };
+    // SAFETY: as the caller vouches.
     let poles = unsafe { poles_of(drawn.pole_points, drawn.pole_valences, drawn.pole_count)? };
     // SAFETY: as the caller vouches.
     let input = unsafe { mesh.read()? };
@@ -710,7 +732,15 @@ unsafe fn remesh(
         // and one that cannot be kept should not cost the whole mesh.
         curves.push(GuideCurve { points, closed, sharp: true, free: true });
     }
-    let guides = Guides { density: painted.as_deref(), curves: &curves, groups, lines: &[], held: &[], poles: &poles };
+    let guides = Guides {
+        density: painted.as_deref(),
+        curves: &curves,
+        groups,
+        lines: &[],
+        held: &[],
+        poles: &poles,
+        hard: &hard,
+    };
     let (mesh, done) = match forms {
         // SAFETY: as the caller vouches.
         Some(forms) => {
@@ -912,12 +942,38 @@ unsafe fn poles_of(points: *const f32, valences: *const u8, count: usize) -> Res
         .collect()
 }
 
-/// The guide curves a host gave as flat arrays.
+/// In the flags of a line given with the guide curves, after them all: it is
+/// none of them, but runs along hard edges found on the shape. Where the
+/// result has edges along it, the fitter `limit-surface` creases them in
+/// full, whatever their angle; nothing else changes.
+pub const OPENCLARE_CURVE_HARD: u8 = 8;
+
+/// The guide curves a host gave as flat arrays, without the hard edges among
+/// them.
 ///
 /// # Safety
 ///
 /// The arrays must hold what `count` and the sizes say, or be null.
 unsafe fn curves_of(points: *const f32, sizes: *const u32, flags: *const u8, count: usize) -> Vec<GuideCurve> {
+    // SAFETY: as the caller vouches.
+    unsafe { lines_of(points, sizes, flags, count) }
+        .into_iter()
+        .filter(|(flags, _)| flags & OPENCLARE_CURVE_HARD == 0)
+        .map(|(flags, points)| GuideCurve {
+            points,
+            closed: flags & OPENCLARE_CURVE_CLOSED != 0,
+            sharp: flags & OPENCLARE_CURVE_SHARP != 0,
+            free: flags & OPENCLARE_CURVE_FREE != 0,
+        })
+        .collect()
+}
+
+/// The lines a host gave as flat arrays, each with its flags.
+///
+/// # Safety
+///
+/// As for [`curves_of`].
+unsafe fn lines_of(points: *const f32, sizes: *const u32, flags: *const u8, count: usize) -> Vec<(u8, Vec<Vec3>)> {
     if points.is_null() || sizes.is_null() || count == 0 {
         return Vec::new();
     }
@@ -933,13 +989,7 @@ unsafe fn curves_of(points: *const f32, sizes: *const u32, flags: *const u8, cou
         .map(|(index, &size)| {
             let slice = &coordinates[3 * next..3 * (next + size as usize)];
             next += size as usize;
-            let flags = flags.map_or(0, |flags| flags[index]);
-            GuideCurve {
-                points: vectors(slice),
-                closed: flags & OPENCLARE_CURVE_CLOSED != 0,
-                sharp: flags & OPENCLARE_CURVE_SHARP != 0,
-                free: flags & OPENCLARE_CURVE_FREE != 0,
-            }
+            (flags.map_or(0, |flags| flags[index]), vectors(slice))
         })
         .collect()
 }
@@ -4314,6 +4364,31 @@ pub unsafe extern "C" fn openclare_forms_free(forms: *mut OpenclareForms) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hard_edges_given_after_the_curves_are_none_of_them() {
+        let points: Vec<f32> = (0..8).flat_map(|k| [k as f32, 0.0, 0.0]).collect();
+        let (sizes, flags) = ([3u32, 2, 3], [OPENCLARE_CURVE_FREE, OPENCLARE_CURVE_HARD, 9]);
+        let drawn = GuideArrays {
+            density: std::ptr::null(),
+            triangle_groups: std::ptr::null(),
+            edges: std::ptr::null(),
+            edge_count: 0,
+            curve_points: points.as_ptr(),
+            curve_sizes: sizes.as_ptr(),
+            curve_flags: flags.as_ptr(),
+            curve_count: 3,
+            pole_points: std::ptr::null(),
+            pole_valences: std::ptr::null(),
+            pole_count: 0,
+        };
+        // SAFETY: arrays as long as they are said to be.
+        let ((curves, _), hard) = unsafe { (drawn.curves_and_edges(), drawn.hard_edges()) };
+        let at = |k: usize| Vec3::new(k as f64, 0.0, 0.0);
+        assert_eq!(curves, [GuideCurve { points: vec![at(0), at(1), at(2)], free: true, ..Default::default() }]);
+        // The last closes on itself.
+        assert_eq!(hard, [[at(3), at(4)], [at(5), at(6)], [at(6), at(7)], [at(7), at(5)]]);
+    }
 
     #[test]
     fn layers_that_cannot_be_worked_out_are_refused_not_thrown() {

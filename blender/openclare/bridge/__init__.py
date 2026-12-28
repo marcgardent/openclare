@@ -157,6 +157,13 @@ def followed_items(owner):
     return (computed.curves_of(owner) if computed.followed(owner) else []) + items_of(owner.data, followed(owner))
 
 
+def hard_of(owner):
+    """The hard edges kept with the curves the remesh of `owner` follows:
+    with its computed overlay, and with the overlays one was applied to."""
+    kept = ([computed.of(owner)] if computed.followed(owner) else []) + followed(owner)
+    return numpy.concatenate([computed.hard_kept(one) for one in kept] + [curves.no_hard(owner)])
+
+
 def drawn_side(owner):
     """The side of the mirror of `owner` a new overlay is drawn on: (axis,
     side, how near the plane is on it); None without a mirror."""
@@ -345,6 +352,7 @@ def install_hooks():
     )
     curves.install(
         loops_of=lambda owner, axis: sent_lines(followed_items(owner), axis),
+        hard_of=hard_of,
         names_of=lambda owner, axis: sent_names(followed_items(owner), axis),
         followed=lambda owner: [one.name for one in followed(owner)],
         follow=lambda owner, name, on: settings.follow(owner.oc1_settings, name, on),

@@ -78,6 +78,7 @@ class Remeshing:
                 asked=extend.asked(original),
                 poles=poles.placed(original.data, stretch_of(original)) if experimental.shown() else [],
                 materials=materials_of(evaluated, source),
+                hard=curves.hard_of(original),
             )
         except (engine.EngineError, ValueError) as error:
             evaluated.to_mesh_clear()

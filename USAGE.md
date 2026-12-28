@@ -122,7 +122,8 @@ A mesh that will be subdivided is better fitted for what the subdivision makes o
 Catmull-Clark limit surface, which runs inside the faces wherever the shape bulges.
 `--fitter limit-surface` moves the vertices for that surface, not the faces, to keep the volume
 (experimental, off by default): the subdivided mesh comes closer to the shape, the quad mesh
-itself a little less close.
+itself a little less close. Set the creases it gives on the mesh (`--creases-out`): it is fitted
+with them, and beside a hard edge a flat side stays flat only if the edge is kept sharp.
 
 ```bash
 ./target/release/openclare remesh input.obj output.obj --quads 3000 --fitter limit-surface

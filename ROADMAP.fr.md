@@ -62,7 +62,7 @@ L'outil *Draw on Mesh*, dans la vue 3D.
 | **Alignement** | `--alignment` : l'attraction des arêtes vers les directions de courbure | comme *Follow Curvature* (#21, #33) |
 | **Moins de pôles** | `--singularity-reach`, `--singularity-tolerance` : les sommets irréguliers opposés plus proches qu'une portée annulés, et ce que cela peut coûter | comme *Fewer Irregular Vertices* (#72) |
 | **Ajustement du volume** | `--volume-fit` : combien les sommets quittent la surface pour garder le volume | comme *Volume Fit* (#448) |
-| **Ajustement à la surface limite** | `--fitter limit-surface` : le volume gardé par rapport à la surface vers laquelle converge une subdivision Catmull-Clark du maillage | désactivé par défaut, en ligne de commande seulement ; les plis (creases) ne sont pas pris en compte (#448) |
+| **Ajustement à la surface limite** | `--fitter limit-surface` : le volume gardé par rapport à la surface vers laquelle converge une subdivision Catmull-Clark du maillage | désactivé par défaut, en ligne de commande seulement ; les plis (creases) sont pris en compte, pour que les côtés plats restent plats près des arêtes vives (#448) |
 | **Parties fines** | `--quads-around` : le moins de quads autour d'une partie fine | la borne sur la taille a des limites connues (#38) ; des parties plus fines qu'un quad à petit budget (#18) |
 | **Tailles de quads** | `--largest`, `--smallest`, `--most-quads` : la taille des quads plutôt que leur nombre ; `analyse` la propose | comme les tailles du panneau *Density* (#253) |
 | **Longueur d'arête** | `--edge-length` : une longueur d'arête plutôt qu'un nombre de quads | plus ancien que les tailles, hors du banc |

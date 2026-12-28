@@ -293,6 +293,8 @@ UV_LAYERS = {"grid": 0, "atlas": 1}
 # first; the edges along it are hard edges of the result; the quads may let
 # go of it (without, it is locked).
 CURVE_CLOSED, CURVE_SHARP, CURVE_FREE = 1, 2, 4
+# A line given after the curves, along hard edges found: none of them.
+CURVE_HARD = 8
 
 
 class Remeshed:
@@ -417,7 +419,7 @@ def remesh(
     positions, vertex_count, triangles, triangle_count, corner_vertices, corner_count, preset, settings,
     density=None, on_stage=None, uv_layers=(), seams=False, hard_edges=False, creases=False, curves=(),
     groups=None, edges=None, curve_edges=False, poles=(), on_shape=None, stages=(), hurry=None, on_count=None,
-    forms=None,
+    forms=None, hard=(),
 ):
     """Remeshes into quads the triangle mesh whose arrays sit at the addresses
     given: three floats per vertex at `positions`, three corners per triangle
@@ -440,6 +442,10 @@ def remesh(
     `edges` is None or a numpy array of unsigned 32-bit vertices, two per
     edge: edges of the mesh the result keeps as hard edges whatever their
     angle, as if a sharp curve ran through them (those marked sharp, say).
+
+    `hard` are the hard edges found on the mesh, n by 2 by 3 floats: with the
+    fitter `limit-surface`, those the result has edges along `curves` on are
+    full creases. The engine is told of them with that fitter only.
 
     `poles` are poles placed by hand: for each, its point (three floats) and
     the valence, 3 or 5, the vertex of the result there is to have. The
@@ -517,7 +523,12 @@ def remesh(
              for _, closed, sharp, free in curves],
             numpy.uint8,
         )
-        curve_arguments = (curve_points.ctypes.data, curve_sizes.ctypes.data, curve_flags.ctypes.data, len(curves))
+        if settings.get("fitter") == "limit-surface" and len(hard):
+            hard = numpy.asarray(hard, numpy.float32).reshape(-1, 3)
+            curve_points = numpy.concatenate([curve_points, hard])
+            curve_sizes = numpy.append(curve_sizes, numpy.full(len(hard) // 2, 2, numpy.uint32))
+            curve_flags = numpy.append(curve_flags, numpy.full(len(hard) // 2, CURVE_HARD, numpy.uint8))
+        curve_arguments = (curve_points.ctypes.data, curve_sizes.ctypes.data, curve_flags.ctypes.data, len(curve_sizes))
     else:
         curve_arguments = (None, None, None, 0)
 
