@@ -63,7 +63,7 @@ impl WalkCancelling {
         if let Some(imported) = way.and_then(|way| experiment.way_lengths(problem.tmesh, way)) {
             found.whole = imported;
         } else {
-            let effort = flow::Effort { hurry: self.hurry.clone(), ..flow::Effort::at_most(self.search_work) };
+            let effort = flow::Effort { glimpse: Default::default(), ..self.effort(self.search_work) };
             let mending = Mending::new(problem, every, &least.held, corridors, cut, &found.whole, effort);
             mending.mend(&least.aimed, &mut found, report);
             self.widen(&mut least, &mending, &mut found, report, &trace);

@@ -35,6 +35,10 @@ pub(super) struct Network {
     /// `next[next_start[s]..next_start[s + 1]]`.
     next_start: Vec<u32>,
     next: Vec<u32>,
+    /// Per state, the states it is reached from in one move, listed the same
+    /// way.
+    before_start: Vec<u32>,
+    before: Vec<u32>,
 }
 
 /// What an assignment costs: per arc, `weight * (x - target)^2`, plus a
@@ -102,6 +106,11 @@ pub(super) struct Effort {
     /// The most of them: past it, a search finds nothing more. The lengths
     /// stay balanced, only less good than they could be.
     pub most: u64,
+    /// Whether each walk is searched afresh, from every state again, or from
+    /// where the search for the one before stopped: a quarter of the states
+    /// to look at on the ogre at 3,000 quads. The walks found are not the
+    /// same, nor are the lengths; their cost is, on the whole.
+    pub afresh: bool,
     /// Once set, the effort is spent too (see [`crate::hurry`]).
     pub hurry: crate::hurry::Hurry,
     /// Offered the lengths after each move (see [`super::glimpse`]).
@@ -111,7 +120,15 @@ pub(super) struct Effort {
 impl Effort {
     /// An effort of at most `most` states looked at.
     pub fn at_most(most: u64) -> Self {
-        Self { moves: 0, misjudged: 0, scans: 0, most, hurry: Default::default(), glimpse: Default::default() }
+        Self {
+            moves: 0,
+            misjudged: 0,
+            scans: 0,
+            most,
+            afresh: true,
+            hurry: Default::default(),
+            glimpse: Default::default(),
+        }
     }
 
     /// Whether it ran out: what was found is not all there is to find.
@@ -134,7 +151,15 @@ impl Network {
                 }
             }
         }
-        let mut network = Self { ends, tied, loose, next_start: Vec::new(), next: Vec::new() };
+        let mut network = Self {
+            ends,
+            tied,
+            loose,
+            next_start: Vec::new(),
+            next: Vec::new(),
+            before_start: Vec::new(),
+            before: Vec::new(),
+        };
         // The moves listed once for all: the searches go through them again
         // and again.
         let hub = 4 * network.arcs();
@@ -144,8 +169,14 @@ impl Network {
             network.for_each_next(state, |to| next.push(to as u32));
         }
         next_start.push(next.len() as u32);
+        (network.before_start, network.before) = turned_round(&next_start, &next);
         (network.next_start, network.next) = (next_start, next);
         network
+    }
+
+    /// The states `state` is reached from in one move.
+    fn before(&self, state: usize) -> &[u32] {
+        &self.before[self.before_start[state] as usize..self.before_start[state + 1] as usize]
     }
 
     /// The states reachable in one move from `state`, as listed in `new`.
@@ -166,23 +197,8 @@ impl Network {
     }
 
     /// Improves the balanced assignment `x` until no walk lowers its cost, or
-    /// `most` states have been looked at.
-    #[cfg(test)]
-    pub fn improve(&self, x: &mut [i64], cost: &Cost, most: u64) -> Effort {
-        self.improve_unless(x, cost, most, &Default::default(), &Default::default())
-    }
-
-    /// [`Self::improve`], spent as soon as `hurry` is set, offering `glimpse`
-    /// the lengths as they go.
-    pub fn improve_unless(
-        &self,
-        x: &mut [i64],
-        cost: &Cost,
-        most: u64,
-        hurry: &crate::hurry::Hurry,
-        glimpse: &super::glimpse::Glimpse,
-    ) -> Effort {
-        let mut effort = Effort { hurry: hurry.clone(), glimpse: glimpse.clone(), ..Effort::at_most(most) };
+    /// `effort` is spent; gives back the effort made.
+    pub fn improve(&self, x: &mut [i64], cost: &Cost, mut effort: Effort) -> Effort {
         let largest = cost.target.iter().fold(1.0f64, |a, &b| a.max(b));
         // Big steps first: most of the way is covered in few moves.
         let mut step = 1i64 << (largest.log2().floor() as u32).min(40);
@@ -245,13 +261,13 @@ impl Network {
         for arc in 0..self.arcs() {
             price(&mut entry, &barred, x, arc);
         }
-        let mut search = Search::new(hub + 1);
+        let mut search = Search::new(&entry);
         let mut change = vec![0i64; self.arcs()];
         loop {
             if effort.moves + effort.misjudged - start >= limit {
                 return;
             }
-            let Some(walk) = self.negative_walk(&entry, effort, &mut search) else { return };
+            let Some(walk) = self.negative_walk(effort, &mut search) else { return };
 
             for &state in walk.iter().filter(|&&state| state != hub) {
                 change[state / 4] += if state / 2 % 2 == 1 { step } else { -step };
@@ -261,6 +277,9 @@ impl Network {
                     if *delta != 0 {
                         x[arc] += *delta;
                         price(&mut entry, &barred, x, arc);
+                        for state in 4 * arc..4 * arc + 4 {
+                            search.reprice(self, state, entry[state]);
+                        }
                     }
                 }
                 effort.moves += 1;
@@ -275,6 +294,7 @@ impl Network {
                     Some(state) => {
                         barred[state] = true;
                         entry[state] = f64::INFINITY;
+                        search.reprice(self, state, f64::INFINITY);
                     }
                     None => return,
                 }
@@ -311,24 +331,24 @@ impl Network {
         }
     }
 
-    /// A closed walk whose entry costs add up to less than zero, if the
-    /// search finds one (Bellman-Ford from everywhere at once). None once
-    /// `effort` is spent.
-    fn negative_walk(&self, entry: &[f64], effort: &mut Effort, search: &mut Search) -> Option<Vec<usize>> {
-        let states = entry.len();
-        let Search { reach, previous, active, next_active, queued, seen, searches } = search;
-        reach.clear();
-        reach.extend(entry.iter().map(|&entry| (0.0, entry)));
-        previous.fill(NONE);
-        queued.fill(false);
-        active.clear();
-        active.extend(0..states as u32);
-        for _ in 0..=states {
-            next_active.clear();
-            if effort.is_spent() {
+    /// A closed walk whose entry costs add up to less than zero, if there is
+    /// one that the search finds (Bellman-Ford from everywhere at once),
+    /// afresh or going on from where the search before stopped, as `effort`
+    /// says. None once it is spent.
+    fn negative_walk(&self, effort: &mut Effort, search: &mut Search) -> Option<Vec<usize>> {
+        if search.over {
+            search.start_over();
+        }
+        search.over = effort.afresh;
+        let Search { reach, previous, active, next_active, queued, seen, searches, .. } = search;
+        for _ in 0..=reach.len() {
+            if active.is_empty() || effort.is_spent() {
                 return None;
             }
             effort.scans += active.len() as u64;
+            for &state in active.iter() {
+                queued[state as usize] = false;
+            }
             for &state in active.iter() {
                 let base = reach[state as usize].0;
                 for &next in self.next_of(state as usize) {
@@ -344,29 +364,29 @@ impl Network {
                     }
                 }
             }
-            if next_active.is_empty() {
-                return None;
-            }
-            for &state in next_active.iter() {
-                queued[state as usize] = false;
-            }
-            if let Some(walk) = cycle_among(previous, next_active, seen, searches) {
+            active.clear();
+            std::mem::swap(active, next_active);
+            if let Some(walk) = cycle_among(previous, active, seen, searches) {
+                // Distances through an arc below its bound are so large that
+                // the noise in them would hide what is left to find.
+                let cost: f64 = walk.iter().map(|&state| reach[state].1).sum();
+                search.over |= cost < -0.5 * SHORTFALL;
                 return Some(walk);
             }
-            std::mem::swap(active, next_active);
         }
         None
     }
 }
 
 /// What a search for a negative walk works in, kept from one search to the
-/// next instead of made anew.
+/// next. Where the walk taken changed no cost, what was found stays true:
+/// the next search can go on from there.
 struct Search {
     /// Per state, its distance and what it costs to enter it, side by side
     /// as the search reads them together.
     reach: Vec<(f64, f64)>,
     /// Per state, the one the search came from, [`NONE`] if none yet; and
-    /// the states to look from in this pass and the next one.
+    /// the states to look from in this pass and the next one, each `queued`.
     previous: Vec<u32>,
     active: Vec<u32>,
     next_active: Vec<u32>,
@@ -375,20 +395,77 @@ struct Search {
     /// them: no clearing between passes, nor between searches.
     seen: Vec<u64>,
     searches: u64,
+    /// Whether the next search forgets all this and starts over.
+    over: bool,
 }
 
 impl Search {
-    fn new(states: usize) -> Self {
+    /// A search from every state, entered at the costs of `entry`.
+    fn new(entry: &[f64]) -> Self {
+        let states = entry.len();
         Self {
-            reach: Vec::with_capacity(states),
+            reach: entry.iter().map(|&entry| (0.0, entry)).collect(),
             previous: vec![NONE; states],
-            active: Vec::with_capacity(states),
+            active: (0..states as u32).collect(),
             next_active: Vec::with_capacity(states),
-            queued: vec![false; states],
+            queued: vec![true; states],
             seen: vec![0; states],
             searches: 0,
+            over: false,
         }
     }
+
+    /// Forgets all that was found, the costs aside.
+    fn start_over(&mut self) {
+        let states = self.reach.len() as u32;
+        self.reach.iter_mut().for_each(|(distance, _)| *distance = 0.0);
+        self.previous.fill(NONE);
+        self.queued.fill(true);
+        self.active.clear();
+        self.active.extend(0..states);
+    }
+
+    /// `state` now costs `entry` to enter. The distances found stay the
+    /// lengths of walks or more, but the last step to `state` is no longer
+    /// one of them; and where it got cheaper, what leads to it is looked at
+    /// again.
+    fn reprice(&mut self, network: &Network, state: usize, entry: f64) {
+        let old = std::mem::replace(&mut self.reach[state].1, entry);
+        if entry == old {
+            return;
+        }
+        self.previous[state] = NONE;
+        if entry < old {
+            for &before in network.before(state) {
+                if !self.queued[before as usize] {
+                    self.queued[before as usize] = true;
+                    self.active.push(before);
+                }
+            }
+        }
+    }
+}
+
+/// The lists `next` (those of state `s` at `start[s]..start[s + 1]`) turned
+/// round: per state, the states that list it, in order.
+fn turned_round(start: &[u32], next: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    let states = start.len() - 1;
+    let mut before_start = vec![0u32; states + 1];
+    for &to in next {
+        before_start[to as usize + 1] += 1;
+    }
+    for state in 0..states {
+        before_start[state + 1] += before_start[state];
+    }
+    let mut at = before_start.clone();
+    let mut before = vec![0u32; next.len()];
+    for from in 0..states {
+        for &to in &next[start[from] as usize..start[from + 1] as usize] {
+            before[at[to as usize] as usize] = from as u32;
+            at[to as usize] += 1;
+        }
+    }
+    (before_start, before)
 }
 
 /// A cycle in the `previous` links, looked for from the states in `from`.
@@ -450,7 +527,7 @@ mod tests {
 
     fn solve(network: &Network, cost: &Cost) -> Vec<i64> {
         let mut x = vec![0; network.arcs()];
-        network.improve(&mut x, cost, u64::MAX);
+        network.improve(&mut x, cost, Effort::at_most(u64::MAX));
         assert!(network.is_balanced(&x));
         x
     }
@@ -486,11 +563,11 @@ mod tests {
         let (weight, lower) = ([1.0; 60], [0; 60]);
         let cost = Cost { target: &target, weight: &weight, lower: &lower, bias: &[], folds: &[] };
         let mut whole = vec![0; 60];
-        let full = network.improve(&mut whole, &cost, u64::MAX);
+        let full = network.improve(&mut whole, &cost, Effort::at_most(u64::MAX));
         assert!(!full.is_spent());
         for most in [0, 1, full.scans / 2] {
             let mut x = vec![0; 60];
-            let effort = network.improve(&mut x, &cost, most);
+            let effort = network.improve(&mut x, &cost, Effort::at_most(most));
             assert!(effort.is_spent());
             // One round of the search more at most: every state once.
             assert!(effort.scans <= most + 241, "{} of {most}", effort.scans);
@@ -498,7 +575,7 @@ mod tests {
             assert!(cost.total(&x) <= cost.total(&vec![0; 60]) + 1e-9);
         }
         let mut again = vec![0; 60];
-        assert_eq!(network.improve(&mut again, &cost, full.scans + 1).scans, full.scans);
+        assert_eq!(network.improve(&mut again, &cost, Effort::at_most(full.scans + 1)).scans, full.scans);
         assert_eq!(again, whole);
     }
 
@@ -519,6 +596,88 @@ mod tests {
             network.for_each_next(state, |next| visited.push(next as u32));
             assert_eq!(network.next_of(state), visited.as_slice(), "state {state}");
         }
+    }
+
+    /// Forty arcs tied at random to twelve sides, some to a border.
+    fn random_network(rng: &mut Rng) -> Network {
+        let side = |rng: &mut Rng| {
+            let pick = (rng.next_f64() * 13.0) as u32;
+            (pick < 12).then_some(pick)
+        };
+        Network::new((0..40).map(|_| std::array::from_fn(|_| side(rng))).collect())
+    }
+
+    #[test]
+    fn the_states_before_are_those_that_lead_there() {
+        let network = random_network(&mut Rng::new(5));
+        let states = 4 * network.arcs() + 1;
+        for state in 0..states {
+            let before: Vec<u32> =
+                (0..states as u32).filter(|&from| network.next_of(from as usize).contains(&(state as u32))).collect();
+            assert_eq!(network.before(state), before.as_slice(), "state {state}");
+        }
+    }
+
+    #[test]
+    fn a_search_going_on_finds_a_walk_whenever_one_started_over_does() {
+        // Costs that change a few at a time, up and down, or are barred, as
+        // the walks taken change them; the walks there are come and go.
+        let mut rng = Rng::new(3);
+        let (mut walks, mut none) = (0, 0);
+        for _ in 0..20 {
+            let network = random_network(&mut rng);
+            let draw = |rng: &mut Rng| 10.0 * rng.next_f64() - 0.8;
+            let mut entry: Vec<f64> = (0..=4 * network.arcs()).map(|_| draw(&mut rng)).collect();
+            let mut going_on = Search::new(&entry);
+            for _ in 0..60 {
+                let mut effort = Effort { afresh: false, ..Effort::at_most(u64::MAX) };
+                let found = network.negative_walk(&mut effort, &mut going_on);
+                let over = network.negative_walk(&mut Effort::at_most(u64::MAX), &mut Search::new(&entry));
+                assert_eq!(found.is_some(), over.is_some());
+                let mut repriced: Vec<usize> = (0..4).map(|_| (rng.next_f64() * entry.len() as f64) as usize).collect();
+                match found {
+                    Some(walk) => {
+                        walks += 1;
+                        assert!(walk.iter().map(|&state| entry[state]).sum::<f64>() < 0.0);
+                        // Listed from its end: each state is reached from
+                        // the next one.
+                        for (k, &state) in walk.iter().enumerate() {
+                            let from = walk[(k + 1) % walk.len()];
+                            assert!(network.next_of(from).contains(&(state as u32)));
+                        }
+                        repriced.push(walk[0]);
+                    }
+                    None => none += 1,
+                }
+                for state in repriced {
+                    entry[state] = if rng.next_f64() < 0.1 { f64::INFINITY } else { draw(&mut rng) };
+                    going_on.reprice(&network, state, entry[state]);
+                }
+            }
+        }
+        assert!(walks > 200 && none > 200, "{walks} walks, {none} times none");
+    }
+
+    #[test]
+    fn going_on_takes_less_work_for_lengths_as_good() {
+        let mut rng = Rng::new(17);
+        let (mut scans, mut totals) = ([0; 2], [0.0; 2]);
+        for _ in 0..20 {
+            let ends = (0..300).map(|_| std::array::from_fn(|_| Some((rng.next_f64() * 200.0) as u32))).collect();
+            let network = Network::new(ends);
+            let target: Vec<f64> = (0..300).map(|_| 9.0 * rng.next_f64()).collect();
+            let (weight, lower) = ([1.0; 300], [0; 300]);
+            let cost = Cost { target: &target, weight: &weight, lower: &lower, bias: &[], folds: &[] };
+            for (k, afresh) in [true, false].into_iter().enumerate() {
+                let mut x = vec![0; 300];
+                scans[k] += network.improve(&mut x, &cost, Effort { afresh, ..Effort::at_most(u64::MAX) }).scans;
+                assert!(network.is_balanced(&x));
+                totals[k] += cost.total(&x);
+            }
+        }
+        println!("scans {scans:?}, costs {totals:?}");
+        assert!(2 * scans[1] < scans[0], "{scans:?}");
+        assert!((totals[1] / totals[0] - 1.0).abs() < 0.02, "{totals:?}");
     }
 
     #[test]

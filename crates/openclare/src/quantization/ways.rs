@@ -204,9 +204,10 @@ impl WalkCancelling {
             .first()
             .map_or(admission.most_deviation, |first| deviation(&first.lengths, &problem.real))
             .min(admission.most_deviation);
-        // Hurried, a draw under way finds nothing, its plain lengths
-        // included.
-        let drawer = Self { hurry: problem.request.hurry.clone(), ..self.clone() };
+        // Each search for a walk goes on from the one before, for a fraction
+        // of the work. Hurried, a draw under way finds nothing, its plain
+        // lengths included.
+        let drawer = Self { afresh: false, hurry: problem.request.hurry.clone(), ..self.clone() };
         let mut added = 0;
         progress.count(super::SEARCHES_AT_ONCE, at_once);
         for some in seeds.chunks(at_once) {

@@ -1,10 +1,16 @@
 //! The search for whole lengths near the real ones, at the scale that gives
 //! the number of quads asked for.
 
-use super::flow::Cost;
+use super::flow::{Cost, Effort};
 use super::{Lengths, Problem, Report, WalkCancelling, count_quads, lattice};
 
 impl WalkCancelling {
+    /// An effort of a search of its own, of at most `most` states looked at.
+    pub(super) fn effort(&self, most: u64) -> Effort {
+        let (hurry, glimpse) = (self.hurry.clone(), self.glimpse.clone());
+        Effort { afresh: self.afresh, hurry, glimpse, ..Effort::at_most(most) }
+    }
+
     /// Whole lengths near `real` at the scale that gives the number of quads
     /// asked for, balanced and leaving the structure intact: the lengths,
     /// the scale, the quads they make, and the arcs held from vanishing.
@@ -89,7 +95,7 @@ impl WalkCancelling {
             separation.rounds += 1;
             let cost = Cost { target, weight: &weight, lower, bias: &[], folds: &problem.pull };
             let left = self.search_work.saturating_sub(report.scans - scans_before);
-            let effort = problem.network.improve_unless(x, &cost, left, &self.hurry, &self.glimpse);
+            let effort = problem.network.improve(x, &cost, self.effort(left));
             report.moves += effort.moves;
             report.scans += effort.scans;
             separation.spent = effort.is_spent();
