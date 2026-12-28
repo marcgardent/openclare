@@ -65,6 +65,7 @@ impl Quadric {
     }
 }
 
+#[derive(Clone)]
 struct Candidate {
     cost: f64,
     from: u32,
@@ -72,6 +73,13 @@ struct Candidate {
     position: Vec3,
     /// Versions of both ends when the candidate was priced.
     stamps: (u32, u32),
+}
+
+impl Candidate {
+    /// Whether its edge is still there, and as it was when priced.
+    fn stands(&self, mesh: &DynamicMesh, stamps: &[u32]) -> bool {
+        self.stamps == (stamps[self.from as usize], stamps[self.to as usize]) && mesh.has_edge(self.from, self.to)
+    }
 }
 
 impl PartialEq for Candidate {
@@ -96,33 +104,63 @@ impl Ord for Candidate {
 /// Collapses edges, cheapest first, until `target_triangles` remain or no
 /// collapse is possible any more; fewer of them once `stop` is set.
 pub(crate) fn decimate(mesh: &mut DynamicMesh, target_triangles: usize, stop: &Stop) {
-    let mut quadrics = vertex_quadrics(mesh);
-    let mut stamps = vec![0u32; mesh.vertex_count()];
-    if stop.is_set() {
-        return;
-    }
-    let edges = mesh.edges().into_par_iter().filter(|_| !stop.is_set());
-    let priced: Vec<Candidate> = edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
-    if stop.is_set() {
-        return;
-    }
-    let mut heap = BinaryHeap::from(priced);
+    Descent::new(mesh, stop).go_on(mesh, target_triangles, stop);
+}
 
-    while mesh.triangle_count() > target_triangles && !stop.is_set() {
-        let Some(candidate) = heap.pop() else { break };
-        let Candidate { from, to, position, .. } = candidate;
-        let current = (stamps[from as usize], stamps[to as usize]);
-        if candidate.stamps != current || !mesh.has_edge(from, to) || !mesh.can_collapse(from, to, position) {
-            continue;
-        }
+/// Where a decimation is at, the mesh aside: what it takes to go on with it.
+/// A clone goes on from there as many times as wanted, each time to the very
+/// mesh a decimation begun anew comes to.
+#[derive(Clone)]
+pub(crate) struct Descent {
+    quadrics: Vec<Quadric>,
+    stamps: Vec<u32>,
+    heap: BinaryHeap<Candidate>,
+}
 
-        mesh.collapse(from, to, position);
-        let merged = quadrics[from as usize];
-        quadrics[to as usize].add(&merged);
-        stamps[to as usize] += 1;
-        for neighbor in mesh.neighbors(to) {
-            heap.extend(price(mesh, &quadrics, &stamps, to, neighbor));
+impl Descent {
+    /// The beginning of a decimation of `mesh`; of no use once `stop` is set.
+    pub(crate) fn new(mesh: &DynamicMesh, stop: &Stop) -> Self {
+        let quadrics = vertex_quadrics(mesh);
+        let stamps = vec![0u32; mesh.vertex_count()];
+        let edges = if stop.is_set() { Vec::new() } else { mesh.edges() };
+        let edges = edges.into_par_iter().filter(|_| !stop.is_set());
+        let priced: Vec<Candidate> = edges.filter_map(|(a, b)| price(mesh, &quadrics, &stamps, a, b)).collect();
+        Self { quadrics, stamps, heap: BinaryHeap::from(priced) }
+    }
+
+    /// Collapses edges of `mesh`, the one this was begun on, as
+    /// [`decimate`] does.
+    pub(crate) fn go_on(&mut self, mesh: &mut DynamicMesh, target_triangles: usize, stop: &Stop) {
+        let Self { quadrics, stamps, heap } = self;
+        while mesh.triangle_count() > target_triangles && !stop.is_set() {
+            let Some(candidate) = heap.pop() else { break };
+            if !candidate.stands(mesh, stamps) {
+                continue;
+            }
+            let Candidate { from, to, position, .. } = candidate;
+            if !mesh.can_collapse(from, to, position) {
+                continue;
+            }
+
+            mesh.collapse(from, to, position);
+            let merged = quadrics[from as usize];
+            quadrics[to as usize].add(&merged);
+            stamps[to as usize] += 1;
+            for neighbor in mesh.neighbors(to) {
+                heap.extend(price(mesh, quadrics, stamps, to, neighbor));
+            }
         }
+    }
+
+    /// Drops the candidates that no longer stand, most of them after many
+    /// collapses, for it to be kept. The collapses to come are the same: a
+    /// candidate that does not stand never does again, since only a collapse
+    /// onto an end, which changes its version, gives that end an edge; and
+    /// two that stand are never of the same edge, so that which comes first
+    /// does not depend on how the heap is laid out.
+    pub(crate) fn lighten(&mut self, mesh: &DynamicMesh) {
+        self.heap.retain(|candidate| candidate.stands(mesh, &self.stamps));
+        self.heap.shrink_to_fit();
     }
 }
 
@@ -224,6 +262,30 @@ mod tests {
             decimate(&mut mesh, target, &Stop::default());
             assert_eq!(mesh.triangle_count(), reached, "{target} asked for");
             assert_eq!(mesh.triangles().count(), reached, "{target} asked for");
+        }
+    }
+
+    #[test]
+    fn going_on_ends_with_the_mesh_of_one_decimation() {
+        // Lines held or not; on the cube most collapses cost nothing, and
+        // only the numbers of the vertices tell which comes first.
+        let (cube, ball) = (primitives::cube(12), primitives::icosphere(4));
+        for (source, features) in [(&cube, edges_of_the_cube(&cube)), (&cube, Vec::new()), (&ball, Vec::new())] {
+            let never = Stop::default();
+            let mut partway = DynamicMesh::new(source, &features);
+            let mut descent = Descent::new(&partway, &never);
+            descent.go_on(&mut partway, 1000, &never);
+            let before = descent.heap.len();
+            descent.lighten(&partway);
+            assert!(descent.heap.len() < before);
+            for target in [1000, 700, 301, 100, 0] {
+                let (mut gone_on, mut anew) = (partway.clone(), DynamicMesh::new(source, &features));
+                descent.clone().go_on(&mut gone_on, target, &never);
+                decimate(&mut anew, target, &never);
+                let (gone_on, anew) = (gone_on.finish(), anew.finish());
+                assert_eq!(gone_on.0, anew.0, "{target} asked for");
+                assert_eq!(gone_on.1, anew.1, "{target} asked for");
+            }
         }
     }
 

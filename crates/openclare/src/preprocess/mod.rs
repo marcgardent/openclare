@@ -315,26 +315,49 @@ struct Prepared {
     surface: Arc<Bvh>,
     face_normals: Arc<Vec<Vec3>>,
     mesh: DynamicMesh,
+    /// Of a source denser than [`PARTWAY`]: what another ceiling goes on
+    /// from, as long as the source and its lines are the same.
+    partway: Option<Arc<Partway>>,
+}
+
+/// A source brought down to [`PARTWAY`] triangles, and how to go on.
+struct Partway {
+    mesh: DynamicMesh,
+    descent: decimate::Descent,
+}
+
+/// Down to how many triangles a very dense source is brought once for all
+/// ceilings: the highest that the default chain has for its first work mesh,
+/// twice its 120,000 triangles.
+const PARTWAY: usize = 240_000;
+
+/// What tells a [`Prepared`] from another.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PreparedKey {
+    /// See [`source_key`].
+    source: u64,
+    /// The angles, the scale and the lines asked for.
+    asked: u64,
+    ceiling: usize,
 }
 
 /// The source last prepared, kept for the next run on it. One only: a source
 /// of millions of triangles holds a few hundred megabytes.
 /// Tries of a run made side by side keep one for each of their work meshes,
 /// which share all but the mesh brought down.
-static PREPARED: Memo<(u64, usize), Prepared> = Memo::new();
+static PREPARED: Memo<PreparedKey, Prepared> = Memo::new();
 
-/// What tells the preparation of `source` for `request` from another, the
-/// ceiling it is brought down to aside.
-fn prepared_key(source: &TriMesh, request: &Request) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    source_key(source).hash(&mut hasher);
-    for angle in [request.crease_angle, request.edge_angle, request.curvature_scale] {
-        angle.map(f64::to_bits).hash(&mut hasher);
+impl PreparedKey {
+    fn of(source: &TriMesh, request: &Request, ceiling: usize) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for angle in [request.crease_angle, request.edge_angle, request.curvature_scale] {
+            angle.map(f64::to_bits).hash(&mut hasher);
+        }
+        for line in request.lines {
+            line.map(|p| p.to_array().map(f64::to_bits)).hash(&mut hasher);
+        }
+        Self { source: source_key(source), asked: hasher.finish(), ceiling }
     }
-    for line in request.lines {
-        line.map(|p| p.to_array().map(f64::to_bits)).hash(&mut hasher);
-    }
-    hasher.finish()
 }
 
 /// What tells `source` from another: its positions and its triangles.
@@ -351,49 +374,87 @@ pub(crate) fn source_key(source: &TriMesh) -> u64 {
 /// The preparation of `source` for `request`, down to `ceiling` triangles:
 /// the one kept if it is of the same, made and kept otherwise.
 fn prepare(source: &TriMesh, request: &Request, ceiling: usize) -> Result<Arc<Prepared>> {
-    let key = prepared_key(source, request);
-    if let Some(prepared) = PREPARED.get(&(key, ceiling)) {
+    let key = PreparedKey::of(source, request, ceiling);
+    if let Some(prepared) = PREPARED.get(&key) {
         return Ok(prepared);
     }
-    let brought_down = |source: &TriMesh, features: &[[u32; 2]]| {
-        let mut mesh = DynamicMesh::new(source, features);
-        if mesh.triangle_count() > ceiling {
-            decimate::decimate(&mut mesh, ceiling, &request.stop);
-        }
-        request.stop.check().map(|()| mesh)
-    };
-    // The same source brought down to another ceiling has the rest.
-    let other = PREPARED.find(|(known, _)| *known == key);
+    // One of the same source has most of it; its lines too, if as much was
+    // asked for.
+    let alike = PREPARED.find(|known| PreparedKey { ceiling, ..*known } == key);
+    let same_lines = alike.is_some();
+    let other = alike.or_else(|| PREPARED.find(|known| known.source == key.source));
     PREPARED.make_way();
-    let made = if let Some(other) = other {
-        Prepared {
-            source: Arc::clone(&other.source),
-            features: Arc::clone(&other.features),
-            surface: Arc::clone(&other.surface),
-            face_normals: Arc::clone(&other.face_normals),
-            mesh: {
-                let (source, features) = (Arc::clone(&other.source), Arc::clone(&other.features));
-                drop(other);
-                brought_down(&source, &features)?
-            },
-        }
-    } else {
-        let (source, _) = cleaned(source)?;
-        let features = source_features(&source, request);
-        let surface = Bvh::build(&source);
-        let face_normals = (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
-        let mesh = brought_down(&source, &features)?;
-        Prepared {
-            source: Arc::new(source),
-            features: Arc::new(features),
-            surface: Arc::new(surface),
-            face_normals: Arc::new(face_normals),
-            mesh,
-        }
-    };
-    let made = Arc::new(made);
-    PREPARED.keep((key, ceiling), Arc::clone(&made));
+    let made = Arc::new(Prepared::make(source, request, ceiling, other, same_lines)?);
+    PREPARED.keep(key, Arc::clone(&made));
     Ok(made)
+}
+
+impl Prepared {
+    /// Makes it, with what `other`, of the same source, has of it: its lines
+    /// too with `same_lines`.
+    fn make(
+        source: &TriMesh,
+        request: &Request,
+        ceiling: usize,
+        other: Option<Arc<Self>>,
+        same_lines: bool,
+    ) -> Result<Self> {
+        let (source, surface, face_normals, before) = match other {
+            Some(other) => (
+                Arc::clone(&other.source),
+                Arc::clone(&other.surface),
+                Arc::clone(&other.face_normals),
+                Some((Arc::clone(&other.features), other.partway.clone())),
+            ),
+            None => {
+                let (source, _) = cleaned(source)?;
+                let surface = Bvh::build(&source);
+                let normals = (0..source.triangles.len()).map(|f| source.area_vector(f).normalize_or_zero()).collect();
+                (Arc::new(source), Arc::new(surface), Arc::new(normals), None)
+            }
+        };
+        // What was brought down holds the lines there were: with others, it
+        // is of no use.
+        let (features, partway) = match before {
+            Some((features, partway)) if same_lines => (features, partway),
+            before => {
+                let features = source_features(&source, request);
+                match before {
+                    Some((known, partway)) if *known == features => (known, partway),
+                    _ => (Arc::new(features), None),
+                }
+            }
+        };
+        let stop = &request.stop;
+        let (mesh, partway) = if source.triangles.len() > PARTWAY && ceiling <= PARTWAY {
+            let partway = match partway {
+                Some(partway) => partway,
+                None => Arc::new(Partway::of(&source, &features, stop)?),
+            };
+            let mut mesh = partway.mesh.clone();
+            partway.descent.clone().go_on(&mut mesh, ceiling, stop);
+            (mesh, Some(partway))
+        } else {
+            let mut mesh = DynamicMesh::new(&source, &features);
+            if mesh.triangle_count() > ceiling {
+                decimate::decimate(&mut mesh, ceiling, stop);
+            }
+            (mesh, partway)
+        };
+        stop.check()?;
+        Ok(Self { source, features, surface, face_normals, mesh, partway })
+    }
+}
+
+impl Partway {
+    fn of(source: &TriMesh, features: &[[u32; 2]], stop: &Stop) -> Result<Self> {
+        let mut mesh = DynamicMesh::new(source, features);
+        let mut descent = decimate::Descent::new(&mesh, stop);
+        descent.go_on(&mut mesh, PARTWAY, stop);
+        stop.check()?;
+        descent.lighten(&mesh);
+        Ok(Self { mesh, descent })
+    }
 }
 
 /// Of the sources prepared, as many are kept as there is room for (see
@@ -1025,4 +1086,102 @@ fn min_angle(p: [Vec3; 3]) -> f64 {
             a.normalize_or_zero().dot(b.normalize_or_zero()).clamp(-1.0, 1.0).acos().to_degrees()
         })
         .fold(f64::INFINITY, f64::min)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mesh::primitives;
+
+    /// A ball of more triangles than [`PARTWAY`], squashed for its edges to
+    /// be of many lengths.
+    fn dense() -> TriMesh {
+        let mut ball = primitives::icosphere(7);
+        assert!(ball.triangles.len() > PARTWAY);
+        for p in &mut ball.positions {
+            *p = Vec3::new(p.x, 0.7 * p.y, 0.4 * p.z + 0.1 * (3.0 * p.x).sin());
+        }
+        ball
+    }
+
+    fn assert_same(one: &Prepared, other: &Prepared, what: &str) {
+        assert_eq!(one.source, other.source, "{what}");
+        assert_eq!(one.features, other.features, "{what}");
+        assert_eq!(one.face_normals, other.face_normals, "{what}");
+        assert_eq!(one.mesh.clone().finish(), other.mesh.clone().finish(), "{what}");
+    }
+
+    #[test]
+    fn what_is_kept_partway_serves_the_same_source_and_lines_alone() {
+        let source = dense();
+        // Asked for by where its ends are, as a user does.
+        let line = source.triangles[1000].map(|v| source.positions[v as usize]);
+        let lines = [[line[0], line[1]]];
+        let plain = Request { curvature_scale: Some(0.05), ..Default::default() };
+        let anew = |source: &TriMesh, request: &Request, ceiling| {
+            Prepared::make(source, request, ceiling, None, false).unwrap()
+        };
+        let first = Arc::new(anew(&source, &plain, 80_000));
+        let kept = first.partway.as_ref().unwrap();
+        let goes_on = |made: &Prepared| made.partway.as_ref().is_some_and(|partway| Arc::ptr_eq(partway, kept));
+
+        // Another ceiling, another scale that finds the same lines.
+        let coarser = Request { curvature_scale: Some(0.2), ..plain.clone() };
+        for (request, same_lines) in [(&plain, true), (&coarser, false)] {
+            let made = Prepared::make(&source, request, 40_000, Some(Arc::clone(&first)), same_lines).unwrap();
+            assert!(goes_on(&made));
+            assert_same(&made, &anew(&source, request, 40_000), "same lines");
+        }
+        // Above what is kept, it is not gone on from, but stays.
+        let above = Prepared::make(&source, &plain, PARTWAY + 10_000, Some(Arc::clone(&first)), true).unwrap();
+        assert!(goes_on(&above));
+        assert_eq!(above.mesh.triangle_count(), PARTWAY + 10_000);
+        // Another line: begun anew, and the line is held.
+        let lined = Request { lines: &lines, ..plain.clone() };
+        let made = Prepared::make(&source, &lined, 40_000, Some(Arc::clone(&first)), false).unwrap();
+        assert!(!goes_on(&made));
+        assert_eq!(made.features.len(), 1);
+        assert_same(&made, &anew(&source, &lined, 40_000), "a line more");
+    }
+
+    #[test]
+    fn a_change_of_the_source_or_of_a_setting_is_never_answered_with_what_was_kept() {
+        let source = dense();
+        let mut moved = source.clone();
+        moved.positions[5] *= 1.001;
+        let mut fewer = source.clone();
+        fewer.triangles.pop();
+        let line = source.triangles[1000].map(|v| source.positions[v as usize]);
+        let lines = [[line[0], line[1]]];
+        let plain = Request { curvature_scale: Some(0.05), ..Default::default() };
+        let lined = Request { lines: &lines, ..plain.clone() };
+        let creased = Request { crease_angle: Some(0.5), ..plain.clone() };
+        // One after the other through what is kept, as clicks are.
+        for (source, request, what) in [
+            (&source, &plain, "the first"),
+            (&moved, &plain, "a vertex moved"),
+            (&source, &plain, "the first again"),
+            (&fewer, &plain, "a triangle gone"),
+            (&source, &lined, "a line"),
+            (&source, &creased, "an angle"),
+            (&source, &plain, "neither"),
+        ] {
+            for ceiling in [80_000, 40_000] {
+                let anew = Prepared::make(source, request, ceiling, None, false).unwrap();
+                assert_same(&prepare(source, request, ceiling).unwrap(), &anew, what);
+            }
+        }
+    }
+
+    #[test]
+    fn a_run_stopped_keeps_nothing() {
+        let mut source = dense();
+        source.positions[7] *= 1.002;
+        let stop = Stop::new();
+        stop.set();
+        let stopped = Request { stop, ..Default::default() };
+        assert!(matches!(prepare(&source, &stopped, 40_000), Err(Error::Cancelled)));
+        let of_it = source_key(&source);
+        assert!(PREPARED.find(|key| key.source == of_it).is_none());
+    }
 }
