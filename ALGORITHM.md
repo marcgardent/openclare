@@ -248,6 +248,7 @@ M8, the extraction of a grid, only exists in `integer-grid`.
 - **ALG-99** Where the mesh of the lengths kept folds, up to two other closed lengths, then the plain ones, are meshed too, and the one with the fewest folds is kept.
 - **ALG-100** `closing_work` bounds the states a piece may scan, in millions; past it, the best lengths found are kept.
 - **ALG-101** A host can ask a run to end soon with the best it has found.
+- **ALG-165** A run that follows a draft of the same shape, with the same drawings and settings, takes up the T-mesh and the plain lengths the draft found; its mesh and what a host is told are the same as without. What a draft leaves serves one run, and none if anything asked differs.
 
 #### Merging singularities
 
@@ -402,7 +403,7 @@ With `faces = ngons`, once the quads are made:
 - **ALG-150** Each stage is a trait with a factory, so that one can be replaced without touching the others; a trait is written with its first implementation, not before.
 - **ALG-151** The core is Rust and has no heavy dependency; what needs one goes in a crate of its own.
 - **ALG-152** Only `linalg.rs` names `faer`, the sparse solver.
-- **ALG-153** Meshes are flat arrays, the inputs are borrowed, and there is no global state.
+- **ALG-153** Meshes are flat arrays, the inputs are borrowed, and what is kept from one run for the next changes no mesh.
 - **ALG-154** An error is a value, never a stop of the program.
 - **ALG-155** `OPENCLARE_THREADS` bounds the threads, by default as many as the machine has.
 

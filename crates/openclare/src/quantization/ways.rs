@@ -257,6 +257,8 @@ impl WalkCancelling {
                 export: None,
                 ..experiment.clone()
             },
+            // Its own first lengths, not those of the run.
+            first: None,
             ..request.clone()
         };
         let drawn = self.quantize(problem.tmesh, &other).ok()?;

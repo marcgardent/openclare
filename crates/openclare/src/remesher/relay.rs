@@ -31,7 +31,7 @@ impl Told {
 
 /// What a recorder listens to, asked before: threads that do not speak to it
 /// themselves show what it wants.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Listening {
     listening: bool,
     wanted: Vec<&'static str>,

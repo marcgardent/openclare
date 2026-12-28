@@ -12,6 +12,7 @@
 mod closing;
 mod experiment;
 mod export;
+mod first;
 mod flow;
 mod glimpse;
 mod kept;
@@ -34,6 +35,7 @@ use crate::math::Rng;
 use crate::tmesh::TMesh;
 use closing::{CUT_LEAN, CUT_LONGEST};
 pub use experiment::{Experiment, slow_log};
+pub use first::FirstLengths;
 use kept::{Kept, budget, deviation, imported_then_plain, most_deviation, most_off_folds, off_folds, spirals};
 pub use lattice::{Lattice, Source};
 use lengths::{Lengths, count_quads};
@@ -76,6 +78,10 @@ pub struct Request {
     /// the best lengths found so far are kept. The plain lengths are always
     /// searched to the end: without them there is nothing to keep.
     pub hurry: crate::hurry::Hurry,
+    /// Where the first lengths found are left, by whoever holds the T-mesh,
+    /// for the next quantization of it that is asked the same of them: one
+    /// for each T-mesh. `None`, the default, to have them searched each time.
+    pub first: Option<FirstLengths>,
 }
 
 impl Default for Request {
@@ -89,6 +95,7 @@ impl Default for Request {
             merge_singularities: false,
             closing_work: None,
             hurry: Default::default(),
+            first: None,
         }
     }
 }
@@ -360,7 +367,19 @@ impl Quantizer for WalkCancelling {
             sphere: tubes::on_spheres(tmesh),
         };
         let mut report = Report { arcs: tmesh.arcs.len(), scale: 1.0, separated: true, ..Default::default() };
-        let plain = self.plain_search(&problem, &mut report, &trace);
+        let plain = match request.first.as_ref().and_then(|first| first.found_for(request)) {
+            Some((plain, told)) => {
+                report = told;
+                plain
+            }
+            None => {
+                let plain = self.plain_search(&problem, &mut report, &trace);
+                if let Some(first) = &request.first {
+                    first.keep(request, &plain, &report);
+                }
+                plain
+            }
+        };
         progress.count(SEARCHES, 1);
         progress.better(&problem.finished(vec![Kept::new(plain.clone())], &report));
         let kept = if let Some((scale, x)) = request.experiment.call_lengths(tmesh) {
@@ -899,6 +918,25 @@ mod tests {
         let starved = WalkCancelling { search_work: 1, ..Default::default() };
         let starved = starved.quantize(&tmesh, &request).unwrap();
         assert!(starved.report.bounded && !starved.report.is_valid());
+    }
+
+    /// The first lengths a quantization leaves serve the next that asks the
+    /// same of them, loops closed or not, and no other.
+    #[test]
+    fn first_lengths_left_give_what_they_would_be_found_again_as() {
+        let tmesh = ring();
+        let first = FirstLengths::default();
+        let plain = Request { quads: Some(400), close_turns: false, first: Some(first.clone()), ..Default::default() };
+        WalkCancelling::default().quantize(&tmesh, &plain).unwrap();
+        let closing = Request { close_turns: true, ..plain.clone() };
+        let more = Request { quads: Some(500), ..closing.clone() };
+        for (request, serves) in [(closing, true), (more, false)] {
+            assert_eq!(first.found_for(&request).is_some(), serves);
+            let alone = Request { first: None, ..request.clone() };
+            let with = WalkCancelling::default().quantize(&tmesh, &request).unwrap();
+            let without = WalkCancelling::default().quantize(&tmesh, &alone).unwrap();
+            assert_eq!((with.lengths, with.report), (without.lengths, without.report));
+        }
     }
 
     /// Keeps the lengths it is told are the best so far, and hurries the
