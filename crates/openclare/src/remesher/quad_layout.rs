@@ -9,6 +9,7 @@ use crate::relax::Squaring;
 use crate::spatial::Bvh;
 use crate::stop::Stop;
 
+use super::drafted;
 use super::hard_edges::{HardEdgeFinder, Prepared, Stitched};
 use super::pieces::curves_by_piece;
 use super::poles::{group_borders, poles_of};
@@ -85,7 +86,15 @@ impl Remesher for QuadLayout {
             lines.extend(group_borders(stitched, groups));
         }
         let guides = &Guides { density: density.as_deref(), lines: &lines, groups: None, ..*guides };
-        let (mesh, mut report) = self.remesh_stitched(stitched, guides, config, recorder)?;
+        // What a draft lays out is for the run after it alone (see `drafted`).
+        if config.draft {
+            drafted::forget();
+        }
+        let made = self.remesh_stitched(stitched, guides, config, recorder);
+        if !config.draft || made.is_err() {
+            drafted::forget();
+        }
+        let (mesh, mut report) = made?;
         if let Some(mended) = &mended {
             (report.welded_vertices, report.edges_taken_apart) = (mended.welded, mended.taken_apart);
         }

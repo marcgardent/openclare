@@ -20,6 +20,7 @@ use crate::spatial::Bvh;
 use crate::tmesh;
 
 use super::ahead::{Ahead, Busy};
+use super::drafted;
 use super::integer_grid::fall_back;
 use super::quad_layout::QuadLayout;
 use super::relay::Listening;
@@ -179,11 +180,11 @@ type Run = Result<(PolyMesh, Report)>;
 /// A connected piece and what is asked of it: the lines drawn on it, its
 /// settings, and the fewest triangles its work mesh is given.
 #[derive(Clone, Copy)]
-struct Piece<'a> {
-    input: &'a TriMesh,
-    guides: &'a Guides<'a>,
-    config: &'a RemeshConfig,
-    least: usize,
+pub(super) struct Piece<'a> {
+    pub(super) input: &'a TriMesh,
+    pub(super) guides: &'a Guides<'a>,
+    pub(super) config: &'a RemeshConfig,
+    pub(super) least: usize,
 }
 
 impl Piece<'_> {
@@ -208,7 +209,7 @@ impl Piece<'_> {
 /// How one run lays a piece out: with singularities cancelled across its
 /// lines or not, and what is done at its acute corners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Attempt {
+pub(super) struct Attempt {
     across_lines: bool,
     corners: Corners,
 }
@@ -226,7 +227,7 @@ impl Attempt {
 /// A piece laid out: all that is made of it before the long part of a run,
 /// the whole lengths and the mesh. It does not depend on which runs are
 /// finished ([`Hold`]).
-struct LaidOut {
+pub(super) struct LaidOut {
     work: WorkMesh,
     field: CrossField,
     layout: tmesh::Layout,
@@ -236,9 +237,22 @@ struct LaidOut {
     report: Report,
     shape_let_go: usize,
     released_alike: bool,
+    /// Its first whole lengths, once they are found.
+    first_lengths: quantization::FirstLengths,
 }
 
 impl LaidOut {
+    pub(super) fn triangles(&self) -> usize {
+        self.work.mesh.triangles.len()
+    }
+
+    /// Taken by another run than the one that made it: the time it took is
+    /// not of that run.
+    pub(super) fn taken(mut self) -> Self {
+        self.report.timings.clear();
+        self
+    }
+
     fn is_underfed(&self) -> bool {
         underfed(self.layout.tmesh.patches.len(), self.quads)
     }
@@ -404,6 +418,8 @@ struct OnWorkMesh<'scope, 'env> {
     /// let go round acute corners.
     laid: Vec<(Attempt, bool)>,
     missed: Vec<(WorkMesh, CrossField)>,
+    /// Of a draft: where its layout comes from, to keep it (see `drafted`).
+    origin: Option<drafted::Origin>,
 }
 
 impl Hold {
@@ -922,8 +938,11 @@ impl QuadLayout {
         side: Side<'scope, '_>,
         recorder: &mut dyn Recorder,
     ) -> Run {
-        let outcome =
-            self.tried(OnWorkMesh { piece, side, tries, laid: Vec::new(), missed: Vec::new() }, hold, recorder);
+        let outcome = self.tried(
+            OnWorkMesh { piece, side, tries, laid: Vec::new(), missed: Vec::new(), origin: None },
+            hold,
+            recorder,
+        );
         side.ahead.forget(|&(mesh, _)| mesh == side.mesh);
         let outcome = outcome?;
         // A piece that must hold its lines is not done again without them;
@@ -1055,11 +1074,20 @@ impl QuadLayout {
         }
     }
 
-    /// The piece laid out as `attempt` says: made ahead, or now.
+    /// The piece laid out as `attempt` says: made ahead, by the draft before
+    /// this run, or now.
     fn laid_out(&self, run: &mut OnWorkMesh, attempt: Attempt, recorder: &mut dyn Recorder) -> Result<LaidOut> {
         let laid = match run.side.ahead.take((run.side.mesh, attempt), recorder) {
             Some(laid) => laid?,
-            None => self.lay_out(run.piece, attempt, recorder),
+            None if run.piece.config.draft => {
+                let lay_out = |recorder: &mut dyn Recorder| self.lay_out(run.piece, attempt, recorder);
+                drafted::laid_by_draft(self, &run.piece, attempt, recorder, lay_out).map(|(origin, laid)| {
+                    run.origin = Some(origin);
+                    laid
+                })
+            }
+            None => drafted::take(self, &run.piece, attempt, recorder)
+                .unwrap_or_else(|| self.lay_out(run.piece, attempt, recorder)),
         }?;
         run.laid.push((attempt, laid.released_alike));
         Ok(laid)
@@ -1067,7 +1095,8 @@ impl QuadLayout {
 
     /// [`Self::finish`], and what tells a layout like this one kept if it
     /// lets go of a line: unless the map told so, which costs nothing to
-    /// find again.
+    /// find again. That of a draft, which makes no other try, is kept for the
+    /// run after it.
     fn finished(
         &self,
         run: &mut OnWorkMesh,
@@ -1076,6 +1105,12 @@ impl QuadLayout {
         recorder: &mut dyn Recorder,
     ) -> Result<LayoutOutcome> {
         let outcome = self.finish(run.piece, &laid, hold, recorder);
+        if let Some(origin) = run.origin.take() {
+            if outcome.is_ok() {
+                drafted::keep(origin, laid);
+            }
+            return outcome;
+        }
         if outcome.as_ref().map_or(true, |outcome| outcome.misses() && !matches!(outcome, LayoutOutcome::LetGo(..))) {
             run.missed.push((laid.work, laid.field));
         }
@@ -1261,7 +1296,8 @@ impl QuadLayout {
         recorder::show_map(recorder, &work, &layout.map);
         recorder::show_tracing(recorder, &work, &layout);
         recorder::show_layout(recorder, &work, &layout);
-        Ok(LaidOut { work, field, layout, edge_length, quads, report, shape_let_go, released_alike })
+        let first_lengths = quantization::FirstLengths::default();
+        Ok(LaidOut { work, field, layout, edge_length, quads, report, shape_let_go, released_alike, first_lengths })
     }
 
     /// The rest of the chain on a piece laid out, the whole lengths and the
@@ -1283,7 +1319,8 @@ impl QuadLayout {
 
         let mut clock = Stopwatch::start();
         recorder.begin("quantization")?;
-        let request = self.quantization_request(config, quads)?;
+        let first = Some(laid.first_lengths.clone());
+        let request = quantization::Request { first, ..self.quantization_request(config, quads)? };
         let meshing = Meshing { input, work, layout, edge_length, relaxer: &self.relaxer, config };
         let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize_told(
             &layout.tmesh,
@@ -1357,6 +1394,7 @@ impl QuadLayout {
                 work_limit: (config.slow_work_limit > 0.0).then_some(config.slow_work_limit),
             }),
             experiment: quantization::Experiment::from_env()?.seeded(config.seed),
+            first: None,
         })
     }
 }

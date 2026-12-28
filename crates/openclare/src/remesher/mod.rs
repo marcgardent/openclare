@@ -21,6 +21,7 @@ use crate::recorder::{Recorder, Silent};
 use crate::spatial::Bvh;
 
 mod ahead;
+mod drafted;
 mod hard_edges;
 mod instant;
 mod integer_grid;
