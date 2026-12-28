@@ -819,10 +819,10 @@ impl QuadLayout {
             }
             let base = Self { locked_clearance: *clearance, ..self.clone() };
             let piece = Piece { config, ..piece };
-            // With a limit of threads, nothing is made ahead: it takes a thread
-            // of its own.
-            let drawn = piece.drawn() && !config.drafting();
-            let ahead = LayoutsAhead::new(drawn && threads::limit().is_none(), threads::count());
+            let ahead = LayoutsAhead::new(piece.drawn() && !config.drafting(), threads::count());
+            // Within a limit of threads, those of the tries made ahead are
+            // taken from the pool.
+            let _beside = threads::Beside::new(ahead.beside());
             let mut room = OnceLock::new();
             let ended = std::thread::scope(|scope| {
                 let _until = ahead.until_dropped();

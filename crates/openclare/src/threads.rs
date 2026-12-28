@@ -3,12 +3,12 @@
 //! By default, as many as the machine has: the parallel maps run on the
 //! shared pool of rayon, and the pieces of a mesh, the tries made ahead, the
 //! baked texels and the atlases on threads of their own. A host can set a
-//! [limit](set_limit) instead, which then holds for every computation: all
-//! the work of the engine goes to a pool of that many threads, while the
-//! thread that asked for it waits. So no more than that many threads are at
-//! work at once for one computation, at the price of the tries made ahead
-//! (see [`crate::remesher`]), which need a thread of their own. What comes
-//! out is the same whatever the limit.
+//! [limit](set_limit) instead, which then holds for every computation: the
+//! parallel work of the engine goes to a pool of that many threads, while the
+//! thread that asked for it waits. The tries made ahead (see
+//! [`crate::remesher`]) need threads of their own: the pool is that much
+//! smaller while they are made. So no more than the limit are at work at once
+//! for one computation. What comes out is the same whatever the limit.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,8 +20,11 @@ const STACK: usize = 8 << 20;
 /// 0 for none.
 static LIMIT: AtomicUsize = AtomicUsize::new(0);
 
-/// The pool of the limit last used.
-static POOL: Mutex<Option<Arc<rayon::ThreadPool>>> = Mutex::new(None);
+/// The threads of the limit that work beside the pool, not on it.
+static BESIDE: AtomicUsize = AtomicUsize::new(0);
+
+/// The pools made for the limit set, by their sizes.
+static POOLS: Mutex<Vec<Arc<rayon::ThreadPool>>> = Mutex::new(Vec::new());
 
 /// The threads the system reports.
 fn available() -> usize {
@@ -31,7 +34,11 @@ fn available() -> usize {
 /// Bounds the threads of the work begun from now on to `threads`, and no
 /// more than the machine has; 0 takes the bound away.
 pub fn set_limit(threads: usize) {
-    LIMIT.store(threads.min(available()), Ordering::Relaxed);
+    let threads = threads.min(available());
+    if LIMIT.swap(threads, Ordering::Relaxed) != threads {
+        // Those of the limit before end once the work under way on them has.
+        POOLS.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
 }
 
 /// The limit set by the host, `None` when there is none.
@@ -46,22 +53,44 @@ pub(crate) fn count() -> usize {
     limit().or_else(asked).unwrap_or_else(available).max(1)
 }
 
+/// The size of the pool of `limit`.
+fn size(limit: usize) -> usize {
+    limit.saturating_sub(BESIDE.load(Ordering::Relaxed)).max(1)
+}
+
 /// How many threads a parallel map runs on.
 pub(crate) fn width() -> usize {
-    limit().unwrap_or_else(rayon::current_num_threads).max(1)
+    limit().map_or_else(rayon::current_num_threads, size).max(1)
+}
+
+/// Threads of the limit kept for work beside the pool, while this is held.
+pub(crate) struct Beside(usize);
+
+impl Beside {
+    pub(crate) fn new(threads: usize) -> Self {
+        BESIDE.fetch_add(threads, Ordering::Relaxed);
+        Self(threads)
+    }
+}
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        BESIDE.fetch_sub(self.0, Ordering::Relaxed);
+    }
 }
 
 /// The pool of the limit set, `None` when there is none, or when no pool can
 /// be made (the shared one is then used).
 pub(crate) fn pool() -> Option<Arc<rayon::ThreadPool>> {
-    let limit = limit()?;
-    let mut kept = POOL.lock().unwrap_or_else(PoisonError::into_inner);
-    if kept.as_ref().is_none_or(|pool| pool.current_num_threads() != limit) {
-        // The one before ends once the work under way on it has.
-        let builder = rayon::ThreadPoolBuilder::new().num_threads(limit).stack_size(STACK);
-        *kept = builder.thread_name(|index| format!("openclare-{index}")).build().ok().map(Arc::new);
+    let size = size(limit()?);
+    let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(pool) = pools.iter().find(|pool| pool.current_num_threads() == size) {
+        return Some(Arc::clone(pool));
     }
-    kept.clone()
+    let builder = rayon::ThreadPoolBuilder::new().num_threads(size).stack_size(STACK);
+    let pool = builder.thread_name(|index| format!("openclare-{index}")).build().ok().map(Arc::new)?;
+    pools.push(Arc::clone(&pool));
+    Some(pool)
 }
 
 /// `work`, with its parallel maps on the threads allowed. Every use of rayon

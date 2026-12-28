@@ -146,6 +146,11 @@ impl<K: PartialEq + Copy, T: Send> Ahead<K, T> {
         Self { begun: Mutex::new(Vec::new()), over, most: threads.div_ceil(2).max(2) }
     }
 
+    /// The most threads at work on what is begun, beside that of the run.
+    pub(super) fn beside(&self) -> usize {
+        if self.is_open() { self.most - 1 } else { 0 }
+    }
+
     /// Whether anything can be begun.
     pub(super) fn is_open(&self) -> bool {
         !self.over.is_set()
