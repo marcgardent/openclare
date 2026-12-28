@@ -265,6 +265,25 @@ fn a_hard_edge_found_is_a_full_crease_whatever_its_angle() {
 }
 
 #[test]
+fn a_rounded_edge_gets_no_crease_here_and_there() {
+    // A box with tight round edges, and no line for the quads to follow.
+    // Before the fit, two edges far apart look like folds.
+    const POWER: i32 = 24;
+    let mut source = primitives::icosphere(5);
+    for p in &mut source.positions {
+        let power = |x: f64| x.abs().powi(POWER);
+        *p /= (power(p.x) + power(p.y) + power(p.z)).powf(1.0 / f64::from(POWER));
+    }
+    let config = RemeshConfig {
+        edge_angle: None,
+        fitter: Kind::LimitSurface,
+        ..RemeshConfig::for_organic(Target::QuadCount(300))
+    };
+    let (_, report) = config.remesh_guided(&source, &Guides::default()).unwrap();
+    assert!(report.creases.is_empty(), "{:?}", report.creases);
+}
+
+#[test]
 fn neither_fitter_moves_a_vertex_on_a_drawn_curve() {
     let source = primitives::icosphere(5);
     let height: f64 = 0.35;

@@ -46,12 +46,33 @@ pub(super) fn settle(
     // keeps the creases it was fitted with.
     let subdivided = fitted_subdivided(volume_fit, fitter);
     let lines_of = |mesh: &mut PolyMesh| lines_of(mesh, input, work, &surface, guide.as_ref(), subdivided);
-    let before = subdivided.then(|| lines_of(mesh));
+    let mut before = subdivided.then(|| lines_of(mesh));
     if volume_fit > 0.0 {
         recorder.record("relaxation/quads", Shape::Polygons(mesh));
         recorder.begin("fitting")?;
-        let creases = before.as_ref().map_or(&[][..], |lines| &lines.creases);
-        fitting::create(fitter).fit(mesh, input, &surface, guide.as_ref(), creases, volume_fit);
+        let fitter = fitting::create(fitter);
+        let fit = |mesh: &mut PolyMesh, creases: &[Crease]| {
+            fitter.fit(mesh, input, &surface, guide.as_ref(), creases, volume_fit);
+        };
+        if let Some(lines) = &mut before {
+            // Weights short of a full crease come and go along a line of
+            // edges that runs beside a hard edge, not on it, and each stretch
+            // that has one stands out once subdivided. They are read on the
+            // mesh once fitted, whose vertices are off the surface there:
+            // then it is fitted again with them.
+            lines.creases.retain(|&(_, weight)| weight >= 1.0);
+            let full: Vec<[u32; 2]> = lines.creases.iter().map(|&(edge, _)| edge).collect();
+            let mut fitted = mesh.clone();
+            fit(&mut fitted, &lines.creases);
+            lines.creases = Creases::default().mark(&fitted, input, &surface, &full);
+            if lines.creases.len() == full.len() {
+                *mesh = fitted;
+            } else {
+                fit(mesh, &lines.creases);
+            }
+        } else {
+            fit(mesh, &[]);
+        }
     }
     let lines = before.unwrap_or_else(|| lines_of(mesh));
     Ok((lines, guide))

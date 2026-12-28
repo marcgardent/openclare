@@ -355,7 +355,7 @@ Fields of `call-<name>.json`:
 - **ALG-124** With `volume_fit`, the vertices then leave the surface, along their normals, until as much of the mesh is above it as below, and the mesh keeps the volume of the shape; 0 leaves them on the surface.
 - **ALG-125** A vertex moves at most a quarter of its shortest edge, or half of it with the fitter `limit-surface`; a face that folds or tilts more than 20° goes back; vertices on hard edges and borders do not move.
 - **ALG-126** The fitter `limit-surface` fits the limit surface of the Catmull-Clark subdivision instead of the faces: the surface Blender's Subdivision Surface shows, two levels deep, with the creases of ALG-127 and ALG-128.
-- **ALG-167** The creases are then set before the fitting, and given with the mesh as they were: the two are a pair.
+- **ALG-167** The full creases are then set before the fitting. The weights short of 1 are read once the mesh is fitted with those, then it is fitted again, from where it was, with them all. The creases are given with the mesh as they were fitted: the two are a pair.
 
 ### Creases
 
