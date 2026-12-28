@@ -1,14 +1,22 @@
-"""The preferences of the add-on: where its panel is (`place`), and the
-experimental features shown (`experimental`)."""
+"""The preferences of the add-on: where its panel is (`place`), the
+experimental features shown (`experimental`), and the threads the engine
+computes on."""
+
+import os
 
 import bpy
 
+from ..base import engine
 from . import experimental, place
 from .experimental import ALPHA, BETA, ICON, STABLE
 
 
 def moved(preferences, context):
     place.apply()
+
+
+def threads_changed(preferences, context):
+    engine.set_threads(preferences.threads)
 
 
 class OpenclarePreferences(bpy.types.AddonPreferences):
@@ -42,16 +50,30 @@ class OpenclarePreferences(bpy.types.AddonPreferences):
         default=STABLE,
         update=experimental.toggled,
     )
+    threads: bpy.props.IntProperty(
+        name="Threads",
+        description="Most threads openclare computes on, from the next computation on. 0: automatic, all the "
+        "threads of the machine. Fewer leave the machine to other work; the meshes are the same",
+        default=0,
+        min=0,
+        max=os.cpu_count() or 1,
+        update=threads_changed,
+    )
 
     def draw(self, context):
         layout = self.layout
         layout.use_property_split = True
         layout.row().prop(self, "panel_place", expand=True)
         layout.row().prop(self, "features", expand=True)
+        layout.prop(self, "threads")
 
 
 def register():
     bpy.utils.register_class(OpenclarePreferences)
+    # What was saved; none where the add-on is registered by a script.
+    addon = bpy.context.preferences.addons.get(experimental.ADDON)
+    saved = 0 if addon is None or addon.preferences is None else addon.preferences.threads
+    engine.set_threads(saved)
 
 
 def unregister():

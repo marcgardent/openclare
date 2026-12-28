@@ -4,6 +4,7 @@
 //! Blender's QuadriFlow, anything that writes polygons) goes through
 //! [`measure`], so that "better" is a number rather than an impression.
 
+use crate::threads::pooled;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -478,21 +479,23 @@ fn thin_parts(source: &TriMesh, mesh: &PolyMesh, quad_edge: f64, metrics: &mut M
         .collect();
     let sheet = crate::sizing::Curvature::default().sheet;
     let output = Bvh::build(&triangles);
-    let found: Vec<Option<(f64, Option<f64>)>> = source
-        .positions
-        .par_iter()
-        .enumerate()
-        .map(|(v, &p)| {
-            let (across, width, girth) = (thickness.across[v], thickness.width[v], thickness.girth[v]);
-            if across >= quad_edge {
-                return None;
-            }
-            let hit = output.closest_point(p)?;
-            let edge = edge_of[face_of[hit.triangle as usize]];
-            let around = (width <= sheet * across && girth.is_finite() && edge > 0.0).then(|| girth / edge);
-            Some((hit.distance_squared.sqrt(), around))
-        })
-        .collect();
+    let found: Vec<Option<(f64, Option<f64>)>> = pooled(|| {
+        source
+            .positions
+            .par_iter()
+            .enumerate()
+            .map(|(v, &p)| {
+                let (across, width, girth) = (thickness.across[v], thickness.width[v], thickness.girth[v]);
+                if across >= quad_edge {
+                    return None;
+                }
+                let hit = output.closest_point(p)?;
+                let edge = edge_of[face_of[hit.triangle as usize]];
+                let around = (width <= sheet * across && girth.is_finite() && edge > 0.0).then(|| girth / edge);
+                Some((hit.distance_squared.sqrt(), around))
+            })
+            .collect()
+    });
     // Quads round are told by area, a source being cut more finely where
     // it has more detail: each vertex for a third of its triangles.
     let mut areas = vec![0.0; source.positions.len()];
@@ -681,14 +684,16 @@ impl SharpEdges {
 
     fn features(&self, source: &TriMesh, topology: &Topology, quad_edge: f64) -> Vec<FeatureEdge> {
         let creased = self.creased(source, topology);
-        let candidates: Vec<FeatureEdge> = creased
-            .par_iter()
-            .filter_map(|&h| {
-                let angle = self.turn_at_scale(source, topology, h, quad_edge)?;
-                let (a, b) = half_edge_vertices(source, h);
-                Some(FeatureEdge { ends: [a, b], angle })
-            })
-            .collect();
+        let candidates: Vec<FeatureEdge> = pooled(|| {
+            creased
+                .par_iter()
+                .filter_map(|&h| {
+                    let angle = self.turn_at_scale(source, topology, h, quad_edge)?;
+                    let (a, b) = half_edge_vertices(source, h);
+                    Some(FeatureEdge { ends: [a, b], angle })
+                })
+                .collect()
+        });
 
         // The lines, and the edges on those that span too little dropped.
         let gap = self.gap * quad_edge;
@@ -822,18 +827,20 @@ impl SharpEdges {
         // Which of them an edge of the mesh runs along.
         let cos_parallel = self.parallel.to_radians().cos();
         let edges = self.sharp_edges_of(mesh, connectivity);
-        let alone: Vec<bool> = samples
-            .par_iter()
-            .map(|&(point, along, _, angle)| {
-                edges.as_ref().is_some_and(|(edges, shape)| {
-                    let runs_along = |s: u32| {
-                        let (direction, dihedral) = shape[s as usize];
-                        direction.dot(along).abs() >= cos_parallel && dihedral >= self.sharpness * angle
-                    };
-                    edges.closest_point_where(point, spacing, runs_along).is_some()
+        let alone: Vec<bool> = pooled(|| {
+            samples
+                .par_iter()
+                .map(|&(point, along, _, angle)| {
+                    edges.as_ref().is_some_and(|(edges, shape)| {
+                        let runs_along = |s: u32| {
+                            let (direction, dihedral) = shape[s as usize];
+                            direction.dot(along).abs() >= cos_parallel && dihedral >= self.sharpness * angle
+                        };
+                        edges.closest_point_where(point, spacing, runs_along).is_some()
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        });
 
         // Two creases side by side, closer than `beside` quad edges, are one
         // at the size of the quads (the two sides of a groove or of a thin
@@ -1735,8 +1742,9 @@ fn fidelity(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh, diagonal: f64, met
     // sums as one at a time.)
     let samples: Vec<Vec3> =
         mesh.positions.iter().copied().chain(mesh.faces.iter().map(|face| centroid(mesh, face))).collect();
-    let there: Vec<Option<f64>> =
-        samples.par_iter().map(|&sample| surface.closest_point(sample).map(|hit| hit.distance_squared)).collect();
+    let there: Vec<Option<f64>> = pooled(|| {
+        samples.par_iter().map(|&sample| surface.closest_point(sample).map(|hit| hit.distance_squared)).collect()
+    });
     there.into_iter().flatten().for_each(&mut record);
     // ... and back, which is what catches a missing piece.
     let output = Bvh::build(&mesh.triangulated());
@@ -1746,12 +1754,14 @@ fn fidelity(source: &TriMesh, surface: &Bvh, mesh: &PolyMesh, diagonal: f64, met
             referenced[v as usize] = true;
         }
     }
-    let back: Vec<Option<f64>> = source
-        .positions
-        .par_iter()
-        .enumerate()
-        .map(|(v, &p)| if referenced[v] { output.closest_point(p).map(|hit| hit.distance_squared) } else { None })
-        .collect();
+    let back: Vec<Option<f64>> = pooled(|| {
+        source
+            .positions
+            .par_iter()
+            .enumerate()
+            .map(|(v, &p)| if referenced[v] { output.closest_point(p).map(|hit| hit.distance_squared) } else { None })
+            .collect()
+    });
     back.into_iter().flatten().for_each(&mut record);
 
     metrics.hausdorff = worst / diagonal;
@@ -1848,12 +1858,16 @@ fn missing_by_face(source: &TriMesh, mesh: &PolyMesh, samples: usize, seed: u64)
         .flat_map(|f| std::iter::repeat_n(f, mesh.faces[f as usize].len().saturating_sub(2)))
         .collect();
     let scale = 100.0 / bounding_diagonal(source);
-    points
-        .par_iter()
-        .filter_map(|&p| {
-            surface.closest_point(p).map(|hit| (scale * hit.distance_squared.sqrt(), face_of[hit.triangle as usize]))
-        })
-        .collect()
+    pooled(|| {
+        points
+            .par_iter()
+            .filter_map(|&p| {
+                surface
+                    .closest_point(p)
+                    .map(|hit| (scale * hit.distance_squared.sqrt(), face_of[hit.triangle as usize]))
+            })
+            .collect()
+    })
 }
 
 /// What `mesh`, a subdivision level, misses of `source` over each face of

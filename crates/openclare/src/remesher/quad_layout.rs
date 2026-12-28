@@ -8,6 +8,7 @@ use crate::recorder::Recorder;
 use crate::relax::Squaring;
 use crate::spatial::Bvh;
 use crate::stop::Stop;
+use crate::threads::pooled;
 
 use super::drafted;
 use super::hard_edges::{HardEdgeFinder, Prepared, Stitched};
@@ -159,23 +160,25 @@ impl Remesher for QuadLayout {
         }
         let asked = self.ask_pieces(surface, pieces, guides, config)?;
         let curves = curves_by_piece(pieces, guides.curves);
-        let found: Vec<Option<HardEdges>> = stitched
-            .each
-            .par_iter_mut()
-            .zip(pieces.par_iter())
-            .zip(asked.shares.par_iter())
-            .zip(curves.par_iter())
-            .map(|(((prepared, (piece, origin)), share), (curves, _))| {
-                let share = (*share)?;
-                let density: Option<Vec<f64>> =
-                    guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
-                let piece_guides = Guides { density: density.as_deref(), curves, ..*guides };
-                let piece_config = asked.config_of(config, share);
-                // A piece the chain could not size is not meshed either.
-                let least = self.least_for(piece, asked.area);
-                piece_edges(prepared, piece, &piece_config, &piece_guides, least).ok()
-            })
-            .collect();
+        let found: Vec<Option<HardEdges>> = pooled(|| {
+            stitched
+                .each
+                .par_iter_mut()
+                .zip(pieces.par_iter())
+                .zip(asked.shares.par_iter())
+                .zip(curves.par_iter())
+                .map(|(((prepared, (piece, origin)), share), (curves, _))| {
+                    let share = (*share)?;
+                    let density: Option<Vec<f64>> =
+                        guides.density.map(|density| origin.iter().map(|&v| density[v as usize]).collect());
+                    let piece_guides = Guides { density: density.as_deref(), curves, ..*guides };
+                    let piece_config = asked.config_of(config, share);
+                    // A piece the chain could not size is not meshed either.
+                    let least = self.least_for(piece, asked.area);
+                    piece_edges(prepared, piece, &piece_config, &piece_guides, least).ok()
+                })
+                .collect()
+        });
         let mut all = HardEdges::default();
         for (found, (_, origin)) in found.into_iter().zip(pieces) {
             let Some(found) = found else { continue };

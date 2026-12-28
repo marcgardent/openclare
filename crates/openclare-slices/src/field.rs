@@ -16,6 +16,7 @@
 //! Where the vote is not settled, or crosses that flow at a right angle
 //! (which makes its sign a toss-up), the flow itself leads.
 
+use openclare::threads::pooled;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -135,13 +136,21 @@ fn refined(mesh: &TriMesh, edges: &Edges, found: &Vote, settings: &FieldSettings
     won.sort_unstable();
     won.dedup();
     let reach = settings.refining_reach.to_radians();
-    let found_axes: Vec<Vec<(u32, Vec3)>> = won
-        .par_iter()
-        .map(|&w| {
-            let wanted = |f: usize| found.winner[f] == Some(w);
-            crate::contours::axes(mesh, edges, found.directions[w as usize], settings.refining_planes, reach, &wanted)
-        })
-        .collect();
+    let found_axes: Vec<Vec<(u32, Vec3)>> = pooled(|| {
+        won.par_iter()
+            .map(|&w| {
+                let wanted = |f: usize| found.winner[f] == Some(w);
+                crate::contours::axes(
+                    mesh,
+                    edges,
+                    found.directions[w as usize],
+                    settings.refining_planes,
+                    reach,
+                    &wanted,
+                )
+            })
+            .collect()
+    });
     for list in found_axes {
         for (f, axis) in list {
             out[f as usize] = Some(axis);

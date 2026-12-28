@@ -32,7 +32,9 @@ blocks *Input* and *Remesh*, then the button; *Shading*, under it, says how the 
 are shaded ([SHADING.md](SHADING.md)). An object openclare is not used on shows
 nothing of it there: the entry *openclare* of the menu *Add Modifier* starts it. *Show openclare In*,
 in the preferences of the add-on, puts the panel on the tab of the mesh (*Object Data*) or in the
-sidebar of the 3D viewport (N, tab *openclare*) instead; there it is always shown. The × in the header
+sidebar of the 3D viewport (N, tab *openclare*) instead; there it is always shown. *Threads*, there
+too, bounds the threads openclare computes on, to leave the machine to other work: 0, the default,
+is automatic, all of them; the meshes are the same, and take longer. The × in the header
 of the panel removes openclare from the object, its settings and its models with it: the mesh and the
 curves drawn on it stay.
 

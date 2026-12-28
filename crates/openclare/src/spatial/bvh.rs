@@ -1,5 +1,6 @@
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
+use crate::threads::pooled;
 
 const LEAF_SIZE: usize = 4;
 
@@ -75,7 +76,7 @@ impl Building<'_> {
         let mut on_left = || self.node(left, below_left, first + 2, order_left, start);
         let mut on_right = || self.node(right, below_right, first + 2 + under_left, order_right, start + middle);
         if count > AT_ONCE {
-            rayon::join(on_left, on_right);
+            pooled(|| rayon::join(on_left, on_right));
         } else {
             on_left();
             on_right();

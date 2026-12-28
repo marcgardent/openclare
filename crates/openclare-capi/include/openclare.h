@@ -61,6 +61,22 @@ extern "C" {
 const char *openclare_version(void);
 
 /* ------------------------------------------------------------------------ */
+/* Threads                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/*
+ * Bounds the threads of every computation begun from now on, by any thread, to
+ * `threads` (and no more than the machine has); 0, the default, takes the
+ * bound away, and the engine then takes what the environment variable
+ * OPENCLARE_THREADS says for the work it shares out itself, or all the threads
+ * of the machine. While set, it wins over that variable. With a bound, the
+ * parallel work runs on a pool of that many threads while the thread that
+ * asked for it waits; no result changes. The bound holds for each computation:
+ * two run at the same time each add the work of their own thread.
+ */
+void openclare_set_threads(size_t threads);
+
+/* ------------------------------------------------------------------------ */
 /* Remeshing                                                                */
 /* ------------------------------------------------------------------------ */
 

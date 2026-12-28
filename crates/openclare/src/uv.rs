@@ -25,7 +25,10 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
+use rayon::prelude::*;
+
 use crate::mesh::PolyMesh;
+use crate::threads::pooled;
 
 /// What [`unfold`] gives.
 #[derive(Clone, Debug, Default)]
@@ -291,12 +294,16 @@ impl<'a> Islands<'a> {
         // that ends up nearest to a square is kept.
         let sheets =
             [1.05, 1.2, 1.35, 1.5, 1.7].map(|room: f64| ((room * total as f64).sqrt().ceil() as usize).max(widest));
-        let packed: Vec<(Vec<[usize; 3]>, usize)> = std::thread::scope(|scope| {
-            let (shapes, order) = (&shapes, &order);
-            let trials: Vec<_> =
-                sheets.iter().map(|&sheet| scope.spawn(move || Sheet::new(sheet).pack(shapes, order))).collect();
-            trials.into_iter().map(|trial| trial.join().expect("an atlas packed without a panic")).collect()
-        });
+        let pack = |sheet: usize| Sheet::new(sheet).pack(&shapes, &order);
+        let packed: Vec<(Vec<[usize; 3]>, usize)> = if crate::threads::limit().is_some() {
+            pooled(|| sheets.par_iter().map(|&sheet| pack(sheet)).collect())
+        } else {
+            std::thread::scope(|scope| {
+                let pack = &pack;
+                let trials: Vec<_> = sheets.iter().map(|&sheet| scope.spawn(move || pack(sheet))).collect();
+                trials.into_iter().map(|trial| trial.join().expect("an atlas packed without a panic")).collect()
+            })
+        };
         let (corner_of, side) = packed.into_iter().min_by_key(|&(_, side)| side).expect("there are widths to try");
         Packing {
             // Half a cell of margin round the sheet.

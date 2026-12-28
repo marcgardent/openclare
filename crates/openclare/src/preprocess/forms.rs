@@ -37,6 +37,7 @@
 //! of the detail long, each edge of the forms then turned some 19°, under
 //! the angle of a hard edge whatever the scale, and a cube kept none.
 
+use crate::threads::pooled;
 use std::collections::HashSet;
 
 use rayon::prelude::*;
@@ -165,12 +166,15 @@ pub fn forms_until(source: &TriMesh, detail: f64, held: &[bool], stop: &Stop) ->
     let mut mesh = sharpened(mesh, &pinned, detail, &border_segments, stop)?;
     // The forms brought back into the envelope, each vertex with the room
     // of the point it was nearest to before the smoothing.
-    mesh.positions.par_iter_mut().for_each(|p| {
-        let room = start.closest_point(*p).map_or(0.0, |hit| room[hit.triangle as usize]);
-        *p = within(&surface, *p, room);
+    pooled(|| {
+        mesh.positions.par_iter_mut().for_each(|p| {
+            let room = start.closest_point(*p).map_or(0.0, |hit| room[hit.triangle as usize]);
+            *p = within(&surface, *p, room);
+        })
     });
     stop.check()?;
-    let on_source = mesh.positions.par_iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect();
+    let on_source =
+        pooled(|| mesh.positions.par_iter().map(|&p| surface.closest_point(p).map_or(p, |hit| hit.point)).collect());
     Ok(Forms { mesh, on_source })
 }
 
@@ -317,58 +321,64 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool], stop: &Stop) -> Result
     for _ in 0..NORMAL_PASSES {
         // The mean normal of the patch of half the detail around each face,
         // and how uneven it is: the farthest its normals turn from it.
-        let patches: Vec<(Vec3, f64)> = (0..count)
-            .into_par_iter()
-            .map_init(Found::default, |found, f| {
-                if stop.is_set() {
-                    return (Vec3::ZERO, 0.0);
-                }
-                let found = faces.around(f, patch, found);
-                let mean = found
-                    .iter()
-                    .fold(Vec3::ZERO, |sum, &g| sum + faces.normals[g as usize] * faces.areas[g as usize])
-                    .normalize_or_zero();
-                let uneven = found.iter().map(|&g| (faces.normals[g as usize] - mean).length()).fold(0.0, f64::max);
-                (mean, uneven)
-            })
-            .collect();
+        let patches: Vec<(Vec3, f64)> = pooled(|| {
+            (0..count)
+                .into_par_iter()
+                .map_init(Found::default, |found, f| {
+                    if stop.is_set() {
+                        return (Vec3::ZERO, 0.0);
+                    }
+                    let found = faces.around(f, patch, found);
+                    let mean = found
+                        .iter()
+                        .fold(Vec3::ZERO, |sum, &g| sum + faces.normals[g as usize] * faces.areas[g as usize])
+                        .normalize_or_zero();
+                    let uneven = found.iter().map(|&g| (faces.normals[g as usize] - mean).length()).fold(0.0, f64::max);
+                    (mean, uneven)
+                })
+                .collect()
+        });
         // The guide of each face: the mean of the evenest patch it is in,
         // that is of the patches centred within half the detail of it.
-        let guides: Vec<Vec3> = (0..count)
-            .into_par_iter()
-            .map_init(Found::default, |found, f| {
-                if stop.is_set() {
-                    return Vec3::ZERO;
-                }
-                let found = faces.around(f, patch, found);
-                let best = found
-                    .iter()
-                    .min_by(|&&a, &&b| patches[a as usize].1.total_cmp(&patches[b as usize].1))
-                    .copied()
-                    .unwrap_or(f as u32);
-                patches[best as usize].0
-            })
-            .collect();
-        let normals: Vec<Vec3> = (0..count)
-            .into_par_iter()
-            .map_init(Found::default, |found, f| {
-                if stop.is_set() {
-                    return Vec3::ZERO;
-                }
-                let found = faces.around(f, reach, found);
-                let filtered = found.iter().fold(Vec3::ZERO, |sum, &g| {
-                    let g = g as usize;
-                    let apart = (faces.centres[g] - faces.centres[f]).length_squared();
-                    let turned = (guides[g] - guides[f]).length_squared();
-                    let weight = faces.areas[g]
-                        * (-apart / (2.0 * space_width * space_width)).exp()
-                        * (-turned / (2.0 * TURN_WIDTH * TURN_WIDTH)).exp();
-                    sum + faces.normals[g] * weight
-                });
-                let filtered = filtered.normalize_or_zero();
-                if filtered == Vec3::ZERO { faces.normals[f] } else { filtered }
-            })
-            .collect();
+        let guides: Vec<Vec3> = pooled(|| {
+            (0..count)
+                .into_par_iter()
+                .map_init(Found::default, |found, f| {
+                    if stop.is_set() {
+                        return Vec3::ZERO;
+                    }
+                    let found = faces.around(f, patch, found);
+                    let best = found
+                        .iter()
+                        .min_by(|&&a, &&b| patches[a as usize].1.total_cmp(&patches[b as usize].1))
+                        .copied()
+                        .unwrap_or(f as u32);
+                    patches[best as usize].0
+                })
+                .collect()
+        });
+        let normals: Vec<Vec3> = pooled(|| {
+            (0..count)
+                .into_par_iter()
+                .map_init(Found::default, |found, f| {
+                    if stop.is_set() {
+                        return Vec3::ZERO;
+                    }
+                    let found = faces.around(f, reach, found);
+                    let filtered = found.iter().fold(Vec3::ZERO, |sum, &g| {
+                        let g = g as usize;
+                        let apart = (faces.centres[g] - faces.centres[f]).length_squared();
+                        let turned = (guides[g] - guides[f]).length_squared();
+                        let weight = faces.areas[g]
+                            * (-apart / (2.0 * space_width * space_width)).exp()
+                            * (-turned / (2.0 * TURN_WIDTH * TURN_WIDTH)).exp();
+                        sum + faces.normals[g] * weight
+                    });
+                    let filtered = filtered.normalize_or_zero();
+                    if filtered == Vec3::ZERO { faces.normals[f] } else { filtered }
+                })
+                .collect()
+        });
         stop.check()?;
         faces.normals = normals;
     }
@@ -383,23 +393,24 @@ fn smooth(mesh: &mut TriMesh, detail: f64, held: &[bool], stop: &Stop) -> Result
     }
     for _ in 0..VERTEX_PASSES {
         stop.check()?;
-        let centres: Vec<Vec3> = (0..count).into_par_iter().map(|f| centre_of(mesh, f)).collect();
-        let moved: Vec<Vec3> = mesh
-            .positions
-            .par_iter()
-            .zip(&around_vertex)
-            .zip(held)
-            .map(|((&p, around), &held)| {
-                if around.is_empty() || held {
-                    return p;
-                }
-                let shift = around.iter().fold(Vec3::ZERO, |sum, &f| {
-                    let (n, c) = (normals[f as usize], centres[f as usize]);
-                    sum + n * n.dot(c - p)
-                });
-                p + shift / around.len() as f64
-            })
-            .collect();
+        let centres: Vec<Vec3> = pooled(|| (0..count).into_par_iter().map(|f| centre_of(mesh, f)).collect());
+        let moved: Vec<Vec3> = pooled(|| {
+            mesh.positions
+                .par_iter()
+                .zip(&around_vertex)
+                .zip(held)
+                .map(|((&p, around), &held)| {
+                    if around.is_empty() || held {
+                        return p;
+                    }
+                    let shift = around.iter().fold(Vec3::ZERO, |sum, &f| {
+                        let (n, c) = (normals[f as usize], centres[f as usize]);
+                        sum + n * n.dot(c - p)
+                    });
+                    p + shift / around.len() as f64
+                })
+                .collect()
+        });
         mesh.positions = moved;
     }
     Ok(())
@@ -512,87 +523,90 @@ fn creases_of(mesh: &TriMesh, held: &[bool], detail: f64, stop: &Stop) -> Vec<Op
     }
     let crease = CREASE_ANGLE.to_radians().cos();
     let on_side = ON_SIDE_ANGLE.to_radians().cos();
-    (0..mesh.positions.len())
-        .into_par_iter()
-        .map(|v| {
-            let p = mesh.positions[v];
-            if stop.is_set() || held[v] || around_vertex[v].is_empty() {
-                return None;
-            }
-            // The faces of the two rings round the vertex.
-            let mut faces: Vec<u32> = Vec::new();
-            for &f in &around_vertex[v] {
-                for &w in &mesh.triangles[f as usize] {
-                    for &g in &around_vertex[w as usize] {
-                        if !faces.contains(&g) {
-                            faces.push(g);
+    pooled(|| {
+        (0..mesh.positions.len())
+            .into_par_iter()
+            .map(|v| {
+                let p = mesh.positions[v];
+                if stop.is_set() || held[v] || around_vertex[v].is_empty() {
+                    return None;
+                }
+                // The faces of the two rings round the vertex.
+                let mut faces: Vec<u32> = Vec::new();
+                for &f in &around_vertex[v] {
+                    for &w in &mesh.triangles[f as usize] {
+                        for &g in &around_vertex[w as usize] {
+                            if !faces.contains(&g) {
+                                faces.push(g);
+                            }
                         }
                     }
                 }
-            }
-            let mean = faces.iter().fold(Vec3::ZERO, |sum, &f| sum + normals[f as usize]).normalize_or_zero();
-            let farthest = |from: &dyn Fn(Vec3) -> f64| {
-                faces.iter().map(|&f| normals[f as usize]).min_by(|a, b| from(*a).total_cmp(&from(*b)))
-            };
-            // Seeds of the sides: the face that turns most from the mean,
-            // then the one that turns most from it.
-            let first = farthest(&|n| n.dot(mean))?;
-            let second = farthest(&|n| n.dot(first))?;
-            if first.dot(second) > crease {
-                return None;
-            }
-            let mut seeds = vec![first, second];
-            // A third side, out of the plane of the first two: a corner.
-            let across = first.cross(second).normalize_or_zero();
-            if let Some(third) = farthest(&|n| n.dot(first).max(n.dot(second)))
-                && third.dot(first).max(third.dot(second)) < crease
-                && third.dot(across).abs() > 0.35
-            {
-                seeds.push(third);
-            }
-            // Each side as a plane: the mean normal and offset of its faces.
-            let mut planes = Vec::new();
-            for seed in &seeds {
-                let side: Vec<usize> =
-                    faces.iter().map(|&f| f as usize).filter(|&f| normals[f].dot(*seed) > on_side).collect();
-                if side.len() < 2 {
+                let mean = faces.iter().fold(Vec3::ZERO, |sum, &f| sum + normals[f as usize]).normalize_or_zero();
+                let farthest = |from: &dyn Fn(Vec3) -> f64| {
+                    faces.iter().map(|&f| normals[f as usize]).min_by(|a, b| from(*a).total_cmp(&from(*b)))
+                };
+                // Seeds of the sides: the face that turns most from the mean,
+                // then the one that turns most from it.
+                let first = farthest(&|n| n.dot(mean))?;
+                let second = farthest(&|n| n.dot(first))?;
+                if first.dot(second) > crease {
                     return None;
                 }
-                let normal = side.iter().fold(Vec3::ZERO, |sum, &f| sum + normals[f]).normalize_or_zero();
-                let offset = side.iter().map(|&f| normal.dot(centres[f])).sum::<f64>() / side.len() as f64;
-                planes.push((normal, offset));
-            }
-            let on_crease = match planes[..] {
-                [(n1, d1), (n2, d2)] => {
-                    // The point of the line where the planes meet nearest to p.
-                    let direction = n1.cross(n2);
-                    let squared = direction.length_squared();
-                    if squared < 1e-12 {
+                let mut seeds = vec![first, second];
+                // A third side, out of the plane of the first two: a corner.
+                let across = first.cross(second).normalize_or_zero();
+                if let Some(third) = farthest(&|n| n.dot(first).max(n.dot(second)))
+                    && third.dot(first).max(third.dot(second)) < crease
+                    && third.dot(across).abs() > 0.35
+                {
+                    seeds.push(third);
+                }
+                // Each side as a plane: the mean normal and offset of its faces.
+                let mut planes = Vec::new();
+                for seed in &seeds {
+                    let side: Vec<usize> =
+                        faces.iter().map(|&f| f as usize).filter(|&f| normals[f].dot(*seed) > on_side).collect();
+                    if side.len() < 2 {
                         return None;
                     }
-                    let on_line = (n2.cross(direction) * d1 + direction.cross(n1) * d2) / squared;
-                    on_line + direction * (direction.dot(p - on_line) / squared)
+                    let normal = side.iter().fold(Vec3::ZERO, |sum, &f| sum + normals[f]).normalize_or_zero();
+                    let offset = side.iter().map(|&f| normal.dot(centres[f])).sum::<f64>() / side.len() as f64;
+                    planes.push((normal, offset));
                 }
-                [(n1, d1), (n2, d2), (n3, d3)] => {
-                    let det = n1.dot(n2.cross(n3));
-                    if det.abs() < 1e-6 {
-                        return None;
+                let on_crease = match planes[..] {
+                    [(n1, d1), (n2, d2)] => {
+                        // The point of the line where the planes meet nearest to p.
+                        let direction = n1.cross(n2);
+                        let squared = direction.length_squared();
+                        if squared < 1e-12 {
+                            return None;
+                        }
+                        let on_line = (n2.cross(direction) * d1 + direction.cross(n1) * d2) / squared;
+                        on_line + direction * (direction.dot(p - on_line) / squared)
                     }
-                    (n2.cross(n3) * d1 + n3.cross(n1) * d2 + n1.cross(n2) * d3) / det
+                    [(n1, d1), (n2, d2), (n3, d3)] => {
+                        let det = n1.dot(n2.cross(n3));
+                        if det.abs() < 1e-6 {
+                            return None;
+                        }
+                        (n2.cross(n3) * d1 + n3.cross(n1) * d2 + n1.cross(n2) * d3) / det
+                    }
+                    _ => return None,
+                };
+                let reach = on_crease.distance(p);
+                if reach > 0.5 * detail {
+                    return None;
                 }
-                _ => return None,
-            };
-            let reach = on_crease.distance(p);
-            if reach > 0.5 * detail {
-                return None;
-            }
-            let side = planes.iter().min_by(|a, b| (a.0.dot(p) - a.1).abs().total_cmp(&(b.0.dot(p) - b.1).abs()))?.0;
-            if around_vertex[v].iter().all(|&f| normals[f as usize].dot(side) > on_side) {
-                return None;
-            }
-            Some(Beside { on_crease, reach, corner: planes.len() == 3 })
-        })
-        .collect()
+                let side =
+                    planes.iter().min_by(|a, b| (a.0.dot(p) - a.1).abs().total_cmp(&(b.0.dot(p) - b.1).abs()))?.0;
+                if around_vertex[v].iter().all(|&f| normals[f as usize].dot(side) > on_side) {
+                    return None;
+                }
+                Some(Beside { on_crease, reach, corner: planes.len() == 3 })
+            })
+            .collect()
+    })
 }
 
 /// The creases of `mesh` as curves, from the vertices beside them: the

@@ -4,6 +4,7 @@
 //!
 //! The stage is a [`Relaxer`]; chains get one from [`create`].
 
+use crate::threads::pooled;
 use std::fmt;
 use std::str::FromStr;
 
@@ -257,38 +258,42 @@ pub fn relax(mesh: &mut PolyMesh, surface: &Bvh, features: Option<&Features>, it
     let on_line = |p: Vec3| features.and_then(|f| f.lines.closest_point(p)).map_or(p, |hit| hit.point);
 
     for _ in 0..iterations {
-        let smoothed: Vec<Vec3> = (0..n)
-            .into_par_iter()
-            .map(|v| {
-                let p = mesh.positions[v];
-                let mean_of = |keep: &dyn Fn(u32) -> bool| {
-                    let (sum, count) = neighbors[v]
-                        .iter()
-                        .filter(|&&nb| keep(nb))
-                        .fold((Vec3::ZERO, 0usize), |(s, c), &nb| (s + mesh.positions[nb as usize], c + 1));
-                    (count > 0).then(|| sum / count as f64)
-                };
-                match kind[v] {
-                    Hold::Pinned => p,
-                    Hold::Free => mean_of(&|_| true).map_or(p, |mean| on_surface(0.5 * (p + mean))),
-                    // Only its neighbours along the line pull it; the others
-                    // would drag it across.
-                    Hold::Line => {
-                        let along = |nb: u32| kind[nb as usize] != Hold::Free;
-                        let is_inner = neighbors[v].iter().filter(|&&nb| along(nb)).count() >= 2;
-                        match mean_of(&along).filter(|_| is_inner) {
-                            Some(mean) => on_line(0.5 * (p + mean)),
-                            None => p,
+        let smoothed: Vec<Vec3> = pooled(|| {
+            (0..n)
+                .into_par_iter()
+                .map(|v| {
+                    let p = mesh.positions[v];
+                    let mean_of = |keep: &dyn Fn(u32) -> bool| {
+                        let (sum, count) = neighbors[v]
+                            .iter()
+                            .filter(|&&nb| keep(nb))
+                            .fold((Vec3::ZERO, 0usize), |(s, c), &nb| (s + mesh.positions[nb as usize], c + 1));
+                        (count > 0).then(|| sum / count as f64)
+                    };
+                    match kind[v] {
+                        Hold::Pinned => p,
+                        Hold::Free => mean_of(&|_| true).map_or(p, |mean| on_surface(0.5 * (p + mean))),
+                        // Only its neighbours along the line pull it; the others
+                        // would drag it across.
+                        Hold::Line => {
+                            let along = |nb: u32| kind[nb as usize] != Hold::Free;
+                            let is_inner = neighbors[v].iter().filter(|&&nb| along(nb)).count() >= 2;
+                            match mean_of(&along).filter(|_| is_inner) {
+                                Some(mean) => on_line(0.5 * (p + mean)),
+                                None => p,
+                            }
                         }
                     }
-                }
-            })
-            .collect();
+                })
+                .collect()
+        });
         mesh.positions = smoothed;
     }
 
-    mesh.positions.par_iter_mut().enumerate().filter(|&(v, _)| kind[v] == Hold::Free).for_each(|(_, p)| {
-        *p = on_surface(*p);
+    pooled(|| {
+        mesh.positions.par_iter_mut().enumerate().filter(|&(v, _)| kind[v] == Hold::Free).for_each(|(_, p)| {
+            *p = on_surface(*p);
+        })
     });
 }
 
@@ -409,32 +414,34 @@ pub fn square_up(mesh: &mut PolyMesh, surface: &Bvh, features: Option<&Features>
             }
         }
 
-        let goals: Vec<Option<Vec3>> = (0..n)
-            .into_par_iter()
-            .map(|v| {
-                let p = mesh.positions[v];
-                if kind[v] == Hold::Pinned || proposed[v].1 == 0.0 {
-                    return None;
-                }
-                let along_line = |nb: u32| kind[v] == Hold::Free || kind[nb as usize] != Hold::Free;
-                let (sum, count) = neighbors[v]
-                    .iter()
-                    .filter(|&&nb| along_line(nb))
-                    .fold((Vec3::ZERO, 0.0), |(s, c), &nb| (s + mesh.positions[nb as usize], c + 1.0));
-                let rectangle = proposed[v].0 / proposed[v].1;
-                let goal = if count > 0.0 { rectangle.lerp(sum / count, tuning.smoothing) } else { rectangle };
-                // Slide: what points out of the surface is dropped.
-                let mut pull = goal - p;
-                let out = normal[v].normalize_or_zero();
-                pull -= out * pull.dot(out);
-                let mut moved = p + tuning.step * pull;
-                let from_start = moved - origin[v];
-                if from_start.length() > radius[v] {
-                    moved = origin[v] + from_start * (radius[v] / from_start.length());
-                }
-                Some(if kind[v] == Hold::Line { on_line(moved) } else { on_sheet(moved, out, reach[v]) })
-            })
-            .collect();
+        let goals: Vec<Option<Vec3>> = pooled(|| {
+            (0..n)
+                .into_par_iter()
+                .map(|v| {
+                    let p = mesh.positions[v];
+                    if kind[v] == Hold::Pinned || proposed[v].1 == 0.0 {
+                        return None;
+                    }
+                    let along_line = |nb: u32| kind[v] == Hold::Free || kind[nb as usize] != Hold::Free;
+                    let (sum, count) = neighbors[v]
+                        .iter()
+                        .filter(|&&nb| along_line(nb))
+                        .fold((Vec3::ZERO, 0.0), |(s, c), &nb| (s + mesh.positions[nb as usize], c + 1.0));
+                    let rectangle = proposed[v].0 / proposed[v].1;
+                    let goal = if count > 0.0 { rectangle.lerp(sum / count, tuning.smoothing) } else { rectangle };
+                    // Slide: what points out of the surface is dropped.
+                    let mut pull = goal - p;
+                    let out = normal[v].normalize_or_zero();
+                    pull -= out * pull.dot(out);
+                    let mut moved = p + tuning.step * pull;
+                    let from_start = moved - origin[v];
+                    if from_start.length() > radius[v] {
+                        moved = origin[v] + from_start * (radius[v] / from_start.length());
+                    }
+                    Some(if kind[v] == Hold::Line { on_line(moved) } else { on_sheet(moved, out, reach[v]) })
+                })
+                .collect()
+        });
 
         // One vertex at a time, so that each move is judged against the
         // quads as they now are.

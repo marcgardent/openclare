@@ -8,6 +8,7 @@
 //! slivers the loop leaves (a vertex pulled onto the edge between two
 //! others) are then removed one by one.
 
+use crate::threads::pooled;
 use rayon::prelude::*;
 
 use super::dynamic_mesh::DynamicMesh;
@@ -48,10 +49,12 @@ pub(crate) fn remesh(
         // The edge asked for at each vertex, read again as they have moved;
         // a vertex a split makes takes what its edge asked for.
         let mut lengths: Vec<f64> = match refinement {
-            Some(refinement) => (0..mesh.vertex_count())
-                .into_par_iter()
-                .map(|v| edge_length * refinement.factor(mesh.positions[v]))
-                .collect(),
+            Some(refinement) => pooled(|| {
+                (0..mesh.vertex_count())
+                    .into_par_iter()
+                    .map(|v| edge_length * refinement.factor(mesh.positions[v]))
+                    .collect()
+            }),
             None => vec![edge_length; mesh.vertex_count()],
         };
         split_long_edges(mesh, &mut lengths, most, stop);
@@ -151,7 +154,7 @@ fn collapse_short_edges(mesh: &mut DynamicMesh, lengths: &[f64], stop: &Stop) {
 /// for those a flip came near.
 fn equalize_valences(mesh: &mut DynamicMesh, stop: &Stop) {
     let edges = mesh.edges();
-    let evens: Vec<bool> = edges.par_iter().map(|&(a, b)| !stop.is_set() && evens_out(mesh, a, b)).collect();
+    let evens: Vec<bool> = pooled(|| edges.par_iter().map(|&(a, b)| !stop.is_set() && evens_out(mesh, a, b)).collect());
     // The vertices whose triangles, or those of a neighbour, a flip changed.
     // What an edge would do is read round it and round the two vertices
     // facing it, which are neighbours of both its ends.
@@ -198,7 +201,8 @@ fn evens_out(mesh: &DynamicMesh, a: u32, b: u32) -> bool {
 fn remove_slivers(mesh: &mut DynamicMesh) {
     let sliver = SLIVER_ANGLE.to_radians();
     for round in 0..8 {
-        let slivers: Vec<[u32; 3]> = mesh.par_triangles().filter(|&tri| mesh.min_angle_of(tri) < sliver).collect();
+        let slivers: Vec<[u32; 3]> =
+            pooled(|| mesh.par_triangles().filter(|&tri| mesh.min_angle_of(tri) < sliver).collect());
         // A surface narrower than its edges, as the strip a boolean leaves
         // between two parts, is slivers through and through: none can go,
         // and trying only churns the mesh.
@@ -301,57 +305,62 @@ fn lay_onto(mesh: &mut DynamicMesh, a: u32, b: u32, apex: u32) -> bool {
 fn relax(mesh: &mut DynamicMesh, target: &Target, edge_length: f64, lengths: Option<&[f64]>, stop: &Stop) {
     // Where each vertex would go, side by side; the moves are then made in
     // turn.
-    let moved: Vec<Option<Vec3>> = (0..mesh.vertex_count() as u32)
-        .into_par_iter()
-        .map(|v| {
-            if stop.is_set() || !mesh.is_live_vertex(v) || mesh.is_corner(v) {
-                return None;
-            }
-            let p = mesh.positions[v as usize];
-            let line = mesh.feature_neighbors(v);
-            match line[..] {
-                [] => {
-                    let neighbors = mesh.neighbors(v);
-                    let center = match lengths {
-                        None => {
-                            neighbors.iter().map(|&n| mesh.positions[n as usize]).sum::<Vec3>() / neighbors.len() as f64
-                        }
-                        Some(lengths) => {
-                            let weight = |n: u32| 1.0 / lengths[n as usize];
-                            neighbors.iter().map(|&n| mesh.positions[n as usize] * weight(n)).sum::<Vec3>()
-                                / neighbors.iter().map(|&n| weight(n)).sum::<f64>()
-                        }
-                    };
-                    let normal = mesh.normal(v);
-                    let tangential = center + normal * normal.dot(p - center);
-                    Some(project(target, tangential, normal, edge_length))
+    let moved: Vec<Option<Vec3>> = pooled(|| {
+        (0..mesh.vertex_count() as u32)
+            .into_par_iter()
+            .map(|v| {
+                if stop.is_set() || !mesh.is_live_vertex(v) || mesh.is_corner(v) {
+                    return None;
                 }
-                [x, y] => {
-                    let center = 0.5 * (mesh.positions[x as usize] + mesh.positions[y as usize]);
-                    let slid = 0.5 * (p + center);
-                    Some(target.features.and_then(|f| f.closest_point(slid)).map_or(p, |hit| hit.point))
+                let p = mesh.positions[v as usize];
+                let line = mesh.feature_neighbors(v);
+                match line[..] {
+                    [] => {
+                        let neighbors = mesh.neighbors(v);
+                        let center = match lengths {
+                            None => {
+                                neighbors.iter().map(|&n| mesh.positions[n as usize]).sum::<Vec3>()
+                                    / neighbors.len() as f64
+                            }
+                            Some(lengths) => {
+                                let weight = |n: u32| 1.0 / lengths[n as usize];
+                                neighbors.iter().map(|&n| mesh.positions[n as usize] * weight(n)).sum::<Vec3>()
+                                    / neighbors.iter().map(|&n| weight(n)).sum::<f64>()
+                            }
+                        };
+                        let normal = mesh.normal(v);
+                        let tangential = center + normal * normal.dot(p - center);
+                        Some(project(target, tangential, normal, edge_length))
+                    }
+                    [x, y] => {
+                        let center = 0.5 * (mesh.positions[x as usize] + mesh.positions[y as usize]);
+                        let slid = 0.5 * (p + center);
+                        Some(target.features.and_then(|f| f.closest_point(slid)).map_or(p, |hit| hit.point))
+                    }
+                    _ => None,
                 }
-                _ => None,
-            }
-        })
-        .collect();
+            })
+            .collect()
+    });
 
     // Gauss-Seidel application: each move is checked against the positions
     // its neighbours actually have by then, so no fold can slip through.
     // Next to no move is refused: each is checked side by side as if those
     // before it were all made, and again in its turn next to one that was
     // not.
-    let keeps: Vec<bool> = moved
-        .par_iter()
-        .enumerate()
-        .map(|(v, position)| {
-            let by_then = |w: u32| match moved[w as usize] {
-                Some(position) if (w as usize) < v => position,
-                _ => mesh.positions[w as usize],
-            };
-            position.is_some_and(|p| mesh.move_keeps_orientation_among(v as u32, p, u32::MAX, by_then))
-        })
-        .collect();
+    let keeps: Vec<bool> = pooled(|| {
+        moved
+            .par_iter()
+            .enumerate()
+            .map(|(v, position)| {
+                let by_then = |w: u32| match moved[w as usize] {
+                    Some(position) if (w as usize) < v => position,
+                    _ => mesh.positions[w as usize],
+                };
+                position.is_some_and(|p| mesh.move_keeps_orientation_among(v as u32, p, u32::MAX, by_then))
+            })
+            .collect()
+    });
     let mut again = vec![false; moved.len()];
     for (v, (position, keeps)) in moved.into_iter().zip(keeps).enumerate() {
         let Some(position) = position else { continue };

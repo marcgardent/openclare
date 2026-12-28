@@ -28,6 +28,8 @@ SHAPE_LINES, SHAPE_POINTS, SHAPE_TRIANGLES, SHAPE_POLYGONS = 0, 1, 2, 3
 
 _NAMES = {"linux": "libopenclare_capi.so", "darwin": "libopenclare_capi.dylib", "win32": "openclare_capi.dll"}
 _library = None
+# The most threads the engine computes on; 0: all those of the machine.
+_threads = 0
 
 
 class EngineError(RuntimeError):
@@ -97,6 +99,8 @@ def library():
 
     pointer, size, text = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p
     lib.openclare_version.restype = text
+    lib.openclare_set_threads.restype, lib.openclare_set_threads.argtypes = None, [size]
+    lib.openclare_set_threads(_threads)
     lib.openclare_remesh.restype = pointer
     lib.openclare_remesh.argtypes = [
         pointer, size, pointer, size, pointer, size, pointer, pointer,
@@ -271,6 +275,16 @@ def library():
 
 def version():
     return library().openclare_version().decode()
+
+
+def set_threads(count):
+    """Bounds the threads of the engine to `count` from the next computation
+    on; 0 takes the bound away. Said before the library is loaded, it holds
+    from when it is."""
+    global _threads
+    _threads = max(count, 0)
+    if _library is not None:
+        _library.openclare_set_threads(_threads)
 
 
 # The layers of texture coordinates the engine can give with a mesh.

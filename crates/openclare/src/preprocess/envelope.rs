@@ -13,6 +13,7 @@
 //! Two or three sides count only when their mean normals turn apart as far
 //! as a hard edge does: the facets of a grain never split a face into sides.
 
+use crate::threads::pooled;
 use rayon::prelude::*;
 
 use crate::linalg::solve_dense;
@@ -34,27 +35,29 @@ const SIDE_ROUNDS: usize = 8;
 /// `detail` (see the module); 0 for the points left once `stop` is set.
 pub fn thickness(source: &Bvh, points: &[Vec3], detail: f64, stop: &Stop) -> Vec<f64> {
     let radius = 0.5 * detail;
-    points
-        .par_iter()
-        .map_init(Vec::new, |found, &p| {
-            if stop.is_set() {
-                return 0.0;
-            }
-            found.clear();
-            source.centred_within(p, radius, |t| found.push(t));
-            if found.len() < 2 {
-                return 0.0;
-            }
-            let step = found.len().div_ceil(MOST_FACES);
-            let faces: Vec<([Vec3; 3], Vec3)> = found
-                .iter()
-                .step_by(step)
-                .map(|&t| (source.corners(t), source.area_vector(t).normalize_or_zero()))
-                .filter(|(_, n)| *n != Vec3::ZERO)
-                .collect();
-            thickness_of(&faces, radius).min(radius)
-        })
-        .collect()
+    pooled(|| {
+        points
+            .par_iter()
+            .map_init(Vec::new, |found, &p| {
+                if stop.is_set() {
+                    return 0.0;
+                }
+                found.clear();
+                source.centred_within(p, radius, |t| found.push(t));
+                if found.len() < 2 {
+                    return 0.0;
+                }
+                let step = found.len().div_ceil(MOST_FACES);
+                let faces: Vec<([Vec3; 3], Vec3)> = found
+                    .iter()
+                    .step_by(step)
+                    .map(|&t| (source.corners(t), source.area_vector(t).normalize_or_zero()))
+                    .filter(|(_, n)| *n != Vec3::ZERO)
+                    .collect();
+                thickness_of(&faces, radius).min(radius)
+            })
+            .collect()
+    })
 }
 
 /// The thickness of the faces of one disc of `radius`: the least, over one,

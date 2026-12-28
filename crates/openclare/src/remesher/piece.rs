@@ -26,7 +26,8 @@ use super::quad_layout::QuadLayout;
 use super::relay::Listening;
 use super::settle::{Lines, breaks_a_hard_edge, lines_of, lost_curves, settle, turned_over, unfold};
 use super::sizes::{Fields, WorkSize, fields, shrink_looked_at};
-use super::{Guides, OTHER_TIME, Stopwatch, threads};
+use super::{Guides, OTHER_TIME, Stopwatch};
+use crate::threads;
 
 /// Rectangles from which a layout of more rectangles than quads asked for is
 /// given up, for the other chain. Every rectangle left open holds a quad at
@@ -818,7 +819,10 @@ impl QuadLayout {
             }
             let base = Self { locked_clearance: *clearance, ..self.clone() };
             let piece = Piece { config, ..piece };
-            let ahead = LayoutsAhead::new(piece.drawn() && !config.drafting(), threads());
+            let ahead = LayoutsAhead::new(piece.drawn() && !config.drafting(), threads::count());
+            // Within a limit of threads, those of the tries made ahead are
+            // taken from the pool.
+            let _beside = threads::Beside::new(ahead.beside());
             let mut room = OnceLock::new();
             let ended = std::thread::scope(|scope| {
                 let _until = ahead.until_dropped();

@@ -5,6 +5,7 @@
 //! applied in, and unlike a half-edge structure it tolerates the odd
 //! non-manifold edge of a real-world input (such edges are simply left alone).
 
+use crate::threads::pooled;
 use std::collections::HashSet;
 use std::ops::Deref;
 
@@ -230,17 +231,19 @@ impl DynamicMesh {
     /// The edges `keep` says yes to, each once, in order.
     pub fn edges_where(&self, keep: impl Fn(u32, u32) -> bool + Sync) -> Vec<(u32, u32)> {
         // Each from the first of its ends: in order as the vertices are.
-        (0..self.incident.len() as u32)
-            .into_par_iter()
-            .with_min_len(1024)
-            .fold(Vec::new, |mut found, a| {
-                let start = found.len();
-                found.extend(self.neighbors(a).into_iter().filter(|&b| b > a && keep(a, b)).map(|b| (a, b)));
-                found[start..].sort_unstable();
-                found
-            })
-            .collect::<Vec<_>>()
-            .concat()
+        pooled(|| {
+            (0..self.incident.len() as u32)
+                .into_par_iter()
+                .with_min_len(1024)
+                .fold(Vec::new, |mut found, a| {
+                    let start = found.len();
+                    found.extend(self.neighbors(a).into_iter().filter(|&b| b > a && keep(a, b)).map(|b| (a, b)));
+                    found[start..].sort_unstable();
+                    found
+                })
+                .collect::<Vec<_>>()
+                .concat()
+        })
     }
 
     /// Triangles on edge `a-b` (the first two) and how many there are in all.

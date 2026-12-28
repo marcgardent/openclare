@@ -57,6 +57,7 @@ pub mod subdivision;
 pub mod surface;
 pub mod symmetry;
 pub mod thickness;
+pub mod threads;
 pub mod tmesh;
 pub mod uv;
 
