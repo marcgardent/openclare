@@ -169,6 +169,7 @@ M8, the extraction of a grid, only exists in `integer-grid`.
 
 - **ALG-47** The work mesh has 10 triangles per quad asked for, from 20,000 to 120,000, and at least 1500 for one piece among several.
 - **ALG-48** An input much denser than that is first decimated by quadric error, then remeshed with even triangles.
+- **ALG-164** A source of more than 240,000 triangles is kept at that number while it and its lines stay the same, and other sizes of work mesh are decimated from there, to the same mesh to the byte.
 - **ALG-49** Borders, hard edges, curves and lines stay lines of edges of the work mesh, and their corners stay where they are.
 - **ALG-50** An edge sharper than `edge_angle` is a hard edge only if it is still sharp at the size of a quad; the rest is grain.
 - **ALG-51** A sliver, a triangle with an angle under 5°, is removed: a needle is collapsed, a cap over 150° is flipped or laid onto its long side.
