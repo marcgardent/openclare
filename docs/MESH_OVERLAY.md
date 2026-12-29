@@ -78,6 +78,7 @@
 - **CPT-15** *Apply* puts the curves, as they are shown, in a new overlay of the mesh, by CAL-09, and removes the computed overlay, in a single undo step.
 - **CPT-16** Curves applied are curves like any other: they are edited by every tool, and no longer computed.
 - **CPT-17** *Apply* is greyed out while there is no curve, and while they are being computed.
+- **CPT-18** The hard edges *Degrees* finds are kept apart from the curves, and applied with them. A mesh made to be subdivided has a full crease where a curve followed runs along one, whatever its angle: a curve of *Degrees*, of a seam or a drawn one. The curves are the same with and without them.
 
 ## Data
 

@@ -18,6 +18,7 @@ use super::piece::Corners;
 use super::pieces::MIN_PIECE_TRIANGLES;
 use super::poles::imposed_on;
 use super::quad_layout::QuadLayout;
+use super::settle::{fitted_subdivided, found_among};
 use super::{Guides, Stopwatch};
 
 /// How large a work mesh a chain computes on, and what is set once it is no
@@ -424,6 +425,9 @@ pub(super) fn fields(
     if let Some(guides) = guides {
         work.imposed = imposed_on(&work, guides.poles, 2.0 * edge_length);
         report.poles_imposed += work.imposed.len();
+        if fitted_subdivided(config.volume_fit, config.fitter) {
+            work.found_edges = found_among(&work, guides.hard);
+        }
     }
 
     recorder.begin("cross field")?;

@@ -27,6 +27,10 @@ def no_curves(_owner, _axis):
     return [], []
 
 
+def no_hard(_owner):
+    return numpy.empty((0, 2, 3), numpy.float32)
+
+
 def no_names(_owner, _axis):
     return []
 
@@ -64,6 +68,9 @@ HOOKS = {
     # marks, the mirror across `axis` (0, 1, 2 or None) added: (curves,
     # marks).
     "loops_of": no_curves,
+    # The hard edges found by their angle along those curves, an array of n
+    # by 2 by 3: where their ends are.
+    "hard_of": no_hard,
     # The name of each curve of `loops_of`, in the same order.
     "names_of": no_names,
     # The object whose curves are drawn, in `context`; None if none.
@@ -162,6 +169,10 @@ def let_go(owner):
 
 def loops_of(owner, axis):
     return HOOKS["loops_of"](owner, axis)
+
+
+def hard_of(owner):
+    return HOOKS["hard_of"](owner)
 
 
 def names_of(owner, axis):

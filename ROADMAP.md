@@ -60,7 +60,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | **Alignment** | `--alignment`: the pull of the edges towards the directions of curvature | as *Follow Curvature* (#21, #33) |
 | **Fewer poles** | `--singularity-reach`, `--singularity-tolerance`: opposite irregular vertices closer than a reach cancelled, and what that may cost | as *Fewer Irregular Vertices* (#72) |
 | **Volume fit** | `--volume-fit`: how far the vertices leave the surface to keep the volume | as *Volume Fit* (#448) |
-| **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default, on the command line only; creases not taken into account (#448) |
+| **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default, on the command line only; the creases are counted, so that flat sides stay flat beside hard edges (#448) |
 | **Thin parts** | `--quads-around`: the fewest quads round a thin part | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
 | **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as the sizes of the panel *Density* (#253) |
 | **Edge length** | `--edge-length`: a length of edge instead of a number of quads | older than sizes, not on the bench |

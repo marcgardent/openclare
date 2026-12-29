@@ -57,6 +57,8 @@ SIGNATURES = {}
 # the object, each with the stamp of its computation.
 POINTS = {}
 
+# The ID property of the hard edges found (`keep_hard`).
+HARD = "hard"
 # What the panel says changed, for each part of `parts_of`, in the order they
 # are looked at.
 CHANGES = (("settings", "a setting changed"), ("mesh", "the mesh changed"), ("materials", "the materials changed"),
@@ -133,6 +135,9 @@ class ComputedOverlay(bpy.types.PropertyGroup):
         options=set(), name="Materials", description="Curves along the edges between two materials", default=True)
     materials_follow: follow_property("LOOSE")
     curves: bpy.props.CollectionProperty(type=ComputedCurve, options={"HIDDEN"})
+    # Kept as the ID property `HARD`, the ends of the hard edges found by
+    # their angle along the curves, six numbers each, in the space of the
+    # object: a mesh made to be subdivided has full creases there.
     # What the curves were computed for (`parts_of`), as JSON; empty until
     # they are, whether an edge was found or not.
     made_for: bpy.props.StringProperty(options={"HIDDEN"})
@@ -385,6 +390,7 @@ class Reading:
         finally:
             evaluated.to_mesh_clear()
         self.search, self.forms, self.small = None, None, not is_enabled(owner)
+        self.hard = curves.no_hard(owner)
         if settings.degrees and faces:
             self.on_forms = measured_on(owner) == FORMS
             self.search, self.forms = convert.search_of(owner, depsgraph, settings.angle, on_forms=self.on_forms)
@@ -406,7 +412,7 @@ class Reading:
 
     def find(self):
         """The curves: (source, points, closed, (sharp, seam)) each. On any
-        thread."""
+        thread. The hard edges found are then `hard`."""
         self.go_on()
         found, taken = self.lines(MARKED, self.positions, self.marked, [], self.marks), [(self.positions, self.marked)]
         if self.search is not None:
@@ -419,6 +425,12 @@ class Reading:
                 positions = self.positions
             found += self.lines(DEGREES, positions, pairs, taken)
             taken.append((positions, pairs))
+            # An edge marked is as hard as another, too small for the quads
+            # or not.
+            every = [one for one in (kept, left_out) if one is not None and len(one)]
+            every = numpy.concatenate(every).astype(numpy.int64).reshape(-1, 2) if every else pairs
+            marked = self.marked[~apart(self.positions, self.marked, [(positions, every)])]
+            self.hard = numpy.concatenate([positions[pairs], self.positions[marked]]).astype(numpy.float32)
         self.go_on()
         found += self.lines(MATERIALS, self.positions, self.borders, taken)
         self.go_on()
@@ -482,6 +494,7 @@ def keep(owner, reading, found):
             {"source": source, "closed": bool(closed), "sharp": bool(sharp), "seam": bool(seam),
              "co": points.astype(numpy.float64).ravel().tolist()}
             for source, points, closed, (sharp, seam) in found]
+    keep_hard(settings, reading.hard)
     settings["made_for"], settings["stamp"] = json.dumps(reading.parts), uuid.uuid4().hex
     MADE_AT[owner.session_uid] = reading.generation
     FAILED.pop(owner.session_uid, None)
@@ -489,6 +502,20 @@ def keep(owner, reading, found):
     if curves.FAILED in owner and not curves.let_go(owner)[0]:
         del owner[curves.FAILED]
     curves.redraw_views()
+
+
+def keep_hard(struct, hard):
+    """Keeps the hard edges `hard`, as `curves.hard_of` gives them, on
+    `struct`: the settings of a computed overlay, or a Mesh Overlay."""
+    if len(hard):
+        struct[HARD] = numpy.asarray(hard, numpy.float64).ravel().tolist()
+    elif HARD in struct:
+        del struct[HARD]
+
+
+def hard_kept(struct):
+    """The hard edges `keep_hard` kept on `struct`."""
+    return numpy.array(struct.get(HARD, ()), numpy.float32).reshape(-1, 2, 3)
 
 
 def compute(owner):
@@ -658,10 +685,12 @@ def apply(owner):
     """The curves of `owner`, as they are shown, made those of a new Mesh
     Overlay, and its computed overlay taken off (CPT-15). Returns the name of
     the new one."""
-    made, on = curves_of(owner), of(owner).followed
+    made, on, hard = curves_of(owner), of(owner).followed, hard_kept(of(owner))
     name = curves.write(owner, NAME, [
         (curve.name, curve.points, curve.closed,
          {"sharp": curve.sharp, "seam": curve.seam, "locked": curve.locked}) for curve in made])
+    overlays, items = curves.overlays_of(owner)
+    keep_hard(getattr(overlays, items)[name], hard)
     remove(owner)
     curves.follow(owner, name, on)
     return name

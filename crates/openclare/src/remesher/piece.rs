@@ -24,7 +24,7 @@ use super::drafted;
 use super::integer_grid::fall_back;
 use super::quad_layout::QuadLayout;
 use super::relay::Listening;
-use super::settle::{Lines, breaks_a_hard_edge, lines_of, lost_curves, settle, turned_over, unfold};
+use super::settle::{Lines, breaks_a_hard_edge, fitted_subdivided, lines_of, lost_curves, settle, turned_over, unfold};
 use super::sizes::{Fields, WorkSize, fields, shrink_looked_at};
 use super::{Guides, OTHER_TIME, Stopwatch};
 use crate::threads;
@@ -633,13 +633,15 @@ struct Settled {
 
 impl Settled {
     /// Quads turned over beside a curve, whatever the lengths, put back.
-    fn unfold_beside_curves(&mut self, input: &TriMesh, work: &WorkMesh) {
+    fn unfold_beside_curves(&mut self, input: &TriMesh, work: &WorkMesh, config: &RemeshConfig) {
         if work.guide_lines.is_empty() {
             return;
         }
         let surface = Bvh::build(input);
         if unfold(&mut self.mesh, input, &surface, self.guide.as_ref()) {
-            self.lines = lines_of(&mut self.mesh, input, work, &surface, self.guide.as_ref());
+            let subdivided = fitted_subdivided(config.volume_fit, config.fitter);
+            let lines = lines_of(&mut self.mesh, input, work, &surface, self.guide.as_ref(), subdivided);
+            self.lines = if subdivided { lines.with_creases_of(&self.lines) } else { lines };
         }
     }
 }
@@ -1349,7 +1351,7 @@ impl QuadLayout {
             settled = meshing.fewest_folds(settled, &quantized, recorder)?;
             clock.lap(&mut report, "folds");
         }
-        settled.unfold_beside_curves(input, work);
+        settled.unfold_beside_curves(input, work, config);
 
         // A hard edge may be broken without the map knowing of it. Where an
         // acute corner was held, that is what broke it; elsewhere it is let

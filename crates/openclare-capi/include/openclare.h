@@ -109,6 +109,11 @@ typedef int32_t (*OpenclareOnStage)(const char *stage, void *user);
  * cannot follow it. Without it a curve is locked: hard edges give way to
  * it, and if it still cannot be followed the remesh fails, naming it. */
 #define OPENCLARE_CURVE_FREE 4
+/* In the flags of a line given with the guide curves, after them all: it is
+ * none of them, but runs along hard edges found on the shape. Where the
+ * result has edges along it, the fitter limit-surface creases them in full,
+ * whatever their angle; nothing else changes. */
+#define OPENCLARE_CURVE_HARD 8
 
 /*
  * Remeshes a triangle mesh into quads.
@@ -134,7 +139,8 @@ typedef int32_t (*OpenclareOnStage)(const char *stage, void *user);
  *   one after the other in curve_points (x y z per point), with as many
  *   points each as curve_sizes says, and in curve_flags what each is
  *   (OPENCLARE_CURVE_CLOSED, OPENCLARE_CURVE_SHARP, or both; curve_flags may
- *   be NULL for none). All NULL and 0 for no curve.
+ *   be NULL for none). All NULL and 0 for no curve. Last may come the hard
+ *   edges found on the shape, which are no curves: see OPENCLARE_CURVE_HARD.
  * - pole_points, pole_valences, pole_count: poles placed by the user, x y z
  *   each, and the valence the vertex of the quad mesh there is to have, 3 or
  *   5. The others are placed freely; openclare_result_copy_poles tells which

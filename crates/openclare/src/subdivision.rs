@@ -5,8 +5,14 @@
 //! The rules are those of Blender's Subdivision Surface modifier with its
 //! defaults, which is what an artist gets: smooth everywhere, a border
 //! subdivided as a cubic B-spline, the corners of a border smoothed with
-//! it, and an edge of more than two faces kept sharp. Creases are not
-//! looked at.
+//! it, and an edge of more than two faces kept sharp.
+//!
+//! A crease follows the rules of OpenSubdiv, which that modifier runs on. A
+//! weight `c` is a sharpness of `10 c²`; one less is left at each step, and
+//! 10 never wears off. A sharp edge is halved in its middle; a vertex on two
+//! of them follows the cubic B-spline of their line, on three or more it
+//! stays, on one or none it is smooth. Where less than 1 is left, the sharp
+//! rule and the smooth one are mixed.
 //!
 //! The limit position of a vertex where only quads meet is the mask of
 //! Halstead, Kass and DeRose, "Efficient, Fair Interpolation using
@@ -18,6 +24,7 @@
 
 use std::collections::HashMap;
 
+use crate::creases::Crease;
 use crate::math::Vec3;
 
 /// A point made of the vertices of a mesh: each with its weight. The
@@ -27,6 +34,34 @@ pub type Stencil = Vec<(u32, f64)>;
 /// Where `stencil` puts its point when the vertices are at `positions`.
 pub fn apply(stencil: &Stencil, positions: &[Vec3]) -> Vec3 {
     stencil.iter().map(|&(v, w)| positions[v as usize] * w).sum()
+}
+
+/// How sharp the edges of a mesh are, by their two vertices, the lower
+/// first: how many steps of subdivision each keeps its sharpness for. An
+/// edge that is not in it is smooth.
+#[derive(Clone, Debug, Default)]
+pub struct Sharpness(HashMap<(u32, u32), f64>);
+
+/// The sharpness of a full crease, from which it never wears off.
+const FULL: f64 = 10.0;
+
+impl Sharpness {
+    /// That of edges with these crease weights.
+    pub fn of(creases: &[Crease]) -> Self {
+        let sharpness = |weight: f64| if weight >= 1.0 { f64::INFINITY } else { FULL * weight * weight };
+        let sharp = creases.iter().filter(|&&(_, weight)| weight > 0.0);
+        Self(sharp.map(|&([a, b], weight)| ((a.min(b), a.max(b)), sharpness(weight))).collect())
+    }
+
+    /// Whether an edge is sharp for a while only.
+    fn wears_off(&self) -> bool {
+        self.0.values().any(|sharp| sharp.is_finite())
+    }
+}
+
+/// What is left of a sharpness after a step.
+fn worn(sharp: f64) -> f64 {
+    (sharp - 1.0).max(0.0)
 }
 
 /// One step of subdivision.
@@ -42,19 +77,26 @@ pub struct Refined {
     pub rows: Vec<Stencil>,
     /// For each quad of the refined mesh, the face it is part of.
     pub parent: Vec<u32>,
+    /// What is left of the sharpness on the edges of the refined mesh.
+    pub sharpness: Sharpness,
+}
+
+/// Subdivides the mesh of `vertices` vertices and these faces once, without
+/// creases.
+pub fn refine(faces: &[Vec<u32>], vertices: usize) -> Refined {
+    refine_creased(faces, vertices, &Sharpness::default())
 }
 
 /// Subdivides the mesh of `vertices` vertices and these faces once.
-pub fn refine(faces: &[Vec<u32>], vertices: usize) -> Refined {
-    let around = Around::of(faces, vertices);
+pub fn refine_creased(faces: &[Vec<u32>], vertices: usize, sharpness: &Sharpness) -> Refined {
+    let around = Around::of(faces, vertices, sharpness);
     let edges = around.edges.len();
     let face_point = |f: usize| -> Stencil {
         let corners = faces[f].len() as f64;
         faces[f].iter().map(|&v| (v, 1.0 / corners)).collect()
     };
-    let mut rows = Vec::with_capacity(vertices + faces.len() + edges);
-    for v in 0..vertices {
-        let row = match around.role(v) {
+    let vertex_point = |v: usize, role: Role| -> Stencil {
+        match role {
             Role::Smooth => {
                 // (n - 2)/n of the vertex, 1/n² of each neighbour and of
                 // each face point around it.
@@ -69,8 +111,23 @@ pub fn refine(faces: &[Vec<u32>], vertices: usize) -> Refined {
                 }
                 sum.done()
             }
-            Role::Border(a, b) => Sum::of(&[(a, 0.125), (v as u32, 0.75), (b, 0.125)]),
+            Role::Line(a, b) => Sum::of(&[(a, 0.125), (v as u32, 0.75), (b, 0.125)]),
             Role::Corner => vec![(v as u32, 1.0)],
+        }
+    };
+    let mut rows = Vec::with_capacity(vertices + faces.len() + edges);
+    for v in 0..vertices {
+        let (now, after) = (around.role(v, |sharp| sharp), around.role(v, worn));
+        let row = if now == after {
+            vertex_point(v, now)
+        } else {
+            // An edge wears off here: as much of the sharp rule as is left
+            // of those that do, on the average.
+            let ending: Vec<f64> = (around.vertex_edges[v].iter().map(|&e| around.sharp[e as usize]))
+                .filter(|&sharp| sharp > 0.0 && worn(sharp) == 0.0)
+                .collect();
+            let left = ending.iter().sum::<f64>() / ending.len() as f64;
+            mixed(&vertex_point(v, now), &vertex_point(v, after), left)
         };
         rows.push(row);
     }
@@ -78,17 +135,19 @@ pub fn refine(faces: &[Vec<u32>], vertices: usize) -> Refined {
         rows.push(face_point(f));
     }
     for (e, &[a, b]) in around.edges.iter().enumerate() {
+        let middle = || Sum::of(&[(a, 0.5), (b, 0.5)]);
         let row = match around.edge_faces[e].as_slice() {
             // A quarter of each end and of each face point.
-            &[f, g] => {
+            &[f, g] if around.sharp[e] < 1.0 => {
                 let mut sum = Sum::default();
                 sum.add(a, 0.25);
                 sum.add(b, 0.25);
                 sum.add_all(&face_point(f as usize), 0.25);
                 sum.add_all(&face_point(g as usize), 0.25);
-                sum.done()
+                let smooth = sum.done();
+                if around.sharp[e] > 0.0 { mixed(&middle(), &smooth, around.sharp[e]) } else { smooth }
             }
-            _ => Sum::of(&[(a, 0.5), (b, 0.5)]),
+            _ => middle(),
         };
         rows.push(row);
     }
@@ -104,26 +163,79 @@ pub fn refine(faces: &[Vec<u32>], vertices: usize) -> Refined {
             parent.push(f as u32);
         }
     }
-    Refined { faces: refined, rows, parent }
+    let halves = sharpness.0.iter().filter(|&(_, &sharp)| worn(sharp) > 0.0).filter_map(|(&(a, b), &sharp)| {
+        let middle = (vertices + faces.len()) as u32 + *around.index.get(&(a, b))?;
+        Some([((a, middle), worn(sharp)), ((b, middle), worn(sharp))])
+    });
+    Refined { faces: refined, rows, parent, sharpness: Sharpness(halves.flatten().collect()) }
+}
+
+/// `share` of one point and the rest of another.
+fn mixed(one: &Stencil, other: &Stencil, share: f64) -> Stencil {
+    let mut sum = Sum::default();
+    sum.add_all(one, share);
+    sum.add_all(other, 1.0 - share);
+    sum.done()
+}
+
+/// The steps Blender's Subdivision Surface takes before it reads the limit
+/// surface, whatever its levels: its *Quality*, by default.
+const QUALITY: usize = 3;
+
+/// The mesh of `vertices` vertices and these faces subdivided `levels`
+/// times, [`QUALITY`] at most, as the modifier shows it: every vertex on the
+/// limit surface. What is left of a sharpness after [`QUALITY`] steps is
+/// dropped there, as the modifier does ([`limit_of_quads`]).
+pub fn shown(faces: &[Vec<u32>], vertices: usize, sharpness: &Sharpness, levels: usize) -> Refined {
+    debug_assert!((1..=QUALITY).contains(&levels));
+    let mut steps = vec![refine_creased(faces, vertices, sharpness)];
+    // Once nothing wears off any more, a step changes no limit.
+    while let last = &steps[steps.len() - 1]
+        && (steps.len() < levels || (steps.len() < QUALITY && last.sharpness.wears_off()))
+    {
+        steps.push(refine_creased(&last.faces, last.rows.len(), &last.sharpness));
+    }
+    let last = &steps[steps.len() - 1];
+    let mut rows = limit_of_quads(&last.faces, last.rows.len(), &last.sharpness);
+    rows.truncate(steps[levels - 1].rows.len());
+    for k in (0..steps.len()).rev() {
+        rows = compose(&rows, &steps[k].rows, if k == 0 { vertices } else { steps[k - 1].rows.len() });
+    }
+    steps.truncate(levels);
+    let parent = |p: &u32| steps[..levels - 1].iter().rev().fold(*p, |p, step| step.parent[p as usize]);
+    let parent = steps[levels - 1].parent.iter().map(parent).collect();
+    Refined { rows, parent, ..steps.remove(levels - 1) }
 }
 
 /// Where each vertex of the mesh goes on the limit surface, as weights on
-/// the vertices of the mesh.
+/// the vertices of the mesh, without creases.
 pub fn limit(faces: &[Vec<u32>], vertices: usize) -> Vec<Stencil> {
     if faces.iter().all(|face| face.len() == 4) {
-        return limit_of_quads(faces, vertices);
+        return limit_of_quads(faces, vertices, &Sharpness::default());
     }
     // The mask holds where quads alone meet: once refined, they do, and a
     // vertex keeps its limit through subdivision.
     let once = refine(faces, vertices);
-    let finer = limit_of_quads(&once.faces, once.rows.len());
+    let finer = limit_of_quads(&once.faces, once.rows.len(), &once.sharpness);
     compose(&finer[..vertices], &once.rows, vertices)
 }
 
-fn limit_of_quads(faces: &[Vec<u32>], vertices: usize) -> Vec<Stencil> {
-    let around = Around::of(faces, vertices);
+/// [`limit`] of quads alone. Only the edges that never wear off are sharp;
+/// but where a line of them ends on an edge that still has to wear off, the
+/// vertex stays. So Blender does, measured on boxes with creases at random.
+fn limit_of_quads(faces: &[Vec<u32>], vertices: usize, sharpness: &Sharpness) -> Vec<Stencil> {
+    let around = Around::of(faces, vertices, sharpness);
+    let role = |v: usize| {
+        let sharp = || around.vertex_edges[v].iter().map(|&e| around.sharp[e as usize]).filter(|&sharp| sharp > 0.0);
+        let lasting = sharp().filter(|sharp| sharp.is_infinite()).count();
+        if lasting == 1 && sharp().count() > 1 {
+            Role::Corner
+        } else {
+            around.role(v, |sharp| if sharp.is_infinite() { sharp } else { 0.0 })
+        }
+    };
     (0..vertices)
-        .map(|v| match around.role(v) {
+        .map(|v| match role(v) {
             Role::Smooth => {
                 let n = around.vertex_edges[v].len() as f64;
                 let scale = 1.0 / (n * (n + 5.0));
@@ -139,7 +251,7 @@ fn limit_of_quads(faces: &[Vec<u32>], vertices: usize) -> Vec<Stencil> {
                 }
                 sum.done()
             }
-            Role::Border(a, b) => Sum::of(&[(a, 1.0 / 6.0), (v as u32, 4.0 / 6.0), (b, 1.0 / 6.0)]),
+            Role::Line(a, b) => Sum::of(&[(a, 1.0 / 6.0), (v as u32, 4.0 / 6.0), (b, 1.0 / 6.0)]),
             Role::Corner => vec![(v as u32, 1.0)],
         })
         .collect()
@@ -200,11 +312,14 @@ impl Sum {
 }
 
 /// What the rules do with a vertex.
+#[derive(Clone, Copy, PartialEq)]
 enum Role {
-    /// Inside the surface, its edges and faces in one fan.
+    /// Inside the surface, its edges and faces in one fan, one of them sharp
+    /// at most.
     Smooth,
-    /// On a border, between these two neighbours along it.
-    Border(u32, u32),
+    /// On a border or on a line of sharp edges, between these two neighbours
+    /// along it.
+    Line(u32, u32),
     /// Kept where it is: where more than two sharp edges meet, or two
     /// fans of faces, or none.
     Corner,
@@ -214,16 +329,19 @@ enum Role {
 struct Around {
     edges: Vec<[u32; 2]>,
     edge_faces: Vec<Vec<u32>>,
+    /// How sharp each edge is; for ever, but between two faces.
+    sharp: Vec<f64>,
     index: HashMap<(u32, u32), u32>,
     vertex_edges: Vec<Vec<u32>>,
     vertex_faces: Vec<Vec<u32>>,
 }
 
 impl Around {
-    fn of(faces: &[Vec<u32>], vertices: usize) -> Self {
+    fn of(faces: &[Vec<u32>], vertices: usize, sharpness: &Sharpness) -> Self {
         let mut around = Around {
             edges: Vec::new(),
             edge_faces: Vec::new(),
+            sharp: Vec::new(),
             index: HashMap::new(),
             vertex_edges: vec![Vec::new(); vertices],
             vertex_faces: vec![Vec::new(); vertices],
@@ -243,6 +361,10 @@ impl Around {
                 around.edge_faces[e as usize].push(f as u32);
             }
         }
+        let sharp = |(&[a, b], faces): (&[u32; 2], &Vec<u32>)| {
+            if faces.len() == 2 { sharpness.0.get(&(a, b)).copied().unwrap_or(0.0) } else { f64::INFINITY }
+        };
+        around.sharp = around.edges.iter().zip(&around.edge_faces).map(sharp).collect();
         around
     }
 
@@ -255,16 +377,16 @@ impl Around {
         if a as usize == v { b } else { a }
     }
 
-    fn role(&self, v: usize) -> Role {
-        let sharp: Vec<u32> =
-            self.vertex_edges[v].iter().copied().filter(|&e| self.edge_faces[e as usize].len() != 2).collect();
+    /// The role of `v`, its edges as sharp as `left` says of what they are.
+    fn role(&self, v: usize, left: impl Fn(f64) -> f64) -> Role {
+        let edges = &self.vertex_edges[v];
+        let sharp: Vec<u32> = edges.iter().copied().filter(|&e| left(self.sharp[e as usize]) > 0.0).collect();
+        let on_border = edges.iter().any(|&e| self.edge_faces[e as usize].len() != 2);
+        let one_fan = !edges.is_empty() && edges.len() == self.vertex_faces[v].len() + usize::from(on_border);
         match sharp.as_slice() {
-            [] if !self.vertex_faces[v].is_empty() && self.vertex_edges[v].len() == self.vertex_faces[v].len() => {
-                Role::Smooth
-            }
-            &[e, f] if self.vertex_edges[v].len() == self.vertex_faces[v].len() + 1 => {
-                Role::Border(self.other_end(e, v), self.other_end(f, v))
-            }
+            _ if !one_fan => Role::Corner,
+            [] | [_] if !on_border => Role::Smooth,
+            &[e, f] => Role::Line(self.other_end(e, v), self.other_end(f, v)),
             _ => Role::Corner,
         }
     }
@@ -308,7 +430,7 @@ mod tests {
         // A torus of quads: every vertex has valence 4 and no border.
         let torus = primitives::torus_quads(2.0, 0.5, 8, 6);
         let stencils = limit(&torus.faces, torus.positions.len());
-        let around = Around::of(&torus.faces, torus.positions.len());
+        let around = Around::of(&torus.faces, torus.positions.len(), &Sharpness::default());
         for (v, row) in stencils.iter().enumerate() {
             assert_eq!(row.len(), 9);
             assert!((weight_of(row, v as u32) - 4.0 / 9.0).abs() < 1e-15);
@@ -348,9 +470,9 @@ mod tests {
         let plane = primitives::plane_quads(4);
         assert_limit_is_where_subdivision_goes(&plane.faces, &plane.positions, "plane");
         let stencils = limit(&plane.faces, plane.positions.len());
-        let around = Around::of(&plane.faces, plane.positions.len());
+        let around = Around::of(&plane.faces, plane.positions.len(), &Sharpness::default());
         for v in 0..plane.positions.len() {
-            if let Role::Border(a, b) = around.role(v) {
+            if let Role::Line(a, b) = around.role(v, |sharp| sharp) {
                 let mut expected = vec![(v as u32, 4.0 / 6.0), (a, 1.0 / 6.0), (b, 1.0 / 6.0)];
                 expected.sort_unstable_by_key(|&(u, _)| u);
                 assert_eq!(stencils[v], expected);
@@ -400,5 +522,113 @@ mod tests {
         }
         assert_eq!(once.parent.len(), once.faces.len());
         assert!(once.faces.iter().all(|face| face.len() == 4));
+    }
+
+    /// A box with no two sides alike, and edges creased in full and in part:
+    /// one alone at a vertex, two, and three.
+    fn uneven_box() -> (Vec<Vec<u32>>, Vec<Vec3>, Vec<Crease>) {
+        let corners = [
+            [-1.2, -1.0, -0.9],
+            [1.0, -1.1, -1.0],
+            [-1.0, 1.3, -1.0],
+            [1.1, 1.0, -1.2],
+            [-1.0, -0.8, 1.0],
+            [1.3, -1.0, 1.1],
+            [-0.9, 1.0, 1.2],
+            [1.0, 1.2, 0.8],
+        ];
+        let faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+        let creases = [
+            ([0, 1], 1.0),
+            ([1, 3], 1.0),
+            ([3, 2], 0.7),
+            ([0, 2], 1.0),
+            ([0, 4], 0.3),
+            ([5, 7], 0.9),
+            ([6, 7], 0.5),
+            ([1, 5], 0.25),
+        ];
+        (faces.map(Vec::from).to_vec(), corners.map(|[x, y, z]| Vec3::new(x, y, z)).to_vec(), creases.to_vec())
+    }
+
+    #[test]
+    fn creases_are_those_of_blender() {
+        // The box as Blender 4.5.17 and 5.3.1 show it under a Subdivision
+        // Surface of one level: every vertex, to the digits it gave.
+        let blender = [
+            [-0.980000, -0.798333, -0.918333],
+            [0.759375, -0.847917, -1.011458],
+            [-0.688281, 0.873437, -1.016406],
+            [0.739062, 0.704687, -1.134375],
+            [-0.511667, -0.443958, 0.557396],
+            [0.844554, -0.524077, 0.627623],
+            [-0.451079, 0.673684, 0.601060],
+            [0.728687, 0.783000, 0.828194],
+            [-0.111406, -1.028229, -0.951198],
+            [-1.055417, 0.100417, -0.952500],
+            [0.041102, 1.015451, -1.047222],
+            [0.987761, -0.070313, -1.092448],
+            [-0.576520, 0.107971, 0.677487],
+            [0.128001, -0.562742, 0.671683],
+            [1.028243, 0.104966, 0.863200],
+            [0.083550, 0.942108, 0.859404],
+            [-0.824691, -0.683804, -0.003183],
+            [0.862037, -0.753704, -0.026736],
+            [-0.616377, 0.785976, -0.023688],
+            [0.733333, 0.750000, -0.108333],
+            [-0.027943, 0.038351, -1.024158],
+            [0.133063, 0.128072, 0.930479],
+            [0.014849, -0.911938, -0.001317],
+            [0.053588, 1.033951, -0.060262],
+            [-0.937307, 0.091211, 0.012076],
+            [1.037688, 0.005802, -0.075738],
+        ];
+        let (faces, positions, creases) = uneven_box();
+        let shown = shown(&faces, positions.len(), &Sharpness::of(&creases), 1);
+        assert_eq!(shown.rows.len(), blender.len());
+        for row in &shown.rows {
+            assert!((row.iter().map(|&(_, w)| w).sum::<f64>() - 1.0).abs() < 1e-12);
+            assert!(row.iter().all(|&(_, w)| w > 0.0));
+            let point = apply(row, &positions);
+            let gap = blender.iter().map(|&[x, y, z]| point.distance(Vec3::new(x, y, z))).fold(f64::INFINITY, f64::min);
+            assert!(gap < 2e-6, "{point:?} is {gap} from any vertex of Blender's");
+        }
+    }
+
+    #[test]
+    fn what_is_shown_without_creases_is_the_limit_surface() {
+        let (faces, positions, _) = uneven_box();
+        let shown = shown(&faces, positions.len(), &Sharpness::default(), 2);
+        let once = refine(&faces, positions.len());
+        let twice = refine(&once.faces, once.rows.len());
+        let twice_on_box = compose(&twice.rows, &once.rows, positions.len());
+        let limit = compose(&limit(&twice.faces, twice.rows.len()), &twice_on_box, positions.len());
+        assert_eq!(shown.faces, twice.faces);
+        for (row, expected) in shown.rows.iter().zip(&limit) {
+            assert!(apply(row, &positions).distance(apply(expected, &positions)) < 1e-12);
+        }
+        // Sixteen quads to a face, in its order.
+        assert!((0..faces.len() * 16).all(|quad| shown.parent[quad] as usize == quad / 16));
+    }
+
+    #[test]
+    fn full_creases_keep_a_cube_a_cube() {
+        let cube = primitives::cube_quads(3);
+        let hard: Vec<Crease> = (Around::of(&cube.faces, cube.positions.len(), &Sharpness::default()).edges.iter())
+            .filter(|edge| edge.map(|v| cube.positions[v as usize]).iter().all(|p| on_edge(*p)))
+            .filter(|&&[a, b]| on_edge(0.5 * (cube.positions[a as usize] + cube.positions[b as usize])))
+            .map(|&edge| (edge, 1.0))
+            .collect();
+        assert_eq!(hard.len(), 36);
+        let shown = shown(&cube.faces, cube.positions.len(), &Sharpness::of(&hard), 2);
+        for row in &shown.rows {
+            let off = (apply(row, &cube.positions).abs().max_element() - 1.0).abs();
+            assert!(off < 1e-12, "{off} off the sides of the cube");
+        }
+    }
+
+    /// Whether a point of the cube from -1 to 1 is on one of its edges.
+    fn on_edge(p: Vec3) -> bool {
+        p.abs().to_array().iter().filter(|x| (**x - 1.0).abs() < 1e-9).count() >= 2
     }
 }

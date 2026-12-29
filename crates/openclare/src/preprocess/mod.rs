@@ -63,6 +63,9 @@ pub struct WorkMesh {
     /// Each guide edge along a curve, with the index of that curve among
     /// those given: what the edges of the output along it are told by.
     pub guide_edge_curves: Vec<([u32; 2], u32)>,
+    /// Those of the feature edges along a hard edge the host found on the
+    /// shape (see [`crate::Guides::hard`]).
+    pub found_edges: Vec<[u32; 2]>,
     /// Those of the guide edges along a curve drawn locked, one the quads
     /// may not let go of (see [`GuideCurve::free`]): where the map folds,
     /// the other lines near the fold give way to them (#389).
@@ -1008,6 +1011,7 @@ fn work_mesh(mesh: TriMesh, feature_edges: Vec<[u32; 2]>, request: &Request) -> 
         guide_edges: Vec::new(),
         sharp_guide_edges: Vec::new(),
         guide_edge_curves: Vec::new(),
+        found_edges: Vec::new(),
         locked_guide_edges: Vec::new(),
         imposed: Vec::new(),
         shape_guide_edges: Vec::new(),

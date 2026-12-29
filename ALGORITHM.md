@@ -353,12 +353,14 @@ Fields of `call-<name>.json`:
 ### Fitting
 
 - **ALG-124** With `volume_fit`, the vertices then leave the surface, along their normals, until as much of the mesh is above it as below, and the mesh keeps the volume of the shape; 0 leaves them on the surface.
-- **ALG-125** A vertex moves at most a quarter of its shortest edge; a face that folds or tilts more than 20° goes back; vertices on hard edges and borders do not move.
-- **ALG-126** The fitter `limit-surface` fits the limit surface of the Catmull-Clark subdivision instead of the faces, without counting the creases.
+- **ALG-125** A vertex moves at most a quarter of its shortest edge, or half of it with the fitter `limit-surface`; a face that folds or tilts more than 20° goes back; vertices on hard edges and borders do not move.
+- **ALG-126** The fitter `limit-surface` fits the limit surface of the Catmull-Clark subdivision instead of the faces: the surface Blender's Subdivision Surface shows, two levels deep, with the creases of ALG-127 and ALG-128.
+- **ALG-167** The full creases are then set before the fitting. The weights short of 1 are read once the mesh is fitted with those, then it is fitted again, from where it was, with them all. The creases are given with the mesh as they were fitted: the two are a pair.
 
 ### Creases
 
 - **ALG-127** An edge of the result along a hard edge or a sharp curve has the crease weight 1.
+- **ALG-168** With the fitter `limit-surface`, so has an edge along a line of edges (curve, border of materials) where the host found a hard edge by its angle, whatever that angle is. The host gives those edges apart from the curves; they change nothing else, and nothing with another fitter.
 - **ALG-128** Elsewhere, an edge gets a weight where at least 60 % of the turn between its two faces happens close to it on the source: from 0 at 30° to 1 at 70°.
 
 ### Flat parts as n-gons
