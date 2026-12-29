@@ -1628,7 +1628,11 @@ owner = openclare.base.objects.object_to_remesh(bpy.context)
 kept = settings.density_type
 levels = openclare.remesh.experimental.LEVELS
 drawn_density = openclare.remesh.density_panel
-for kind, adaptive, mode, level in itertools.product(openclare.remesh.settings.TYPES, (True, False), ("AUTO", "MANUAL"), levels):
+# The types of this add-on: an edition built on it adds its own, with rules of
+# its own, and tests them itself.
+kinds = [kind for kind, (makes, _) in openclare.remesh.settings.TYPES.items() if makes in ("QUADS", "TRIANGLES", "NGONS")]
+assert len(kinds) == 7, kinds
+for kind, adaptive, mode, level in itertools.product(kinds, (True, False), ("AUTO", "MANUAL"), levels):
     settings.density_type, settings.adaptive, settings.density_mode = kind, adaptive, mode
     openclare.remesh.experimental.assumed = level
     logs = [[], [], [], [], []]
