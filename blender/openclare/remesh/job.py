@@ -309,7 +309,7 @@ class Background:
         `shown`), rather than into an object of their own: for a click, not
         a script (the bench, the tests read the result as an object); not for
         Remesh Again on a result of an earlier version, nor while an extension (the PRO edition) is to take the result on."""
-        # Triangles and the cage have no draft: they are the Refined model.
+        # Triangles, and a variant with no draft, are the Refined model alone.
         return getattr(self, "clicked", False) and self.drafts and not extend.EXTENSIONS
 
     def adopted(self, context, original, made, name, keep_draft=True):

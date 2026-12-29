@@ -9,8 +9,8 @@ import numpy
 
 from ..base import engine
 from ..base.objects import stretch_of
-from . import experimental
-from .settings import asks_sizes, contrast_of, of_cage, output_of, painted_by, shape_of, sizes_of
+from . import experimental, extend
+from .settings import asks_sizes, contrast_of, output_of, painted_by, shape_of, sizes_of
 
 
 # The attribute the weights of a vertex group are copied into, to be read
@@ -122,9 +122,8 @@ def engine_settings_of(original, evaluated, source, weights=True):
         engine_settings["method"] = "triangles"
     if output_of(settings) == "NGONS":
         engine_settings["faces"] = "ngons"
-    if of_cage(settings):
-        # Read by the C interface, which hands the chain to the engine.
-        engine_settings["chain"] = "slices"
+    for variant in extend.VARIANTS:
+        variant.engine_settings(settings, engine_settings)
     density = None
     if painted_by(settings) and weights:
         density = weights_of(evaluated, source, painted_by(settings))

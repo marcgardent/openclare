@@ -1623,8 +1623,7 @@ assert panel_says()[2] == ("label", "Computing\u2026", "INFO"), panel_says()
 settings.hard_edge_angle = math.radians(30.0)
 
 # Every block draws, whatever the output, the number or the sizes, and the
-# level of experimental features shown: none of them under Stable, the SubD
-# Cage, Alpha, only under Alpha.
+# level of experimental features shown: none of them under Stable.
 owner = openclare.base.objects.object_to_remesh(bpy.context)
 kept = settings.density_type
 levels = openclare.remesh.experimental.LEVELS
@@ -1642,27 +1641,26 @@ for kind, adaptive, mode, level in itertools.product(openclare.remesh.settings.T
     if level == "STABLE":
         assert all(entry[2] != openclare.remesh.experimental.ICON for log in logs for entry in log), logs
     listed = {entry[1] for entry in logs[4] if entry[0] == "prop_enum"}
-    for name, needed in (("QUAD_SIZE", "STABLE"), ("DECIMATE", "STABLE"), ("NGON_SIZE", "BETA"), ("CAGE_SIZE", "ALPHA")):
+    for name, needed in (("QUAD_SIZE", "STABLE"), ("DECIMATE", "STABLE"), ("NGON_SIZE", "BETA")):
         assert (f"density_type:{name}" in listed) == (levels.index(level) >= levels.index(needed)), (level, name, listed)
     # Only what has an effect (DEN-04, the table of DEN-11).
     seen = {entry[1] for entry in logs[3]}
-    hidden = level == "STABLE" and kind[:4] in ("NGON", "CAGE") or level == "BETA" and kind[:4] == "CAGE"
+    hidden = level == "STABLE" and kind[:4] == "NGON"
     family, sized = "QUAD" if hidden else kind.split("_")[0], kind.endswith("SIZE")
-    asks = {"largest_quad"} | ({"smallest_quad", "smallest_share"} if adaptive and family != "CAGE" else set())
+    asks = {"largest_quad"} | ({"smallest_quad", "smallest_share"} if adaptive else set())
     wanted = asks if sized else {"quads", "quads_ratio"}
     if family == "NGON":
         wanted |= {"hard_edge_angle"}
-    if family != "CAGE":
-        wanted |= {"adaptive"}
-        if adaptive:
-            if mode == "AUTO" and family != "DECIMATE":
-                wanted |= {"quads_per_turn" if sized else "adaptive_size", "quads_around"}
-            if mode == "MANUAL":
-                wanted |= {"density_group"}
-                if family != "DECIMATE":
-                    wanted |= {"quads_around"} | (set() if sized else {"density_factor"})
+    wanted |= {"adaptive"}
+    if adaptive:
+        if mode == "AUTO" and family != "DECIMATE":
+            wanted |= {"quads_per_turn" if sized else "adaptive_size", "quads_around"}
+        if mode == "MANUAL":
+            wanted |= {"density_group"}
             if family != "DECIMATE":
-                wanted |= {"openclare_show_density"}
+                wanted |= {"quads_around"} | (set() if sized else {"density_factor"})
+        if family != "DECIMATE":
+            wanted |= {"openclare_show_density"}
     properties_drawn = {entry[1] for entry in logs[3] if entry[0] in ("prop", "prop_search")}
     assert properties_drawn == wanted, (kind, adaptive, mode, level, properties_drawn ^ wanted)
 openclare.remesh.experimental.assumed = "ALPHA"
@@ -1985,43 +1983,6 @@ settings.density_type, settings.quads = before
 bpy.data.objects.remove(box)
 print("NGONS a cube as its six faces, creased; quads while hidden")
 
-# SubD Cage: a box four times as long as it is wide comes out as a closed
-# cage of quads, its Subdivision Surface modifier on it and its long edges
-# creased, where the rings turn their corners; no draft first. Hidden with
-# the Alpha features, the same settings give quads.
-before = settings.density_type, settings.quads
-bpy.ops.mesh.primitive_cube_add()
-bar = bpy.context.active_object
-for vertex in bar.data.vertices:
-    vertex.co.z *= 4.0
-fine = bar.modifiers.new("fine", "SUBSURF")
-fine.subdivision_type, fine.levels = "SIMPLE", 4
-alone(bar)
-settings.density_type, settings.quads = "CAGE_POLYCOUNT", 200
-assert not openclare.remesh.settings.draft_first(settings)
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-result = bpy.context.active_object
-assert result.name.endswith(".cage"), result.name
-assert all(len(polygon.vertices) == 4 for polygon in result.data.polygons)
-assert 100 < len(result.data.polygons) < 300, len(result.data.polygons)
-subdivision = [modifier for modifier in result.modifiers if modifier.type == "SUBSURF"]
-assert len(subdivision) == 1 and subdivision[0].levels == 2 and subdivision[0].use_creases, list(result.modifiers)
-creases = result.data.attributes["crease_edge"]
-creased = sum(1 for value in creases.data if value.value > 0.0)
-assert creased >= 8, creased
-# Alpha: hidden under Beta already.
-openclare.remesh.experimental.assumed = "BETA"
-alone(bar)
-assert bpy.ops.object.openclare_remesh() == {"FINISHED"}
-result = bpy.context.active_object
-# The box of the N-gons, removed, left its results: the bar may have its
-# name, and its quads a suffix.
-assert ".quads" in result.name and not any(modifier.type == "SUBSURF" for modifier in result.modifiers), result.name
-openclare.remesh.experimental.assumed = "ALPHA"
-alone(ball)
-settings.density_type, settings.quads = before
-bpy.data.objects.remove(bar)
-print("CAGE a long box as a creased cage with its Subdivision Surface; quads while hidden")
 # Decimate: Blender's own (Collapse) makes them, as many as asked,
 # its painted density kept denser, said as such; Remesh Again does it again.
 group = ball.vertex_groups.new(name="top")

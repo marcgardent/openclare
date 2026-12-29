@@ -8,11 +8,11 @@ import numpy
 
 from ..base import keys
 from ..base.objects import select_only
-from .cage import subdivided
+from . import extend
 from .edges import crease_edges, mark_curve_edges
 from .report import REPORT
 from .request import engine_input, engine_run
-from .settings import of_cage, of_ngons, output_of
+from .settings import of_ngons, output_of
 from .shown import socket
 
 
@@ -127,27 +127,24 @@ def smooth_by_angle(obj, shading, angle):
             socket(modifier, "Angle").value = angle
 
 
-CAGE = ".cage"
-
-
 def kind_of(settings):
     """What the names of a result end with, by what these settings make of it."""
     if output_of(settings) == "TRIANGLES":
         return ".tris"
-    return ".ngons" if of_ngons(settings) else CAGE if of_cage(settings) else ".quads"
-
-
-# How many times a cage is subdivided to be seen.
-LEVELS = 2
+    for variant in extend.VARIANTS:
+        kind = variant.kind(settings)
+        if kind is not None:
+            return kind
+    return ".ngons" if of_ngons(settings) else ".quads"
 
 
 def place_result(context, original, mesh, kind, report, in_place=False):
     """The object of `mesh`, remeshed from `original` and named after it with
     `kind`: where `original` is, in its collections, keeping `original` for
     Remesh Again and `report` for its panel; made the only one selected, and
-    the active one. Shaded as its settings say, and subdivided if it is a
-    cage, by modifiers of its own; but `in_place`, to be taken into
-    `original`, whose modifier does both (`shown`)."""
+    the active one. Shaded as its settings say, by modifiers of its own; but
+    `in_place`, to be taken into `original`, whose modifier does it
+    (`shown`)."""
     settings = original.oc1_settings
     mesh.name = f"{original.data.name}{kind}"
     remeshed = bpy.data.objects.new(f"{original.name}{kind}", mesh)
@@ -156,13 +153,11 @@ def place_result(context, original, mesh, kind, report, in_place=False):
     remeshed[REPORT] = {key: str(value) for key, value in report.items()}
     for collection in original.users_collection or [context.collection]:
         collection.objects.link(remeshed)
-    if in_place:
-        if kind == CAGE:
-            mesh[keys.CAGE] = LEVELS
-    else:
+    if not in_place:
         shade(mesh, settings.shading)
-        if kind == CAGE:
-            subdivided(remeshed, LEVELS)
+    for variant in extend.VARIANTS:
+        variant.placed(context, original, remeshed, in_place)
+    if not in_place:
         smooth_by_angle(remeshed, settings.shading, settings.shading_angle)
     select_only(context, remeshed)
     return remeshed

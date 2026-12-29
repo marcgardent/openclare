@@ -7,17 +7,16 @@ import bpy
 
 from ..base.icons import draw_logo
 from ..base.objects import object_to_remesh
-from . import density, density_drawn, experimental, forms, picker
+from . import density, density_drawn, experimental, extend, forms, picker
 from .place import PlacedPanel
-from .settings import adapts, automatic, by_size, decimating, of_cage, of_ngons, output_of, painted_by, type_of
+from .settings import adapts, automatic, by_size, decimating, of_ngons, output_of, painted_by, type_of
 
 # The menu of the type, section by section.
-SECTIONS = (
+SECTIONS = [
     ("Quads", ("QUAD_POLYCOUNT", "QUAD_SIZE")),
     ("Triangles", ("TRIANGLE_POLYCOUNT", "TRIANGLE_SIZE", "DECIMATE")),
     ("N-gons", ("NGON_POLYCOUNT", "NGON_SIZE")),
-    ("SubD Cage", ("CAGE_POLYCOUNT", "CAGE_SIZE")),
-)
+]
 
 
 def level_of(kind):
@@ -152,9 +151,11 @@ def draw_manual(layout, owner, settings):
 def draw_density(layout, owner):
     settings = owner.oc1_settings
     draw_asked(layout, settings)
+    for variant in extend.VARIANTS:
+        variant.draw_number(layout, settings)
     if of_ngons(settings):
         layout.prop(settings, "hard_edge_angle")
-    if of_cage(settings):
+    if extend.any_of("one_size", settings):
         return
     header, body = layout.panel("OPENCLARE_density_adaptive")
     header.use_property_split = False

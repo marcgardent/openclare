@@ -28,9 +28,8 @@ The panels *Density*, *openclare* and *Shading* of the Properties editor, on the
 |---|---|---|---|
 | **Curvature** | Beta | *Follow Curvature*: how strongly the edges follow the directions in which the shape bends, against how smoothly they flow | seems to work, needs thorough tests; on a symmetric shape the result is not quite a mirror without *Symmetry*; noisy scans and terrains (#21, #33) |
 | **Fewer poles** | Beta | *Fewer Irregular Vertices*: irregular vertices close to one of the opposite kind cancelled with it, for meshes meant to deform | a reach between 3.2 and 3.7 folds a quad on the male body (#72) |
-| **Volume fit** | Beta | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, not yet in the add-on (#448) |
+| **Volume fit** | Beta | *Volume Fit*: the vertices moved off the surface at the end, for the mesh to keep the volume of the shape | the volume after subdivision is not kept; `--fitter limit-surface` keeps it, in the add-on of openclare PRO only (#448) |
 | **N-gons** | Beta | *N-gon Polycount*, *N-gon Size*: the flat parts as faces of many sides, for fewer faces that subdivide the same | flat parts as faces of many sides, creased all round; measured on six mechanical shapes and a half cylinder, three levels of subdivision; not with curves, poles or a symmetry for the parts that take no quads |
-| **SubD cage** | Alpha | *Cage Polycount*, *Cage Size*: a low cage for a Subdivision Surface, shown subdivided and applied with its modifier | a prototype chain (`openclare-slices`): a cage for a Subdivision Surface, its loops along the rings planes cut across the shape, creased where a ring turns a corner; follows no hard edge, curve, pole, symmetry or border between materials; a closed curve (a torus, a handle) gets poles where its height tops out; fingers come out spiky and the faces lose their detail |
 | **Live patches** | Alpha | *Live Patches*, under the button: the patches the curves close, filled with quads as they are drawn, and *Make Mesh* | large patches do not work; broken on many shapes in practice ([PATCHES.md](docs/PATCHES.md)) |
 | **Poles** | Beta | The poles of the last result, kept and drawn on it (a pole of the mesh as its own edges, one moved or added by hand as a circle with a spoke per edge); those touched imposed on the next remesh; the *Poles* block on a result | not yet measured on the bench nor tried by artists; the poles the engine added or removed to balance those placed by hand are not shown (#450) |
 | **Poles tool** | Beta | The *Poles* tool, on the result: drag, add (3, 5), pin (P), remove (X), *Free All*, *Clear* | dragging the poles tried by Marc; needs stress tests; the poles the engine adds or removes are not shown (#450) |
@@ -60,7 +59,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | **Alignment** | `--alignment`: the pull of the edges towards the directions of curvature | as *Follow Curvature* (#21, #33) |
 | **Fewer poles** | `--singularity-reach`, `--singularity-tolerance`: opposite irregular vertices closer than a reach cancelled, and what that may cost | as *Fewer Irregular Vertices* (#72) |
 | **Volume fit** | `--volume-fit`: how far the vertices leave the surface to keep the volume | as *Volume Fit* (#448) |
-| **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default, on the command line only; the creases are counted, so that flat sides stay flat beside hard edges (#448) |
+| **Limit surface fit** | `--fitter limit-surface`: the volume kept against the surface a Catmull-Clark subdivision of the mesh converges to | off by default; on the command line, and in the add-on of openclare PRO; the creases are counted, so that flat sides stay flat beside hard edges (#448) |
 | **Thin parts** | `--quads-around`: the fewest quads round a thin part | the bound on size has known limits (#38); parts thinner than a quad at low budgets (#18) |
 | **Quad sizes** | `--largest`, `--smallest`, `--most-quads`: the sizes of the quads instead of their number; `analyse` proposes them | as the sizes of the panel *Density* (#253) |
 | **Edge length** | `--edge-length`: a length of edge instead of a number of quads | older than sizes, not on the bench |
@@ -68,7 +67,7 @@ The tool *Draw on Mesh*, in the 3D viewport.
 | **Curves** | `--curves`: lines for the quad mesh to have edges along, read from a file | as the curves (#196, #44) |
 | **Poles** | `--poles`, `--poles-out`: poles placed by hand, read from a file, and the poles of the result written | as the poles of the add-on (#450) |
 | **N-gons** | `--faces ngons`, `--creases-out`: the flat parts as faces of many sides, and the creases to set on them | as the N-gons of the add-on |
-| **SubD cage** | `--chain slices`: the prototype chain of the SubD cage | as the SubD cage of the add-on |
+| **SubD cage** | `--chain slices`: the prototype chain of the SubD cage | as the SubD cage of openclare PRO |
 | **Sharp work edges** | `--edge-angle`: the sharp edges of the work mesh | sharp edges of the work mesh, off by default, not yet the add-on's |
 | **Triangles** | `--method triangles`: even triangles instead of quads | a few triangles cut through another one (#449) |
 | **Other chains** | `--method integer-grid`, `--method instant-meshes`: other remeshing chains | other chains, kept for comparison (#9) |

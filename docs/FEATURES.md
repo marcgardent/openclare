@@ -65,7 +65,7 @@ curves drawn on it stay.
 | **Quad picker** | *Quad Picker*, the eyedropper beside *Largest*: a square drawn on the face pressed, sized by dragging, its side the *Largest* on release | stable with the sizes, by decision of Marc, 2 December 2026 |
 | **Materials** | Each face of the result takes the material of the surface it lies on, whatever the type | stable by decision of Marc, 25 December 2026 |
 | **Sharp edges carried** | The edges along a curve marked *Sharp* are marked sharp, nothing else; an edge marked sharp on the object is carried by the curve *Marked Edges* makes of it; no crease weights | not with *Decimate*, which follows no curve |
-| **Shading** | *Shading*, a panel of its own: *By Angle*, *Smooth* or *Flat*, seen at once on the draft and the refined mesh, kept by the next remesh, written into the mesh by *Apply* | the panel new on 26 December 2026; of a *SubD Cage*, an edge sharp only inside a face of the cage is no longer sharp once applied |
+| **Shading** | *Shading*, a panel of its own: *By Angle*, *Smooth* or *Flat*, seen at once on the draft and the refined mesh, kept by the next remesh, written into the mesh by *Apply* | the panel new on 26 December 2026 |
 | **Shape presets** | *Shape Presets*, in the header of the panel: the settings of the shape saved under a name: those shipped, *Default*, *Organic*, *Hard Surface*, *Animation*, *Scan* and *Low Poly*, and one's own | values of the shipped ones chosen by reasoning on what each setting does, not tuned on the bench (#13); new on 18 December 2026 |
 
 ## The add-on: Mesh Overlay

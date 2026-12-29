@@ -9,7 +9,7 @@ from .job import STAGES
 from .report import REPORT, last_report, made_of, said_of, said_of_run, worth_a_line
 from .request import drafted, engine_input, engine_run, engine_settings_of
 from .result import kind_of, mesh_of, place_result
-from .settings import BASE_PRESET, decimating, of_cage, of_ngons, output_of, symmetry_axis
+from .settings import BASE_PRESET, decimating, of_ngons, output_of, symmetry_axis
 
 
 class Remeshing:
@@ -33,7 +33,8 @@ class Remeshing:
     def curves_due(self, original):
         """Whether the remesh of `original` follows computed curves that are
         to be computed first (OCP-06)."""
-        return (not of_cage(original.oc1_settings) and computed.followed(original) and computed.out_of_date(original))
+        return (all(variant.reads_curves(original.oc1_settings) for variant in extend.VARIANTS)
+                and computed.followed(original) and computed.out_of_date(original))
 
     def curves_first(self, original):
         """The computing of the curves `original` follows, begun on a thread
@@ -72,14 +73,17 @@ class Remeshing:
                 stretch=stretch_of(original), curves=self.curves, curve_marks=marks,
                 # Retopology makes the low poly, which is not subdivided: no
                 # crease weights, but where faces of many sides would be
-                # rounded off without them, for the cage, made to be
-                # subdivided, or where an extension needs them.
-                creases=of_ngons(settings) or of_cage(settings) or "creases" in extend.needed(original),
+                # rounded off without them, or where a variant or an
+                # extension needs them.
+                creases=(of_ngons(settings) or extend.any_of("creases", settings)
+                         or "creases" in extend.needed(original)),
                 asked=extend.asked(original),
                 poles=poles.placed(original.data, stretch_of(original)) if experimental.shown() else [],
                 materials=materials_of(evaluated, source),
                 hard=curves.hard_of(original),
             )
+            for variant in extend.VARIANTS:
+                variant.read(original, source, given)
         except (engine.EngineError, ValueError) as error:
             evaluated.to_mesh_clear()
             self.report({"ERROR"}, f"openclare: {error}")
@@ -155,6 +159,8 @@ class Remeshing:
             along = set() if made.curve_edges is None else set(made.curve_edges[1].tolist())
             curves.mark_let_go(original, symmetry_axis(original),
                                [k for k in range(len(given.curve_marks)) if k not in along], failed=False)
+        for variant in extend.VARIANTS:
+            variant.made(original, given, mesh, report)
         report["poles_placed"], report["poles_answered"] = len(given.poles), answered_poles(original, made, given)
         # For the extensions, once the result is in place (`extended`).
         self.made_from, self.engine_made = original, made
