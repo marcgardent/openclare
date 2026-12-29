@@ -39,7 +39,6 @@ SETTINGS = {
 VALUES = {
     "density_type": {
         "NGON_POLYCOUNT": (BETA, "QUAD_POLYCOUNT"), "NGON_SIZE": (BETA, "QUAD_SIZE"),
-        "CAGE_POLYCOUNT": (ALPHA, "QUAD_POLYCOUNT"), "CAGE_SIZE": (ALPHA, "QUAD_SIZE"),
     },
 }
 # The level shown where the preferences cannot be read: the add-on

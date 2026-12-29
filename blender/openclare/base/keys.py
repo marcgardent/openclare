@@ -33,9 +33,6 @@ FORMS_KEY = PREFIX + "forms_key"
 FORMS_SECONDS = PREFIX + "forms_seconds"
 FORMS_SCULPTED = PREFIX + "forms_sculpted"
 FORMS_STAMP = PREFIX + "forms_stamp"
-# On the mesh of a cage held as a model: how many times it is subdivided to
-# be shown.
-CAGE = PREFIX + "cage"
 # On the node groups of openclare: the models the menu of the group offers.
 NODE_GROUP = PREFIX + "models"
 

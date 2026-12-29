@@ -87,26 +87,24 @@ for kind in KINDS:
     makes, sized = settings.TYPES[kind]
     assert weights is None and "density_contrast" not in asked, asked
     if sized:
-        smallest = 0.4 if makes == "CAGE" else 0.1
+        smallest = 0.1
         assert math.isclose(asked["largest_quad"], 0.4, rel_tol=1e-5), asked
         assert math.isclose(asked["smallest_quad"], smallest, rel_tol=1e-5), asked
     else:
         assert "largest_quad" not in asked and asked["quads"] == 1200, asked
     assert (asked.get("method") == "triangles") == (makes == "TRIANGLES"), asked
-    assert bool(asked["quads_around"]) == (makes != "CAGE"), (kind, asked)
+    assert asked["quads_around"], (kind, asked)
     assert settings.decimating(own) == (kind == "DECIMATE")
 
 # A type of a level hidden is remeshed as quads, and not listed (DEN-07).
 own.density_type = "NGON_SIZE"
 experimental.assumed = experimental.STABLE
 assert settings.type_of(own) == "QUAD_SIZE" and not settings.of_ngons(own)
-own.density_type = "CAGE_POLYCOUNT"
-assert settings.type_of(own) == "QUAD_POLYCOUNT"
 assert not [name for name in ("quads_around", "density_type") if name in experimental.SETTINGS]
 experimental.assumed = experimental.ALPHA
 
 # The picker sizes the faces of the family chosen.
-for before, after in (("QUAD_POLYCOUNT", "QUAD_SIZE"), ("DECIMATE", "TRIANGLE_SIZE"), ("CAGE_SIZE", "CAGE_SIZE"),
+for before, after in (("QUAD_POLYCOUNT", "QUAD_SIZE"), ("DECIMATE", "TRIANGLE_SIZE"),
                       ("NGON_POLYCOUNT", "NGON_SIZE"), ("TRIANGLE_POLYCOUNT", "TRIANGLE_SIZE")):
     own.density_type = before
     picker.apply(own, 0.3)
@@ -279,7 +277,7 @@ own.quads_per_turn = 8
 density_drawn.step(100.0)
 assert state.drawn_key == key and state.measuring, "the colours stay while the setting is measured"
 assert drawn(100.0).drawn_key != key
-for name, value in (("density_type", "DECIMATE"), ("adaptive", False), ("density_type", "CAGE_SIZE")):
+for name, value in (("density_type", "DECIMATE"), ("adaptive", False), ):
     was = getattr(own, name)
     setattr(own, name, value)
     assert density_drawn.owner_shown() is None, name

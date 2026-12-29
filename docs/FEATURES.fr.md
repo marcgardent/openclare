@@ -67,7 +67,7 @@ maillage et les courbes dessinées dessus restent.
 | **Pipette de quad** | *Quad Picker*, la pipette à côté de *Largest* : un carré dessiné sur la face pressée, sa taille réglée en glissant, son côté devient *Largest* au relâché | stable avec les tailles, par décision de Marc, 2 décembre 2026 |
 | **Matériaux** | Chaque face du résultat prend le matériau de la surface où elle repose, quel que soit le type | stable par décision de Marc, 25 décembre 2026 |
 | **Arêtes vives reportées** | Les arêtes le long d'une courbe marquée *Sharp* sont marquées vives, rien d'autre ; une arête marquée vive sur l'objet est reportée par la courbe qu'en fait *Marked Edges* ; aucun poids de crease | pas avec *Decimate*, qui ne suit aucune courbe |
-| **Ombrage** | *Shading*, un panneau à part : *By Angle*, *Smooth* ou *Flat*, vu aussitôt sur le brouillon et le maillage affiné, gardé au remaillage suivant, écrit dans le maillage par *Apply* | le panneau, nouveau le 26 décembre 2026 ; d'une *SubD Cage*, une arête vive seulement à l'intérieur d'une face de la cage ne l'est plus une fois appliquée |
+| **Ombrage** | *Shading*, un panneau à part : *By Angle*, *Smooth* ou *Flat*, vu aussitôt sur le brouillon et le maillage affiné, gardé au remaillage suivant, écrit dans le maillage par *Apply* | le panneau, nouveau le 26 décembre 2026 |
 | **Préréglages de forme** | *Shape Presets*, dans l'en-tête du panneau : les réglages de la forme enregistrés sous un nom : ceux livrés, *Default*, *Organic*, *Hard Surface*, *Animation*, *Scan* et *Low Poly*, et les siens | valeurs de ceux livrés choisies en raisonnant sur l'effet de chaque réglage, pas réglées sur le banc (#13) ; nouveaux le 18 décembre 2026 |
 
 ## Le greffon : Mesh Overlay

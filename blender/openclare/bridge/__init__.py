@@ -49,7 +49,7 @@ from ..mesh_overlay import (
     panels as curve_panels, stored, tool_state,
 )
 from ..remesh import (
-    cage, computed, computed_drawn, convert, curves, density, density_drawn, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
+    computed, computed_drawn, convert, curves, density, density_drawn, experimental, forms, forms_sculpt, job, live_patches, loop_rows, operators, panels,
     picker, place, poles, preferences, preview, removal, rows_drawn, settings, setup, shown, watching,
 )
 from ..remesh.results import is_enabled
@@ -409,7 +409,6 @@ def register(package, folder):
     anchor.register()
     stored.register()
     shown.register()
-    cage.register()
     forms_sculpt.register()
     live_patches.register()
     column.tools(True)
@@ -461,7 +460,6 @@ def unregister(folder):
     loops.unregister()
     live_patches.unregister()
     forms_sculpt.unregister()
-    cage.unregister()
     shown.unregister()
     setup.unregister()
     picker.unregister()

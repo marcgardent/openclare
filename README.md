@@ -88,7 +88,7 @@ are shaded ([docs/SHADING.md](docs/SHADING.md)).
 
 | Setting | What it does |
 |---|---|
-| Type | The menu in the header of *Density*: which faces are made, asked for by their number (*Polycount*) or by the size of their edges (*Size*). *Quads*; *Triangles* close to equilateral, for simulation; *Decimate*, Blender's own in *Collapse* mode, which keeps closest to the shape at the same number of triangles, for printing and collision meshes; *N-gons* (experimental): quads, and each flat part as a few faces of many sides, creased all round, which a Subdivision Surface subdivides as it does the quads, so a cube comes out as its 6 faces; *SubD Cage* (experimental): a low cage for a Subdivision Surface. *Follow Curvature*, *Fewer Irregular Vertices* and *Volume Fit* are for quads alone. *Decimate* reads the number, the symmetry and the density painted, and follows no hard edge, curve or material. How the two kinds of triangles compare: [docs/TRIANGLES.md](docs/TRIANGLES.md) |
+| Type | The menu in the header of *Density*: which faces are made, asked for by their number (*Polycount*) or by the size of their edges (*Size*). *Quads*; *Triangles* close to equilateral, for simulation; *Decimate*, Blender's own in *Collapse* mode, which keeps closest to the shape at the same number of triangles, for printing and collision meshes; *N-gons* (experimental): quads, and each flat part as a few faces of many sides, creased all round, which a Subdivision Surface subdivides as it does the quads, so a cube comes out as its 6 faces. *Follow Curvature*, *Fewer Irregular Vertices* and *Volume Fit* are for quads alone. *Decimate* reads the number, the symmetry and the density painted, and follows no hard edge, curve or material. How the two kinds of triangles compare: [docs/TRIANGLES.md](docs/TRIANGLES.md) |
 | Quads, Triangles | By number: the number of faces asked for, and beside it the same as a percentage of the faces of the object, the two tied. A part that is thin all along (a ring, a strap, a wire) is given the quads its thickness calls for out of that number |
 | Largest, Smallest | By size, with *Adaptive* on: the edge of the largest faces, in the units of the scene, and the smallest as a length and as a percentage of it, the two tied (12.5 % at first). Flat and thick parts get the largest; thin parts and tight bends get smaller ones, down to the smallest. With *Adaptive* off there is one *Size*. The eyedropper beside *Largest* picks it on the object: press on a face, drag to size a square, release to keep it. The run says how many quads the shape called for |
 | Flat Parts Angle | With *N-gons*: an edge sharper than it bounds a flat part, and is never inside one face |
@@ -120,8 +120,7 @@ Some features are experimental: they run, but are not tested enough yet, or have
 They carry the icon of a flask, *Experimental* starts their tooltip, and an option of the
 add-on's preferences, *Experimental Features* (on by default), hides them all: their settings,
 the *Poles* block and the tool *Poles*. Hidden,
-a remesh gives their settings the default values, makes quads in place of *N-gons* and of a
-*SubD Cage*, and follows no pole placed by hand.
+a remesh gives their settings the default values, makes quads in place of *N-gons*, and follows no pole placed by hand.
 
 ### Mesh Overlays: curves drawn on the model
 
@@ -169,8 +168,6 @@ is changed: to go on with that work, use the version of openclare that made it.
 Under the settings, the panel says how the last run went: how many quads, and, as a warning, what
 did not go as asked (far fewer quads than asked for, a part that could not be meshed, hard edges
 let go, halves of a symmetric result that meet across their quads).
-A *SubD Cage* is shown subdivided twice. Applying the modifier gives the cage itself, with a
-*Subdivision Surface* modifier of Blender at the same two levels.
 
 ## Further
 

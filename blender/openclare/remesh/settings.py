@@ -9,7 +9,7 @@ import numpy
 
 from ..base import generations, keys
 from ..base.objects import scale_of
-from . import experimental, shown
+from . import experimental, extend, shown
 
 
 PRESETS = [
@@ -47,9 +47,25 @@ TYPES = {
     "DECIMATE": ("TRIANGLES", False),
     "NGON_POLYCOUNT": ("NGONS", False),
     "NGON_SIZE": ("NGONS", True),
-    "CAGE_POLYCOUNT": ("CAGE", False),
-    "CAGE_SIZE": ("CAGE", True),
 }
+# The entries of the menu Type, in the order of the panel Density.
+TYPE_ITEMS = [
+    ("QUAD_POLYCOUNT", "Quad Polycount", "A number of quads, with edge loops that follow the shape", "NONE", 0),
+    ("QUAD_SIZE", "Quad Size", "Quads of a size, with edge loops that follow the shape: their number is what "
+     "that makes", "NONE", 1),
+    ("TRIANGLE_POLYCOUNT", "Triangle Polycount", "A number of triangles close to equilateral: for cloth, soft "
+     "bodies, simulation", "NONE", 2),
+    ("TRIANGLE_SIZE", "Triangle Size", "Triangles close to equilateral, of a size: their number is what that "
+     "makes", "NONE", 3),
+    ("DECIMATE", "Decimate", "A number of triangles that keep closest to the shape, stretched where it needs "
+     "them, made by Blender's Decimate (Collapse): for printing and collision meshes. Hard edges, curves and "
+     "materials are not followed", "NONE", 4),
+    ("NGON_POLYCOUNT", "N-gon Polycount", "Beta. A number of quads, then each flat part as a few faces of many "
+     "sides, creased all round: fewer faces, which a Subdivision Surface subdivides as it does the quads",
+     experimental.ICON, 5),
+    ("NGON_SIZE", "N-gon Size", "Beta. Quads of a size, then each flat part as a few faces of many sides, "
+     "creased all round", experimental.ICON, 6),
+]
 # The area of an equilateral triangle of edge 1.
 EQUILATERAL = math.sqrt(3.0) / 4.0
 # What the engine is given under these values: the shapes are said in full.
@@ -115,12 +131,13 @@ def smallest_of(settings):
 
 def type_of(settings):
     """The type the object is remeshed as: its own, or quads while that is of
-    a level hidden."""
-    return experimental.value(settings, "density_type")
+    a level hidden, or added by an add-on that is not here."""
+    kind = experimental.value(settings, "density_type")
+    return kind if kind in TYPES else "QUAD_POLYCOUNT"
 
 
 def output_of(settings):
-    """What comes out: QUADS, TRIANGLES, NGONS or CAGE."""
+    """What comes out: QUADS, TRIANGLES, NGONS, or what a type added makes."""
     return TYPES[type_of(settings)][0]
 
 
@@ -136,9 +153,9 @@ def asks_sizes(settings):
 
 
 def adapts(settings):
-    """Whether the faces are smaller in places: Adaptive, but for a cage,
-    which has one size."""
-    return settings.adaptive and output_of(settings) != "CAGE"
+    """Whether the faces are smaller in places: Adaptive, but where a variant
+    has one size."""
+    return settings.adaptive and not extend.any_of("one_size", settings)
 
 
 def automatic(settings):
@@ -272,17 +289,37 @@ def of_ngons(settings):
     return output_of(settings) == "NGONS"
 
 
-def of_cage(settings):
-    """Whether these settings ask for a cage for a Subdivision Surface, by
-    the engine's chain by slices."""
-    return output_of(settings) == "CAGE"
-
-
 def draft_first(settings):
     """Whether a run of the engine with these settings of the object shows a
     draft first: one of a result with loops to close (Blender's Decimate,
-    the triangles and the cage have none)."""
-    return output_of(settings) not in {"TRIANGLES", "CAGE"}
+    the triangles have none, nor what a variant says has none)."""
+    return output_of(settings) != "TRIANGLES" and not extend.any_of("no_draft", settings)
+
+
+def add_type(name, label, description, number, makes, sized, icon="NONE"):
+    """Adds the type `name` to the menu: what it makes (`output_of`), whether
+    it is asked for by size, under its `number`, which is kept in the files.
+    An add-on calls it once the settings are registered."""
+    TYPES[name] = (makes, sized)
+    TYPE_ITEMS.append((name, label, description, icon, number))
+    OpenclareSettings.density_type = density_type_property()
+
+
+def remove_type(name):
+    del TYPES[name]
+    TYPE_ITEMS[:] = [item for item in TYPE_ITEMS if item[0] != name]
+    OpenclareSettings.density_type = density_type_property()
+
+
+def density_type_property():
+    return bpy.props.EnumProperty(
+        options=set(),
+        name="Type",
+        description="Which faces the object is remeshed into, and whether by their number or by their size",
+        items=TYPE_ITEMS,
+        default="QUAD_POLYCOUNT",
+        update=lambda settings, context: size_changed(settings),
+    )
 
 
 class FollowedOverlay(bpy.types.PropertyGroup):
@@ -333,36 +370,7 @@ class OpenclareSettings(bpy.types.PropertyGroup):
         description="The Mesh Overlays of the mesh whose curves the remesh follows, by their names: the quads have "
         "edges along them",
     )
-    density_type: bpy.props.EnumProperty(
-        options=set(),
-        name="Type",
-        description="Which faces the object is remeshed into, and whether by their number or by their size",
-        items=[
-            ("QUAD_POLYCOUNT", "Quad Polycount", "A number of quads, with edge loops that follow the shape", "NONE", 0),
-            ("QUAD_SIZE", "Quad Size", "Quads of a size, with edge loops that follow the shape: their number is what "
-             "that makes", "NONE", 1),
-            ("TRIANGLE_POLYCOUNT", "Triangle Polycount", "A number of triangles close to equilateral: for cloth, soft "
-             "bodies, simulation", "NONE", 2),
-            ("TRIANGLE_SIZE", "Triangle Size", "Triangles close to equilateral, of a size: their number is what that "
-             "makes", "NONE", 3),
-            ("DECIMATE", "Decimate", "A number of triangles that keep closest to the shape, stretched where it needs "
-             "them, made by Blender's Decimate (Collapse): for printing and collision meshes. Hard edges, curves and "
-             "materials are not followed", "NONE", 4),
-            ("NGON_POLYCOUNT", "N-gon Polycount", "Beta. A number of quads, then each flat part as a few faces of many "
-             "sides, creased all round: fewer faces, which a Subdivision Surface subdivides as it does the quads",
-             experimental.ICON, 5),
-            ("NGON_SIZE", "N-gon Size", "Beta. Quads of a size, then each flat part as a few faces of many sides, "
-             "creased all round", experimental.ICON, 6),
-            ("CAGE_POLYCOUNT", "Cage Polycount", "Alpha. A number of quads for a Subdivision Surface, made by cutting "
-             "the shape across with planes: the edge loops follow the rings they cut. Hard edges, curves and poles "
-             "are not followed", experimental.ICON, 7),
-            ("CAGE_SIZE", "Cage Size", "Alpha. Quads of a size for a Subdivision Surface, made by cutting the shape "
-             "across with planes: the edge loops follow the rings they cut. Hard edges, curves and poles are not "
-             "followed", experimental.ICON, 8),
-        ],
-        default="QUAD_POLYCOUNT",
-        update=lambda settings, context: size_changed(settings),
-    )
+    density_type: density_type_property()
     adaptive: bpy.props.BoolProperty(
         options=set(),
         name="Adaptive",

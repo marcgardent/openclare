@@ -1,8 +1,6 @@
 """The panel Shading (docs/SHADING.md): By Angle, Smooth and Flat, seen at
 once on the draft and the refined mesh of an object, kept by a remesh, by the
-file and by Apply; the sharp marks and the materials the result carries; and
-the cage shown subdivided, that Apply gives as a cage (docs/DENSITY.md,
-DEN-29 and DEN-30).
+file and by Apply; and the sharp marks and the materials the result carries.
 
 Run with (no screen needed):
 blender -b --factory-startup --python-exit-code 1 --python blender/test_shading.py"""
@@ -20,7 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import openclare  # noqa: E402
 from openclare.base import generations  # noqa: E402
 from openclare.remesh import (  # noqa: E402
-    cage, computed, curves, density, experimental, job, place, request, settings, setup, shading_panel, shown,
+    computed, curves, density, experimental, job, place, request, settings, setup, shading_panel, shown,
 )
 from openclare.remesh.edges import array_of  # noqa: E402
 from openclare.remesh.operators import OPENCLARE_OT_remesh  # noqa: E402
@@ -324,7 +322,7 @@ def painted(name, *names):
 
 # Hidden, the experimental features take no material away (SHD-19).
 stable = {"QUAD_POLYCOUNT", "TRIANGLE_POLYCOUNT", "DECIMATE"}
-for kind in ("QUAD_POLYCOUNT", "TRIANGLE_POLYCOUNT", "DECIMATE", "NGON_POLYCOUNT", "CAGE_POLYCOUNT"):
+for kind in ("QUAD_POLYCOUNT", "TRIANGLE_POLYCOUNT", "DECIMATE", "NGON_POLYCOUNT"):
     experimental.assumed = experimental.STABLE if kind in stable else experimental.ALPHA
     # Two, each face that under it.
     owner = painted(f"Two {kind}", "body", "trim")
@@ -386,101 +384,6 @@ computed.compute(owner)
 click(owner)
 print("MATERIALS border:", without, "faces across it, then", across(owner), "with its curve")
 assert without > 0 and across(owner) == 0
-
-# The cage (SHD-11, DEN-29, DEN-30) -------------------------------------------------------------
-
-owner = turned("Vase", [(0, 0), (.6, 0), (.75, .5), (.5, 1.2), (.35, 1.7), (.5, 2.1), (0, 2.1)])
-materials(owner, "body")
-own = set_up(owner, "CAGE_POLYCOUNT", 250)
-objects = {each.name for each in bpy.data.objects if each.users_scene}
-click(owner)
-assert {each.name for each in bpy.data.objects if each.users_scene} == objects, "the cage has an object of its own"
-assert [modifier.name for modifier in owner.modifiers] == [shown.MODIFIER]
-held = shown.holder(owner, "Refined").data
-quads = len(held.polygons)
-seen = Seen(owner)
-assert seen.counts[2] == 16 * quads and seen.counts == shown.counts_of(held, 2), (seen.counts, quads)
-seen.check(ANGLE)
-# As Blender's own modifier would have it.
-twin = bpy.data.objects.new("Twin", held.copy())
-context.scene.collection.objects.link(twin)
-cage.subdivided(twin)
-beside = Seen(twin)
-assert beside.counts == seen.counts and numpy.abs(beside.positions - seen.positions).max() < 1e-5
-bpy.data.objects.remove(twin)
-print("CAGE shown subdivided:", quads, "quads,", seen.counts[2], "faces seen")
-
-# The vertices along each edge of the cage are where `lines_of` says.
-lines = cage.lines_of(held, 2)
-positions, corners = seen.positions.reshape(-1, 3), array_of(held, "ends").reshape(-1, 2)
-lengths = numpy.linalg.norm(positions[lines[..., 0]] - positions[lines[..., 1]], axis=2)
-straight = numpy.linalg.norm(positions[corners[:, 0]] - positions[corners[:, 1]], axis=1)
-assert (lengths.sum(axis=1) < 1.5 * straight).all() and (lengths > 0.0).all()
-
-
-def applied(owner, seen, sharp=None):
-    """`owner` is its cage, subdivided by Blender to what was `seen`."""
-    context.view_layer.update()
-    held = shown.holder(owner, "Refined").data
-    assert len(owner.data.polygons) == len(held.polygons), (len(owner.data.polygons), len(held.polygons))
-    assert numpy.array_equal(array_of(owner.data, "positions"), array_of(held, "positions"))
-    (modifier,) = owner.modifiers
-    assert (modifier.type, modifier.levels, modifier.render_levels, modifier.use_creases) == ("SUBSURF", 2, 2, True)
-    now = Seen(owner)
-    # Where a crease ends, the node and the modifier of Blender 4.5 are apart by
-    # a few ten-thousandths; they are the same from 5.2 on.
-    apart, allowed = numpy.abs(now.positions - seen.positions).max(), 1e-5 if bpy.app.version >= (5, 2) else 1e-3
-    assert now.counts == seen.counts and apart < allowed, apart
-    assert now.smooth == seen.smooth and now.names == seen.names
-    assert shown.applied(owner)
-    return array_of(owner.data, "sharp")
-
-
-# A crease all round the foot, for a sharp line of the cage to be marked.
-creased = held.attributes.get("crease_edge") or held.attributes.new("crease_edge", "FLOAT", "EDGE")
-rim = [abs(held.vertices[a].co.z) < 0.03 and abs(held.vertices[b].co.z) < 0.03
-       and min(math.hypot(*held.vertices[v].co.xy) for v in (a, b)) > 0.4
-       for a, b in (edge.vertices for edge in held.edges)]
-creased.data.foreach_set("value", [float(on) for on in rim])
-held.update()
-seen = Seen(owner)
-seen.check(ANGLE)
-along = seen.sharp.sum()
-bpy.ops.ed.undo_push(message="before")
-alone(owner)
-assert bpy.ops.object.modifier_apply(modifier=shown.MODIFIER) == {"FINISHED"}
-marks = applied(owner, seen)
-print("CAGE applied:", int(marks.sum()), "of its edges sharp, for", int(along), "sharp once subdivided")
-assert (marks.sum() > 0) == (along >= 4)
-bpy.ops.ed.undo_push(message="Apply")
-owner.location.x = 3.0
-bpy.ops.ed.undo_push(message="moved")
-
-# One undo takes the move back, one more Apply; and redo.
-bpy.ops.ed.undo()
-owner = bpy.data.objects["Vase"]
-assert owner.location.x == 0.0
-assert (applied(owner, seen) == marks).all()
-bpy.ops.ed.undo()
-owner = bpy.data.objects["Vase"]
-assert shown.choice(owner) == "Refined" and [modifier.name for modifier in owner.modifiers] == [shown.MODIFIER]
-back = Seen(owner)
-assert same_shape(back, seen) and (back.sharp == seen.sharp).all()
-assert SHADING.poll(context)
-bpy.ops.ed.redo()
-owner = bpy.data.objects["Vase"]
-assert (applied(owner, seen) == marks).all()
-print("CAGE applied: undone and redone")
-
-# Flat, applied.
-bpy.ops.ed.undo()
-owner = bpy.data.objects["Vase"]
-owner.oc1_settings.shading = "FLAT"
-flat = Seen(owner)
-assert flat.smooth == {False} and not flat.sharp.any()
-alone(owner)
-assert bpy.ops.object.modifier_apply(modifier=shown.MODIFIER) == {"FINISHED"}
-assert not applied(owner, flat).any()
 
 # The presets (SHD-20) and Enable Remesh Project (SHD-22) ---------------------------------------
 

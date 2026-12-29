@@ -90,6 +90,12 @@ def in_use(owner):
             or forms_sculpt.source_of(owner) is not None)
 
 
+def draw_under(layout, owner, told):
+    """What the variants say under the button."""
+    for variant in extend.VARIANTS:
+        variant.draw_under(layout, owner, told)
+
+
 def draw_start(layout):
     """The button that asks the questions which set an object up for a remesh,
     or set it up anew. Its tooltip says the rest."""
@@ -349,6 +355,7 @@ class OPENCLARE_PT_panel(PlacedPanel, bpy.types.Panel):
             for line, icon in report_lines(told):
                 box.label(text=line, icon=icon)
         draw_remesh(layout, OPENCLARE_OT_remesh_again.bl_idname, "FILE_REFRESH")
+        draw_under(layout, owner, told)
 
 
 def draw_models(layout, owner):
@@ -536,14 +543,18 @@ class OPENCLARE_PT_engine(SourcePanel, bpy.types.Panel):
             if drawn != axis:
                 said = "none" if drawn is None else "XYZ"[drawn]
                 layout.label(text=f"The curves of {name} are mirrored across {said}", icon="ERROR")
+        hidden = set()
+        for variant in extend.VARIANTS:
+            variant.draw_block(layout, settings)
+            hidden.update(variant.hides(settings))
         if not experimental.shown():
             return
         # What only the quads have: the triangles follow no direction.
         quads_only = layout.column()
         quads_only.active = output_of(settings) != "TRIANGLES"
-        quads_only.prop(settings, "follow_curvature", icon=experimental.ICON)
-        quads_only.prop(settings, "fewer_irregular", icon=experimental.ICON)
-        quads_only.prop(settings, "volume_fit", slider=True, icon=experimental.ICON)
+        for name in ("follow_curvature", "fewer_irregular", "volume_fit"):
+            if name not in hidden:
+                quads_only.prop(settings, name, icon=experimental.ICON, slider=name == "volume_fit")
 
 
 class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
@@ -566,6 +577,7 @@ class OPENCLARE_PT_go(SourcePanel, bpy.types.Panel):
             for line, icon in report_lines(told):
                 box.label(text=line, icon=icon)
         draw_remesh(self.layout, OPENCLARE_OT_remesh.bl_idname, "MOD_REMESH", owner and owner.oc1_settings)
+        draw_under(self.layout, owner, told)
 
 
 class OPENCLARE_PT_poles(PlacedPanel, bpy.types.Panel):

@@ -64,7 +64,7 @@ class OPENCLARE_OT_remesh(Background, Remeshing, bpy.types.Operator):
                 self.adopted(context, original, made, "Draft")
             else:
                 # The draft stays beside it, made by this run or held already;
-                # a result with no loops to close (triangles, the cage) drops it.
+                # a result with no loops to close (triangles, a variant with none) drops it.
                 self.adopted(context, original, made, "Refined", draft_first(original.oc1_settings))
             return {"FINISHED"}
         self.extended(context, made)

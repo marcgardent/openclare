@@ -9,9 +9,9 @@ any other, and Apply makes the model shown the mesh of the object. Nothing
 watches the menu; the mesh of the object is never touched.
 
 The same modifier shades the draft and the refined mesh as the settings of
-the object say (`shade`; docs/SHADING.md), and subdivides a cage: a change of
-the shading is one of its inputs, no other remesh. What Apply makes of a cage
-is put right by `cage`.
+the object say (`shade`; docs/SHADING.md): a change of the shading is one of
+its inputs, no other remesh. A variant an add-on adds (`extend.Variant`) may
+change these models before they are shaded, by inputs of its own.
 
 An object duplicated in Blender, or pasted, keeps the models it has: the
 copy points to the same holders, and each object shows them where it is.
@@ -31,6 +31,7 @@ import math
 import bpy
 
 from ..base import errors, keys
+from . import extend
 from .report import REPORT
 
 GROUP = "openclare Show"
@@ -53,24 +54,7 @@ SHADED = ("Draft", "Refined")
 SHADING = {
     "Smooth": ("NodeSocketBool", "The faces of the result are smooth"),
     "Angle": ("NodeSocketFloat", "The edges of the result sharper than this are sharp"),
-    "Subdivisions": ("NodeSocketInt", "How many times the refined mesh, a cage, is subdivided"),
 }
-
-
-def _subdivided(tree, geometry, given, at):
-    """The node of `tree`, at the place `at`, that subdivides the `geometry`
-    of the refined mesh, its creases used, by the inputs `given`: its
-    output."""
-    nodes, links = tree.nodes, tree.links
-    creases = nodes.new("GeometryNodeInputNamedAttribute")
-    creases.data_type = "FLOAT"
-    creases.inputs["Name"].default_value = "crease_edge"
-    subdivision = nodes.new("GeometryNodeSubdivisionSurface")
-    links.new(geometry, subdivision.inputs["Mesh"])
-    links.new(given.outputs["Subdivisions"], subdivision.inputs["Level"])
-    links.new(creases.outputs["Attribute"], subdivision.inputs["Edge Crease"])
-    subdivision.location, creases.location = at, (at[0] - 100, at[1] - 180)
-    return subdivision.outputs["Mesh"]
 
 
 def _shaded(tree, geometry, given, at):
@@ -96,11 +80,22 @@ def _shaded(tree, geometry, given, at):
     return edges.outputs["Geometry"]
 
 
+def _inputs():
+    """The inputs the modifier takes beside the models: those of the shading
+    and of the variants."""
+    found = dict(SHADING)
+    for variant in extend.VARIANTS:
+        found.update(variant.inputs)
+    return found
+
+
 def group(choices=CHOICES):
     """The node group of the modifier for the models `choices` (the source
     and those held), made once per file: the menu offers no model that
     does not exist."""
     offered = "shaded " + ", ".join(choices[1:])
+    # A group made without a variant added since, or with one gone, is not this.
+    offered += "".join(f" +{type(variant).__name__}" for variant in extend.VARIANTS)
     there = next((tree for tree in bpy.data.node_groups
                   if tree.library is None and tree.get(keys.NODE_GROUP) == offered), None)
     if there is not None:
@@ -113,7 +108,7 @@ def group(choices=CHOICES):
     shown.description = "Which model of the remesh is shown: Apply makes it the mesh of the object"
     for item in HELD:
         sockets.new_socket(item, in_out="INPUT", socket_type="NodeSocketObject")
-    for name, (kind, says) in SHADING.items():
+    for name, (kind, says) in _inputs().items():
         asked = sockets.new_socket(name, in_out="INPUT", socket_type=kind)
         asked.description, asked.hide_in_modifier = says, True
     sockets.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
@@ -136,9 +131,9 @@ def group(choices=CHOICES):
         links.new(given.outputs[item], info.inputs["Object"])
         info.location = (-250, 150 - 400 * row)
         read = info.outputs["Geometry"]
-        # Only the refined mesh may be a cage.
-        if item == "Refined":
-            read = _subdivided(tree, read, given, (0, 150 - 400 * row))
+        for variant in extend.VARIANTS:
+            if item in variant.models:
+                read = variant.nodes(tree, read, given, (0, 150 - 400 * row), item)
         if item in SHADED:
             read = _shaded(tree, read, given, (200, 150 - 400 * row))
         links.new(read, switch.inputs[item])
@@ -159,23 +154,21 @@ def applied(owner):
     if owner is None or owner.type != "MESH" or modifier_of(owner) is not None:
         return False
     counts = counts_of(owner.data)
-    return any(held is not None and counts in (counts_of(held.data), counts_of(held.data, levels_of(held.data)))
-               for held in (holder(owner, name) for name in HELD))
+    return any(counts in shown_counts(held.data) for held in (holder(owner, name) for name in HELD)
+               if held is not None)
 
 
-def levels_of(mesh):
-    """How many times the modifier subdivides `mesh`, a model held: 0 but for
-    a cage."""
-    return mesh.get(keys.CAGE, 0)
+def shown_counts(mesh):
+    """The vertices, edges and faces `mesh`, a model held, may be applied
+    with: its own, or those a variant shows it with."""
+    found = [counts_of(mesh)]
+    found += [counts for counts in (variant.counts(mesh) for variant in extend.VARIANTS) if counts is not None]
+    return found
 
 
-def counts_of(mesh, levels=0):
-    """The vertices, edges and faces of `mesh`, or of it subdivided `levels`
-    times."""
-    vertices, edges, faces, corners = len(mesh.vertices), len(mesh.edges), len(mesh.polygons), len(mesh.loops)
-    for _ in range(levels):
-        vertices, edges, faces, corners = vertices + edges + faces, 2 * edges + corners, corners, 4 * corners
-    return vertices, edges, faces
+def counts_of(mesh):
+    """The vertices, edges and faces of `mesh`."""
+    return len(mesh.vertices), len(mesh.edges), len(mesh.polygons)
 
 
 def forget(owner):
@@ -261,14 +254,17 @@ def choose(owner, name):
 
 
 def shading_of(owner):
-    """The inputs `SHADING` of the modifier of `owner`, by its settings."""
-    settings, refined = owner.oc1_settings, holder(owner, "Refined")
-    return {
+    """The inputs of the modifier of `owner` beside its models, by its
+    settings."""
+    settings = owner.oc1_settings
+    found = {
         "Smooth": settings.shading != "FLAT",
         # No edge is sharper than half a turn.
         "Angle": settings.shading_angle if settings.shading == "BY_ANGLE" else math.pi,
-        "Subdivisions": levels_of(refined.data) if refined is not None else 0,
     }
+    for variant in extend.VARIANTS:
+        found.update(variant.values(owner))
+    return found
 
 
 def shade(owner):

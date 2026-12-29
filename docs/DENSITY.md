@@ -25,15 +25,11 @@ Decided by Marc on 25 December 2026.
 | Triangles | *Decimate* | a number of triangles, made by Blender's *Decimate* (Collapse) | stable |
 | N-gons | *N-gon Polycount* | a number of quads, before the flat parts are merged | Beta |
 | N-gons | *N-gon Size* | the edge of these quads | Beta |
-| SubD Cage | *Cage Polycount* | a number of quads | Alpha |
-| SubD Cage | *Cage Size* | the edge of the quads | Alpha |
 
 - **DEN-07** A type is listed while the preferences show its level. An object whose type is hidden is remeshed as quads, as today.
 - **DEN-08** By number, the panel shows the number and the same as a share of the faces of the object, the two tied.
 - **DEN-09** By size, it shows one *Size* while *Adaptive* is off, and *Largest* and *Smallest* while it is on. *Size* and *Largest* are the same value, with the same eyedropper.
 - **DEN-28** With the types *N-gon*, the panel shows *Flat Parts Angle*: an edge sharper than it bounds a flat part, and is never inside one face. The *Hard Edges* of *Inspect* and *Snap to Hard Edges* read the same value, whatever the type.
-- **DEN-29** The result of *SubD Cage* is shown in the object as every other result, subdivided twice by openclare. It makes no object of its own, and puts no *Subdivision Surface* among the modifiers.
-- **DEN-30** *Apply*, that of Blender on the modifier *openclare Show*, gives the object the cage itself, not subdivided, with a *Subdivision Surface* modifier of Blender at the same two levels. The shape seen does not change, and one undo takes it all back.
 
 ## Adaptive
 
@@ -51,7 +47,6 @@ Decided by Marc on 25 December 2026.
 - **DEN-12** In *Auto*, each remesh reads the shape: there is nothing to compute beforehand, and nothing out of date but the Forms, which the panel then says.
 - **DEN-13** *Show Density* shows on the object the size aimed at, in the colours of Weight Paint, blue where the faces are largest and red where they are smallest. It is measured without blocking Blender, and again when the object or a setting changes.
 - **DEN-14** With *Decimate*, *Adaptive* on is Blender's *Decimate*, which always follows the shape: *Auto* has no setting, and *Manual* adds the *Vertex Group*. *Show Density* is not offered. *Adaptive* off gives triangles of one size made by openclare, as *Triangle Polycount* does.
-- **DEN-15** With *SubD Cage*, *Adaptive* is not shown: a cage has one size.
 
 ## Auto and Manual
 

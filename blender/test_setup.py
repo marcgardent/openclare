@@ -215,8 +215,6 @@ click = SimpleNamespace(clicked=True, drafts=True)
 assert Background.in_place(click, owner), "triangles go into the object, as its Refined model"
 owner.oc1_settings.density_type = "QUAD_POLYCOUNT"
 assert Background.in_place(click, owner)
-owner.oc1_settings.density_type = "CAGE_POLYCOUNT"
-assert Background.in_place(click, owner), "a cage goes into the object, shown subdivided"
 
 # OCP-07: the answers add the panels they need, write no overlay and compute
 # nothing.

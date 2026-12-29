@@ -18,7 +18,7 @@ Remesh to Quads or Remesh Again goes through an `Extension`, added with
 - `needs(original)`, on Blender's thread before the run: which of the
   outputs this add-on gives itself the extension cannot do without, among
   `NEEDABLE`, switched on for the run whatever the panel says (the PRO
-  Multires needs the cage's crease weights).
+  Multires needs the crease weights).
 - `replacing(result)`, before Remesh Again replaces the mesh of `result`
   with a new one: what that would lose, as a sentence, or nothing. Clicked
   in Blender, Remesh Again asks for a confirmation with those sentences;
@@ -26,6 +26,13 @@ Remesh to Quads or Remesh Again goes through an `Extension`, added with
 
 An extension that fails does not take the result away: the run says so, and
 the result stays as this add-on made it.
+
+Its share of how a remesh is made and shown, its models kept in the object
+(Draft, Refined), goes through a `Variant`, added with `vary`: what it asks of
+the engine, what it marks on the mesh made, what the modifier that shows the
+models does to them (`shown`), and what the panels say of it. Unlike an
+`Extension`, it takes nothing out of the object. An add-on that adds a type of
+remesh (`settings.add_type`) or a setting does so before it adds its variant.
 """
 
 # The keyword arguments of `engine.remesh` this add-on gives itself.
@@ -35,6 +42,98 @@ OWN = {"density", "on_stage", "creases", "curves", "groups"}
 NEEDABLE = {"creases"}
 
 EXTENSIONS = []
+VARIANTS = []
+
+
+class Variant:
+    """A variant that changes nothing: what to derive from."""
+
+    # The models (of `shown.HELD`) `nodes` is asked for, and the inputs it
+    # reads, in the modifier: {name: (type of socket, what it says)}.
+    models = ()
+    inputs = {}
+
+    def engine_settings(self, settings, asked):
+        """Changes `asked`, what the engine is given for the `settings` of an
+        object."""
+
+    def creases(self, settings):
+        """Whether the run is to give crease weights."""
+        return False
+
+    def one_size(self, settings):
+        """Whether the faces have one size: Adaptive is not offered."""
+        return False
+
+    def no_draft(self, settings):
+        """Whether a run has no loop to close: no draft comes first."""
+        return False
+
+    def reads_curves(self, settings):
+        """Whether the run follows curves: computed ones are computed
+        first."""
+        return True
+
+    def kind(self, settings):
+        """What the name of a result ends with, or None for that of this
+        add-on."""
+        return None
+
+    def read(self, original, source, given):
+        """On Blender's thread before the run, `source` the mesh remeshed:
+        may keep on `given` what `made` needs."""
+
+    def made(self, original, given, mesh, report):
+        """The `mesh` of a run, before it is placed: may mark it and add to
+        `report`."""
+
+    def placed(self, context, original, remeshed, in_place):
+        """The object of a result, made and in place."""
+
+    def hides(self, settings):
+        """The settings of the panel `openclare` that have no effect: they are
+        not drawn."""
+        return ()
+
+    def draw_block(self, layout, settings):
+        """In the block Remesh of the panel, after Symmetry."""
+
+    def draw_under(self, layout, owner, told):
+        """Under the button, `told` the report of the models held, or None."""
+
+    def draw_number(self, layout, settings):
+        """In the panel Density, under the number or the sizes."""
+
+    def nodes(self, tree, geometry, given, at, model):
+        """The nodes of the modifier that change the `geometry` of `model`,
+        before it is shaded, by the inputs `given`, the first at the place
+        `at`: the output of the last."""
+        return geometry
+
+    def values(self, owner):
+        """The values of `inputs` for `owner`."""
+        return {}
+
+    def counts(self, mesh):
+        """The vertices, edges and faces a mesh held as a model is shown with,
+        or None for its own."""
+        return None
+
+
+def vary(variant):
+    """Has the runs to come go through `variant`, after those added before."""
+    if variant not in VARIANTS:
+        VARIANTS.append(variant)
+
+
+def unvary(variant):
+    if variant in VARIANTS:
+        VARIANTS.remove(variant)
+
+
+def any_of(name, settings):
+    """Whether any variant answers yes to its method `name` for `settings`."""
+    return any(getattr(variant, name)(settings) for variant in VARIANTS)
 
 
 class Extension:
