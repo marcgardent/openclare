@@ -7,7 +7,7 @@ Le moteur cuit lui-même la normal map, pas Blender : décidé par Marc. Le calc
 ## Ce qui est cuit
 
 - **NRM-01** D'une surface détaillée (la *source*) et d'une plus simple qui a une carte UV (la *cible*), le moteur fait une normal map en espace tangent, de la largeur et de la hauteur demandées.
-- **NRM-02** Chaque texel dont le centre est sous une face de la cible est lu une fois, à ce centre.
+- **NRM-02** Chaque texel dont le centre est sous une face de la cible est couvert : il est lu une fois, à ce centre, sauf si la carte est lissée (NRM-24).
 - **NRM-03** La source est lue comme elle est ombrée : ses normales lissées là où elle est lisse, celles de ses faces là où elle est plate, et de chaque côté d'une arête vive la normale de ce côté.
 - **NRM-04** Une cuisson impossible (taille nulle, portée qui n'est pas positive, tableaux qui ne vont pas ensemble, face qui nomme un sommet absent) donne une erreur qui dit pourquoi.
 
@@ -38,6 +38,17 @@ Le moteur cuit lui-même la normal map, pas Blender : décidé par Marc. Le calc
 - **NRM-18** Les texels à moins de *padding* d'une face la prolongent, pour qu'un moteur de rendu qui lit entre deux texels sur une couture trouve la même normale des deux côtés.
 - **NRM-19** Là où prolonger d'un texel tournerait la normale vers l'intérieur de la cible, la normale du bord est gardée.
 - **NRM-20** Un texel sans face et hors du padding ne contient aucun nombre : c'est à ce qui fait l'image de le remplir.
+
+## Lissage
+
+Une lecture unique choisit un point de ce que couvre un texel : un détail plus fin qu'un texel ressort alors en grain. Le lissage se demande, et il est coupé par défaut.
+
+- **NRM-24** Un texel peut être lu *n* fois par côté, à intervalles réguliers, *n* de 1 à 8 : il tient la moyenne des normales lues, ramenée à la longueur 1. Avec *n* = 1, la valeur par défaut, il est lu à son centre, et la carte est celle d'une cuisson sans lissage.
+- **NRM-25** Parmi les points lus, comptent ceux qui sont sur une face de la cible, quelle qu'elle soit : la moyenne est celle de la surface que couvre le texel. Un texel couvert tient alors la moyenne des texels couverts d'une carte *n* fois plus large. Si aucun point n'est sur une face (une face plus fine que l'écart entre les points), le texel est lu à son centre.
+- **NRM-26** Un texel au-delà d'un îlot (NRM-18) est lu en autant de points, chacun prolongeant la face comme le fait son centre.
+- **NRM-27** Les texels couverts restent les mêmes. Un texel compte comme *égaré* quand plus de la moitié de ses lectures le sont.
+
+`bench/smoothing.py` mesure ce que le lissage gagne, contre une carte à 64 lectures par texel, et ce qu'il coûte.
 
 ## À côté de Cycles
 

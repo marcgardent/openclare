@@ -73,6 +73,16 @@ for wrong in ({"corner_tangents": tangents[:3]}, {"corner_tangents": tangents[:,
         assert "expected" in str(error), error
     else:
         raise AssertionError("tangents that do not go with the triangles were taken")
+# A plane reads the same however many times; and no more than 8 a side.
+assert numpy.abs(bake(samples=4)[0] - colour(-0.3, 0.1, 1.0)).max() < 1e-5
+assert numpy.array_equal(bake(samples=1)[0], bake()[0])
+for samples in (0, 9):
+    try:
+        bake(samples=samples)
+    except engine.EngineError as error:
+        assert "readings" in str(error), error
+    else:
+        raise AssertionError(f"{samples} readings a side were taken")
 try:
     engine.bake_normal(*target, shaded, *source, source_shaded, SIZE, SIZE, 0.0)
 except engine.EngineError as error:

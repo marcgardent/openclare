@@ -1550,6 +1550,8 @@ pub unsafe extern "C" fn openclare_bake_height(
 /// - `padding`: texels filled round the faces from their neighbours.
 /// - `green_down`: 0 for a green that looks up the texture (OpenGL: Blender,
 ///   Unity), anything else for one that looks down (DirectX: Unreal).
+/// - `samples`: readings a side of each texel, of which it holds the mean, 1
+///   to 8; 1 reads it once, at its centre.
 ///
 /// Returns a handle to free with [`openclare_baked_free`], never null.
 ///
@@ -1578,6 +1580,7 @@ pub unsafe extern "C" fn openclare_bake_normal(
     reach: f32,
     padding: u32,
     green_down: i32,
+    samples: u32,
 ) -> *mut OpenclareBaked {
     baking(width, height, || {
         if corner_normals.is_null() || source_normals.is_null() {
@@ -1615,6 +1618,7 @@ pub unsafe extern "C" fn openclare_bake_normal(
             reach as f64,
             padding as usize,
             if green_down == 0 { Green::Up } else { Green::Down },
+            samples as usize,
         )
         .map_err(|error| error.to_string())?;
         Ok((baked.colours.into_flattened(), baked.covered, baked.astray, String::new()))

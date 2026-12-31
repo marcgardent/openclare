@@ -8,12 +8,15 @@
 //! map is what gives the normal of the source once multiplied by that frame,
 //! so its inverse is what is applied here.
 
-use super::{Place, Probe, Target, Texture, check, for_each};
+use super::{Laid, Place, Probe, Target, Texture, check, for_each};
 use crate::error::{Error, Result};
 use crate::math::Vec3;
 use crate::mesh::TriMesh;
 use crate::spatial::Bvh;
 use crate::tangents::{Tangent, tangents};
+
+/// The most readings a side of a texel may be smoothed over.
+pub const MOST_SAMPLES: usize = 8;
 
 /// How the target is shaded: the normal and the tangent of each corner of
 /// each of its triangles, hard edges and all.
@@ -62,6 +65,10 @@ pub struct NormalMap {
 /// no farther than `reach`: these have no jump at a hard edge, along which
 /// nothing is then left out. The texels within `padding` of a face go on
 /// from it, as those of a height do.
+///
+/// Each texel is read `samples` times a side, evenly over it, and holds the
+/// mean: 1 reads it once, at its centre. Detail finer than a texel is then
+/// smoothed instead of one point of it being picked.
 #[allow(clippy::too_many_arguments)]
 pub fn normal_map(
     target: &Target,
@@ -73,8 +80,12 @@ pub fn normal_map(
     reach: f64,
     padding: usize,
     green: Green,
+    samples: usize,
 ) -> Result<NormalMap> {
     check(target, source, width, height, reach)?;
+    if !(1..=MOST_SAMPLES).contains(&samples) {
+        return Err(Error::InvalidParams(format!("{samples} readings a side of a texel, of 1 to {MOST_SAMPLES}")));
+    }
     let (faces, source_faces) = (target.triangles.len(), source.triangles.len());
     let tangents_given = shading.tangents.map_or(faces, <[_]>::len);
     if shading.normals.len() != faces || tangents_given != faces || source_normals.len() != source_faces {
@@ -98,7 +109,12 @@ pub fn normal_map(
     let surface = Bvh::build(source);
     let probe = Probe { target, surface: &surface, reach };
     let reader = Reader { probe, normals: shading.normals, tangents, source, source_normals };
-    let read = for_each(&places, |place| reader.read(place));
+    let read = if samples == 1 {
+        for_each(&places, |place| reader.read(place))
+    } else {
+        let spread = Spread::new(texture, target, &places[..inside], samples);
+        for_each(&places, |place| reader.smoothed(place, &spread))
+    };
 
     let mut colours = vec![[f32::NAN; 3]; width * height];
     for (place, (normal, _)) in places.iter().zip(&read) {
@@ -118,7 +134,90 @@ struct Reader<'a> {
     source_normals: &'a [[Vec3; 3]],
 }
 
+/// Where the readings of a smoothed map fall.
+struct Spread {
+    texture: Texture,
+    samples: usize,
+    /// Each triangle of the target as it lies in the texture.
+    laid: Vec<Option<Laid>>,
+    /// For each texel, where in `lists` the faces over it are, if more than
+    /// the face its centre is under may be.
+    of_texel: Vec<u32>,
+    lists: Vec<Vec<u32>>,
+}
+
+impl Spread {
+    fn new(texture: Texture, target: &Target, covered: &[Place], samples: usize) -> Self {
+        let laid: Vec<Option<Laid>> = target.uvs.iter().map(|uvs| Laid::new(uvs, texture)).collect();
+        let mut of_texel = vec![u32::MAX; texture.width * texture.height];
+        let mut lists = Vec::new();
+        for place in covered {
+            let (column, row) = ((place.texel % texture.width) as f64, (place.texel / texture.width) as f64);
+            let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+            let whole = laid[place.triangle as usize]
+                .as_ref()
+                .is_some_and(|own| corners.iter().all(|[x, y]| own.holds([column + x, row + y])));
+            if !whole {
+                of_texel[place.texel] = lists.len() as u32;
+                lists.push(Vec::new());
+            }
+        }
+        for (triangle, each) in laid.iter().enumerate() {
+            let Some(each) = each else { continue };
+            for (texel, _) in each.texels(0.0, texture) {
+                if let Some(list) = lists.get_mut(of_texel[texel] as usize) {
+                    list.push(triangle as u32);
+                }
+            }
+        }
+        Self { texture, samples, laid, of_texel, lists }
+    }
+
+    /// The points of `texel` read, in texels.
+    fn points(&self, texel: usize) -> impl Iterator<Item = [f64; 2]> {
+        let (column, row) = ((texel % self.texture.width) as f64, (texel / self.texture.width) as f64);
+        let step = move |k: usize| (k as f64 + 0.5) / self.samples as f64;
+        (0..self.samples * self.samples).map(move |k| [column + step(k % self.samples), row + step(k / self.samples)])
+    }
+
+    /// What is read at the point `q` of the texel of `place`: none where no
+    /// face of the target is under it. Past an edge, it goes on from the face
+    /// of `place`, as its centre does.
+    fn reading(&self, place: &Place, q: [f64; 2]) -> Option<Place> {
+        let laid = |triangle: u32| self.laid[triangle as usize].as_ref().filter(|laid| laid.holds(q));
+        let inside = |triangle: u32| laid(triangle).map(|laid| (triangle, laid.shares(q)));
+        let found = match self.lists.get(self.of_texel[place.texel] as usize) {
+            Some(faces) if place.past.is_none() => faces.iter().find_map(|&t| inside(t)),
+            _ => inside(place.triangle),
+        };
+        if let Some((triangle, weights)) = found {
+            return Some(Place { texel: place.texel, triangle, weights, past: None });
+        }
+        place.past?;
+        let own = self.laid[place.triangle as usize].as_ref()?;
+        let (away, on_edge) = own.nearest_on_outline(q);
+        Some(Place { weights: own.shares(q), past: Some((own.shares(on_edge), away)), ..*place })
+    }
+}
+
 impl Reader<'_> {
+    /// The mean of the normals read over the texel of `place`, and whether
+    /// the source went astray for more than half of them.
+    fn smoothed(&self, place: &Place, spread: &Spread) -> (Vec3, bool) {
+        let (mut sum, mut read, mut lost) = (Vec3::ZERO, 0, 0);
+        for reading in spread.points(place.texel).filter_map(|q| spread.reading(place, q)) {
+            let (normal, astray) = self.read(&reading);
+            sum += normal;
+            read += 1;
+            lost += usize::from(astray);
+        }
+        // A face too thin to hold a point read, or normals that cancel.
+        match sum.try_normalize() {
+            Some(mean) => (mean, 2 * lost > read),
+            None => self.read(place),
+        }
+    }
+
     /// The normal written at `place`, in the frame of the target, and
     /// whether the source went astray.
     fn read(&self, place: &Place) -> (Vec3, bool) {
@@ -215,7 +314,7 @@ mod tests {
 
         fn bake_as(&self, source: &TriMesh, normals: &[[Vec3; 3]], padding: usize, green: Green) -> NormalMap {
             let shading = Shading { normals: &self.normals, tangents: None };
-            normal_map(&self.target(), &shading, source, normals, SIZE, SIZE, 0.5, padding, green).unwrap()
+            normal_map(&self.target(), &shading, source, normals, SIZE, SIZE, 0.5, padding, green, 1).unwrap()
         }
 
         /// From a source shaded flat.
@@ -434,7 +533,7 @@ mod tests {
         let given = vec![[Tangent { along: Vec3::X, sign: 1.0 }; 3]; 2];
         let n = Vec3::new(0.3, -0.2, 1.0).normalize();
         let (source, shading) = (sheet(|_, _| 0.1), Shading { normals: &low.normals, tangents: Some(&given) });
-        let map = normal_map(&low.target(), &shading, &source, &[[n; 3]; 2], SIZE, SIZE, 0.5, 0, Green::Up).unwrap();
+        let map = normal_map(&low.target(), &shading, &source, &[[n; 3]; 2], SIZE, SIZE, 0.5, 0, Green::Up, 1).unwrap();
         for (texel, colour) in map.colours.iter().enumerate() {
             let x = ((texel % SIZE) as f64 + 0.5) / SIZE as f64;
             let normal = Vec3::new(2.0 * x - 1.0, 0.0, 1.0) * 0.5f64.sqrt();
@@ -519,7 +618,7 @@ mod tests {
         let slope = sheet(|x, y| 0.3 * x - 0.1 * y);
         let bake = |given: &[[Tangent; 3]]| {
             let shading = Shading { normals: &low.normals, tangents: Some(given) };
-            normal_map(&low.target(), &shading, &slope, &flat(&slope), SIZE, SIZE, 0.5, 0, Green::Up).unwrap()
+            normal_map(&low.target(), &shading, &slope, &flat(&slope), SIZE, SIZE, 0.5, 0, Green::Up, 1).unwrap()
         };
         all_are(&bake(&low.tangents()), colour(Vec3::new(-0.3, 0.1, 1.0)));
         // u along y: v then grows along -x, or along x if mirrored.
@@ -537,17 +636,92 @@ mod tests {
         assert_eq!(map.astray, map.covered);
     }
 
+    /// A sheet in ridges finer than a texel of the map, shaded flat.
+    fn ridges() -> TriMesh {
+        let strips = 200;
+        let at =
+            |i: usize, y: f64| Vec3::new(i as f64 / strips as f64, y, if i.is_multiple_of(2) { 0.1 } else { 0.103 });
+        let positions = (0..=strips).flat_map(|i| [at(i, 0.0), at(i, 1.0)]).collect();
+        let triangles =
+            (0..strips as u32).flat_map(|i| [[2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1]]).collect();
+        TriMesh { positions, triangles }
+    }
+
+    fn smoothed(low: &Low, source: &TriMesh, size: usize, padding: usize, samples: usize) -> NormalMap {
+        let shading = Shading { normals: &low.normals, tangents: None };
+        let normals = flat(source);
+        normal_map(&low.target(), &shading, source, &normals, size, size, 0.5, padding, Green::Up, samples).unwrap()
+    }
+
+    #[test]
+    fn a_smoothed_texel_is_the_mean_of_those_of_a_map_that_many_times_as_wide() {
+        // Two triangles that cover part of the image, their shared edge and
+        // their outline running across texels.
+        let mut low = square();
+        low.uvs.iter_mut().flatten().for_each(|uv| *uv = [0.11 + 0.71 * uv[0], 0.07 + 0.83 * uv[1]]);
+        let source = ridges();
+        let size = SIZE;
+        for samples in [2, 3, 4] {
+            let (map, fine) =
+                (smoothed(&low, &source, size, 0, samples), smoothed(&low, &source, size * samples, 0, 1));
+            assert_eq!(map.covered, smoothed(&low, &source, size, 0, 1).covered);
+            for (texel, &found) in map.colours.iter().enumerate() {
+                if found[0].is_nan() {
+                    continue;
+                }
+                let (column, row) = (texel % size * samples, texel / size * samples);
+                let sum: Vec3 = (0..samples * samples)
+                    .map(|k| fine.colours[(row + k / samples) * size * samples + column + k % samples])
+                    .filter(|colour| !colour[0].is_nan())
+                    .map(|colour| Vec3::from_array(colour.map(|part| 2.0 * part as f64 - 1.0)))
+                    .sum();
+                assert!(near(found, colour(sum)), "{samples}, texel {texel}: {found:?} for {:?}", colour(sum));
+            }
+        }
+    }
+
+    #[test]
+    fn detail_finer_than_a_texel_is_smoothed() {
+        let low = square();
+        let source = ridges();
+        let apart = |map: &NormalMap| {
+            let reds = || map.colours.iter().map(|colour| colour[0]);
+            reds().fold(f32::MIN, f32::max) - reds().fold(f32::MAX, f32::min)
+        };
+        let (once, often) = (smoothed(&low, &source, SIZE, 0, 1), smoothed(&low, &source, SIZE, 0, 8));
+        assert!(apart(&once) > 0.3, "{}", apart(&once));
+        assert!(apart(&often) < 0.3 * apart(&once), "{} of {}", apart(&often), apart(&once));
+        assert_eq!((often.covered, often.astray), (once.covered, 0));
+    }
+
+    #[test]
+    fn a_smoothed_map_goes_on_past_the_islands_as_one_read_once() {
+        let mut low = square();
+        low.uvs.iter_mut().flatten().for_each(|uv| uv[0] *= 0.5);
+        let source = sheet(|x, y| 0.3 * x - 0.1 * y);
+        let (once, often) = (smoothed(&low, &source, SIZE, 2, 1), smoothed(&low, &source, SIZE, 2, 4));
+        // Where nothing is finer than a texel, smoothing changes nothing.
+        for (texel, (&one, &other)) in once.colours.iter().zip(&often.colours).enumerate() {
+            assert!(one[0].is_nan() == other[0].is_nan(), "texel {texel}");
+            assert!(one[0].is_nan() || near(one, other), "texel {texel}: {other:?} for {one:?}");
+        }
+    }
+
     #[test]
     fn what_cannot_be_baked_is_refused() {
         let low = square();
         let source = sheet(|_, _| 0.1);
         let normals = flat(&source);
         let bake = |shading: &Shading, normals: &[[Vec3; 3]], width: usize| {
-            normal_map(&low.target(), shading, &source, normals, width, SIZE, 0.5, 0, Green::Up)
+            normal_map(&low.target(), shading, &source, normals, width, SIZE, 0.5, 0, Green::Up, 1)
         };
         let shading = Shading { normals: &low.normals, tangents: None };
         assert!(bake(&shading, &normals, SIZE).is_ok());
         assert!(bake(&shading, &normals, 0).is_err());
+        for samples in [0, MOST_SAMPLES + 1] {
+            let map = normal_map(&low.target(), &shading, &source, &normals, SIZE, SIZE, 0.5, 0, Green::Up, samples);
+            assert!(map.is_err(), "{samples}");
+        }
         assert!(bake(&shading, &normals[..1], SIZE).is_err());
         assert!(bake(&Shading { normals: &low.normals[..1], ..shading }, &normals, SIZE).is_err());
         let tangents = low.tangents();

@@ -162,7 +162,7 @@ def library():
     lib.openclare_bake_normal.restype = pointer
     lib.openclare_bake_normal.argtypes = [
         pointer, pointer, size, pointer, pointer, pointer, pointer, size, pointer, size, pointer, pointer, size,
-        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_float, ctypes.c_uint32, ctypes.c_int32,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_float, ctypes.c_uint32, ctypes.c_int32, ctypes.c_uint32,
     ]
     lib.openclare_baked_ok.restype = ctypes.c_int32
     lib.openclare_baked_error.restype = lib.openclare_baked_report.restype = text
@@ -954,7 +954,7 @@ def bake_height(positions, normals, triangles, uvs, source_positions, source_tri
 
 
 def bake_normal(positions, normals, triangles, uvs, corner_normals, source_positions, source_triangles, source_normals,
-                width, height, reach, padding=4, corner_tangents=None, green_down=False):
+                width, height, reach, padding=4, corner_tangents=None, green_down=False, samples=1):
     """Bakes the normals of a detailed surface into a texture for a plainer
     one: a normal map in tangent space, in the frame of MikkTSpace.
 
@@ -969,7 +969,8 @@ def bake_normal(positions, normals, triangles, uvs, corner_normals, source_posit
     sign of the bitangent (four 32-bit floats), as `Mesh.calc_tangents` leaves
     them on the loops; without it, they are those of MikkTSpace on
     `triangles`. The green looks up the texture (OpenGL: Blender, Unity), or
-    down with `green_down` (DirectX: Unreal).
+    down with `green_down` (DirectX: Unreal). Each texel holds the mean of
+    `samples` readings a side of it, 1 to 8: 1 reads it once, at its centre.
 
     Returns the colours, a numpy array of `height` rows of `width` times red,
     green and blue, 32-bit floats from 0 to 1, from the bottom row up (not
@@ -990,7 +991,7 @@ def bake_normal(positions, normals, triangles, uvs, corner_normals, source_posit
     baked = library().openclare_bake_normal(
         at[0], at[1], vertices, at[2], at[3], at[4], None if tangents is None else tangents.ctypes.data, faces,
         at[5], source_vertices, at[6], at[7], source_faces,
-        int(width), int(height), float(reach), int(padding), int(bool(green_down)),
+        int(width), int(height), float(reach), int(padding), int(bool(green_down)), int(samples),
     )
     return _baked(baked, (int(height), int(width), 3))
 

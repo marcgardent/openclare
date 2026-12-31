@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
             leaning[3 * corner + 2] = 1.0f / length;
         }
         OpenclareBaked *baked = openclare_bake_normal(square, upright, 4, halves, square_uvs, upright, NULL, 2, slope, 4,
-                                                      halves, leaning, 2, 4, 4, 0.5f, 0, 0);
+                                                      halves, leaning, 2, 4, 4, 0.5f, 0, 0, 2);
         check(openclare_baked_ok(baked) == 1, openclare_baked_error(baked));
         check(strstr(openclare_baked_report(baked), "covered = 16") != NULL, "every texel is covered");
         float colours[3 * 4 * 4];

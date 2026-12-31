@@ -474,6 +474,8 @@ OpenclareBaked *openclare_bake_height(const float *positions,
  * - padding: texels filled round the faces from their neighbours.
  * - green_down: 0 for a green that looks up the texture (OpenGL: Blender,
  *   Unity), anything else for one that looks down (DirectX: Unreal).
+ * - samples: readings a side of each texel, of which it holds the mean, 1 to
+ *   8; 1 reads it once, at its centre.
  *
  * The arrays are read during the call only. Never returns NULL; free the
  * handle with openclare_baked_free.
@@ -495,7 +497,8 @@ OpenclareBaked *openclare_bake_normal(const float *positions,
                                       uint32_t height,
                                       float reach,
                                       uint32_t padding,
-                                      int32_t green_down);
+                                      int32_t green_down,
+                                      uint32_t samples);
 
 /* The functions below take a handle from openclare_bake_height or
  * openclare_bake_normal not yet freed, or NULL. */
