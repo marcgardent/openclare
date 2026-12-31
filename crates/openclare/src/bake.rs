@@ -1,5 +1,6 @@
 //! Baking: the relief of a detailed surface, read onto the texture of a
-//! plainer one that lies along it.
+//! plainer one that lies along it: how high it is (here), and which way it
+//! faces ([`normal_map`]).
 //!
 //! The plain surface (the *target*) has texture coordinates; the detailed
 //! one (the *source*) is the sculpt it was made from. For each texel of the
@@ -15,6 +16,8 @@
 //! is only taken if it faces the way the target does there, which the far
 //! side of a thin part never does.
 
+mod normal;
+
 use std::collections::HashMap;
 
 use rayon::prelude::*;
@@ -24,6 +27,8 @@ use crate::math::Vec3;
 use crate::mesh::TriMesh;
 use crate::spatial::Bvh;
 use crate::threads::pooled;
+
+pub use normal::{Green, NormalMap, Shading, normal_map};
 
 /// The surface a texture is baked for: triangles with a normal at each
 /// vertex and texture coordinates at each corner.
@@ -86,13 +91,10 @@ pub fn height_map(
 ) -> Result<HeightMap> {
     check(target, source, width, height, reach)?;
     let texture = Texture { width, height };
-    let (mut places, taken) = texture.under_faces(target);
-    let inside = places.len();
-    if padding > 0 {
-        places.extend(texture.padding(target, &taken, padding as f64));
-    }
+    let (places, inside) = texture.places(target, padding);
     let surface = Bvh::build(source);
-    let measured = Probe { target, surface: &surface, reach }.measure_all(&places);
+    let probe = Probe { target, surface: &surface, reach };
+    let measured = for_each(&places, |place| probe.measure(place));
     Ok(HeightMap::of(texture, &places, &measured, inside))
 }
 
@@ -118,6 +120,25 @@ fn check(target: &Target, source: &TriMesh, width: usize, height: usize, reach: 
         return Err(Error::InvalidMesh("a triangle of the target names a vertex it does not have".into()));
     }
     source.validate()
+}
+
+/// What `measure` finds for each of the `places`, several at a time: they do
+/// not depend on one another.
+fn for_each<T: Send>(places: &[Place], measure: impl Fn(&Place) -> T + Sync) -> Vec<T> {
+    if crate::threads::limit().is_some() {
+        return pooled(|| places.par_iter().map(&measure).collect());
+    }
+    let threads = crate::threads::count().min(places.len().max(1));
+    let share = places.len().div_ceil(threads).max(1);
+    let mut measured: Vec<T> = Vec::with_capacity(places.len());
+    std::thread::scope(|scope| {
+        let workers: Vec<_> =
+            places.chunks(share).map(|chunk| scope.spawn(|| chunk.iter().map(&measure).collect::<Vec<_>>())).collect();
+        for worker in workers {
+            measured.extend(worker.join().expect("a texel measured without a panic"));
+        }
+    });
+    measured
 }
 
 /// The size of the texture, in texels.
@@ -182,6 +203,17 @@ impl Laid {
 }
 
 impl Texture {
+    /// The texels under the faces, how many they are, and after them those
+    /// within `padding` of a face.
+    fn places(self, target: &Target, padding: usize) -> (Vec<Place>, usize) {
+        let (mut places, taken) = self.under_faces(target);
+        let inside = places.len();
+        if padding > 0 {
+            places.extend(self.padding(target, &taken, padding as f64));
+        }
+        (places, inside)
+    }
+
     /// Which face each texel is under, its centre being what counts; and
     /// the texels so taken.
     fn under_faces(self, target: &Target) -> (Vec<Place>, Vec<bool>) {
@@ -233,6 +265,17 @@ impl Texture {
     }
 }
 
+impl Place {
+    /// Where on the triangle the texel is read; and, past an edge, where
+    /// back inside it is read too, for what is on the edge to go on: as far
+    /// as the texel is past the edge, a texel at most.
+    fn read_at(&self) -> ([f64; 2], Option<[f64; 2]>) {
+        let Some((on_edge, away)) = self.past else { return (self.weights, None) };
+        let back = away.min(1.0) / away.max(1e-12);
+        (on_edge, Some([0, 1].map(|k| on_edge[k] + (on_edge[k] - self.weights[k]) * back)))
+    }
+}
+
 /// What finds the source from the target.
 struct Probe<'a> {
     target: &'a Target<'a>,
@@ -241,71 +284,59 @@ struct Probe<'a> {
 }
 
 impl Probe<'_> {
-    /// The height at each place, and whether it went astray. The texels are
-    /// measured several at a time: they do not depend on one another.
-    fn measure_all(&self, places: &[Place]) -> Vec<(f32, bool)> {
-        if crate::threads::limit().is_some() {
-            return pooled(|| places.par_iter().map(|place| self.measure(place)).collect());
-        }
-        let threads = crate::threads::count().min(places.len().max(1));
-        let share = places.len().div_ceil(threads).max(1);
-        let mut measured: Vec<(f32, bool)> = Vec::with_capacity(places.len());
-        std::thread::scope(|scope| {
-            let workers: Vec<_> = places
-                .chunks(share)
-                .map(|chunk| scope.spawn(|| chunk.iter().map(|place| self.measure(place)).collect::<Vec<_>>()))
-                .collect();
-            for worker in workers {
-                measured.extend(worker.join().expect("a texel measured without a panic"));
-            }
-        });
-        measured
-    }
-
+    /// The height at `place`, and whether it went astray.
     fn measure(&self, place: &Place) -> (f32, bool) {
-        let Some((on_edge, away)) = place.past else { return self.at(place.triangle, place.weights) };
-        // As far back inside the face as the texel is past its edge, a
-        // texel at most.
-        let back = away.min(1.0) / away.max(1e-12);
-        let inside = [0, 1].map(|k| on_edge[k] + (on_edge[k] - place.weights[k]) * back);
-        let ((edge, lost), (within, _)) = (self.at(place.triangle, on_edge), self.at(place.triangle, inside));
+        let (at, inside) = place.read_at();
+        let (height, lost) = self.height(place.triangle, at);
         // Farther out than a texel the height goes on no more: nothing
         // reads there but a filter, and a slope carried on over several
         // texels stretches the range of the whole map.
-        (edge + (edge - within), lost)
+        let onward = inside.map_or(0.0, |inside| height - self.height(place.triangle, inside).0);
+        (height + onward, lost)
     }
 
-    /// The height at the point of `triangle` made of `of_a` and `of_b` of
-    /// its first two corners, and whether it went astray.
-    fn at(&self, triangle: u32, [of_a, of_b]: [f64; 2]) -> (f32, bool) {
+    /// The point of `triangle` made of `of_a` and `of_b` of its first two
+    /// corners, and the normal there, zero if there is none.
+    fn on_target(&self, triangle: u32, [of_a, of_b]: [f64; 2]) -> (Vec3, Vec3) {
         let target = self.target;
         let [a, b, c] = target.triangles[triangle as usize].map(|v| v as usize);
         let of_c = 1.0 - of_a - of_b;
         let point = target.positions[a] * of_a + target.positions[b] * of_b + target.positions[c] * of_c;
-        let normal =
-            (target.normals[a] * of_a + target.normals[b] * of_b + target.normals[c] * of_c).normalize_or_zero();
+        let normal = target.normals[a] * of_a + target.normals[b] * of_b + target.normals[c] * of_c;
+        (point, normal.normalize_or_zero())
+    }
+
+    /// The height at a point of `triangle`, and whether it went astray: the
+    /// nearest point of the source, within the reach, is then taken.
+    fn height(&self, triangle: u32, weights: [f64; 2]) -> (f32, bool) {
+        let (point, normal) = self.on_target(triangle, weights);
         if normal == Vec3::ZERO {
             return (0.0, true);
         }
-        self.along(point, normal)
+        if let Some((height, _)) = self.along(point, normal) {
+            return (height as f32, false);
+        }
+        let nearest = self.surface.closest_point(point).map_or(0.0, |hit| (hit.point - point).dot(normal));
+        (nearest.clamp(-self.reach, self.reach) as f32, true)
     }
 
-    /// The height of the source above `point` along `normal`: out through
-    /// the back of a face of the source that looks the way the target does,
-    /// or in through the front of one, never the far side of a thin part,
-    /// which looks the other way; the nearest point of the source, within
-    /// the reach, if there is neither.
-    fn along(&self, point: Vec3, normal: Vec3) -> (f32, bool) {
-        let reach = self.reach;
-        let above = self.surface.first_hit(point, normal, reach, |_, front| !front).map(|(distance, _)| distance);
-        let below = self.surface.first_hit(point, -normal, reach, |_, front| front).map(|(distance, _)| -distance);
+    /// The height of the source above `point` along `normal`, and the
+    /// triangle met: out through the back of a face of the source that looks
+    /// the way the target does, or in through the front of one, never the
+    /// far side of a thin part, which looks the other way.
+    fn along(&self, point: Vec3, normal: Vec3) -> Option<(f64, u32)> {
+        // Each way from a hair behind the point: a source that goes through
+        // it, as a flat side does through that of its target, is met too.
+        let hair = 1e-6 * self.reach;
+        let look = |way: Vec3, front: bool| {
+            let met = self.surface.first_hit(point - way * hair, way, self.reach + hair, |_, seen| seen == front);
+            met.map(|(away, t)| (away - hair, t))
+        };
+        let above = look(normal, false);
+        let below = look(-normal, true).map(|(away, t)| (-away, t));
         match (above, below) {
-            (Some(up), Some(down)) => (if up <= -down { up } else { down } as f32, false),
-            (Some(found), None) | (None, Some(found)) => (found as f32, false),
-            (None, None) => {
-                let nearest = self.surface.closest_point(point).map_or(0.0, |hit| (hit.point - point).dot(normal));
-                (nearest.clamp(-reach, reach) as f32, true)
-            }
+            (Some(up), Some(down)) => Some(if up.0.abs() <= down.0.abs() { up } else { down }),
+            (found, None) | (None, found) => found,
         }
     }
 }
@@ -380,6 +411,16 @@ mod tests {
         let source = together(&sheet(0.05, true), &sheet(0.2, false));
         let baked = bake(&source, 1.0, 0);
         assert!(baked.heights.iter().all(|height| (height - 0.2).abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_source_that_goes_through_the_target_is_met_there() {
+        // And not the sheet over it or under it, both within the reach.
+        for other in [0.2, -0.2] {
+            let baked = bake(&together(&sheet(0.0, false), &sheet(other, false)), 1.0, 0);
+            assert_eq!(baked.astray, 0);
+            assert!(baked.heights.iter().all(|height| height.abs() < 1e-6), "{:?}", &baked.heights[..4]);
+        }
     }
 
     #[test]

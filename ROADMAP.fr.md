@@ -147,5 +147,6 @@ Ce qu'ils trouvent entre dans la chaîne par la section 1 ou 2, mesuré d'abord 
   l'a remplacée (#1).
 - Embarquer la visionneuse Rerun dans ce qui est distribué : elle reste un outil pour ceux qui
   travaillent sur la chaîne.
-- Cuire la sculpture sur le résultat (carte de normales, hauteur, occlusion ambiante) : cela
+- Cuire la sculpture sur le résultat depuis l'extension Community : le moteur calcule les
+  hauteurs et la normal map ([NORMAL_MAP.fr.md](docs/NORMAL_MAP.fr.md)), mais ce qui les demande
   fait partie de la chaîne de production de l'édition PRO, avec les UV et l'export.

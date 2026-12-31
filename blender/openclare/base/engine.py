@@ -159,6 +159,11 @@ def library():
         pointer, pointer, size, pointer, pointer, size, pointer, size, pointer, size,
         ctypes.c_uint32, ctypes.c_uint32, ctypes.c_float, ctypes.c_uint32,
     ]
+    lib.openclare_bake_normal.restype = pointer
+    lib.openclare_bake_normal.argtypes = [
+        pointer, pointer, size, pointer, pointer, pointer, pointer, size, pointer, size, pointer, pointer, size,
+        ctypes.c_uint32, ctypes.c_uint32, ctypes.c_float, ctypes.c_uint32, ctypes.c_int32,
+    ]
     lib.openclare_baked_ok.restype = ctypes.c_int32
     lib.openclare_baked_error.restype = lib.openclare_baked_report.restype = text
     lib.openclare_baked_ok.argtypes = lib.openclare_baked_error.argtypes = [pointer]
@@ -932,34 +937,90 @@ def bake_height(positions, normals, triangles, uvs, source_positions, source_tri
     floats from the bottom row up (not a number where no face lies), and
     what the engine says of the bake, as a dictionary.
     """
-    def flat(array, kind, per, count):
-        array = numpy.ascontiguousarray(array, dtype=kind).reshape(-1)
-        if len(array) != per * count:
-            raise EngineError(f"{len(array)} numbers where {per} for each of {count} were expected")
-        return array
-
-    vertices, faces = len(positions.reshape(-1)) // 3, len(triangles.reshape(-1)) // 3
-    source_vertices, source_faces = len(source_positions.reshape(-1)) // 3, len(source_triangles.reshape(-1)) // 3
+    vertices, faces = _count(positions), _count(triangles)
+    source_vertices, source_faces = _count(source_positions), _count(source_triangles)
     arrays = [
-        flat(positions, numpy.float32, 3, vertices), flat(normals, numpy.float32, 3, vertices),
-        flat(triangles, numpy.uint32, 3, faces), flat(uvs, numpy.float32, 6, faces),
-        flat(source_positions, numpy.float32, 3, source_vertices), flat(source_triangles, numpy.uint32, 3, source_faces),
+        _flat(positions, numpy.float32, 3, vertices), _flat(normals, numpy.float32, 3, vertices),
+        _flat(triangles, numpy.uint32, 3, faces), _flat(uvs, numpy.float32, 6, faces),
+        _flat(source_positions, numpy.float32, 3, source_vertices),
+        _flat(source_triangles, numpy.uint32, 3, source_faces),
     ]
     at = [array.ctypes.data for array in arrays]
-    lib = library()
-    baked = lib.openclare_bake_height(
+    baked = library().openclare_bake_height(
         at[0], at[1], vertices, at[2], at[3], faces, at[4], source_vertices, at[5], source_faces,
         int(width), int(height), float(reach), int(padding),
     )
+    return _baked(baked, (int(height), int(width)))
+
+
+def bake_normal(positions, normals, triangles, uvs, corner_normals, source_positions, source_triangles, source_normals,
+                width, height, reach, padding=4, corner_tangents=None, green_down=False):
+    """Bakes the normals of a detailed surface into a texture for a plainer
+    one: a normal map in tangent space, in the frame of MikkTSpace.
+
+    `positions`, `normals`, `triangles`, `uvs`, `source_positions`,
+    `source_triangles`, `width`, `height`, `reach` and `padding` are those of
+    `bake_height`: the source is looked for along `normals`, one per vertex.
+    `corner_normals` and `source_normals` are what the two surfaces are
+    shaded with, hard edges and flat faces included: three 32-bit floats per
+    corner of each triangle, as `Mesh.corner_normals` has them.
+
+    `corner_tangents` is, per corner of each triangle, the tangent and the
+    sign of the bitangent (four 32-bit floats), as `Mesh.calc_tangents` leaves
+    them on the loops; without it, they are those of MikkTSpace on
+    `triangles`. The green looks up the texture (OpenGL: Blender, Unity), or
+    down with `green_down` (DirectX: Unreal).
+
+    Returns the colours, a numpy array of `height` rows of `width` times red,
+    green and blue, 32-bit floats from 0 to 1, from the bottom row up (not
+    numbers where no face lies), and what the engine says of the bake, as a
+    dictionary.
+    """
+    vertices, faces = _count(positions), _count(triangles)
+    source_vertices, source_faces = _count(source_positions), _count(source_triangles)
+    arrays = [
+        _flat(positions, numpy.float32, 3, vertices), _flat(normals, numpy.float32, 3, vertices),
+        _flat(triangles, numpy.uint32, 3, faces), _flat(uvs, numpy.float32, 6, faces),
+        _flat(corner_normals, numpy.float32, 9, faces),
+        _flat(source_positions, numpy.float32, 3, source_vertices),
+        _flat(source_triangles, numpy.uint32, 3, source_faces), _flat(source_normals, numpy.float32, 9, source_faces),
+    ]
+    at = [array.ctypes.data for array in arrays]
+    tangents = None if corner_tangents is None else _flat(corner_tangents, numpy.float32, 12, faces)
+    baked = library().openclare_bake_normal(
+        at[0], at[1], vertices, at[2], at[3], at[4], None if tangents is None else tangents.ctypes.data, faces,
+        at[5], source_vertices, at[6], at[7], source_faces,
+        int(width), int(height), float(reach), int(padding), int(bool(green_down)),
+    )
+    return _baked(baked, (int(height), int(width), 3))
+
+
+def _count(array):
+    """How many vertices, or triangles, `array` has, three numbers each."""
+    return len(array.reshape(-1)) // 3
+
+
+def _flat(array, kind, per, count):
+    """`array` as the engine reads it: `per` numbers for each of `count`."""
+    array = numpy.ascontiguousarray(array, dtype=kind).reshape(-1)
+    if len(array) != per * count:
+        raise EngineError(f"{len(array)} numbers where {per} for each of {count} were expected")
+    return array
+
+
+def _baked(baked, shape):
+    """The texture of the handle `baked`, as an array of `shape`, and what the
+    engine says of it, as a dictionary; frees the handle."""
+    lib = library()
     try:
         if not lib.openclare_baked_ok(baked):
             raise EngineError(lib.openclare_baked_error(baked).decode())
         report = dict(line.split(" = ", 1) for line in lib.openclare_baked_report(baked).decode().splitlines())
-        heights = numpy.empty(int(width) * int(height), dtype=numpy.float32)
-        lib.openclare_baked_copy(baked, heights.ctypes.data)
+        texture = numpy.empty(shape, dtype=numpy.float32)
+        lib.openclare_baked_copy(baked, texture.ctypes.data)
     finally:
         lib.openclare_baked_free(baked)
-    return heights.reshape(int(height), int(width)), report
+    return texture, report
 
 
 def project_level(positions, quads, source_positions, source_triangles, crease_edges=None, crease_weights=None,

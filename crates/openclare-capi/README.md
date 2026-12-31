@@ -75,8 +75,8 @@ request". A NULL token is none.
 Who frees what:
 
 - What you pass in stays yours: the library reads it during the call and keeps nothing.
-- `openclare_remesh`, `openclare_bake_height`, `openclare_project_level`, `openclare_analyse`,
-  `openclare_hard_edges`, `openclare_hard_edge_finder`, `openclare_hard_edge_finder_find`,
+- `openclare_remesh`, `openclare_bake_height`, `openclare_bake_normal`, `openclare_project_level`,
+  `openclare_analyse`, `openclare_hard_edges`, `openclare_hard_edge_finder`, `openclare_hard_edge_finder_find`,
   `openclare_reflection_check`, `openclare_reflection_repair`, `openclare_patcher`,
   `openclare_patcher_fill`, `openclare_forms` and `openclare_forms_until` never return NULL; nor do
   `openclare_hurry_new` and `openclare_stop_new`, freed by `openclare_hurry_free` and

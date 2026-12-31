@@ -1906,3 +1906,134 @@ fn the_forms_are_given_up_on_request() {
         openclare_stop_set(null());
     }
 }
+
+/// The square from 0 to 1 at the height `z(x)`, as two triangles.
+fn square_at(z: impl Fn(f32) -> f32) -> ([f32; 12], [u32; 6]) {
+    let corner = |x: f32, y: f32| [x, y, z(x)];
+    let positions = [corner(0.0, 0.0), corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0)].concat();
+    (positions.try_into().unwrap(), [0, 1, 2, 0, 2, 3])
+}
+
+#[test]
+fn heights_and_normals_are_baked_through_flat_arrays() {
+    let (positions, triangles) = square_at(|_| 0.0);
+    let up = [0.0f32, 0.0, 1.0];
+    // Laid on the left half of the image, mirrored.
+    let uvs: Vec<f32> = triangles
+        .iter()
+        .flat_map(|&v| [0.5 - 0.5 * positions[3 * v as usize], positions[3 * v as usize + 1]])
+        .collect();
+    // A slope from 0.1 to 0.4, shaded as it is.
+    let (source, source_triangles) = square_at(|x| 0.1 + 0.3 * x);
+    let length = 1.09f32.sqrt();
+    let source_normals = [-0.3 / length, 0.0, 1.0 / length].repeat(6);
+    let (vertex_normals, corner_normals) = (up.repeat(4), up.repeat(6));
+    let bake = |tangents: *const f32, green_down: i32| unsafe {
+        let baked = openclare_bake_normal(
+            positions.as_ptr(),
+            vertex_normals.as_ptr(),
+            4,
+            triangles.as_ptr(),
+            uvs.as_ptr(),
+            corner_normals.as_ptr(),
+            tangents,
+            2,
+            source.as_ptr(),
+            4,
+            source_triangles.as_ptr(),
+            source_normals.as_ptr(),
+            2,
+            8,
+            4,
+            0.5,
+            1,
+            green_down,
+        );
+        assert_eq!(text(openclare_baked_error(baked)), "");
+        assert_eq!(openclare_baked_ok(baked), 1);
+        let report = text(openclare_baked_report(baked));
+        assert!(report.starts_with("width = 8\nheight = 4\ncovered = 16\nastray = 0\nseconds = "), "{report}");
+        let mut colours = vec![-1.0f32; 3 * 8 * 4];
+        openclare_baked_copy(baked, colours.as_mut_ptr());
+        openclare_baked_free(baked);
+        colours
+    };
+    let are = |colours: &[f32], expected: [f32; 3]| {
+        for (texel, colour) in colours.chunks_exact(3).enumerate() {
+            // One texel past the face goes on, the rest is not a number.
+            match texel % 8 {
+                0..5 => assert!(colour.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-5), "{texel}: {colour:?}"),
+                _ => assert!(colour.iter().all(|part| part.is_nan()), "{texel}: {colour:?}"),
+            }
+        }
+    };
+    let (lean, blue) = (0.15 / length, 0.5 + 0.5 / length);
+    // u grows against x: the slope, leaning back along x, leans along u.
+    are(&bake(null(), 0), [0.5 + lean, 0.5, blue]);
+    // Tangents given: along y, v then growing against x.
+    let along_y = [0.0f32, 1.0, 0.0, 1.0].repeat(6);
+    are(&bake(along_y.as_ptr(), 0), [0.5, 0.5 + lean, blue]);
+    are(&bake(along_y.as_ptr(), 1), [0.5, 0.5 - lean, blue]);
+
+    unsafe {
+        let baked = openclare_bake_height(
+            positions.as_ptr(),
+            vertex_normals.as_ptr(),
+            4,
+            triangles.as_ptr(),
+            uvs.as_ptr(),
+            2,
+            source.as_ptr(),
+            4,
+            source_triangles.as_ptr(),
+            2,
+            8,
+            4,
+            0.5,
+            0,
+        );
+        assert_eq!(openclare_baked_ok(baked), 1);
+        let report = text(openclare_baked_report(baked));
+        assert!(report.contains("covered = 16\nastray = 0\nlow = 0.1375\nhigh = 0.3625\n"), "{report}");
+        let mut heights = [0.0f32; 8 * 4];
+        openclare_baked_copy(baked, heights.as_mut_ptr());
+        assert!((heights[0] - 0.3625).abs() < 1e-6 && heights[4].is_nan());
+        openclare_baked_free(baked);
+    }
+}
+
+#[test]
+fn a_bake_that_cannot_be_made_says_why() {
+    let (positions, triangles) = square_at(|_| 0.0);
+    let (normals, uvs) = ([0.0f32, 0.0, 1.0].repeat(6), [0.0f32; 12]);
+    let bake = |triangles: &[u32], corner_normals: *const f32, width: u32| unsafe {
+        let baked = openclare_bake_normal(
+            positions.as_ptr(),
+            normals.as_ptr(),
+            4,
+            triangles.as_ptr(),
+            uvs.as_ptr(),
+            corner_normals,
+            null(),
+            2,
+            positions.as_ptr(),
+            4,
+            triangles.as_ptr(),
+            normals.as_ptr(),
+            2,
+            width,
+            4,
+            0.5,
+            0,
+            0,
+        );
+        assert_eq!(openclare_baked_ok(baked), 0);
+        assert_eq!(text(openclare_baked_report(baked)), "");
+        let error = text(openclare_baked_error(baked));
+        openclare_baked_free(baked);
+        error
+    };
+    assert_eq!(bake(&triangles, null(), 4), "the normals of the corners are missing");
+    assert_eq!(bake(&[0, 1, 2, 0, 2, 4], normals.as_ptr(), 4), "a triangle names vertex 4, of 4 vertices");
+    assert!(bake(&triangles, normals.as_ptr(), 0).contains("a texture of no size"));
+}

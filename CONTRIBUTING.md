@@ -121,7 +121,8 @@ loads the engine from `blender/openclare/lib`, which `make addon` writes.
 | `clock` | the clock of the stages, which stands still in WebAssembly |
 | `creases` | crease weight per edge, for subdivision to keep the hard edges and folds of the source |
 | `uv` | two layers of texture coordinates unfolded from the quad mesh: the grid and the atlas |
-| `bake` | the relief of a detailed surface read onto the texture of a plainer one |
+| `bake` | a detailed surface read onto the texture of a plainer one: its heights, or its normals as a normal map ([docs/NORMAL_MAP.md](docs/NORMAL_MAP.md)) |
+| `tangents` | the tangents of a surface with texture coordinates, by MikkTSpace |
 | `thickness` | thickness of the shape under each vertex, measured by rays through its inside |
 | `recorder` | the `Recorder` interface through which the stages show their work, and `Silent`, which listens to nothing |
 | crate `openclare-capi` | C interface of the engine: a shared library, for Blender and other hosts |

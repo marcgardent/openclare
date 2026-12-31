@@ -56,6 +56,7 @@ pub mod stop;
 pub mod subdivision;
 pub mod surface;
 pub mod symmetry;
+pub mod tangents;
 pub mod thickness;
 pub mod threads;
 pub mod tmesh;

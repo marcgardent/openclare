@@ -223,6 +223,32 @@ int main(int argc, char **argv) {
         openclare_repair_free(NULL);
     }
 
+    /* The normals of a slope, for a square laid on the whole of a texture. */
+    {
+        const float square[] = {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0};
+        const float slope[] = {0, 0, 0.1f, 1, 0, 0.4f, 1, 1, 0.4f, 0, 1, 0.1f};
+        const uint32_t halves[] = {0, 1, 2, 0, 2, 3};
+        const float square_uvs[] = {0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1};
+        const float length = sqrtf(1.09f);
+        float upright[18], leaning[18];
+        for (int corner = 0; corner < 6; corner++) {
+            upright[3 * corner] = upright[3 * corner + 1] = 0.0f, upright[3 * corner + 2] = 1.0f;
+            leaning[3 * corner] = -0.3f / length, leaning[3 * corner + 1] = 0.0f;
+            leaning[3 * corner + 2] = 1.0f / length;
+        }
+        OpenclareBaked *baked = openclare_bake_normal(square, upright, 4, halves, square_uvs, upright, NULL, 2, slope, 4,
+                                                      halves, leaning, 2, 4, 4, 0.5f, 0, 0);
+        check(openclare_baked_ok(baked) == 1, openclare_baked_error(baked));
+        check(strstr(openclare_baked_report(baked), "covered = 16") != NULL, "every texel is covered");
+        float colours[3 * 4 * 4];
+        openclare_baked_copy(baked, colours);
+        check(fabsf(colours[0] - (0.5f - 0.15f / length)) < 1e-5f && fabsf(colours[1] - 0.5f) < 1e-5f
+                  && fabsf(colours[2] - (0.5f + 0.5f / length)) < 1e-5f,
+              "the slope leans against red");
+        openclare_baked_free(baked);
+        check(openclare_baked_ok(NULL) == 0, "a NULL bake is empty");
+    }
+
     /* NULL handles are allowed everywhere. */
     check(openclare_result_ok(NULL) == 0 && openclare_result_vertex_count(NULL) == 0, "a NULL result is empty");
     openclare_result_free(NULL);

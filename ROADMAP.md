@@ -142,5 +142,6 @@ they find comes into the chain through section 2 or 3, measured on the bench fir
 - An exact integer-grid map and extraction: the direct route from the T-mesh replaced it (#1).
 - Embedding the Rerun viewer in what is distributed: it stays a tool for those who work on the
   chain.
-- Baking the sculpt onto the result (normal map, height, ambient occlusion): it is part of the
+- Baking the sculpt onto the result from the Community add-on: the engine computes the heights and
+  the normal map ([NORMAL_MAP.md](docs/NORMAL_MAP.md)), but what asks for them is part of the
   pipeline of the PRO edition, with the UVs and the export.
