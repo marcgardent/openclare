@@ -61,6 +61,7 @@ The papers the engine follows:
 | Marinov, Lyon, Born, [*Target face number for quantized global parameterization*](https://www.researchgate.net/publication/403764812_Target_face_number_for_quantized_global_parameterization), CAGD 2026 | M6, the budget |
 | Lyon, Campen, Kobbelt, [*Simpler Quad Layouts using Relaxed Singularities*](https://onlinelibrary.wiley.com/doi/full/10.1111/cgf.14365), CGF 2021 | M6, compared with "Merging singularities" |
 | Halstead, Kass, DeRose, *Efficient, Fair Interpolation using Catmull-Clark Surfaces*, SIGGRAPH 1993 | the fitter `limit-surface` |
+| Mikkelsen, *Simulation of Wrinkled Surfaces Revisited*, 2008 | the tangents of the normal map (MikkTSpace) |
 
 The code of others:
 
@@ -72,6 +73,7 @@ The code of others:
 | [`komietty/metriko`](https://github.com/komietty/metriko) | MPL-2.0 | porting |
 | [`nicopietroni/quadwild`](https://github.com/nicopietroni/quadwild), `cgg-bern/quadwild-bimdf` | GPL-3.0 | porting |
 | `libQEx` | GPL-3.0 | porting |
+| MikkTSpace, the reference implementation by Morten S. Mikkelsen, as in Blender's `intern/mikktspace` | Apache-2.0 | porting |
 | CoMISo | GPL, version to check first | porting if the version allows it |
 
 - **ALG-12** The project is under GPL-3.0-or-later, which Blender's extensions platform demands of an add-on.

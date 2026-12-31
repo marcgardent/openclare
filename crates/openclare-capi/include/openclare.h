@@ -14,7 +14,7 @@
  * - Arrays and texts given to the library belong to the caller; they are
  *   read during the call only, never kept.
  * - The calls that do work (openclare_remesh, openclare_remesh_watched,
- *   openclare_bake_height,
+ *   openclare_bake_height, openclare_bake_normal,
  *   openclare_analyse, openclare_hard_edges, openclare_hard_edge_finder,
  *   openclare_hard_edge_finder_find, openclare_forms, openclare_forms_until,
  *   openclare_reflection_check,
@@ -412,8 +412,8 @@ void openclare_result_free(OpenclareResult *result);
 /* Baking                                                                   */
 /* ------------------------------------------------------------------------ */
 
-/* What openclare_bake_height gives back. Opaque; free with
- * openclare_baked_free. */
+/* What openclare_bake_height and openclare_bake_normal give back. Opaque;
+ * free with openclare_baked_free. */
 typedef struct OpenclareBaked OpenclareBaked;
 
 /*
@@ -449,8 +449,56 @@ OpenclareBaked *openclare_bake_height(const float *positions,
                                       float reach,
                                       uint32_t padding);
 
-/* The functions below take a handle from openclare_bake_height not yet
- * freed, or NULL. */
+/*
+ * Bakes the normals of a detailed surface into a texture for a plainer one: a
+ * normal map in tangent space, in the frame of MikkTSpace, which Blender,
+ * Unreal and Unity read it in.
+ *
+ * - positions, normals: 3 * vertex_count floats each, the target; the source
+ *   is looked for along these normals, which have no jump at a hard edge.
+ * - triangles: 3 * triangle_count indices of its vertices.
+ * - uvs: 6 * triangle_count floats, u and v for each corner of each
+ *   triangle, (0, 0) at the bottom left of the texture.
+ * - corner_normals: 9 * triangle_count floats, the normal each corner of each
+ *   triangle is shaded with, hard edges and flat faces included.
+ * - corner_tangents: 12 * triangle_count floats, for each corner its tangent
+ *   and the sign of its bitangent, as Blender's Mesh.calc_tangents gives
+ *   them; NULL for those of MikkTSpace on the triangles given.
+ * - source_positions (3 * source_vertex_count floats), source_triangles
+ *   (3 * source_triangle_count indices): the detailed surface.
+ * - source_normals: 9 * source_triangle_count floats, the normal of each
+ *   corner of each of its triangles: that of the face where it is shaded
+ *   flat.
+ * - width, height: the size of the texture in texels.
+ * - reach: how far from the target the source is looked for.
+ * - padding: texels filled round the faces from their neighbours.
+ * - green_down: 0 for a green that looks up the texture (OpenGL: Blender,
+ *   Unity), anything else for one that looks down (DirectX: Unreal).
+ *
+ * The arrays are read during the call only. Never returns NULL; free the
+ * handle with openclare_baked_free.
+ */
+OpenclareBaked *openclare_bake_normal(const float *positions,
+                                      const float *normals,
+                                      size_t vertex_count,
+                                      const uint32_t *triangles,
+                                      const float *uvs,
+                                      const float *corner_normals,
+                                      const float *corner_tangents,
+                                      size_t triangle_count,
+                                      const float *source_positions,
+                                      size_t source_vertex_count,
+                                      const uint32_t *source_triangles,
+                                      const float *source_normals,
+                                      size_t source_triangle_count,
+                                      uint32_t width,
+                                      uint32_t height,
+                                      float reach,
+                                      uint32_t padding,
+                                      int32_t green_down);
+
+/* The functions below take a handle from openclare_bake_height or
+ * openclare_bake_normal not yet freed, or NULL. */
 
 /* 1 if there is a texture, 0 if not or if baked is NULL. */
 int32_t openclare_baked_ok(const OpenclareBaked *baked);
@@ -459,13 +507,15 @@ int32_t openclare_baked_ok(const OpenclareBaked *baked);
 const char *openclare_baked_error(const OpenclareBaked *baked);
 
 /* What happened, as "key = value" lines: texels covered, texels where the
- * source was not found along the normal, least and greatest height, seconds.
- * Owned by the handle. */
+ * source was not found along the normal, least and greatest height (of a bake
+ * of heights), seconds. Owned by the handle. */
 const char *openclare_baked_report(const OpenclareBaked *baked);
 
-/* Copies the heights, width * height floats, row after row from the bottom,
- * NaN where no face of the target lies, into heights (room for them). */
-void openclare_baked_copy(const OpenclareBaked *baked, float *heights);
+/* Copies the texture into values (room for it), row after row from the bottom,
+ * NaN where no face of the target lies: width * height heights; or, of a bake
+ * of normals, 3 * width * height floats, the red, green and blue of each texel
+ * from 0 to 1, where (0.5, 0.5, 1) is the normal of the target. */
+void openclare_baked_copy(const OpenclareBaked *baked, float *values);
 
 /* Frees a handle of a bake, and its texts. NULL is fine; twice is not. */
 void openclare_baked_free(OpenclareBaked *baked);

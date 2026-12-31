@@ -52,8 +52,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
+use openclare::bake::{Green, Shading};
 use openclare::math::Vec3;
 use openclare::recorder::{Recorder, Shape};
+use openclare::tangents::Tangent;
 use openclare::uv;
 use openclare::{GuideCurve, Guides, HardEdgeFinder, ImposedPole, Pole, PolyMesh, RemeshConfig, Target, TriMesh};
 
@@ -1453,9 +1455,11 @@ pub unsafe extern "C" fn openclare_result_free(result: *mut OpenclareResult) {
     }
 }
 
-/// What a call to [`openclare_bake_height`] gives back.
+/// What a call to [`openclare_bake_height`] or [`openclare_bake_normal`]
+/// gives back.
 pub struct OpenclareBaked {
-    heights: Vec<f32>,
+    /// One number per texel for heights, three for normals.
+    values: Vec<f32>,
     /// Empty when all went well.
     error: CString,
     /// What happened, as `key = value` lines.
@@ -1499,41 +1503,16 @@ pub unsafe extern "C" fn openclare_bake_height(
     reach: f32,
     padding: u32,
 ) -> *mut OpenclareBaked {
-    let outcome = catch_unwind(AssertUnwindSafe(|| -> Result<OpenclareBaked, String> {
-        let missing = positions.is_null() || normals.is_null() || triangles.is_null() || uvs.is_null();
-        if missing || source_positions.is_null() || source_triangles.is_null() {
-            return Err("the mesh arrays are missing".into());
-        }
-        let points = |at: *const f32, count: usize| -> Vec<Vec3> {
-            // SAFETY: not null, and as long as the caller says.
-            vectors(unsafe { std::slice::from_raw_parts(at, 3 * count) })
+    baking(width, height, || {
+        // SAFETY: null, or as long as the caller says.
+        let (target, source) = unsafe {
+            (
+                BakeTarget::read(positions, normals, vertex_count, triangles, uvs, triangle_count)?,
+                surface_of(source_positions, source_vertex_count, source_triangles, source_triangle_count)?,
+            )
         };
-        let faces = |at: *const u32, count: usize, vertices: usize| -> Result<Vec<[u32; 3]>, String> {
-            // SAFETY: not null, and as long as the caller says.
-            triangles_within(unsafe { std::slice::from_raw_parts(at, 3 * count) }, vertices)
-                .map_err(|beyond| format!("a triangle names vertex {beyond}, of {vertices} vertices"))
-        };
-        let (target_positions, target_normals) = (points(positions, vertex_count), points(normals, vertex_count));
-        let target_triangles = faces(triangles, triangle_count, vertex_count)?;
-        // SAFETY: not null, and as long as the caller says.
-        let coordinates = unsafe { std::slice::from_raw_parts(uvs, 6 * triangle_count) };
-        let target_uvs: Vec<[[f64; 2]; 3]> = coordinates
-            .chunks_exact(6)
-            .map(|c| [[c[0] as f64, c[1] as f64], [c[2] as f64, c[3] as f64], [c[4] as f64, c[5] as f64]])
-            .collect();
-        let source = TriMesh {
-            positions: points(source_positions, source_vertex_count),
-            triangles: faces(source_triangles, source_triangle_count, source_vertex_count)?,
-        };
-        let target = openclare::bake::Target {
-            positions: &target_positions,
-            normals: &target_normals,
-            triangles: &target_triangles,
-            uvs: &target_uvs,
-        };
-        let clock = Instant::now();
         let baked = openclare::bake::height_map(
-            &target,
+            &target.view(),
             &source,
             width as usize,
             height as usize,
@@ -1541,22 +1520,209 @@ pub unsafe extern "C" fn openclare_bake_height(
             padding as usize,
         )
         .map_err(|error| error.to_string())?;
-        let report = format!(
-            "width = {}\nheight = {}\ncovered = {}\nastray = {}\nlow = {}\nhigh = {}\nseconds = {:.3}\n",
-            baked.width,
-            baked.height,
-            baked.covered,
-            baked.astray,
-            baked.low,
-            baked.high,
-            clock.elapsed().as_secs_f64()
-        );
-        Ok(OpenclareBaked { heights: baked.heights, error: CString::default(), report: text(report) })
-    }));
+        let found = [("low", baked.low), ("high", baked.high)].map(|(name, value)| format!("{name} = {value}\n"));
+        Ok((baked.heights, baked.covered, baked.astray, found.concat()))
+    })
+}
+
+/// Bakes the normals of a detailed surface into a texture for a plainer one:
+/// a normal map in tangent space, in the frame of MikkTSpace, which Blender,
+/// Unreal and Unity read it in.
+///
+/// - `positions`, `normals`: `3 * vertex_count` numbers each, the target;
+///   the source is looked for along these normals, which have no jump at a
+///   hard edge.
+/// - `triangles`: `3 * triangle_count` indices of its vertices.
+/// - `uvs`: `6 * triangle_count` numbers, u and v for each corner of each
+///   triangle, (0, 0) at the bottom left of the texture.
+/// - `corner_normals`: `9 * triangle_count` numbers, the normal each corner
+///   of each triangle is shaded with, hard edges and flat faces included.
+/// - `corner_tangents`: `12 * triangle_count` numbers, for each corner its
+///   tangent and the sign of its bitangent, as Blender's
+///   `Mesh.calc_tangents` gives them; null for those of MikkTSpace on the
+///   triangles given.
+/// - `source_positions`, `source_triangles`: the detailed surface.
+/// - `source_normals`: `9 * source_triangle_count` numbers, the normal of
+///   each corner of each of its triangles: that of the face where it is
+///   shaded flat.
+/// - `width`, `height`: the size of the texture in texels.
+/// - `reach`: how far from the target the source is looked for.
+/// - `padding`: texels filled round the faces from their neighbours.
+/// - `green_down`: 0 for a green that looks up the texture (OpenGL: Blender,
+///   Unity), anything else for one that looks down (DirectX: Unreal).
+///
+/// Returns a handle to free with [`openclare_baked_free`], never null.
+///
+/// # Safety
+///
+/// Each pointer must be valid for the number of elements said of it, for
+/// the time of the call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn openclare_bake_normal(
+    positions: *const f32,
+    normals: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    uvs: *const f32,
+    corner_normals: *const f32,
+    corner_tangents: *const f32,
+    triangle_count: usize,
+    source_positions: *const f32,
+    source_vertex_count: usize,
+    source_triangles: *const u32,
+    source_normals: *const f32,
+    source_triangle_count: usize,
+    width: u32,
+    height: u32,
+    reach: f32,
+    padding: u32,
+    green_down: i32,
+) -> *mut OpenclareBaked {
+    baking(width, height, || {
+        if corner_normals.is_null() || source_normals.is_null() {
+            return Err("the normals of the corners are missing".into());
+        }
+        // SAFETY: null, or as long as the caller says.
+        let (target, source) = unsafe {
+            (
+                BakeTarget::read(positions, normals, vertex_count, triangles, uvs, triangle_count)?,
+                surface_of(source_positions, source_vertex_count, source_triangles, source_triangle_count)?,
+            )
+        };
+        let (corners, of_source) =
+            // SAFETY: not null, and as long as the caller says.
+            unsafe { (corner_vectors(corner_normals, triangle_count), corner_vectors(source_normals, source_triangle_count)) };
+        let tangents: Option<Vec<[Tangent; 3]>> = (!corner_tangents.is_null()).then(|| {
+            // SAFETY: not null, and as long as the caller says.
+            unsafe { std::slice::from_raw_parts(corner_tangents, 12 * triangle_count) }
+                .chunks_exact(12)
+                .map(|c| {
+                    [0, 4, 8].map(|k| Tangent {
+                        along: Vec3::new(c[k] as f64, c[k + 1] as f64, c[k + 2] as f64),
+                        sign: c[k + 3] as f64,
+                    })
+                })
+                .collect()
+        });
+        let baked = openclare::bake::normal_map(
+            &target.view(),
+            &Shading { normals: &corners, tangents: tangents.as_deref() },
+            &source,
+            &of_source,
+            width as usize,
+            height as usize,
+            reach as f64,
+            padding as usize,
+            if green_down == 0 { Green::Up } else { Green::Down },
+        )
+        .map_err(|error| error.to_string())?;
+        Ok((baked.colours.into_flattened(), baked.covered, baked.astray, String::new()))
+    })
+}
+
+/// The target of a bake, out of the flat arrays of the caller.
+struct BakeTarget {
+    positions: Vec<Vec3>,
+    normals: Vec<Vec3>,
+    triangles: Vec<[u32; 3]>,
+    uvs: Vec<[[f64; 2]; 3]>,
+}
+
+impl BakeTarget {
+    /// # Safety
+    ///
+    /// Each pointer is null or valid for the number of elements
+    /// [`openclare_bake_height`] says of it.
+    unsafe fn read(
+        positions: *const f32,
+        normals: *const f32,
+        vertex_count: usize,
+        triangles: *const u32,
+        uvs: *const f32,
+        triangle_count: usize,
+    ) -> Result<Self, String> {
+        if normals.is_null() || uvs.is_null() {
+            return Err("the mesh arrays are missing".into());
+        }
+        // SAFETY: null, or as long as the caller says.
+        let surface = unsafe { surface_of(positions, vertex_count, triangles, triangle_count) }?;
+        // SAFETY: not null, and as long as the caller says.
+        let (normals, uvs) = unsafe {
+            (std::slice::from_raw_parts(normals, 3 * vertex_count), std::slice::from_raw_parts(uvs, 6 * triangle_count))
+        };
+        let uvs = uvs.chunks_exact(6).map(|c| [0, 2, 4].map(|k| [c[k] as f64, c[k + 1] as f64])).collect();
+        Ok(Self { positions: surface.positions, normals: vectors(normals), triangles: surface.triangles, uvs })
+    }
+
+    fn view(&self) -> openclare::bake::Target<'_> {
+        openclare::bake::Target {
+            positions: &self.positions,
+            normals: &self.normals,
+            triangles: &self.triangles,
+            uvs: &self.uvs,
+        }
+    }
+}
+
+/// The surface of the flat arrays of the caller.
+///
+/// # Safety
+///
+/// Each pointer is null or valid for three numbers per vertex or triangle.
+unsafe fn surface_of(
+    positions: *const f32,
+    vertex_count: usize,
+    triangles: *const u32,
+    triangle_count: usize,
+) -> Result<TriMesh, String> {
+    if positions.is_null() || triangles.is_null() {
+        return Err("the mesh arrays are missing".into());
+    }
+    // SAFETY: not null, and as long as the caller says.
+    let (positions, triangles) = unsafe {
+        (
+            std::slice::from_raw_parts(positions, 3 * vertex_count),
+            std::slice::from_raw_parts(triangles, 3 * triangle_count),
+        )
+    };
+    let triangles = triangles_within(triangles, vertex_count)
+        .map_err(|beyond| format!("a triangle names vertex {beyond}, of {vertex_count} vertices"))?;
+    Ok(TriMesh { positions: vectors(positions), triangles })
+}
+
+/// Three vectors per triangle.
+///
+/// # Safety
+///
+/// `at` must be valid for nine numbers per triangle.
+unsafe fn corner_vectors(at: *const f32, triangle_count: usize) -> Vec<[Vec3; 3]> {
+    // SAFETY: as long as the caller says.
+    unsafe { std::slice::from_raw_parts(at, 9 * triangle_count) }
+        .chunks_exact(9)
+        .map(|c| [0, 3, 6].map(|k| Vec3::new(c[k] as f64, c[k + 1] as f64, c[k + 2] as f64)))
+        .collect()
+}
+
+/// A handle on what `bake` makes for a texture of `width` by `height`: its
+/// numbers, the texels covered, those gone astray, and more lines for the
+/// report; or on why it made nothing.
+fn baking(
+    width: u32,
+    height: u32,
+    bake: impl FnOnce() -> Result<(Vec<f32>, usize, usize, String), String>,
+) -> *mut OpenclareBaked {
+    let clock = Instant::now();
     let failed =
-        |message: String| OpenclareBaked { heights: Vec::new(), error: text(message), report: CString::default() };
-    let baked = match outcome {
-        Ok(Ok(baked)) => baked,
+        |message: String| OpenclareBaked { values: Vec::new(), error: text(message), report: CString::default() };
+    let baked = match catch_unwind(AssertUnwindSafe(bake)) {
+        Ok(Ok((values, covered, astray, more))) => {
+            let seconds = clock.elapsed().as_secs_f64();
+            let report = format!(
+                "width = {width}\nheight = {height}\ncovered = {covered}\nastray = {astray}\n{more}seconds = {seconds:.3}\n"
+            );
+            OpenclareBaked { values, error: CString::default(), report: text(report) }
+        }
         Ok(Err(message)) => failed(message),
         Err(_) => failed("openclare failed unexpectedly while baking".into()),
     };
@@ -1567,8 +1733,9 @@ pub unsafe extern "C" fn openclare_bake_height(
 ///
 /// # Safety
 ///
-/// `baked` must be null or a handle from [`openclare_bake_height`] not yet
-/// freed; the same goes for every function below.
+/// `baked` must be null or a handle from [`openclare_bake_height`] or
+/// [`openclare_bake_normal`] not yet freed; the same goes for every function
+/// below.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openclare_baked_ok(baked: *const OpenclareBaked) -> i32 {
     // SAFETY: null or a live handle, by contract.
@@ -1590,8 +1757,8 @@ pub unsafe extern "C" fn openclare_baked_error(baked: *const OpenclareBaked) -> 
 }
 
 /// What happened, as `key = value` lines: texels covered, texels where the
-/// source was not found along the normal, least and greatest height,
-/// seconds. Valid until freed.
+/// source was not found along the normal, least and greatest height (of a
+/// bake of heights), seconds. Valid until freed.
 ///
 /// # Safety
 ///
@@ -1605,31 +1772,33 @@ pub unsafe extern "C" fn openclare_baked_report(baked: *const OpenclareBaked) ->
     }
 }
 
-/// Copies the heights, `width * height` numbers, row after row from the
-/// bottom: not a number where no face of the target lies.
+/// Copies the texture, row after row from the bottom: `width * height`
+/// heights; or, of a bake of normals, `3 * width * height` numbers, the red,
+/// green and blue of each texel from 0 to 1, where (0.5, 0.5, 1) is the
+/// normal of the target. Not numbers where no face of the target lies.
 ///
 /// # Safety
 ///
-/// See [`openclare_baked_ok`]; `heights` must have room for them.
+/// See [`openclare_baked_ok`]; `values` must have room for them.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn openclare_baked_copy(baked: *const OpenclareBaked, heights: *mut f32) {
+pub unsafe extern "C" fn openclare_baked_copy(baked: *const OpenclareBaked, values: *mut f32) {
     // SAFETY: null or a live handle, by contract.
     let Some(baked) = (unsafe { baked.as_ref() }) else { return };
-    if heights.is_null() {
+    if values.is_null() {
         return;
     }
     // SAFETY: room for as many as the texture has, by contract.
-    unsafe { std::slice::from_raw_parts_mut(heights, baked.heights.len()) }.copy_from_slice(&baked.heights);
+    unsafe { std::slice::from_raw_parts_mut(values, baked.values.len()) }.copy_from_slice(&baked.values);
 }
 
 /// # Safety
 ///
-/// `baked` must be null or a handle from [`openclare_bake_height`] not yet
-/// freed.
+/// `baked` must be null or a handle from [`openclare_bake_height`] or
+/// [`openclare_bake_normal`] not yet freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn openclare_baked_free(baked: *mut OpenclareBaked) {
     if !baked.is_null() {
-        // SAFETY: made by `Box::into_raw` in `openclare_bake_height`.
+        // SAFETY: made by `Box::into_raw` in `baking`.
         drop(unsafe { Box::from_raw(baked) });
     }
 }
