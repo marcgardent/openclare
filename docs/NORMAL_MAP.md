@@ -7,7 +7,7 @@ The engine bakes the normal map itself, not Blender: decided by Marc. The comput
 ## What is baked
 
 - **NRM-01** From a detailed surface (the *source*) and a plainer one with a UV map (the *target*), the engine makes a normal map in tangent space, of the width and height asked for.
-- **NRM-02** Each texel whose centre is under a face of the target is read once, at that centre.
+- **NRM-02** Each texel whose centre is under a face of the target is covered: it is read once, at that centre, unless the map is smoothed (NRM-24).
 - **NRM-03** The source is read as it is shaded: its normals smooth where it is smooth, those of its faces where it is flat, the two sides of a hard edge each with their own.
 - **NRM-04** A bake that cannot be made (no size, a reach that is not positive, arrays that do not match, a face that names no vertex) gives an error that says why.
 
@@ -38,6 +38,17 @@ The engine bakes the normal map itself, not Blender: decided by Marc. The comput
 - **NRM-18** The texels within the *padding* of a face go on from it, so that a renderer reading between two texels on a seam finds the same normal on both sides.
 - **NRM-19** Where going on over a texel would turn the normal into the target, the normal of the edge is kept.
 - **NRM-20** A texel no face covers and no padding reaches holds no number: what makes the image fills it.
+
+## Smoothing
+
+One reading picks one point of what a texel covers: detail finer than a texel then comes out as grain. Smoothing is asked for, and off by default.
+
+- **NRM-24** A texel may be read *n* times a side, evenly over it, *n* from 1 to 8: it holds the mean of the normals read, brought back to length 1. With *n* = 1, the default, it is read at its centre, and the map is as without smoothing.
+- **NRM-25** Of the points read, those on a face of the target count, whichever face it is: the mean is that of the surface the texel covers. A covered texel then holds the mean of the covered texels of a map *n* times as wide. Where no point is on a face (a face thinner than the points are apart), the texel is read at its centre.
+- **NRM-26** A texel past an island (NRM-18) is read at as many points, each going on as its centre does.
+- **NRM-27** Which texels are covered does not change. A texel counts as *astray* when more than half of its readings are.
+
+`bench/smoothing.py` measures what smoothing gains, against a map of 64 readings a texel, and what it costs.
 
 ## Beside Cycles
 

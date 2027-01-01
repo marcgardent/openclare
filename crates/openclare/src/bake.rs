@@ -185,6 +185,12 @@ impl Laid {
         })
     }
 
+    /// Whether `q` is on it, its outline included.
+    fn holds(&self, q: [f64; 2]) -> bool {
+        let [of_a, of_b] = self.shares(q);
+        of_a >= -1e-9 && of_b >= -1e-9 && of_a + of_b <= 1.0 + 1e-9
+    }
+
     /// How far `p` is from the outline, and the point of the outline
     /// nearest to it.
     fn nearest_on_outline(&self, p: [f64; 2]) -> (f64, [f64; 2]) {
@@ -222,12 +228,11 @@ impl Texture {
         for (triangle, uvs) in target.uvs.iter().enumerate() {
             let Some(laid) = Laid::new(uvs, self) else { continue };
             for (texel, p) in laid.texels(0.0, self) {
-                let [of_a, of_b] = laid.shares(p);
                 // A texel on a shared edge belongs to whichever face comes
                 // first: both would give it the same point.
-                if of_a >= -1e-9 && of_b >= -1e-9 && of_a + of_b <= 1.0 + 1e-9 && !taken[texel] {
+                if laid.holds(p) && !taken[texel] {
                     taken[texel] = true;
-                    places.push(Place { texel, triangle: triangle as u32, weights: [of_a, of_b], past: None });
+                    places.push(Place { texel, triangle: triangle as u32, weights: laid.shares(p), past: None });
                 }
             }
         }

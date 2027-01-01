@@ -1928,7 +1928,7 @@ fn heights_and_normals_are_baked_through_flat_arrays() {
     let length = 1.09f32.sqrt();
     let source_normals = [-0.3 / length, 0.0, 1.0 / length].repeat(6);
     let (vertex_normals, corner_normals) = (up.repeat(4), up.repeat(6));
-    let bake = |tangents: *const f32, green_down: i32| unsafe {
+    let bake = |tangents: *const f32, green_down: i32, samples: u32| unsafe {
         let baked = openclare_bake_normal(
             positions.as_ptr(),
             vertex_normals.as_ptr(),
@@ -1948,6 +1948,7 @@ fn heights_and_normals_are_baked_through_flat_arrays() {
             0.5,
             1,
             green_down,
+            samples,
         );
         assert_eq!(text(openclare_baked_error(baked)), "");
         assert_eq!(openclare_baked_ok(baked), 1);
@@ -1969,11 +1970,13 @@ fn heights_and_normals_are_baked_through_flat_arrays() {
     };
     let (lean, blue) = (0.15 / length, 0.5 + 0.5 / length);
     // u grows against x: the slope, leaning back along x, leans along u.
-    are(&bake(null(), 0), [0.5 + lean, 0.5, blue]);
+    are(&bake(null(), 0, 1), [0.5 + lean, 0.5, blue]);
+    // A plane reads the same however many times.
+    are(&bake(null(), 0, 4), [0.5 + lean, 0.5, blue]);
     // Tangents given: along y, v then growing against x.
     let along_y = [0.0f32, 1.0, 0.0, 1.0].repeat(6);
-    are(&bake(along_y.as_ptr(), 0), [0.5, 0.5 + lean, blue]);
-    are(&bake(along_y.as_ptr(), 1), [0.5, 0.5 - lean, blue]);
+    are(&bake(along_y.as_ptr(), 0, 1), [0.5, 0.5 + lean, blue]);
+    are(&bake(along_y.as_ptr(), 1, 1), [0.5, 0.5 - lean, blue]);
 
     unsafe {
         let baked = openclare_bake_height(
@@ -2006,7 +2009,7 @@ fn heights_and_normals_are_baked_through_flat_arrays() {
 fn a_bake_that_cannot_be_made_says_why() {
     let (positions, triangles) = square_at(|_| 0.0);
     let (normals, uvs) = ([0.0f32, 0.0, 1.0].repeat(6), [0.0f32; 12]);
-    let bake = |triangles: &[u32], corner_normals: *const f32, width: u32| unsafe {
+    let bake = |triangles: &[u32], corner_normals: *const f32, width: u32, samples: u32| unsafe {
         let baked = openclare_bake_normal(
             positions.as_ptr(),
             normals.as_ptr(),
@@ -2026,6 +2029,7 @@ fn a_bake_that_cannot_be_made_says_why() {
             0.5,
             0,
             0,
+            samples,
         );
         assert_eq!(openclare_baked_ok(baked), 0);
         assert_eq!(text(openclare_baked_report(baked)), "");
@@ -2033,7 +2037,7 @@ fn a_bake_that_cannot_be_made_says_why() {
         openclare_baked_free(baked);
         error
     };
-    assert_eq!(bake(&triangles, null(), 4), "the normals of the corners are missing");
-    assert_eq!(bake(&[0, 1, 2, 0, 2, 4], normals.as_ptr(), 4), "a triangle names vertex 4, of 4 vertices");
-    assert!(bake(&triangles, normals.as_ptr(), 0).contains("a texture of no size"));
+    assert_eq!(bake(&triangles, null(), 4, 1), "the normals of the corners are missing");
+    assert_eq!(bake(&[0, 1, 2, 0, 2, 4], normals.as_ptr(), 4, 1), "a triangle names vertex 4, of 4 vertices");
+    assert!(bake(&triangles, normals.as_ptr(), 0, 1).contains("a texture of no size"));
 }
