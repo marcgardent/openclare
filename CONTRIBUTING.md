@@ -73,6 +73,42 @@ Tests are themselves put to the proof by breaking the engine on purpose, one sma
 time, and counting the changes no test notices (ticket DT-058 says what is still unchecked). A new
 test is worth its place when it notices a change the others let through.
 
+## The video scenes
+
+A scene of `video_scenes/` is at once a test, from the mouse to the mesh, and a vertical video (1080x1920)
+that shows one idea:
+
+```bash
+make video-scene SCENE=draw_a_loop
+```
+
+Blender runs in a hidden screen, in a profile made for the run, on a copy of `assets/demo.blend`. Real events move the
+mouse and click the buttons. It needs `blender`, `xvfb-run`, `ffmpeg`, numpy and Pillow, and takes two to four
+minutes.
+
+- **It passes**: `dist/scenes/<scene>.mp4` is the video, and `dist/scenes/<scene>.txt` the notes for its editor: a
+  voice script for the add-on Text Strip Voice (Import Script), one line per thing that happens, its exact times and
+  what is done in the comment above. Nothing is written in the picture.
+- **It fails**: the exit code is 1, and neither file is there. The log of Blender and the screen as it was recorded
+  stay in `dist/scenes/work/<scene>`.
+
+The script holds no times, as the voices follow one another: each line starts with a pause, worked out from an
+estimate of how long the lines before it take to say. The times to trust are those of the comments.
+
+To write a scene, add `video_scenes/<scene>.py` with a generator `play(stage)`; `run.py` finds it by that.
+`draw_a_loop.py` is the one to start from.
+
+- `stage` (`stage.py`) has the hand: `move`, `click`, `drag` and `key`, each called with `yield from`; `button` finds
+  a button by the command it runs, and `pixel` a point of the scene. `camera` moves the view, `hold` waits, and `wait`
+  records a computation and plays it faster.
+- `stage.note(said, details)` opens a note: a few words to say, then what is seen and done, for the editor. A video
+  lasts 20 to 40 seconds.
+- `expect(holds, said)` is the test. Check the mesh, not only that nothing failed, with a tolerance that comes from a
+  measure; and show in the scene that the check can fail, as `draw_a_loop` does by remeshing without the curve.
+- `head.py` has what the scenes on the head share, and `follow.py` measures whether a line of edges follows a curve
+  (`make video-scene-test` tests it, without Blender).
+- Look at the video before sharing it: no check says that it is clear.
+
 ## The bench
 
 What each change does to the meshes is measured on a corpus of models against QuadriFlow and
