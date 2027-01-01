@@ -1,6 +1,6 @@
 # Shortcuts for the common tasks. `make help` lists them.
 
-.PHONY: help build test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test scores-test capi-test version release proofs lean-check site site-serve lab-install lab-uninstall
+.PHONY: help build test video-scene video-scene-test scenes blenderkit essentials remeasure autoremesher scores quick pages dashboard view addon install addon-windows test-windows addon-test addon-test-sculpt test-trace extensions-test scores-test capi-test version release proofs lean-check site site-serve lab-install lab-uninstall
 
 help:
 	@echo "make build       build the openclare binary (release)"
@@ -32,6 +32,11 @@ help:
 	@echo "make scenes      make the scenes of the bench that are made from a file as it is"
 	@echo "                 (bench/scenes; needs blender). MODELS=cube,pig for some only,"
 	@echo "                 REFRESH=1 to make again those already there"
+	@echo "make video-scene [SCENE=draw_a_loop]"
+	@echo "                 play a scene in a hidden Blender: a test from the mouse to the mesh, and"
+	@echo "                 its vertical video with the notes for its editor, in dist/scenes (needs"
+	@echo "                 blender, xvfb-run, ffmpeg, numpy and Pillow); video-scene-test tests what"
+	@echo "                 the scenes check with, without Blender"
 	@echo "make blenderkit  download the BlenderKit models of the bench that cannot be"
 	@echo "                 redistributed, into bench/corpus-large, and make their scenes"
 	@echo "                 (needs blender)"
@@ -89,6 +94,15 @@ test:
 scenes:
 	ulimit -v $(BLENDER_MEMORY_CAP); blender -b --factory-startup --python bench/make_scenes.py -- \
 		$(if $(MODELS),--models $(MODELS)) $(if $(REFRESH),--refresh)
+
+# A scene of video_scenes/: a test of the add-on from the mouse to the mesh, and its
+# vertical video (CONTRIBUTING.md, "The video scenes")
+SCENE ?= draw_a_loop
+video-scene:
+	python3 -B video_scenes/run.py $(SCENE)
+
+video-scene-test:
+	python3 -B video_scenes/test_follow.py
 
 # Download and install AutoRemesher (huxingyi/autoremesher) into ~/.local/bin
 autoremesher:
