@@ -80,6 +80,15 @@ pub trait Sizer {
     fn kind(&self) -> Kind;
     /// The factor on the edge length at each vertex of `work`.
     fn size(&self, work: &WorkMesh, request: &Request) -> Result<Vec<f64>>;
+    /// What the shape calls for at each vertex of `work`, before any bound:
+    /// see [`Demand`].
+    fn demand(&self, work: &WorkMesh, request: &Request) -> Result<Demand>;
+    /// The reading of `demand` that makes as many quads as quads of the
+    /// edge `edge_length`, all alike, would (see [`Demand::for_as_many`]).
+    fn for_as_many(&self, demand: &Demand, edge_length: f64) -> Reading;
+    /// How many times wider than it is thick a part is when it is a sheet,
+    /// whose thickness asks for nothing.
+    fn sheet(&self) -> f64;
 }
 
 /// The sizers [`create`] knows how to build.
@@ -120,6 +129,13 @@ impl FromStr for Kind {
 pub fn create(kind: Kind) -> Box<dyn Sizer> {
     match kind {
         Kind::Curvature => Box::new(Curvature::default()),
+    }
+}
+
+/// The same, smoothing over its lengths as `spread` says.
+pub fn create_with(kind: Kind, spread: Spread) -> Box<dyn Sizer> {
+    match kind {
+        Kind::Curvature => Box::new(Curvature { spread, ..Curvature::default() }),
     }
 }
 
@@ -544,6 +560,18 @@ impl Demand {
 impl Sizer for Curvature {
     fn kind(&self) -> Kind {
         Kind::Curvature
+    }
+
+    fn demand(&self, work: &WorkMesh, request: &Request) -> Result<Demand> {
+        Demand::measure(self, work, request)
+    }
+
+    fn for_as_many(&self, demand: &Demand, edge_length: f64) -> Reading {
+        demand.for_as_many(self, edge_length)
+    }
+
+    fn sheet(&self) -> f64 {
+        self.sheet
     }
 
     fn size(&self, work: &WorkMesh, request: &Request) -> Result<Vec<f64>> {

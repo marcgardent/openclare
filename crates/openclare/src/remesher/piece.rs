@@ -15,7 +15,7 @@ use crate::pipeline::Report;
 use crate::preprocess::{self, WorkMesh};
 use crate::quantization;
 use crate::recorder::{self, Recorder, Shape};
-use crate::relax::{Features, Squaring};
+use crate::relax::{self, Features, Relaxer};
 use crate::spatial::Bvh;
 use crate::tmesh;
 
@@ -652,7 +652,7 @@ struct Meshing<'a> {
     work: &'a WorkMesh,
     layout: &'a tmesh::Layout,
     edge_length: f64,
-    relaxer: &'a Squaring,
+    relaxer: &'a dyn Relaxer,
     config: &'a RemeshConfig,
 }
 
@@ -1327,7 +1327,8 @@ impl QuadLayout {
         recorder.begin("quantization")?;
         let first = Some(laid.first_lengths.clone());
         let request = quantization::Request { first, ..self.quantization_request(config, quads)? };
-        let meshing = Meshing { input, work, layout, edge_length, relaxer: &self.relaxer, config };
+        let relaxer = relax::create(self.relaxer);
+        let meshing = Meshing { input, work, layout, edge_length, relaxer: relaxer.as_ref(), config };
         let quantized = quantization::create(quantization::Kind::WalkCancelling).quantize_told(
             &layout.tmesh,
             &request,

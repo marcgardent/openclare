@@ -5,7 +5,7 @@ use crate::mesh::{PolyMesh, TriMesh};
 use crate::pipeline::Report;
 use crate::preprocess::HardEdges;
 use crate::recorder::Recorder;
-use crate::relax::Squaring;
+use crate::relax;
 use crate::spatial::Bvh;
 use crate::stop::Stop;
 use crate::threads::pooled;
@@ -28,7 +28,7 @@ pub struct QuadLayout {
     /// How close to the number of quads asked for is close enough.
     pub budget_tolerance: f64,
     /// Final placement of the vertices.
-    pub relaxer: Squaring,
+    pub relaxer: relax::Kind,
     /// How far round a curve drawn locked, in quad edges, the hard edges
     /// found by their angle give way to it: 0 until a run lets go of one.
     pub locked_clearance: f64,
@@ -44,7 +44,7 @@ impl Default for QuadLayout {
             min_triangles: 20_000,
             max_triangles: 120_000,
             budget_tolerance: 0.02,
-            relaxer: Squaring::default(),
+            relaxer: relax::Kind::Squaring,
             locked_clearance: 0.0,
             stop: Stop::default(),
         }

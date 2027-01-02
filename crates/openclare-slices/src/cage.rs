@@ -28,7 +28,7 @@
 
 use std::collections::HashMap;
 
-use openclare::fitting::{Fitter, LeastSquares};
+use openclare::fitting;
 use openclare::math::Vec3;
 use openclare::mesh::{PolyMesh, TriMesh};
 use openclare::spatial::Bvh;
@@ -273,14 +273,7 @@ pub fn build(source: &TriMesh, height: &[f64], levels: &Levels, spacing: f64, se
         // Held to a quarter of an edge, not to the half `limit-surface` allows:
         // with that, the limit surface of a ring strays too far, and the
         // corners of a long box leave its edges.
-        LeastSquares { limit_surface: true, ..LeastSquares::default() }.fit(
-            &mut mesh,
-            source,
-            &surface,
-            None,
-            &[],
-            1.0,
-        );
+        fitting::create_with(fitting::Kind::LimitSurface, 0.25).fit(&mut mesh, source, &surface, None, &[], 1.0);
     }
     cage.creases = creases(&mesh, &builder);
     cage.mesh = mesh;

@@ -91,8 +91,15 @@ impl FromStr for Kind {
 pub fn create(kind: Kind) -> Box<dyn Fitter> {
     match kind {
         Kind::LeastSquares => Box::new(LeastSquares::default()),
-        Kind::LimitSurface => Box::new(LeastSquares { reach: 0.5, limit_surface: true, ..LeastSquares::default() }),
+        Kind::LimitSurface => create_with(kind, 0.5),
     }
+}
+
+/// The same, no vertex going farther than `reach` times the shortest edge it
+/// is on (see [`LeastSquares::reach`]).
+pub fn create_with(kind: Kind, reach: f64) -> Box<dyn Fitter> {
+    let limit_surface = kind == Kind::LimitSurface;
+    Box::new(LeastSquares { reach, limit_surface, ..LeastSquares::default() })
 }
 
 #[derive(Clone, Debug)]
