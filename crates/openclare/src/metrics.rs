@@ -477,7 +477,7 @@ fn thin_parts(source: &TriMesh, mesh: &PolyMesh, quad_edge: f64, metrics: &mut M
                 / n as f64
         })
         .collect();
-    let sheet = crate::sizing::Curvature::default().sheet;
+    let sheet = crate::sizing::create(crate::sizing::Kind::Curvature).sheet();
     let output = Bvh::build(&triangles);
     let found: Vec<Option<(f64, Option<f64>)>> = pooled(|| {
         source

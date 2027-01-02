@@ -11,7 +11,7 @@ use crate::hierarchy::{Graph, Hierarchy, Level};
 use crate::math::Rng;
 use crate::mesh::subdivide::split_long_edges;
 use crate::mesh::{MeshStats, PolyMesh, Topology, TriMesh};
-use crate::relax::{Features, relax};
+use crate::relax::{self, Features};
 use crate::spatial::Bvh;
 
 /// How dense the output should be.
@@ -339,7 +339,8 @@ pub fn remesh(input: &TriMesh, params: &Params) -> Result<(PolyMesh, Report)> {
     }
     lap(&mut report, "extraction");
 
-    relax(&mut mesh, &Bvh::build(&source), guide.as_ref(), params.relax_iterations);
+    let relaxer = relax::create_with(relax::Kind::Laplacian, params.relax_iterations);
+    relaxer.relax(&mut mesh, &Bvh::build(&source), guide.as_ref());
     lap(&mut report, "relaxation");
 
     report.stats = mesh.stats();

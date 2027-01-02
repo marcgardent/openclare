@@ -6,7 +6,7 @@ use crate::parametrization;
 use crate::pipeline::Report;
 use crate::preprocess::HardEdges;
 use crate::recorder::{Recorder, Shape};
-use crate::relax::Laplacian;
+use crate::relax;
 use crate::stop::Stop;
 
 use super::hard_edges::HardEdgeFinder;
@@ -92,10 +92,20 @@ impl Remesher for IntegerGrid {
         clock.lap(&mut report, "extraction");
         recorder.record("extraction/quads", Shape::Polygons(&mesh));
 
-        let relaxer = Laplacian { iterations: self.relax_iterations };
-        settle(&mut mesh, input, &work, edge_length, None, &relaxer, config.volume_fit, config.fitter, recorder)?
-            .0
-            .into_report(&mut report);
+        let relaxer = relax::create_with(relax::Kind::Laplacian, self.relax_iterations);
+        settle(
+            &mut mesh,
+            input,
+            &work,
+            edge_length,
+            None,
+            relaxer.as_ref(),
+            config.volume_fit,
+            config.fitter,
+            recorder,
+        )?
+        .0
+        .into_report(&mut report);
         clock.lap(&mut report, "relaxation");
 
         report.stats = mesh.stats();

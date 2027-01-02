@@ -29,3 +29,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: The modules of the add-on import only what they may
         run: python3 blender/test_module_imports.py
+
+  stage-factories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Each stage of the engine is reached through its factory (ALG-150)
+        run: python3 scripts/test_stage_factories.py

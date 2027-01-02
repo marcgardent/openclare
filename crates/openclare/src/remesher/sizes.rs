@@ -61,6 +61,9 @@ impl Analysis {
         if !(reference.is_finite() && reference > 0.0) {
             return Err(Error::InvalidMesh("a shape without a surface".into()));
         }
+        // Diffused: a symmetric shape is measured symmetrically, which
+        // Make Editable writes as weights.
+        let sizer = sizing::create_with(sizing::Kind::Curvature, sizing::Spread::Heat);
         let mut pieces = Vec::new();
         let mut at_input = vec![None; input.positions.len()];
         for (piece, origin) in input.pieces() {
@@ -96,10 +99,7 @@ impl Analysis {
                 quads_around: config.quads_around,
                 quads_a_turn: config.quads_a_turn,
             };
-            // Diffused: a symmetric shape is measured symmetrically, which
-            // Make Editable writes as weights.
-            let tuning = sizing::Curvature { spread: sizing::Spread::Heat, ..Default::default() };
-            let demand = sizing::Demand::measure(&tuning, &work, &request)?;
+            let demand = sizer.demand(&work, &request)?;
             // Each vertex of the piece reads the work mesh where it is nearest.
             let surface = Bvh::build(&work.mesh);
             let index = pieces.len() as u32;
@@ -142,13 +142,13 @@ impl Analysis {
     /// looked at has no size (not a number).
     pub fn at_vertices_for(&self, quads: f64) -> Vec<f64> {
         let all: f64 = self.pieces.iter().map(sizing::Demand::painted_area).sum();
-        let tuning = sizing::Curvature::default();
+        let sizer = sizing::create(sizing::Kind::Curvature);
         let sizes: Vec<Vec<f64>> = self
             .pieces
             .iter()
             .map(|piece| {
                 let share = quads * piece.painted_area() / all;
-                piece.sizes(&piece.for_as_many(&tuning, (piece.area() / share).sqrt()))
+                piece.sizes(&sizer.for_as_many(piece, (piece.area() / share).sqrt()))
             })
             .collect();
         self.at_input.iter().map(|at| at.as_ref().map_or(f64::NAN, |at| read_at(&sizes, at))).collect()
@@ -567,7 +567,7 @@ pub(super) fn quad_size_with(
                 quads_around: config.quads_around,
                 quads_a_turn: config.quads_a_turn,
             };
-            let demand = sizing::Demand::measure(&sizing::Curvature::default(), &looked_at, &asked)?;
+            let demand = sizing::create(sizing::Kind::Curvature).demand(&looked_at, &asked)?;
             let reading = sizing::Reading::between(largest, smallest);
             let wanted = demand.quads(&reading).max(1.0);
             // More than may be made: every quad larger, by as much as it takes.

@@ -150,6 +150,14 @@ pub fn create(kind: Kind) -> Box<dyn Relaxer> {
     }
 }
 
+/// The same, making `iterations` passes.
+pub fn create_with(kind: Kind, iterations: usize) -> Box<dyn Relaxer> {
+    match kind {
+        Kind::Laplacian => Box::new(Laplacian { iterations }),
+        Kind::Squaring => Box::new(Squaring { iterations, ..Squaring::default() }),
+    }
+}
+
 /// Tuning of [`relax`].
 #[derive(Clone, Debug)]
 pub struct Laplacian {
